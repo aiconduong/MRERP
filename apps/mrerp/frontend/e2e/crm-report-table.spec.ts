@@ -1,5 +1,5 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
-const people=['Nguyễn Minh Anh','Trần Ngọc Lan','Lê Quốc Bảo','Phạm Thu Hà','Hoàng Gia Huy','Đỗ Thanh Tâm','Nguyễn Hải Yến','Bùi Đức Minh','Ngô Phương Linh','Đặng Tuấn Kiệt'].map((name,i)=>({uuid:`person-${i}`,code:`QA${i+1}`,name,team_uuid:'team-1'}))
+const people=['Nguyễn Minh Anh','Trần Ngọc Lan','Lê Quốc Bảo','Phạm Thu Hà','Hoàng Gia Huy','Đỗ Thanh Tâm','Nguyễn Hải Yến','Bùi Đức Minh','Ngô Phương Linh','Đặng Tuấn Kiệt'].map((name,i)=>({uuid:`person-${i}`,code:`QA${i+1}`,name,team_uuid:'team-1',job_title:'Nhân sự chạy Ads'}))
 const rows=people.map((p,i)=>({key:p.uuid,name:p.name,employee_code:p.code,count:1,value:'100000',ad_cost:i===0?null:'20000'}))
 const sample={metrics:{count:10,value:'1000000',ad_cost:'230000'},groups:{employee_date:rows.map(r=>({...r,date:'2026-10-01'})),employee_uuid:[...rows,{key:'unassigned',name:'Đơn chưa phân công / Chi phí chung Team',count:0,value:'0',ad_cost:'50000'}],team_uuid:[{key:'team-1',count:10,value:'1000000',ad_cost:'230000'}],date:[{key:'2026-10-01',count:10,value:'1000000',ad_cost:'230000'}]},definitions:'Dữ liệu giả QA: đơn theo ngày tạo, chi phí theo ngày phát sinh.'}
 async function fixture(context:BrowserContext,role='ceo',failure=false){
@@ -14,9 +14,10 @@ async function fixture(context:BrowserContext,role='ceo',failure=false){
   return route.fulfill({status:403,json:{detail:'Not in QA fixture'}})
  });return Object.assign(calls,{recover:()=>{failure=false}})
 }
-const reportRoute='/crm/reports?tab=sales&view=employee_uuid&from=2026-10-01&to=2026-10-09'
+// Reports now always use the direct API source and need a Team (CEO default is the EDU code).
+const reportRoute='/crm/reports?tab=sales&team=team-1&view=employee_uuid&from=2026-10-01&to=2026-10-09'
 test('Sales filters, full totals across pages and URL history',async({page,context})=>{
- const calls=await fixture(context);await page.goto(reportRoute);await expect(page.locator('.crm-sales-total')).toContainText('23%');await expect(page.locator('.crm-sales-ledger tbody tr').nth(1)).toContainText('Chưa áp dụng')
+ const calls=await fixture(context);await page.goto(reportRoute);await expect(page.locator('.crm-sales-total')).toContainText('23,00%');await expect(page.locator('.crm-sales-ledger tbody tr').nth(1)).toContainText('0,00%')
  const n=calls.length;await page.getByLabel('Từ ngày',{exact:true}).fill('2026-10-02');await expect(page).toHaveURL(/from=2026-10-01/);expect(calls.length).toBe(n)
  await page.getByRole('button',{name:'Áp dụng',exact:true}).click();await expect(page).toHaveURL(/from=2026-10-02/);await expect(page.locator('.crm-sales-total')).toBeVisible();await page.goBack();await expect(page.getByLabel('Từ ngày',{exact:true})).toHaveValue('2026-10-01');await page.goForward();await page.reload();await expect(page.getByLabel('Từ ngày',{exact:true})).toHaveValue('2026-10-02')
  await page.getByLabel('Dòng mỗi trang').selectOption('5');await page.getByRole('button',{name:'Sau',exact:true}).click();await expect(page.locator('.crm-sales-total')).toContainText('1.000.000');await expect(page.locator('.crm-sales-pagination')).toContainText('6–10')
@@ -24,10 +25,10 @@ test('Sales filters, full totals across pages and URL history',async({page,conte
  await page.getByRole('button',{name:'Nguyễn Minh Anh',exact:true}).click();await expect(page).toHaveURL(/\/crm\/orders\?.*employee=person-0/)
 })
 test('Error retry, presets, empty and performance tab',async({page,context})=>{
- const calls=await fixture(context,'ceo',true);await page.clock.setFixedTime(new Date('2026-10-09T12:00:00+07:00'));await page.goto(reportRoute);await expect(page.getByRole('alert')).toContainText('Tạm thời');calls.recover();await page.getByRole('button',{name:'Thử lại',exact:true}).click();await expect(page.locator('.crm-sales-total')).toContainText('23%')
+ const calls=await fixture(context,'ceo',true);await page.clock.setFixedTime(new Date('2026-10-09T12:00:00+07:00'));await page.goto(reportRoute);await expect(page.getByRole('alert')).toContainText('Tạm thời');calls.recover();await page.getByRole('button',{name:'Thử lại',exact:true}).click();await expect(page.locator('.crm-sales-total')).toContainText('23,00%')
  await page.getByRole('button',{name:'Tháng trước',exact:true}).click();await expect(page.getByLabel('Từ ngày',{exact:true})).toHaveValue('2026-09-01');await expect(page.getByLabel('Đến ngày',{exact:true})).toHaveValue('2026-09-30')
- await page.getByText('Lọc thêm đơn hàng',{exact:true}).click();await page.getByLabel('Nguồn dữ liệu',{exact:true}).fill('NO-MATCH');await page.getByRole('button',{name:'Áp dụng',exact:true}).click();await expect(page.getByText('Chưa có dữ liệu bán hàng phù hợp',{exact:true})).toBeVisible();await expect(page.locator('.crm-sales-total')).toContainText('Chưa áp dụng')
- await page.getByRole('button',{name:'Xóa lọc',exact:true}).click();await expect(page.locator('.crm-sales-total')).toContainText('23%');await page.getByRole('link',{name:'Xếp hạng & hiệu suất',exact:true}).click();await expect(page.getByText('Chọn Team để xem hiệu suất',{exact:true})).toBeVisible()
+ // The Sheet-era 'Nguồn dữ liệu' order filter was removed with the direct API source.
+ await page.getByRole('button',{name:'Xóa lọc',exact:true}).click();await expect(page.getByRole('heading',{name:'Chọn Team để xem báo cáo'})).toBeVisible();await page.getByRole('link',{name:'Xếp hạng & hiệu suất',exact:true}).click();await expect(page.getByText('Chọn Team để xem hiệu suất',{exact:true})).toBeVisible()
 })
 test('Ads peer aggregate has no peer-order action or contact fields',async({page,context})=>{
  await fixture(context,'ads');await page.goto(reportRoute);await expect(page.locator('.crm-sales-ledger')).toContainText('Trần Ngọc Lan');await expect(page.getByRole('button',{name:'Trần Ngọc Lan',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Nguyễn Minh Anh',exact:true})).toBeVisible();await expect(page.locator('.crm-sales-ledger')).not.toContainText('Điện thoại')
@@ -45,7 +46,7 @@ test('Expanded ledger moves up and fullscreen preserves data, focus and Escape',
  await fixture(context);await page.setViewportSize({width:1440,height:1000});await page.goto(reportRoute);await expect(page.locator('.crm-sales-total')).toBeVisible()
  const box=await page.locator('.crm-sales-ledger').boundingBox();expect(box!.y).toBeLessThan(310);expect(box!.width).toBeGreaterThan(990);expect(box!.height).toBeGreaterThan(700)
  await page.getByLabel('Dòng mỗi trang').selectOption('5');await page.getByRole('button',{name:'Sau',exact:true}).click()
- const open=page.getByRole('button',{name:'Toàn màn hình',exact:true});await open.click();const modal=page.getByRole('dialog',{name:'Kết quả bán hàng'});await expect(modal).toBeVisible();await expect(page.getByRole('button',{name:'Thoát toàn màn hình',exact:true})).toBeFocused();await expect(modal).toContainText('6–10');await expect(modal.locator('.crm-sales-total')).toContainText('23%')
+ const open=page.getByRole('button',{name:'Toàn màn hình',exact:true});await open.click();const modal=page.getByRole('dialog',{name:'Kết quả bán hàng'});await expect(modal).toBeVisible();await expect(page.getByRole('button',{name:'Thoát toàn màn hình',exact:true})).toBeFocused();await expect(modal).toContainText('6–10');await expect(modal.locator('.crm-sales-total')).toContainText('23,00%')
  const full=await modal.boundingBox();expect(full!.x).toBe(0);expect(full!.y).toBe(0);expect(full!.width).toBe(1440);expect(full!.height).toBe(1000)
  await page.screenshot({path:'../../../.impeccable/review/crm-report-daily-1009/fullscreen.png',fullPage:false})
  await page.keyboard.press('Escape');await expect(modal).toHaveCount(0);await expect(open).toBeFocused();await expect(page.locator('.crm-sales-pagination')).toContainText('6–10');expect(await page.evaluate(()=>document.body.style.overflow)).not.toBe('hidden')
@@ -54,14 +55,14 @@ test('Expanded ledger moves up and fullscreen preserves data, focus and Escape',
 })
 
 test('Display-only 60-person sample has paging, scrolling and correct totals without imports',async({page,context})=>{
- const calls=await fixture(context);await page.setViewportSize({width:1440,height:1000});await page.goto(reportRoute);await expect(page.locator('.crm-sales-total')).toContainText('23%')
+ const calls=await fixture(context);await page.setViewportSize({width:1440,height:1000});await page.goto(reportRoute);await expect(page.locator('.crm-sales-total')).toContainText('23,00%')
  await expect(page.getByText('Cách tính & nguồn số liệu',{exact:true})).toHaveCount(0);await expect(page.getByText('Giao hàng & các chỉ số bổ sung',{exact:true})).toHaveCount(0)
  const n=calls.length;await page.getByRole('button',{name:'Xem số liệu mẫu',exact:true}).click();await expect(page.getByRole('status')).toContainText('Dữ liệu minh họa');await expect(page.locator('.crm-sales-pagination')).toContainText('1–25 trên 60');await expect(page.locator('.crm-sales-total')).toContainText('287.714.000');await expect(page.locator('.crm-sales-total')).toContainText('1.377.000.000');expect(calls.length).toBe(n)
  await page.getByRole('button',{name:'Sau',exact:true}).click();await expect(page.locator('.crm-sales-pagination')).toContainText('26–50 trên 60');await expect(page.locator('.crm-sales-total')).toContainText('1.377.000.000')
  await page.getByLabel('Dòng mỗi trang').selectOption('100');await expect(page.locator('.crm-sales-ledger tbody tr')).toHaveCount(61);await expect(page.getByRole('button',{name:'Nguyễn Minh Anh',exact:true})).toHaveCount(0)
  await page.screenshot({path:'../../../.impeccable/review/crm-report-daily-1009/sample-desktop.png',fullPage:true});await page.getByRole('button',{name:'Toàn màn hình',exact:true}).click();await page.screenshot({path:'../../../.impeccable/review/crm-report-daily-1009/sample-fullscreen.png',fullPage:false})
  await page.keyboard.press('Escape');await page.setViewportSize({width:390,height:844});await page.screenshot({path:'../../../.impeccable/review/crm-report-daily-1009/sample-mobile.png',fullPage:true});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
- await page.getByRole('button',{name:'Trở về dữ liệu thật',exact:true}).click();await expect(page.locator('.crm-sales-total')).toContainText('23%');await expect(page.locator('.crm-sales-pagination')).toContainText('trên 11');await expect(page.locator('.crm-sales-sample-note')).toHaveCount(0);expect(calls.length).toBe(n+1)
+ await page.getByRole('button',{name:'Trở về dữ liệu thật',exact:true}).click();await expect(page.locator('.crm-sales-total')).toContainText('23,00%');await expect(page.locator('.crm-sales-pagination')).toContainText('trên 11');await expect(page.locator('.crm-sales-sample-note')).toHaveCount(0);expect(calls.length).toBe(n+1)
 })
 
 
