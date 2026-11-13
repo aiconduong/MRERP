@@ -90,3 +90,15 @@ Nghiệm thu [HR mở rộng](testing/hr-expansion-acceptance.md) trước khi t
 ## Gói demo 06/10/2026
 
 [ADR-0021](decisions/0021-hr-demo-half-day-and-workflow.md) chốt KPI do Leader đặt, sao chép cấu trúc/lịch sử/thông báo; tuyển dụng xem trước/lọc/lịch phỏng vấn; nghỉ nửa ngày và thứ Bảy cả ngày. Hoàn thiện và kiểm tra local trước demo; không nâng trạng thái nghiệm thu hoặc tự triển khai VPS.
+
+## Identity pilot local — 08/10/2026
+
+Đợt Identity local theo [ADR-0030](decisions/0030-keycloak-local-pilot.md): hai môi trường độc lập, Keycloak thật cho pilot và mock/chuyển vai trò cho debug. Theo dõi [acceptance](testing/identity-pilot-acceptance.md); production/VPS vẫn là đợt riêng.
+
+## MRECRM local — 07/10/2026
+
+Phạm vi mới theo [ADR-0029](decisions/0029-crm-local-orders-ads-cod.md): đơn hàng, chi phí/báo cáo và đối soát COD qua XLSX. Backend/database/quyền riêng, cầu nối phiên chỉ local. Đã hiện thực, chờ nghiệm thu nghiệp vụ; không nâng trạng thái production. Nguồn chuẩn: [yêu cầu](product/crm-requirements.md), [contract](architecture/crm-contract.md), [acceptance](testing/crm-acceptance.md), [vận hành](operations/crm-local.md).
+
+## CRM Theo dõi bán hàng và hiệu suất — 08/10/2026
+
+Đã hiện thực và kiểm chứng local theo [ADR-0031](decisions/0031-crm-sales-performance.md): hai tab Thống kê, tổng kết tháng do Leader xác nhận và mục tiêu/xếp hạng trong một Team. Ads xem tổng hợp Team, quyền chi tiết đồng nghiệp giữ nguyên. Chưa tự tính xả tồn/lợi nhuận hoặc liên kết KPI/thưởng. Nguồn chuẩn: [yêu cầu CRM](product/crm-requirements.md), [contract](architecture/crm-contract.md), [acceptance](testing/crm-acceptance.md), [hướng dẫn](operations/crm-local.md) và [bằng chứng QA](testing/crm-performance-qa-20261008.md). Chờ Leader nghiệm thu nghiệp vụ.

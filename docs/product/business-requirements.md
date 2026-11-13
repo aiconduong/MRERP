@@ -52,6 +52,8 @@ People/HR Foundation Phase 1 được refinement tại [People stories](stories/
 
 **Chưa quyết định:** Identity Provider và workflow provisioning/deprovisioning production; chính sách này không được suy ra từ mock adapter development/test.
 
+**Đã chốt riêng cho pilot local, 08/10/2026:** [ADR-0030](../decisions/0030-keycloak-local-pilot.md) chọn Keycloak cho môi trường độc lập. Tài khoản công ty cấp, đổi password lần đầu tại Identity, khóa/reset/nghỉ việc và lỗi đồng bộ theo [contract pilot](../architecture/identity-pilot-contract.md). Bản debug giữ tài khoản demo/chuyển vai trò. Không mở Internet, chưa thay quyết định production ở trên.
+
 **Đã chốt cục bộ qua ADR-0013.** Recruitment nằm dưới navigation Nhân sự nhưng là code module riêng; workflow, scope và retention baseline nằm tại [Yêu cầu Phase 3](phase-3-requirements.md).
 
 ## 3. Dashboard và khả năng chịu lỗi

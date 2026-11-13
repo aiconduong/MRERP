@@ -79,3 +79,15 @@ Tiếp theo: [05 — Hướng dẫn và vận hành](05-huong-dan-va-van-hanh.md
 Phần nhập công Excel phải đạt [acceptance Leave/Attendance](testing/leave-attendance-acceptance.md), gồm mapping, preview/commit, chống ghi đè và scope own/Team/company.
 
 Phần Sao & Đổi thưởng ADR-0020 phải đạt [acceptance Phase 3](testing/phase-3-acceptance.md), gồm quyền quản trị, hạn mức, chống chi/giữ/hoàn trùng, tồn kho và snapshot; chưa nghiệm thu chỉ vì đã duyệt ADR.
+
+## Identity pilot local — 08/10/2026
+
+Identity pilot local bổ sung [acceptance riêng](testing/identity-pilot-acceptance.md) theo [ADR-0030](decisions/0030-keycloak-local-pilot.md). Kết quả test local không thay nghiệm thu hoặc readiness production.
+
+## MRECRM local — 07/10/2026
+
+Phạm vi mới theo [ADR-0029](decisions/0029-crm-local-orders-ads-cod.md): đơn hàng, chi phí/báo cáo và đối soát COD qua XLSX. Backend/database/quyền riêng, cầu nối phiên chỉ local. Đã hiện thực, chờ nghiệm thu nghiệp vụ; không nâng trạng thái production. Nguồn chuẩn: [yêu cầu](product/crm-requirements.md), [contract](architecture/crm-contract.md), [acceptance](testing/crm-acceptance.md), [vận hành](operations/crm-local.md).
+
+## CRM Theo dõi bán hàng và hiệu suất — 08/10/2026
+
+Đã hiện thực và kiểm chứng local theo [ADR-0031](decisions/0031-crm-sales-performance.md): hai tab Thống kê, tổng kết tháng do Leader xác nhận và mục tiêu/xếp hạng trong một Team. Ads xem tổng hợp Team, quyền chi tiết đồng nghiệp giữ nguyên. Chưa tự tính xả tồn/lợi nhuận hoặc liên kết KPI/thưởng. Nguồn chuẩn: [yêu cầu CRM](product/crm-requirements.md), [contract](architecture/crm-contract.md), [acceptance](testing/crm-acceptance.md), [hướng dẫn](operations/crm-local.md) và [bằng chứng QA](testing/crm-performance-qa-20261008.md). Chờ Leader nghiệm thu nghiệp vụ.

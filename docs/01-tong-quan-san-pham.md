@@ -56,3 +56,11 @@ Có tài khoản MRERP không tự động cấp quyền vào CRM, ASSETCONTROL,
 - [Open decisions](decisions/open-decisions.md)
 
 Tiếp theo: [02 — Yêu cầu sản phẩm](02-yeu-cau-san-pham.md).
+
+## MRECRM local 07/10/2026
+
+Đơn hàng, chi phí/báo cáo và đối soát COD qua XLSX đã được hiện thực local theo [ADR-0029](decisions/0029-crm-local-orders-ads-cod.md), chờ nghiệm thu nghiệp vụ. Có backend/database/quyền riêng, không chuyển demo thành dữ liệu thật. Identity/deployment production vẫn chưa chốt. Xem [hướng dẫn sử dụng](operations/crm-local.md).
+
+## CRM Theo dõi bán hàng và hiệu suất — 08/10/2026
+
+Đã hiện thực và kiểm chứng local theo [ADR-0031](decisions/0031-crm-sales-performance.md): hai tab Thống kê, tổng kết tháng do Leader xác nhận và mục tiêu/xếp hạng trong một Team. Ads xem tổng hợp Team, quyền chi tiết đồng nghiệp giữ nguyên. Chưa tự tính xả tồn/lợi nhuận hoặc liên kết KPI/thưởng. Nguồn chuẩn: [yêu cầu CRM](product/crm-requirements.md), [contract](architecture/crm-contract.md), [acceptance](testing/crm-acceptance.md), [hướng dẫn](operations/crm-local.md) và [bằng chứng QA](testing/crm-performance-qa-20261008.md). Chờ Leader nghiệm thu nghiệp vụ.

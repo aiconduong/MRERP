@@ -122,3 +122,15 @@ Các điểm đã chốt gồm Captain có permission nền như Staff; Leader q
 - [Ma trận phân quyền People](people-authorization-matrix.md)
 - [Test strategy](../testing/test-strategy.md)
 - [Open decisions](../decisions/open-decisions.md)
+
+## Ngoại lệ local MRECRM 07/10/2026
+
+[ADR-0029](../decisions/0029-crm-local-orders-ads-cod.md) chốt cầu nối phiên qua API MRERP cho development/test; không dùng OIDC production chưa được chọn. [Ma trận CRM](crm-authorization-matrix.md) và [contract](crm-contract.md) xác định scope và field redaction cho các chức năng đã hiện thực.
+
+## Identity pilot local 08/10/2026
+
+[ADR-0030](../decisions/0030-keycloak-local-pilot.md) chốt Keycloak local riêng, giữ mock/debug riêng. [Contract pilot](identity-pilot-contract.md) mở rộng baseline; production topology và SSO ngoài pilot chưa chốt.
+
+## Identity production ERP–CRM — 09/11/2026
+
+**Đã chốt** theo [ADR-0069](../decisions/0069-native-identity-vps-crm-access.md): native Django Identity trong deployable ERP; cùng origin ERP/CRM, phiên server-side 8 giờ/idle30 phút, CSRF, throttle và đổi mật khẩu tạm bắt buộc. Thay yêu cầu IdP bên ngoài cho ERP–CRM; Keycloak chỉ pilot riêng. Bridge ký Ed25519, TTL30 giây, ràng buộc phương thức/đường dẫn/cookie/CSRF/body và nonce dùng một lần. Không đọc DB chéo. Tiến độ kỹ thuật xem [readiness](../operations/vps-production-readiness.md).

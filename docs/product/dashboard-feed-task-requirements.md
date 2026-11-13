@@ -31,6 +31,11 @@ Tài liệu này là source of truth nghiệp vụ cho ba module được mở c
 
 ## Công việc và mục tiêu
 
+- Tên hiển thị từ 06/10/2026: **Giao việc & Tiến độ**. Task vẫn là thuật ngữ/domain và UUID chuẩn, không đổi mô hình dữ liệu.
+- Danh sách gọn, mở chi tiết khi chọn một việc. `Việc của tôi` chỉ gồm việc actor thực hiện; `Đã giao` gồm việc actor giao cho người khác; Leader/CEO có phạm vi Team/company và tab `Chờ tôi xác nhận` theo quyền server.
+- Tìm kiếm theo tên việc/người/mã nhân sự, lọc trạng thái, quá hạn, người thực hiện và Team; sắp xếp theo việc cần xử lý, deadline hoặc ngày giao. Tải đủ các trang API trong phạm vi được phép để bộ lọc/count không bỏ sót việc sau trang đầu; hiển thị 15 việc mỗi trang giao diện.
+- Mục tiêu và lịch lặp nằm ở tab riêng. Biểu mẫu giao việc chỉ hiện người nhận phù hợp; mục tiêu liên kết phải đúng Team/timebox. Chi tiết cho sửa nội dung theo policy hiện có, lưu tiến độ, thêm file và gửi/duyệt kết quả; có thông báo lỗi, trạng thái đang lưu và xác nhận trước khi xóa file/dừng lịch.
+
 - Staff/HR đọc Task mình tạo hoặc được giao; Leader thêm Team đang lãnh đạo; CEO company scope.
 - Staff/HR chỉ tự giao; Leader giao trong Team; CEO giao toàn công ty nhưng không tạo self-task.
 - Task có title, description, creator, assignee, Team, deadline ngày+giờ, progress 0–100, Goal tùy chọn và audit metadata.
@@ -46,3 +51,8 @@ Tài liệu này là source of truth nghiệp vụ cho ba module được mở c
 - Task cancel/delete, dependency, checklist hoặc Kanban production.
 - Object storage production, antivirus product cụ thể hoặc CDN media.
 - CRM/ASSETCONTROL integration hoặc lựa chọn Identity Provider.
+
+
+### Thu gọn giao diện Giao việc — 28/10/2026
+
+Theo yêu cầu người dùng, bỏ hàng sáu tab. Danh sách chính dùng bộ chọn Xem việc (cá nhân, đã giao, Team/toàn công ty, chờ xác nhận theo quyền), tìm kiếm và ba thao tác Giao việc, Bộ lọc, Thêm. Bộ lọc mở trạng thái/người/Team/sắp xếp; Thêm mở Mục tiêu, Lịch lặp theo quyền và Làm mới. Có nút Chờ xác nhận kèm số lượng khi phát sinh. Giữ nguyên nghiệp vụ, dữ liệu, phân trang và quyền server hiện tại.

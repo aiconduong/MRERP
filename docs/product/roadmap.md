@@ -1,5 +1,9 @@
 # Roadmap MRERP
 
+**Đã chốt 06/10/2026:** [ADR-0026](../decisions/0026-weekly-images-monthly-excel.md) mở Bảng công theo kỳ: ảnh Đầu tháng/tuần, Excel cả tháng; bỏ tab lịch nghỉ. Implementation và kiểm chứng kỹ thuật hoàn tất trên Docker local, finish reviewer trả `ship`; bằng chứng theo [Leave/Attendance acceptance](../testing/leave-attendance-acceptance.md). Chờ nghiệm thu nghiệp vụ HR/Leader; chưa deploy VPS.
+
+**Bổ sung đã hiện thực local 06/10:** [ADR-0027](../decisions/0027-attendance-source-retention-and-image-replacement.md) giữ file ảnh/Excel ba tháng lịch từ ngày đăng, dọn hàng ngày nhưng giữ số công và lịch sử. Khôi phục Thay ảnh cho HR trên ảnh Cả tháng cũ; nhập Excel toàn công ty chưa triển khai trong bước này. 74 backend tests và hai E2E đạt; migration 0010 đã áp dụng sau backup, chưa có nguồn quá hạn. Nghiệm thu sản phẩm vẫn riêng tại [tiêu chí retention](../testing/leave-attendance-acceptance.md#file-ba-tháng-và-thay-ảnh-tháng-cũ--adr-0027).
+
 **Đã chốt 03/10/2026:** [ADR-0022](../decisions/0022-short-recruitment-pipeline.md) rút gọn pipeline tuyển dụng và thêm kế hoạch sử dụng nhân sự nội bộ, giữ duyệt tin. Implementation hoàn tất local / Chờ nghiệm thu sản phẩm theo [HR acceptance](../testing/hr-expansion-acceptance.md).
 
 **Cập nhật được duyệt 01/10/2026:** ưu tiên [Tuyển dụng công khai và đánh giá KPI](hr-expansion-requirements.md) trước MKTLogin theo ADR-0017/0018. Quyền Leader với CV/pipeline và quy trình draft → gửi duyệt thay thế baseline tuyển dụng cũ ở phần bên dưới. Các phần khác giữ trạng thái riêng.
@@ -109,8 +113,50 @@ Backlog dùng [Definition of Ready](../testing/definition-of-ready.md) làm cổ
 
 **Mockup được duyệt triển khai 03/10/2026:** [bản mẫu độc lập](../../prototype/crm/README.md) minh họa 60 đơn từ ba nguồn, chi tiết đơn và thống kê. Chỉ phục vụ duyệt trải nghiệm; không thay trạng thái nghiệp vụ CRM, không chốt quy trình, mapping nguồn hay quyền dữ liệu.
 
-**Cập nhật được duyệt 03/10/2026:** CRM tại `/crm` có giao diện riêng (header/menu MRECRM, Về MRERP), mở từ ERP trong tab mới và dùng phiên local hiện có. Đơn hàng/Thống kê triển khai **demo giao diện** với 60 đơn giả / 72 bản ghi nguồn, bộ lọc và chi tiết; Quảng cáo/Kế toán vẫn là nội dung chuẩn bị, thêm `/crm/review` để duyệt quy trình/nguồn chuẩn/quyền. **Nghiệp vụ CRM thật chưa triển khai:** không có API, database hoặc connector; demo không chốt production deployment/Identity/SSO hay quyền dữ liệu CRM.
+**Lịch sử 03/10/2026 (được thay thế bởi ADR-0029 ngày 07/10):** CRM tại `/crm` có giao diện riêng (header/menu MRECRM, Về MRERP), mở từ ERP trong tab mới và dùng phiên local hiện có. Đơn hàng/Thống kê triển khai **demo giao diện** với 60 đơn giả / 72 bản ghi nguồn, bộ lọc và chi tiết; Quảng cáo/Kế toán vẫn là nội dung chuẩn bị, thêm `/crm/review` để duyệt quy trình/nguồn chuẩn/quyền. **Nghiệp vụ CRM thật chưa triển khai:** không có API, database hoặc connector; demo không chốt production deployment/Identity/SSO hay quyền dữ liệu CRM.
 
 ## Ưu tiên demo 06/10/2026
 
 **Đã chốt 03/10:** hoàn thiện Đánh giá, Tuyển dụng và Nghỉ & Công theo [ADR-0021](../decisions/0021-hr-demo-half-day-and-workflow.md). Deadline dành cho demo local. Nhập Excel giữ nguyên; máy chấm công, payroll, MKTLogin và production không mở rộng. Implementation có bổ sung; trạng thái nghiệm thu sản phẩm vẫn riêng tại acceptance của HR/Leave.
+
+## Bảng công Team — 05/10/2026
+
+**Đã hiện thực local, chờ nghiệm thu sản phẩm:** [ADR-0023](../decisions/0023-team-attendance-publications.md). HR chọn Team/tháng, tải PNG/JPG/XLSX, xem trước rồi đăng; thành viên Team hiện tại xem file nguồn và lịch sử phiên bản qua API kiểm quyền. Không OCR/tính công hoặc thay luồng nhập công từng người.
+
+Bổ sung 05/10: Bảng công Excel theo Team có bảng xem trước cả tháng và ghép ngay trên dòng theo ADR-0024, đang kiểm thử local. Đọc ảnh OCR vẫn chưa triển khai; không tuyên bố đã tự nhập công từ ảnh.
+
+## Gọn Nghỉ & Công — 06/10/2026
+
+**Đã chốt / đã hiện thực local, chờ HR/Leader nghiệm thu:** [ADR-0025](../decisions/0025-unified-attendance-publication.md) gom một mục Bảng công, HR một form ảnh/Excel, Leader chỉ xem. Mẫu Chi Tiet đăng và nhập công atomic; ảnh chưa OCR. Không thay homepage, payroll hoặc kết nối máy. Bằng chứng nằm tại [Leave acceptance](../testing/leave-attendance-acceptance.md#tiêu-chí-luồng-thống-nhất).
+
+### Bảng công đơn giản — cập nhật 06/10/2026
+
+Theo phản hồi mới, loại Công dự kiến khỏi giao diện và bổ sung Thay ảnh cho HR trên bản hiện tại, dùng lại cơ chế phát hành version theo [ADR-0025](../decisions/0025-unified-attendance-publication.md). Ảnh cũ giữ trong Lịch sử để đối chiếu; không bổ sung OCR, API xóa hoặc chính sách thu hồi. Backend dự kiến/điều chỉnh giữ nguyên. Implementation local cần HR/Leader nghiệm thu nghiệp vụ.
+
+## CRM nghiệp vụ local 07/10/2026
+
+**Đã hiện thực local / Chờ nghiệm thu nghiệp vụ:** theo [ADR-0029](../decisions/0029-crm-local-orders-ads-cod.md), triển khai nền/quyền/nhập đơn → chi phí và báo cáo → đối soát COD. Thay trạng thái chỉ demo của CRM trong phạm vi này. Chưa connector, production hoặc kế toán tổng hợp. Xem [yêu cầu](crm-requirements.md) và [acceptance](../testing/crm-acceptance.md).
+
+## Identity pilot 08/10/2026
+
+Đã hiện thực và kiểm chứng Keycloak local riêng theo [ADR-0030](../decisions/0030-keycloak-local-pilot.md), giữ debug riêng; chờ nghiệm thu người dùng, chưa production. [Acceptance](../testing/identity-pilot-acceptance.md), [vận hành](../operations/identity-pilot.md).
+
+## CRM hiệu suất Team 08/10/2026
+
+**Đã hiện thực và kiểm chứng local / Chờ nghiệm thu nghiệp vụ:** [ADR-0031](../decisions/0031-crm-sales-performance.md) mở hai tab báo cáo, tổng kết XLSX do Leader xác nhận, mục tiêu tháng và Ads đọc tổng hợp Team. Số tự tính giữ nguồn riêng; công thức lợi nhuận/xả tồn chưa có. Không mở quyền chi tiết đồng nghiệp hoặc liên kết KPI/thưởng ERP. [Acceptance](../testing/crm-acceptance.md).
+
+Bằng chứng mở rộng ADR-0031: [báo cáo kiểm thử CRM 08/10/2026](../testing/crm-performance-qa-20261008.md).
+
+## Facebook source local
+
+ADR-0032 mở bộ kết nối nguồn chỉ đọc Facebook, thay giới hạn không connector trong phạm vi local này. Implementation in progress; nghiệm thu riêng. Không thay quy tắc báo cáo/CPQC, Google/Webcake hoặc production.
+
+
+## Nhập số liệu Sheet — 13/10/2026
+
+**Đã chốt.** ADR-0033 — nhập số liệu Sheet vào Thống kê: In progress, chờ kiểm thử và nghiệm thu; không thay nguồn API Facebook trong đợt này.
+
+
+## Nhập Sheet theo nhân sự — 13/10/2026
+
+**Đã chốt:** bổ sung chọn Employee ERP, nguồn orders/costs độc lập và file XLSX/CSV/TSV theo cập nhật ADR-0033. Giữ quyền CEO/Kế toán nhập, Leader/Ads đọc tổng hợp Team. Backend kiểm Employee thuộc Team; thay thế chỉ người/nguồn/kỳ được xác nhận. Chờ nghiệm thu local.

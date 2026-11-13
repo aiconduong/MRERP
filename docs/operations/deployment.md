@@ -1,8 +1,20 @@
 # Deployment và vận hành
 
+## Khởi động local ổn định — 07/11/2026
+
+Đã chốt theo yêu cầu người dùng: backend đợi kết nối database thực hiện được `SELECT 1` trước khi chạy API; thử lại mỗi 3 giây khi database chưa sẵn sàng. `local_runtime.py` chạy Django không autoreload để lỗi khởi động kết thúc tiến trình chính và Docker `restart: unless-stopped` có thể phục hồi. Không chạy migration hoặc seed khi mở app.
+
+Backend có healthcheck database và API phiên đăng nhập. Frontend chờ backend healthy. `start-mrerp.bat` gọi `scripts/start-local.ps1`, giữ danh sách Compose overlay của backend hiện hành, đợi dịch vụ healthy và kiểm tra JSON phiên qua cổng 4173 trước khi mở trình duyệt. Timeout báo lỗi và không mở app. Có thể chạy trực tiếp `powershell -NoProfile -File scripts/start-local.ps1`; thêm `-NoBrowser` để kiểm tra không mở trình duyệt.
+
+Healthcheck báo tình trạng, không tự khởi động lại một tiến trình bị treo. Docker restart áp dụng khi tiến trình thoát; lỗi kết nối database tạm thời trong lúc phục vụ được thử lại ở request tiếp theo. Đây là môi trường local, không thay quyết định Identity hoặc cấu hình production.
+
+Kiểm chứng 07/11/2026: 4 unit tests pass; QA riêng khởi động API trước database ghi nhận trạng thái chờ rồi phục vụ được. Sau migration chỉ trên database QA trống, readiness trả 0; tắt database trả 1, bật lại trả 0. Gửi SIGINT làm tiến trình web thoát, restart count tăng từ 0 lên 1 và readiness trở lại 0. Launcher chạy bằng Windows PowerShell với `-NoBrowser` thành công; backend local healthy và `/api/v1/auth/session/` qua cổng 4173 trả HTTP 200. Đã xóa container, volume và mạng QA; không migration database thật.
+
 Tài liệu này là source of truth chịu trách nhiệm chính cho topology mục tiêu, khả năng tách CRM, backup và observability. Bản đọc ngắn nằm tại [05 — Hướng dẫn và vận hành](../05-huong-dan-va-van-hanh.md).
 
 ## 1. Nguyên tắc triển khai
+
+Đợt chuẩn bị ngày 07/11/2026 đã có [số đo và khuyến nghị VPS ERP/CRM](vps-sizing-20261107.md), cùng [gói candidate](../../ops/vps/README.md). Số đo này thay nhận định cũ “CRM chỉ có frontend local” ở phần khảo sát lịch sử bên dưới; chưa đóng các quyết định Identity/production.
 
 **Đã chốt về ranh giới:**
 
@@ -236,3 +248,7 @@ Quy trình chuyển đề xuất cho quy mô ban đầu:
 5. Giữ bản cũ và backup trong thời hạn được duyệt. Rollback trước khi bản đích nhận ghi có thể quay lại bản cũ; sau khi bản đích đã nhận dữ liệu mới, cần dừng ghi và đồng bộ/restore ngược có kiểm chứng, không chỉ đổi DNS.
 
 Chưa cam kết migration không downtime hoặc thời lượng downtime. Hai VPS theo bố trí trên tách tải và phạm vi sự cố, không phải HA: mất VPS ASSETCONTROL thì ASSETCONTROL ngừng; MRERP giữ nghiệp vụ lõi nhờ snapshot/fallback theo contract. Chi phí phương án B là 300.000 đồng/tháng hiện tại cộng VPS mới và các khoản backup/domain/dịch vụ cần dùng; chưa có báo giá VPS mới để tính tổng.
+
+## Chuẩn bị production native 09/11/2026
+
+Kế hoạch được duyệt theo [ADR-0069](../decisions/0069-native-identity-vps-crm-access.md); theo dõi [readiness](vps-production-readiness.md). Overlay compose.vps-production.yaml đặt sau candidate và các integration overlays hiện hành. Không chạy trên project local. Chưa bật ngoài Internet hoặc đổi webhook. Caddy là proxy public duy nhất, backend không publish port; chỉ bật TRUST_PROXY_HEADERS trong topology này, Caddy ghi đè X-Real-IP.

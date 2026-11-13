@@ -88,3 +88,11 @@ Tiếp theo: [04 — Tiêu chí nghiệm thu](04-tieu-chi-nghiem-thu.md).
 [ADR-0019](decisions/0019-attendance-excel-import.md) bổ sung nhập Excel trong leave_domain; [contract](architecture/leave-attendance-contract.md#7-contract-nhập-excel-theo-adr-0019) tách kết quả nguồn khỏi công dự kiến.
 
 [ADR-0020](decisions/0020-stars-redemption-and-recognition.md) mở rộng rewards_domain với catalog, redemption và hạn mức Team; contract transaction/hold/refund tại [contract Phase 3](architecture/phase-3-contract.md).
+
+## MRECRM local — 07/10/2026
+
+Phạm vi mới theo [ADR-0029](decisions/0029-crm-local-orders-ads-cod.md): đơn hàng, chi phí/báo cáo và đối soát COD qua XLSX. Backend/database/quyền riêng, cầu nối phiên chỉ local. Đã hiện thực, chờ nghiệm thu nghiệp vụ; không nâng trạng thái production. Nguồn chuẩn: [yêu cầu](product/crm-requirements.md), [contract](architecture/crm-contract.md), [acceptance](testing/crm-acceptance.md), [vận hành](operations/crm-local.md).
+
+## CRM Theo dõi bán hàng và hiệu suất — 08/10/2026
+
+Đã hiện thực và kiểm chứng local theo [ADR-0031](decisions/0031-crm-sales-performance.md): hai tab Thống kê, tổng kết tháng do Leader xác nhận và mục tiêu/xếp hạng trong một Team. Ads xem tổng hợp Team, quyền chi tiết đồng nghiệp giữ nguyên. Chưa tự tính xả tồn/lợi nhuận hoặc liên kết KPI/thưởng. Nguồn chuẩn: [yêu cầu CRM](product/crm-requirements.md), [contract](architecture/crm-contract.md), [acceptance](testing/crm-acceptance.md), [hướng dẫn](operations/crm-local.md) và [bằng chứng QA](testing/crm-performance-qa-20261008.md). Chờ Leader nghiệm thu nghiệp vụ.

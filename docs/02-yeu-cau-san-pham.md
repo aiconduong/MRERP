@@ -81,3 +81,11 @@ People/HR Foundation là slice nghiệp vụ đầu tiên của Phase 1. Cấu h
 Tiếp theo: [03 — Thiết kế kỹ thuật](03-thiet-ke-ky-thuat.md).
 
 Nhập bảng chấm công Excel được **Đã chốt** riêng qua [yêu cầu Leave/Attendance](product/leave-attendance-requirements.md#6-nhập-bảng-công-hr-từ-excel); chưa kết nối thiết bị.
+
+## MRECRM local — 07/10/2026
+
+Phạm vi mới theo [ADR-0029](decisions/0029-crm-local-orders-ads-cod.md): đơn hàng, chi phí/báo cáo và đối soát COD qua XLSX. Backend/database/quyền riêng, cầu nối phiên chỉ local. Đã hiện thực, chờ nghiệm thu nghiệp vụ; không nâng trạng thái production. Nguồn chuẩn: [yêu cầu](product/crm-requirements.md), [contract](architecture/crm-contract.md), [acceptance](testing/crm-acceptance.md), [vận hành](operations/crm-local.md).
+
+## CRM Theo dõi bán hàng và hiệu suất — 08/10/2026
+
+Đã hiện thực và kiểm chứng local theo [ADR-0031](decisions/0031-crm-sales-performance.md): hai tab Thống kê, tổng kết tháng do Leader xác nhận và mục tiêu/xếp hạng trong một Team. Ads xem tổng hợp Team, quyền chi tiết đồng nghiệp giữ nguyên. Chưa tự tính xả tồn/lợi nhuận hoặc liên kết KPI/thưởng. Nguồn chuẩn: [yêu cầu CRM](product/crm-requirements.md), [contract](architecture/crm-contract.md), [acceptance](testing/crm-acceptance.md), [hướng dẫn](operations/crm-local.md) và [bằng chứng QA](testing/crm-performance-qa-20261008.md). Chờ Leader nghiệm thu nghiệp vụ.

@@ -180,3 +180,7 @@ Mỗi phần prototype phải được phân loại: dùng trực tiếp, dùng 
 - [Tích hợp hệ sinh thái](ecosystem-integration.md)
 - [Deployment](../operations/deployment.md)
 - [Dashboard–Feed–Task contract](dashboard-feed-task-contract.md)
+
+## CRM local đã duyệt 07/10/2026
+
+[ADR-0029](../decisions/0029-crm-local-orders-ads-cod.md) cho phép scaffold Django/DRF CRM modular monolith riêng, database/media/queue riêng; frontend tiếp tục `/crm`. Cầu nối xác minh phiên từng request chỉ development/test. Production Identity/deployment vẫn chưa quyết định.

@@ -30,7 +30,7 @@ Staff nhận `basic` trong cùng Team; Leader nhận `basic` toàn công ty. Pro
 
 ### 2.3 Input của form thêm nhân sự
 
-**Đã chốt về yêu cầu nghiệp vụ:** form luôn nhận mã nhân sự và có checkbox chọn tạo tài khoản. Username chỉ bắt buộc khi checkbox bật; server sinh mật khẩu tạm và trả đúng một lần. HR chỉ được tạo với trạng thái `Thử việc`.
+**Đã chốt về yêu cầu nghiệp vụ:** form luôn nhận mã nhân sự và có checkbox chọn tạo tài khoản. Theo [ADR-0040](../decisions/0040-employee-codes-and-local-cleanup.md), username tự lấy từ mã nhân sự khi checkbox bật; server sinh mật khẩu tạm và trả đúng một lần. HR chỉ được tạo với trạng thái `Thử việc`.
 
 **Đã chốt về outcome:** nếu checkbox bật, một lần bấm Lưu phải tạo/liên kết được cả account Identity lẫn Employee trước khi trả thành công. Nếu checkbox tắt, chỉ tạo Employee và để account mapping rỗng.
 
@@ -38,9 +38,9 @@ Staff nhận `basic` trong cùng Team; Leader nhận `basic` toàn công ty. Pro
 
 | Input | Owner/nơi lưu | Trạng thái |
 |---|---|---|
-| Mã nhân sự | MRERP `Employee` | Bắt buộc, nhập tự do tối đa 64 ký tự, duy nhất không phân biệt hoa/thường |
+| Mã nhân sự | MRERP `Employee` | Bắt buộc, `MRE` + chữ số ASCII biểu diễn số dương, tối đa 64 ký tự; giữ số 0 đầu; duy nhất không phân biệt hoa/thường. HR/CEO nhập và sửa, không tự cấp số |
 | Tạo tài khoản | Command input | Boolean; mặc định bật trong quick-create |
-| Tài khoản | Identity Provider; MRERP chỉ giữ mapping subject sau provisioning | Ownership **Đã chốt**; mock username là duy nhất; production format/recovery **Chưa quyết định** |
+| Tài khoản | Identity Provider; MRERP chỉ giữ mapping subject sau provisioning | Ownership **Đã chốt**; username trùng mã nhân sự; đổi đồng thời trong transaction mock. Rename OIDC account hiện bị chặn; recovery provider cần quyết định riêng |
 | Mật khẩu khởi tạo | Identity Provider/auth subsystem | Ownership **Đã chốt**; không lưu trong Employee/log/audit/response; không bắt buộc đổi lần đầu trong mock slice |
 | Trạng thái công việc | MRERP `Employee`/history | Initial value `Thử việc` **Đã chốt** cho HR create flow |
 
@@ -136,3 +136,35 @@ Account provisioning không phải database transaction xuyên MRERP–IdP. ADR-
 - [People authorization matrix](people-authorization-matrix.md)
 - [Data ownership](data-ownership.md)
 - [Identity và phân quyền](identity-and-authorization.md)
+
+## Cập nhật 22/10/2026 — mã do HR quản lý
+
+Theo [ADR-0040](../decisions/0040-employee-codes-and-local-cleanup.md), `PATCH /people/employees/{uuid}/` nhận thêm `employee_code` cùng `expected_version`. HR/CEO sửa mã và username trong cùng transaction mock; không đổi UUID, password, quyền hoặc Team. Staff self-edit không nhận field này. Mã trùng, username trùng, version cũ hoặc sai định dạng bị từ chối. Create/provision/conversion lấy username từ mã; CSV áp dụng cùng quy tắc. Hồ sơ legacy không đổi mã vẫn sửa được field khác.
+
+Ngoại lệ dọn dữ liệu local đã được người dùng xác nhận: giữ Thế Anh, Team EDU và 6 thành viên; xóa cứng phần còn lại cùng dữ liệu phụ thuộc sau backup/restore drill. Không áp dụng ngoại lệ này vào API lifecycle thông thường hoặc production.
+
+## Mã chấm công — ADR-0041
+
+Projection HR thêm attendance_code (chuỗi hoặc rỗng). PATCH employee nhận attendance_code tùy chọn, tối đa 64 ký tự, không khoảng trắng, giữ số 0 đầu; expected_version, audit và capability change_employee. Trùng mã bị chặn; basic/Leader/self không lộ trường này. Dùng AttendanceEmployeeMapping một-một hiện có, không migration.
+
+## Bàn giao tên đăng nhập — 22/10/2026
+
+Theo [ADR-0042](../decisions/0042-account-username-handover.md), Employee có `joined_on` nullable. `AccountHandover` giữ liên kết PROTECT từ người cũ sang người mới, username, ended_on, joined_on, actor, note, created_at; mỗi người tối đa một lần nhận và một lần chuyển. Ngày gia nhập đã gắn bàn giao không sửa thông thường. Employee UUID và User ID mới bảo đảm lịch sử vẫn thuộc từng người. Người cũ bị khóa vĩnh viễn; người mới Staff/Thử việc, mật khẩu riêng. Mã nhân sự mới riêng; username đã nhận bàn giao không đổi khi chỉnh mã. Không tự phân phối lại dữ liệu theo ngày. Đây là ngoại lệ với username=employee_code; các luồng cấp mới thông thường giữ quy tắc ADR-0040.
+
+## Quyền riêng mã chấm công
+
+attendance_code chỉ xuất hiện với People HR hoặc grant trực tiếp view_attendance_code. Người được chỉ định có thể nhận trường trong projection cơ bản, không nhận các trường HR khác. CEO không mặc định nhận trường. PATCH cần thêm quyền change_employee; lịch sử thay đổi mã được che với người không được xem.
+
+## Bộ lọc chính thức/thử việc — 22/10/2026
+
+GET employees nhận employment_status=official hoặc probation, lọc trước phân trang. Response thêm status_counts (all, official, probation), đếm toàn bộ queryset trong scope và search/Team hiện tại trước lọc trạng thái. Số tổng trên giao diện là nút lọc, chọn lại hồ sơ để bỏ trạng thái; không đổi quyền đọc.
+
+## Vị trí công việc — 09/11/2026
+
+**Đã chốt** theo [ADR-0070](../decisions/0070-job-titles-and-ads-participation.md): `job_title` dùng bốn nhãn chuẩn; HR/CEO sửa với expected_version/audit. `job_title_options` trả lựa chọn theo Team; trống là chưa xác định. Vị trí độc lập rank, CRMAccessGrant và mã Ads. Context CRM/xếp hạng thêm job_title/rank, không thêm PII.
+
+## Phân nhóm Trend — 11/11/2026
+
+**Đã chốt theo yêu cầu trực tiếp:** Trend Ads do Vương Đình Tâm (MRE020) lãnh đạo; Trend Test do Phạm Hải Ninh (MRE005) lãnh đạo. Tạo hai Team với UUID riêng, chuyển hai Leader bằng dịch vụ membership có lịch sử và audit; không sửa UUID/Team của dữ liệu CRM lịch sử. Lệnh `split_trend_teams --actor <mã CEO> --apply` thực hiện có transaction, kiểm tra danh tính và quyền, chạy lại không tạo trùng. Không có `--apply` chỉ xem trước.
+
+**Đang chờ danh sách:** 19 Staff chưa có vị trí Ads/Test giữ nguyên trong Team TREND cũ. Người dùng xác nhận sẽ cung cấp phân nhóm sau; chưa archive Team cũ, chưa suy vị trí hoặc chuyển hàng loạt. BackOffice chỉ có vị trí hành chính/kế toán theo ADR-0070, không chạy quảng cáo.

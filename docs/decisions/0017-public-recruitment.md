@@ -40,3 +40,7 @@ Theo [nghiệm thu HR mở rộng](../testing/hr-expansion-acceptance.md), backe
 ## Approval record
 
 Người sở hữu sản phẩm chấp nhận kế hoạch và yêu cầu hiện thực trong task ngày 2026-10-01.
+
+## Bổ sung được duyệt 17/10/2026
+
+Theo yêu cầu trực tiếp, Leader/HR/CEO có quyền quản lý tin được gia hạn tin đã duyệt/xuất bản trong scope để tuyển tiếp, kể cả đã đóng. Giữ nội dung/slug/hồ sơ; chọn ngày hợp lệ, kiểm concurrency và audit. Không dùng gia hạn để xuất bản tin nội bộ hoặc bỏ qua duyệt. Tin hết hạn/đóng chỉ hiện xem nội bộ, không có link công khai.

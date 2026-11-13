@@ -74,3 +74,94 @@ Một xác nhận trong chat chỉ được dùng khi thực sự xuất hiện 
 
 - [ADR-0021: Hoàn thiện demo HR, nghỉ nửa ngày và thứ Bảy](0021-hr-demo-half-day-and-workflow.md) — Accepted ngày 03/10/2026; demo local 06/10, KPI tự đặt bởi Leader.
 - [ADR-0022: Pipeline tuyển dụng gọn và kế hoạch sử dụng nhân sự](0022-short-recruitment-pipeline.md) — Accepted ngày 03/10/2026; bỏ Đề nghị, giữ duyệt tin.
+
+- [ADR-0023: HR đăng bảng công cho Team](0023-team-attendance-publications.md) — Accepted ngày 05/10/2026; ảnh/XLSX private, toàn Team hiện tại xem nguồn đã đăng.
+
+- [ADR-0024 — Bảng công tháng theo Team](0024-team-scoped-attendance-month-grid.md) — Accepted, Excel local; OCR chưa triển khai.
+
+- [ADR-0025 — Một mục Bảng công và một form ảnh/Excel](0025-unified-attendance-publication.md) — Accepted 06/10; nhập và đăng mẫu Excel atomic.
+
+- [ADR-0026 — Ảnh theo tuần, Excel cả tháng](0026-weekly-images-monthly-excel.md) — Accepted 06/10; kỳ theo lịch, thêm Đầu tháng, giữ lịch sử riêng theo kỳ.
+
+- [ADR-0027 — File bảng công ba tháng và thay ảnh](0027-attendance-source-retention-and-image-replacement.md) — Accepted 06/10; nguồn/cache hết hạn, số công/lịch sử giữ, phục hồi thay ảnh tháng cũ.
+
+- [ADR-0028 — Tổng kết công tháng và chính sách đi muộn](0028-attendance-month-summary-and-lateness-policy.md) — Proposed 06/10; chờ mẫu cột tổng kết HR, cách cộng tiền và đối chiếu pháp lý; chưa code khoản tiền.
+
+- [ADR-0029: MRECRM local](0029-crm-local-orders-ads-cod.md) — `Accepted` cho đơn hàng, quảng cáo, COD và cầu nối local; chưa chọn SSO production.
+- [ADR-0030: Keycloak pilot local](0030-keycloak-local-pilot.md) — `Accepted` cho đăng nhập và account lifecycle trong pilot độc lập; giữ debug riêng, chưa triển khai production.
+- [ADR-0031: Theo dõi bán hàng và hiệu suất](0031-crm-sales-performance.md) — `Accepted` local; tổng kết Leader xác nhận, mục tiêu tháng và quyền Ads đọc tổng hợp Team.
+
+- [ADR-0032 — Facebook source local](0032-facebook-source-local.md): Accepted, lấy nguồn CEO-only theo yêu cầu; chưa chi phí nghiệp vụ hoặc production.
+
+
+## Nhập số liệu Sheet — 13/10/2026
+
+**Đã chốt.** [ADR-0033 — Báo cáo Sheet đã xử lý](0033-crm-sheet-metrics.md) — Accepted.
+
+
+## Campaign Facebook theo Team — 14/10/2026
+
+Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign mới tách khỏi nguồn CEO, Sheet và AdCost. Leader xem Team, Ads chỉ own, CEO xem cả chưa nhận diện; Kế toán không có quyền API mới. Kết nối riêng theo Team, token chỉ ads_read/public_profile; reset có revision và công bố sau kiểm lại quyền ERP. Chi tiết quyền, yêu cầu, contract và acceptance tại [Campaign Facebook](../architecture/facebook-campaigns-contract.md). Chỉ local; nghiệm thu Meta thật được ghi nhận riêng, không suy từ QA giả.
+
+- [ADR-0035 — Facebook reader local](0035-facebook-reader-isolation.md): Accepted, cô lập token cũ bằng dịch vụ đọc/mTLS trên Docker local.
+
+- [ADR-0036 — CPQC campaign và tổng kỳ hiện có](0036-campaign-cpqc-report.md): Accepted, local EDU trước; phép tính thật phải có căn cứ đã xác nhận.
+
+- [ADR-0037 — CPQC Insights và backend tiếp tục](0037-insights-only-backend-collection.md): Accepted, thu thập nhẹ bền tại backend; công bố vẫn kiểm quyền ERP.
+
+- [ADR-0038 — Leader chỉ định cấu hình Facebook](0038-designated-leader-facebook-configuration.md): Accepted; envelope mã hóa, listener cấu hình mTLS riêng, panel thu gọn.
+
+- [ADR-0039: Excel công tháng và đối chiếu giờ](0039-hr-month-import.md) — Accepted, local.
+
+- [ADR-0040 — Mã nhân sự và dọn dữ liệu local](0040-employee-codes-and-local-cleanup.md): Accepted ngày 22/10/2026; HR chỉnh mã MRE + số, username theo mã; cleanup local một lần đã được xác nhận.
+
+- [ADR-0041 — Mã chấm công trong hồ sơ](0041-employee-attendance-code.md): Accepted, HR sửa mã và nhận diện Excel theo mã.
+
+- [ADR-0042 — Bàn giao tên đăng nhập](0042-account-username-handover.md): Accepted; giữ username, tách Employee/Identity và lịch sử, Mock Identity local.
+
+- [ADR-0043 — Ký hiệu công HR và chỉnh tổng tháng](0043-hr-attendance-marks-and-summary-edits.md): Accepted, dùng ký hiệu HR và sửa từng chỉ số có audit.
+
+- [ADR-0044: Công phép P và giới hạn công tháng](0044-paid-leave-workday-cap.md) — Accepted.
+
+- [ADR-0045: Thư mục tài liệu và phục hồi local](0045-document-folders-and-recovery.md) — Accepted.
+
+- [ADR-0042 — JD từ Tài liệu](0042-recruitment-jd-documents.md): lựa chọn vị trí và form gọn, nguồn Lark.
+
+- [ADR-0046: Tài liệu chỉ dùng link và chọn người duyệt nghỉ](0046-link-only-documents-and-leave-approver.md) — Accepted.
+
+- [ADR-0047: Đổi thưởng gọn và bảng Ads toàn công ty](0047-compact-rewards-and-company-ads-ranking.md) — Accepted.
+- [ADR-0048: Bảng Test từ MREKANBAN](0048-kanban-test-ranking.md) — Accepted; projection chỉ đọc, ký Ed25519, đếm thẻ theo tác giả.
+
+- [ADR-0049: Đồng bộ xếp hạng sau công bố CRM](0049-ranking-publication-sync.md) — Accepted; người dùng duyệt khóa ký riêng và bật đồng bộ local ngày 23/10/2026.
+- [ADR-0050: JD và form ứng tuyển tối giản](0050-public-jd-and-minimal-application.md) — Accepted; Họ tên + CV, bỏ điều kiện liên hệ bắt buộc.
+
+- [ADR-0052: Thử một JD tĩnh local](0052-local-static-jd-trial.md) — Accepted cho bản thử; giữ định dạng HR, form hiện hành và đo dung lượng/tốc độ, chưa chuyển hàng loạt.
+
+- [ADR-0053: JD tĩnh tại link tuyển dụng ERP](0053-static-jd-on-erp-careers.md) — Accepted local; áp dụng bản đã thử trên 4173, kiểm trạng thái tin bằng API ở server, giữ form/pipeline.
+
+- [ADR-0054: Thư viện JD tĩnh cho tin mới](0054-static-jd-catalog-for-new-openings.md) — Accepted local; 26 JD giữ layout HR, template theo nguồn sau duyệt, preview nội bộ có kiểm quyền, bỏ iframe Lark.
+
+- [ADR-0055: Lịch lấy dữ liệu CRM](0055-configurable-crm-daily-collection.md) — Accepted local; cấu hình trên Thống kê, kiểm quyền chạy nền, tự công bố và cập nhật Ads/Test.
+
+- [ADR-0056: Nhập file đơn hàng công ty](0056-company-order-file-intake.md) — Accepted local; preview, chống nhập lại, hàng chờ nghi trùng và số đơn trong Quản lý đơn hàng.
+
+
+- [ADR-0057: Doanh số khách đặt từ combo](0057-combo-order-sales.md) — Accepted; tiền hàng nguyên tệ, tách ship, sửa giá có audit và thống kê tại Quản lý đơn hàng.
+
+- [ADR-0058: Doanh số combo trong Thống kê](0058-combo-statistics-provisional-fx.md) — Accepted; doanh số theo ngày/nhân sự từ đơn đã nhận, tỷ giá PHP tạm và ngày thiếu để trống.
+
+- [ADR-0059: Facebook mỗi 30 phút](0059-interval-facebook-collection.md) — Accepted local; recent, backfill, tự công bố và polling phiên bản.
+
+- [ADR-0060: Bảo toàn CPQC và điều kiện xếp hạng](0060-cpqc-report-integrity.md) — Accepted local; khoản chưa phân bổ, lịch sử và freshness đúng nguồn.
+
+- [ADR-0066 — Webcake file blacklist và review local](0066-webcake-file-blacklist.md): Accepted; cấu hình ngoài Git, quyền CEO/Kế toán, chống trùng theo nhóm, Order dùng chung ledger.
+
+- [ADR-0068 — Kết nối Webcake theo nhân sự](0068-webcake-employee-connections.md): Accepted local; page động, chống trùng và bảo toàn cutover.
+
+- [ADR-0071 — Ô tỷ giá doanh số PHP/VND](0071-sales-exchange-rate-control.md).
+
+- [ADR-0073 — Tham chiếu sản phẩm báo cáo](0073-product-reporting-references.md).
+
+- [ADR-0076 — Lịch sử báo cáo được xác nhận từ Sheet](0076-confirmed-sheet-history.md).
+
+- [ADR-0077 — Gộp đọc CPQC trong một lượt kiểm quyền có giới hạn](0077-bounded-cpqc-group-read.md).

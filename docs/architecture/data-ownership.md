@@ -78,3 +78,7 @@ Không chuyển dữ liệu hoặc secret Nhà ZUZU sang MRE chỉ vì dùng chu
 - [People data contract](people-data-contract.md)
 - [Dashboard–Feed–Task contract](dashboard-feed-task-contract.md)
 - [Open decisions](../decisions/open-decisions.md)
+
+## CRM pilot local
+
+[ADR-0029](../decisions/0029-crm-local-orders-ads-cod.md) chốt database/credential CRM riêng cho local. CRM sở hữu đơn, dòng sản phẩm, chi phí, settlement, import/audit; MRERP sở hữu grant CRM gắn Employee và context/reference tối thiểu. Không đọc DB chéo; topology production tiếp tục mở.

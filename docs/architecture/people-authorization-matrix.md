@@ -97,9 +97,28 @@ Các rule của slice được ADR-0005 chấp nhận; rule ngoài slice không 
 
 - Captain/Manager account scope, MFA, production session revocation và break-glass.
 
-## 8. Tài liệu liên quan
+## 8. Bổ sung Identity pilot local (ADR-0030)
+
+Giữ nguyên capability và scope của CEO/HR/Leader. CEO/HR được thử lại đồng bộ tài khoản; Leader vẫn chỉ reset nhân sự Team mình, không tự reset. Staff đổi password trên Keycloak. Không lấy role từ browser/claim làm quyền nghiệp vụ. Bản OIDC không cung cấp persona và chặn endpoint debug tại server. Khóa/nghỉ việc chặn ngay ERP, phiên cũ không hồi sinh khi mở; lỗi đồng bộ không mở quyền. Chi tiết tại [contract pilot](identity-pilot-contract.md).
+
+## 9. Tài liệu liên quan
 
 - [People stories](../product/stories/phase-1-people-foundation.md)
 - [People data contract](people-data-contract.md)
 - [People acceptance scenarios](../testing/phase-1-people-acceptance.md)
 - [ADR-0005](../decisions/0005-people-authorization-and-field-policy.md)
+
+
+Cập nhật được duyệt 15/10/2026 (tạo Leader EDU): khi CEO cấp bundle `leader` cho nhân sự rank `staff`, API đồng thời nâng rank thành `leader`, tăng version và audit. Không tự tạo membership; quan hệ quản lý Team được gán riêng. Các bundle/rank khác giữ hành vi cũ. Việc này cho phép tạo Leader mới qua API mà không sửa database trực tiếp.
+
+## Mã nhân sự — 22/10/2026
+
+[ADR-0040](../decisions/0040-employee-codes-and-local-cleanup.md): capability `people_domain.change_employee` cho HR/CEO sửa `employee_code` toàn công ty và đồng bộ username mock. Staff/Leader không có quyền này; self-service không nhận mã nhân sự. Không cấp thêm capability trong cleanup local.
+
+## Quyền bàn giao tên đăng nhập
+
+[ADR-0042](../decisions/0042-account-username-handover.md): POST `/api/v1/people/employees/{uuid}/account/handover/` yêu cầu đồng thời add_employee, change_employee, change_employment_status, manage_employee_account, provision_employee_account, view_hr_detail (prefix people_domain). Company scope HR/CEO, cấm self, actor phải active; target đã Nghỉ việc. Payload HR có lịch sử bàn giao, profile tự xem/Staff/Leader không có. Không chuyển quyền hoặc membership từ người cũ. Account cũ không thể reactivate, unlock, reset hoặc nhận bundle sau bàn giao. OIDC fail closed trước mutation.
+
+## Vị trí công việc — 09/11/2026
+
+Theo [ADR-0070](../decisions/0070-job-titles-and-ads-participation.md), sửa vị trí dùng quyền change_employee hiện có của HR/CEO, kiểm version và audit. Staff/Leader không được tự đổi vị trí để xuất hiện trong bảng Ads. Vị trí không cấp quyền đăng nhập CRM, Kế toán hay HR.

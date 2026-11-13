@@ -128,6 +128,10 @@ Nhập chấm công Excel HR được triển khai theo [ADR-0019](docs/decision
 
 ## MRECRM local — 02/10/2026
 
-CRM tại `/crm` dùng frontend và phiên đăng nhập MRERP hiện tại. Nút MRECRM mở tab mới tại http://localhost:4173/crm. **Cập nhật được duyệt 03/10/2026:** giao diện riêng có header/menu MRECRM và liên kết Về MRERP; không dùng khung ERP. Đơn hàng (`/crm/orders`) và Thống kê (`/crm/reports`) có demo tương tác với 60 đơn giả / 72 bản ghi nguồn; cùng bộ lọc, mỗi đơn minh họa đếm một lần. Quảng cáo (`/crm/ads`) và Kế toán (`/crm/accounting`) trình bày dữ liệu cần chuẩn bị; `/crm/review` có câu hỏi duyệt nghiệp vụ. Cả bốn nghiệp vụ thật **chưa triển khai**; không có API/database/connector CRM. Demo không chốt nguồn chuẩn, quyền dữ liệu, deployment, Identity hoặc SSO production. Reload giữ trang, không giữ bộ lọc.
+**Cập nhật 07/10/2026:** `/crm` có ứng dụng local lưu dữ liệu thật với Đơn hàng, Quảng cáo, Thống kê và Đối soát COD theo [ADR-0029](docs/decisions/0029-crm-local-orders-ads-cod.md). Backend/database/media/queue CRM riêng; cầu nối phiên qua API ERP chỉ development/test. Dữ liệu demo không chuyển sang nghiệp vụ. CEO cấp quyền CRM riêng tại Admin Panel; dùng ba mẫu XLSX trong app để xem trước và xác nhận nhập. Xem [hướng dẫn local](docs/operations/crm-local.md) và [acceptance](docs/testing/crm-acceptance.md). Nghiệp vụ chờ Leader/Kế toán nghiệm thu; chưa connector, kế toán tổng hợp hoặc SSO production.
 
 Sao & Đổi thưởng và ghi nhận trong Đánh giá nhân sự được mở rộng theo [ADR-0020](docs/decisions/0020-stars-redemption-and-recognition.md), `Implementation hoàn tất / Chờ nghiệm thu sản phẩm`; ngân sách tiền mặt CEO còn hoãn.
+
+## Đăng nhập công ty — pilot Keycloak local
+
+Chạy [start-identity-pilot.bat](start-identity-pilot.bat) để mở bản riêng tại `http://127.0.0.1:4193`; Keycloak tại `http://127.0.0.1:8083`. Giữ bản debug hiện tại ở 4173 và bộ chuyển vai trò. Pilot không có chuyển vai trò, không sao chép DB debug và không công khai Internet. Xem [hướng dẫn tài khoản, tắt/bật và backup](docs/operations/identity-pilot.md), [ADR-0030](docs/decisions/0030-keycloak-local-pilot.md) và [acceptance](docs/testing/identity-pilot-acceptance.md).

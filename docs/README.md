@@ -96,3 +96,85 @@ Trước khi commit thay đổi tài liệu:
 - [Yêu cầu Tuyển dụng/KPI](product/hr-expansion-requirements.md): source of truth nghiệp vụ.
 - [Contract và quyền](architecture/hr-expansion-contract.md): dữ liệu/API/phân quyền.
 - [Nghiệm thu](testing/hr-expansion-acceptance.md): acceptance hai luồng.
+
+
+## Bằng chứng kiểm thử gần nhất
+
+[Báo cáo MRERP QA 07/10/2026](testing/mrerp-qa-20261007.md): kết quả backend/E2E, sửa lỗi kỹ thuật, tải local, phục hồi và restore trên dữ liệu giả. Báo cáo không thay tiêu chí hoặc trạng thái nghiệm thu sản phẩm.
+
+## CRM nghiệp vụ local 07/10/2026
+
+- [Yêu cầu và quyền CRM](product/crm-requirements.md).
+- [Contract CRM](architecture/crm-contract.md).
+- [Nghiệm thu CRM](testing/crm-acceptance.md).
+
+Hướng dẫn MRECRM local: [vận hành và sử dụng](operations/crm-local.md); [báo cáo QA](testing/mrecrm-qa-20261007.md).
+
+Quyền CRM local: [ma trận authorization](architecture/crm-authorization-matrix.md).
+
+Mở rộng hai tab Theo dõi bán hàng và Xếp hạng & hiệu suất theo [ADR-0031](decisions/0031-crm-sales-performance.md); cùng các nguồn yêu cầu/contract/acceptance CRM, chờ nghiệm thu riêng.
+
+## Identity pilot local
+
+[Contract](architecture/identity-pilot-contract.md), [vận hành](operations/identity-pilot.md), [acceptance](testing/identity-pilot-acceptance.md), [ADR-0030](decisions/0030-keycloak-local-pilot.md).
+
+- [CRM Theo dõi bán hàng và hiệu suất — QA 08/10/2026](testing/crm-performance-qa-20261008.md): bằng chứng kỹ thuật local; nghiệm thu nghiệp vụ giữ riêng.
+
+
+## Campaign Facebook theo Team — 14/10/2026
+
+Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign mới tách khỏi nguồn CEO, Sheet và AdCost. Leader xem Team, Ads chỉ own, CEO xem cả chưa nhận diện; Kế toán không có quyền API mới. Kết nối riêng theo Team, token chỉ ads_read/public_profile; reset có revision và công bố sau kiểm lại quyền ERP. Chi tiết quyền, yêu cầu, contract và acceptance tại [Campaign Facebook](architecture/facebook-campaigns-contract.md). Chỉ local; nghiệm thu Meta thật được ghi nhận riêng, không suy từ QA giả.
+
+
+## Thay thế quản lý token — ADR-0035, 14/10/2026
+
+Token cũ được giữ độc quyền tại dịch vụ đọc Facebook; CRM không nhận/giữ token hoặc gọi Meta trực tiếp. CEO cấp tài khoản cho Team, Leader chọn nguồn đã cấp, Ads giữ own scope. Chốt ads_read-only cũ được thay bằng ranh giới API chỉ đọc của reader; token tại Meta không bị giảm quyền. Không fallback khi reader lỗi. Contract và tiêu chí bảo vệ hiện hành: [Facebook reader local](architecture/facebook-reader-contract.md). Các đoạn mô tả nhập token trong app ở trên là hành vi trước ADR-0035.
+
+## CPQC campaign và tổng kỳ — ADR-0036
+
+[ADR-0036](decisions/0036-campaign-cpqc-report.md) bổ sung nguồn Facebook + Sheet và thay quy tắc ẩn tổng khi thiếu ngày bằng tổng theo dữ liệu hiện có, coverage riêng từng chỉ số. [Vận hành](operations/campaign-cpqc.md).
+
+Đồng bộ Ads/Test sau công bố CRM: [ADR-0049](decisions/0049-ranking-publication-sync.md), [vận hành local](operations/ranking-sync-local.md), [kiểm chứng 23/10/2026](testing/ranking-sync-qa-20261023.md).
+
+CPQC chọn lọc theo năm mốc, panel gọn và đối chiếu snapshot: [ADR-0061](decisions/0061-selective-cpqc-five-slots.md).
+
+QA lịch chọn lọc: [kiểm chứng local 03/11/2026](testing/selective-cpqc-qa-20261103.md).
+
+## Webcake pull pilot local
+
+[ADR-0065](decisions/0065-webcake-pull-pilot.md) mở đồng bộ đọc lịch sử/đơn mới vào staging riêng; [vận hành](operations/webcake-test.md), [contract](architecture/crm-contract.md), [yêu cầu](product/crm-requirements.md) và [nghiệm thu](testing/crm-acceptance.md).
+
+- [ADR-0067 — CPQC theo người/ngày](decisions/0067-employee-day-cpqc-refresh.md): endpoint lấy lại, coverage riêng nhân sự, công bố và phục hồi local.
+
+Webcake page động theo [ADR-0068](decisions/0068-webcake-employee-connections.md): [contract](architecture/crm-contract.md), [quyền](architecture/crm-authorization-matrix.md), [vận hành](operations/webcake-test.md), [QA và giới hạn nghiệm thu](testing/webcake-dynamic-pages-qa-20261105.md).
+
+Màn hình quản lý page theo nhân sự và dùng lại API: [QA local 10/11](testing/webcake-management-qa-20261110.md).
+
+## Chuẩn bị VPS và quyền CRM 09/11/2026
+
+[ADR-0069](decisions/0069-native-identity-vps-crm-access.md) chốt Identity native và read scope CRM; [bàn giao/readiness](operations/vps-production-readiness.md) ghi phần đã làm và phần chưa nghiệm thu.
+
+[QA cập nhật CRM và 100 phiên đa Team — 09/11/2026](testing/crm-scale80-20261109.md): mốc cập nhật, 50 Ads, 80 Reload, đối chiếu tiền và các điểm hiệu năng/đường đọc snapshot còn chưa đạt.
+
+[Sửa publication, overlay và hiệu năng CRM — kiểm thử lại 100 phiên](testing/crm-scale80-fixes-20261109.md).
+
+[Tối ưu tiếp và lượt tải đủ 30 phút — kết quả, phần chưa đạt](testing/crm-report-optimization-20261109.md).
+[Cache theo ngày — tải đủ 30 phút và phần chưa đạt 10/11](testing/crm-daily-cache-20261110.md).
+
+[ADR-0072 — Facebook chạy duy nhất trên VPS](decisions/0072-facebook-sync-vps-single-owner.md): [vận hành và rollback](operations/facebook-vps.md).
+
+[Kiểm chứng chuyển đồng bộ Facebook bằng dữ liệu thật](testing/facebook-vps-20261110.md).
+
+[Giảm truy vấn nền khi Facebook đồng bộ — số đo VPS, thời gian hoàn thành và giới hạn](testing/facebook-performance-20261110.md).
+
+Mapping sản phẩm Webcake/campaign: [ADR-0073](decisions/0073-product-reporting-references.md), [vận hành và khoảng trống](operations/product-mapping.md), [QA](testing/product-mapping-20261110.md).
+
+Tổng hợp sản phẩm và tab Ads: [đối chiếu, quyền và triển khai VPS](testing/product-summary-20261110.md).
+
+Bổ sung cấu hình và bằng chứng API từng page Webcake: [QA 10/11](testing/webcake-api-evidence-qa-20261110.md).
+
+Kết nối Webcake theo Team và phân bổ page: [QA 10/11](testing/webcake-teams-qa-20261110.md).
+
+- [QA lịch sử Webcake theo Team — 10/11/2026](testing/webcake-history-qa-20261110.md).
+
+- Tối ưu kiểm quyền/metadata CPQC: [ADR-0077](decisions/0077-bounded-cpqc-group-read.md), [contract reader](architecture/facebook-reader-contract.md), [đo dữ liệu thật](testing/cpqc-group-read-20261113.md).

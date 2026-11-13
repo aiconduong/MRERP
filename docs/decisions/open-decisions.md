@@ -122,3 +122,81 @@ Nhập kết quả Excel HR được chốt theo [ADR-0019](0019-attendance-exce
 ## Bổ sung OD-13 ngày 03/10/2026
 
 [ADR-0021](0021-hr-demo-half-day-and-workflow.md) giải quyết nghỉ nửa ngày và công chuẩn thứ Hai–thứ Bảy cả ngày cho demo local. Loại phép/hạn mức/lương/theo giờ/hủy đơn/duyệt thay/khóa kỳ và máy chấm công vẫn Chưa quyết định. Không mở production từ xác nhận demo.
+
+## Bổ sung OD-13 ngày 05/10/2026
+
+[ADR-0023](0023-team-attendance-publications.md) chốt HR phát hành ảnh/XLSX cho Team và toàn Team hiện tại được xem bảng đã đăng. Không thay quyền đọc AttendanceRecord. OCR, diễn giải ký hiệu, khóa kỳ, retention/xóa bản đã đăng và kết nối máy vẫn chưa quyết định; không tự chọn trong delivery này.
+
+ADR-0024 bổ sung Excel theo Team/tháng và UI cả tháng. OCR engine nội bộ/bên ngoài, xử lý dữ liệu ảnh và từ điển ký hiệu vẫn Chưa quyết định; đã hỏi người sở hữu sản phẩm. Không tự gửi ảnh nhân sự ra dịch vụ ngoài.
+
+ADR-0025 thống nhất menu/form ảnh–Excel và phát hành shared monthly snapshot từ mẫu Chi Tiet. Không chốt OCR, diễn giải ký hiệu, sửa mapping, khóa kỳ hoặc retention; các mục chưa quyết định trên giữ nguyên.
+
+[ADR-0026](0026-weekly-images-monthly-excel.md) chốt kỳ ảnh theo lịch và Excel cả tháng cho local, có Đầu tháng và lịch sử riêng mỗi kỳ. Không thay các mục OCR/retention/khóa kỳ/sửa mapping còn mở hoặc quyền AttendanceRecord.
+
+[ADR-0027](0027-attendance-source-retention-and-image-replacement.md) chốt giữ file bảng công và cache xem nguồn ba tháng liên tục; không xóa số công hoặc metadata/version. Retention snapshot công và backup vẫn mở, cùng OCR/khóa kỳ/sửa mapping. Excel toàn công ty đang đề xuất riêng, chưa được xác nhận triển khai.
+
+## Bổ sung OD-13 về tổng kết HR và đi muộn — 06/10/2026
+
+[ADR-0028](0028-attendance-month-summary-and-lateness-policy.md) đang Proposed cho các cột tổng kết HR và phần kết quả riêng thay Công của tôi. Người dùng đã cung cấp workbook tổng kết và chốt 0–2 lần = 0 đồng, 4 lần = tổng 160.000 đồng (không cộng dồn). Còn mở: chia file toàn công ty/Team, xác nhận dòng thiếu mã giữa các sheet, trên 11 lần/miễn trừ/phạm vi/ngày hiệu lực và đối chiếu pháp lý. Không lấy phút làm số lần, không tự thu tiền/trừ lương hoặc mở quyền đọc tiền đồng nghiệp. File thật mới được kiểm tra chỉ đọc, chưa nhập local/Git.
+
+## Bổ sung yêu cầu KPI và công tháng — 17/10/2026
+
+**Xác nhận tiếp theo của người dùng:** mốc đi muộn là 08:03 (giờ vào sau 08:03); mốc về sớm trước 17:30 giữ nguyên. KPI chưa chốt, hướng dự kiến lấy dữ liệu bảng chi phí/Thống kê theo nhân sự; chưa được dùng hướng này làm công thức chấm điểm. Đã tìm lại workbook HR tháng 09/2026 trong Downloads, không cần yêu cầu người dùng gửi lại. Cần kiểm tra ngày nguồn: ô ngày trong sheet chi tiết có kiểu datetime bị đảo tháng/ngày so với thứ và kỳ bảng tổng, không được nhập theo giá trị datetime trực tiếp khi chưa xác minh.
+
+Người dùng yêu cầu đơn giản hóa form Leader, cộng/trừ điểm theo performance/đi muộn và đọc bảng Excel cả tháng để trả số công, ngày đi muộn, ngày về sớm. **Đã chốt:** mốc về sớm trước 17:30. **Chưa quyết định:** giờ bắt đầu/ân hạn đi muộn; xử lý ca, nghỉ đã duyệt và ngày thiếu giờ; bảng điểm cộng/trừ, giới hạn và hiệu lực. Cần workbook mẫu để xác nhận cột giờ và công nguồn; cụm “từ ảnh” cần xác nhận có yêu cầu OCR hay chỉ hiển thị Excel. Chưa chọn OCR hoặc tự suy công từ ảnh. Quy tắc tiền đi muộn ở ADR-0028 không được chuyển thành điểm KPI. Thay đổi giao diện không bật các chính sách này.
+
+## CRM pilot local — 07/10/2026
+
+[ADR-0029](0029-crm-local-orders-ads-cod.md) giải quyết cục bộ OD-06 (field/scope CRM), OD-09 (DB/credential CRM riêng) và OD-11 (xác minh phiên local qua API MRERP). OD-01/02/09/11/12/15/21 vẫn mở cho production. Các mục trên không chặn implementation local đã được người dùng duyệt.
+
+## Identity pilot 08/10/2026
+
+[ADR-0030](0030-keycloak-local-pilot.md) chốt Keycloak, phiên fail-closed và adapter account cho local pilot; OD-01/02/19/11 chỉ được giải quyết trong phạm vi này. Hosting, secret rotation và tích hợp production vẫn mở.
+
+
+## OD-13 chốt thêm — 21/10/2026
+
+[ADR-0039](0039-hr-month-import.md) chốt nhập Excel công tháng toàn công ty riêng HR, ghép lần đầu/nhớ liên kết, công/nghỉ giữ nguồn và đối chiếu sau 08:03/trước 17:30. Thay phần còn mở về mẫu tháng/giờ bắt đầu trong ghi chú 17/10; KPI, ca/miễn trừ, OCR và chế tài vẫn mở.
+
+## Rename tài khoản Identity — 22/10/2026
+
+**Chưa quyết định cho OIDC/production:** cơ chế rename username đồng bộ provider, retry và compensation khi HR sửa mã theo [ADR-0040](0040-employee-codes-and-local-cleanup.md). Mock local đã hỗ trợ atomic rename; account OIDC hiện fail-closed trước mọi thay đổi local. Không suy ra hỗ trợ production từ kết quả local.
+
+## OD-13 chốt công phép P — 22/10/2026
+
+[ADR-0044](0044-paid-leave-workday-cap.md) chốt P tính 1 công, không cộng trùng vào tổng HR đã gồm phép, tổng hiệu lực không vượt Công chuẩn B2 của file tháng. Hạn mức/loại phép, payroll và các phần còn lại của OD-13 giữ mở.
+
+## OD-13 — giao diện đánh giá C, 22/10/2026
+
+Người dùng chọn bố cục C gọn, cộng/trừ điểm đánh giá và thưởng/phạt tiền tách riêng. Mức, điều kiện, giới hạn, quyền và quy trình duyệt chế tài vẫn **Chưa quyết định**; người dùng sẽ chốt sau. UI hiện “Chưa cấu hình”, không dùng số minh họa, không thay công thức KPI hay tạo giao dịch tiền. Xem [yêu cầu giao diện](../product/hr-expansion-requirements.md).
+
+## Người duyệt khi CEO xin nghỉ — 23/10/2026
+
+**Chưa quyết định:** tuyến cho CEO tự xin nghỉ khi không có Leader Team hợp lệ. [ADR-0046](0046-link-only-documents-and-leave-approver.md) chỉ chốt Staff → Leader và Leader → CEO. Không tự duyệt hoặc cấp quyền HR thay thế; UI báo chưa có người duyệt nếu cấu hình không có người hợp lệ.
+
+## Cập nhật 23/10/2026 — Ads trong Đổi thưởng
+
+[ADR-0047](0047-compact-rewards-and-company-ads-ranking.md) chốt projection Ads công ty qua bridge local. Không giải quyết IdP/service authentication/VPS production. Bảng Test theo mã win và mức thưởng/phạt tiền vẫn để đợt sau.
+
+## Bảng Test MREKANBAN — yêu cầu tiếp theo 23/10/2026
+
+**Đã chốt:** mở thực hiện bảng Test, gộp mọi Team theo workspace MREKANBAN, mã win tính cho tác giả bình luận và xếp theo số mã giảm dần. Thay trạng thái hoãn Test ở ghi chú trên; mức thưởng/phạt tiền vẫn chưa chốt. [Yêu cầu sản phẩm](../product/phase-3-requirements.md) chịu trách nhiệm nghiệp vụ.
+
+**Khảo sát đã hoàn tất:** dùng `CardComment.author`, kỳ bảng được cấu hình rõ và liên kết ID nguồn với Employee UUID; bốn tài khoản EDU viết tắt đã được người dùng xác nhận. Tác giả Trello chưa ánh xạ không được suy bằng tên; mã nhân sự Kanban không thay Employee UUID ERP.
+
+**Đã chốt tiếp qua [ADR-0048](0048-kanban-test-ranking.md):** một thẻ một mã, nhiều tác giả chờ xác nhận, kỳ tháng cấu hình theo bảng, liên kết ID tác giả với Employee UUID. Người dùng duyệt projection chỉ đọc HTTPS/Ed25519 với yêu cầu hết hạn sau 30 giây và triển khai VPS sau kiểm thử. Bridge cookie local CRM không áp dụng cho Kanban. Không dùng credential CEO, không đọc chéo database hoặc đưa nội dung comment/attachment vào API bảng hạng. Production SSO và cơ chế xác thực các tích hợp khác vẫn mở. Khóa sổ tự động cuối tháng, sửa kết quả đã khóa và quyền xử lý tranh chấp tác giả chưa được quyết định; bản này tổng kết theo tháng từ nguồn hiện hành, không tự khóa hoặc chia điểm cho nhiều tác giả.
+
+## Đồng bộ xếp hạng nền — 23/10/2026
+
+**Đã chốt nghiệp vụ:** CRM công bố thành công tự cập nhật Ads và Test, giữ Làm mới. CEO xem CRM toàn công ty; Leader xem Team mình. **Đã chốt kỹ thuật:** người dùng duyệt outbox, snapshot, worker và khóa ký riêng trong [ADR-0049](0049-ranking-publication-sync.md), yêu cầu bật local ngày 23/10/2026. Quyết định này không mở rộng cơ chế xác thực production. Nguồn quảng cáo/doanh số của các Team chưa có cấu hình cần xác minh; không tự sao chép nguồn EDU hoặc tạo số 0.
+## Lịch lấy dữ liệu CRM — 26/10/2026
+
+**Đã chốt local:** người dùng duyệt [ADR-0055](0055-configurable-crm-daily-collection.md), cấu hình lịch trên Thống kê, xác thực CRM → ERP bằng khóa riêng để kiểm quyền trước lấy/công bố, mặc định 02:00 Việt Nam. Thay trạng thái chưa bật lịch đêm trước đây; không chọn cơ chế xác thực VPS/production trong quyết định này.
+
+## Webcake blacklist local (04/11/2026)
+
+Quyết định file cấu hình/quyền/nghi trùng đã được chốt tại [ADR-0066](0066-webcake-file-blacklist.md). Production endpoint ổn định, đảm bảo giao lại từ Webcake, tải lớn và mapping trang nhiều sản phẩm vẫn cần nghiệm thu/chốt riêng trước mở rộng. Không dùng kết quả local để nâng trạng thái các phần đó.
+
+## Chốt ERP–CRM production — 09/11/2026
+
+[ADR-0069](0069-native-identity-vps-crm-access.md) giải quyết OD-01/02/19 cho ERP–CRM bằng native Django Identity, fail-closed và account lifecycle ERP; OD-11 chốt chữ ký Ed25519 theo mục đích, TTL30 giây và nonce; OD-15 chốt Caddy. OD-09 giữ hai database sở hữu riêng hiện có. OD-21 chốt secret ngoài image/Git và rotation key ID trong gói này; nhà cung cấp kho backup/domain/VPS vẫn chưa có. Các phần ASSETCONTROL/break-glass không thay đổi. Trạng thái triển khai không đồng nghĩa đã nghiệm thu.

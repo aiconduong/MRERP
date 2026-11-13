@@ -22,6 +22,8 @@ Các domain nằm trong cùng Django deployable và chỉ tham chiếu model qua
 - App shell tái sử dụng chính các endpoint Dashboard trên cho notification center toàn cục; không thêm endpoint hoặc bảng notification thứ hai.
 - Feed: list/create/retrieve/delete Post; comment, reaction, share, audience options và protected attachment download dưới `/api/v1/feed/`.
 - Task: list/create/patch Task, transition, attachment, Goal và Recurrence commands dưới `/api/v1/tasks/`.
+- `GET /api/v1/tasks/tasks/assignment-options/` kiểm account/employment và capability `view_task` + `add_task`; chỉ trả UUID, tên/mã nhân sự, Team và tên Team của người nhận hợp lệ. Staff/HR chỉ có bản thân nếu thuộc Team; Leader có bản thân và nhân sự thuộc các Team đang lãnh đạo; CEO có company scope, loại bản thân. Nhân sự paused/terminated và người chưa có Team không xuất hiện. Danh sách Team để tạo Goal chỉ có Team đang lãnh đạo, hoặc các Team hoạt động với CEO.
+- Task trả `can_edit`, `can_add_brief`, `can_add_evidence` từ cùng object rules hiện hữu; completed không có `can_edit`. Recurrence trả `can_manage` theo creator/company và action capability. Đây là gợi ý UI, endpoint mutation vẫn kiểm quyền độc lập.
 - Contract chi tiết được sinh và validate tại `apps/mrerp/backend/openapi.yaml`.
 - Error dùng envelope `code`, `detail`, `correlation_id`, `errors` tùy chọn và response header `X-Correlation-ID`.
 
