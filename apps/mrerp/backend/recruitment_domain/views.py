@@ -28,12 +28,15 @@ from .serializers import (
     HiringRequestReviewSerializer,
     HiringRequestSerializer,
     OpeningSerializer,
+    OpeningRenewSerializer,
     RecruitmentOptionsSerializer,
+    JDPreviewMetadataSerializer,
 )
 from .services import (
     add_application_attachments,
     edit_request,
     close_opening,
+    renew_opening,
     convert_application,
     create_application,
     create_hiring_request,
@@ -54,11 +57,33 @@ class RecruitmentOptionsView(APIView):
         else:
             teams = Team.objects.filter(is_active=True, leaderships__leader=actor)
         return Response({
+            "positions": self.jd_options(request.user),
             "teams": [
                 {"uuid": str(team.pk), "code": team.code, "name": team.name}
                 for team in teams.distinct().order_by("name")
             ]
         })
+
+    def jd_options(self, user):
+        from .jd import available_jds, jd_content, original_jd_view_url
+        from .static_jds import static_jd_ready
+        return [{'uuid': str(d.pk), 'title': d.title, 'url': d.external_url,
+                 'view_url': original_jd_view_url(d.external_url), 'content': jd_content(d),
+                 'static_ready': static_jd_ready(d.external_url),
+                 'preview_url': f'/recruitment/jd-preview/{d.pk}' if static_jd_ready(d.external_url) else ''}
+                for d in available_jds(user)]
+
+
+class JDPreviewMetadataView(APIView):
+    @extend_schema(responses={200: JDPreviewMetadataSerializer, 403: ApiErrorSerializer, 404: ApiErrorSerializer})
+    def get(self, request, document_id):
+        get_actor_employee(request.user)
+        require_capability(request.user, CREATE_REQUEST)
+        from .jd import available_jds
+        from .static_jds import static_jd_ready
+        document = get_object_or_404(available_jds(request.user), pk=document_id)
+        return Response({'uuid': str(document.pk), 'title': document.title,
+                         'url': document.external_url, 'static_ready': static_jd_ready(document.external_url)})
 
 
 class HiringRequestViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
@@ -115,6 +140,14 @@ class OpeningViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         get_actor_employee(self.request.user)
         request_ids = visible_hiring_requests(self.request.user).values_list("pk", flat=True)
         return JobOpening.objects.filter(hiring_request_id__in=request_ids).select_related("team", "hiring_request")
+
+    @extend_schema(request=OpeningRenewSerializer, responses={200: OpeningSerializer, 400: ApiErrorSerializer, 403: ApiErrorSerializer, 409: ApiErrorSerializer})
+    @action(detail=True, methods=["post"])
+    def renew(self, request, pk=None):
+        item = self.get_object()
+        serializer = OpeningRenewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(OpeningSerializer(renew_opening(request.user, item, **serializer.validated_data)).data)
 
     @extend_schema(request=None, responses=OpeningSerializer)
     @action(detail=True, methods=["post"])

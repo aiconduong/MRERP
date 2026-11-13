@@ -67,6 +67,29 @@ class TeamStarAllowance(models.Model):
         constraints = [models.UniqueConstraint(fields=['team', 'month'], name='unique_team_star_month')]
 
 
+class RankingSyncState(models.Model):
+    cursor = models.PositiveBigIntegerField(default=0)
+    lease_until = models.DateTimeField(null=True)
+    error = models.BooleanField(default=False)
+
+
+class RankingSnapshot(models.Model):
+    month = models.CharField(max_length=7, unique=True)
+    generation = models.PositiveBigIntegerField(default=1)
+    ads_generation = models.PositiveBigIntegerField(default=0)
+    test_generation = models.PositiveBigIntegerField(default=0)
+    ads_data = models.JSONField(default=dict)
+    test_data = models.JSONField(default=dict)
+    ads_updated_at = models.DateTimeField(null=True)
+    test_updated_at = models.DateTimeField(null=True)
+    ads_failed = models.BooleanField(default=False)
+    test_failed = models.BooleanField(default=False)
+    ads_attempts = models.PositiveIntegerField(default=0)
+    test_attempts = models.PositiveIntegerField(default=0)
+    ads_retry_at = models.DateTimeField(null=True)
+    test_retry_at = models.DateTimeField(null=True)
+
+
 class RewardGift(TimeStampedModel):
     uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     title = models.CharField(max_length=180)
@@ -78,6 +101,7 @@ class RewardGift(TimeStampedModel):
 
     class Meta:
         ordering = ['cost', 'title']
+        permissions = [('manage_gift_catalog', 'Can manage reward gift catalog')]
         constraints = [models.CheckConstraint(condition=Q(cost__gt=0), name='gift_positive_cost')]
 
 

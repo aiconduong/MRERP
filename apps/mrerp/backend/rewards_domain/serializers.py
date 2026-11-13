@@ -49,6 +49,13 @@ class BalanceSerializer(serializers.Serializer):
     ledger = StarEntrySerializer(many=True)
 
 
+class StarHistoryPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.CharField(allow_null=True)
+    previous = serializers.CharField(allow_null=True)
+    results = StarEntrySerializer(many=True)
+
+
 class LeaderboardRowSerializer(serializers.Serializer):
     rank = serializers.IntegerField()
     employee_uuid = serializers.UUIDField()

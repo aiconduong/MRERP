@@ -40,7 +40,7 @@ def _create_opening(hiring_request):
     return opening
 
 
-def create_hiring_request(*, actor_user, team: Team, title: str, headcount: int, justification: str, utilization_plan: str = ""):
+def create_hiring_request(*, actor_user, team: Team, title: str, headcount: int, justification: str = "", utilization_plan: str = "", jd_document=None, submit=False):
     actor = actor_user.employee_profile
     require_team_access(actor_user, team.pk)
     company_scope = actor_user.has_perm(VIEW_COMPANY_RECRUITMENT)
@@ -48,8 +48,12 @@ def create_hiring_request(*, actor_user, team: Team, title: str, headcount: int,
         raise PermissionDenied("Leader chỉ được tạo yêu cầu tuyển cho Team mình lãnh đạo.")
     with transaction.atomic():
         auto_approved = False
+        from .jd import select_jd, jd_content
+        jd = select_jd(actor_user, jd_document) if jd_document else None
         hiring_request = HiringRequest.objects.create(
-            team=team, title=title, headcount=headcount, justification=justification, utilization_plan=utilization_plan,
+            team=team, title=jd.title[:160] if jd else title, headcount=headcount, justification=justification, utilization_plan=utilization_plan,
+            jd_document=jd, jd_url=jd.external_url if jd else '',
+            description=jd_content(jd) if jd else '',
             requester=actor, status=HiringRequest.Status.DRAFT,
         )
         audit(
@@ -58,7 +62,7 @@ def create_hiring_request(*, actor_user, team: Team, title: str, headcount: int,
             target=hiring_request,
             changes={"team_uuid": str(team.pk), "headcount": headcount, "auto_approved": auto_approved},
         )
-        return hiring_request
+        return edit_request(actor_user, hiring_request, submit=True) if submit else hiring_request
 
 
 def review_hiring_request(*, actor_user, hiring_request, decision: str, note: str):
@@ -250,6 +254,12 @@ def anonymize_expired_candidates():
 
 def validate_publishable(item):
     required = ["title", "location", "employment_type", "description", "requirements", "benefits", "deadline"]
+    if item.jd_document_id and item.jd_url:
+        if item.jd_document.archived_at or item.jd_document.scope != 'company' or item.jd_document.category != 'JD MRECOM':
+            raise ValidationError({'jd_document': 'JD đã lưu trữ hoặc thay đổi phạm vi. Chọn lại JD.'})
+        from .static_jds import require_static_jd
+        require_static_jd(item.jd_url)
+        required = ['title']
     missing = {field: "Bắt buộc trước khi gửi duyệt." for field in required if not getattr(item, field)}
     if item.deadline and item.deadline < timezone.localdate():
         missing["deadline"] = "Hạn nhận hồ sơ phải từ hôm nay trở đi."
@@ -267,7 +277,19 @@ def edit_request(user, item, data=None, submit=False):
     if locked.status != HiringRequest.Status.DRAFT:
         raise ValidationError({"status": "Chỉ bản nháp được sửa hoặc gửi duyệt."})
     for key, value in (data or {}).items():
+        if key == 'jd_document':
+            from .jd import select_jd, jd_content
+            jd = select_jd(user, value) if value else None
+            locked.jd_document, locked.jd_url = jd, jd.external_url if jd else ''
+            locked.description = jd_content(jd) if jd else ''
+            continue
         setattr(locked, key, value)
+    if locked.jd_document_id:
+        locked.title = locked.jd_document.title[:160]
+        # The selected source, not a client-authored replacement, supplies the JD.
+        if data and 'jd_document' in data:
+            from .jd import jd_content
+            locked.description = jd_content(locked.jd_document)
     if submit:
         validate_publishable(locked)
         locked.status = HiringRequest.Status.PENDING
@@ -288,4 +310,32 @@ def close_opening(user, item):
     locked.closed_at = timezone.now()
     locked.save(update_fields=["status", "closed_at", "updated_at"])
     audit(actor=user, action="recruitment.opening.closed", target=locked, changes={})
+    return locked
+
+
+@transaction.atomic
+def renew_opening(user, item, *, deadline, expected_updated_at):
+    require_team_access(user, item.team_id)
+    if not user.has_perm(MANAGE_CANDIDATES):
+        raise PermissionDenied("Bạn không có quyền gia hạn tin.")
+    locked = JobOpening.objects.select_for_update().get(pk=item.pk)
+    hiring = HiringRequest.objects.select_for_update().get(pk=locked.hiring_request_id)
+    if locked.updated_at != expected_updated_at:
+        from rest_framework.exceptions import APIException
+        error = APIException("Tin đã thay đổi. Tải lại rồi thử lại.")
+        error.status_code = 409
+        raise error
+    if not locked.slug or not locked.published_at or hiring.status != HiringRequest.Status.APPROVED:
+        raise ValidationError({"opening": "Chỉ gia hạn tin đã được duyệt và xuất bản."})
+    if deadline < timezone.localdate() or (hiring.deadline and deadline <= hiring.deadline):
+        raise ValidationError({"deadline": "Hạn mới phải từ hôm nay và sau hạn cũ."})
+    previous = hiring.deadline
+    hiring.deadline = deadline
+    hiring.save(update_fields=["deadline", "updated_at"])
+    locked.status = JobOpening.Status.OPEN
+    locked.closed_at = None
+    locked.save(update_fields=["status", "closed_at", "updated_at"])
+    locked.hiring_request = hiring
+    audit(actor=user, action="recruitment.opening.renewed", target=locked,
+          changes={"previous_deadline": str(previous), "deadline": str(deadline)})
     return locked

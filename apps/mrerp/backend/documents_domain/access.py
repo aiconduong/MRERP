@@ -3,8 +3,8 @@ from django.db.models import Q
 from people_domain.access import get_actor_employee
 from people_domain.models import TeamLeadership
 
-from .capabilities import MANAGE_ALL_DOCUMENTS, VIEW_COMPANY_DOCUMENTS, VIEW_HR_CONFIDENTIAL
-from .models import Document
+from .capabilities import MANAGE_ALL_DOCUMENTS, VIEW_COMPANY_DOCUMENTS, VIEW_HR_CONFIDENTIAL, VIEW_DOCUMENTS
+from .models import Document, DocumentFolder
 
 
 def led_team_ids(actor):
@@ -13,7 +13,7 @@ def led_team_ids(actor):
 
 def visible_documents(user, *, include_archived=False):
     actor = get_actor_employee(user)
-    queryset = Document.objects.select_related("owner").prefetch_related(
+    queryset = Document.objects.select_related("owner", "folder").prefetch_related(
         "audience_teams", "audience_employees", "versions__files"
     )
     if user.has_perm(VIEW_COMPANY_DOCUMENTS):
@@ -40,3 +40,14 @@ def visible_documents(user, *, include_archived=False):
 def can_manage_document(user, document):
     actor = get_actor_employee(user)
     return user.has_perm(MANAGE_ALL_DOCUMENTS) or document.owner_id == actor.pk
+
+
+def visible_folders(user, *, include_archived=False):
+    get_actor_employee(user)
+    if not user.has_perm(VIEW_DOCUMENTS):
+        from rest_framework.exceptions import PermissionDenied
+        raise PermissionDenied("Bạn không có quyền xem tài liệu.")
+    folders = DocumentFolder.objects.all()
+    if user.has_perm(MANAGE_ALL_DOCUMENTS):
+        return folders
+    return folders.filter(pk__in=visible_documents(user, include_archived=include_archived).values("folder_id"))

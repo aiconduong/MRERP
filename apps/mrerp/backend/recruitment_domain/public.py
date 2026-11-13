@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
@@ -15,6 +16,23 @@ from .uploads import save_cv
 
 
 class PublicOpeningSerializer(serializers.ModelSerializer):
+    jd_url = serializers.SerializerMethodField()
+    jd_content = serializers.SerializerMethodField()
+    jd_view_url = serializers.SerializerMethodField()
+
+    def get_jd_view_url(self, obj) -> str:
+        from .jd import original_jd_view_url
+        return original_jd_view_url(self.get_jd_url(obj))
+
+    def get_jd_content(self, obj) -> str:
+        item = obj.hiring_request
+        return item.description if item.jd_document_id else ''
+
+    def get_jd_url(self, obj) -> str:
+        item = obj.hiring_request
+        if item.jd_document_id and not item.jd_document.archived_at and item.jd_document.scope == 'company':
+            return item.jd_url
+        return ''
     team_name = serializers.CharField(source="team.name")
     location = serializers.CharField(source="hiring_request.location")
     employment_type = serializers.CharField(source="hiring_request.employment_type")
@@ -25,7 +43,7 @@ class PublicOpeningSerializer(serializers.ModelSerializer):
     deadline = serializers.DateField(source="hiring_request.deadline")
     class Meta:
         model = JobOpening
-        fields = ["slug", "title", "team_name", "location", "employment_type", "description", "requirements", "benefits", "headcount", "deadline", "published_at"]
+        fields = ["slug", "title", "team_name", "location", "employment_type", "description", "requirements", "benefits", "headcount", "deadline", "published_at", "jd_url", "jd_content", "jd_view_url"]
 
 
 class PublicApplicationSerializer(serializers.Serializer):
@@ -37,8 +55,6 @@ class PublicApplicationSerializer(serializers.Serializer):
     cv = serializers.FileField()
 
     def validate(self, data):
-        if not data["email"] and not data["phone"]:
-            raise serializers.ValidationError("Cần ít nhất email hoặc số điện thoại.")
         if not data["consent"]:
             raise serializers.ValidationError({"consent": "Cần đồng ý lưu thông tin ứng tuyển."})
         return data
@@ -63,7 +79,14 @@ class PublicOpeningViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vie
     queryset = JobOpening.objects.none()
 
     def get_queryset(self):
-        return JobOpening.objects.filter(status="open", published_at__isnull=False, hiring_request__deadline__gte=timezone.localdate(), team__is_active=True).select_related("team", "hiring_request")
+        eligible = Q(hiring_request__deadline__gte=timezone.localdate()) | (Q(hiring_request__deadline__isnull=True, hiring_request__jd_document__isnull=False) & ~Q(hiring_request__jd_url=''))
+        legacy = Q(hiring_request__jd_document__isnull=True, hiring_request__jd_url='')
+        visible_jd = Q(hiring_request__jd_document__isnull=False, hiring_request__jd_document__scope='company', hiring_request__jd_document__archived_at__isnull=True) & ~Q(hiring_request__jd_url='')
+        from django.conf import settings
+        if settings.MRERP_RECRUITMENT_STATIC_REQUIRED:
+            from .static_jds import catalog_entries
+            visible_jd &= Q(hiring_request__jd_url__in=list(catalog_entries()))
+        return JobOpening.objects.filter(eligible, legacy | visible_jd, status="open", published_at__isnull=False, hiring_request__status='approved', team__is_active=True).select_related("team", "hiring_request", "hiring_request__jd_document")
 
     @extend_schema(request=PublicApplicationSerializer, responses={201: ApplicationReceiptSerializer})
     @action(detail=True, methods=["post"], parser_classes=[MultiPartParser, FormParser], throttle_classes=[ApplicationThrottle])
@@ -76,7 +99,7 @@ class PublicOpeningViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vie
         metadata = None
         try:
             with transaction.atomic():
-                opening = get_object_or_404(self.get_queryset().select_for_update(), slug=slug)
+                opening = get_object_or_404(self.get_queryset().select_for_update(of=('self', 'team', 'hiring_request')), slug=slug)
                 metadata = save_cv(data.pop("cv"))
                 data.pop("consent")
                 introduction = data.pop("introduction")
@@ -90,4 +113,4 @@ class PublicOpeningViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vie
             if metadata:
                 delete_stored_file(metadata["storage_key"])
             raise
-        return Response({"detail": "Đã nhận hồ sơ ứng tuyển. Công ty sẽ liên hệ qua thông tin bạn cung cấp."}, status=201)
+        return Response({"detail": "Đã nhận hồ sơ ứng tuyển."}, status=201)

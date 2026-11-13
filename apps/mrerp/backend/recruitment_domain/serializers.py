@@ -16,7 +16,7 @@ class HiringRequestSerializer(serializers.ModelSerializer):
     class Meta:
         model = HiringRequest
         fields = [
-            "uuid", "team", "team_name", "title", "headcount", "justification", "utilization_plan",
+            "uuid", "team", "team_name", "title", "headcount", "justification", "utilization_plan", "jd_document", "jd_url",
             "requester_name", "status", "status_label", "review_note", "reviewed_at",
             "opening_uuid", "created_at", "updated_at", "location", "employment_type", "description", "requirements", "benefits", "deadline",
         ]
@@ -24,17 +24,20 @@ class HiringRequestSerializer(serializers.ModelSerializer):
 
 
 class HiringRequestCreateSerializer(serializers.Serializer):
+    submit = serializers.BooleanField(required=False, default=False)
+    jd_document = serializers.UUIDField(required=False, allow_null=True)
     team_uuid = serializers.UUIDField()
     title = serializers.CharField(min_length=1, max_length=160, trim_whitespace=True)
     headcount = serializers.IntegerField(min_value=1, max_value=100)
-    justification = serializers.CharField(min_length=1, max_length=3000, trim_whitespace=True)
+    justification = serializers.CharField(required=False, allow_blank=True, max_length=3000, trim_whitespace=True)
     utilization_plan = serializers.CharField(required=False, allow_blank=True, max_length=3000)
 
 
 class HiringRequestContentSerializer(serializers.Serializer):
+    jd_document = serializers.UUIDField(required=False, allow_null=True)
     title = serializers.CharField(max_length=160)
     headcount = serializers.IntegerField(min_value=1, max_value=100)
-    justification = serializers.CharField(max_length=3000)
+    justification = serializers.CharField(required=False, allow_blank=True, max_length=3000)
     utilization_plan = serializers.CharField(required=False, allow_blank=True, max_length=3000)
     location = serializers.CharField(max_length=240, allow_blank=True)
     employment_type = serializers.CharField(max_length=120, allow_blank=True)
@@ -49,14 +52,29 @@ class HiringRequestReviewSerializer(serializers.Serializer):
     note = serializers.CharField(required=False, allow_blank=True, max_length=500, trim_whitespace=True)
 
 
+class OpeningRenewSerializer(serializers.Serializer):
+    deadline = serializers.DateField()
+    expected_updated_at = serializers.DateTimeField()
+
+
 class OpeningSerializer(serializers.ModelSerializer):
+    content = HiringRequestSerializer(source="hiring_request", read_only=True)
+    public_available = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_public_available(self, item):
+        from django.utils import timezone
+        hiring = item.hiring_request
+        eligible = hiring.deadline >= timezone.localdate() if hiring.deadline else bool(hiring.jd_document_id and hiring.jd_url)
+        return bool(item.status == "open" and item.published_at and item.slug and hiring.status == 'approved' and eligible)
+
     hiring_request_deadline = serializers.DateField(source="hiring_request.deadline", read_only=True, allow_null=True)
     team_name = serializers.CharField(source="team.name", read_only=True)
     status_label = serializers.CharField(source="get_status_display", read_only=True)
 
     class Meta:
         model = JobOpening
-        fields = ["uuid", "hiring_request", "team", "team_name", "title", "status", "status_label", "created_at", "slug", "published_at", "closed_at", "hiring_request_deadline"]
+        fields = ["uuid", "hiring_request", "team", "team_name", "title", "status", "status_label", "created_at", "slug", "published_at", "closed_at", "hiring_request_deadline", "updated_at", "public_available", "content"]
         read_only_fields = fields
 
 
@@ -170,8 +188,10 @@ class CandidateConvertSerializer(serializers.Serializer):
     username = serializers.CharField(required=False, allow_blank=True, max_length=150, trim_whitespace=True)
 
     def validate(self, attrs):
-        if attrs.get("create_account") and not attrs.get("username"):
-            raise serializers.ValidationError({"username": "Tài khoản là bắt buộc khi chọn tạo account."})
+        from people_domain.employee_codes import normalize_employee_code, account_username
+        attrs["employee_code"] = normalize_employee_code(attrs["employee_code"])
+        if attrs.get("create_account"):
+            attrs["username"] = account_username(attrs["employee_code"], attrs.get("username", ""))
         return attrs
 
 
@@ -188,3 +208,11 @@ class RecruitmentOptionTeamSerializer(serializers.Serializer):
 
 class RecruitmentOptionsSerializer(serializers.Serializer):
     teams = RecruitmentOptionTeamSerializer(many=True)
+    positions = serializers.ListField(child=serializers.DictField(), required=False)
+
+
+class JDPreviewMetadataSerializer(serializers.Serializer):
+    uuid = serializers.UUIDField()
+    title = serializers.CharField()
+    url = serializers.URLField()
+    static_ready = serializers.BooleanField()

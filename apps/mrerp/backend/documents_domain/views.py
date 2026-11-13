@@ -1,6 +1,7 @@
 import json
 
 from django.shortcuts import get_object_or_404
+from django.db.models import Count, Q
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -14,9 +15,9 @@ from people_domain.models import Employee, Team, TeamLeadership
 from people_domain.serializers import ApiErrorSerializer
 from people_domain.views import require_capability
 
-from .access import visible_documents
+from .access import visible_documents, visible_folders
 from .capabilities import MANAGE_ALL_DOCUMENTS, UPLOAD_DOCUMENTS, VIEW_DOCUMENTS
-from .models import Document, DocumentFile
+from .models import Document, DocumentFile, DocumentFolder
 from .serializers import (
     DocumentAudienceOptionsSerializer,
     DocumentCreateSerializer,
@@ -25,8 +26,44 @@ from .serializers import (
     DocumentVersionCreateSerializer,
     DocumentVersionMultipartSerializer,
     DocumentVersionSerializer,
+    DocumentFolderSerializer, DocumentFolderCreateSerializer, DocumentFolderRenameSerializer,
 )
-from .services import add_document_version, archive_document, create_document, restore_document
+from .services import add_document_version, archive_document, create_document, restore_document, save_folder
+
+
+class DocumentFolderViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+    queryset = DocumentFolder.objects.none()
+    serializer_class = DocumentFolderSerializer
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def get_queryset(self):
+        get_actor_employee(self.request.user)
+        require_capability(self.request.user, VIEW_DOCUMENTS)
+        archived = self.request.query_params.get("include_archived") == "true"
+        documents = visible_documents(self.request.user, include_archived=archived)
+        return visible_folders(self.request.user, include_archived=archived).annotate(
+            document_count=Count("documents", filter=Q(documents__pk__in=documents.values("pk")), distinct=True)
+        ).order_by("created_at", "uuid")
+
+    @extend_schema(request=DocumentFolderCreateSerializer, responses={201: DocumentFolderSerializer})
+    def create(self, request):
+        get_actor_employee(request.user)
+        require_capability(request.user, VIEW_DOCUMENTS)
+        require_capability(request.user, MANAGE_ALL_DOCUMENTS)
+        serializer = DocumentFolderCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        folder = save_folder(actor_user=request.user, **serializer.validated_data)
+        return Response(DocumentFolderSerializer(folder).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(request=DocumentFolderRenameSerializer, responses={200: DocumentFolderSerializer, 409: ApiErrorSerializer})
+    def partial_update(self, request, pk=None):
+        get_actor_employee(request.user)
+        require_capability(request.user, MANAGE_ALL_DOCUMENTS)
+        folder = self.get_object()
+        serializer = DocumentFolderRenameSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        save_folder(actor_user=request.user, folder=folder, **serializer.validated_data)
+        return Response(DocumentFolderSerializer(self.get_queryset().get(pk=folder.pk)).data)
 
 
 def _json_list(value, field_name):
@@ -81,9 +118,17 @@ class DocumentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
     serializer_class = DocumentSerializer
 
     def get_queryset(self):
+        get_actor_employee(self.request.user)
         require_capability(self.request.user, VIEW_DOCUMENTS)
         include_archived = self.request.query_params.get("include_archived") == "true"
-        return visible_documents(self.request.user, include_archived=include_archived)
+        documents = visible_documents(self.request.user, include_archived=include_archived)
+        folder_uuid = self.request.query_params.get("folder_uuid")
+        if folder_uuid:
+            field = DocumentCreateSerializer().fields["folder_uuid"]
+            folder_uuid = field.run_validation(folder_uuid)
+            folder = get_object_or_404(visible_folders(self.request.user, include_archived=include_archived), pk=folder_uuid)
+            documents = documents.filter(folder=folder)
+        return documents
 
     @extend_schema(request=DocumentMultipartCreateSerializer, responses={201: DocumentSerializer, 400: ApiErrorSerializer, 403: ApiErrorSerializer})
     def create(self, request):
@@ -92,15 +137,20 @@ class DocumentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         data = {
             "title": request.data.get("title", ""),
             "description": request.data.get("description", ""),
+            "external_url": request.data.get("external_url", ""),
             "category": request.data.get("category", ""),
             "scope": request.data.get("scope", ""),
             "team_uuids": _json_list(request.data.get("team_uuids"), "team_uuids"),
             "employee_uuids": _json_list(request.data.get("employee_uuids"), "employee_uuids"),
             "note": request.data.get("note", ""),
         }
+        if "folder_uuid" in request.data:
+            data["folder_uuid"] = request.data["folder_uuid"]
         serializer = DocumentCreateSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
+        folder_uuid = values.pop("folder_uuid", None)
+        folder = get_object_or_404(visible_folders(request.user), pk=folder_uuid) if folder_uuid else None
         requested_team_uuids = values.pop("team_uuids")
         requested_employee_uuids = values.pop("employee_uuids")
         teams = list(Team.objects.filter(pk__in=requested_team_uuids, is_active=True))
@@ -114,11 +164,12 @@ class DocumentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
             teams=teams,
             employees=employees,
             uploaded_files=request.FILES.getlist("attachments"),
+            folder=folder,
             **values,
         )
         return Response(DocumentSerializer(document, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
-    @extend_schema(request=DocumentVersionMultipartSerializer, responses={201: DocumentVersionSerializer, 400: ApiErrorSerializer, 403: ApiErrorSerializer})
+    @extend_schema(request=DocumentVersionMultipartSerializer, deprecated=True, responses={400: ApiErrorSerializer, 403: ApiErrorSerializer})
     @action(detail=True, methods=["post"])
     def versions(self, request, pk=None):
         document = self.get_object()

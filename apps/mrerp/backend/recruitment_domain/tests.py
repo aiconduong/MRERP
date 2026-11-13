@@ -77,13 +77,13 @@ class RecruitmentApiTests(TestCase):
             response = self.client.post(f"/api/v1/recruitment/applications/{uuid}/transition/", {"stage": stage, "note": stage}, format="json")
             self.assertEqual(response.status_code, 200)
         converted = self.client.post(f"/api/v1/recruitment/applications/{uuid}/convert-to-employee/", {
-            "employee_code": "NEW-P3-01", "create_account": False, "username": "",
+            "employee_code": "MRE901", "create_account": False, "username": "",
         }, format="json")
         self.assertEqual(converted.status_code, 201)
         self.assertEqual(converted.data["employee"]["employment_status"], Employee.EmploymentStatus.PROBATION)
         self.assertEqual(str(converted.data["employee"]["team"]), str(self.alpha.pk))
         repeated = self.client.post(f"/api/v1/recruitment/applications/{uuid}/convert-to-employee/", {
-            "employee_code": "NEW-P3-02", "create_account": False, "username": "",
+            "employee_code": "MRE902", "create_account": False, "username": "",
         }, format="json")
         self.assertEqual(repeated.status_code, 400)
 
@@ -162,17 +162,33 @@ class PublicRecruitmentTests(RecruitmentApiTests):
         self.assertEqual(self.client.get(download).status_code,403)
         self.login("leader.demo")
         response=self.client.get(download);self.assertEqual(response.status_code,200);self.assertTrue(b"%PDF" in b"".join(response.streaming_content))
-        self.assertEqual(self.client.post(f"/api/v1/recruitment/applications/{application.pk}/convert-to-employee/",{"employee_code":"x"},format="json").status_code,403)
+        self.assertEqual(self.client.post(f"/api/v1/recruitment/applications/{application.pk}/convert-to-employee/",{"employee_code":"MRE903"},format="json").status_code,403)
 
-    def test_invalid_cv_consent_contact_throttle(self):
+    def test_invalid_cv_consent_name_throttle(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
         opening=self.opening();self.client.logout();url=f"/api/v1/public/recruitment/openings/{opening.slug}/applications/"
         p=self.public_payload();p["consent"]="false";self.assertEqual(self.client.post(url,p,format="multipart").status_code,400)
-        p=self.public_payload();p["email"]="";self.assertEqual(self.client.post(url,p,format="multipart").status_code,400)
+        p=self.public_payload();p["full_name"]=" ";self.assertEqual(self.client.post(url,p,format="multipart").status_code,400)
         p=self.public_payload();p["cv"]=SimpleUploadedFile("bad.pdf",b"<script>x</script>",content_type="application/pdf");self.assertEqual(self.client.post(url,p,format="multipart").status_code,400)
         p=self.public_payload();p["cv"]=SimpleUploadedFile("large.pdf",b"%PDF-"+b"0"*(10*1024*1024),content_type="application/pdf");self.assertEqual(self.client.post(url,p,format="multipart").status_code,400)
         p=self.public_payload();p["cv"]=SimpleUploadedFile("a.txt",b"text",content_type="text/plain");self.assertEqual(self.client.post(url,p,format="multipart").status_code,400)
         self.assertEqual(self.client.post(url,self.public_payload(),format="multipart").status_code,429)
+
+    def test_name_cv_and_consent_are_sufficient_without_contact(self):
+        opening=self.opening();self.client.logout()
+        payload=self.public_payload()
+        for field in ['email','introduction']:
+            payload.pop(field)
+        response=self.client.post(f'/api/v1/public/recruitment/openings/{opening.slug}/applications/',payload,format='multipart')
+        self.assertEqual(response.status_code,201,response.data)
+        self.assertEqual(set(response.data),{'detail'})
+        application=Application.objects.get(candidate__full_name='Ứng viên public')
+        self.assertEqual(application.candidate.email,'')
+        self.assertEqual(application.candidate.phone,'')
+        self.assertEqual(application.introduction,'')
+        self.assertIsNotNone(application.consent_at)
+        self.assertEqual(application.attachments.count(),1)
+        self.assertEqual(self.client.get(f'/api/v1/recruitment/attachments/{application.attachments.get().pk}/download/').status_code,403)
 
     def test_legacy_expired_closed_and_cross_team(self):
         opening=self.opening()

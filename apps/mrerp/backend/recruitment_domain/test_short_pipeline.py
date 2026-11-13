@@ -30,7 +30,7 @@ class ShortPipelineTests(APITestCase):
         url = f'/api/v1/recruitment/applications/{self.application.pk}/transition/'
         self.assertEqual(self.client.post(url, {'stage':'offer'}, format='json').status_code, 400)
         self.assertEqual(self.client.post(url, {'stage':'hired'}, format='json').status_code, 200)
-        self.assertEqual(self.client.post(f'/api/v1/recruitment/applications/{self.application.pk}/convert-to-employee/', {'employee_code':'SYNTH-01', 'create_account':False, 'username':''}, format='json').status_code, 403)
+        self.assertEqual(self.client.post(f'/api/v1/recruitment/applications/{self.application.pk}/convert-to-employee/', {'employee_code':'MRE801', 'create_account':False, 'username':''}, format='json').status_code, 403)
         self.application.stage = 'new'; self.application.save()
         self.assertEqual(self.client.post(url, {'stage':'hired'}, format='json').status_code, 400)
 

@@ -1,4 +1,5 @@
 VIEW_REWARDS = "rewards_domain.view_rewards"
+MANAGE_GIFT_CATALOG = "rewards_domain.manage_gift_catalog"
 RECOGNIZE_SCOPED = "rewards_domain.recognize_scoped"
 RECOGNIZE_COMPANY = "rewards_domain.recognize_company"
 GRANT_STARS_SCOPED = "rewards_domain.grant_stars_scoped"

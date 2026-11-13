@@ -3,6 +3,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.pagination import PageNumberPagination
 
 from people_domain.access import get_actor_employee
 from people_domain.models import Employee, TeamLeadership
@@ -25,6 +26,7 @@ from .serializers import (
     RewardAudienceMemberSerializer,
     StarEntryCreateSerializer,
     StarEntrySerializer,
+    StarHistoryPageSerializer,
 )
 from .services import create_recognition, create_star_entry, leaderboard, star_balance
 
@@ -110,6 +112,17 @@ class MyStarBalanceView(APIView):
         from .models import RewardRedemption
         held = RewardRedemption.objects.filter(employee=actor, status__in=['pending','approved']).aggregate(total=Sum('cost'))['total'] or 0
         return Response({"balance": star_balance(actor), "held": held, "ledger": StarEntrySerializer(ledger, many=True).data})
+
+
+class MyStarHistoryView(APIView):
+    @extend_schema(parameters=[OpenApiParameter('page', int)], responses=StarHistoryPageSerializer)
+    def get(self, request):
+        actor = get_actor_employee(request.user)
+        require_capability(request.user, VIEW_REWARDS)
+        rows = actor.star_ledger.select_related('actor__employee_profile').order_by('-created_at', '-uuid')
+        page = PageNumberPagination()
+        page.page_size = 25
+        return page.get_paginated_response(StarEntrySerializer(page.paginate_queryset(rows, request), many=True).data)
 
 
 class LeaderboardView(APIView):

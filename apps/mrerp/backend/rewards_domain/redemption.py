@@ -13,7 +13,7 @@ from people_domain.services import audit
 from people_domain.views import require_capability
 from .models import RewardGift, RewardRedemption, StarLedgerEntry, TeamStarAllowance
 from .services import star_balance
-from .capabilities import VIEW_REWARDS, GRANT_STARS_COMPANY
+from .capabilities import VIEW_REWARDS, GRANT_STARS_COMPANY, MANAGE_GIFT_CATALOG
 
 
 def actor(request, management=False):
@@ -80,13 +80,14 @@ class GiftsView(APIView):
     def get(self, request):
         actor(request)
         rows = RewardGift.objects.all()
-        if not request.user.has_perm(GRANT_STARS_COMPANY):
+        if not request.user.has_perm(MANAGE_GIFT_CATALOG):
             rows = rows.filter(active=True)
         return Response(GiftSerializer(rows, many=True).data)
 
     @extend_schema(request=GiftSerializer, responses={201:GiftSerializer})
     def post(self, request):
-        actor(request, True)
+        actor(request)
+        require_capability(request.user, MANAGE_GIFT_CATALOG)
         data = GiftSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         with transaction.atomic():
@@ -98,7 +99,8 @@ class GiftsView(APIView):
 class GiftDetailView(APIView):
     @extend_schema(request=GiftPatchSerializer, responses=GiftSerializer)
     def patch(self, request, uuid):
-        actor(request, True)
+        actor(request)
+        require_capability(request.user, MANAGE_GIFT_CATALOG)
         with transaction.atomic():
             gift = get_object_or_404(RewardGift.objects.select_for_update(), pk=uuid)
             if request.data.get('updated_at') != GiftSerializer(gift).data['updated_at']:

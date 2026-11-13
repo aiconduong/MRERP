@@ -14,16 +14,42 @@ from people_domain.models import Employee, Team
 from people_domain.serializers import ApiErrorSerializer
 from people_domain.views import require_capability
 
-from .access import visible_goals, visible_recurrences, visible_tasks
+from .access import led_team_ids, visible_goals, visible_recurrences, visible_tasks
 from .capabilities import CREATE_TASK, MANAGE_RECURRENCES, VIEW_TASK
 from .models import Goal, Recurrence, Task, TaskAttachment
-from .serializers import AttachmentUploadSerializer, GoalCreateSerializer, GoalSerializer, GoalUpdateSerializer, RecurrenceCreateSerializer, RecurrenceSerializer, TaskAttachmentSerializer, TaskCreateSerializer, TaskSerializer, TaskUpdateSerializer, TransitionSerializer
+from .serializers import AttachmentUploadSerializer, GoalCreateSerializer, GoalSerializer, GoalUpdateSerializer, RecurrenceCreateSerializer, RecurrenceSerializer, TaskAttachmentSerializer, TaskCreateSerializer, TaskOptionsSerializer, TaskSerializer, TaskUpdateSerializer, TransitionSerializer
 from .services import add_task_attachment, create_goal, create_task, generate_due_occurrences, soft_delete_task_attachment, transition_task, update_task
 
 
 class TaskViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     queryset = Task.objects.none()
     serializer_class = TaskSerializer
+
+    @extend_schema(responses={200: TaskOptionsSerializer, 403: ApiErrorSerializer})
+    @action(detail=False, methods=["get"], url_path="assignment-options")
+    def assignment_options(self, request):
+        actor = get_actor_employee(request.user)
+        require_capability(request.user, VIEW_TASK)
+        require_capability(request.user, CREATE_TASK)
+        assignees = Employee.objects.filter(
+            employment_status__in=[Employee.EmploymentStatus.PROBATION, Employee.EmploymentStatus.OFFICIAL],
+            team__isnull=False,
+        ).select_related("team")
+        teams = Team.objects.filter(is_active=True)
+        if request.user.has_perm("task_domain.view_company_tasks"):
+            assignees = assignees.exclude(pk=actor.pk)
+        elif request.user.has_perm("task_domain.view_team_tasks"):
+            from django.db.models import Q
+            led = list(led_team_ids(actor))
+            assignees = assignees.filter(Q(pk=actor.pk) | Q(team_id__in=led))
+            teams = teams.filter(pk__in=led)
+        else:
+            assignees = assignees.filter(pk=actor.pk)
+            teams = teams.none()
+        return Response(TaskOptionsSerializer({
+            "assignees": assignees.order_by("display_name", "employee_code"),
+            "teams": teams.order_by("name"),
+        }).data)
 
     def get_queryset(self):
         # Keep freshly-created work visible on the first page even after the
@@ -152,7 +178,7 @@ class RecurrenceViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewse
         audit(actor=request.user, action="task.recurrence.created", target=recurrence, changes={"frequency": recurrence.frequency, "interval": recurrence.interval, "assignee": str(assignee.pk)})
         generate_due_occurrences(recurrence)
         recurrence.refresh_from_db()
-        return Response(RecurrenceSerializer(recurrence).data, status=status.HTTP_201_CREATED)
+        return Response(RecurrenceSerializer(recurrence, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"])
     def pause(self, request, pk=None):
@@ -179,7 +205,7 @@ class RecurrenceViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewse
         audit(actor=request.user, action=f"task.recurrence.{value}", target=recurrence, changes={"status": value})
         if value == Recurrence.Status.ACTIVE:
             generate_due_occurrences(recurrence)
-        return Response(RecurrenceSerializer(recurrence).data)
+        return Response(RecurrenceSerializer(recurrence, context={"request": request}).data)
 
 
 class TaskAttachmentDetailView(APIView):

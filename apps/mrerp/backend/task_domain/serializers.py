@@ -39,6 +39,23 @@ class TaskSerializer(serializers.ModelSerializer):
     attachments = serializers.SerializerMethodField()
     can_submit = serializers.SerializerMethodField()
     can_review = serializers.SerializerMethodField()
+    can_edit = serializers.SerializerMethodField()
+    can_add_brief = serializers.SerializerMethodField()
+    can_add_evidence = serializers.SerializerMethodField()
+
+    def get_can_add_brief(self, task) -> bool:
+        request = self.context.get("request")
+        if not request:
+            return False
+        from .access import manages_team
+        return task.creator_id == request.user.employee_profile.pk or manages_team(request.user, task.team_id)
+
+    def get_can_add_evidence(self, task) -> bool:
+        request = self.context.get("request")
+        return bool(request and task.assignee_id == request.user.employee_profile.pk)
+
+    def get_can_edit(self, task) -> bool:
+        return task.status != Task.Status.COMPLETED and self.get_can_add_brief(task)
 
     def get_attachments(self, task) -> list[dict]:
         return TaskAttachmentSerializer(task.attachments.filter(deleted_at__isnull=True), many=True, context=self.context).data
@@ -56,7 +73,25 @@ class TaskSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Task
-        fields = ["uuid", "title", "description", "creator", "creator_name", "assignee", "assignee_name", "assignee_code", "team", "team_name", "goal", "goal_title", "due_at", "progress", "status", "status_label", "review_note", "recurrence", "scheduled_for", "version", "attachments", "can_submit", "can_review", "created_at", "updated_at"]
+        fields = ["uuid", "title", "description", "creator", "creator_name", "assignee", "assignee_name", "assignee_code", "team", "team_name", "goal", "goal_title", "due_at", "progress", "status", "status_label", "review_note", "recurrence", "scheduled_for", "version", "attachments", "can_submit", "can_review", "can_edit", "can_add_brief", "can_add_evidence", "created_at", "updated_at"]
+
+
+class TaskAssigneeOptionSerializer(serializers.Serializer):
+    uuid = serializers.UUIDField()
+    display_name = serializers.CharField()
+    employee_code = serializers.CharField()
+    team = serializers.UUIDField(source="team_id")
+    team_name = serializers.CharField(source="team.name")
+
+
+class TaskTeamOptionSerializer(serializers.Serializer):
+    uuid = serializers.UUIDField()
+    name = serializers.CharField()
+
+
+class TaskOptionsSerializer(serializers.Serializer):
+    assignees = TaskAssigneeOptionSerializer(many=True)
+    teams = TaskTeamOptionSerializer(many=True)
 
 
 class TaskCreateSerializer(serializers.Serializer):
@@ -124,10 +159,17 @@ class RecurrenceSerializer(serializers.ModelSerializer):
     team_name = serializers.CharField(source="team.name", read_only=True)
     frequency_label = serializers.CharField(source="get_frequency_display", read_only=True)
     status_label = serializers.CharField(source="get_status_display", read_only=True)
+    can_manage = serializers.SerializerMethodField()
+
+    def get_can_manage(self, recurrence) -> bool:
+        request = self.context.get("request")
+        return bool(request and request.user.has_perm("task_domain.manage_recurrences") and (
+            recurrence.creator_id == request.user.employee_profile.pk or request.user.has_perm("task_domain.view_company_tasks")
+        ))
 
     class Meta:
         model = Recurrence
-        fields = ["uuid", "title", "description", "creator_name", "assignee", "assignee_name", "team", "team_name", "goal", "frequency", "frequency_label", "interval", "start_at", "next_occurrence_at", "deadline_offset_minutes", "end_date", "status", "status_label", "created_at"]
+        fields = ["uuid", "title", "description", "creator_name", "assignee", "assignee_name", "team", "team_name", "goal", "frequency", "frequency_label", "interval", "start_at", "next_occurrence_at", "deadline_offset_minutes", "end_date", "status", "status_label", "can_manage", "created_at"]
 
 
 class RecurrenceCreateSerializer(serializers.Serializer):

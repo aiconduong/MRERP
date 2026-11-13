@@ -6,6 +6,12 @@ from django.db import models
 from people_domain.models import Employee, Team, TimeStampedModel
 
 
+class RecruitmentJDContent(TimeStampedModel):
+    document = models.OneToOneField('documents_domain.Document', on_delete=models.CASCADE, related_name='recruitment_content')
+    source_url = models.URLField(max_length=2048)
+    content = models.TextField()
+
+
 class HiringRequest(TimeStampedModel):
     class Status(models.TextChoices):
         DRAFT = "draft", "Bản nháp"
@@ -17,6 +23,8 @@ class HiringRequest(TimeStampedModel):
     uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     team = models.ForeignKey(Team, on_delete=models.PROTECT, related_name="hiring_requests")
     title = models.CharField(max_length=160)
+    jd_document = models.ForeignKey('documents_domain.Document', null=True, blank=True, on_delete=models.PROTECT)
+    jd_url = models.URLField(max_length=2048, blank=True)
     headcount = models.PositiveSmallIntegerField(default=1)
     justification = models.TextField()
     utilization_plan = models.TextField(blank=True)

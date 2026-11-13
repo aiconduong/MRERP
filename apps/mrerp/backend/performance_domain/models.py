@@ -4,6 +4,23 @@ from django.db import models
 from people_domain.models import TimeStampedModel
 
 
+class MonthlyMilestone(TimeStampedModel):
+    uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee = models.ForeignKey('people_domain.Employee', on_delete=models.PROTECT)
+    team = models.ForeignKey('people_domain.Team', on_delete=models.PROTECT)
+    month = models.DateField()
+    target = models.PositiveBigIntegerField()
+    status = models.CharField(max_length=16, default='pending')
+    note = models.CharField(max_length=1000, blank=True)
+    reason = models.CharField(max_length=1000, blank=True)
+    approver = models.ForeignKey('people_domain.Employee', null=True, on_delete=models.PROTECT, related_name='milestones_approved')
+    version = models.PositiveIntegerField(default=1)
+    history = models.JSONField(default=list)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['employee', 'month'], name='unique_milestone_employee_month')]
+
+
 class PerformanceReview(TimeStampedModel):
     class Status(models.TextChoices):
         DRAFT = "draft", "Bản nháp"

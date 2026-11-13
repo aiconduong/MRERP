@@ -131,3 +131,24 @@ class RedemptionConcurrencyTests(TransactionTestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             results=list(pool.map(lambda person:self.call('leader.demo','/api/v1/rewards/stars/grant/',{'employee_uuid':str(person.pk),'amount':4,'reason':'concurrent'}),[self.staff,self.other]))
         self.assertEqual(sorted(results),[201,400])
+
+    def test_same_request_not_held_or_refunded_twice_under_retry(self):
+        from threading import Barrier
+        key = str(uuid.uuid4())
+        url = '/api/v1/rewards/redemptions/'
+        payload = {'gift_uuid':str(self.gift.pk),'expected_cost':40,'request_key':key}
+        def race(target, data):
+            barrier = Barrier(2)
+            def execute(_):
+                barrier.wait(timeout=10)
+                return self.call('staff.demo', target, data)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                return sorted(pool.map(execute, range(2)))
+        self.assertEqual(race(url, payload), [200, 201])
+        redemption = RewardRedemption.objects.get()
+        self.assertEqual(star_balance(self.staff), 60)
+        self.assertEqual(StarLedgerEntry.objects.filter(entry_type='hold').count(), 1)
+        self.assertEqual(race(url+str(redemption.pk)+'/decision/', {'action':'cancel', 'note':'Kiểm thử retry'}), [200, 200])
+        self.assertEqual(star_balance(self.staff), 100)
+        self.assertEqual(StarLedgerEntry.objects.filter(entry_type='refund').count(), 1)
+        self.gift.refresh_from_db(); self.assertEqual(self.gift.stock, 1)

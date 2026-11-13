@@ -1,7 +1,24 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from .models import Document, DocumentFile, DocumentVersion
+from .models import Document, DocumentFile, DocumentVersion, DocumentFolder
+
+
+class DocumentFolderSerializer(serializers.ModelSerializer):
+    document_count = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta:
+        model = DocumentFolder
+        fields = ["uuid", "name", "version", "document_count"]
+        read_only_fields = fields
+
+
+class DocumentFolderCreateSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=120, trim_whitespace=True)
+
+
+class DocumentFolderRenameSerializer(DocumentFolderCreateSerializer):
+    expected_version = serializers.IntegerField(min_value=1)
 
 
 class DocumentFileSerializer(serializers.ModelSerializer):
@@ -19,7 +36,13 @@ class DocumentFileSerializer(serializers.ModelSerializer):
 
 class DocumentVersionSerializer(serializers.ModelSerializer):
     files = DocumentFileSerializer(many=True, read_only=True)
-    uploaded_by_name = serializers.CharField(source="uploaded_by.employee_profile.display_name", read_only=True)
+    uploaded_by_name = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.CharField())
+    def get_uploaded_by_name(self, version):
+        if version.uploaded_by_name_snapshot:
+            return version.uploaded_by_name_snapshot
+        return version.uploaded_by.employee_profile.display_name if version.uploaded_by_id else ""
 
     class Meta:
         model = DocumentVersion
@@ -28,6 +51,7 @@ class DocumentVersionSerializer(serializers.ModelSerializer):
 
 
 class DocumentSerializer(serializers.ModelSerializer):
+    folder_name = serializers.CharField(source="folder.name", read_only=True)
     owner_name = serializers.CharField(source="owner.display_name", read_only=True)
     scope_label = serializers.CharField(source="get_scope_display", read_only=True)
     audience_team_names = serializers.SlugRelatedField(source="audience_teams", slug_field="name", many=True, read_only=True)
@@ -51,7 +75,7 @@ class DocumentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Document
         fields = [
-            "uuid", "title", "description", "category", "owner", "owner_name", "scope",
+            "uuid", "title", "description", "external_url", "category", "folder", "folder_name", "owner", "owner_name", "scope",
             "scope_label", "audience_teams", "audience_team_names", "audience_employees",
             "audience_employee_names", "versions", "can_manage", "is_archived", "archived_at",
             "created_at", "updated_at",
@@ -60,6 +84,16 @@ class DocumentSerializer(serializers.ModelSerializer):
 
 
 class DocumentCreateSerializer(serializers.Serializer):
+    folder_uuid = serializers.UUIDField(required=False)
+    external_url = serializers.URLField(max_length=2048)
+
+    def validate_external_url(self, value):
+        from urllib.parse import urlsplit
+        parsed = urlsplit(value)
+        if value and (parsed.scheme != "https" or parsed.username or parsed.password):
+            raise serializers.ValidationError("Chỉ nhận liên kết HTTPS không chứa thông tin đăng nhập.")
+        return value
+
     title = serializers.CharField(min_length=1, max_length=180, trim_whitespace=True)
     description = serializers.CharField(required=False, allow_blank=True, max_length=5000, trim_whitespace=True)
     category = serializers.CharField(required=False, allow_blank=True, max_length=80, trim_whitespace=True)
@@ -74,6 +108,8 @@ class DocumentVersionCreateSerializer(serializers.Serializer):
 
 
 class DocumentMultipartCreateSerializer(serializers.Serializer):
+    folder_uuid = serializers.UUIDField(required=False)
+    external_url = serializers.URLField(max_length=2048)
     title = serializers.CharField(max_length=180)
     description = serializers.CharField(required=False, allow_blank=True, max_length=5000)
     category = serializers.CharField(required=False, allow_blank=True, max_length=80)
@@ -81,7 +117,6 @@ class DocumentMultipartCreateSerializer(serializers.Serializer):
     team_uuids = serializers.CharField(required=False, help_text="JSON array UUID; dùng [] khi không áp dụng.")
     employee_uuids = serializers.CharField(required=False, help_text="JSON array UUID; dùng [] khi không áp dụng.")
     note = serializers.CharField(required=False, allow_blank=True, max_length=500)
-    attachments = serializers.ListField(child=serializers.FileField(), min_length=1, max_length=10)
 
 
 class DocumentVersionMultipartSerializer(serializers.Serializer):

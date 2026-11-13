@@ -41,6 +41,15 @@ class DashboardApiTests(APITestCase):
         user.employee_profile.save(update_fields=["employment_status"])
         self.assertEqual(self.client.get("/api/v1/dashboard/").status_code, 403)
 
+    def test_locked_account_cannot_read_dashboard_or_mark_notifications(self):
+        user = self.login_as('staff.demo')
+        item = Notification.objects.create(recipient=user.employee_profile, kind='account', title='Kiểm thử', target_type='profile')
+        user.is_active = False; user.save()
+        self.assertEqual(self.client.get('/api/v1/dashboard/').status_code, 403)
+        self.assertEqual(self.client.post(f'/api/v1/dashboard/notifications/{item.pk}/read/').status_code, 403)
+        self.assertEqual(self.client.post('/api/v1/dashboard/notifications/read-all/').status_code, 403)
+        item.refresh_from_db(); self.assertIsNone(item.read_at)
+
     def test_notification_retention_removes_only_items_older_than_30_days(self):
         staff = self.login_as("staff.demo").employee_profile
         old = Notification.objects.create(recipient=staff, kind="account", title="Old", body="", target_type="profile")
