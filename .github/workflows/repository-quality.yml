@@ -215,7 +215,8 @@ jobs:
       - name: Start MRERP and run application E2E
         run: |
           python apps/mrerp/backend/manage.py runserver 127.0.0.1:8000 > backend-e2e.log 2>&1 &
-          npm --prefix apps/mrerp/frontend run dev -- --host 127.0.0.1 --port 4177 --strictPort > frontend-e2e.log 2>&1 &
+          # The static JD root is for the backend fixture only; with it set Vite requires the registry at startup.
+          env -u MRERP_STATIC_JD_ROOT npm --prefix apps/mrerp/frontend run dev -- --host 127.0.0.1 --port 4177 --strictPort > frontend-e2e.log 2>&1 &
           # Vite may optimize dependencies on first start; wait longer and show why it failed.
           for attempt in {1..120}; do
             if curl --fail --silent http://127.0.0.1:4177/ > /dev/null; then break; fi
