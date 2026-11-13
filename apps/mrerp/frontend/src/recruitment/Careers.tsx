@@ -1,7 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { request } from "../api";
 import type { Page } from "../types";
 import "../hr-expansion.css";
+
+function JDText({ text }: { text: string }) {
+  const parts: Array<{ heading: string; lines: string[] }> = [{ heading: '', lines: [] }];
+  for (const line of text.split('\n')) {
+    if (/^(?:\d+[.\s]+[A-ZÀ-Ỹ]|CÁC THÔNG TIN CẦN LƯU Ý|CÁCH THỨC ỨNG TUYỂN)/u.test(line.trim())) {
+      parts.push({ heading: line, lines: [] });
+    } else parts[parts.length - 1].lines.push(line);
+  }
+  return <div className="career-jd-columns">{parts.map((part, index) => <div className="career-jd-section" key={index}>
+    {part.heading && <h3>{part.heading}</h3>}
+    <p className="preserve-lines">{part.lines.join('\n')}</p>
+  </div>)}</div>;
+}
 
 type Opening = {
   slug: string;
@@ -9,13 +22,17 @@ type Opening = {
   team_name: string;
   location: string;
   employment_type: string;
+  jd_url?: string;
+  jd_content?: string;
+  jd_view_url?: string;
   description: string;
   requirements: string;
   benefits: string;
-  deadline: string;
+  deadline: string | null;
   headcount: number;
 };
 export function Careers() {
+  const applicationSection = useRef<HTMLElement>(null);
   const slug = window.location.pathname.split("/").filter(Boolean)[1];
   const [jobs, setJobs] = useState<Opening[]>([]);
   const [job, setJob] = useState<Opening | null>(null);
@@ -24,6 +41,11 @@ export function Careers() {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [next, setNext] = useState<string | null>(null);
+  const originalJD = !!(job?.jd_url || job?.jd_content);
+  function showApplication() {
+    applicationSection.current?.focus({ preventScroll: true });
+    applicationSection.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+  }
   useEffect(() => {
     let live = true;
     const go = async () => {
@@ -58,8 +80,8 @@ export function Careers() {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     const cv = form.get("cv") as File;
-    if (!form.get("email") && !form.get("phone")) {
-      setError("Vui lòng nhập email hoặc số điện thoại.");
+    if (!(cv instanceof File) || !cv.size) {
+      setError("Vui lòng chọn CV.");
       return;
     }
     if (cv.size > 10 * 1024 * 1024) {
@@ -81,14 +103,14 @@ export function Careers() {
     }
   }
   return (
-    <main className="careers">
-      <header className="careers-header">
+    <main className={`careers${originalJD ? ' careers--original-jd' : ''}`}>
+      {!originalJD && <header className="careers-header">
         <a href="/careers">
           <img src="/brand/mr-ecom-logo.png" alt="MR ECOM" />
         </a>
         <a href="/">Đăng nhập nội bộ</a>
-      </header>
-      {error && (
+      </header>}
+      {error && !job && (
         <div role="alert" className="alert alert--error">
           {error}
         </div>
@@ -116,10 +138,10 @@ export function Careers() {
                 <div>
                   <h2>{j.title}</h2>
                   <p>
-                    {j.team_name} · {j.location} · {j.employment_type}
+                    {[j.team_name, j.location, j.employment_type].filter(Boolean).join(' · ')}
                   </p>
                 </div>
-                <span>Nhận hồ sơ đến {j.deadline}</span>
+                <span>{j.deadline ? `Nhận hồ sơ đến ${j.deadline}` : "Đang nhận hồ sơ"}</span>
               </a>
             ))}
           </section>
@@ -147,37 +169,46 @@ export function Careers() {
         </>
       ) : job ? (
         <>
+          {originalJD ? <>
+            <nav className="career-document-toolbar" aria-label="Tin tuyển dụng">
+              <a href="/careers">Tất cả vị trí</a>
+              <div>
+                {!sent && <button type="button" className="primary-button" onClick={showApplication}>Ứng tuyển</button>}
+              </div>
+            </nav>
+            <h1 className="visually-hidden">{job.title}</h1>
+          </> : <>
           <a href="/careers">Tất cả vị trí</a>
           <h1>{job.title}</h1>
           <p>
-            {job.location} · {job.employment_type} · {job.headcount} vị trí ·
-            Hạn {job.deadline}
+            {[job.location, job.employment_type, `${job.headcount} vị trí`].filter(Boolean).join(' · ')} ·
+            {job.deadline ? `Hạn ${job.deadline}` : "Đang nhận hồ sơ"}
           </p>
+          {!sent && <button type="button" className="primary-button career-apply-now" onClick={showApplication}>Ứng tuyển ngay</button>}
+          </>}
           <div className="career-detail">
-            <article>
+            {originalJD ? <section className="career-original-document" aria-label="JD gốc">
+              <p role="status">JD chưa có bản tĩnh. Vui lòng thử lại sau.</p>
+            </section> : <article aria-label="Nội dung tin tuyển dụng">
               {(["description", "requirements", "benefits"] as const).map(
                 (key, i) => (
-                  <section key={key}>
+                  job[key] ? <section key={key}>
                     <h2>
                       {["Mô tả công việc", "Yêu cầu ứng viên", "Quyền lợi"][i]}
                     </h2>
-                    <p className="preserve-lines">{job[key]}</p>
-                  </section>
+                    <JDText text={job[key]} />
+                  </section> : null
                 ),
               )}
-            </article>
-            <section className="career-apply">
+            </article>}
+            <section className="career-apply" ref={applicationSection} tabIndex={-1} aria-label="Form ứng tuyển">
               {sent ? (
                 <div role="status">
                   <h2>Đã nhận hồ sơ</h2>
-                  <p>
-                    Cảm ơn bạn đã ứng tuyển. Công ty sẽ liên hệ qua thông tin
-                    bạn cung cấp.
-                  </p>
                 </div>
               ) : (
                 <form className="phase3-form" onSubmit={apply}>
-                  <h2>Ứng tuyển vị trí này</h2>
+                  <h2>Ứng tuyển</h2>
                   <label>
                     Họ tên
                     <input
@@ -187,32 +218,17 @@ export function Careers() {
                       autoComplete="name"
                     />
                   </label>
-                  <p>Cung cấp ít nhất email hoặc số điện thoại.</p>
                   <label>
-                    Email
-                    <input name="email" type="email" autoComplete="email" />
-                  </label>
-                  <label>
-                    Số điện thoại
-                    <input
-                      name="phone"
-                      type="tel"
-                      maxLength={32}
-                      autoComplete="tel"
-                    />
-                  </label>
-                  <label>
-                    Giới thiệu ngắn
-                    <textarea name="introduction" maxLength={3000} />
-                  </label>
-                  <label>
-                    CV (PDF, DOC, DOCX; tối đa 10 MB)
+                    CV
                     <input
                       name="cv"
+                      aria-label="CV"
                       type="file"
                       accept=".pdf,.doc,.docx"
                       required
+                      aria-describedby="career-cv-help"
                     />
+                    <small id="career-cv-help">PDF, DOC, DOCX · Tối đa 10 MB</small>
                   </label>
                   <label className="inline-check">
                     <input
@@ -221,8 +237,7 @@ export function Careers() {
                       value="true"
                       required
                     />
-                    Tôi đồng ý lưu thông tin và CV để xử lý hồ sơ tuyển dụng. Hồ
-                    sơ bị từ chối sẽ được ẩn danh sau sáu tháng.
+                    Tôi đồng ý để MR ECOM lưu và xử lý hồ sơ tuyển dụng.
                   </label>
                   <div aria-live="polite">
                     {error && (

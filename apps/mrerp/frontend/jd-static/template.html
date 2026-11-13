@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'">
+<title>{{TITLE}} · MR ECOM</title><link rel="stylesheet" href="./jd.css"><script src="./apply.js" defer></script></head>
+<body><nav class="toolbar" aria-label="Tin tuyển dụng"><a href="http://127.0.0.1:4173/careers">Tất cả vị trí</a><a href="#application">Ứng tuyển</a></nav>
+<main><img class="cover" src="./cover.webp" width="1600" height="1067" alt="" fetchpriority="high">
+<article class="jd" aria-labelledby="jd-title"><h1 id="jd-title">{{TITLE}}</h1>{{JD}}</article>
+<section class="application" id="application" tabindex="-1" aria-labelledby="apply-title"><h2 id="apply-title">Ứng tuyển</h2>
+<form id="apply" data-opening="{{SLUG}}" method="post" enctype="multipart/form-data" action="/api/v1/public/recruitment/openings/{{SLUG}}/applications/">
+<fieldset disabled><label>Họ tên<input name="full_name" required maxlength="160" autocomplete="name"></label>
+<label>CV<input type="file" name="cv" required accept=".pdf,.doc,.docx" aria-describedby="cv-help"><small id="cv-help">PDF, DOC, DOCX · Tối đa 10 MB</small></label>
+<label class="consent"><input type="checkbox" name="consent" value="true" required>Tôi đồng ý để MR ECOM lưu và xử lý hồ sơ tuyển dụng.</label>
+<button type="submit">Gửi hồ sơ</button></fieldset></form><p id="message" role="status" aria-live="polite"></p>
+<noscript>Vui lòng bật JavaScript để gửi hồ sơ.</noscript></section></main></body></html>

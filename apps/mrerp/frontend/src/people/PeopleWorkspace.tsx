@@ -29,22 +29,29 @@ export function PeopleWorkspace({ session }: { session: Session }) {
   const [search, setSearch] = useState('')
   const [teamFilter, setTeamFilter] = useState('')
   const [page, setPage] = useState(1)
+  const [statusFilter, setStatusFilter] = useState('')
+  const [statusCounts, setStatusCounts] = useState<{all: number; official: number; probation: number} | null>(null)
+  const directoryRequest = useRef(0)
   const [directoryLoading, setDirectoryLoading] = useState(true)
   const [organizationLoading, setOrganizationLoading] = useState(false)
   const [error, setError] = useState('')
   const closeEmployee = useCallback(() => setSelected(null), [])
 
   const loadDirectory = useCallback(async () => {
+    const requestId = ++directoryRequest.current
     setDirectoryLoading(true)
     setError('')
     try {
-      setDirectory(await api.employees({ search, team: teamFilter, page }))
+      const result = await api.employees({ search, team: teamFilter, page, employment_status: statusFilter })
+      if (requestId !== directoryRequest.current) return
+      setDirectory(result)
+      setStatusCounts(result.status_counts)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Không tải được danh bạ.')
+      if (requestId === directoryRequest.current) setError(reason instanceof Error ? reason.message : 'Không tải được danh bạ.')
     } finally {
-      setDirectoryLoading(false)
+      if (requestId === directoryRequest.current) setDirectoryLoading(false)
     }
-  }, [page, search, teamFilter])
+  }, [page, search, teamFilter, statusFilter])
 
   const loadOrganization = useCallback(async () => {
     setOrganizationLoading(true)
@@ -107,7 +114,7 @@ export function PeopleWorkspace({ session }: { session: Session }) {
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Không xuất được CSV.') }
   }
 
-  const probationOnPage = directory.results.filter((item) => item.employment_status === 'probation').length
+  function selectStatus(status: string) { setStatusFilter(status); setPage(1); setSelected(null); setPeopleView('directory') }
   const promotionCandidates = directory.results.filter((item) => item.can_promote)
   const totalPages = Math.max(1, Math.ceil(directory.count / 20))
 
@@ -116,8 +123,7 @@ export function PeopleWorkspace({ session }: { session: Session }) {
       <div className="people-command-stage__identity">
         <h1>NHÂN SỰ</h1>
         <div className="people-metrics" aria-label="Tổng quan danh bạ">
-          <span><strong>{String(directory.count).padStart(2, '0')}</strong><small>hồ sơ</small></span>
-          <span><strong>{String(probationOnPage).padStart(2, '0')}</strong><small>thử việc</small></span>
+          {([['', 'all', 'hồ sơ'], ['official', 'official', 'chính thức'], ['probation', 'probation', 'thử việc']] as const).map(([status, key, label]) => <button key={key} type="button" aria-label={`Xem ${label}`} aria-pressed={peopleView === 'directory' && statusFilter === status} onClick={() => selectStatus(status)}><strong>{statusCounts ? String(statusCounts[key]).padStart(2, '0') : '—'}</strong><small>{label}</small></button>)}
           <span><strong>{String(teams.length).padStart(2, '0')}</strong><small>Team</small></span>
         </div>
       </div>

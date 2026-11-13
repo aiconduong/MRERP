@@ -1,0 +1,73 @@
+.recruitment-compact { min-width: 0; gap:0; }
+.recruitment-heading .row-actions button { display:inline-flex; align-items:center; justify-content:center; gap:8px; margin:0; min-height:44px; }
+.recruitment-heading { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:16px; }
+.recruitment-heading h1 { margin:0; font:800 36px/1.1 'Barlow Condensed',sans-serif; }
+.recruitment-compact .phase3-tabs { margin-bottom:18px; }
+.recruitment-compact .phase3-tabs button { font-size:14px; padding:14px 8px; }
+.recruitment-subnav { display:flex; gap:8px; margin-bottom:16px; }
+.recruitment-subnav button { padding:10px 14px; background:var(--paper); color:var(--ink); border:1px solid var(--line); border-radius:6px; }
+.recruitment-subnav button.active { background:var(--thread); font-weight:700; }
+.recruitment-compact .recruitment-toolbar { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:20px; }
+.recruitment-toolbar label { flex:1 1 160px; max-width:280px; font-size:12px; }
+.recruitment-toolbar input,.recruitment-toolbar select { height:44px; font-size:13px; border-radius:6px; background:var(--paper); color:var(--ink); }
+.recruitment-compact .candidate-quick-create { grid-template-columns:repeat(3,minmax(0,1fr)); margin-bottom:20px; }
+.recruitment-compact .candidate-quick-create>div { grid-column:1/-1; }
+.recruitment-compact .recruitment-board-layout.has-detail { grid-template-columns:minmax(0,1fr) minmax(330px,38%); gap:22px; border-right:0; align-items:start; }
+.recruitment-compact .recruitment-board,.recruitment-compact .has-detail .recruitment-board { grid-template-columns:repeat(3,minmax(0,1fr)); overflow:visible; border:0; background:transparent; gap:12px; }
+.recruitment-compact .recruitment-board--outcome,.recruitment-compact .has-detail .recruitment-board--outcome { grid-template-columns:1fr; }
+.recruitment-compact .pipeline-column { border:1px solid var(--line); border-radius:6px; background:var(--mineral); overflow:hidden; }
+.recruitment-compact .pipeline-column>header { height:48px; padding:0 12px; }
+.recruitment-compact .pipeline-column h3 { font:700 19px/1.1 'Barlow Condensed',sans-serif; text-transform:none; letter-spacing:0; }
+.recruitment-compact .pipeline-column>header span { font-size:12px; background:transparent; color:var(--muted); }
+.recruitment-compact .pipeline-column>div { min-height:370px; padding:10px; gap:10px; }
+.recruitment-compact .pipeline-empty { font-size:12px; color:var(--muted); line-height:1.5; }
+.recruitment-compact .candidate-card { padding:14px 12px; border:1px solid var(--line); border-radius:6px; background:var(--paper); text-align:left; display:flex; flex-direction:column; gap:10px; width:100%; color:var(--ink); }
+.recruitment-compact .candidate-card:hover { border-color:var(--muted); }
+.recruitment-compact .candidate-card.selected { background:#fff7d9; border-color:var(--thread); box-shadow:none; }
+.candidate-card-person { display:flex; align-items:center; gap:10px; min-width:0; }
+.candidate-card-person>span:last-child { min-width:0; }
+.recruitment-compact .candidate-card-person strong { font-size:14px; line-height:1.4; display:block; overflow-wrap:anywhere; }
+.recruitment-compact .candidate-card-person>span>span { font-size:12px; color:var(--muted); display:block; margin-top:3px; overflow-wrap:anywhere; }
+.recruitment-compact .candidate-card small { font-size:11px; color:var(--muted); overflow-wrap:anywhere; }
+.candidate-initials { width:34px; height:34px; flex:0 0 34px; display:grid; place-items:center; border-radius:50%; background:var(--mineral); font-size:12px; font-weight:700; }
+.candidate-interview-date { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--ink); }
+.recruitment-compact .candidate-inspector { padding:20px; border:1px solid var(--line); border-radius:6px; box-shadow:none; max-height:calc(100vh - 180px); overflow:auto; scrollbar-color:var(--line) transparent; scrollbar-width:thin; }
+.recruitment-compact .inspector-action small { font-size:11px; color:var(--muted); }
+.recruitment-compact .candidate-inspector>header { padding:6px 36px 20px 0; }
+.recruitment-compact .candidate-monogram { border-radius:50%; flex-shrink:0; }
+.recruitment-compact .candidate-inspector header p { font-size:12px; line-height:1.4; }
+.recruitment-compact .candidate-inspector h3 { font-size:28px; line-height:1.1; overflow-wrap:anywhere; }
+.recruitment-compact .candidate-inspector dt { font-size:12px; }
+.recruitment-compact .candidate-inspector dd { font-size:12px; max-width:70%; }
+.recruitment-compact .inspector-action { padding:16px 0; margin:0; border-bottom:1px solid var(--line); }
+.recruitment-compact .inspector-action h4 { font-size:14px; margin:0 0 12px; }
+.recruitment-compact .inspector-action label { font-size:12px; }
+.recruitment-compact .inspector-action input,.recruitment-compact .inspector-action textarea { border-radius:6px; font-size:13px; color:var(--ink); background:var(--paper); }
+.recruitment-compact .inspector-action a { font-size:13px; overflow-wrap:anywhere; }
+.recruitment-compact details { font-size:13px; }
+.recruitment-compact summary { cursor:pointer; padding:12px 0; }
+.recruitment-compact :is(button,input,select,textarea,summary,a):focus-visible { outline:2px solid var(--ink); outline-offset:3px; }
+.recruitment-compact ::selection { background:var(--thread); color:var(--carbon); }
+@media (max-width:1250px) {
+  .recruitment-compact .recruitment-board-layout.has-detail { grid-template-columns:minmax(0,1fr) 330px; gap:14px; }
+  .recruitment-compact .has-detail .candidate-card-person { flex-direction:column; align-items:flex-start; }
+}
+@media (max-width:1050px) {
+  .recruitment-compact .recruitment-board-layout.has-detail { grid-template-columns:1fr; }
+  .recruitment-compact .has-detail .recruitment-board,.recruitment-compact .has-detail .pipeline-stage-picker { display:none; }
+  .recruitment-compact .candidate-inspector { position:relative; inset:auto; width:100%; max-height:none; overflow:visible; z-index:auto; }
+}
+@media (max-width:700px) {
+  .recruitment-heading { align-items:flex-start; flex-direction:column; }
+  .recruitment-heading h1 { font-size:32px; }
+  .recruitment-heading .row-actions { width:100%; flex-wrap:wrap; }
+  .recruitment-heading .row-actions button { flex:1; }
+  .recruitment-compact .recruitment-toolbar label { max-width:none; flex-basis:calc(50% - 12px); }
+  .recruitment-compact .candidate-quick-create { grid-template-columns:1fr; }
+  .recruitment-compact .recruitment-board { grid-template-columns:1fr; }
+  .recruitment-compact .pipeline-column>div { min-height:200px; }
+  .recruitment-compact .candidate-inspector { padding:16px; }
+  .recruitment-subnav { flex-wrap:wrap; }
+}
+
+.hiring-editor .hiring-extra,.hiring-editor .hiring-jd-link{grid-column:1/-1}.hiring-extra summary{cursor:pointer;padding:12px 0;font-weight:600}.hiring-extra[open]{display:block}.hiring-extra label{display:grid;gap:6px;margin:12px 0}.hiring-editor .row-actions{padding:12px 0;flex-wrap:wrap}.hiring-editor>label{min-width:0}

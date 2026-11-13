@@ -4,7 +4,7 @@ import { AppIcon } from '../components/AppIcon'
 import type { PersonalPreferences, Session } from '../types'
 
 const mandatoryLabels: Record<string, string> = {
-  account: 'Tài khoản', security: 'Bảo mật', task: 'Công việc', leave: 'Nghỉ phép', recruitment: 'Tuyển dụng',
+  account: 'Tài khoản', security: 'Bảo mật', task: 'Giao việc & Tiến độ', leave: 'Nghỉ phép', recruitment: 'Tuyển dụng',
 }
 
 export function SettingsWorkspace({ session }: { session: Session }) {

@@ -1,0 +1,4 @@
+.sales-fx { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sales-fx label { display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 12px; }
+.sales-fx input { width: 92px; min-height: 36px; padding: 6px 8px; font-variant-numeric: tabular-nums; }
+.sales-fx [role="alert"] { color: #a83b32; font-size: 12px; }

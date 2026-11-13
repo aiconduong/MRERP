@@ -1,4 +1,7 @@
 export type Session = {
+  auth_method?: 'mock' | 'oidc' | 'native'
+  csrf_cookie_name?: string
+  debug_available?: boolean
   authenticated: boolean
   username?: string
   employee_uuid?: string
@@ -30,10 +33,16 @@ export type TeamLeader = {
 }
 
 export type Employee = {
+  joined_on?: string | null
+  can_handover_account?: boolean
+  account_handovers?: { direction: 'received' | 'transferred'; username: string; employee_uuid: string; display_name: string; employee_code: string; ended_on: string; joined_on: string; created_at: string; note: string }[]
+  attendance_code?: string
+  identity_sync_state?: string | null
   uuid: string
   employee_code: string
   display_name: string
   job_title: string
+  job_title_options?: string[]
   team: string | null
   team_name: string | null
   employment_status?: 'probation' | 'official' | 'paused' | 'terminated'
@@ -118,6 +127,8 @@ export type Page<T> = {
 }
 
 export type LeaveRequest = {
+  approver_uuid?: string | null
+  approver_name?: string | null
   uuid: string
   start_period: 'am' | 'pm'
   end_period: 'am' | 'pm'
@@ -271,6 +282,9 @@ export type WorkTask = {
   attachments: TaskAttachment[]
   can_submit: boolean
   can_review: boolean
+  can_edit: boolean
+  can_add_brief: boolean
+  can_add_evidence: boolean
   created_at: string
   updated_at: string
 }
@@ -312,7 +326,13 @@ export type Recurrence = {
   end_date: string | null
   status: 'active' | 'paused' | 'stopped'
   status_label: string
+  can_manage: boolean
   created_at: string
+}
+
+export type TaskOptions = {
+  assignees: Array<Pick<Employee, 'uuid' | 'display_name' | 'employee_code' | 'team' | 'team_name'>>
+  teams: Array<Pick<Team, 'uuid' | 'name'>>
 }
 
 export type PersonalPreferences = {
@@ -326,6 +346,8 @@ export type PersonalPreferences = {
 }
 
 export type HiringRequest = {
+  jd_document?: string | null
+  jd_url?: string
   location: string
   employment_type: string
   description: string
@@ -350,6 +372,9 @@ export type HiringRequest = {
 }
 
 export type JobOpening = {
+  content?: HiringRequest
+  public_available?: boolean
+  updated_at?: string
   hiring_request_deadline?: string | null
   slug: string | null
   published_at: string | null
@@ -426,7 +451,12 @@ export type DocumentVersion = {
   created_at: string
 }
 
+export type DocumentFolder = { uuid: string; name: string; version: number; document_count: number }
+
 export type InternalDocument = {
+  folder: string
+  folder_name: string
+  external_url?: string
   uuid: string
   title: string
   description: string

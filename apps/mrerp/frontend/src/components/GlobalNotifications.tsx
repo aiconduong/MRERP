@@ -20,7 +20,7 @@ function when(value: string) {
   return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
 }
 
-export function GlobalNotifications({ refreshKey, onNavigate }: { refreshKey: string; onNavigate: (target: Destination) => void }) {
+export function GlobalNotifications({ refreshKey, onNavigate }: { refreshKey: string; onNavigate: (target: Destination, uuid?: string) => void }) {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [notifications, setNotifications] = useState<DashboardNotification[]>([])
@@ -43,7 +43,11 @@ export function GlobalNotifications({ refreshKey, onNavigate }: { refreshKey: st
 
   useEffect(() => {
     let cancelled = false
-    api.dashboard()
+    let pending = false
+    function refresh() {
+      if (document.hidden || pending) return
+      pending = true
+      api.dashboard()
       .then((data) => {
         if (cancelled) return
         setError('')
@@ -51,8 +55,20 @@ export function GlobalNotifications({ refreshKey, onNavigate }: { refreshKey: st
         setUnreadCount(data.private.unread_count)
       })
       .catch((reason) => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Không tải được thông báo.') })
-      .finally(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
+      .finally(() => { pending = false; if (!cancelled) setLoading(false) })
+    }
+    refresh()
+    const timer = window.setInterval(refresh, 30000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('mrerp:notifications-changed', refresh)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('mrerp:notifications-changed', refresh)
+    }
   }, [refreshKey])
   useEffect(() => {
     function dismiss(event: MouseEvent) {
@@ -66,7 +82,7 @@ export function GlobalNotifications({ refreshKey, onNavigate }: { refreshKey: st
 
   async function openNotification(notification: DashboardNotification) {
     setOpen(false)
-    onNavigate(destinationFor(notification))
+    onNavigate(destinationFor(notification), notification.target_uuid ?? undefined)
     if (notification.is_read) return
     try {
       await api.readNotification(notification.uuid)

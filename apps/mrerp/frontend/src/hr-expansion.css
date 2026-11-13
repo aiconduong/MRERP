@@ -51,7 +51,9 @@
 }
 .career-apply {
   padding-top: 24px;
+  scroll-margin-top: 24px;
 }
+.career-apply-now { margin: 8px 0 24px; }
 .preserve-lines {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -305,3 +307,37 @@
 @media(max-width:760px){.performance-layout{grid-template-columns:1fr}.performance-heading{align-items:stretch}.review-start{padding:24px;min-height:0}.review-ledger{max-height:420px}.review-directory-tools{position:sticky;top:0;background:var(--white,#fff);z-index:1}.review-editor fieldset{grid-template-columns:1fr}.review-editor fieldset .kpi-numbers,.review-editor fieldset .kpi-description,.review-editor fieldset .kpi-comment{grid-row:auto;grid-column:auto}.review-save-actions{flex-wrap:wrap}.review-save-actions button{flex:1}.performance-heading h2{font-size:30px}}
 
 @media(min-width:761px){.review-editor fieldset>button{grid-row:5;grid-column:1/-1}}
+
+/* Public JD uses the page width; the application follows the reading flow. */
+.career-detail { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+.career-detail article { max-width: none; min-width: 0; }
+.career-jd-columns { columns: 2; column-gap: 40px; }
+.career-jd-section { break-inside: avoid; margin-bottom: 24px; }
+.career-jd-section h3 { font-size: 17px; line-height: 1.4; margin: 0 0 12px; }
+.career-jd-section p { margin: 0; line-height: 1.65; }
+.career-apply .phase3-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.career-apply .phase3-form > :is(h2, p, .inline-check, div, button) { grid-column: 1 / -1; }
+.career-apply .phase3-form > label { min-width: 0; }
+.career-apply .phase3-form > button { justify-self: start; min-width: 180px; }
+@media (max-width: 760px) {
+  .career-jd-columns { columns: 1; }
+  .career-apply .phase3-form { grid-template-columns: minmax(0, 1fr); }
+  .career-apply .phase3-form > button { width: 100%; }
+}
+
+.careers--original-jd { width:100%; max-width:none; padding:0; }
+.career-document-toolbar { position:sticky; top:0; z-index:10; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:10px 24px; background:var(--paper,#fff); border-bottom:1px solid var(--line,#deded7); font-size:14px; }
+.career-document-toolbar > div { display:flex; align-items:center; gap:20px; }
+.career-document-toolbar .primary-button { min-height:44px; padding:10px 24px; }
+.careers--original-jd .career-detail { gap:0; }
+.career-original-document { min-width:0; }
+.career-original-document > p { margin:32px 24px; }
+.career-original-frame { display:block; width:100%; height:calc(100dvh - 65px); min-height:600px; border:0; background:#fff; }
+.careers--original-jd .career-apply { width:100%; max-width:1000px; margin:32px auto; padding:24px; scroll-margin-top:88px; }
+@media (max-width:760px) {
+  .career-document-toolbar { padding:8px 12px; gap:8px; font-size:12px; }
+  .career-document-toolbar > div { gap:12px; }
+  .career-document-toolbar .primary-button { padding:10px 16px; }
+  .career-original-frame { min-height:520px; }
+  .careers--original-jd .career-apply { width:calc(100% - 32px); margin:24px 16px; padding:16px; }
+}

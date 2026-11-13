@@ -1,0 +1,7 @@
+.crm-app .crm-advertising-frame{margin-top:16px;min-width:0}
+.crm-app .crm-advertising-frame:fullscreen{overflow:auto;background:var(--paper);color:var(--ink);padding:16px}
+.crm-app .crm-advertising-frame:fullscreen .product-detail-table{height:calc(100dvh - 220px);max-height:none}
+.crm-app .crm-advertising .crm-sales-source{margin:8px 0}
+.crm-app .crm-advertising-frame>p[role=status]{padding:12px}
+.crm-app .crm-advertising .report-data-panel{margin-top:12px}
+@media(max-width:700px){.crm-app .crm-advertising .ads-primary-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.crm-app .crm-advertising .ads-primary-toolbar label{min-width:0;width:auto}.crm-app .crm-advertising .ads-primary-toolbar select,.crm-app .crm-advertising .ads-primary-toolbar input{width:100%;min-width:0}.crm-app .crm-advertising .ads-fullscreen-button{margin-left:0}}

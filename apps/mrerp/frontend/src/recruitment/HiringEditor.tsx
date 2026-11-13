@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, request } from "../api";
 import type { HiringRequest } from "../types";
 
 const empty = {
   title: "",
+  jd_document: "",
   headcount: 1,
   justification: "",
   utilization_plan: "",
@@ -29,34 +30,27 @@ export function HiringEditor({
     item ? { ...empty, ...item, deadline: item.deadline ?? "" } : empty,
   );
   const [team, setTeam] = useState(item?.team ?? teams[0]?.uuid ?? "");
-  const [id, setId] = useState(item?.uuid ?? "");
+  const [id] = useState(item?.uuid ?? "");
+  const [positions, setPositions] = useState<Array<{uuid: string; title: string; url: string; content: string; static_ready?: boolean; preview_url?: string}>>([]);
+  const [loadingPositions, setLoadingPositions] = useState(true);
+  const [error, setError] = useState("");
+  useEffect(() => { let active = true; api.recruitmentOptions().then(r => { if (active) setPositions(r.positions) }).catch(() => { if (active) setError('Không tải được danh sách JD. Đóng và mở lại form để thử lại.') }).finally(() => { if (active) setLoadingPositions(false) }); return () => { active = false } }, []);
+  const selectedJD = positions.find(p => p.uuid === form.jd_document);
+  const jdUrl = selectedJD?.url || (form.jd_document ? item?.jd_url : '');
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function save(submit: boolean) {
+  async function save() {
+    if (!selectedJD?.url || !team) { setError("Chọn vị trí có JD để gửi duyệt."); return; }
+    if (!selectedJD.static_ready) { setError('JD chưa có bản tĩnh.'); return; }
     setBusy(true);
     setError("");
     try {
-      const uuid =
-        id ||
-        (
-          await api.createRecruitmentRequest({
-            team_uuid: team,
-            title: form.title,
-            headcount: form.headcount,
-            justification: form.justification,
-            utilization_plan: form.utilization_plan,
-          })
-        ).uuid;
-      setId(uuid);
-      await request(`/api/v1/recruitment/requests/${uuid}/`, {
-        method: "PATCH",
-        body: JSON.stringify({ ...form, deadline: form.deadline || null }),
-      });
-      if (submit)
-        await request(`/api/v1/recruitment/requests/${uuid}/submit/`, {
-          method: "POST",
-        });
+      if (!id) {
+        await api.createRecruitmentRequest({ team_uuid: team, jd_document: form.jd_document, title: form.title, headcount: form.headcount, submit: true });
+      } else {
+        await request(`/api/v1/recruitment/requests/${id}/`, { method: "PATCH", body: JSON.stringify({jd_document: form.jd_document, headcount: form.headcount}) });
+        await request(`/api/v1/recruitment/requests/${id}/submit/`, {method:"POST"});
+      }
       await done();
       cancel();
     } catch (e) {
@@ -70,7 +64,7 @@ export function HiringEditor({
       className="phase3-form hiring-editor"
       onSubmit={(e) => {
         e.preventDefault();
-        void save(true);
+        void save();
       }}
     >
       <h3>{item ? "Sửa bản nháp" : "Tạo yêu cầu tuyển"}</h3>
@@ -83,7 +77,7 @@ export function HiringEditor({
         Team
         <select
           required
-          disabled={!!id}
+          disabled={!!id || teams.length === 1}
           value={team}
           onChange={(e) => setTeam(e.target.value)}
         >
@@ -94,15 +88,16 @@ export function HiringEditor({
           ))}
         </select>
       </label>
-      <label>
-        Vị trí
-        <input
-          required
-          maxLength={160}
-          value={form.title}
-          onChange={(e) => setForm({ ...form, title: e.target.value })}
-        />
+      <label>Vị trí
+        <select required disabled={busy || loadingPositions} value={form.jd_document ?? ''} onChange={e => { const jd = positions.find(p => p.uuid === e.target.value); setForm({ ...form, jd_document: e.target.value, title: jd?.title ?? '' }); }}>
+          <option value="">{loadingPositions ? 'Đang tải JD…' : item && !form.jd_document ? item.title : 'Chọn vị trí'}</option>
+          {form.jd_document && !selectedJD && <option value={form.jd_document}>{form.title} · JD cần kiểm tra</option>}
+          {positions.map(p => <option key={p.uuid} value={p.uuid}>{p.title}</option>)}
+        </select>
       </label>
+      {selectedJD && !selectedJD.static_ready && <p role="status">JD chưa có bản tĩnh.</p>}
+      {jdUrl && <p className="hiring-jd-link"><a href={jdUrl} target="_blank" rel="noopener noreferrer">JD nguồn của HR</a></p>}
+      {!loadingPositions && positions.length === 0 && <p role="status">Chưa có JD khả dụng trong Tài liệu.</p>}
       <label>
         Số lượng
         <input
@@ -116,78 +111,9 @@ export function HiringEditor({
           }
         />
       </label>
-      <label>
-        Lý do nội bộ
-        <textarea
-          required
-          maxLength={3000}
-          value={form.justification}
-          onChange={(e) => setForm({ ...form, justification: e.target.value })}
-        />
-      </label>
-      <label>
-        Kế hoạch sử dụng nhân sự (nội bộ)
-        <textarea
-          aria-label="Kế hoạch sử dụng nhân sự (nội bộ)"
-          maxLength={3000}
-          placeholder="Nhân sự sẽ làm việc gì, phụ trách phần nào và mục tiêu dự kiến?"
-          value={form.utilization_plan}
-          onChange={(e) => setForm({ ...form, utilization_plan: e.target.value })}
-        />
-      </label>
-      <p className="muted">
-        Các nội dung bên dưới sẽ xuất hiện trên trang tuyển dụng sau khi HR
-        duyệt.
-      </p>
-      <label>
-        Địa điểm
-        <input
-          value={form.location}
-          maxLength={240}
-          onChange={(e) => setForm({ ...form, location: e.target.value })}
-        />
-      </label>
-      <label>
-        Hình thức làm việc
-        <input
-          value={form.employment_type}
-          maxLength={120}
-          placeholder="Ví dụ: Toàn thời gian"
-          onChange={(e) =>
-            setForm({ ...form, employment_type: e.target.value })
-          }
-        />
-      </label>
-      {(["description", "requirements", "benefits"] as const).map((key, i) => (
-        <label key={key}>
-          {["Mô tả công việc", "Yêu cầu ứng viên", "Quyền lợi"][i]}
-          <textarea
-            maxLength={10000}
-            value={form[key]}
-            onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-          />
-        </label>
-      ))}
-      <label>
-        Hạn nhận hồ sơ
-        <input
-          type="date"
-          value={form.deadline}
-          onChange={(e) => setForm({ ...form, deadline: e.target.value })}
-        />
-      </label>
       <button type="button" className="secondary-button" aria-expanded={preview} onClick={()=>setPreview(!preview)}>Xem trước tin tuyển</button>
-      {preview&&<section className="panel hiring-preview" aria-label="Xem trước tin tuyển"><h3>{form.title||'Chưa nhập vị trí'}</h3><p>{form.location} · {form.employment_type} · {form.headcount} người</p><p>Hạn nhận: {form.deadline||'Chưa đặt'}</p>{(['description','requirements','benefits'] as const).map((key,i)=><div key={key}><h4>{['Mô tả công việc','Yêu cầu ứng viên','Quyền lợi'][i]}</h4><p className="preserve-lines">{form[key]||'Chưa nhập nội dung'}</p></div>)}<p>Đây là bản xem trước; chưa xuất bản. Lý do tuyển nội bộ không hiển thị.</p></section>}
       <div className="row-actions">
-        <button
-          type="button"
-          className="secondary-button"
-          disabled={busy}
-          onClick={() => void save(false)}
-        >
-          Lưu nháp
-        </button>
-        <button className="primary-button" disabled={busy}>
+        <button className="primary-button" disabled={busy || !selectedJD?.url || !selectedJD.static_ready}>
           Gửi duyệt
         </button>
         <button
@@ -199,6 +125,7 @@ export function HiringEditor({
           Đóng
         </button>
       </div>
+      {preview && <section className="hiring-preview" aria-label="Xem trước tin tuyển">{selectedJD?.static_ready && selectedJD.preview_url ? <iframe className="career-original-frame" title={`JD ${form.title}`} src={selectedJD.preview_url} sandbox="allow-same-origin" referrerPolicy="no-referrer" /> : <p>{selectedJD ? 'JD chưa có bản tĩnh.' : 'Chọn vị trí để xem JD.'}</p>}</section>}
     </form>
   );
 }

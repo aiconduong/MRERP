@@ -1,13 +1,27 @@
-import type { AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentVersion, Employee, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask } from './types'
+import type { AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask } from './types'
 
+let csrfCookieName = import.meta.env.VITE_CSRF_COOKIE_NAME || 'csrftoken'
 function csrfToken() {
   return document.cookie
     .split('; ')
-    .find((item) => item.startsWith('csrftoken='))
+    .find((item) => item.startsWith(`${csrfCookieName}=`))
     ?.split('=')[1] ?? ''
 }
 
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+const activeRequests = new Set<Promise<unknown>>()
+let switchingIdentity = false
+const debugSwitchPath = '/api/v1/auth/debug/switch/'
+
+export function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (switchingIdentity && path !== debugSwitchPath) {
+    return Promise.reject(new DOMException('Đang chuyển vai trò.', 'AbortError'))
+  }
+  const operation = performRequest<T>(path, init)
+  activeRequests.add(operation)
+  return operation.finally(() => activeRequests.delete(operation))
+}
+
+async function performRequest<T>(path: string, init: RequestInit): Promise<T> {
   const method = (init.method ?? 'GET').toUpperCase()
   const response = await fetch(path, {
     credentials: 'include',
@@ -15,20 +29,39 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     headers: {
       ...(init.body && !(init.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
       ...(method !== 'GET' ? { 'X-CSRFToken': csrfToken() } : {}),
+      ...(method === 'POST' && path.includes('/account/') ? { 'Idempotency-Key': crypto.randomUUID() } : {}),
       ...init.headers,
     },
   })
   if (response.status === 204) return undefined as T
   const payload = await response.json().catch(() => ({}))
   if (!response.ok) {
+    if ((response.status === 401 || response.status === 403) && !path.startsWith('/api/v1/auth/')) {
+      window.dispatchEvent(new Event('mrerp:verify-session'))
+    }
     const errorDetails = payload.errors && typeof payload.errors === 'object'
       ? Object.values(payload.errors as Record<string, unknown>).flat(2).join(' ')
       : ''
-    const message = errorDetails || payload.detail || 'CÃ³ lá»—i xáº£y ra.'
-    const correlation = payload.correlation_id ? ` (MÃ£ lá»—i: ${payload.correlation_id})` : ''
-    throw new Error(`${String(message)}${correlation}`)
+    const message = errorDetails || payload.detail || 'Có lỗi xảy ra.'
+    const correlation = payload.correlation_id ? ` (Mã lỗi: ${payload.correlation_id})` : ''
+    throw Object.assign(new Error(`${String(message)}${correlation}`), { code: typeof payload.code === 'string' ? payload.code : '', status: response.status, retry_at: typeof payload.retry_at === 'string' ? payload.retry_at : null })
   }
   return payload as T
+}
+
+async function switchPersona(username: string): Promise<Session> {
+  if (switchingIdentity) throw new Error('Đang chuyển vai trò.')
+  switchingIdentity = true
+  try {
+    // Django rotates the session on identity change. Finish old requests first:
+    // an anonymous response using the removed session can clear the new cookie.
+    await Promise.allSettled([...activeRequests])
+    return await request<Session>(debugSwitchPath, {
+      method: 'POST', body: JSON.stringify({ username }),
+    })
+  } finally {
+    switchingIdentity = false
+  }
 }
 
 async function requestAll<T>(path: string): Promise<T[]> {
@@ -44,24 +77,24 @@ async function requestAll<T>(path: string): Promise<T[]> {
 }
 
 export const api = {
-  session: () => request<Session>('/api/v1/auth/session/'),
+  session: async () => { const session = await request<Session>('/api/v1/auth/session/'); csrfCookieName = session.csrf_cookie_name ?? 'csrftoken'; return session },
   login: (username: string, password: string) => request<Session>('/api/v1/auth/login/', {
     method: 'POST', body: JSON.stringify({ username, password }),
   }),
-  logout: () => request<void>('/api/v1/auth/logout/', { method: 'POST' }),
-  switchPersona: (username: string) => request<Session>('/api/v1/auth/debug/switch/', {
-    method: 'POST', body: JSON.stringify({ username }),
-  }),
+  logout: async () => { const result = await request<{ logout_url?: string; detail?: string } | undefined>('/api/v1/auth/logout/', { method: 'POST' }); if (result?.logout_url) window.location.assign(result.logout_url); else if (result?.detail) window.location.assign('/?login_error=logout_incomplete') },
+  retryIdentity: (uuid: string) => request<AccountCommandResponse>(`/api/v1/people/employees/${uuid}/account/retry/`, { method: 'POST' }),
+  switchPersona,
   me: () => request<Employee>('/api/v1/people/employees/me/'),
   updateMe: (payload: { display_name: string; date_of_birth: string | null; address: string; expected_version: number }) =>
     request<Employee>('/api/v1/people/employees/me/', { method: 'PATCH', body: JSON.stringify(payload) }),
   changeOwnPassword: (current_password: string, new_password: string) =>
     request<void>('/api/v1/people/employees/me/change-password/', { method: 'POST', body: JSON.stringify({ current_password, new_password }) }),
-  employees: ({ search = '', team = '', page = 1 }: { search?: string; team?: string; page?: number } = {}) => {
+  employees: ({ search = '', team = '', page = 1, employment_status = '' }: { search?: string; team?: string; page?: number; employment_status?: string } = {}) => {
     const params = new URLSearchParams({ page: String(page) })
     if (search) params.set('search', search)
     if (team) params.set('team', team)
-    return request<Page<Employee>>(`/api/v1/people/employees/?${params}`)
+    if (employment_status) params.set('employment_status', employment_status)
+    return request<Page<Employee> & {status_counts: {all: number; official: number; probation: number}}>(`/api/v1/people/employees/?${params}`)
   },
   allEmployees: (search = '') => requestAll<Employee>(`/api/v1/people/employees/?search=${encodeURIComponent(search)}`),
   employee: (uuid: string) => request<Employee>(`/api/v1/people/employees/${uuid}/`),
@@ -74,6 +107,8 @@ export const api = {
   assignTeam: (uuid: string, team_uuid: string | null) =>
     request<Employee>(`/api/v1/people/employees/${uuid}/membership/`, { method: 'PUT', body: JSON.stringify({ team_uuid }) }),
   employeeHistory: (uuid: string) => request<EmployeeHistory>(`/api/v1/people/employees/${uuid}/history/`),
+  handoverAccount: (uuid: string, payload: { employee_code: string; display_name: string; ended_on: string; joined_on: string; team: string | null; note: string; expected_version: number }) =>
+    request<AccountCommandResponse>(`/api/v1/people/employees/${uuid}/account/handover/`, { method: 'POST', body: JSON.stringify(payload) }),
   provisionAccount: (uuid: string, username: string) =>
     request<AccountCommandResponse>(`/api/v1/people/employees/${uuid}/account/provision/`, { method: 'POST', body: JSON.stringify({ username }) }),
   resetEmployeePassword: (uuid: string) =>
@@ -115,9 +150,10 @@ export const api = {
   removeLeader: (teamUuid: string, employeeUuid: string) =>
     request<void>(`/api/v1/people/teams/${teamUuid}/leaders/${employeeUuid}/`, { method: 'DELETE' }),
   leaveRequests: async () => ({ results: await requestAll<LeaveRequest>('/api/v1/leave/requests/') }),
-  submitLeave: (payload: { start_date: string; end_date: string; start_period?: string; end_period?: string; reason: string }) =>
+  leaveApprovers: () => request<{route:'team'|'ceo';approvers:{uuid:string;employee_code:string;display_name:string}[];default_approver_uuid:string|null}>('/api/v1/leave/requests/approver-options/'),
+  submitLeave: (payload: { start_date: string; end_date: string; start_period?: string; end_period?: string; reason: string; approver_uuid?: string }) =>
     request<LeaveRequest>('/api/v1/leave/requests/', { method: 'POST', body: JSON.stringify(payload) }),
-  updateLeave: (uuid: string, payload: { start_date: string; end_date: string; start_period?: string; end_period?: string; reason: string; expected_version: number }) =>
+  updateLeave: (uuid: string, payload: { start_date: string; end_date: string; start_period?: string; end_period?: string; reason: string; approver_uuid?: string; expected_version: number }) =>
     request<LeaveRequest>(`/api/v1/leave/requests/${uuid}/`, { method: 'PATCH', body: JSON.stringify(payload) }),
   reviewLeave: (uuid: string, decision: 'approved' | 'rejected', note = '') =>
     request<LeaveRequest>(`/api/v1/leave/requests/${uuid}/review/`, { method: 'POST', body: JSON.stringify({ decision, note }) }),
@@ -146,6 +182,8 @@ export const api = {
   reactComment: (uuid: string, kind: ReactionKind | null) => request<void>(`/api/v1/feed/comments/${uuid}/reaction/`, kind ? { method: 'PUT', body: JSON.stringify({ kind }) } : { method: 'DELETE' }),
   sharePost: (uuid: string, payload: { content: string; company_scope: boolean; employee_uuids: string[]; team_uuids: string[] }) => request<FeedPost>(`/api/v1/feed/posts/${uuid}/share/`, { method: 'POST', body: JSON.stringify(payload) }),
   tasks: () => request<Page<WorkTask>>('/api/v1/tasks/tasks/'),
+  allTasks: () => requestAll<WorkTask>('/api/v1/tasks/tasks/'),
+  taskOptions: () => request<import('./types').TaskOptions>('/api/v1/tasks/tasks/assignment-options/'),
   createTask: (payload: { title: string; description: string; assignee_uuid: string; due_at: string; goal_uuid: string | null }) => request<WorkTask>('/api/v1/tasks/tasks/', { method: 'POST', body: JSON.stringify(payload) }),
   updateTask: (uuid: string, payload: Record<string, unknown>) => request<WorkTask>(`/api/v1/tasks/tasks/${uuid}/`, { method: 'PATCH', body: JSON.stringify(payload) }),
   transitionTask: (uuid: string, action: 'submit' | 'accept' | 'rework', note = '') => request<WorkTask>(`/api/v1/tasks/tasks/${uuid}/transition/`, { method: 'POST', body: JSON.stringify({ action, note }) }),
@@ -157,17 +195,19 @@ export const api = {
   },
   deleteTaskAttachment: (uuid: string) => request<void>(`/api/v1/tasks/attachments/${uuid}/`, { method: 'DELETE' }),
   goals: () => request<Page<Goal>>('/api/v1/tasks/goals/'),
+  allGoals: () => requestAll<Goal>('/api/v1/tasks/goals/'),
   createGoal: (payload: { title: string; description: string; scope: 'team' | 'company'; team_uuid: string | null; period: 'day' | 'week' | 'month' | 'quarter'; starts_on: string; ends_on: string }) => request<Goal>('/api/v1/tasks/goals/', { method: 'POST', body: JSON.stringify(payload) }),
   recurrences: () => request<Page<Recurrence>>('/api/v1/tasks/recurrences/'),
+  allRecurrences: () => requestAll<Recurrence>('/api/v1/tasks/recurrences/'),
   createRecurrence: (payload: { title: string; description: string; assignee_uuid: string; goal_uuid: string | null; frequency: 'daily' | 'weekly' | 'monthly'; interval: number; start_at: string; deadline_offset_minutes: number; end_date: string | null }) => request<Recurrence>('/api/v1/tasks/recurrences/', { method: 'POST', body: JSON.stringify(payload) }),
   recurrenceCommand: (uuid: string, command: 'pause' | 'resume' | 'stop') => request<Recurrence>(`/api/v1/tasks/recurrences/${uuid}/${command}/`, { method: 'POST' }),
   preferences: () => request<PersonalPreferences>('/api/v1/settings/me/'),
   updatePreferences: (social_notifications_enabled: boolean) => request<PersonalPreferences>('/api/v1/settings/me/', {
     method: 'PATCH', body: JSON.stringify({ social_notifications_enabled }),
   }),
-  recruitmentOptions: () => request<{ teams: Phase3AudienceOptions['teams'] }>('/api/v1/recruitment/options/'),
+  recruitmentOptions: () => request<{ teams: Phase3AudienceOptions['teams']; positions: Array<{uuid: string; title: string; url: string; content: string}> }>('/api/v1/recruitment/options/'),
   recruitmentRequests: async () => ({ results: await requestAll<HiringRequest>('/api/v1/recruitment/requests/') }),
-  createRecruitmentRequest: (payload: { team_uuid: string; title: string; headcount: number; justification: string; utilization_plan?: string }) =>
+  createRecruitmentRequest: (payload: { team_uuid: string; jd_document?: string | null; title: string; headcount: number; justification?: string; submit?: boolean; utilization_plan?: string }) =>
     request<HiringRequest>('/api/v1/recruitment/requests/', { method: 'POST', body: JSON.stringify(payload) }),
   reviewRecruitmentRequest: (uuid: string, decision: 'approved' | 'rejected', note = '') =>
     request<HiringRequest>(`/api/v1/recruitment/requests/${uuid}/review/`, { method: 'POST', body: JSON.stringify({ decision, note }) }),
@@ -185,24 +225,21 @@ export const api = {
     return request<CandidateAttachment[]>(`/api/v1/recruitment/applications/${uuid}/attachments/`, { method: 'POST', body: form })
   },
   documentAudience: () => request<Phase3AudienceOptions>('/api/v1/documents/audience-options/'),
-  documents: (includeArchived = false) => request<Page<InternalDocument>>(`/api/v1/documents/documents/${includeArchived ? '?include_archived=true' : ''}`),
-  createDocument: (payload: { title: string; description: string; category: string; scope: InternalDocument['scope']; team_uuids: string[]; employee_uuids: string[]; note: string; files: File[] }) => {
+  documentFolders: (includeArchived = false) => requestAll<DocumentFolder>(`/api/v1/documents/folders/${includeArchived ? '?include_archived=true' : ''}`),
+  createDocumentFolder: (name: string) => request<DocumentFolder>('/api/v1/documents/folders/', {method:'POST',body:JSON.stringify({name})}),
+  renameDocumentFolder: (uuid: string, name: string, expected_version: number) => request<DocumentFolder>(`/api/v1/documents/folders/${uuid}/`, {method:'PATCH',body:JSON.stringify({name,expected_version})}),
+  documents: async (includeArchived = false, folderUuid?: string) => { const query = new URLSearchParams(); if(includeArchived)query.set('include_archived','true'); if(folderUuid)query.set('folder_uuid',folderUuid); const results = await requestAll<InternalDocument>(`/api/v1/documents/documents/?${query}`); return { results, count: results.length, next: null, previous: null } },
+  createDocument: (payload: { folder_uuid?: string; title: string; description: string; category: string; scope: InternalDocument['scope']; team_uuids: string[]; employee_uuids: string[]; external_url: string }) => {
     const form = new FormData()
     form.append('title', payload.title)
     form.append('description', payload.description)
     form.append('category', payload.category)
+    if(payload.folder_uuid) form.append('folder_uuid',payload.folder_uuid)
     form.append('scope', payload.scope)
     form.append('team_uuids', JSON.stringify(payload.team_uuids))
     form.append('employee_uuids', JSON.stringify(payload.employee_uuids))
-    form.append('note', payload.note)
-    payload.files.forEach((file) => form.append('attachments', file))
+    form.append('external_url', payload.external_url)
     return request<InternalDocument>('/api/v1/documents/documents/', { method: 'POST', body: form })
-  },
-  addDocumentVersion: (uuid: string, note: string, files: File[]) => {
-    const form = new FormData()
-    form.append('note', note)
-    files.forEach((file) => form.append('attachments', file))
-    return request<DocumentVersion>(`/api/v1/documents/documents/${uuid}/versions/`, { method: 'POST', body: form })
   },
   archiveDocument: (uuid: string) => request<InternalDocument>(`/api/v1/documents/documents/${uuid}/archive/`, { method: 'POST' }),
   restoreDocument: (uuid: string) => request<InternalDocument>(`/api/v1/documents/documents/${uuid}/restore/`, { method: 'POST' }),

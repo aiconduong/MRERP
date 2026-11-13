@@ -56,7 +56,7 @@ export function ProfileWorkspace({ session, onProfileUpdated }: { session: Sessi
     {message && <div className="alert alert--success">{message}</div>}
     <section className="profile-hero panel">
       <span className="avatar avatar--xl">{initials(employee)}</span>
-      <div className="profile-hero__identity"><span>Hồ sơ của tôi</span><h2>{employee.display_name || 'Chưa bổ sung họ tên'}</h2><p>{employee.employee_code} · {employee.job_title || 'Chưa có vị trí'}</p></div>
+      <div className="profile-hero__identity"><span>Hồ sơ của tôi</span><h2>{employee.display_name || 'Chưa bổ sung họ tên'}</h2><p>{employee.employee_code}</p></div>
       <dl className="profile-hero__facts"><div><dt>Team</dt><dd>{employee.team_name || 'Chưa vào Team'}</dd></div><div><dt>Cấp bậc</dt><dd>{rankLabels[employee.rank ?? 'staff'] ?? employee.rank}</dd></div><div><dt>Trạng thái</dt><dd className={`status status--${employee.employment_status}`}>{employee.employment_status_label}</dd></div></dl>
     </section>
     <div className="profile-layout">
@@ -66,6 +66,7 @@ export function ProfileWorkspace({ session, onProfileUpdated }: { session: Sessi
           <label className="span-2">Họ và tên<input value={form.display_name} onChange={(event) => setForm({ ...form, display_name: event.target.value })} /></label>
           <label>Ngày sinh<input type="date" value={form.date_of_birth} onChange={(event) => setForm({ ...form, date_of_birth: event.target.value })} /></label>
           <label>Mã nhân sự<input value={employee.employee_code} disabled /></label>
+          <label className="span-2">Vị trí<input value={employee.job_title || 'Chưa được gán'} readOnly /></label>
           <label className="span-2">Địa chỉ<textarea value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} /></label>
           <button className="primary-button span-2" disabled={saving} onClick={saveProfile}>{saving ? 'Đang lưu…' : 'Lưu hồ sơ của tôi'}</button>
         </div>
@@ -73,7 +74,8 @@ export function ProfileWorkspace({ session, onProfileUpdated }: { session: Sessi
       <section className="panel settings-card">
         <div className="panel-head"><div><p className="eyebrow">TÀI KHOẢN & BẢO MẬT</p><h3>Đăng nhập của tôi</h3></div><b className={`status ${employee.account_active ? 'status--official' : 'status--terminated'}`}>{employee.account_active ? 'Đang hoạt động' : 'Đã khóa'}</b></div>
         <div className="account-summary"><span><small>Tài khoản</small><strong>{employee.username || session.username || 'Chưa cấp'}</strong></span><span><small>Account được quản lý bởi</small><strong>Identity adapter</strong></span></div>
-        {employee.has_account && <div className="settings-card__body password-form">
+        {employee.has_account && session.auth_method === 'oidc' && <div className="settings-card__body"><p>Mật khẩu được quản lý tại dịch vụ đăng nhập công ty.</p><a className="secondary-button" href="/api/v1/auth/oidc/password/">Đổi mật khẩu</a></div>}
+        {employee.has_account && session.auth_method !== 'oidc' && <div className="settings-card__body password-form">
           <label>Mật khẩu hiện tại<input type="password" autoComplete="current-password" value={password.current} onChange={(event) => setPassword({ ...password, current: event.target.value })} /></label>
           <label>Mật khẩu mới<input type="password" autoComplete="new-password" value={password.next} onChange={(event) => setPassword({ ...password, next: event.target.value })} /></label>
           <label>Xác nhận mật khẩu<input type="password" autoComplete="new-password" value={password.confirm} onChange={(event) => setPassword({ ...password, confirm: event.target.value })} /></label>

@@ -1,0 +1,33 @@
+.crm-app .fb-source-tabs{display:flex;gap:8px;border-bottom:1px solid var(--line);margin-bottom:20px;flex-wrap:wrap}
+.crm-app .fb-source-tabs button{border:0;border-radius:0;padding:12px 16px;background:transparent}
+.crm-app .fb-source-tabs button[aria-pressed=true]{border-bottom:3px solid #ffc400;font-weight:700}
+.crm-app .facebook-source{min-width:0;max-width:100%}
+.crm-app .fb-source-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.crm-app .fb-source-heading h2,.crm-app .fb-source-heading h3{margin:0}
+.crm-app .fb-source-heading p,.crm-app .fb-source-meta{color:var(--muted);font-size:13px;line-height:1.6}
+.crm-app .fb-source-filters{display:grid;grid-template-columns:minmax(220px,2fr) minmax(145px,1fr) minmax(145px,1fr) auto;align-items:end;gap:12px;margin-top:24px}
+.crm-app .fb-source-filters label{display:grid;gap:8px;font-size:13px;min-width:0}
+.crm-app .fb-source-filters :is(input,select){width:100%;min-width:0;min-height:42px}
+.crm-app .fb-source-notice{padding:16px;background:var(--mineral);line-height:1.7}
+.crm-app .fb-source-result{border-top:1px solid var(--line);padding-top:22px;margin-top:24px}
+.crm-app .fb-source-total{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+.crm-app .fb-source-total span{font-size:13px;font-weight:400;color:var(--muted)}
+.crm-app .facebook-source .table-wrap{max-width:100%;overflow:auto}
+.crm-app .facebook-source td{max-width:360px;overflow-wrap:anywhere}
+.crm-app .facebook-source td small{display:block;color:var(--muted)}
+.crm-app .fb-source-history{margin-top:32px;border-top:1px solid var(--line);padding-top:20px}
+.crm-app .fb-source-history ul{padding:0;list-style:none}
+.crm-app .fb-source-history li+li{border-top:1px solid var(--line)}
+.crm-app .fb-source-history li button{display:flex;flex-wrap:wrap;gap:10px 24px;width:100%;text-align:left;border:0;border-radius:0;padding:14px 8px;background:transparent}
+.crm-app .fb-source-history li button[aria-current=true]{background:var(--mineral)}
+.crm-app .fb-source-history small{color:var(--muted)}
+.crm-app .facebook-source :focus-visible{outline:2px solid #947100;outline-offset:3px}
+.crm-app .fb-token-setup{border-block:1px solid var(--line);padding:20px 0;margin-top:20px}
+.crm-app .fb-token-guide{max-width:78ch;font-size:14px;line-height:1.7;padding-top:12px}
+.crm-app .fb-token-guide ol{padding-left:24px}.crm-app .fb-token-guide li+li{margin-top:10px}
+.crm-app .fb-token-guide a{text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.crm-app .fb-token-form{display:grid;gap:8px;margin-top:16px}.crm-app .fb-token-form label{font-size:13px}
+.crm-app .fb-token-form textarea{width:100%;min-width:0;box-sizing:border-box;resize:vertical;overflow-wrap:anywhere;padding:12px;border:1px solid var(--line);border-radius:6px;background:var(--paper,#fff);color:inherit;font:inherit;font-size:14px}
+.crm-app .fb-token-actions{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.crm-app .fb-token-actions p{font-size:13px;color:var(--muted);margin:0;flex:1;min-width:200px}
+@media(max-width:800px){.crm-app .fb-source-filters{grid-template-columns:1fr 1fr}.crm-app .fb-source-filters label:first-child{grid-column:1/-1}.crm-app .fb-source-filters button{grid-column:1/-1}.crm-app .fb-source-history li button{display:grid;gap:6px}}

@@ -1,0 +1,12 @@
+# Real JD trial output is private deployment data, never a public build asset.
+public/jd-static-trial/
+node_modules/
+dist/
+dist-*/
+playwright-report/
+test-results/
+.env
+.env.*
+*.pem
+*.key
+.auth/
