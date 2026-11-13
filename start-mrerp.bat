@@ -24,28 +24,9 @@ docker info >nul 2>&1
 if errorlevel 1 call :start_docker
 if errorlevel 1 goto :docker_failed
 
-echo [MRERP] Starting containers...
-docker compose --env-file ".env" up -d
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\start-local.ps1"
 if errorlevel 1 goto :compose_failed
-
-echo [MRERP] Waiting for http://localhost:4173/ ...
-for /L %%I in (1,1,60) do (
-  curl.exe -fsS "http://localhost:4173/" >nul 2>&1
-  if not errorlevel 1 goto :ready
-  ping -n 3 127.0.0.1 >nul
-)
-
-echo [MRERP] Frontend did not become ready within 120 seconds.
-echo Run: docker compose --env-file .env ps
-pause
-exit /b 1
-
-:ready
-echo [MRERP] Ready. Opening the application...
-start "" "http://localhost:4173/"
-ping -n 3 127.0.0.1 >nul
 exit /b 0
-
 :start_docker
 set "DOCKER_DESKTOP=%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe"
 if not exist "%DOCKER_DESKTOP%" set "DOCKER_DESKTOP=C:\Program Files\Docker\Docker\Docker Desktop.exe"

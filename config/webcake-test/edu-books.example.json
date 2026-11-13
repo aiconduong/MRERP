@@ -1,0 +1,7 @@
+{
+  "team_uuid": "REPLACE_WITH_VERIFIED_TEAM_UUID",
+  "version": 1,
+  "profile": "books_php_v1",
+  "default_currency": "PHP",
+  "product_aliases": {}
+}

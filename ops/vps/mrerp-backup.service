@@ -1,0 +1,12 @@
+[Unit]
+Description=MRERP encrypted off-host backup
+After=docker.service network-online.target
+Requires=docker.service
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/mrerp/backup.env
+ExecStart=/usr/bin/bash /opt/mrerp/ops/vps/backup.sh
+User=root
+UMask=0077
+Nice=10
+IOSchedulingClass=idle

@@ -30,7 +30,9 @@ jobs:
           python-version: "3.12"
 
       - name: Run repository checker
-        run: python scripts/check_docs.py
+        run: |
+          python scripts/check_docs.py
+          python scripts/test_qa_guards.py
 
   backend:
     name: Backend and PostgreSQL
@@ -102,7 +104,7 @@ jobs:
           celery -A config --workdir apps/mrerp/backend report
 
       - name: Run backend tests
-        run: python apps/mrerp/backend/manage.py test people_domain mock_identity leave_domain dashboard_domain feed_domain task_domain preferences_domain recruitment_domain documents_domain rewards_domain
+        run: python apps/mrerp/backend/manage.py test people_domain mock_identity identity_domain leave_domain dashboard_domain feed_domain task_domain preferences_domain recruitment_domain performance_domain documents_domain rewards_domain
 
   frontend:
     name: Frontend lint and build
@@ -138,13 +140,13 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_DB: mrerp_e2e
+          POSTGRES_DB: mrerp_qa_ci
           POSTGRES_USER: mrerp
           POSTGRES_PASSWORD: e2e-only-password
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U mrerp -d mrerp_e2e"
+          --health-cmd "pg_isready -U mrerp -d mrerp_qa_ci"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
@@ -163,8 +165,13 @@ jobs:
       MRERP_ENV: test
       MRERP_MOCK_IDENTITY: "true"
       MRERP_SECRET_KEY: e2e-only-secret-key
-      MRERP_CSRF_TRUSTED_ORIGINS: http://127.0.0.1:4173
-      POSTGRES_DB: mrerp_e2e
+      MRERP_CSRF_TRUSTED_ORIGINS: http://127.0.0.1:4177
+      MRERP_QA_DATABASE: mrerp_qa_ci
+      DJANGO_SETTINGS_MODULE: config.settings
+      PYTHONPATH: apps/mrerp/backend
+      E2E_BASE_URL: http://127.0.0.1:4177
+      MRERP_MEDIA_ROOT: tmp/qa-ci-media
+      POSTGRES_DB: mrerp_qa_ci
       POSTGRES_USER: mrerp
       POSTGRES_PASSWORD: e2e-only-password
       POSTGRES_HOST: 127.0.0.1
@@ -195,20 +202,66 @@ jobs:
           npm ci --prefix apps/mrerp/frontend
           npm exec --prefix apps/mrerp/frontend playwright -- install --with-deps chromium
 
-      - name: Prepare deterministic People data
+      - name: Prepare isolated QA database
         run: |
           python apps/mrerp/backend/manage.py migrate --noinput
-          python apps/mrerp/backend/manage.py seed_demo --password "$E2E_DEMO_PASSWORD"
 
       - name: Start MRERP and run application E2E
         run: |
           python apps/mrerp/backend/manage.py runserver 127.0.0.1:8000 > backend-e2e.log 2>&1 &
-          celery -A config --workdir apps/mrerp/backend worker --loglevel=INFO > worker-e2e.log 2>&1 &
-          celery -A config --workdir apps/mrerp/backend beat --loglevel=INFO > beat-e2e.log 2>&1 &
-          npm --prefix apps/mrerp/frontend run dev -- --host 127.0.0.1 > frontend-e2e.log 2>&1 &
+          npm --prefix apps/mrerp/frontend run dev -- --host 127.0.0.1 --port 4177 --strictPort > frontend-e2e.log 2>&1 &
           for attempt in {1..30}; do
-            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then break; fi
+            if curl --fail --silent http://127.0.0.1:4177/ > /dev/null; then break; fi
             sleep 1
           done
-          curl --fail --silent http://127.0.0.1:4173/ > /dev/null
-          npm --prefix apps/mrerp/frontend run e2e
+          curl --fail --silent http://127.0.0.1:4177/ > /dev/null
+          python scripts/qa_e2e.py --output tmp/qa-ci-e2e
+
+      - name: Upload isolated E2E evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mrerp-qa-e2e
+          path: |
+            tmp/qa-ci-e2e/
+            backend-e2e.log
+            frontend-e2e.log
+          retention-days: 7
+
+  crm-backend:
+    name: CRM PostgreSQL isolation and contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: mrecrm_qa
+          POSTGRES_USER: crm_ci
+          POSTGRES_PASSWORD: crm-ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U crm_ci -d mrecrm_qa"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      CRM_ENV: test
+      CRM_DB_NAME: mrecrm_qa
+      CRM_DB_USER: crm_ci
+      CRM_DB_PASSWORD: crm-ci-only-password
+      CRM_DB_HOST: 127.0.0.1
+      CRM_SECRET_KEY: crm-ci-only-secret
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install CRM dependencies
+        run: pip install -r apps/mrecrm/backend/requirements.txt
+      - name: Validate CRM schema and PostgreSQL behavior
+        run: |
+          python apps/mrecrm/backend/manage.py check
+          python apps/mrecrm/backend/manage.py makemigrations --check --dry-run
+          python apps/mrecrm/backend/manage.py migrate --noinput
+          python apps/mrecrm/backend/manage.py spectacular --validate --file /tmp/crm-openapi.yaml
+          python apps/mrecrm/backend/manage.py test crm_domain --noinput

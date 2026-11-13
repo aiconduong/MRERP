@@ -1,0 +1,106 @@
+# Local CRM extension: docker compose -f compose.yaml -f compose.crm.yaml up -d --build
+services:
+  crm-db:
+    restart: unless-stopped
+    networks: [crm-data]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: mrecrm
+      POSTGRES_USER: mrecrm
+      POSTGRES_PASSWORD: ${CRM_DB_PASSWORD:?Set CRM_DB_PASSWORD locally}
+    volumes: ["mrecrm_db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mrecrm -d mrecrm"]
+      interval: 5s
+      retries: 20
+  crm-redis:
+    restart: unless-stopped
+    networks: [crm-data]
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes: ["mrecrm_redis:/data"]
+  crm-backend:
+    restart: unless-stopped
+    networks: [crm-data, crm-bridge, reader-private]
+    build: ./apps/mrecrm/backend
+    environment: &crm_environment
+      CRM_ENV: development
+      WEBCAKE_TEAM_CONFIG_DIR: /run/webcake-teams
+      WEBCAKE_CONNECTION_KEYS_DIR: /run/webcake-connection-keys
+      FACEBOOK_COMBINED_READ: ${FACEBOOK_COMBINED_READ:-1}
+      ADS_EXCLUDED_EMPLOYEE_UUIDS: ${ADS_EXCLUDED_EMPLOYEE_UUIDS:-}
+      ADS_RANKING_EXCLUDED_EMPLOYEE_UUIDS: ${ADS_RANKING_EXCLUDED_EMPLOYEE_UUIDS:-}
+      CRM_REPORT_HIDDEN_EMPLOYEE_UUIDS: ${CRM_REPORT_HIDDEN_EMPLOYEE_UUIDS:-}
+      CRM_SECRET_KEY: ${CRM_SECRET_KEY:?Set CRM_SECRET_KEY locally}
+      CRM_DB_NAME: mrecrm
+      CRM_DB_USER: mrecrm
+      CRM_DB_PASSWORD: ${CRM_DB_PASSWORD}
+      CRM_DB_HOST: crm-db
+      CRM_MEDIA_ROOT: /app/media
+      CRM_REDIS_URL: redis://crm-redis:6379/0
+      MRERP_CONTEXT_URL: http://backend:8000/api/v1/integrations/crm/context/
+    ports: ["127.0.0.1:8010:8000"]
+    # Keep webhook configuration on ordinary CRM redeploys, not only tunnel deployments.
+    volumes: ["mrecrm_media:/app/media", "./.secrets/facebook-reader-tls/client:/run/reader-client:ro", "./.secrets/facebook-config-tls/client:/run/reader-config-client:ro", "./.secrets/facebook-configurator-designation.json:/run/facebook-configurator.json:ro", "./config-private/ranking-sync/server:/run/ranking-sync:ro", "./config-private/crm-automation/client:/run/crm-automation:ro", "./config-private/webcake-test:/run/webcake-test:ro", "./config-private/webcake:/run/webcake-blacklist:rw", "./config-private/webcake/teams:/run/webcake-teams:ro", "./config-private/webcake-connection-keys:/run/webcake-connection-keys:rw"]
+    depends_on:
+      crm-db: {condition: service_healthy}
+      backend: {condition: service_started}
+  crm-worker:
+    # Facebook synchronization now belongs to VPS. Explicit opt-in for local recovery only.
+    profiles: [facebook-local-recovery]
+    restart: unless-stopped
+    networks: [crm-data, reader-private, crm-bridge]
+    build: ./apps/mrecrm/backend
+    environment: *crm_environment
+    command: celery -A crm_config worker --loglevel=WARNING --concurrency=2
+    volumes: ["mrecrm_media:/app/media", "./.secrets/facebook-reader-tls/client:/run/reader-client:ro", "./config-private/crm-automation/client:/run/crm-automation:ro", "./config-private/webcake-test:/run/webcake-test:ro", "./config-private/webcake:/run/webcake-blacklist:ro", "./config-private/webcake/teams:/run/webcake-teams:ro"]
+    depends_on: [crm-backend, crm-redis]
+  crm-beat:
+    profiles: [facebook-local-recovery]
+    restart: unless-stopped
+    networks: [crm-data]
+    build: ./apps/mrecrm/backend
+    environment: *crm_environment
+    command: celery -A crm_config beat --loglevel=WARNING --schedule=/tmp/crm-beat
+    depends_on: [crm-backend, crm-redis]
+  frontend:
+    networks: [default, crm-bridge]
+    environment:
+      VITE_CRM_PROXY_TARGET: http://crm-backend:8000
+  backend:
+    networks: [default, crm-bridge]
+    environment:
+      MRERP_CRM_TEAM_READ_ACCESS: "true"
+    volumes:
+      - ./config-private/crm-automation/server:/run/crm-automation:ro
+  worker:
+    networks: [default, crm-bridge]
+    volumes:
+      - ./config-private/kanban-ranking:/run/kanban-ranking:ro
+      - ./config-private/ranking-sync/client:/run/ranking-sync:ro
+  beat:
+    environment:
+      MRERP_RANKING_SYNC_ENABLED: ${MRERP_RANKING_SYNC_ENABLED:-false}
+  facebook-reader:
+    profiles: [facebook-local-recovery]
+    build: ./apps/facebook-reader
+    networks: [reader-private, reader-egress]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 256m
+    restart: unless-stopped
+    volumes:
+      - ./.secrets/facebook-source:/run/meta
+      - ./.secrets/facebook-reader-tls/server:/run/tls:ro
+      - ./.secrets/facebook-config-tls/server:/run/config-tls:ro
+networks:
+  crm-data: {internal: true}
+  crm-bridge: {internal: true}
+  reader-private: {internal: true}
+  reader-egress: {}
+volumes:
+  mrecrm_db:
+  mrecrm_media:
+  mrecrm_redis:

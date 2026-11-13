@@ -1,0 +1,82 @@
+# PREPARATION ONLY. Apply LAST, with the existing CRM/Webcake overlays.
+# Deliberately fails closed until production Identity/CRM authentication is approved.
+# Do not start against local volumes; use a distinct project and restored staging data.
+x-log: &bounded-log
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+services:
+  db:
+    ports: !reset []
+    logging: *bounded-log
+  backend:
+    image: ${ERP_VPS_IMAGE:?Set immutable ERP candidate image}
+    build: !reset null
+    ports: !reset []
+    command: [python, /opt/mrerp/serve.py]
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings
+      MRERP_ENV: production
+      MRERP_MOCK_IDENTITY: "false"
+      MRERP_IDENTITY_MODE: oidc
+    mem_limit: 768m
+    cpus: 1.5
+    logging: *bounded-log
+  crm-backend:
+    image: ${CRM_VPS_IMAGE:?Set immutable CRM candidate image}
+    build: !reset null
+    ports: !reset []
+    command: [python, /opt/mrerp/serve.py]
+    environment:
+      DJANGO_SETTINGS_MODULE: crm_config.settings
+      CRM_ENV: production
+    mem_limit: 768m
+    cpus: 1.5
+    logging: *bounded-log
+  frontend:
+    ports: !reset []
+    profiles: [frontend-pending-production-build]
+  worker:
+    image: ${ERP_VPS_IMAGE:?Set immutable ERP candidate image}
+    build: !reset null
+    profiles: [cutover]
+    command: celery -A config worker --loglevel=WARNING --concurrency=2
+    environment:
+      MRERP_ENV: production
+      MRERP_MOCK_IDENTITY: "false"
+      MRERP_IDENTITY_MODE: oidc
+    mem_limit: 1g
+    cpus: 1.5
+    logging: *bounded-log
+  beat:
+    image: ${ERP_VPS_IMAGE:?Set immutable ERP candidate image}
+    build: !reset null
+    profiles: [cutover]
+    environment:
+      MRERP_ENV: production
+      MRERP_MOCK_IDENTITY: "false"
+      MRERP_IDENTITY_MODE: oidc
+    logging: *bounded-log
+  crm-worker:
+    image: ${CRM_VPS_IMAGE:?Set immutable CRM candidate image}
+    build: !reset null
+    profiles: [cutover]
+    environment: {CRM_ENV: production}
+    mem_limit: 1g
+    cpus: 1.5
+    logging: *bounded-log
+  crm-beat:
+    image: ${CRM_VPS_IMAGE:?Set immutable CRM candidate image}
+    build: !reset null
+    profiles: [cutover]
+    environment: {CRM_ENV: production}
+    logging: *bounded-log
+  webcake-webhook-worker:
+    image: ${CRM_VPS_IMAGE:?Set immutable CRM candidate image}
+    build: !reset null
+    profiles: [cutover]
+    environment: {CRM_ENV: production}
+    logging: *bounded-log
+  webcake-test-tunnel:
+    profiles: [legacy-local-tunnel]
+  webcake-test-gateway:
+    profiles: [legacy-local-tunnel]

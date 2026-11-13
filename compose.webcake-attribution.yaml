@@ -1,0 +1,14 @@
+# Apply after Webcake/history and Reader overlays. Secrets remain in Reader.
+services:
+  crm-backend:
+    environment:
+      WEBCAKE_ADS_ATTRIBUTION_ENABLED: ${WEBCAKE_ADS_ATTRIBUTION_ENABLED:-0}
+  webcake-webhook-worker:
+    environment:
+      WEBCAKE_ADS_ATTRIBUTION_ENABLED: ${WEBCAKE_ADS_ATTRIBUTION_ENABLED:-0}
+    networks: [crm-data, crm-bridge, reader-private]
+    volumes:
+      - ./.secrets/facebook-reader-tls/client:/run/reader-client:ro
+  webcake-history-worker:
+    environment:
+      WEBCAKE_ADS_ATTRIBUTION_ENABLED: ${WEBCAKE_ADS_ATTRIBUTION_ENABLED:-0}

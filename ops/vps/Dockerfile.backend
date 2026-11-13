@@ -1,0 +1,6 @@
+# Candidate only. BASE_IMAGE must be an audited, immutable ERP or CRM image.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+RUN pip install --no-cache-dir gunicorn==26.2.0
+COPY ops/vps/serve.py /opt/mrerp/serve.py
+CMD ["python", "/opt/mrerp/serve.py"]

@@ -1,0 +1,97 @@
+# Apply after candidate and existing integration overlays. Never against local volumes.
+services:
+  backend:
+    cpus: 1
+    mem_limit: 1g
+    environment: &erp_production
+      MRERP_IDENTITY_MODE: native
+      MRERP_MOCK_IDENTITY: "false"
+      MRERP_TRUST_PROXY_HEADERS: "true"
+      MRERP_CRM_TEAM_READ_ACCESS: "true"
+      MRERP_CRM_COMPANY_READ_TEAM_UUIDS: ${CRM_COMPANY_READ_TEAM_UUIDS:?Set verified Backoffice Team UUID}
+      MRERP_ALLOWED_HOSTS: ${PUBLIC_DOMAIN:?Set domain},backend,localhost,127.0.0.1
+      MRERP_CSRF_TRUSTED_ORIGINS: https://${PUBLIC_DOMAIN}
+    volumes:
+      - ./config-private/crm-session/server:/run/crm-session:ro
+  worker:
+    environment: *erp_production
+    volumes:
+      - ./config-private/crm-session/server:/run/crm-session:ro
+  beat:
+    environment: *erp_production
+    volumes:
+      - ./config-private/crm-session/server:/run/crm-session:ro
+  crm-backend:
+    cpus: 4
+    mem_limit: 2g
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz/', timeout=5)"]
+      interval: 20s
+      timeout: 8s
+      retries: 3
+      start_period: 30s
+    environment: &crm_production
+      GUNICORN_WORKERS: "4"
+      CRM_REPORT_CACHE_ENABLED: "true"
+      CRM_REPORT_CACHE_URL: redis://report-cache:6379/0
+      CRM_ALLOWED_HOSTS: ${PUBLIC_DOMAIN},crm-backend,localhost,127.0.0.1
+    volumes:
+      - ./config-private/crm-session/client:/run/crm-session:ro
+  crm-worker:
+    environment: *crm_production
+    volumes:
+      - ./config-private/crm-session/client:/run/crm-session:ro
+  crm-beat:
+    environment: *crm_production
+    volumes:
+      - ./config-private/crm-session/client:/run/crm-session:ro
+  webcake-webhook-worker:
+    environment: *crm_production
+    volumes:
+      - ./config-private/crm-session/client:/run/crm-session:ro
+  frontend:
+    profiles: !reset []
+    build: !reset null
+    image: ${FRONTEND_VPS_IMAGE:?Set versioned production frontend image}
+    command: [node, production-server.mjs]
+    environment:
+      ERP_INTERNAL_ORIGIN: http://backend:8000
+      STATIC_JD_ROOT: /run/recruitment-static
+      STATIC_JD_REQUIRED: "true"
+    volumes:
+      - ./config-private/recruitment-static:/run/recruitment-static:ro
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:4173/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+  report-cache:
+    image: redis:7-alpine
+    restart: unless-stopped
+    networks: [crm-data]
+    command: [redis-server, --maxmemory, 256mb, --maxmemory-policy, allkeys-lru, --save, "", --appendonly, "no"]
+    mem_limit: 384m
+    cpus: 0.25
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 20s
+      timeout: 3s
+      retries: 3
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    networks: [default, crm-bridge]
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN}
+    volumes:
+      - ./ops/vps/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      frontend: {condition: service_healthy}
+      backend: {condition: service_healthy}
+      crm-backend: {condition: service_healthy}
+volumes:
+  caddy_data:
+  caddy_config:

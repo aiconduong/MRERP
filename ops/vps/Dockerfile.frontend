@@ -1,0 +1,13 @@
+FROM node:24-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+FROM node:24-alpine
+WORKDIR /app
+COPY --from=build /app/dist ./dist
+COPY production-server.mjs static-careers.mjs ./
+USER node
+EXPOSE 4173
+CMD ["node", "production-server.mjs"]

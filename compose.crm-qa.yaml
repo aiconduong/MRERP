@@ -1,0 +1,172 @@
+name: mrecrm-qa
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: mrerp_qa_crm
+      POSTGRES_USER: qa
+      POSTGRES_PASSWORD: ${QA_DB_PASSWORD}
+    ports:
+    - 127.0.0.1:5557:5432
+    volumes:
+    - erp_db:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U qa -d mrerp_qa_crm
+      interval: 3s
+      retries: 20
+  crm-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: mrecrm_qa
+      POSTGRES_USER: qa_crm
+      POSTGRES_PASSWORD: ${QA_CRM_DB_PASSWORD}
+    ports:
+    - 127.0.0.1:5558:5432
+    volumes:
+    - crm_db:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U qa_crm -d mrecrm_qa
+      interval: 3s
+      retries: 20
+    networks:
+    - qa-crm-data
+  redis:
+    image: redis:7-alpine
+    networks:
+    - qa-crm-data
+  backend:
+    build: ./apps/mrerp/backend
+    environment:
+      MRERP_ENV: test
+      MRERP_MOCK_IDENTITY: 'true'
+      MRERP_SECRET_KEY: ${QA_SECRET_KEY}
+      MRERP_DB_ENGINE: postgres
+      POSTGRES_DB: mrerp_qa_crm
+      POSTGRES_USER: qa
+      POSTGRES_PASSWORD: ${QA_DB_PASSWORD}
+      POSTGRES_HOST: db
+      MRERP_ALLOWED_HOSTS: localhost,127.0.0.1,backend,testserver
+      MRERP_CSRF_TRUSTED_ORIGINS: http://127.0.0.1:4197,http://127.0.0.1:8198
+      MRERP_MEDIA_ROOT: /app/media
+      MRERP_QA_DATABASE: mrerp_qa_crm
+      E2E_DEMO_PASSWORD: ${QA_DEMO_PASSWORD}
+    command: python manage.py runserver 0.0.0.0:8000 --noreload
+    ports:
+    - 127.0.0.1:8197:8000
+    volumes:
+    - erp_media:/app/media
+    - ./apps/mrerp/backend:/app
+    - ./tmp/crm-qa:/qa
+    - ./scripts:/qa-scripts:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+    - default
+    - qa-crm-bridge
+  crm-backend:
+    build: ./apps/mrecrm/backend
+    environment: &id001
+      CRM_ENV: test
+      CRM_SECRET_KEY: ${QA_CRM_SECRET_KEY}
+      CRM_DB_NAME: mrecrm_qa
+      CRM_DB_USER: qa_crm
+      CRM_DB_PASSWORD: ${QA_CRM_DB_PASSWORD}
+      CRM_DB_HOST: crm-db
+      CRM_MEDIA_ROOT: /app/media
+      CRM_REDIS_URL: redis://redis:6379/1
+      MRERP_CONTEXT_URL: http://backend:8000/api/v1/integrations/crm/context/
+    command: python manage.py runserver 0.0.0.0:8000 --noreload
+    ports:
+    - 127.0.0.1:8198:8000
+    volumes:
+    - crm_media:/app/media
+    - ./apps/mrecrm/backend:/app
+    - ./tmp/crm-qa:/qa
+    - ./scripts:/qa-scripts:ro
+    - ./tmp/reader-qa/tls/client:/run/reader-client:ro
+    - ./tmp/reader-qa/config-tls/client:/run/reader-config-client:ro
+    - ./tmp/reader-qa/designation.json:/run/facebook-configurator.json:ro
+    depends_on:
+      crm-db:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    networks:
+    - qa-crm-data
+    - qa-crm-bridge
+    - qa-reader-private
+  worker:
+    build: ./apps/mrecrm/backend
+    environment: *id001
+    command: celery -A crm_config worker --loglevel=WARNING --concurrency=2
+    volumes:
+    - crm_media:/app/media
+    - ./apps/mrecrm/backend:/app
+    - ./tmp/reader-qa/tls/client:/run/reader-client:ro
+    depends_on:
+    - crm-backend
+    - redis
+    networks:
+    - qa-crm-data
+    - qa-reader-private
+  beat:
+    build: ./apps/mrecrm/backend
+    environment: *id001
+    command: celery -A crm_config beat --loglevel=WARNING --schedule=/tmp/qa-beat
+    volumes:
+    - ./apps/mrecrm/backend:/app
+    depends_on:
+    - crm-backend
+    - redis
+    networks:
+    - qa-crm-data
+  frontend:
+    build: ./apps/mrerp/frontend
+    environment:
+      VITE_API_PROXY_TARGET: http://backend:8000
+      VITE_CRM_PROXY_TARGET: http://crm-backend:8000
+    ports:
+    - 127.0.0.1:4197:4173
+    volumes:
+    - ./apps/mrerp/frontend/src:/app/src
+    - ./apps/mrerp/frontend/vite.config.ts:/app/vite.config.ts
+    depends_on:
+    - backend
+    - crm-backend
+    networks:
+    - default
+    - qa-crm-bridge
+  facebook-reader:
+    image: mrerp-facebook-reader-qa
+    networks:
+    - qa-reader-private
+    read_only: true
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    command:
+    - python
+    - qa_server.py
+    volumes:
+    - ./tmp/reader-qa/source:/run/meta
+    - ./tmp/reader-qa/tls/server:/run/tls:ro
+    - ./tmp/reader-qa/config-tls/server:/run/config-tls:ro
+    - ./apps/facebook-reader/qa_server.py:/reader/qa_server.py:ro
+volumes:
+  erp_db: null
+  crm_db: null
+  erp_media: null
+  crm_media: null
+networks:
+  qa-crm-data:
+    internal: true
+  qa-crm-bridge:
+    internal: true
+  qa-reader-private:
+    internal: true

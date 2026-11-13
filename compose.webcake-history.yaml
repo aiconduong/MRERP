@@ -1,0 +1,32 @@
+# Apply after VPS production overlays; history credential is not mounted in webhook worker.
+services:
+  crm-backend:
+    volumes:
+      - ./config-private/webcake-history:/run/webcake-history:ro
+  webcake-history-worker:
+    extends:
+      file: compose.webcake-test.yaml
+      service: webcake-webhook-worker
+    networks: [crm-data, crm-bridge, webcake-history-egress]
+    image: ${CRM_VPS_IMAGE:?Set versioned CRM image}
+    profiles: [webcake-history]
+    command: [python, manage.py, process_webcake_history, --loop]
+    user: "${VPS_CONFIG_UID:-1001}:${VPS_CONFIG_GID:-1001}"
+    cpus: 0.25
+    mem_limit: 256m
+    environment:
+      CRM_ENV: production
+      CRM_REDIS_URL: redis://crm-redis:6379/0
+      CRM_REPORT_CACHE_ENABLED: "true"
+      CRM_REPORT_CACHE_URL: redis://report-cache:6379/0
+      CRM_ALLOWED_HOSTS: ${PUBLIC_DOMAIN},crm-backend,localhost,127.0.0.1
+      MRERP_CONTEXT_URL: http://backend:8000/api/v1/integrations/crm/context/
+      WEBCAKE_PAGE_ACCESS_FILE: /run/webcake-test/page-access.json
+    volumes:
+      - ./config-private/crm-session/client:/run/crm-session:ro
+      - ./config-private/webcake-history:/run/webcake-history:ro
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+networks:
+  webcake-history-egress: {}

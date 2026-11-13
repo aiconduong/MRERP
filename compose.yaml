@@ -1,5 +1,6 @@
 services:
   db:
+    restart: unless-stopped
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-mrerp}
@@ -16,9 +17,12 @@ services:
       retries: 10
 
   backend:
+    restart: unless-stopped
     build: ./apps/mrerp/backend
     environment:
       MRERP_ENV: development
+      ADS_EXCLUDED_EMPLOYEE_UUIDS: ${ADS_EXCLUDED_EMPLOYEE_UUIDS:-}
+      ADS_RANKING_EXCLUDED_EMPLOYEE_UUIDS: ${ADS_RANKING_EXCLUDED_EMPLOYEE_UUIDS:-}
       MRERP_MOCK_IDENTITY: "true"
       MRERP_SECRET_KEY: ${MRERP_SECRET_KEY:?Set MRERP_SECRET_KEY in your local environment}
       MRERP_ALLOWED_HOSTS: localhost,127.0.0.1,backend
@@ -29,7 +33,15 @@ services:
       POSTGRES_HOST: db
       MRERP_REDIS_URL: redis://redis:6379/0
       MRERP_MEDIA_ROOT: /app/media
-    command: python manage.py runserver 0.0.0.0:8000
+      MRERP_STATIC_JD_ROOT: /run/recruitment-static
+      MRERP_RECRUITMENT_STATIC_REQUIRED: "true"
+    command: python local_runtime.py
+    healthcheck:
+      test: ["CMD", "python", "local_runtime.py", "check"]
+      interval: 15s
+      timeout: 12s
+      retries: 3
+      start_period: 30s
     ports:
       - "8000:8000"
     depends_on:
@@ -39,8 +51,11 @@ services:
         condition: service_healthy
     volumes:
       - mrerp_media_data:/app/media
+      - ./config-private/kanban-ranking:/run/kanban-ranking:ro
+      - ./config-private/recruitment-static:/run/recruitment-static:ro
 
   redis:
+    restart: unless-stopped
     image: redis:7-alpine
     command: redis-server --appendonly yes
     healthcheck:
@@ -52,10 +67,13 @@ services:
       - mrerp_redis_data:/data
 
   worker:
+    restart: unless-stopped
     build: ./apps/mrerp/backend
     command: celery -A config worker --loglevel=INFO
     environment: &backend_environment
       MRERP_ENV: development
+      ADS_EXCLUDED_EMPLOYEE_UUIDS: ${ADS_EXCLUDED_EMPLOYEE_UUIDS:-}
+      ADS_RANKING_EXCLUDED_EMPLOYEE_UUIDS: ${ADS_RANKING_EXCLUDED_EMPLOYEE_UUIDS:-}
       MRERP_MOCK_IDENTITY: "true"
       MRERP_SECRET_KEY: ${MRERP_SECRET_KEY:?Set MRERP_SECRET_KEY in your local environment}
       MRERP_DB_ENGINE: postgres
@@ -74,6 +92,7 @@ services:
       - mrerp_media_data:/app/media
 
   beat:
+    restart: unless-stopped
     build: ./apps/mrerp/backend
     command: celery -A config beat --loglevel=INFO
     environment: *backend_environment
@@ -86,14 +105,24 @@ services:
       - mrerp_media_data:/app/media
 
   frontend:
+    restart: unless-stopped
+    networks: [default, crm-bridge]
     build: ./apps/mrerp/frontend
     environment:
       VITE_API_PROXY_TARGET: http://backend:8000
+      VITE_CRM_PROXY_TARGET: http://crm-backend:8000
+      MRERP_STATIC_JD_ROOT: /run/recruitment-static
     command: npm run dev -- --host 0.0.0.0
     ports:
       - "4173:4173"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    volumes:
+      - ./config-private/recruitment-static:/run/recruitment-static:ro
+
+networks:
+  crm-bridge: {internal: true}
 
 volumes:
   mrerp_postgres_data:

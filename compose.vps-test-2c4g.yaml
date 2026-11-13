@@ -1,0 +1,83 @@
+# LAST overlay. Use only in a separate VPS release directory/project, never local.
+# Webhook worker is opt-in; all general workers/schedulers/readers remain off.
+services:
+  db:
+    mem_limit: 384m
+    cpus: 0.5
+    command: [postgres, -c, shared_buffers=64MB, -c, max_connections=40, -c, work_mem=2MB]
+  crm-db:
+    mem_limit: 512m
+    cpus: 0.75
+    command: [postgres, -c, shared_buffers=96MB, -c, max_connections=40, -c, work_mem=2MB]
+  backend:
+    mem_limit: 384m
+    cpus: 0.5
+    environment:
+      GUNICORN_WORKERS: "1"
+      MRERP_RANKING_SYNC_ENABLED: "false"
+  crm-backend:
+    mem_limit: 640m
+    cpus: 1
+    environment:
+      GUNICORN_WORKERS: "1"
+      WEBCAKE_PAGE_ACCESS_FILE: /run/webcake-test/page-access.json
+  frontend:
+    mem_limit: 192m
+    cpus: 0.25
+    environment:
+      NODE_OPTIONS: --max-old-space-size=128
+  redis:
+    mem_limit: 96m
+    cpus: 0.1
+    command: [redis-server, --appendonly, "yes", --maxmemory, 48mb, --maxmemory-policy, noeviction]
+  crm-redis:
+    mem_limit: 96m
+    cpus: 0.1
+    command: [redis-server, --appendonly, "yes", --maxmemory, 48mb, --maxmemory-policy, noeviction]
+  report-cache:
+    mem_limit: 128m
+    cpus: 0.1
+    command: [redis-server, --maxmemory, 64mb, --maxmemory-policy, allkeys-lru, --save, "", --appendonly, "no"]
+  edge:
+    mem_limit: 128m
+    cpus: 0.25
+    volumes:
+      - ./ops/vps/Caddyfile.test:/etc/caddy/Caddyfile:ro
+    depends_on:
+      webcake-test-gateway: {condition: service_started}
+  webcake-test-gateway:
+    profiles: !reset []
+    networks: !override [crm-bridge]
+    mem_limit: 64m
+    cpus: 0.1
+  webcake-webhook-worker:
+    profiles: !override [webhook-test]
+    user: "${VPS_CONFIG_UID:-1001}:${VPS_CONFIG_GID:-1001}"
+    mem_limit: 384m
+    cpus: 0.5
+    environment:
+      CRM_REDIS_URL: redis://crm-redis:6379/0
+      MRERP_CONTEXT_URL: http://backend:8000/api/v1/integrations/crm/context/
+      WEBCAKE_PAGE_ACCESS_FILE: /run/webcake-test/page-access.json
+  worker:
+    profiles: !override [disabled-vps-test]
+    command: celery -A config worker --loglevel=WARNING --concurrency=1
+    mem_limit: 384m
+    cpus: 0.5
+  beat:
+    profiles: !override [disabled-vps-test]
+    mem_limit: 128m
+    environment:
+      MRERP_RANKING_SYNC_ENABLED: "false"
+  crm-worker:
+    profiles: !override [disabled-vps-test]
+    command: celery -A crm_config worker --loglevel=WARNING --concurrency=1
+    mem_limit: 384m
+    cpus: 0.5
+  crm-beat:
+    profiles: !override [disabled-vps-test]
+    mem_limit: 128m
+  facebook-reader:
+    profiles: !override [disabled-vps-test]
+  webcake-test-tunnel:
+    profiles: !override [disabled-vps-test]

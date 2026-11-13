@@ -1,0 +1,30 @@
+# Apply LAST on the authorized VPS only. Local collector stays disabled.
+services:
+  crm-worker:
+    image: ${FACEBOOK_CRM_VPS_IMAGE:?Set pinned Facebook CRM worker image}
+    profiles: !reset []
+    user: "${VPS_CONFIG_UID:-1001}:${VPS_CONFIG_GID:-1001}"
+    command: [python, /opt/mrerp/facebook_celery.py, worker, --loglevel=WARNING, --concurrency=1]
+    mem_limit: 384m
+    cpus: 0.5
+    stop_grace_period: 12m
+    volumes:
+      - ./ops/vps/facebook_celery.py:/opt/mrerp/facebook_celery.py:ro
+  crm-beat:
+    image: ${FACEBOOK_CRM_VPS_IMAGE:?Set pinned Facebook CRM worker image}
+    profiles: !reset []
+    user: "${VPS_CONFIG_UID:-1001}:${VPS_CONFIG_GID:-1001}"
+    command: [python, /opt/mrerp/facebook_celery.py, beat, --loglevel=WARNING, --schedule=/tmp/facebook-beat]
+    mem_limit: 128m
+    cpus: 0.1
+    volumes:
+      - ./ops/vps/facebook_celery.py:/opt/mrerp/facebook_celery.py:ro
+  facebook-reader:
+    profiles: !reset []
+    build: !reset null
+    image: ${FACEBOOK_READER_VPS_IMAGE:?Set pinned reader image}
+    mem_limit: 256m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}

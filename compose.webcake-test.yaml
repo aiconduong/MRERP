@@ -1,0 +1,48 @@
+# Opt-in pilot: use after compose.yaml and compose.crm.yaml. No production traffic.
+services:
+  webcake-webhook-worker:
+    image: mrerp-webcake-sync:local
+    restart: unless-stopped
+    command: python manage.py process_webcake_webhooks --loop
+    environment:
+      CRM_ENV: development
+      CRM_SECRET_KEY: ${CRM_SECRET_KEY:?Set CRM_SECRET_KEY locally}
+      CRM_DB_NAME: mrecrm
+      CRM_DB_USER: mrecrm
+      CRM_DB_PASSWORD: ${CRM_DB_PASSWORD}
+      CRM_DB_HOST: crm-db
+      WEBCAKE_TEAM_CONFIG_DIR: /run/webcake-teams
+    networks: [crm-data, crm-bridge]
+    volumes:
+      - ./config-private/webcake-test:/run/webcake-test:ro
+      - ./config-private/webcake:/run/webcake-blacklist:ro
+      - ./config-private/webcake/teams:/run/webcake-teams:ro
+      - ./config-private/crm-automation/client:/run/crm-automation:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    pids_limit: 64
+  # Backend/CRM worker mounts live in compose.crm.yaml so redeploying CRM
+  # without this optional public-tunnel overlay cannot remove credentials.
+  webcake-test-gateway:
+    image: nginx:alpine
+    restart: unless-stopped
+    networks: [crm-bridge, webcake-test]
+    volumes:
+      - ./config/webcake-test/default.conf:/etc/nginx/conf.d/default.conf:ro
+    read_only: true
+    tmpfs: [/var/cache/nginx, /var/run, /tmp]
+    depends_on: [crm-backend]
+  webcake-test-tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --protocol http2 --url http://webcake-test-gateway:8080
+    networks: [webcake-test]
+    depends_on: [webcake-test-gateway]
+networks:
+  webcake-test:
+    ipam:
+      config:
+        - subnet: 10.233.44.0/24
