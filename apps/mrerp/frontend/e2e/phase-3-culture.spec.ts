@@ -13,7 +13,7 @@ async function login(page: import('@playwright/test').Page, username: string) {
 
 test('HR chạy pipeline tuyển dụng và chuyển ứng viên thành Employee thử việc', async ({ page }) => {
   const marker = Date.now().toString()
-  const position = `QA Phase 3 ${marker}`
+  const position = 'Nhân viên Ads QA' // JD from the E2E fixture; positions come from Documents.
   const candidate = 'Hồ Minh Khoa'
   await login(page, 'hr.demo')
   await expect(page.getByRole('link', { name: 'Mở ASSETCONTROL trong tab mới' })).toHaveCount(0)
@@ -21,15 +21,8 @@ test('HR chạy pipeline tuyển dụng và chuyển ứng viên thành Employee
   await page.getByRole('tab', { name: /Tin tuyển/ }).click(); await page.getByRole('button', {name:'Bản nháp & chờ duyệt'}).click()
   await page.getByRole('button', { name: 'Tạo tin tuyển', exact: true }).click()
   await page.getByLabel('Team').selectOption({ label: 'Alpha' })
-  await page.getByLabel('Vị trí').fill(position)
+  await page.getByLabel('Vị trí').selectOption({ label: position })
   await page.getByLabel('Số lượng').fill('1')
-  await page.getByLabel('Lý do nội bộ').fill('Nhu cầu E2E Phase 3')
-  await page.getByLabel('Địa điểm').fill('Hà Nội')
-  await page.getByLabel('Hình thức làm việc').fill('Toàn thời gian')
-  await page.getByLabel('Mô tả công việc').fill('Nội dung công việc')
-  await page.getByLabel('Yêu cầu ứng viên').fill('Kỹ năng phù hợp')
-  await page.getByLabel('Quyền lợi').fill('Theo thỏa thuận')
-  await page.getByLabel('Hạn nhận hồ sơ').fill('2030-12-31')
   await page.getByRole('button', { name: 'Gửi duyệt' }).click()
   await page.locator('.recruitment-request-row').filter({hasText:position}).getByRole('button',{name:'Duyệt',exact:true}).click()
   await expect(page.locator('.recruitment-request-row').filter({ hasText: position })).toContainText('Đã duyệt')
@@ -56,8 +49,9 @@ test('Leader phát hành tài liệu Team và Staff trong Team đọc được',
   await expect(assetControlLink).toBeVisible()
   await expect(assetControlLink).toHaveAttribute('href', 'https://www.mrecomapp.click/')
   await page.getByRole('button', { name: 'Tài liệu', exact: true }).click()
-  const jdFolder = page.getByRole('button', { name: /^JD tuyển dụng .*tài liệu$/ })
-  if (await jdFolder.count()) await jdFolder.click()
+  const jdFolder = page.getByRole('button', { name: /^JD tuyển dụng\s*\d+ tài liệu$/ })
+  await expect(jdFolder).toBeVisible() // The fixture always has the JD folder; enter it to create documents.
+  await jdFolder.click()
   await page.getByRole('button', { name: 'Tạo tài liệu' }).click()
   const composer = page.locator('.document-composer')
   await composer.getByLabel('Tiêu đề').fill(title)
@@ -72,7 +66,7 @@ test('Leader phát hành tài liệu Team và Staff trong Team đọc được',
   await closeRewardDialog(page);await page.getByLabel('Xem theo vai trò debug').selectOption('staff.demo')
   await expect(page.getByRole('button', { name: 'Mở hồ sơ của Nguyễn Minh Anh' })).toBeVisible()
   await page.getByRole('button', { name: 'Tài liệu', exact: true }).click()
-  await page.getByRole('button', { name: /^JD tuyển dụng .*tài liệu$/ }).click()
+  await page.getByRole('button', { name: /^JD tuyển dụng\s*\d+ tài liệu$/ }).click()
   await expect(page.locator('.document-row').filter({ hasText: title })).toBeVisible()
 })
 
@@ -89,8 +83,9 @@ test('Recognition tách khỏi sao, Staff thấy ledger và lưu notification pr
   await expect(page.locator('dialog.reward-dialog').getByText('Đã lưu hạn mức.', { exact: true })).toBeVisible()
   await closeRewardDialog(page);await page.getByLabel('Xem theo vai trò debug').selectOption('leader.demo')
   await page.getByRole('button', { name: 'Đánh giá nhân sự', exact: true }).click()
+  await page.getByRole('button', { name: 'Phiếu đánh giá', exact: true }).click()
   await page.getByRole('button', { name: /(?:Đánh giá|Xem) Nguyễn Minh Anh/ }).click()
-  await page.locator('.employee-recognition summary').click()
+  await page.getByRole('tab', { name: 'Thưởng / Phạt' }).click();await page.locator('.employee-recognition summary').click()
   await page.getByLabel('Chủ đề ghi nhận').fill('Hợp tác')
   await page.getByLabel('Đóng góp của nhân sự').fill(message)
   await page.getByRole('button', { name: 'Ghi nhận đóng góp', exact: true }).click()

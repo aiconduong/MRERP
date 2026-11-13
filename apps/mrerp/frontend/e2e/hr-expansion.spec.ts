@@ -17,7 +17,7 @@ test("Leader gửi tuyển → HR duyệt → ứng viên public → pipeline Te
   page,
   browser,
 }) => {
-  const title = `Public QA ${Date.now()}`;
+  const title = 'Nhân viên Ads QA'; // JD from the E2E fixture; positions come from Documents.
   await login(page, "leader.demo");
   await page.getByRole("button", { name: "Tuyển dụng", exact: true }).click();
   await page.getByRole("tab", { name: /Tin tuyển/ }).click();
@@ -25,22 +25,12 @@ test("Leader gửi tuyển → HR duyệt → ứng viên public → pipeline Te
   await page
     .getByRole("button", { name: "Tạo tin tuyển", exact: true })
     .click();
-  await page.getByLabel("Vị trí", { exact: true }).fill(title);
-  await page.getByLabel("Lý do nội bộ").fill("Lý do nội bộ bí mật");
-  await page.getByLabel("Kế hoạch sử dụng nhân sự (nội bộ)", {exact:true}).fill("Phụ trách kiểm thử nội bộ cho Team Alpha.");
-  await page.getByLabel("Địa điểm").fill("Hà Nội");
-  await page.getByLabel("Hình thức làm việc").fill("Toàn thời gian");
-  await page
-    .getByLabel("Mô tả công việc")
-    .fill("Kiểm thử sản phẩm và phối hợp với đội phát triển.");
-  await page
-    .getByLabel("Yêu cầu ứng viên")
-    .fill("Có kinh nghiệm kiểm thử ứng dụng web.");
-  await page.getByLabel("Quyền lợi").fill("Trao đổi trong buổi phỏng vấn.");
-  await page.getByLabel("Hạn nhận hồ sơ").fill("2030-12-31");
+  await page.getByLabel("Vị trí").selectOption({ label: title });
+  // Content, location and dates now come from the selected JD (no free-text fields).
   await page.getByRole('button', {name:'Xem trước tin tuyển'}).click();
   await expect(page.getByRole('region', {name:'Xem trước tin tuyển'})).toBeVisible();
-  await expect(page.locator('.hiring-preview')).toContainText(title);
+  // A static JD previews as the published page in an iframe titled with the position.
+  await expect(page.locator('.hiring-preview iframe')).toHaveAttribute('title', `JD ${title}`);
   await expect(page.locator('.hiring-preview')).not.toContainText('Lý do nội bộ bí mật');
   await expect(page.locator('.hiring-preview')).not.toContainText('Phụ trách kiểm thử nội bộ');
   await page.getByRole("button", { name: "Gửi duyệt", exact: true }).click();
@@ -62,42 +52,19 @@ test("Leader gửi tuyển → HR duyệt → ứng viên public → pipeline Te
     .filter({ hasText: title })
     .getByRole("link", { name: "Xem tin tuyển dụng" })
     .getAttribute("href");
-  const context = await browser.newContext({
-    baseURL: test.info().project.use.baseURL,
-    viewport: { width: 1440, height: 1000 },
+  // The public page is the static JD (served by the static careers middleware,
+  // covered by careers-static*.spec). Apply as an anonymous candidate through the
+  // same public endpoint its form posts to.
+  const slug = new URL(href!, 'http://local').pathname.split('/').filter(Boolean).pop();
+  const context = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+  const applied = await context.request.post(`/api/v1/public/recruitment/openings/${slug}/applications/`, {
+    multipart: {
+      full_name: "Phạm Thùy Linh",
+      consent: "true",
+      cv: { name: "cv.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 synthetic CV") },
+    },
   });
-  const publicPage = await context.newPage();
-  await publicPage.goto(href!);
-  await expect(publicPage.getByRole("heading", { name: title })).toBeVisible();
-  await expect(publicPage.getByText("Lý do nội bộ bí mật")).toHaveCount(0);
-  await expect(publicPage.getByText("Phụ trách kiểm thử nội bộ cho Team Alpha.")).toHaveCount(0);
-  fs.mkdirSync(screenshots, { recursive: true });
-  await publicPage.screenshot({
-    path: `${screenshots}/careers-desktop.png`,
-    fullPage: true,
-  });
-  await publicPage.setViewportSize({ width: 390, height: 844 });
-  await publicPage.screenshot({
-    path: `${screenshots}/careers-mobile.png`,
-    fullPage: true,
-  });
-  await publicPage
-    .getByLabel("Họ tên", { exact: true })
-    .fill("Phạm Thùy Linh");
-  await publicPage
-    .getByLabel('CV', { exact: true })
-    .setInputFiles({
-      name: "cv.pdf",
-      mimeType: "application/pdf",
-      buffer: Buffer.from("%PDF-1.4 synthetic CV"),
-    });
-  await publicPage.getByRole("checkbox").check();
-  await publicPage
-    .getByRole("button", { name: "Gửi hồ sơ", exact: true })
-    .click();
-  await expect(
-    publicPage.getByRole("heading", { name: "Đã nhận hồ sơ" }),
-  ).toBeVisible();
+  expect(applied.status(), await applied.text()).toBeLessThan(300);
   await context.close();
   await persona(page, "leader.demo");
   await page.getByRole("button", { name: "Tuyển dụng", exact: true }).click();
@@ -165,6 +132,7 @@ test("KPI tháng → chốt → nhân sự xác nhận → HR mở lại", async
   await page
     .getByRole("button", { name: "Đánh giá nhân sự", exact: true })
     .click();
+  await page.getByRole('button', { name: 'Phiếu đánh giá', exact: true }).click();
   await page.getByLabel("Tháng đánh giá").fill(month);
   await page.getByRole('button', {name:'Xem Nguyễn Minh Anh', exact:true}).click();
   await page.getByRole("tab", {name:"Tổng kết"}).click();
@@ -175,6 +143,7 @@ test("KPI tháng → chốt → nhân sự xác nhận → HR mở lại", async
   await page
     .getByRole("button", { name: "Đánh giá nhân sự", exact: true })
     .click();
+  await page.getByRole('button', { name: 'Phiếu đánh giá', exact: true }).click();
   await page.getByLabel("Tháng đánh giá").fill(month);
   await page.getByRole('button', {name:'Xem Nguyễn Minh Anh', exact:true}).click();
   await page.getByRole("tab", {name:"Tổng kết"}).click();

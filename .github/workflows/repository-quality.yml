@@ -176,6 +176,7 @@ jobs:
       PYTHONPATH: apps/mrerp/backend
       E2E_BASE_URL: http://127.0.0.1:4177
       MRERP_MEDIA_ROOT: tmp/qa-ci-media
+      MRERP_STATIC_JD_ROOT: tmp/qa-static-jd
       POSTGRES_DB: mrerp_qa_ci
       POSTGRES_USER: mrerp
       POSTGRES_PASSWORD: e2e-only-password
