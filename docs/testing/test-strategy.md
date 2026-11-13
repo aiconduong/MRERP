@@ -78,17 +78,21 @@ Lệnh chuẩn:
 ```text
 python scripts/check_docs.py
 git diff --check
-python apps/mrerp/backend/manage.py test people_domain mock_identity
+python apps/mrerp/backend/manage.py test people_domain mock_identity leave_domain dashboard_domain feed_domain task_domain preferences_domain recruitment_domain performance_domain documents_domain rewards_domain
 npm --prefix apps/mrerp/frontend run lint
 npm --prefix apps/mrerp/frontend run build
-npm --prefix apps/mrerp/frontend run e2e
+python scripts/test_qa_guards.py
+# Chỉ chạy với database/cổng QA riêng và env theo hướng dẫn fixture:
+python scripts/qa_e2e.py --output tmp/qa-e2e
 ```
 
-People hiện có 42 backend tests và hai Playwright E2E trọng yếu. Các E2E chứng minh Foundation cùng account/employment lifecycle xuyên UI/API/database; chúng không thay thế authorization tests chi tiết ở backend.
+Bằng chứng Foundation trước đây ghi 42 backend tests và hai Playwright E2E trọng yếu. Các E2E chứng minh Foundation cùng account/employment lifecycle xuyên UI/API/database; chúng không thay thế authorization tests chi tiết ở backend.
 
-Leave/Attendance có backend và Playwright evidence cho Staff tạo/sửa đơn → Leader duyệt → HR thấy/điều chỉnh công dự kiến có loại ngày lễ. Dashboard/Feed/Task bổ sung test audience, scope, state, recurrence và protected download. Bộ local hiện có 87 backend tests và 6 luồng Playwright E2E; số chính thức vẫn phải lấy từ lần CI gần nhất.
+Leave/Attendance có backend và Playwright evidence cho Staff tạo/sửa đơn → Leader duyệt → HR thấy/điều chỉnh công dự kiến có loại ngày lễ. Dashboard/Feed/Task bổ sung test audience, scope, state, recurrence và protected download. Bằng chứng giai đoạn đó ghi 87 backend tests và 6 luồng Playwright E2E; không dùng số lịch sử làm kết quả hiện tại.
 
 Workflow `.github/workflows/repository-quality.yml` chạy checker khi push vào `main`, khi có pull request và khi được kích hoạt thủ công.
+
+Đợt [QA toàn diện ngày 07/10/2026](mrerp-qa-20261007.md) có 207 backend và 33 E2E đạt; CI bổ sung `performance_domain` và runner reset/seed từng spec, workbook giả, guard database. Xem [hướng dẫn fixture](../../apps/mrerp/frontend/e2e/fixtures/README.md) trước khi chạy. Worker/Beat phải dừng khi reset QA; diễn tập queue/restore dùng môi trường riêng. Đây là bằng chứng local, workflow GitHub chưa chạy trong đợt này và nghiệm thu vẫn do người sở hữu sản phẩm.
 
 ## 8. Tài liệu liên quan
 
@@ -101,3 +105,17 @@ Workflow `.github/workflows/repository-quality.yml` chạy checker khi push vào
 - [People account/lifecycle acceptance](people-account-lifecycle-acceptance.md)
 - [Identity và phân quyền](../architecture/identity-and-authorization.md)
 - [Deployment](../operations/deployment.md)
+
+## Team mặc định và phân nhóm Trend — 11/11/2026
+
+Đã chạy 16 test PostgreSQL QA (`test_crm_team_read`, `test_trend_split`): đúng Team, không nâng quyền từ Team mặc định, CEO/BackOffice, Team bất hoạt, tài khoản khóa/nghỉ việc, chuyển Leader có audit/history và chạy lại không trùng. Bốn test Playwright kiểm tra nhân sự/CEO/BackOffice, deep link, bỏ chọn Team và reload; build frontend và kiểm tra tài liệu đạt.
+
+VPS: image ERP/frontend `team-defaults-20261111`. MRE0 kiểm tra bảy màn hình Orders, Quảng cáo, ba tab báo cáo, Đối soát và Webcake đều mặc định EDU; không có lỗi JavaScript, màn hình chọn Team giữ sau reload. Context thật xác minh MRE016→EDU, MRE054→EDU, MRE005→Trend Test, MRE020→Trend Ads. Hash hồ sơ EDU và 19 Staff Trend trước/sau giống nhau. CRM API/workers/reader và dữ liệu nghiệp vụ không được triển khai lại trong đợt này. Sao lưu ERP và cấu hình trước thay đổi; image trước giữ để rollback.
+
+Chưa hoàn tất phân nhóm 19 Staff Trend: chờ danh sách người dùng đã hẹn cung cấp; không tự suy vị trí Ads/Test.
+
+## Blacklist gọn và lựa chọn Trend — 11/11/2026
+
+Frontend `blacklist-compact-20261111` kế thừa bản báo cáo `report-compact-20261111`. Năm kiểm thử Playwright trên bundle production: danh sách chỉ SĐT/thao tác, thêm số với kiểm tra đầu vào, xác nhận/hủy bỏ chặn, audit/version khi lưu, tìm kiếm/trạng thái, bỏ Trend cũ và BackOffice khỏi lựa chọn CRM, giữ mặc định/deep link/Team trống. Desktop/mobile đã kiểm tra ảnh. Build TypeScript/Vite và check tài liệu đạt.
+
+VPS MRE0 kiểm tra chỉ đọc: Trend Ads/Test có trong lựa chọn, Trend cũ không hiện; Blacklist 1.995 đang chặn và 1 đã bỏ chặn, không cột lý do/nguồn, không lỗi JavaScript. Hash file blacklist trước/sau giống nhau; worker, Beat, reader và database không được recreate. Không chuyển 19 Staff Trend chưa phân nhóm và không sửa dữ liệu EDU.
