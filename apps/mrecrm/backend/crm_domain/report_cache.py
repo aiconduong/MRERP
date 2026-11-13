@@ -8,9 +8,13 @@ from django.core.cache import cache
 from rest_framework.response import Response
 
 
-def cached_report(method=None, *, ttl=15, employee_overlays=True, max_bytes=512 * 1024):
+def cached_report(method=None, *, ttl=15, employee_overlays=True, max_bytes=512 * 1024, stale_ttl=0):
+    """stale_ttl > 0 lets a viewer see their own last report at once while a
+    fresh one is built: same path and authorization scope, never another
+    viewer's data. The client must then re-request with X-Report-Fresh: 1."""
     if method is None:
-        return lambda function: cached_report(function, ttl=ttl, employee_overlays=employee_overlays, max_bytes=max_bytes)
+        return lambda function: cached_report(function, ttl=ttl, employee_overlays=employee_overlays,
+                                              max_bytes=max_bytes, stale_ttl=stale_ttl)
     @wraps(method)
     def read(view, request, *args, **kwargs):
         if not getattr(settings, 'CRM_REPORT_CACHE_ENABLED', False):
@@ -30,6 +34,11 @@ def cached_report(method=None, *, ttl=15, employee_overlays=True, max_bytes=512 
         ).order_by('team_uuid', 'month').values_list('team_uuid', 'month', 'version'))
         if not ctx.get('team_read_access'):
             scope['employee_uuid'] = ctx.get('employee_uuid')
+        # Authorization-only scope (no data fingerprint) for the stale fallback.
+        latest_key = 'published-report-latest:v1:' + hashlib.sha256(json.dumps(
+            [request.get_full_path(), scope, kwargs], sort_keys=True, default=str).encode()).hexdigest()
+        headers = getattr(request, 'headers', None) or {}
+        allow_stale = stale_ttl > 0 and headers.get('X-Report-Fresh') != '1'
         # Read the key and report in the same database snapshot (see wrapper
         # below). A committed coverage replacement must bypass the old cache.
         from .models import CampaignCoverage, EmployeeCampaignCoverage, CpqcPolicy, SheetDay
@@ -80,6 +89,10 @@ def cached_report(method=None, *, ttl=15, employee_overlays=True, max_bytes=512 
             value = cache.get(key)
             if value is not None:
                 return Response(value, headers={'Cache-Control':'private, no-store'})
+            if allow_stale:
+                previous = cache.get(latest_key)
+                if previous is not None:
+                    return Response({**previous, 'stale_report': True}, headers={'Cache-Control':'private, no-store'})
             if not cache.add(key+':lock', True, timeout=10):
                 until = time.monotonic()+2
                 while time.monotonic() < until:
@@ -95,6 +108,8 @@ def cached_report(method=None, *, ttl=15, employee_overlays=True, max_bytes=512 
                 import pickle
                 if len(pickle.dumps(response.data, protocol=pickle.HIGHEST_PROTOCOL)) <= max_bytes:
                     cache.set(key, response.data, timeout=ttl)
+                    if stale_ttl > 0:
+                        cache.set(latest_key, response.data, timeout=stale_ttl)
             except Exception:
                 pass
         response['Cache-Control'] = 'private, no-store'

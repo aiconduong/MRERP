@@ -111,3 +111,49 @@ class ReportCacheTests(TestCase):
         product.aliases=[];product.version+=1;product.save()
         read(None,request)
         self.assertEqual(self.calls,4)
+
+
+@override_settings(CRM_REPORT_CACHE_ENABLED=True, CACHES={'default':{'BACKEND':'django.core.cache.backends.locmem.LocMemCache'}})
+class StaleReportTests(ReportCacheTests):
+    """The product table may show the same viewer's last report while a fresh one builds."""
+    def stale_reader(self, **options):
+        @cached_report(**options)
+        def read(view, request):
+            self.calls += 1
+            return Response({'call': self.calls, 'gross': request.auth.get('mkt_sales_gross') is True})
+        return read
+
+    def fresh_expired(self):
+        # Simulate new data: the data-fingerprinted entry no longer matches.
+        original = cache.get
+        return patch('crm_domain.report_cache.cache.get',
+                     side_effect=lambda key, *a: None if key.startswith('published-report:v2:') else original(key, *a))
+
+    def test_same_scope_gets_last_report_then_fresh_header_rebuilds(self):
+        read = self.stale_reader(stale_ttl=600)
+        self.assertEqual(read(None, self.request()).data, {'call': 1, 'gross': False})
+        with self.fresh_expired():
+            stale = read(None, self.request())
+            self.assertEqual(stale.data, {'call': 1, 'gross': False, 'stale_report': True})
+            self.assertEqual(self.calls, 1)
+            fresh_request = self.request(); fresh_request.headers = {'X-Report-Fresh': '1'}
+            with patch('crm_domain.report_cache.cache.add', return_value=True):
+                self.assertEqual(read(None, fresh_request).data, {'call': 2, 'gross': False})
+            self.assertEqual(read(None, self.request()).data, {'call': 2, 'gross': False, 'stale_report': True})
+
+    def test_stale_report_never_crosses_authorization_scope(self):
+        read = self.stale_reader(stale_ttl=600)
+        admin = self.request(); admin.auth['mkt_sales_gross'] = True
+        read(None, admin)
+        with self.fresh_expired(), patch('crm_domain.report_cache.cache.add', return_value=True):
+            self.assertNotIn('stale_report', read(None, self.request()).data)          # 90% viewer
+            self.assertNotIn('stale_report', read(None, self.request(teams=('b',))).data)
+            self.assertNotIn('stale_report', read(None, self.request(actor='two', expanded=False)).data)
+        self.assertEqual(self.calls, 4)
+
+    def test_default_reports_keep_no_stale_fallback(self):
+        read = self.stale_reader()
+        read(None, self.request())
+        with self.fresh_expired(), patch('crm_domain.report_cache.cache.add', return_value=True):
+            self.assertNotIn('stale_report', read(None, self.request()).data)
+        self.assertEqual(self.calls, 2)

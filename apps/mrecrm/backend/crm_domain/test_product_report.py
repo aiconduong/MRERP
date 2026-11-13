@@ -30,8 +30,10 @@ class ProductReportTests(TestCase):
         self.publish()
         self.q = {'team':self.team,'from':'2026-10-01','to':'2026-10-31'}
 
-    def products(self, **kw):
-        return self.client.get('/api/v1/crm/reports/products/',{**self.q,**kw})
+    def products(self, fresh=False, **kw):
+        # The browser re-requests with X-Report-Fresh after a stale_report.
+        headers = {'HTTP_X_REPORT_FRESH': '1'} if fresh else {}
+        return self.client.get('/api/v1/crm/reports/products/',{**self.q,**kw},**headers)
 
     def test_all_totals_and_each_day_preserved_and_repeatable(self):
         before = self.report().data
@@ -104,7 +106,12 @@ class ProductReportTests(TestCase):
         # Simulate the worker publishing a newer snapshot for the same day.
         # No cache clear, sleep, query change or new policy is needed.
         self.snapshot('100')
-        refreshed = self.products()
+        stale = self.products().data
+        # Report cache on: the same viewer sees the last table first, fresh on re-request.
+        self.assertTrue(stale.get('stale_report'))
+        self.assertEqual(stale['metrics'], before['metrics'])
+        refreshed = self.products(fresh=True)
+        self.assertNotIn('stale_report', refreshed.data)
         self.assertEqual(refreshed.status_code, 200)
         self.assertEqual(refreshed['Cache-Control'], 'private, no-store')
         self.assertEqual(Decimal(refreshed.data['metrics']['ad_cost']), Decimal('2625000'))
@@ -135,7 +142,7 @@ class ProductReportTests(TestCase):
             self.products(employee=self.me)
             self.assertEqual(calls.call_count,4)
             self.snapshot('12')
-            self.products(employee=self.me)
+            self.products(fresh=True,employee=self.me)
             self.assertEqual(calls.call_count,6)
             self.ctx.update(role='ads',team_read_access=False)
             restricted=self.products().data

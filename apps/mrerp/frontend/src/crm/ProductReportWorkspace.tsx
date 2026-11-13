@@ -16,14 +16,23 @@ type Publication = { version: string; published_at?: string | null }
 const base = '/api/v1/crm/reports/products/'
 const StableLedger = memo(CRMAdsLedger)
 const ignoreEmployee = () => {}
+type Loaded = { report: ProductReport; query: string; scope: string; context: CRMContext }
+// In-memory only (never browser storage): show the last table of a scope at
+// once on return, then refresh it. Reused only for the same session context.
+const remembered = new Map<string, Loaded>()
+function remember(entry: Loaded) {
+  remembered.delete(entry.scope); remembered.set(entry.scope, entry)
+  while (remembered.size > 6) remembered.delete(remembered.keys().next().value as string)
+}
 
 export function ProductReportWorkspace({ context, search, onChange, compactTools, focused = false, onToggleFocus }: { context: CRMContext; search: string; onChange: (q: URLSearchParams) => void; compactTools?: HTMLDivElement | null; focused?: boolean; onToggleFocus?: () => void }) {
   const q = new URLSearchParams(search), team = q.get('team') || '', from = q.get('from') || '', to = q.get('to') || '', employee = q.get('employee') || ''
-  const [loaded, setLoaded] = useState<{ report: ProductReport; query: string; scope: string; context: CRMContext } | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0)
+  const [current, setLoaded] = useState<Loaded | null>(() => remembered.get(`${team}/${from}/${to}`) ?? null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0)
   const [cost, setCost] = useState<CpqcCell | null>(null), [fullscreen, setFullscreen] = useState(false)
   const [publication, setPublication] = useState<{ scope: string; at: string | null; failed: boolean } | null>(null)
   const holder = useRef<HTMLElement>(null), adsTabs = useRef<HTMLElement>(null)
   const scope = `${team}/${from}/${to}`
+  const loaded = current?.scope === scope ? current : remembered.get(scope) ?? current
   const query = new URLSearchParams({ team, from, to, employee, tab: 'products', report_source: 'facebook_sheet' }).toString()
   const report = loaded?.scope === scope && loaded.context === context ? loaded.report : null
   const switching = !!report && loaded?.query !== query
@@ -40,7 +49,14 @@ export function ProductReportWorkspace({ context, search, onChange, compactTools
     let live = true; let retry: number | undefined; const controller = new AbortController(); setError('')
     if (!team) { setBusy(false); return }
     loading.current = true; setBusy(true)
-    request<ProductReport>(`${base}?${query}`, { signal: controller.signal }).then(r => { if (live) setLoaded({ report:r, query, scope, context }) }).catch(e => {
+    const show = (r: ProductReport) => { const entry = { report:r, query, scope, context }; remember(entry); setLoaded(entry) }
+    // A stale_report is this viewer's last table: show it now, then wait for the fresh build.
+    request<ProductReport & { stale_report?: boolean }>(`${base}?${query}`, { signal: controller.signal }).then(r => {
+      if (!live) return
+      if (!r.stale_report) return show(r)
+      show(r)
+      return request<ProductReport>(`${base}?${query}`, { signal: controller.signal, headers: { 'X-Report-Fresh': '1' } }).then(fresh => { if (live) show(fresh) })
+    }).catch(e => {
       if (live && e.name !== 'AbortError') {
         setError(e.message)
         if (!e.status || e.status >= 500) retry = window.setTimeout(() => { if (live) setRevision(r => r + 1) }, 30000)

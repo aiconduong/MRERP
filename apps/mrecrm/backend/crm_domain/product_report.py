@@ -208,7 +208,7 @@ def build_report(params, ctx):
 
 class ProductReportView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
-    @cached_report(max_bytes=4 * 1024 * 1024)
+    @cached_report(max_bytes=4 * 1024 * 1024, stale_ttl=600)
     def get(self, request):
         return Response(build_report(request.query_params, request.auth))
 
