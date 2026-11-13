@@ -140,4 +140,4 @@ docs/tai-khoan-debug.local.txt
 *.pke
 
 # Internal handoff with infrastructure details; keep local only.
-/HANDOFF_CLAUDE_CODE.md
+/HANDOFF_*.md
