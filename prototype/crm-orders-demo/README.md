@@ -6,7 +6,7 @@ Theo xác nhận chủ sản phẩm 09/10/2026: “Buy 1 BOOK…” là combo kh
 
 Thử lọc ngày/Team/nhân sự bằng dropdown, tìm khách, phân trang, toàn màn hình/Escape, bấm khách xem chi tiết, sửa bản mẫu/lịch sử hoặc mô phỏng nhập ba dòng Sheet. Sửa và nhập chỉ trong bộ nhớ, tải lại khôi phục 72 dòng ban đầu. Luồng nhập không đọc file thật. Không gọi API, sửa database, nối Sheet/POS hay thay màn hình CRM đang dùng. Đây là đề xuất UX để duyệt, không phải policy quyền hoặc contract nhập được triển khai.
 
-Kế thừa [DESIGN.md](../../DESIGN.md): MRECRM đen–vàng, Barlow Condensed/DM Sans, bảng rộng với khung chi tiết bên phải. Logo tham chiếu `../crm-sales-demo/assets/logo.png`; [provenance hiện có](../crm-sales-demo/asset-provenance.json) ghi nguồn logo MR ECOM do người dùng cung cấp, sao chép từ asset thương hiệu trong repository. Không tạo raster mới hoặc dùng bản comp raster được duyệt. Chế độ Operate, build code để tương tác với cấu trúc Sheet cụ thể; [surface brief](../../.impeccable/surfaces/prototype-crm-orders-demo.md) ghi hướng thiết kế cục bộ, không thay visual world hoặc nguồn yêu cầu sản phẩm.
+Kế thừa [DESIGN.md](../../DESIGN.md): MRECRM đen–vàng, Barlow Condensed/DM Sans, bảng rộng với khung chi tiết bên phải. Logo tham chiếu `../crm-sales-demo/assets/logo.png`; [provenance hiện có](../crm-sales-demo/asset-provenance.json) ghi nguồn logo MR ECOM do người dùng cung cấp, sao chép từ asset thương hiệu trong repository. Không tạo raster mới hoặc dùng bản comp raster được duyệt. Chế độ Operate, build code để tương tác với cấu trúc Sheet cụ thể; surface brief local `.impeccable/surfaces/prototype-crm-orders-demo.md` (không đưa vào Git) ghi hướng thiết kế cục bộ, không thay visual world hoặc nguồn yêu cầu sản phẩm.
 
 ## Kiểm tra mockup 09/10/2026
 
