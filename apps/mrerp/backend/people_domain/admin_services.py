@@ -16,6 +16,7 @@ BUNDLE_GROUPS = {
 
 
 def access_projection():
+    from .handover_services import display_username
     rows = []
     for employee in Employee.objects.select_related("identity_user", "team").order_by("employee_code"):
         user = employee.identity_user
@@ -24,7 +25,7 @@ def access_projection():
             "employee_code": employee.employee_code,
             "display_name": employee.display_name or employee.employee_code,
             "team_name": employee.team.name if employee.team else None,
-            "username": user.username if user else None,
+            "username": display_username(employee),
             "account_active": bool(user and user.is_active),
             "groups": list(user.groups.values_list("name", flat=True)) if user else [],
             "capabilities": sorted(user.get_all_permissions()) if user else [],
@@ -42,9 +43,21 @@ def set_access_bundle(*, actor, employee: Employee, bundle: str):
     group_name = BUNDLE_GROUPS[bundle]
     group = Group.objects.get(name=group_name)
     with transaction.atomic():
+        employee = Employee.objects.select_for_update().get(pk=employee.pk)
+        from .handover_services import reject_retired
+        reject_retired(employee)
         before = list(employee.identity_user.groups.values_list("name", flat=True))
         employee.identity_user.groups.set([group])
-        audit(actor=actor, action="people.access.bundle_changed", target=employee, changes={"from": before, "to": [group_name]})
+        changes = {"from": before, "to": [group_name]}
+        # CEO's explicit Leader grant must permit the existing Leader-Team API.
+        # Do not alter other ranks/bundles or create Team membership implicitly.
+        locked = Employee.objects.select_for_update().get(pk=employee.pk)
+        if bundle == "leader" and locked.rank == Employee.Rank.STAFF:
+            locked.rank = Employee.Rank.LEADER
+            locked.version += 1
+            locked.save(update_fields=["rank", "version", "updated_at"])
+            changes["rank"] = {"from": Employee.Rank.STAFF, "to": Employee.Rank.LEADER}
+        audit(actor=actor, action="people.access.bundle_changed", target=employee, changes=changes)
 
 
 def visible_audit_queryset(user):

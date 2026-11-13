@@ -1,10 +1,12 @@
 from django.contrib.auth.models import Group
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from django.conf import settings
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from .capabilities import PROMOTE_ANY_EMPLOYEE, STAFF_GROUP
 from .identity_adapter import provision_account
+from .employee_codes import account_username, normalize_employee_code
 from .models import AuditEvent, Employee, EmploymentTransition, Team, TeamLeadership, TeamMembershipHistory
 
 def audit(*, actor, action: str, target, changes: dict | None = None):
@@ -20,6 +22,12 @@ def audit(*, actor, action: str, target, changes: dict | None = None):
 def create_probation_employee(
     *, actor, employee_code: str, create_account: bool = True, username: str = ""
 ) -> tuple[Employee, str | None]:
+    employee_code = normalize_employee_code(employee_code)
+    username = account_username(employee_code, username) if create_account else ""
+    if settings.IDENTITY_MODE == 'oidc' and create_account:
+        from .account_services import provision_employee_account
+        employee, _ = create_probation_employee(actor=actor, employee_code=employee_code, create_account=False)
+        return provision_employee_account(actor=actor, employee=employee, username=username)
     with transaction.atomic():
         try:
             employee = Employee.objects.create(
@@ -42,17 +50,82 @@ def create_probation_employee(
 
 
 def update_employee_details(*, actor, employee: Employee, validated_data: dict) -> Employee:
+    try:
+        return _update_employee_details(actor=actor, employee=employee, validated_data=validated_data)
+    except IntegrityError as exc:
+        raise ValidationError({"detail": "Mã nhân sự, mã chấm công hoặc tên đăng nhập đã tồn tại. Hãy tải lại."}) from exc
+
+
+def _update_employee_details(*, actor, employee: Employee, validated_data: dict) -> Employee:
     expected_version = validated_data.pop("expected_version")
     with transaction.atomic():
         locked = Employee.objects.select_for_update().get(pk=employee.pk)
         if locked.version != expected_version:
             raise ValidationError({"version": "Hồ sơ đã thay đổi. Hãy tải lại trước khi lưu."})
+        if 'job_title' in validated_data and validated_data['job_title'] != locked.job_title:
+            from .job_titles import job_title_options
+            if not actor.has_perm('people_domain.change_employee'):
+                raise PermissionDenied('Chỉ HR/CEO được sửa vị trí.')
+            if validated_data['job_title'] and validated_data['job_title'] not in job_title_options(locked):
+                raise ValidationError({'job_title': 'Chọn vị trí phù hợp với Team.'})
+        if "joined_on" in validated_data:
+            from .models import AccountHandover
+            if not actor.has_perm("people_domain.change_employee"):
+                raise PermissionDenied("Chỉ HR/CEO được sửa ngày gia nhập.")
+            joined_on = validated_data["joined_on"]
+            if joined_on != locked.joined_on:
+                if AccountHandover.objects.filter(previous_employee=locked).exists() or AccountHandover.objects.filter(successor=locked).exists():
+                    raise ValidationError({"joined_on": "Ngày gia nhập đã chốt trong bàn giao không thể sửa."})
+                if joined_on and joined_on > timezone.localdate():
+                    raise ValidationError({"joined_on": "Ngày gia nhập không ở tương lai."})
+        if "employee_code" in validated_data and validated_data["employee_code"] != locked.employee_code:
+            if not actor.has_perm("people_domain.change_employee"):
+                raise PermissionDenied("Chỉ người có quyền quản lý nhân sự được chỉnh mã nhân sự.")
+            code = normalize_employee_code(validated_data["employee_code"])
+            validated_data["employee_code"] = code
+            if Employee.objects.filter(employee_code__iexact=code).exclude(pk=locked.pk).exists():
+                raise ValidationError({"employee_code": "Mã nhân sự đã tồn tại."})
+            if locked.identity_user_id and not hasattr(locked, "incoming_handover") and not hasattr(locked, "outgoing_handover"):
+                from django.contrib.auth import get_user_model
+                from .identity_adapter import require_mock_adapter
+                # OIDC needs a provider-coordinated rename. Never change only the local username.
+                require_mock_adapter()
+                user = get_user_model().objects.select_for_update().get(pk=locked.identity_user_id)
+                if get_user_model().objects.filter(username__iexact=code).exclude(pk=user.pk).exists():
+                    raise ValidationError({"employee_code": "Tên đăng nhập tương ứng đã tồn tại."})
+                from mock_identity.views import DEBUG_PERSONAS, DEBUG_PERSONA_GROUP
+                if user.username in {p['username'] for p in DEBUG_PERSONAS}:
+                    group, _ = Group.objects.get_or_create(name=DEBUG_PERSONA_GROUP)
+                    user.groups.add(group)
+                user.username = code
+                user.save(update_fields=["username"])
         changed = {}
+        if 'attendance_code' in validated_data:
+            from .attendance_access import can_view_attendance_code
+            if not can_view_attendance_code(actor) or not actor.has_perm('people_domain.change_employee'):
+                raise PermissionDenied('Bạn không có quyền sửa mã chấm công.')
+            from leave_domain.models import AttendanceEmployeeMapping
+            code = validated_data.pop('attendance_code').strip()
+            if len(code) > 64 or any(c.isspace() or ord(c) < 32 for c in code):
+                raise ValidationError({'attendance_code': 'Mã chấm công không được chứa khoảng trắng.'})
+            link = AttendanceEmployeeMapping.objects.filter(employee=locked).first()
+            old_code = link.source_code if link else ''
+            if code != old_code:
+                if code and AttendanceEmployeeMapping.objects.filter(source_code=code).exclude(employee=locked).exists():
+                    raise ValidationError({'attendance_code': 'Mã chấm công đã thuộc nhân sự khác.'})
+                if not code:
+                    AttendanceEmployeeMapping.objects.filter(employee=locked).delete()
+                elif link:
+                    link.source_code = code
+                    link.save(update_fields=['source_code', 'updated_at'])
+                else:
+                    AttendanceEmployeeMapping.objects.create(employee=locked, source_code=code)
+                changed['attendance_code'] = {'from': old_code, 'to': code}
         for field, value in validated_data.items():
             old_value = getattr(locked, field)
             if old_value != value:
                 setattr(locked, field, value)
-                if field in {"national_id", "date_of_birth", "address"}:
+                if field in {"national_id", "date_of_birth", "address", "joined_on"}:
                     changed[field] = {"changed": True}
                 else:
                     changed[field] = {"from": old_value, "to": value}
@@ -61,6 +134,9 @@ def update_employee_details(*, actor, employee: Employee, validated_data: dict) 
             locked.full_clean()
             locked.save(update_fields=[*validated_data.keys(), "version", "updated_at"])
             audit(actor=actor, action="people.employee.updated", target=locked, changes=changed)
+            if 'job_title' in changed:
+                from rewards_domain.models import RankingSnapshot
+                RankingSnapshot.objects.update(ads_generation=0, ads_retry_at=None, ads_attempts=0)
         return locked
 
 

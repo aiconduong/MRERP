@@ -72,6 +72,7 @@ class Employee(TimeStampedModel):
     display_name = models.CharField(max_length=160, blank=True)
     national_id = models.CharField(max_length=32, unique=True, null=True, blank=True)
     date_of_birth = models.DateField(null=True, blank=True)
+    joined_on = models.DateField(null=True, blank=True)
     address = models.TextField(blank=True)
     job_title = models.CharField(max_length=120, blank=True)
     department = models.ForeignKey(
@@ -198,3 +199,29 @@ class AuditEvent(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class AccountHandover(models.Model):
+    """Reuse a login label without reusing a person's identity or history."""
+
+    uuid = models.UUIDField(primary_key=True, default=uuid_lib.uuid4, editable=False)
+    previous_employee = models.OneToOneField(Employee, on_delete=models.PROTECT, related_name="outgoing_handover")
+    successor = models.OneToOneField(Employee, on_delete=models.PROTECT, related_name="incoming_handover")
+    username = models.CharField(max_length=150)
+    ended_on = models.DateField()
+    joined_on = models.DateField()
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    note = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(ended_on__lte=models.F("joined_on")), name="handover_dates_ordered"),
+            models.CheckConstraint(condition=~models.Q(previous_employee=models.F("successor")), name="handover_distinct_people"),
+        ]
+
+
+class CRMAccessGrant(TimeStampedModel):
+    employee = models.OneToOneField(Employee, on_delete=models.PROTECT, related_name="crm_access")
+    role = models.CharField(max_length=16, choices=[("", "Không cấp"), ("ceo", "CEO"), ("leader", "Leader"), ("accountant", "Kế toán"), ("ads", "Ads")], blank=True)
+    version = models.PositiveIntegerField(default=1)

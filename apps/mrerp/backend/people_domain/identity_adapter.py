@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.exceptions import APIException, ValidationError
 
 from .models import EmployeeAccountState
+from .employee_codes import account_username
 
 
 class IdentityAdapterUnavailable(APIException):
@@ -19,7 +20,9 @@ User = get_user_model()
 
 
 def require_mock_adapter():
-    if settings.APP_ENV not in {"development", "test"} or not settings.MOCK_IDENTITY_ENABLED:
+    if settings.IDENTITY_MODE == 'native' and not settings.MOCK_IDENTITY_ENABLED:
+        return
+    if settings.IDENTITY_MODE != 'mock' or settings.APP_ENV not in {"development", "test"} or not settings.MOCK_IDENTITY_ENABLED:
         raise IdentityAdapterUnavailable()
 
 
@@ -36,7 +39,7 @@ def validate_new_password(password: str, user=None):
 
 def provision_account(*, employee, username: str) -> tuple[object, str]:
     require_mock_adapter()
-    username = username.strip()
+    username = account_username(employee.employee_code, username)
     if not username:
         raise ValidationError({"username": "Tài khoản không được để trống."})
     if employee.identity_user_id:
@@ -80,3 +83,9 @@ def set_account_active(*, employee, active: bool):
         raise ValidationError({"account": "Employee chưa có tài khoản."})
     employee.identity_user.is_active = active
     employee.identity_user.save(update_fields=["is_active"])
+    if not active and settings.IDENTITY_MODE == 'native':
+        from django.contrib.sessions.models import Session
+        from django.utils import timezone
+        keys = [s.session_key for s in Session.objects.filter(expire_date__gt=timezone.now()).iterator()
+                if s.get_decoded().get('_auth_user_id') == str(employee.identity_user_id)]
+        Session.objects.filter(session_key__in=keys).delete()

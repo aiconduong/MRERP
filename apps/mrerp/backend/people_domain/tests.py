@@ -99,11 +99,11 @@ class PeopleApiTests(APITestCase):
         self.client.force_login(self.hr)
         response = self.client.post(
             "/api/v1/people/employees/",
-            {"employee_code": "ABC13", "username": "new.employee", "employment_status": "official"},
+            {"employee_code": "MRE013", "username": "MRE013", "employment_status": "official"},
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        employee = Employee.objects.get(employee_code="ABC13")
+        employee = Employee.objects.get(employee_code="MRE013")
         self.assertEqual(employee.employment_status, Employee.EmploymentStatus.PROBATION)
         self.assertTrue(employee.identity_user.is_active)
         self.assertTrue(employee.identity_user.check_password(response.data["temporary_password"]))
@@ -115,7 +115,7 @@ class PeopleApiTests(APITestCase):
         self.client.force_login(self.staff)
         response = self.client.post(
             "/api/v1/people/employees/",
-            {"employee_code": "ABC14", "username": "denied.employee"},
+            {"employee_code": "MRE014", "username": "MRE014"},
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
@@ -124,11 +124,11 @@ class PeopleApiTests(APITestCase):
         self.client.force_login(self.hr)
         response = self.client.post(
             "/api/v1/people/employees/",
-            {"employee_code": "MRE People / 2026-01", "create_account": False},
+            {"employee_code": "MRE015", "create_account": False},
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        employee = Employee.objects.get(employee_code="MRE People / 2026-01")
+        employee = Employee.objects.get(employee_code="MRE015")
         self.assertIsNone(employee.identity_user)
         self.assertIsNone(response.data["username"])
         event = AuditEvent.objects.get(action="people.employee.created", target_uuid=str(employee.pk))
@@ -152,10 +152,10 @@ class PeopleApiTests(APITestCase):
             with self.assertRaises(IntegrityError):
                 create_probation_employee(
                     actor=self.hr,
-                    employee_code="ERR01",
-                    username="orphan.account",
+                    employee_code="MRE016",
+                    username="MRE016",
                 )
-        self.assertFalse(Employee.objects.filter(employee_code="ERR01").exists())
+        self.assertFalse(Employee.objects.filter(employee_code="MRE016").exists())
 
     def test_hr_updates_sensitive_details_with_version_check(self):
         employee = self.staff.employee_profile
@@ -376,7 +376,7 @@ class PeopleApiTests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         event = AuditEvent.objects.get(action="people.employee.updated", target_uuid=str(employee.pk))
-        self.assertEqual(event.changes["display_name"], {"from": "Staff Alpha", "to": "Tên đã cập nhật"})
+        self.assertEqual(event.changes["display_name"], {"from": "Nguyễn Minh Anh", "to": "Tên đã cập nhật"})
         self.assertEqual(event.changes["national_id"], {"changed": True})
         self.assertEqual(event.changes["address"], {"changed": True})
         self.assertNotIn("009999999999", str(event.changes))
@@ -438,10 +438,12 @@ class PeopleApiTests(APITestCase):
 
     def test_hr_provisions_account_and_password_is_returned_once_only(self):
         employee = Employee.objects.get(employee_code="TRY-ALPHA-01")
+        employee.employee_code = "MRE019"
+        employee.save(update_fields=["employee_code"])
         self.client.force_login(self.hr)
         response = self.client.post(
             f"/api/v1/people/employees/{employee.pk}/account/provision/",
-            {"username": "try.alpha"},
+            {"username": "MRE019"},
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -542,6 +544,24 @@ class PeopleApiTests(APITestCase):
         )
         self.assertEqual(self_update.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_ceo_can_assign_new_leader_without_team_membership(self):
+        self.client.force_login(self.ceo)
+        created = self.client.post("/api/v1/people/employees/", {"employee_code": "MRE017", "username": "MRE017"}, format="json")
+        self.assertEqual(created.status_code, 201)
+        uid = created.data["uuid"]
+        self.client.force_login(self.hr)
+        self.assertEqual(self.client.put("/api/v1/people/access/bundle/", {"employee_uuid": uid, "bundle": "leader"}, format="json").status_code, 403)
+        self.client.force_login(self.ceo)
+        self.assertEqual(self.client.put("/api/v1/people/access/bundle/", {"employee_uuid": uid, "bundle": "leader"}, format="json").status_code, 204)
+        employee = Employee.objects.get(pk=uid)
+        self.assertEqual(employee.rank, Employee.Rank.LEADER)
+        self.assertIsNone(employee.team_id)
+        team = self.staff.employee_profile.team
+        result = self.client.post(f"/api/v1/people/teams/{team.pk}/leaders/", {"employee_uuid": uid}, format="json")
+        self.assertEqual(result.status_code, 201)
+        employee.refresh_from_db()
+        self.assertIsNone(employee.team_id)
+
     def test_hr_audit_projection_excludes_access_changes(self):
         self.client.force_login(self.ceo)
         self.client.put(
@@ -566,11 +586,11 @@ class PeopleApiTests(APITestCase):
         self.assertNotIn("password", content.lower())
         uploaded = SimpleUploadedFile(
             "employees.csv",
-            b"employee_code,display_name,job_title,team_code\nCSV01,Nhan su CSV,QA,ALPHA\n",
+            b"employee_code,display_name,job_title,team_code\nMRE018,Nhan su CSV,QA,ALPHA\n",
             content_type="text/csv",
         )
         imported = self.client.post("/api/v1/people/employees/import-csv/", {"file": uploaded}, format="multipart")
         self.assertEqual(imported.status_code, status.HTTP_200_OK)
-        employee = Employee.objects.get(employee_code="CSV01")
+        employee = Employee.objects.get(employee_code="MRE018")
         self.assertIsNone(employee.identity_user_id)
         self.assertEqual(employee.employment_status, Employee.EmploymentStatus.PROBATION)

@@ -6,6 +6,7 @@ from rest_framework.exceptions import ValidationError
 
 from .models import Employee, Team
 from .services import audit
+from .employee_codes import normalize_employee_code
 
 
 CSV_FIELDS = ["employee_code", "display_name", "job_title", "team_code", "employment_status"]
@@ -42,7 +43,11 @@ def import_employee_csv(*, actor, uploaded_file):
     prepared = []
     seen_codes = set()
     for number, row in enumerate(rows, start=2):
-        code = (row.get("employee_code") or "").strip()
+        try:
+            code = normalize_employee_code(row.get("employee_code") or "")
+        except ValidationError:
+            errors[str(number)] = "Mã nhân sự phải là MRE + số dương, ví dụ MRE001."
+            continue
         normalized = code.casefold()
         if not code:
             errors[str(number)] = "Thiếu employee_code."

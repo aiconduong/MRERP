@@ -4,11 +4,14 @@ from django.core.management.base import BaseCommand
 
 from people_domain.capabilities import CEO_GROUP, HR_GROUP, LEADER_GROUP, STAFF_GROUP
 from people_domain.models import Employee, Team, TeamLeadership
+from people_domain.demo_names import DEMO_ACCOUNT_NAMES, PROBATION_DEMO_NAME
 from preferences_domain.models import NotificationPreference
 
 
 GROUP_PERMISSIONS = {
     HR_GROUP: [
+        "manage_gift_catalog",
+        "view_team_attendance_board", "view_company_attendance_board", "publish_team_attendance_board",
         "import_attendance", "view_own_actual_attendance",
         "view_company_reviews", "reopen_reviews", "view_own_reviews",
         "view_employee", "add_employee", "change_employee", "view_hr_detail",
@@ -27,6 +30,7 @@ GROUP_PERMISSIONS = {
         "grant_stars_company", "moderate_recognition",
     ],
     LEADER_GROUP: [
+        "view_team_attendance_board",
         "view_team_actual_attendance", "view_own_actual_attendance",
         "manage_team_reviews", "view_own_reviews", "manage_candidates",
         "view_employee",
@@ -53,6 +57,7 @@ GROUP_PERMISSIONS = {
         "access_assetcontrol",
     ],
     STAFF_GROUP: [
+        "view_team_attendance_board",
         "view_own_actual_attendance",
         "view_own_reviews",
         "view_employee", "submit_leave_request", "view_own_leave_request",
@@ -62,6 +67,8 @@ GROUP_PERMISSIONS = {
         "manage_own_preferences", "view_documents", "view_rewards",
     ],
     CEO_GROUP: [
+        "review_leader_leave_request",
+        "view_team_attendance_board", "view_company_attendance_board",
         "view_own_actual_attendance",
         "view_company_reviews", "reopen_reviews", "view_own_reviews",
         "view_employee",
@@ -112,6 +119,10 @@ class Command(BaseCommand):
         parser.add_argument("--password", required=True, help="Local-only password used for all demo accounts.")
 
     def handle(self, *args, **options):
+        from django.conf import settings
+        from django.core.management.base import CommandError
+        if settings.APP_ENV == 'production':
+            raise CommandError('Demo accounts are forbidden in production.')
         password = options["password"]
         groups = {}
         for group_name, codenames in GROUP_PERMISSIONS.items():
@@ -131,11 +142,11 @@ class Command(BaseCommand):
 
         user_model = get_user_model()
         demos = [
-            ("ceo.demo", "CEO01", Employee.Rank.CEO, groups[CEO_GROUP], None, "CEO Demo"),
-            ("hr.demo", "HRA01", Employee.Rank.STAFF, groups[HR_GROUP], None, "HR Demo"),
-            ("leader.demo", "LDR01", Employee.Rank.LEADER, groups[LEADER_GROUP], team_alpha, "Leader Alpha"),
-            ("staff.demo", "STF01", Employee.Rank.STAFF, groups[STAFF_GROUP], team_alpha, "Staff Alpha"),
-            ("other.demo", "OTH01", Employee.Rank.STAFF, groups[STAFF_GROUP], team_beta, "Staff Beta"),
+            ("ceo.demo", "CEO01", Employee.Rank.CEO, groups[CEO_GROUP], None, DEMO_ACCOUNT_NAMES["ceo.demo"]),
+            ("hr.demo", "HRA01", Employee.Rank.STAFF, groups[HR_GROUP], None, DEMO_ACCOUNT_NAMES["hr.demo"]),
+            ("leader.demo", "LDR01", Employee.Rank.LEADER, groups[LEADER_GROUP], team_alpha, DEMO_ACCOUNT_NAMES["leader.demo"]),
+            ("staff.demo", "STF01", Employee.Rank.STAFF, groups[STAFF_GROUP], team_alpha, DEMO_ACCOUNT_NAMES["staff.demo"]),
+            ("other.demo", "OTH01", Employee.Rank.STAFF, groups[STAFF_GROUP], team_beta, DEMO_ACCOUNT_NAMES["other.demo"]),
         ]
         employees = {}
         for username, code, rank, group, team, display_name in demos:
@@ -165,7 +176,7 @@ class Command(BaseCommand):
             employee_code="TRY-ALPHA-01",
             defaults={
                 "identity_user": None,
-                "display_name": "Nhân sự thử việc Alpha",
+                "display_name": PROBATION_DEMO_NAME,
                 "rank": Employee.Rank.STAFF,
                 "department": None,
                 "team": team_alpha,

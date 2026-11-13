@@ -1,6 +1,7 @@
 from django.contrib.auth.models import Group
 from django.db import transaction
 from django.utils import timezone
+from django.conf import settings
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from .capabilities import MANAGE_ACCOUNT, RESET_PASSWORD
@@ -10,11 +11,14 @@ from .identity_adapter import reset_password as adapter_reset_password
 from .identity_adapter import set_account_active
 from .models import Employee, EmployeeAccountState, EmploymentTransition, TeamLeadership
 from .services import audit
+from .employee_codes import account_username
 
 
 def can_reset_password(actor, target: Employee) -> bool:
+    from .handover_services import is_retired
     if (
-        not actor.has_perm(RESET_PASSWORD)
+        is_retired(target)
+        or not actor.has_perm(RESET_PASSWORD)
         or target.pk == actor.employee_profile.pk
         or not target.identity_user_id
         or target.employment_status not in {Employee.EmploymentStatus.PROBATION, Employee.EmploymentStatus.OFFICIAL}
@@ -28,7 +32,11 @@ def can_reset_password(actor, target: Employee) -> bool:
     )
 
 
-def provision_employee_account(*, actor, employee: Employee, username: str):
+def provision_employee_account(*, actor, employee: Employee, username: str, operation_id=None):
+    username = account_username(employee.employee_code, username)
+    if settings.IDENTITY_MODE == 'oidc':
+        from identity_domain.accounts import operate
+        return operate(actor=actor, employee=employee, action='provision', username=username, operation_id=operation_id)
     if employee.employment_status not in {Employee.EmploymentStatus.PROBATION, Employee.EmploymentStatus.OFFICIAL}:
         raise ValidationError({"employment_status": "Không thể cấp account cho employment không hoạt động."})
     with transaction.atomic():
@@ -43,7 +51,20 @@ def provision_employee_account(*, actor, employee: Employee, username: str):
         return locked, password
 
 
-def reset_employee_password(*, actor, employee: Employee) -> str:
+def reset_employee_password(*, actor, employee: Employee, operation_id=None) -> str:
+    if settings.IDENTITY_MODE not in {'mock', 'native'}:
+        return _reset_employee_password(actor=actor, employee=employee, operation_id=operation_id)
+    with transaction.atomic():
+        employee = Employee.objects.select_for_update().get(pk=employee.pk)
+        from .handover_services import reject_retired
+        reject_retired(employee)
+        return _reset_employee_password(actor=actor, employee=employee, operation_id=operation_id)
+
+
+def _reset_employee_password(*, actor, employee: Employee, operation_id=None) -> str:
+    if settings.IDENTITY_MODE == 'oidc':
+        from identity_domain.accounts import operate
+        return operate(actor=actor, employee=employee, action='reset', operation_id=operation_id)[1]
     if not can_reset_password(actor, employee):
         raise PermissionDenied("Bạn chỉ được reset mật khẩu account trong scope được quản lý.")
     if employee.employment_status not in {Employee.EmploymentStatus.PROBATION, Employee.EmploymentStatus.OFFICIAL}:
@@ -59,12 +80,26 @@ def change_own_password(*, actor, current_password: str, new_password: str):
     audit(actor=actor, action="people.account.password_changed", target=employee, changes={"self_service": True})
 
 
-def set_employee_account_lock(*, actor, employee: Employee, locked: bool):
+def set_employee_account_lock(*, actor, employee: Employee, locked: bool, operation_id=None):
+    if settings.IDENTITY_MODE not in {'mock', 'native'}:
+        return _set_employee_account_lock(actor=actor, employee=employee, locked=locked, operation_id=operation_id)
+    with transaction.atomic():
+        employee = Employee.objects.select_for_update().get(pk=employee.pk)
+        from .handover_services import reject_retired
+        reject_retired(employee)
+        return _set_employee_account_lock(actor=actor, employee=employee, locked=locked, operation_id=operation_id)
+
+
+def _set_employee_account_lock(*, actor, employee: Employee, locked: bool, operation_id=None):
     if employee.pk == actor.employee_profile.pk:
         raise PermissionDenied("Không được tự khóa hoặc mở khóa account qua endpoint quản trị.")
     if not locked and employee.employment_status not in {Employee.EmploymentStatus.PROBATION, Employee.EmploymentStatus.OFFICIAL}:
         raise ValidationError({"employment_status": "Phải kích hoạt employment trước khi mở account."})
-    set_account_active(employee=employee, active=not locked)
+    if settings.IDENTITY_MODE == 'oidc':
+        from identity_domain.accounts import operate
+        operate(actor=actor, employee=employee, action='lock' if locked else 'unlock', operation_id=operation_id)
+    else:
+        set_account_active(employee=employee, active=not locked)
     audit(actor=actor, action="people.account.locked" if locked else "people.account.unlocked", target=employee, changes={"is_active": not locked})
 
 
@@ -77,6 +112,8 @@ def change_employment(*, actor, employee: Employee, command: str, note: str) -> 
         # PostgreSQL rejects FOR UPDATE on the nullable side of an outer join.
         # Load the optional Identity relation lazily after locking only Employee.
         locked = Employee.objects.select_for_update().get(pk=employee.pk)
+        from .handover_services import reject_retired
+        reject_retired(locked)
         state, _ = EmployeeAccountState.objects.select_for_update().get_or_create(employee=locked)
         previous = locked.employment_status
         active_statuses = {Employee.EmploymentStatus.PROBATION, Employee.EmploymentStatus.OFFICIAL}
@@ -102,13 +139,16 @@ def change_employment(*, actor, employee: Employee, command: str, note: str) -> 
             if command == "terminate":
                 state.revoked_group_names = list(locked.identity_user.groups.values_list("name", flat=True))
                 locked.identity_user.groups.clear()
-                set_account_active(employee=locked, active=False)
+                if settings.IDENTITY_MODE in {'mock', 'native'}:
+                    set_account_active(employee=locked, active=False)
             elif command == "pause":
-                set_account_active(employee=locked, active=False)
+                if settings.IDENTITY_MODE in {'mock', 'native'}:
+                    set_account_active(employee=locked, active=False)
             elif command == "reactivate":
                 if previous == Employee.EmploymentStatus.TERMINATED and state.revoked_group_names:
                     locked.identity_user.groups.set(Group.objects.filter(name__in=state.revoked_group_names))
-                set_account_active(employee=locked, active=True)
+                if settings.IDENTITY_MODE in {'mock', 'native'}:
+                    set_account_active(employee=locked, active=True)
 
         locked.employment_status = target_status
         locked.version += 1
@@ -123,4 +163,12 @@ def change_employment(*, actor, employee: Employee, command: str, note: str) -> 
             effective_at=timezone.now(),
         )
         audit(actor=actor, action="people.employment.changed", target=locked, changes={"from": previous, "to": target_status, "command": command, "note": "provided"})
-        return locked
+        if settings.IDENTITY_MODE == 'oidc' and locked.identity_user_id:
+            from identity_domain.sessions import revoke_user
+            locked.identity_user.is_active = False
+            locked.identity_user.save(update_fields=['is_active'])
+            revoke_user(locked.identity_user_id)
+    if settings.IDENTITY_MODE == 'oidc' and locked.identity_user_id:
+        from identity_domain.accounts import operate
+        operate(actor=actor, employee=locked, action='unlock' if command=='reactivate' else 'lock')
+    return locked

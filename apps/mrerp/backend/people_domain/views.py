@@ -1,4 +1,16 @@
 import csv
+import uuid
+
+
+def account_operation_key(request):
+    value = request.headers.get('Idempotency-Key')
+    if not value:
+        return None
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        from rest_framework.exceptions import ValidationError
+        raise ValidationError('Idempotency-Key phải là UUID.') from None
 
 from django.contrib.auth import update_session_auth_hash
 from django.db.models import Q
@@ -11,6 +23,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
+from django.conf import settings
 from .access import can_view_hr_detail, get_actor_employee, visible_employee_queryset
 from .capabilities import (
     ADD_EMPLOYEE,
@@ -41,6 +54,7 @@ from .serializers import (
     AccessUpdateSerializer,
     AccountCommandResponseSerializer,
     AccountProvisionSerializer,
+    AccountHandoverSerializer,
     AuditEventSerializer,
     ChangePasswordSerializer,
     EmployeeBasicSerializer,
@@ -100,14 +114,24 @@ class EmployeeViewSet(viewsets.GenericViewSet):
         parameters=[
             OpenApiParameter("search", OpenApiTypes.STR, description="Tìm theo mã, tên hiển thị hoặc vị trí."),
             OpenApiParameter("team", OpenApiTypes.UUID, description="Lọc theo Team trong scope của actor."),
+            OpenApiParameter("employment_status", OpenApiTypes.STR, enum=['official', 'probation'], description="Lọc chính thức/thử việc trước phân trang."),
         ],
         responses={200: EmployeeBasicSerializer(many=True), 403: ApiErrorSerializer},
     )
     def list(self, request):
         queryset = self.get_queryset()
+        counts = {'all': queryset.count(), 'official': queryset.filter(employment_status='official').count(),
+                  'probation': queryset.filter(employment_status='probation').count()}
+        status = request.query_params.get('employment_status', '')
+        if status:
+            if status not in ('official', 'probation'):
+                raise ValidationError({'employment_status': 'Trạng thái lọc không hợp lệ.'})
+            queryset = queryset.filter(employment_status=status)
         page = self.paginate_queryset(queryset)
         serializer = self.get_serializer(page, many=True)
-        return self.get_paginated_response(serializer.data)
+        response = self.get_paginated_response(serializer.data)
+        response.data['status_counts'] = counts
+        return response
 
     @extend_schema(responses={200: EmployeeBasicSerializer, 403: ApiErrorSerializer, 404: ApiErrorSerializer})
     def retrieve(self, request, pk=None):
@@ -144,7 +168,7 @@ class EmployeeViewSet(viewsets.GenericViewSet):
             employee=employee,
             validated_data=dict(serializer.validated_data),
         )
-        return Response(EmployeeHRSerializer(updated).data)
+        return Response(EmployeeHRSerializer(updated, context={'request': request}).data)
 
     @extend_schema(request=EmployeeSelfUpdateSerializer, responses={200: EmployeeSelfSerializer, 400: ApiErrorSerializer, 403: ApiErrorSerializer})
     @action(detail=False, methods=["get", "patch"])
@@ -162,7 +186,12 @@ class EmployeeViewSet(viewsets.GenericViewSet):
     @extend_schema(request=ChangePasswordSerializer, responses={204: None, 400: ApiErrorSerializer, 403: ApiErrorSerializer})
     @action(detail=False, methods=["post"], url_path="me/change-password")
     def change_password(self, request):
-        require_capability(request.user, CHANGE_OWN_PASSWORD)
+        if settings.IDENTITY_MODE == 'native':
+            # An active account must be able to clear its temporary-password
+            # requirement, even before it receives any business capability.
+            get_actor_employee(request.user)
+        else:
+            require_capability(request.user, CHANGE_OWN_PASSWORD)
         serializer = ChangePasswordSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         change_own_password(actor=request.user, **serializer.validated_data)
@@ -204,15 +233,30 @@ class EmployeeViewSet(viewsets.GenericViewSet):
         employee = get_object_or_404(Employee.objects.select_related("identity_user"), pk=pk)
         serializer = AccountProvisionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        updated, password = provision_employee_account(actor=request.user, employee=employee, **serializer.validated_data)
+        updated, password = provision_employee_account(actor=request.user, employee=employee, operation_id=account_operation_key(request), **serializer.validated_data)
         return Response({"employee": EmployeeHRSerializer(updated, context={"request": request}).data, "temporary_password": password})
+
+    @extend_schema(request=AccountHandoverSerializer, responses={201: AccountCommandResponseSerializer, 400: ApiErrorSerializer, 403: ApiErrorSerializer, 503: ApiErrorSerializer})
+    @action(detail=True, methods=["post"], url_path="account/handover")
+    def handover_account(self, request, pk=None):
+        from .handover_services import HANDOVER_CAPABILITIES, handover_account
+        for capability in HANDOVER_CAPABILITIES:
+            require_capability(request.user, capability)
+        employee = get_object_or_404(Employee, pk=pk)
+        serializer = AccountHandoverSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        successor, password = handover_account(actor=request.user, employee=employee, **serializer.validated_data)
+        response = Response({"employee": EmployeeHRSerializer(successor, context={"request": request}).data,
+                             "temporary_password": password}, status=status.HTTP_201_CREATED)
+        response["Cache-Control"] = "no-store"
+        return response
 
     @extend_schema(request=None, responses={200: AccountCommandResponseSerializer, 400: ApiErrorSerializer, 403: ApiErrorSerializer})
     @action(detail=True, methods=["post"], url_path="account/reset-password")
     def reset_password(self, request, pk=None):
         require_capability(request.user, RESET_PASSWORD)
         employee = get_object_or_404(Employee.objects.select_related("identity_user", "team"), pk=pk)
-        password = reset_employee_password(actor=request.user, employee=employee)
+        password = reset_employee_password(actor=request.user, employee=employee, operation_id=account_operation_key(request))
         return Response({"employee": EmployeeLeaderSerializer(employee, context={"request": request}).data, "temporary_password": password})
 
     @extend_schema(request=None, responses={200: AccountCommandResponseSerializer, 400: ApiErrorSerializer, 403: ApiErrorSerializer})
@@ -220,16 +264,29 @@ class EmployeeViewSet(viewsets.GenericViewSet):
     def lock_account(self, request, pk=None):
         require_capability(request.user, MANAGE_ACCOUNT)
         employee = get_object_or_404(Employee.objects.select_related("identity_user"), pk=pk)
-        set_employee_account_lock(actor=request.user, employee=employee, locked=True)
+        set_employee_account_lock(actor=request.user, employee=employee, locked=True, operation_id=account_operation_key(request))
         employee.refresh_from_db()
         return Response({"employee": EmployeeHRSerializer(employee, context={"request": request}).data})
+
+    @extend_schema(request=None, responses={200: AccountCommandResponseSerializer, 400: ApiErrorSerializer, 403: ApiErrorSerializer, 503: ApiErrorSerializer})
+    @action(detail=True, methods=['post'], url_path='account/retry')
+    def retry_account(self, request, pk=None):
+        require_capability(request.user, MANAGE_ACCOUNT)
+        from django.conf import settings
+        from rest_framework.exceptions import NotFound
+        if settings.IDENTITY_MODE != 'oidc':
+            raise NotFound()
+        from identity_domain.accounts import retry
+        employee = get_object_or_404(Employee, pk=pk)
+        employee, password = retry(actor=request.user, employee=employee)
+        return Response({'employee':EmployeeHRSerializer(employee, context={'request':request}).data, 'temporary_password':password})
 
     @extend_schema(request=None, responses={200: AccountCommandResponseSerializer, 400: ApiErrorSerializer, 403: ApiErrorSerializer})
     @action(detail=True, methods=["post"], url_path="account/unlock")
     def unlock_account(self, request, pk=None):
         require_capability(request.user, MANAGE_ACCOUNT)
         employee = get_object_or_404(Employee.objects.select_related("identity_user"), pk=pk)
-        set_employee_account_lock(actor=request.user, employee=employee, locked=False)
+        set_employee_account_lock(actor=request.user, employee=employee, locked=False, operation_id=account_operation_key(request))
         employee.refresh_from_db()
         return Response({"employee": EmployeeHRSerializer(employee, context={"request": request}).data})
 

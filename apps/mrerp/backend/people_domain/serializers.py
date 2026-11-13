@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from .account_services import can_reset_password
+from .handover_services import can_handover, display_username, is_retired
 from .models import AuditEvent, Department, Employee, EmploymentTransition, Team, TeamLeadership, TeamMembershipHistory
 
 
@@ -22,13 +23,36 @@ class TeamSerializer(serializers.ModelSerializer):
 
 class EmployeeBasicSerializer(serializers.ModelSerializer):
     team_name = serializers.CharField(source="team.name", read_only=True)
+    job_title_options = serializers.SerializerMethodField()
+
+    def get_job_title_options(self, employee) -> list[str]:
+        from .job_titles import job_title_options
+        return job_title_options(employee)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        from .attendance_access import can_view_attendance_code
+        request = self.context.get('request')
+        if can_view_attendance_code(getattr(request, 'user', None)):
+            from leave_domain.models import AttendanceEmployeeMapping
+            data['attendance_code'] = AttendanceEmployeeMapping.objects.filter(employee=instance).values_list('source_code', flat=True).first() or ''
+        else:
+            data.pop('attendance_code', None)
+        return data
 
     class Meta:
         model = Employee
-        fields = ["uuid", "employee_code", "display_name", "job_title", "team", "team_name"]
+        fields = ["uuid", "employee_code", "display_name", "job_title", "job_title_options", "team", "team_name"]
 
 
 class EmployeeLeaderSerializer(EmployeeBasicSerializer):
+    identity_sync_state = serializers.SerializerMethodField()
+
+    def get_identity_sync_state(self, employee) -> str | None:
+        if not self._can_see_account_state(employee) or not employee.identity_user_id:
+            return None
+        link = getattr(employee.identity_user, 'identitylink', None)
+        return link.sync_state if link else None
     employment_status_label = serializers.CharField(source="get_employment_status_display", read_only=True)
     can_promote = serializers.SerializerMethodField()
     has_account = serializers.SerializerMethodField()
@@ -61,11 +85,11 @@ class EmployeeLeaderSerializer(EmployeeBasicSerializer):
 
     def get_can_manage_account(self, employee) -> bool:
         request = self.context.get("request")
-        return bool(request and request.user.has_perm("people_domain.manage_employee_account") and request.user.employee_profile.pk != employee.pk)
+        return bool(request and request.user.has_perm("people_domain.manage_employee_account") and request.user.employee_profile.pk != employee.pk and not is_retired(employee))
 
     def get_can_change_employment(self, employee) -> bool:
         request = self.context.get("request")
-        return bool(request and request.user.has_perm("people_domain.change_employment_status") and request.user.employee_profile.pk != employee.pk)
+        return bool(request and request.user.has_perm("people_domain.change_employment_status") and request.user.employee_profile.pk != employee.pk and not is_retired(employee))
 
     def get_can_provision_account(self, employee) -> bool:
         request = self.context.get("request")
@@ -90,17 +114,42 @@ class EmployeeLeaderSerializer(EmployeeBasicSerializer):
         return bool(employee.identity_user_id and employee.identity_user.is_active) if self._can_see_account_state(employee) else None
 
     class Meta(EmployeeBasicSerializer.Meta):
-        fields = EmployeeBasicSerializer.Meta.fields + ["employment_status", "employment_status_label", "rank", "can_promote", "has_account", "account_active", "can_reset_password", "can_manage_account", "can_change_employment", "can_provision_account"]
+        fields = EmployeeBasicSerializer.Meta.fields + ["identity_sync_state", "employment_status", "employment_status_label", "rank", "can_promote", "has_account", "account_active", "can_reset_password", "can_manage_account", "can_change_employment", "can_provision_account"]
 
 
 class EmployeeHRSerializer(EmployeeLeaderSerializer):
+    can_handover_account = serializers.SerializerMethodField()
+    account_handovers = serializers.SerializerMethodField()
+
+    def get_can_handover_account(self, employee) -> bool:
+        request = self.context.get("request")
+        return bool(request and can_handover(request.user, employee))
+
+    def get_account_handovers(self, employee) -> list[dict]:
+        result = []
+        for relation, direction in (("incoming_handover", "received"), ("outgoing_handover", "transferred")):
+            item = getattr(employee, relation, None)
+            if item:
+                other = item.previous_employee if direction == "received" else item.successor
+                result.append({"direction": direction, "username": item.username, "employee_uuid": str(other.pk),
+                               "display_name": other.display_name, "employee_code": other.employee_code,
+                               "ended_on": item.ended_on.isoformat(), "joined_on": item.joined_on.isoformat(),
+                               "created_at": item.created_at.isoformat(), "note": item.note})
+        return result
+
+    attendance_code = serializers.SerializerMethodField()
+
+    def get_attendance_code(self, employee) -> str:
+        from leave_domain.models import AttendanceEmployeeMapping
+        return AttendanceEmployeeMapping.objects.filter(employee=employee).values_list('source_code', flat=True).first() or ''
+
     username = serializers.SerializerMethodField()
 
     def get_username(self, employee) -> str | None:
-        return employee.identity_user.username if employee.identity_user_id else None
+        return display_username(employee)
 
     class Meta(EmployeeLeaderSerializer.Meta):
-        fields = EmployeeLeaderSerializer.Meta.fields + ["username", "national_id", "date_of_birth", "address", "version", "created_at", "updated_at"]
+        fields = EmployeeLeaderSerializer.Meta.fields + ["joined_on", "can_handover_account", "account_handovers", "attendance_code", "username", "national_id", "date_of_birth", "address", "version", "created_at", "updated_at"]
 
 
 class EmployeeSelfSerializer(EmployeeLeaderSerializer):
@@ -115,7 +164,7 @@ class EmployeeSelfSerializer(EmployeeLeaderSerializer):
         return bool(state and state.must_change_password)
 
     class Meta(EmployeeLeaderSerializer.Meta):
-        fields = EmployeeLeaderSerializer.Meta.fields + ["username", "date_of_birth", "address", "version", "created_at", "updated_at", "must_change_password"]
+        fields = EmployeeLeaderSerializer.Meta.fields + ["joined_on", "username", "date_of_birth", "address", "version", "created_at", "updated_at", "must_change_password"]
 
 
 class EmployeeCreateSerializer(serializers.Serializer):
@@ -124,17 +173,16 @@ class EmployeeCreateSerializer(serializers.Serializer):
     username = serializers.CharField(max_length=150, required=False, allow_blank=True)
 
     def validate_employee_code(self, value):
-        value = value.strip()
-        if not value:
-            raise serializers.ValidationError("Mã nhân sự không được để trống.")
+        from .employee_codes import normalize_employee_code
+        value = normalize_employee_code(value)
         if Employee.objects.filter(employee_code__iexact=value).exists():
             raise serializers.ValidationError("Mã nhân sự đã tồn tại.")
         return value
 
     def validate(self, attrs):
+        from .employee_codes import account_username
         if attrs.get("create_account", True):
-            if not attrs.get("username", "").strip():
-                raise serializers.ValidationError({"username": "Tài khoản là bắt buộc khi chọn tạo tài khoản."})
+            attrs["username"] = account_username(attrs["employee_code"], attrs.get("username", ""))
         else:
             attrs["username"] = ""
         return attrs
@@ -148,11 +196,17 @@ class EmployeeCreateResponseSerializer(EmployeeHRSerializer):
 
 
 class EmployeeUpdateSerializer(serializers.ModelSerializer):
+    attendance_code = serializers.CharField(max_length=64, required=False, allow_blank=True)
     expected_version = serializers.IntegerField(write_only=True, min_value=1)
 
     class Meta:
         model = Employee
-        fields = ["display_name", "national_id", "date_of_birth", "address", "job_title", "expected_version"]
+        fields = ["joined_on", "attendance_code", "employee_code", "display_name", "national_id", "date_of_birth", "address", "job_title", "expected_version"]
+        extra_kwargs = {"employee_code": {"required": False}}
+
+    def validate_employee_code(self, value):
+        from .employee_codes import normalize_employee_code
+        return normalize_employee_code(value)
 
     def validate_national_id(self, value):
         return value or None
@@ -167,7 +221,17 @@ class EmployeeSelfUpdateSerializer(serializers.ModelSerializer):
 
 
 class AccountProvisionSerializer(serializers.Serializer):
-    username = serializers.CharField(max_length=150)
+    username = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
+
+
+class AccountHandoverSerializer(serializers.Serializer):
+    employee_code = serializers.CharField(max_length=64)
+    display_name = serializers.CharField(max_length=160)
+    ended_on = serializers.DateField()
+    joined_on = serializers.DateField()
+    team = serializers.PrimaryKeyRelatedField(queryset=Team.objects.filter(is_active=True), required=False, allow_null=True)
+    expected_version = serializers.IntegerField(min_value=1)
+    note = serializers.CharField(max_length=2000)
 
 
 class TemporaryPasswordSerializer(serializers.Serializer):
@@ -176,7 +240,7 @@ class TemporaryPasswordSerializer(serializers.Serializer):
 
 class AccountCommandResponseSerializer(serializers.Serializer):
     employee = EmployeeHRSerializer()
-    temporary_password = serializers.CharField(required=False)
+    temporary_password = serializers.CharField(required=False, allow_null=True, help_text='Returned once only; null for an idempotent replay.')
 
 
 class ChangePasswordSerializer(serializers.Serializer):
@@ -232,6 +296,13 @@ class AccessAccountSerializer(serializers.Serializer):
 
 class AuditEventSerializer(serializers.ModelSerializer):
     actor_name = serializers.SerializerMethodField()
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        from .attendance_access import can_view_attendance_code
+        if not can_view_attendance_code(getattr(self.context.get('request'), 'user', None)):
+            data['changes'] = {k:v for k,v in data['changes'].items() if k != 'attendance_code'}
+        return data
 
     def get_actor_name(self, event) -> str | None:
         if not event.actor_id:
