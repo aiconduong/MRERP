@@ -41,8 +41,7 @@ test('Staff: two tabs, paginated history and independent company ranking',async(
  await expect(page.getByRole('button',{name:'Lịch sử sao',exact:true})).toBeFocused()
  await nav.getByRole('button',{name:'Bảng xếp hạng',exact:true}).click()
  await expect(page.getByRole('cell',{name:'11.500.000',exact:true})).toBeVisible()
- await page.getByLabel('Sắp xếp',{exact:true}).selectOption('ratio')
- await expect.poll(()=>calls.some(c=>c.url.includes('sort=ratio'))).toBeTruthy()
+ // The compact company ranking (ADR-0047) has no sort control.
  await page.getByLabel('Nguồn',{exact:true}).selectOption('facebook_sheet')
  await expect.poll(()=>calls.some(c=>c.url.includes('report_source=facebook_sheet'))).toBeTruthy()
  fs.mkdirSync('.impeccable/review',{recursive:true})
