@@ -132,9 +132,14 @@ jobs:
         run: npm --prefix apps/mrerp/frontend run build
 
   application-e2e:
-    name: Application E2E
+    name: Application E2E (${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 61 specs reseed the database one by one; split them to fit the timeout.
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
 
     services:
       postgres:
@@ -215,13 +220,13 @@ jobs:
             sleep 1
           done
           curl --fail --silent http://127.0.0.1:4177/ > /dev/null
-          python scripts/qa_e2e.py --output tmp/qa-ci-e2e
+          python scripts/qa_e2e.py --shard ${{ matrix.shard }}/8 --output tmp/qa-ci-e2e
 
       - name: Upload isolated E2E evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mrerp-qa-e2e
+          name: mrerp-qa-e2e-${{ matrix.shard }}
           path: |
             tmp/qa-ci-e2e/
             backend-e2e.log

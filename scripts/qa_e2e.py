@@ -22,9 +22,44 @@ def run(args, log=None, cwd=ROOT):
         raise RuntimeError(f'QA command failed: {Path(str(args[0])).name} (exit {result.returncode})')
 
 
+def failures(report):
+    """Short failure lines from a Playwright JSON report, for CI logs."""
+    try:
+        data = json.loads(report.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return ['report.json unreadable']
+    lines = []
+    def visit(suite, prefix):
+        title = ' > '.join(t for t in (prefix, suite.get('title', '')) if t)
+        for spec in suite.get('specs', []):
+            for test in spec.get('tests', []):
+                for result in test.get('results', []):
+                    error = (result.get('error') or {}).get('message') or ''
+                    if result.get('status') not in {'passed', 'skipped'} and error:
+                        first = ' '.join(error.replace('\x1b', '').split())[:300]
+                        lines.append(f"{spec.get('title', '')}: {first}")
+        for child in suite.get('suites', []):
+            visit(child, title)
+    for suite in data.get('suites', []):
+        visit(suite, '')
+    for error in data.get('errors', []):
+        lines.append(' '.join(str(error.get('message', '')).split())[:300])
+    return lines[:5]
+
+
+def shard(specs, value):
+    if not value:
+        return specs
+    index, total = (int(part) for part in value.split('/'))
+    if not 1 <= index <= total:
+        raise SystemExit('--shard must be k/n with 1 <= k <= n.')
+    return specs[index - 1::total]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--output', default='tmp/qa-e2e')
+    parser.add_argument('--shard', help='Run every n-th spec, e.g. 2/6, for parallel CI jobs.')
     parser.add_argument('specs', nargs='*')
     args = parser.parse_args()
     sys.path.insert(0, str(ROOT / 'apps/mrerp/backend'))
@@ -49,7 +84,7 @@ def main():
     generate(workbook)
     os.environ['E2E_ATTENDANCE_FILE'] = str(workbook)
     os.environ['E2E_PYTHON'] = sys.executable
-    specs = args.specs or [p.name for p in sorted((FRONTEND / 'e2e').glob('*.spec.ts'))]
+    specs = shard(args.specs or [p.name for p in sorted((FRONTEND / 'e2e').glob('*.spec.ts'))], args.shard)
     results = []
     for spec in specs:
         if Path(spec).name != spec or not (FRONTEND / 'e2e' / spec).is_file():
@@ -67,6 +102,9 @@ def main():
         results.append({'spec':spec, 'exit_code': result.returncode})
         (output / 'summary.json').write_text(json.dumps(results, indent=2), encoding='utf-8')
         print(f'{spec}: {"PASS" if result.returncode == 0 else "FAIL"}', flush=True)
+        if result.returncode:
+            for line in failures(report) or [result.stderr.decode('utf-8', 'replace').strip()[-300:]]:
+                print(f'  - {line}', flush=True)
     return int(any(r['exit_code'] for r in results))
 
 
