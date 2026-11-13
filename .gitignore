@@ -1,4 +1,6 @@
 # Environment and local secrets
+/.secrets/
+/docs/tai-khoan-pilot.local.txt
 .env
 .env.*
 *.env
@@ -118,3 +120,24 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
+docs/tai-khoan-debug.local.txt
+# Local Kanban integration keys and identity bindings; never package in images.
+/config-private/
+
+# One-JD local trial contains real public HR content; keep it out of Git.
+/apps/mrerp/frontend/public/jd-static-trial/
+
+# Private Facebook production reconciliation and performance evidence.
+/output/facebook-vps-20261110/
+/output/facebook-performance-20261110/
+/output/facebook-latency-20261110/
+
+# Local QA artifacts, screenshots and builds; may contain business data.
+/output/
+/outputs/
+/apps/mrerp/frontend/dist-qa-*/
+/apps/mrerp/frontend/test-results-*/
+*.pke
+
+# Internal handoff with infrastructure details; keep local only.
+/HANDOFF_CLAUDE_CODE.md
