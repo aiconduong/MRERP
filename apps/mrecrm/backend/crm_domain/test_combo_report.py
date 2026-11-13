@@ -32,7 +32,9 @@ class ComboReportTests(CompanyOrderTests):
         with patch('crm_domain.cpqc.report_cpqc', return_value=base):
             response = self.client.get('/api/v1/crm/reports/', {**params, 'report_source': 'facebook_sheet'})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), base)
+        # ADR-0075: the MKT report shows non-admin viewers 90% of sales, projected once.
+        from .mkt_sales_display import project
+        self.assertEqual(response.json(), project(base, self.ctx))
         self.assertNotIn('sales_fx', response.json())
         self.assertNotEqual(response.json()['metrics']['count'], 3)
         self.assertNotIn('Khách giả', str(response.json()))

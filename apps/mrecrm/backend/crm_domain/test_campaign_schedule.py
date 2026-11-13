@@ -127,7 +127,8 @@ class ScheduleTests(TestCase):
         row=CampaignSchedule.objects.get()
         self.assertEqual(row.collection_kind,'priority')
         self.assertEqual(row.collection.date_from,self.day.replace(day=1))
-        self.assertEqual(row.collection.date_to,self.day)
+        # missing_window caps one repair at seven days; later days follow in the next run.
+        self.assertEqual(row.collection.date_to,min(self.day,self.day.replace(day=1)+timedelta(days=6)))
 
     def test_explicit_priority_deferral_preserves_and_resumes_payload(self):
         from .campaign_schedule import defer_for_priority
