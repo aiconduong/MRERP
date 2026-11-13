@@ -47,8 +47,8 @@ test('Team catalog, shared API reuse, unassigned page allocation and observed AP
 })
 
 test('read-only Team has pages but no configuration creation or allocation',async({page})=>{
- await page.route('**/api/v1/crm/webcake/manage/**',route=>route.fulfill({json:{teams:[{uuid:'edu',name:'EDU',code:'EDU',pages:0,unassigned:0,attention:0,can_configure:false,page_search:''}],people:[],configurations:[],api_filters:[],unverified_pages:0}}))
- await page.goto('/e2e/fixtures/webcake-management-qa.html');const back=page.getByRole('button',{name:'Về danh sách Team'});await back.waitFor({timeout:3000}).then(()=>back.click(),()=>{})
+ await page.route('**/api/v1/crm/webcake/manage/**',route=>route.fulfill({json:new URL(route.request().url()).pathname.includes('/pages')?{count:0,results:[]}:{teams:[{uuid:'edu',name:'EDU',code:'EDU',pages:0,unassigned:0,attention:0,can_configure:false,page_search:''}],people:[],configurations:[],api_filters:[],unverified_pages:0}}))
+ await page.goto('/e2e/fixtures/webcake-management-qa.html');const back=page.getByRole('button',{name:'Về danh sách Team'});await expect(back.or(page.getByRole('cell',{name:'EDU',exact:true}))).toBeVisible();if(await back.isVisible())await back.click()
  await expect(page.getByRole('cell',{name:'EDU',exact:true})).toBeVisible()
  await expect(page.getByRole('button',{name:'Gắn page mới'})).toHaveCount(0)
  await page.getByRole('button',{name:'Cấu hình API',exact:true}).click()
