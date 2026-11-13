@@ -19,6 +19,7 @@ from .serializers import (
     LeaveRequestUpdateSerializer,
     LeaveReviewSerializer,
     LeaveCalendarSerializer,
+    LeaveApproverOptionsSerializer,
 )
 from .services import adjust_attendance, attendance_projection, create_leave_request, review_leave_request, update_leave_request
 
@@ -26,6 +27,16 @@ from .services import adjust_attendance, attendance_projection, create_leave_req
 class LeaveRequestViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     queryset = LeaveRequest.objects.none()
     serializer_class = LeaveRequestSerializer
+
+    @extend_schema(responses=LeaveApproverOptionsSerializer)
+    @action(detail=False, methods=['get'], url_path='approver-options')
+    def approver_options(self, request):
+        require_capability(request.user, SUBMIT_LEAVE)
+        from .routing import approval_options
+        route, candidates = approval_options(request.user)
+        return Response({'route': route, 'approvers': [
+            {'uuid': str(item.pk), 'employee_code': item.employee_code, 'display_name': item.display_name}
+            for item in candidates], 'default_approver_uuid': str(candidates[0].pk) if candidates else None})
 
     @extend_schema(parameters=[OpenApiParameter("month", OpenApiTypes.STR, required=True)], responses=LeaveCalendarSerializer(many=True))
     @action(detail=False, methods=["get"])

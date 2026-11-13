@@ -11,12 +11,16 @@ from people_domain.services import audit
 from .access import can_edit_request, can_review_request
 from .models import AttendanceAdjustment, LeaveRequest, PublicHoliday
 from .periods import overlaps, workdays
+from .routing import choose_approver
+from people_domain.access import get_actor_employee
 
 
-def create_leave_request(*, actor, start_date: date, end_date: date, reason: str, start_period="am", end_period="pm") -> LeaveRequest:
-    actor_employee = actor.employee_profile
+def create_leave_request(*, actor, start_date: date, end_date: date, reason: str, start_period="am", end_period="pm", approver_uuid=None) -> LeaveRequest:
+    actor_employee = get_actor_employee(actor)
     with transaction.atomic():
-        Employee.objects.select_for_update().get(pk=actor_employee.pk)
+        actor_employee = Employee.objects.select_for_update().get(pk=actor_employee.pk)
+        actor._state.fields_cache['employee_profile'] = actor_employee
+        approver = choose_approver(actor, approver_uuid)
         candidates = LeaveRequest.objects.filter(
             requester=actor_employee,
             status__in=[LeaveRequest.Status.PENDING, LeaveRequest.Status.APPROVED],
@@ -28,6 +32,7 @@ def create_leave_request(*, actor, start_date: date, end_date: date, reason: str
         leave_request = LeaveRequest.objects.create(
             requester=actor_employee,
             requester_team=actor_employee.team,
+            assigned_approver=approver,
             start_date=start_date,
             end_date=end_date,
             reason=reason, start_period=start_period, end_period=end_period,
@@ -36,21 +41,21 @@ def create_leave_request(*, actor, start_date: date, end_date: date, reason: str
             actor=actor,
             action="leave.request.created",
             target=leave_request,
-            changes={"start_date": str(start_date), "end_date": str(end_date), "start_period": start_period, "end_period": end_period, "status": LeaveRequest.Status.PENDING},
+            changes={"start_date": str(start_date), "end_date": str(end_date), "start_period": start_period, "end_period": end_period, "status": LeaveRequest.Status.PENDING, "approver_uuid": str(approver.pk)},
         )
-        from people_domain.models import TeamLeadership
         from dashboard_domain.services import notify_many
-        notify_many(recipients=Employee.objects.filter(pk__in=TeamLeadership.objects.filter(team=actor_employee.team).values("leader_id")).exclude(pk=actor_employee.pk), kind="leave", title="Đơn xin nghỉ cần duyệt", body=f"{start_date} – {end_date}", target_type="leave", target_uuid=leave_request.pk, key_prefix=f"leave-created:{leave_request.pk}")
+        notify_many(recipients=[approver], kind="leave", title="Đơn xin nghỉ cần duyệt", body=f"{start_date} – {end_date}", target_type="leave", target_uuid=leave_request.pk, key_prefix=f"leave-created:{leave_request.pk}")
         return leave_request
 
 
 def update_leave_request(
-    *, actor, leave_request: LeaveRequest, start_date: date, end_date: date, reason: str, expected_version: int, start_period="am", end_period="pm"
+    *, actor, leave_request: LeaveRequest, start_date: date, end_date: date, reason: str, expected_version: int, start_period="am", end_period="pm", approver_uuid=None
 ) -> LeaveRequest:
     if not can_edit_request(actor, leave_request):
         raise PermissionDenied("Chỉ đơn của bạn đang Chờ duyệt mới có thể sửa.")
     with transaction.atomic():
-        Employee.objects.select_for_update().get(pk=leave_request.requester_id)
+        actor_employee = Employee.objects.select_for_update().get(pk=leave_request.requester_id)
+        actor._state.fields_cache['employee_profile'] = actor_employee
         locked = LeaveRequest.objects.select_for_update().get(pk=leave_request.pk)
         if locked.status != LeaveRequest.Status.PENDING:
             raise ValidationError({"status": "Đơn đã được xử lý nên không thể sửa."})
@@ -66,13 +71,16 @@ def update_leave_request(
             raise ValidationError({"dates": "Khoảng nghỉ bị trùng với một đơn đang chờ hoặc đã duyệt."})
         previous_dates = {"start_date": str(locked.start_date), "end_date": str(locked.end_date)}
         reason_changed = locked.reason != reason
+        old_approver = locked.assigned_approver_id
+        locked.assigned_approver = choose_approver(actor, approver_uuid or old_approver)
+        locked.requester_team = actor_employee.team
         locked.start_date = start_date
         locked.end_date = end_date
         locked.reason = reason
         locked.start_period = start_period
         locked.end_period = end_period
         locked.version += 1
-        locked.save(update_fields=["start_date", "end_date", "start_period", "end_period", "reason", "version", "updated_at"])
+        locked.save(update_fields=["start_date", "end_date", "start_period", "end_period", "reason", "assigned_approver", "requester_team", "version", "updated_at"])
         audit(
             actor=actor,
             action="leave.request.updated",
@@ -81,17 +89,23 @@ def update_leave_request(
                 "before": previous_dates,
                 "after": {"start_date": str(start_date), "end_date": str(end_date)},
                 "reason_changed": reason_changed,
+                "approver_uuid": str(locked.assigned_approver_id),
             },
         )
+        if old_approver != locked.assigned_approver_id:
+            from dashboard_domain.services import notify_many
+            notify_many(recipients=[locked.assigned_approver], kind='leave', title='Đơn xin nghỉ cần duyệt', body=f'{start_date} – {end_date}', target_type='leave', target_uuid=locked.pk, key_prefix=f'leave-routed:{locked.pk}:{locked.version}')
         return locked
 
 
 def review_leave_request(*, actor, leave_request: LeaveRequest, decision: str, note: str = "") -> LeaveRequest:
     if not can_review_request(actor, leave_request):
-        raise PermissionDenied("Leader chỉ được duyệt đơn của thành viên Team mình lãnh đạo.")
+        raise PermissionDenied("Bạn không phải người duyệt hợp lệ của đơn này.")
     with transaction.atomic():
         # requester_team is optional, so lock the request row without an outer join.
         locked = LeaveRequest.objects.select_for_update().get(pk=leave_request.pk)
+        if not can_review_request(actor, locked):
+            raise PermissionDenied("Bạn không phải người duyệt hợp lệ của đơn này.")
         if locked.status != LeaveRequest.Status.PENDING:
             raise ValidationError({"status": "Đơn này đã được xử lý."})
         previous = locked.status

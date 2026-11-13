@@ -20,7 +20,7 @@ def fixture_bytes(workdays="0.5", code="00001", second=False, formula=False):
     sheet.title = "Chi Tiet"
     for source_code in ([code, "00002"] if second else [code]):
         sheet.append(["BẢNG CHI TIẾT CHẤM CÔNG"])
-        sheet.append([f"Mã nhân viên: {source_code}   Tên nhân viên: Nhân sự mẫu   Bộ phận: ---"])
+        sheet.append([f"Mã nhân viên: {source_code}   Tên nhân viên: Trần Thu Hà   Bộ phận: ---"])
         sheet.append(["Ngày", "Thứ", "1", None, "2", None, "3", None, "Trễ", "Sớm", "Công", "T.Giờ", "T.Ca1", "T.Ca2", "T.Ca3", "Nơi làm việc"])
         sheet.append([datetime(2026, 9, 7), "Hai", "08:00", "12:00", None, None, None, None, 0, 1, "=1/2" if formula else workdays, "3.48", 0, 0, 0])
         sheet.append([datetime(2026, 9, 8), "Ba", None, None, None, None, None, None, 0, 0, 0, None, 0, 0, 0])
@@ -93,7 +93,7 @@ class AttendanceImportTests(APITestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual([e["code"] for e in response.data["employees"]], ["STF01"])
             self.assertNotIn("source", response.data)
-            self.assertNotIn("Nhân sự mẫu", str(response.data))
+            self.assertNotIn("Trần Thu Hà", str(response.data))
             self.assertNotIn("imported_by", str(response.data))
             self.assertNotIn("address", str(response.data))
         self.assertEqual(len(self.listing(self.hr).data["employees"]), 2)
@@ -122,6 +122,7 @@ class AttendanceImportTests(APITestCase):
     def test_cannot_commit_another_hr_preview(self):
         preview = self.preview()
         self.other.user_permissions.add(Permission.objects.get(codename="import_attendance"))
+        self.other.user_permissions.add(Permission.objects.get(codename="view_attendance_code"))
         self.client.force_authenticate(self.other)
         self.assertEqual(self.commit(preview).status_code, 404)
 
@@ -214,3 +215,52 @@ class AttendanceConcurrencyTests(TransactionTestCase):
         self.assertEqual(sorted(codes), [200, 409])
         self.assertEqual(AttendanceRecord.objects.count(), 2)
         self.assertEqual(AttendanceImport.objects.filter(committed_at__isnull=False).count(), 1)
+
+
+class TeamScopedAttendanceTests(APITestCase):
+    commit = AttendanceImportTests.commit
+
+    @classmethod
+    def setUpTestData(cls):
+        AttendanceImportTests.setUpTestData.__func__(cls)
+
+    def team_preview(self):
+        self.client.force_authenticate(self.hr)
+        return self.client.post('/api/v1/leave/attendance-imports/preview/', {
+            'file': SimpleUploadedFile('synthetic.xlsx', fixture_bytes()),
+            'team_uuid': str(self.staff.employee_profile.team_id), 'month': '2026-09',
+        }, format='multipart')
+
+    def test_team_scoped_options_and_commit(self):
+        preview = self.team_preview()
+        self.assertEqual(preview.status_code, 201)
+        self.assertNotIn(str(self.other.employee_profile.pk), [e['uuid'] for e in preview.data['employee_options']])
+        self.assertEqual(self.commit(preview, {'00001': str(self.other.employee_profile.pk)}).status_code, 400)
+        self.assertEqual(AttendanceRecord.objects.count(), 0)
+        self.assertEqual(self.commit(preview).status_code, 200)
+
+    def test_membership_change_after_preview_blocked(self):
+        preview = self.team_preview()
+        employee = self.staff.employee_profile
+        employee.team = self.other.employee_profile.team
+        employee.save()
+        self.assertEqual(self.commit(preview).status_code, 400)
+        self.assertEqual(AttendanceRecord.objects.count(), 0)
+
+    def test_mismatched_month_blocked(self):
+        self.client.force_authenticate(self.hr)
+        response = self.client.post('/api/v1/leave/attendance-imports/preview/', {
+            'file': SimpleUploadedFile('synthetic.xlsx', fixture_bytes()),
+            'team_uuid': str(self.staff.employee_profile.team_id), 'month': '2026-10',
+        }, format='multipart')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(AttendanceImport.objects.count(), 0)
+
+    def test_options_require_active_hr_and_capability(self):
+        for user in [self.staff, self.leader, self.ceo]:
+            self.client.force_authenticate(user)
+            self.assertEqual(self.client.get('/api/v1/leave/attendance-imports/options/').status_code, 403)
+        self.client.force_authenticate(self.hr)
+        self.assertEqual(self.client.get('/api/v1/leave/attendance-imports/options/').status_code, 200)
+        self.hr.is_active = False; self.hr.save()
+        self.assertEqual(self.client.get('/api/v1/leave/attendance-imports/options/').status_code, 403)

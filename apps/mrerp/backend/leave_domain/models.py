@@ -27,6 +27,7 @@ class LeaveRequest(TimeStampedModel):
     start_period = models.CharField(max_length=2, choices=[("am", "Sáng"), ("pm", "Chiều")], default="am")
     end_period = models.CharField(max_length=2, choices=[("am", "Sáng"), ("pm", "Chiều")], default="pm")
     reason = models.TextField()
+    assigned_approver = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="assigned_leave_requests", null=True, blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
     reviewer = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -49,6 +50,7 @@ class LeaveRequest(TimeStampedModel):
             ("submit_leave_request", "Can submit own leave request"),
             ("view_own_leave_request", "Can view own leave requests"),
             ("review_team_leave_request", "Can review leave requests in led teams"),
+            ("review_leader_leave_request", "Can review leader leave requests"),
             ("view_company_attendance", "Can view company attendance projection"),
         ]
 
@@ -133,3 +135,41 @@ class AttendanceRecord(TimeStampedModel):
             ("view_own_actual_attendance", "Can view own imported attendance"),
             ("view_team_actual_attendance", "Can view imported attendance in led teams"),
         ]
+
+
+class TeamAttendanceBoard(TimeStampedModel):
+    uuid = models.UUIDField(primary_key=True, default=uuid_lib.uuid4, editable=False)
+    team = models.ForeignKey(Team, on_delete=models.PROTECT)
+    month = models.DateField()
+    period = models.CharField(max_length=16, default='month')
+    version = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["team", "month", "period"], name="unique_team_attendance_board_period")]
+        permissions = [
+            ("view_team_attendance_board", "Can read published attendance boards in own or led teams"),
+            ("view_company_attendance_board", "Can read published attendance boards company-wide"),
+            ("publish_team_attendance_board", "Can publish attendance boards as HR"),
+        ]
+
+
+class TeamAttendancePublication(TimeStampedModel):
+    uuid = models.UUIDField(primary_key=True, default=uuid_lib.uuid4, editable=False)
+    board = models.ForeignKey(TeamAttendanceBoard, on_delete=models.PROTECT, related_name="publications")
+    title = models.CharField(max_length=200)
+    note = models.TextField(blank=True, max_length=2000)
+    filename = models.CharField(max_length=240)
+    storage_key = models.CharField(max_length=300)
+    file_deleted_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    content_type = models.CharField(max_length=100)
+    size = models.PositiveIntegerField()
+    preview = models.JSONField(default=dict)
+    attendance_import = models.ForeignKey(AttendanceImport, null=True, blank=True, on_delete=models.PROTECT)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    published_at = models.DateTimeField(null=True, blank=True)
+    baseline_version = models.PositiveIntegerField(default=0)
+    version = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-published_at", "-created_at"]
+        constraints = [models.UniqueConstraint(fields=["board", "version"], condition=Q(version__gt=0), name="unique_team_attendance_published_version")]

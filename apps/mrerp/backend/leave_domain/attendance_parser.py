@@ -25,6 +25,13 @@ def parse_workbook(content):
         raise ValidationError("Không đọc được file Excel .xlsx.") from exc
     try:
         if "Chi Tiet" not in workbook.sheetnames:
+            if 'Bảng công' in workbook.sheetnames and {'Thử việc', 'Chính thức'}.issubset({s.strip() for s in workbook.sheetnames}):
+                from .hr_month_parser import parse_hr_month
+                cached = load_workbook(BytesIO(content), read_only=True, data_only=True, keep_links=False)
+                try:
+                    return parse_hr_month(cached, HEADER, METRICS)
+                finally:
+                    cached.close()
             raise ValidationError("Không tìm thấy sheet Chi Tiet của mẫu HR.")
         sheet = workbook["Chi Tiet"]
         if (sheet.max_row or 0) > 20000 or (sheet.max_column or 0) > 64:

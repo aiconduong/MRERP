@@ -12,6 +12,8 @@ class LeaveRequestSerializer(serializers.ModelSerializer):
     reviewer_name = serializers.CharField(source="reviewer.employee_profile.display_name", read_only=True, allow_null=True)
     can_review = serializers.SerializerMethodField()
     can_edit = serializers.SerializerMethodField()
+    approver_uuid = serializers.UUIDField(source="assigned_approver_id", read_only=True, allow_null=True)
+    approver_name = serializers.CharField(source="assigned_approver.display_name", read_only=True, allow_null=True)
 
     def get_can_review(self, leave_request) -> bool:
         request = self.context.get("request")
@@ -35,6 +37,7 @@ class LeaveRequestSerializer(serializers.ModelSerializer):
             "status",
             "status_label",
             "reviewer_name",
+            "approver_uuid", "approver_name",
             "review_note",
             "reviewed_at",
             "version",
@@ -47,6 +50,7 @@ class LeaveRequestSerializer(serializers.ModelSerializer):
 
 
 class LeaveRequestCreateSerializer(serializers.Serializer):
+    approver_uuid = serializers.UUIDField(required=False)
     start_date = serializers.DateField()
     end_date = serializers.DateField()
     start_period = serializers.ChoiceField(choices=["am", "pm"], default="am")
@@ -65,6 +69,18 @@ class LeaveRequestCreateSerializer(serializers.Serializer):
 
 class LeaveRequestUpdateSerializer(LeaveRequestCreateSerializer):
     expected_version = serializers.IntegerField(min_value=1)
+
+
+class LeaveApproverSerializer(serializers.Serializer):
+    uuid = serializers.UUIDField()
+    employee_code = serializers.CharField()
+    display_name = serializers.CharField()
+
+
+class LeaveApproverOptionsSerializer(serializers.Serializer):
+    route = serializers.ChoiceField(choices=['team', 'ceo'])
+    approvers = LeaveApproverSerializer(many=True)
+    default_approver_uuid = serializers.UUIDField(allow_null=True)
 
 
 class LeaveReviewSerializer(serializers.Serializer):
