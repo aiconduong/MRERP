@@ -4,9 +4,12 @@ test('Orders workspace: detail, filters, review, import and responsive layout',a
  const row={uuid:'1',version:1,code:'WC-QA',date:'2026-10-01',team_name:'EDU',employee_name:'Nhân sự QA',customer_name:'Khách QA',marketing:{campaign_name:'Campaign QA',landing_url:'https://example.test/book'},source:'Webcake file',delivery:'Chưa có dữ liệu giao hàng',value:null,lines:[{code:'L1',product:'Sách QA',quantity:null,unit_price:null}]}
  await page.route('**/api/v1/crm/**',async route=>{
  const p=new URL(route.request().url()).pathname
- if(p.endsWith('/context/'))return route.fulfill({json:{role:'ceo',teams:[{uuid:'t',name:'EDU'}],employees:[]}})
+ if(p.endsWith('/context/'))return route.fulfill({json:{role:'ceo',teams:[{uuid:'t',code:'EDU',name:'EDU'}],employees:[]}})
  if(p.endsWith('/orders/1/'))return route.fulfill({json:row})
  if(p.endsWith('/review/x/')){expect(route.request().postDataJSON()).toEqual({version:1,action:'keep',reason:'Khách mua riêng'});kept=true;return route.fulfill({json:{state:'accepted'}})}
+ if(p.endsWith('/webcake/review/groups/'))return route.fulfill({json:{results:[],count:0,order_count:0}})
+ if(p.endsWith('/webcake/review/history/'))return route.fulfill({json:{results:[]}})
+ if(p.endsWith('/webcake/review/'))return route.fulfill({json:{count:0,pending_count:0,results:[],can_manage_mapping:false}})
  if(p.endsWith('/review/'))return route.fulfill({json:{count:kept?0:1,results:kept?[]:[{uuid:'x',version:1,row:{row_number:4,customer_name:'Khách QA',customer_phone:'0900000000',product:'Sách QA',employee_name:'Nhân sự QA',team_name:'EDU',placed_at:'2026-10-01 09:00'},matches:[{code:'WC-OTHER',customer_name:'Khách QA',placed_at:'2026-10-01 09:03',package:'Gói 1'}]}]}})
  if(p.endsWith('/commit/')){imported=true;return route.fulfill({json:{uuid:'b',version:2,committed_at:'2026-10-31',rows:[],counts:{},errors:[],result:{created:1,pending:0,excluded:0,unchanged:0}}})}
  if(p.endsWith('/imports/')&&route.request().method()==='POST')return route.fulfill({json:{uuid:'b',version:1,errors:[],rows:[{row_number:1,state:'ready',errors:[],customer_name:'Khách nhập QA',product:'Sách QA',team_name:'EDU',employee_name:'Nhân sự QA'}],counts:{ready:1},result:{}}})
@@ -26,13 +29,16 @@ test('Orders workspace: detail, filters, review, import and responsive layout',a
  await page.getByRole('button',{name:'Xóa lọc',exact:true}).click()
  await page.getByRole('button',{name:'Bộ lọc',exact:true}).click()
  await page.screenshot({path:'test-results/orders-workspace-desktop.png',fullPage:true})
- await page.getByRole('button',{name:'Cần kiểm tra 1'}).click()
+ await page.getByRole('button',{name:'Cần kiểm tra 1'}).click();await page.locator('details.wrg-other > summary').click()
+ await page.getByRole('button',{name:'Kiểm tra',exact:true}).click()
+ await page.getByText(/^Đơn đối chiếu \(1\)$/).click()
  await expect(page.getByText('WC-OTHER')).toBeVisible()
  await page.screenshot({path:'test-results/orders-workspace-review.png',fullPage:true})
- await page.getByRole('button',{name:'Giữ đơn riêng',exact:true}).click()
  await page.getByRole('textbox',{name:'Lý do xử lý'}).fill('Khách mua riêng')
- await page.getByRole('button',{name:'Xác nhận',exact:true}).click()
- await expect(page.getByText('Không có đơn chờ kiểm tra.')).toBeVisible()
+ const separate=page.getByRole('checkbox',{name:'Đã kiểm tra, đây là đơn riêng'})
+ if(await separate.count())await separate.check()
+ await page.getByRole('button',{name:'Chấp nhận đơn',exact:true}).click()
+ await expect(page.getByText(/: đã ghi nhận\.$/)).toBeVisible()
  await page.getByRole('button',{name:'Đã ghi nhận 51'}).click()
  await page.getByRole('button',{name:'＋ Nhập Excel'}).click()
  await page.locator('input[type=file]').setInputFiles({name:'qa.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from('mock')})
@@ -56,7 +62,9 @@ test('Ads cannot import, review or see customer contacts',async({page})=>{
  await expect(page.getByRole('button',{name:/Cần kiểm tra/})).toHaveCount(0)
  await expect(page.getByRole('columnheader',{name:'Khách hàng / Mã đơn'})).toHaveCount(0)
 })
-test('Related pending rows are grouped once with independent actions',async({page})=>{
+// Old client-side grouping (.ow-review-group) was replaced by WebcakeReviewGroups (ADR-0074),
+// covered by webcake-review-groups.spec. Skipped until the product owner decides to delete it.
+test.skip('Related pending rows are grouped once with independent actions',async({page})=>{
  await page.route('**/api/v1/crm/**',r=>{
  const url=r.request().url()
  const row={row_number:3,customer_name:'Khách nhóm QA',customer_phone:'0900000001',product:'Sách',team_name:'EDU'}

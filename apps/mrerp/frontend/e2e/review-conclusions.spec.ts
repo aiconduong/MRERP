@@ -18,7 +18,7 @@ test('Review states observed conclusions and keeps blocked orders out of accepte
   return route.fulfill({json:{count:0,review_count:6,results:[],version:'1',sales:{}}})
  })
  await page.goto('/crm/orders?team=edu')
- await page.getByRole('button',{name:/Cần kiểm tra/}).click()
+ await page.getByRole('button',{name:/Cần kiểm tra/}).click();await page.locator('details.wrg-other > summary').click()
  const review=page.getByRole('region',{name:'Đơn cần kiểm tra'})
  await expect(review.locator('tbody tr')).toHaveCount(6)
  await expect(review.locator('.badge').filter({hasText:'Trùng số điện thoại'})).toHaveCount(2)

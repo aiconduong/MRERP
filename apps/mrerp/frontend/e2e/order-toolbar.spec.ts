@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test'
 test('Compact order filters preserve filtering, review and export',async({page})=>{
   await page.route('**/api/v1/crm/**',route=>{
-    if(route.request().url().includes('/context/')) return route.fulfill({json:{role:'ceo',teams:[{uuid:'t',name:'EDU'}],employees:[]}})
+    if(route.request().url().includes('/context/')) return route.fulfill({json:{role:'ceo',teams:[{uuid:'t',code:'EDU',name:'EDU'}],employees:[]}})
     return route.fulfill({json:{count:50,review_count:8,results:[{uuid:'1',code:'WC-QA',date:'2026-10-01',team_name:'EDU',employee_name:'Nhân sự QA',customer_name:'Khách QA',source:'Webcake file',delivery:'Chưa có dữ liệu giao hàng',value:null,lines:[{product:'Sách QA'}]}]}})
   })
   await page.goto('/e2e/fixtures/order-toolbar-qa.html')
