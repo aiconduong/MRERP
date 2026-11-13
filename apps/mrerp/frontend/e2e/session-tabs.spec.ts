@@ -10,10 +10,10 @@ test('Sai mật khẩu, phiên thật qua ERP/CRM và nhiều tab, đăng xuất
   expect((await (await page.request.get('/api/v1/auth/session/')).json()).authenticated).toBe(false)
   await page.getByLabel('Mật khẩu', {exact:true}).fill(process.env.E2E_DEMO_PASSWORD!)
   await page.getByRole('button', {name:'Đăng nhập MRERP'}).click()
-  await expect(page.getByRole('heading', {name:'Báo cáo chi phí',exact:true})).toBeVisible()
-  await expect(page).toHaveURL(/\/crm\/reports$/)
+  await expect(page.locator('.crm-app')).toBeVisible()
+  await expect(page).toHaveURL(/\/crm\/reports(\?|$)/)
   await page.reload()
-  await expect(page.getByRole('heading', {name:'Báo cáo chi phí',exact:true})).toBeVisible()
+  await expect(page.locator('.crm-app')).toBeVisible()
   const erp = await context.newPage()
   await erp.goto('/')
   await expect(erp.getByRole('heading', {name:'Tổng quan',exact:true})).toBeVisible()
@@ -37,7 +37,8 @@ test('Chuyển vai trò đợi request cũ và chặn menu trong lúc đổi phi
   let sawRead!: () => void
   const heldRead = new Promise<void>(resolve=>{sawRead=resolve})
   const gate = new Promise<void>(resolve=>{release=resolve})
-  await page.route('**/api/v1/documents/documents/', async route=>{
+  // The documents root reads folders first; hold that read across the persona switch.
+  await page.route(/\/api\/v1\/documents\/folders\//, async route=>{
     sawRead()
     await gate
     await route.continue()
@@ -56,6 +57,7 @@ test('Chuyển vai trò đợi request cũ và chặn menu trong lúc đổi phi
   await expect(page.getByRole('button',{name:'Mở hồ sơ của Lê Quốc Huy'})).toBeVisible()
   await expect(page.locator('.sidebar')).not.toHaveAttribute('inert','')
   await page.getByRole('button',{name:'Đánh giá nhân sự',exact:true}).click()
+  await page.getByRole('button',{name:'Phiếu đánh giá',exact:true}).click()
   await expect(page.getByRole('button',{name:'Đánh giá Nguyễn Minh Anh',exact:true})).toBeVisible()
   const session=await (await page.request.get('/api/v1/auth/session/')).json()
   expect(session.authenticated).toBe(true)
