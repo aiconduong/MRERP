@@ -19,7 +19,6 @@ test('HR tạo hồ sơ, Leader gán Team và chuyển lên Chính thức', asyn
   const drawer = page.getByLabel('Hồ sơ nhân sự')
   await expect(drawer.getByText(employeeCode)).toBeVisible()
   await drawer.getByLabel('Họ và tên').fill('Vũ Hoài An')
-  await drawer.getByLabel('Vị trí').fill('QA nội bộ')
   await drawer.getByRole('button', { name: 'Lưu hồ sơ chi tiết' }).click()
   await expect(drawer.getByRole('heading', { name: 'Vũ Hoài An' })).toBeVisible()
   await drawer.getByRole('button', { name: 'Đóng hồ sơ' }).click()

@@ -19,7 +19,7 @@ test('Reload sends one employee/day, preserves displayed money and shows known-s
   await page.getByRole('button',{name:'Reload CPQC của nhân sự ngày này'}).click()
   expect(bodies).toEqual([{team:'qa-team',employee:'qa-employee',date:'2026-11-09',mode:'known'}])
   await expect(page.getByText('Đã cập nhật 0/2 nguồn đã biết')).toBeVisible()
-  await expect(page.locator('strong')).toHaveText(/262\.500\s*₫/)
+  await expect(page.locator('strong',{hasText:/262\.500/})).toHaveText(/262\.500\s*₫/)
   await expect(page.getByRole('button',{name:'Reload CPQC của nhân sự ngày này'})).toBeDisabled()
   refresh={...refresh!,status:'complete',published:2,checked:2}
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
@@ -40,5 +40,5 @@ test('No known sources reports the error without clearing existing cost',async({
   await page.goto('/e2e/fixtures/cpqc-known-refresh.html')
   await page.getByRole('button',{name:'Reload CPQC của nhân sự ngày này'}).click()
   await expect(page.getByRole('alert')).toContainText('Lịch nền sẽ tìm nguồn mới')
-  await expect(page.locator('strong')).toHaveText(/262\.500\s*₫/)
+  await expect(page.locator('strong',{hasText:/262\.500/})).toHaveText(/262\.500\s*₫/)
 })

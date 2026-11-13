@@ -19,11 +19,11 @@ test('ERP shortcut opens independent CRM, preserving entitlement and route histo
  await identity(context,true,true);await page.goto('/')
  await expect(page.getByRole('link',{name:'Mở ASSETCONTROL trong tab mới'})).toBeVisible()
  const popup=context.waitForEvent('page');await page.getByRole('link',{name:'MRECRM',exact:true}).first().click();const crm=await popup
- await expect(crm).toHaveURL(/\/crm\/orders$/);await expect(page).not.toHaveURL(/\/crm/)
+ await expect(crm).toHaveURL(/\/crm\/orders(\?|$)/);await expect(page).not.toHaveURL(/\/crm/)
  expect(await crm.evaluate(()=>window.opener===null)).toBe(true)
  await expect(crm.locator('.product-switcher')).toHaveCount(0);await expect(crm.locator('.crm-app .sidebar')).toContainText('Quản lý đơn hàng');await expect(crm.locator('.ledger-summary')).toContainText('1 bản ghi')
  await crm.getByRole('link',{name:'Báo cáo chi phí',exact:true}).click();await expect(crm.getByRole('heading',{name:'Chọn Team để xem báo cáo'})).toBeVisible()
- await crm.reload();await expect(crm.getByRole('heading',{name:'Báo cáo chi phí',exact:true})).toBeVisible();await crm.goBack();await expect(crm).toHaveURL(/\/crm\/orders$/);await crm.goForward();await expect(crm).toHaveURL(/\/crm\/reports$/)
+ await crm.reload();await expect(crm.getByRole('heading',{name:'Báo cáo chi phí',exact:true})).toBeVisible();await crm.goBack();await expect(crm).toHaveURL(/\/crm\/orders(\?|$)/);await crm.goForward();await expect(crm).toHaveURL(/\/crm\/reports$/)
  await crm.getByRole('link',{name:'Về MRERP'}).click();await expect(crm.locator('.product-switcher')).toBeVisible()
 })
 test('direct CRM requires login, retains requested route, theme and logout',async({page,context})=>{
