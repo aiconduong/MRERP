@@ -1,0 +1,5 @@
+*
+!Dockerfile
+!meta.py
+!server.py
+!configurator.py
