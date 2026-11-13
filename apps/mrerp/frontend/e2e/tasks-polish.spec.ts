@@ -104,6 +104,8 @@ test('Tìm kiếm vượt trang API đầu tiên, bộ lọc, mobile, nền tố
     const response = await page.request.post('/api/v1/tasks/tasks/', { headers, data: { title, description: 'Đối chiếu dữ liệu và gửi kết quả để Leader xác nhận.', assignee_uuid: staff.uuid, due_at: new Date(Date.now() + (index % 4 === 0 ? -1 : index + 1) * 86400000).toISOString(), goal_uuid: null } })
     expect(response.status()).toBe(201)
   }
+  // Refresh lives in the Thêm menu.
+  await page.locator('details.task-more > summary').click()
   await page.getByRole('button', { name: 'Làm mới', exact: true }).click()
   await expect(page.locator('.task-pagination')).toBeVisible()
   await expect(page.locator('.work-task')).toHaveCount(15)
@@ -144,6 +146,7 @@ test('Tìm kiếm vượt trang API đầu tiên, bộ lọc, mobile, nền tố
   await noOverflow(page)
   await page.route('**/api/v1/tasks/tasks/?*', route => route.continue())
   await page.route('**/api/v1/tasks/tasks/', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Tạm thời không kết nối được. Hãy thử lại.' }) }))
+  await page.locator('details.task-more > summary').click()
   await page.getByRole('button', { name: 'Làm mới', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('Tạm thời không kết nối được')
   await page.unroute('**/api/v1/tasks/tasks/')
