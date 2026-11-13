@@ -1,0 +1,56 @@
+{
+  "surface": "prototype/crm-sales-demo",
+  "scope": "Interactive mockup with synthetic data; asset inventory only, not production acceptance.",
+  "produce": [],
+  "direct": [
+    {
+      "id": "mr-ecom-logo",
+      "source_crop": null,
+      "source_path": "apps/mrerp/frontend/public/brand/mr-ecom-logo.png",
+      "output_path": "prototype/crm-sales-demo/assets/logo.png",
+      "strategy": "Direct copy of the existing user-supplied production brand raster; update provenance metadata only.",
+      "prompt_used": null,
+      "embedded_origin": "Origin: existing user-supplied MR ECOM production brand logo, copied directly from apps/mrerp/frontend/public/brand/mr-ecom-logo.png into prototype/crm-sales-demo/assets/logo.png. Direct project asset; no generation, cropping, recoloring, resampling, or pixel changes. Used as the prototype header identity and favicon. This metadata update records the reproducible repository source and preserves all original image data.",
+      "dimensions": { "width": 447, "height": 447 },
+      "format": "png",
+      "transparency": "No alpha channel; preserve the supplied white corners.",
+      "deviations": "Only the impeccable:prompt PNG metadata records the demo copy's repository origin. No visual changes.",
+      "qa_status": "accepted",
+      "qa_evidence": "Source and copy visually inspected. All PNG chunks except text metadata match after embedding; SHA-256 55c8381fb7a8494e377ef76cc910a60b95ba1f1ba73129159d22c8b1f256a23e. Existing 36px desktop and 30px mobile CSS sizes retain ample source resolution."
+    }
+  ],
+  "semantic": [
+    {
+      "id": "workspace-shell",
+      "implementation": "Compose header, aside/nav and main landmarks in HTML. CSS owns carbon product chrome, yellow active navigation, mineral dividers, typography and responsive column-to-stacked layout. Compose the direct logo as an img alongside the MRECRM wordmark.",
+      "notes": "Preserve the supplied raster logo. No screenshot, texture, hero image or illustration is needed. Responsive and accessible-name checks belong to parent UI review.",
+      "qa_status": "needs_parent_review"
+    },
+    {
+      "id": "navigation-icons",
+      "implementation": "Use the existing authored inline SVG viewBox 0 0 24 24 stroke paths for sales ledger, Ads and exceptions; currentColor supplies the active and inactive color. Keep decorative icons aria-hidden alongside real text links.",
+      "notes": "CSS owns 20px desktop and 16px mobile dimensions and stroke styling. No raster icons or generated replacements.",
+      "qa_status": "needs_parent_review"
+    },
+    {
+      "id": "ledgers-and-metrics",
+      "implementation": "Render orders, Ads results and exceptions as semantic table/thead/tbody rows, with tabular numerals and real record buttons. Use dl/dt/dd for totals; CSS owns ruled surfaces, sticky headers, status badges, hover and scroll containment.",
+      "notes": "Names, money, statuses, totals and reports remain selectable text. No chart or full UI region is rasterized. Parent verifies generated table content and narrow viewport behavior.",
+      "qa_status": "needs_parent_review"
+    },
+    {
+      "id": "controls-and-context",
+      "implementation": "Use native labeled input/select/button controls for role, dates, scope, search, view switching and pagination; native dialog for detail and import; details/summary for definitions and role=status for feedback. CSS owns focus, borders, radius, drawer position and reduced-motion behavior.",
+      "notes": "Parent verifies keyboard focus, Escape, dialogs, state transitions and mobile layout. All controls and feedback stay semantic; no produced rasters to compose.",
+      "qa_status": "needs_parent_review"
+    }
+  ],
+  "execution_order": [],
+  "blockers": [],
+  "assumptions": [
+    "The assigned direction is the incumbent black/yellow operational UI and a code-led demo; no visual comp is requested.",
+    "Latest attachments are excluded by the parent task brief.",
+    "No additional raster media serves the sales ledger task; the sole shipping raster is the existing logo.",
+    "Parent owns full UI visual and interaction acceptance; this inventory verifies asset origin and preservation."
+  ]
+}

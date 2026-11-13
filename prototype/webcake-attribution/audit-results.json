@@ -1,0 +1,42 @@
+{
+  "scope": "Synthetic mock only, not production/backend verification",
+  "probes": [
+    {
+      "case": "Mismatched owners without a prefilled flag",
+      "published": [
+        "PROBE-MISMATCH",
+        {
+          "owner": "LINHTX",
+          "amount": 351600
+        }
+      ],
+      "meaning": "Mock trusts flags and does not derive conflicts from evidence."
+    },
+    {
+      "case": "Unknown radio without a prefilled flag",
+      "published": [
+        "PROBE-RADIO",
+        {
+          "owner": "UNKNOWN-CODE",
+          "amount": 351600
+        }
+      ],
+      "meaning": "No ERP membership validation in mock."
+    },
+    {
+      "case": "100 orders from one identical source mismatch",
+      "pending": 100,
+      "minimumUiActions": 400,
+      "assumption": "Open + choose + enter reason + confirm per order. This is a task-step estimate, not measured human time."
+    },
+    {
+      "case": "Combined mismatch and suspected duplicate",
+      "pass": true,
+      "meaning": "Owner decision alone does not publish; exclusion never adds revenue."
+    },
+    {
+      "case": "Replay and old order protection",
+      "pass": true
+    }
+  ]
+}

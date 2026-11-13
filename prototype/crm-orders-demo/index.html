@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MRECRM · Đơn hàng từ Sheet — Mockup</title><link rel="icon" href="../crm-sales-demo/assets/logo.png"><link rel="stylesheet" href="styles.css"><script defer src="app.js"></script></head>
+<body>
+<!-- Existing MRECRM black/yellow ledger, extended with timestamp, combo and website. Interactive synthetic prototype; no API or database writes. -->
+<header class="top"><a class="brand" href="./"><img src="../crm-sales-demo/assets/logo.png" alt="MR ECOM"><strong>MRECRM</strong></a><a class="back" href="http://localhost:4173/crm/orders">CRM hiện tại</a><span>Leader · Bản xem thử</span></header>
+<div class="demo-note">Mockup tương tác · Dữ liệu giả · Mọi thay đổi chỉ để thử, tải lại sẽ khôi phục.</div>
+<div class="app">
+<aside class="nav"><nav aria-label="MRECRM"><a href="./" aria-current="page">Quản lý đơn hàng</a><a href="../crm-sales-demo/#page=ads&role=ceo&team=">Hiệu quả Ads</a></nav><p>Thông tin khách để lại từ Sheet.<br>Chưa phải đơn đã xác nhận trên POS.</p></aside>
+<main>
+<div class="heading"><div><h1>Đơn hàng từ Sheet</h1><p>Giữ nguyên combo khách chọn và website phát sinh đơn.</p></div><button class="primary" id="import-open">Thử nhập Sheet</button></div>
+<form class="filters" id="filters"><label>Từ ngày<input type="date" id="from" value="2026-10-01"></label><label>Đến ngày<input type="date" id="to" value="2026-10-09"></label><label>Team<select id="team"><option value="">Tất cả Team</option><option>Team Ánh Dương</option><option>Team Bình Minh</option><option>Team Sao Mai</option></select></label><label>Nhân sự Ads<select id="ads"><option value="">Tất cả nhân sự</option></select></label><label class="search">Tìm khách hàng<input type="search" id="search" placeholder="Tên hoặc số điện thoại"></label><button class="primary" type="submit">Áp dụng</button><button id="clear" type="button">Xóa lọc</button></form>
+<section class="result" id="result" aria-label="Bảng đơn hàng">
+<div class="table-tools"><div><strong id="count"></strong><span class="muted"> · bấm tên khách để xem và sửa bản mẫu</span></div><button id="fullscreen">Toàn màn hình</button></div>
+<div class="ledger" tabindex="0" role="region" aria-label="Bảng đơn hàng, cuộn ngang để xem website"><table><caption class="sr-only">Thông tin khách để lại: thời gian, liên hệ, combo, sản phẩm, Ads và website.</caption><colgroup><col class="idx"><col class="time"><col class="customer"><col class="phone"><col class="address"><col class="combo"><col class="product"><col class="person"><col class="website"></colgroup><thead><tr><th>STT</th><th>Thời gian</th><th>Khách hàng</th><th>Điện thoại</th><th>Địa chỉ</th><th>Combo khách chọn</th><th>Sản phẩm</th><th>Nhân sự Ads</th><th>Website</th></tr></thead><tbody id="rows"></tbody></table><div id="empty" hidden><h2>Không có đơn phù hợp</h2><p>Thử chọn nhân sự khác hoặc xóa bộ lọc.</p></div></div>
+<footer class="paging"><span id="page-info"></span><label>Dòng mỗi trang<select id="size"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></label><div><button id="prev">Trước</button><span id="page-number"></span><button id="next">Sau</button></div></footer>
+</section>
+</main></div>
+<dialog id="detail" class="drawer" aria-labelledby="detail-title"></dialog>
+<dialog id="import" class="import-modal" aria-labelledby="import-title"></dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

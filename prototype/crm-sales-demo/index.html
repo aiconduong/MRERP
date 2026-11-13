@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="assets/logo.png"><title>MRECRM · Bàn làm việc bán hàng — Demo</title>
+  <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="report.css"><script defer src="app.js"></script>
+</head>
+<body>
+<!-- THESIS: A working sales ledger connects customer requests, Ads results and actionable exceptions.
+OWN-WORLD: Existing MRECRM carbon header, yellow actions, mineral rules, Barlow Condensed headings and DM Sans data.
+STORY: Leader filters a Team, follows orders, inspects an Ads result and opens the exact exceptions needing attention.
+FIRST VIEWPORT: Product header and three-item navigation. Ads has left filters, a right ledger with sticky headers and a top total row; four core metrics lead. Order detail stays on the right.
+FORM: Code-led extension of the incumbent operational table and side-panel language; synthetic prototype only.
+FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance -->
+<header class="product-bar">
+  <a class="brand" href="#page=orders"><img src="assets/logo.png" alt=""><strong>MRECRM</strong></a>
+  <span class="header-description">Bàn làm việc bán hàng</span>
+  <label class="role-picker">Vai trò demo<select id="role"><option value="leader">Leader · Team Ánh Dương</option><option value="ads">Ads · Nguyễn Minh Anh</option><option value="ceo">CEO · Toàn công ty</option></select></label>
+  <a class="erp-link" href="http://localhost:4173/crm/reports" target="_blank" rel="noopener noreferrer">CRM hiện tại <span aria-hidden="true">↗</span></a>
+</header>
+<div class="demo-note"><strong>Demo tương tác · Dữ liệu giả</strong><span>Đề xuất luồng sử dụng. Không kết nối hoặc lưu thay đổi vào hệ thống.</span></div>
+<div class="frame" id="frame">
+  <aside class="sidebar"><nav aria-label="Chức năng demo">
+    <a href="#page=orders" data-page="orders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 9h16M9 9v11"/></svg>Bảng bán hàng</a>
+    <a href="#page=ads" data-page="ads"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16V9M12 16V4M17 16v-5"/></svg>Hiệu quả Ads</a>
+    <a href="#page=issues" data-page="issues"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 18H2L12 3Zm0 5v6m0 3v1"/></svg>Cần xử lý<span id="issue-count" class="nav-count"></span></a>
+  </nav><div class="sidebar-foot"><strong>Một luồng làm việc</strong><p>Xem đơn → theo dõi kết quả → xử lý điểm vướng.</p><small>Ngày minh họa: 08/10/2026<br>Tất cả số tiền là VND.</small></div></aside>
+  <main id="main"></main>
+</div>
+<dialog id="detail" class="drawer" aria-labelledby="detail-title"></dialog>
+<dialog id="import" class="import-dialog" aria-labelledby="import-title"></dialog>
+<div id="toast" role="status" class="toast" hidden></div>
+</body>
+</html>

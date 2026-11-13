@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>MRECRM · Báo cáo Ads theo ngày — Mockup</title>
+  <link rel="icon" href="../crm-sales-demo/assets/logo.png">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <!-- Operate / incumbent refinement, approved 2026-10-10: all four metrics stay visible together.
+       Dense four-row employee groups, sticky identity/metric/period totals, seven-day window.
+       Signature interaction: select a person to track their entire four-row group across dates.
+       Sheet colorization: only %CPQC uses levels inferred from the reference image (30/33),
+       three other metrics remain black; aggregate revenue is yellow.
+       Explicit 30-day sample periods; synthetic, read-only, no CRM changes. -->
+  <header class="product-bar">
+    <a class="brand" href="./"><img src="../crm-sales-demo/assets/logo.png" alt=""><strong>MRECRM</strong></a>
+    <span>Báo cáo bán hàng</span>
+    <a class="existing" href="http://localhost:4173/crm/reports?tab=sales" target="_blank" rel="noopener noreferrer">Mở CRM hiện tại</a>
+  </header>
+  <main id="workspace">
+    <div class="heading">
+      <div><h1>Hiệu quả Ads theo ngày</h1></div>
+      <span class="demo-label">Mockup · Số liệu giả</span>
+    </div>
+    <section class="report" aria-label="Báo cáo Ads">
+      <div class="toolbar">
+        <label>Kỳ báo cáo<select id="month"><option value="2026-10">01–30/10/2026</option><option value="2026-11">01–30/11/2026</option></select></label>
+        <label>Team<select id="team"><option value="all">Tất cả Team</option><option value="sun">Team Ánh Dương</option><option value="sea">Team Đại Dương</option><option value="star">Team Sao Mai</option></select></label>
+        <label class="employee-filter">Nhân sự<select id="employee"></select></label>
+        <label>Mật độ<select id="density"><option value="compact">Gọn</option><option value="comfortable">Thoáng</option></select></label>
+        <button id="fullscreen" class="fullscreen" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg><span>Toàn màn hình</span></button>
+      </div>
+      <div class="range-bar">
+        <div class="window-controls">
+          <button id="prev" aria-label="Khoảng ngày trước"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+          <label class="window-label"><span class="sr-only">Khoảng ngày đang xem</span><select id="window"></select></label>
+          <button id="next" aria-label="Khoảng ngày tiếp theo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+        </div>
+        <p id="range-note" class="sr-only" role="status" aria-live="polite"></p>
+        <label class="view-label"><span class="sr-only">Hiển thị</span><select id="view"><option value="3">3 ngày</option><option value="7" selected>7 ngày</option><option value="30">Đủ 30 ngày</option></select></label>
+      </div>
+      <div id="table-scroll" class="table-scroll" tabindex="0" role="region" aria-label="Bảng chỉ số, có thể cuộn">
+        <table id="ledger"><caption class="sr-only">Bốn chỉ số cùng hiển thị cho từng nhân sự và ngày. Tổng tính kỳ 30 ngày.</caption></table>
+      </div>
+      <footer><span id="row-count"></span><span id="focus-note" role="status">Bấm tên để đánh dấu 4 dòng của nhân sự</span><span><i class="total-swatch"></i><strong id="total-note">Tổng kỳ 30 ngày</strong> · VND</span></footer>
+    </section>
+    <p class="prototype-note">Số liệu giả · Mốc màu 30% / 33% suy từ ảnh Sheet, chưa xác minh công thức gốc. “Doanh thu” chưa xác định là tiền đã nhận. Bấm %CPQC để xem mức và cách tính.</p>
+  </main>
+</body>
+</html>

@@ -1,0 +1,24 @@
+const {chromium}=require('@playwright/test');
+const assert=require('node:assert/strict');
+(async()=>{
+const b=await chromium.launch({headless:true});const p=await b.newPage({viewport:{width:1440,height:1000}});
+const errors=[],requests=[];p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(r.url().includes('/api/'))requests.push(r.url())});
+const url='http://127.0.0.1:4203/mockups/crm-statistics/';
+await p.goto(url);await p.locator('.ads-ledger table').waitFor();
+const snapshot=()=>p.locator('.ads-ledger table').evaluate(t=>Array.from(t.querySelectorAll('th,td')).map(c=>{const s=getComputedStyle(c);return [c.textContent,s.width,s.fontFamily,s.fontSize,s.backgroundColor,s.color]}));
+const original=await snapshot();assert.equal(await p.locator('.ads-ledger thead th').count(),34);
+await p.screenshot({path:'mockups/crm-statistics/desktop.png'});
+await p.goto(url+'?baseline');assert.deepEqual(await snapshot(),original);
+await p.goto(url);await p.getByRole('button',{name:'Bộ lọc',exact:true}).click();
+await p.getByLabel('Tài khoản quảng cáo').selectOption('a');await p.getByRole('button',{name:/Bộ lọc/}).click();await p.getByRole('button',{name:/Bộ lọc/}).click();assert.equal(await p.getByLabel('Tài khoản quảng cáo').inputValue(),'a');
+await p.getByRole('button',{name:'Đặt lại',exact:true}).click();await p.getByRole('button',{name:'Bộ lọc',exact:true}).click();
+await p.locator('.ads-cost-trace').first().click();await p.getByRole('button',{name:'Đóng chi tiết'}).click();
+await p.getByLabel('Hiển thị',{exact:true}).selectOption('3');assert.equal(await p.locator('.ads-ledger thead th').count(),6);await p.getByLabel('Hiển thị',{exact:true}).selectOption('all');
+await p.getByLabel('Nhân sự mỗi trang').selectOption('5');await p.getByLabel('Trang nhân sự sau').click();assert.equal(await p.locator('.ads-person-group').count(),1);
+await p.getByRole('button',{name:'Lấy dữ liệu mới',exact:true}).click();await p.getByRole('button',{name:'Tạm dừng',exact:true}).click();await p.getByRole('button',{name:'Tiếp tục',exact:true}).click();
+await p.getByRole('button',{name:'Chi tiết đồng bộ',exact:true}).click();await p.getByRole('button',{name:'Thử trạng thái lỗi nguồn',exact:true}).click();await p.getByRole('button',{name:'Thử lại',exact:true}).click();
+await p.getByLabel('Dữ liệu',{exact:true}).selectOption('empty');await p.getByText('Chưa có dữ liệu bán hàng phù hợp',{exact:true}).waitFor();await p.getByLabel('Dữ liệu',{exact:true}).selectOption('full');
+await p.getByRole('button',{name:'Toàn màn hình',exact:true}).click();await p.waitForFunction(()=>!!document.fullscreenElement);await p.getByRole('button',{name:'Thoát toàn màn hình'}).click();
+await p.goto(url);await p.setViewportSize({width:390,height:844});await p.screenshot({path:'mockups/crm-statistics/mobile.png'});assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);console.log('PASS: identical table text/style/width; 31 dates; filters; trace; paging; pause/resume/error; empty/full; fullscreen; mobile; zero real API requests.');await b.close();
+})().catch(e=>{console.error(e);process.exit(1)});

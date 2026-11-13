@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Campaign của Team · MRECRM Mockup</title><link rel="stylesheet" href="styles.css"></head>
+<body>
+<header class="topbar"><strong>MRECRM<span class="brand-dot"></span></strong><span>Quảng cáo</span><span class="persona">Leader · Team EDU</span></header>
+<div class="demo"><span>Mockup · Dữ liệu giả · Không dán token thật</span></div>
+<main>
+ <header class="page-head"><div><h1 id="page-title">Campaign của Team</h1><p>Team EDU <span class="sep">/</span> Chi phí Facebook theo nhân sự</p></div><div class="head-actions"><button id="connection-toggle" aria-expanded="false" aria-controls="connection-panel">Kết nối Facebook</button></div></header>
+ <section id="connection-panel" class="connection" aria-labelledby="connection-heading" hidden>
+  <div class="connection-title"><h2 id="connection-heading">Kết nối tài khoản quảng cáo</h2><span>Mô phỏng</span></div>
+  <p>Chọn tài khoản quảng cáo cần đọc, không phải tài khoản đăng nhập Facebook. Bản thật sẽ kiểm tra quyền token trước khi kết nối.</p>
+  <form id="connection-form">
+   <label class="token-label">Access Token <span class="token-entry"><input id="token" type="password" autocomplete="off" placeholder="Nhập token giả để thử giao diện"><button type="button" id="show-token" aria-pressed="false">Hiện</button></span><small>Bản thật chỉ nhận ads_read (public_profile tùy chọn). Không dùng token admin.</small></label>
+   <label>Ad Account ID<input id="account-id" inputmode="numeric" value="900000000001" required><small>ID mẫu: 900000000001 / 002 / 003</small></label>
+   <button class="primary" type="submit">Kiểm tra kết nối</button>
+  </form>
+  <div id="connection-result" role="status" hidden></div>
+  <div class="connection-actions"><div><span id="connection-summary">Nguồn mẫu: 3 tài khoản quảng cáo</span><p>Lấy dữ liệu mới nhất theo kỳ đang chọn. Giữ lịch sử cũ, không sửa quảng cáo.</p></div><button id="refresh" class="primary">Reset trạng thái</button></div>
+  <p class="connection-note">Chọn tài khoản chỉ xác định nguồn lấy dữ liệu. Leader vẫn chỉ xem campaign đã gán cho Team mình.</p>
+ </section>
+ <div class="filterbar">
+  <label class="search"><span class="sr-only">Tìm campaign</span><input id="search" type="search" placeholder="Tìm campaign…"></label>
+  <div class="date-range"><label><span class="sr-only">Từ ngày</span><input aria-label="Từ ngày" type="date" id="from" value="2026-10-01" min="2026-10-01" max="2026-10-07"></label><span aria-hidden="true">–</span><label><span class="sr-only">Đến ngày</span><input aria-label="Đến ngày" type="date" id="to" value="2026-10-07" min="2026-10-01" max="2026-10-07"></label></div>
+  <button id="filter-toggle" aria-expanded="false" aria-controls="more-filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6M16 14v6"/></svg><span id="filter-label">Bộ lọc</span></button>
+  <span class="filter-scope">Chỉ campaign thuộc Team EDU</span>
+  <div id="more-filters" hidden><label>Tài khoản<select id="account"><option value="">Tất cả tài khoản</option><option>MR – EDU 101</option><option>MR – EDU 84</option><option>MR – EDU 12</option></select></label><label>Tiền tệ<select id="currency"><option value="">Tất cả</option><option>USD</option><option>VND</option></select></label><label>Sắp xếp<select id="sort"><option value="desc">Chi phí theo tiền tệ</option><option value="name">Tên campaign A–Z</option></select></label><button id="clear-extra">Đặt lại</button></div>
+ </div>
+ <div id="feedback" role="status" class="feedback" hidden></div>
+ <div class="workspace">
+  <nav class="people" aria-label="Lọc theo nhân sự"><div id="people"></div></nav>
+  <section class="ledger" aria-label="Danh sách campaign">
+   <div class="ledger-head"><h2 id="scope">Toàn Team EDU</h2><span id="count" class="muted"></span></div>
+   <div class="totals"><span>Tổng chi phí nguồn</span><div id="totals"></div><small>Chưa quy đổi thành CPQC</small></div>
+   <div class="table-wrap"><table><thead><tr><th scope="col">Campaign</th><th scope="col">Nhân sự</th><th scope="col">Tài khoản</th><th scope="col" class="money">Đã chi tiêu</th></tr></thead><tbody id="rows"></tbody></table><div id="empty" class="empty" hidden><h3>Không có campaign phù hợp</h3><p>Thử tìm tên khác hoặc bỏ bớt bộ lọc.</p><button id="reset">Xóa bộ lọc</button></div></div>
+   <footer class="ledger-foot"><span id="freshness">Bản mẫu · Cập nhật 08/10/2026, 09:15</span><span>Ngày theo múi giờ tài khoản</span></footer>
+  </section>
+ </div>
+ <details class="demo-tools"><summary>Thử trạng thái mockup</summary><div><label>Xem vai trò<select id="role"><option value="leader">Leader · EDU</option><option value="staff">Nhân sự · LINHTX</option><option value="ceo">CEO</option></select></label><label>Kết quả lần lấy dữ liệu tiếp theo<select id="scenario"><option value="success">Thành công</option><option value="error">Lỗi kết nối</option><option value="empty">Không có dòng chi phí</option></select></label><p>Dữ liệu giả từ 01–07/10/2026. Các nút chỉ mô phỏng trên trang này.</p></div></details>
+</main>
+<dialog id="detail" aria-labelledby="detail-title"><div class="drawer-head"><span>Chi tiết campaign</span><button id="close" aria-label="Đóng chi tiết"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="detail-body"></div></dialog>
+<script src="app.js"></script>
+</body></html>
