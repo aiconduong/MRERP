@@ -209,7 +209,106 @@ paths:
       security:
       - cookieAuth: []
       responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutResponse'
+          description: ''
         '204':
+          description: No response body
+  /api/v1/auth/oidc/backchannel-logout/:
+    post:
+      operationId: api_v1_auth_oidc_backchannel_logout_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutToken'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LogoutToken'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LogoutToken'
+        required: true
+      security:
+      - {}
+      responses:
+        '204':
+          description: No response body
+        '401':
+          description: No response body
+        '503':
+          description: No response body
+  /api/v1/auth/oidc/callback/:
+    get:
+      operationId: api_v1_auth_oidc_callback_retrieve
+      description: Consume a one-time OIDC code; tokens remain encrypted server-side.
+      parameters:
+      - in: query
+        name: code
+        schema:
+          type: string
+      - in: query
+        name: state
+        schema:
+          type: string
+      tags:
+      - api
+      security:
+      - {}
+      responses:
+        '302':
+          description: No response body
+        '404':
+          description: No response body
+  /api/v1/auth/oidc/logout/:
+    get:
+      operationId: api_v1_auth_oidc_logout_retrieve
+      description: Consume the server-side logout ticket and revoke Keycloak sessions.
+      tags:
+      - api
+      security:
+      - {}
+      responses:
+        '302':
+          description: No response body
+        '404':
+          description: No response body
+  /api/v1/auth/oidc/password/:
+    get:
+      operationId: api_v1_auth_oidc_password_retrieve
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '302':
+          description: No response body
+        '401':
+          description: No response body
+        '404':
+          description: No response body
+  /api/v1/auth/oidc/start/:
+    get:
+      operationId: api_v1_auth_oidc_start_retrieve
+      description: 'Local OIDC only: create state/nonce/PKCE and redirect to Keycloak.'
+      parameters:
+      - in: query
+        name: next
+        schema:
+          type: string
+      tags:
+      - api
+      security:
+      - {}
+      responses:
+        '302':
+          description: No response body
+        '404':
           description: No response body
   /api/v1/auth/session/:
     get:
@@ -475,13 +574,8 @@ paths:
         required: true
       security:
       - cookieAuth: []
+      deprecated: true
       responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DocumentVersion'
-          description: ''
         '400':
           content:
             application/json:
@@ -523,6 +617,112 @@ paths:
                 $ref: '#/components/schemas/ApiError'
           description: ''
         '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/documents/folders/:
+    get:
+      operationId: api_v1_documents_folders_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDocumentFolderList'
+          description: ''
+    post:
+      operationId: api_v1_documents_folders_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DocumentFolderCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DocumentFolderCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DocumentFolderCreate'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentFolder'
+          description: ''
+  /api/v1/documents/folders/{uuid}/:
+    get:
+      operationId: api_v1_documents_folders_retrieve
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this document folder.
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentFolder'
+          description: ''
+    patch:
+      operationId: api_v1_documents_folders_partial_update
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this document folder.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDocumentFolderRename'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDocumentFolderRename'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDocumentFolderRename'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentFolder'
+          description: ''
+        '409':
           content:
             application/json:
               schema:
@@ -928,6 +1128,77 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
           description: ''
+  /api/v1/integrations/crm/automation-context/:
+    post:
+      operationId: api_v1_integrations_crm_automation_context_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AutomationContextQuery'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AutomationContextQuery'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AutomationContextQuery'
+        required: true
+      security:
+      - CRMAutomationSignature: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/integrations/crm/context/:
+    get:
+      operationId: api_v1_integrations_crm_context_retrieve
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_integrations_crm_context_create
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/integrations/crm/rewards-context/:
+    get:
+      operationId: api_v1_integrations_crm_rewards_context_retrieve
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/leave/actual-attendance/:
     get:
       operationId: api_v1_leave_actual_attendance_list
@@ -949,6 +1220,38 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/AttendanceResult'
+          description: ''
+  /api/v1/leave/actual-attendance/{id}/month-summary/:
+    patch:
+      operationId: api_v1_leave_actual_attendance_month_summary_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMonthSummaryEdit'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMonthSummaryEdit'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMonthSummaryEdit'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonthSummaryResult'
           description: ''
   /api/v1/leave/attendance/:
     get:
@@ -1033,6 +1336,105 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AttendanceImportResult'
+          description: ''
+  /api/v1/leave/attendance-imports/{id}/exclude-row/:
+    post:
+      operationId: api_v1_leave_attendance_imports_exclude_row_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttendanceExcludeRowInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AttendanceExcludeRowInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AttendanceExcludeRowInput'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttendanceImportResult'
+          description: ''
+  /api/v1/leave/attendance-imports/{id}/save_mapping/:
+    post:
+      operationId: api_v1_leave_attendance_imports_save_mapping_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftMapping'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DraftMapping'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DraftMapping'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttendanceImportResult'
+          description: ''
+  /api/v1/leave/attendance-imports/options/:
+    get:
+      operationId: api_v1_leave_attendance_imports_options_list
+      description: Handler method for HTTP 'OPTIONS' request.
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AttendanceTeamOption'
+          description: ''
+  /api/v1/leave/attendance-imports/pending/:
+    get:
+      operationId: api_v1_leave_attendance_imports_pending_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AttendanceImportResult'
           description: ''
   /api/v1/leave/attendance-imports/preview/:
     post:
@@ -1277,6 +1679,20 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
           description: ''
+  /api/v1/leave/requests/approver-options/:
+    get:
+      operationId: api_v1_leave_requests_approver_options_retrieve
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaveApproverOptions'
+          description: ''
   /api/v1/leave/requests/calendar/:
     get:
       operationId: api_v1_leave_requests_calendar_list
@@ -1302,6 +1718,233 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedLeaveCalendarList'
+          description: ''
+  /api/v1/leave/team-boards/:
+    get:
+      operationId: api_v1_leave_team_boards_list
+      parameters:
+      - in: query
+        name: month
+        schema:
+          type: string
+        required: true
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - in: query
+        name: period
+        schema:
+          type: string
+      - in: query
+        name: team_uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedBoardSummaryList'
+          description: ''
+  /api/v1/leave/team-boards/{uuid}/:
+    get:
+      operationId: api_v1_leave_team_boards_retrieve
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this team attendance publication.
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Board'
+          description: ''
+    delete:
+      operationId: api_v1_leave_team_boards_destroy
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this team attendance publication.
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/leave/team-boards/{uuid}/download/:
+    get:
+      operationId: api_v1_leave_team_boards_download_retrieve
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this team attendance publication.
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/leave/team-boards/{uuid}/preview-file/:
+    get:
+      operationId: api_v1_leave_team_boards_preview_file_retrieve
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this team attendance publication.
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/leave/team-boards/{uuid}/publish/:
+    post:
+      operationId: api_v1_leave_team_boards_publish_create
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this team attendance publication.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BoardPublish'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BoardPublish'
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BoardPublish'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Board'
+          description: ''
+  /api/v1/leave/team-boards/options/:
+    get:
+      operationId: api_v1_leave_team_boards_options_retrieve
+      description: Handler method for HTTP 'OPTIONS' request.
+      parameters:
+      - in: query
+        name: month
+        schema:
+          type: string
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BoardOptions'
+          description: ''
+  /api/v1/leave/team-boards/roster/:
+    get:
+      operationId: api_v1_leave_team_boards_roster_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - in: query
+        name: team_uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedBoardRosterList'
+          description: ''
+  /api/v1/leave/team-boards/upload-preview/:
+    post:
+      operationId: api_v1_leave_team_boards_upload_preview_create
+      tags:
+      - api
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BoardUpload'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BoardUpload'
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BoardUpload'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Board'
           description: ''
   /api/v1/people/access/:
     get:
@@ -1359,6 +2002,48 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
           description: ''
+  /api/v1/people/access/crm/:
+    get:
+      operationId: api_v1_people_access_crm_retrieve
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+          description: ''
+    post:
+      operationId: api_v1_people_access_crm_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CRMGrantInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CRMGrantInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CRMGrantInput'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/people/audit/:
     get:
       operationId: api_v1_people_audit_list
@@ -1384,6 +2069,14 @@ paths:
     get:
       operationId: api_v1_people_employees_list
       parameters:
+      - in: query
+        name: employment_status
+        schema:
+          type: string
+          enum:
+          - official
+          - probation
+        description: Lọc chính thức/thử việc trước phân trang.
       - name: page
         required: false
         in: query
@@ -1539,6 +2232,58 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
           description: ''
+  /api/v1/people/employees/{uuid}/account/handover/:
+    post:
+      operationId: api_v1_people_employees_account_handover_create
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this employee.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountHandover'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AccountHandover'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AccountHandover'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountCommandResponse'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
   /api/v1/people/employees/{uuid}/account/lock/:
     post:
       operationId: api_v1_people_employees_account_lock_create
@@ -1597,7 +2342,6 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/AccountProvision'
-        required: true
       security:
       - cookieAuth: []
       responses:
@@ -1648,6 +2392,46 @@ paths:
                 $ref: '#/components/schemas/ApiError'
           description: ''
         '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/people/employees/{uuid}/account/retry/:
+    post:
+      operationId: api_v1_people_employees_account_retry_create
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this employee.
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountCommandResponse'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '503':
           content:
             application/json:
               schema:
@@ -2312,6 +3096,78 @@ paths:
                 items:
                   $ref: '#/components/schemas/TaskContext'
           description: ''
+  /api/v1/performance/milestones/:
+    get:
+      operationId: api_v1_performance_milestones_retrieve
+      parameters:
+      - in: query
+        name: month
+        schema:
+          type: string
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_performance_milestones_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Submit'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Submit'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Submit'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    patch:
+      operationId: api_v1_performance_milestones_partial_update
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDecide'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDecide'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDecide'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/performance/options/:
     get:
       operationId: api_v1_performance_options_list
@@ -2919,6 +3775,39 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
           description: ''
+  /api/v1/recruitment/jd-preview/{document_id}/:
+    get:
+      operationId: api_v1_recruitment_jd_preview_retrieve
+      parameters:
+      - in: path
+        name: document_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JDPreviewMetadata'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
   /api/v1/recruitment/openings/:
     get:
       operationId: api_v1_recruitment_openings_list
@@ -2961,6 +3850,58 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Opening'
+          description: ''
+  /api/v1/recruitment/openings/{uuid}/renew/:
+    post:
+      operationId: api_v1_recruitment_openings_renew_create
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this job opening.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpeningRenew'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OpeningRenew'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OpeningRenew'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Opening'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
           description: ''
   /api/v1/recruitment/options/:
     get:
@@ -3337,6 +4278,43 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
           description: ''
+  /api/v1/rewards/ranking-snapshot/:
+    get:
+      operationId: api_v1_rewards_ranking_snapshot_retrieve
+      parameters:
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - ads
+          - test
+        required: true
+      - in: query
+        name: month
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: sort
+        schema:
+          type: string
+          enum:
+          - profit
+          - ratio
+          - revenue
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/rewards/recognitions/:
     get:
       operationId: api_v1_rewards_recognitions_list
@@ -3505,6 +4483,25 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
           description: ''
+  /api/v1/rewards/stars/history/:
+    get:
+      operationId: api_v1_rewards_stars_history_retrieve
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StarHistoryPage'
+          description: ''
   /api/v1/rewards/stars/me/:
     get:
       operationId: api_v1_rewards_stars_me_retrieve
@@ -3524,6 +4521,21 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/rewards/test-leaderboard/:
+    get:
+      operationId: api_v1_rewards_test_leaderboard_retrieve
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
           description: ''
   /api/v1/settings/me/:
     get:
@@ -4164,6 +5176,26 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
           description: ''
+  /api/v1/tasks/tasks/assignment-options/:
+    get:
+      operationId: api_v1_tasks_tasks_assignment_options_retrieve
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskOptions'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
 components:
   schemas:
     AccessAccount:
@@ -4219,16 +5251,49 @@ components:
           $ref: '#/components/schemas/EmployeeHR'
         temporary_password:
           type: string
+          nullable: true
+          description: Returned once only; null for an idempotent replay.
       required:
       - employee
+    AccountHandover:
+      type: object
+      properties:
+        employee_code:
+          type: string
+          maxLength: 64
+        display_name:
+          type: string
+          maxLength: 160
+        ended_on:
+          type: string
+          format: date
+        joined_on:
+          type: string
+          format: date
+        team:
+          type: string
+          format: uuid
+          nullable: true
+        expected_version:
+          type: integer
+          minimum: 1
+        note:
+          type: string
+          maxLength: 2000
+      required:
+      - display_name
+      - employee_code
+      - ended_on
+      - expected_version
+      - joined_on
+      - note
     AccountProvision:
       type: object
       properties:
         username:
           type: string
+          default: ''
           maxLength: 150
-      required:
-      - username
     AllowanceInput:
       type: object
       properties:
@@ -4471,6 +5536,13 @@ components:
       - employee_uuid
       - month
       - reason
+    AttendanceExcludeRowInput:
+      type: object
+      properties:
+        code:
+          type: string
+      required:
+      - code
     AttendanceImportResult:
       type: object
       properties:
@@ -4496,6 +5568,9 @@ components:
           type: string
         source: {}
         mappings:
+          type: object
+          additionalProperties: {}
+        saved_mappings:
           type: object
           additionalProperties: {}
         employee_options:
@@ -4525,7 +5600,10 @@ components:
           items:
             type: object
             additionalProperties: {}
+        can_edit_summary:
+          type: boolean
       required:
+      - can_edit_summary
       - employees
       - month
     AttendanceRow:
@@ -4571,6 +5649,17 @@ components:
       - public_holiday_days
       - scheduled_workdays
       - team_name
+    AttendanceTeamOption:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        name:
+          type: string
+      required:
+      - name
+      - uuid
     AuditEvent:
       type: object
       properties:
@@ -4607,6 +5696,18 @@ components:
       - created_at
       - target_type
       - uuid
+    AutomationContextQuery:
+      type: object
+      properties:
+        employee_uuid:
+          type: string
+          format: uuid
+        team_uuid:
+          type: string
+          format: uuid
+      required:
+      - employee_uuid
+      - team_uuid
     Balance:
       type: object
       properties:
@@ -4622,6 +5723,307 @@ components:
       - balance
       - held
       - ledger
+    BlankEnum:
+      enum:
+      - ''
+    Board:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+          readOnly: true
+        team_uuid:
+          type: string
+          format: uuid
+        team_name:
+          type: string
+        month:
+          type: string
+          readOnly: true
+        period:
+          type: string
+          readOnly: true
+        period_label:
+          type: string
+          readOnly: true
+        start_date:
+          type: string
+          format: date
+          readOnly: true
+        end_date:
+          type: string
+          format: date
+          readOnly: true
+        title:
+          type: string
+          maxLength: 200
+        note:
+          type: string
+          maxLength: 2000
+        filename:
+          type: string
+          maxLength: 240
+        file_kind:
+          type: string
+          readOnly: true
+        size:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        version:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+        author:
+          type: string
+          readOnly: true
+        is_latest:
+          type: boolean
+          readOnly: true
+        download_url:
+          type: string
+          format: uri
+          readOnly: true
+        preview_url:
+          type: string
+          format: uri
+          readOnly: true
+        preview:
+          type: object
+          additionalProperties: {}
+          readOnly: true
+        attendance_preview:
+          type: object
+          nullable: true
+          readOnly: true
+        file_available:
+          type: boolean
+          readOnly: true
+        file_expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - attendance_preview
+      - author
+      - created_at
+      - download_url
+      - end_date
+      - file_available
+      - file_expires_at
+      - file_kind
+      - filename
+      - is_latest
+      - month
+      - period
+      - period_label
+      - preview
+      - preview_url
+      - size
+      - start_date
+      - team_name
+      - team_uuid
+      - title
+      - uuid
+    BoardOptions:
+      type: object
+      properties:
+        teams:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        can_publish:
+          type: boolean
+        periods:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+      required:
+      - can_publish
+      - periods
+      - teams
+    BoardPublish:
+      type: object
+      properties:
+        mappings:
+          type: object
+          additionalProperties:
+            type: string
+            format: uuid
+          description: Required for a draft linked to an attendance import; omit for
+            original-source-only publication.
+        replace_existing:
+          type: boolean
+          default: false
+    BoardRoster:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        days:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,8})?$
+          nullable: true
+      required:
+      - code
+      - days
+      - name
+      - total
+    BoardSummary:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+          readOnly: true
+        team_uuid:
+          type: string
+          format: uuid
+        team_name:
+          type: string
+        month:
+          type: string
+          readOnly: true
+        period:
+          type: string
+          readOnly: true
+        period_label:
+          type: string
+          readOnly: true
+        start_date:
+          type: string
+          format: date
+          readOnly: true
+        end_date:
+          type: string
+          format: date
+          readOnly: true
+        title:
+          type: string
+          maxLength: 200
+        note:
+          type: string
+          maxLength: 2000
+        filename:
+          type: string
+          maxLength: 240
+        file_kind:
+          type: string
+          readOnly: true
+        size:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        version:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+        author:
+          type: string
+          readOnly: true
+        is_latest:
+          type: boolean
+          readOnly: true
+        download_url:
+          type: string
+          format: uri
+          readOnly: true
+        preview_url:
+          type: string
+          format: uri
+          readOnly: true
+        file_available:
+          type: boolean
+          readOnly: true
+        file_expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - author
+      - created_at
+      - download_url
+      - end_date
+      - file_available
+      - file_expires_at
+      - file_kind
+      - filename
+      - is_latest
+      - month
+      - period
+      - period_label
+      - preview_url
+      - size
+      - start_date
+      - team_name
+      - team_uuid
+      - title
+      - uuid
+    BoardUpload:
+      type: object
+      properties:
+        team_uuid:
+          type: string
+          format: uuid
+        month:
+          type: string
+          pattern: ^\d{4}-\d{2}$
+        period:
+          type: string
+          default: month
+          maxLength: 16
+        title:
+          type: string
+          maxLength: 200
+        note:
+          type: string
+          default: ''
+          maxLength: 2000
+        file:
+          type: string
+          format: uri
+        read_attendance:
+          type: boolean
+          default: false
+        replaces_uuid:
+          type: string
+          format: uuid
+      required:
+      - file
+      - month
+      - team_uuid
+      - title
     BundleEnum:
       enum:
       - staff
@@ -4634,6 +6036,23 @@ components:
         * `leader` - leader
         * `hr` - hr
         * `ceo` - ceo
+    CRMGrantInput:
+      type: object
+      properties:
+        employee_uuid:
+          type: string
+          format: uuid
+        role:
+          oneOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        version:
+          type: integer
+          minimum: 0
+      required:
+      - employee_uuid
+      - role
+      - version
     CandidateAttachment:
       type: object
       properties:
@@ -4814,6 +6233,14 @@ components:
         replace_existing:
           type: boolean
           default: false
+        summary_mappings:
+          type: object
+          additionalProperties:
+            type: string
+        selected_codes:
+          type: array
+          items:
+            type: string
       required:
       - mappings
     CreateReview:
@@ -4856,6 +6283,14 @@ components:
           type: string
       required:
       - username
+    DecideActionEnum:
+      enum:
+      - approve
+      - return
+      type: string
+      description: |-
+        * `approve` - approve
+        * `return` - return
     DecisionEnum:
       enum:
       - approved
@@ -4899,7 +6334,18 @@ components:
         description:
           type: string
           readOnly: true
+        external_url:
+          type: string
+          format: uri
+          readOnly: true
         category:
+          type: string
+          readOnly: true
+        folder:
+          type: string
+          format: uuid
+          readOnly: true
+        folder_name:
           type: string
           readOnly: true
         owner:
@@ -4972,6 +6418,9 @@ components:
       - category
       - created_at
       - description
+      - external_url
+      - folder
+      - folder_name
       - is_archived
       - owner
       - owner_name
@@ -5057,9 +6506,46 @@ components:
       - original_name
       - size
       - uuid
+    DocumentFolder:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        document_count:
+          type: integer
+          readOnly: true
+          default: 0
+      required:
+      - document_count
+      - name
+      - uuid
+      - version
+    DocumentFolderCreate:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+      required:
+      - name
     DocumentMultipartCreate:
       type: object
       properties:
+        folder_uuid:
+          type: string
+          format: uuid
+        external_url:
+          type: string
+          format: uri
+          maxLength: 2048
         title:
           type: string
           maxLength: 180
@@ -5080,15 +6566,8 @@ components:
         note:
           type: string
           maxLength: 500
-        attachments:
-          type: array
-          items:
-            type: string
-            format: uri
-          maxItems: 10
-          minItems: 1
       required:
-      - attachments
+      - external_url
       - scope
       - title
     DocumentScopeEnum:
@@ -5150,6 +6629,20 @@ components:
           minItems: 1
       required:
       - attachments
+    DraftMapping:
+      type: object
+      properties:
+        mappings:
+          type: object
+          additionalProperties:
+            type: string
+            format: uuid
+        summary_mappings:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+      - mappings
     EmployeeBasic:
       type: object
       properties:
@@ -5166,6 +6659,11 @@ components:
         job_title:
           type: string
           maxLength: 120
+        job_title_options:
+          type: array
+          items:
+            type: string
+          readOnly: true
         team:
           type: string
           format: uuid
@@ -5175,6 +6673,7 @@ components:
           readOnly: true
       required:
       - employee_code
+      - job_title_options
       - team_name
       - uuid
     EmployeeCreate:
@@ -5207,12 +6706,21 @@ components:
         job_title:
           type: string
           maxLength: 120
+        job_title_options:
+          type: array
+          items:
+            type: string
+          readOnly: true
         team:
           type: string
           format: uuid
           nullable: true
         team_name:
           type: string
+          readOnly: true
+        identity_sync_state:
+          type: string
+          nullable: true
           readOnly: true
         employment_status:
           $ref: '#/components/schemas/EmploymentStatusEnum'
@@ -5243,6 +6751,22 @@ components:
           readOnly: true
         can_provision_account:
           type: boolean
+          readOnly: true
+        joined_on:
+          type: string
+          format: date
+          nullable: true
+        can_handover_account:
+          type: boolean
+          readOnly: true
+        account_handovers:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+        attendance_code:
+          type: string
           readOnly: true
         username:
           type: string
@@ -5275,7 +6799,10 @@ components:
           type: string
       required:
       - account_active
+      - account_handovers
+      - attendance_code
       - can_change_employment
+      - can_handover_account
       - can_manage_account
       - can_promote
       - can_provision_account
@@ -5284,6 +6811,8 @@ components:
       - employee_code
       - employment_status_label
       - has_account
+      - identity_sync_state
+      - job_title_options
       - team_name
       - updated_at
       - username
@@ -5304,12 +6833,21 @@ components:
         job_title:
           type: string
           maxLength: 120
+        job_title_options:
+          type: array
+          items:
+            type: string
+          readOnly: true
         team:
           type: string
           format: uuid
           nullable: true
         team_name:
           type: string
+          readOnly: true
+        identity_sync_state:
+          type: string
+          nullable: true
           readOnly: true
         employment_status:
           $ref: '#/components/schemas/EmploymentStatusEnum'
@@ -5341,6 +6879,22 @@ components:
         can_provision_account:
           type: boolean
           readOnly: true
+        joined_on:
+          type: string
+          format: date
+          nullable: true
+        can_handover_account:
+          type: boolean
+          readOnly: true
+        account_handovers:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+        attendance_code:
+          type: string
+          readOnly: true
         username:
           type: string
           nullable: true
@@ -5370,7 +6924,10 @@ components:
           readOnly: true
       required:
       - account_active
+      - account_handovers
+      - attendance_code
       - can_change_employment
+      - can_handover_account
       - can_manage_account
       - can_promote
       - can_provision_account
@@ -5379,6 +6936,8 @@ components:
       - employee_code
       - employment_status_label
       - has_account
+      - identity_sync_state
+      - job_title_options
       - team_name
       - updated_at
       - username
@@ -5413,12 +6972,21 @@ components:
         job_title:
           type: string
           maxLength: 120
+        job_title_options:
+          type: array
+          items:
+            type: string
+          readOnly: true
         team:
           type: string
           format: uuid
           nullable: true
         team_name:
           type: string
+          readOnly: true
+        identity_sync_state:
+          type: string
+          nullable: true
           readOnly: true
         employment_status:
           $ref: '#/components/schemas/EmploymentStatusEnum'
@@ -5460,6 +7028,8 @@ components:
       - employee_code
       - employment_status_label
       - has_account
+      - identity_sync_state
+      - job_title_options
       - team_name
       - uuid
     EmployeeSelf:
@@ -5478,12 +7048,21 @@ components:
         job_title:
           type: string
           maxLength: 120
+        job_title_options:
+          type: array
+          items:
+            type: string
+          readOnly: true
         team:
           type: string
           format: uuid
           nullable: true
         team_name:
           type: string
+          readOnly: true
+        identity_sync_state:
+          type: string
+          nullable: true
           readOnly: true
         employment_status:
           $ref: '#/components/schemas/EmploymentStatusEnum'
@@ -5515,6 +7094,10 @@ components:
         can_provision_account:
           type: boolean
           readOnly: true
+        joined_on:
+          type: string
+          format: date
+          nullable: true
         username:
           type: string
           nullable: true
@@ -5552,6 +7135,8 @@ components:
       - employee_code
       - employment_status_label
       - has_account
+      - identity_sync_state
+      - job_title_options
       - must_change_password
       - team_name
       - updated_at
@@ -5830,6 +7415,15 @@ components:
         utilization_plan:
           type: string
           readOnly: true
+        jd_document:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        jd_url:
+          type: string
+          format: uri
+          readOnly: true
         requester_name:
           type: string
           readOnly: true
@@ -5888,6 +7482,8 @@ components:
       - description
       - employment_type
       - headcount
+      - jd_document
+      - jd_url
       - justification
       - location
       - opening_uuid
@@ -5906,6 +7502,13 @@ components:
     HiringRequestCreate:
       type: object
       properties:
+        submit:
+          type: boolean
+          default: false
+        jd_document:
+          type: string
+          format: uuid
+          nullable: true
         team_uuid:
           type: string
           format: uuid
@@ -5920,13 +7523,11 @@ components:
         justification:
           type: string
           maxLength: 3000
-          minLength: 1
         utilization_plan:
           type: string
           maxLength: 3000
       required:
       - headcount
-      - justification
       - team_uuid
       - title
     HiringRequestReview:
@@ -5981,6 +7582,24 @@ components:
       - interviewer_name
       - recruiter_note
       - version
+    JDPreviewMetadata:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        title:
+          type: string
+        url:
+          type: string
+          format: uri
+        static_ready:
+          type: boolean
+      required:
+      - static_ready
+      - title
+      - url
+      - uuid
     KPI:
       type: object
       properties:
@@ -6039,6 +7658,37 @@ components:
       - rank
       - stars
       - team_name
+    LeaveApprover:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        employee_code:
+          type: string
+        display_name:
+          type: string
+      required:
+      - display_name
+      - employee_code
+      - uuid
+    LeaveApproverOptions:
+      type: object
+      properties:
+        route:
+          $ref: '#/components/schemas/RouteEnum'
+        approvers:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeaveApprover'
+        default_approver_uuid:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - approvers
+      - default_approver_uuid
+      - route
     LeaveCalendar:
       type: object
       properties:
@@ -6118,6 +7768,15 @@ components:
           type: string
           readOnly: true
           nullable: true
+        approver_uuid:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        approver_name:
+          type: string
+          readOnly: true
+          nullable: true
         review_note:
           type: string
           readOnly: true
@@ -6144,6 +7803,8 @@ components:
           format: date-time
           readOnly: true
       required:
+      - approver_name
+      - approver_uuid
       - can_edit
       - can_review
       - created_at
@@ -6166,6 +7827,9 @@ components:
     LeaveRequestCreate:
       type: object
       properties:
+        approver_uuid:
+          type: string
+          format: uuid
         start_date:
           type: string
           format: date
@@ -6219,6 +7883,21 @@ components:
       required:
       - password
       - username
+    LogoutResponse:
+      type: object
+      properties:
+        logout_url:
+          type: string
+        detail:
+          type: string
+    LogoutToken:
+      type: object
+      properties:
+        logout_token:
+          type: string
+          writeOnly: true
+      required:
+      - logout_token
     Membership:
       type: object
       properties:
@@ -6263,6 +7942,40 @@ components:
       - from_team_name
       - to_team_name
       - uuid
+    MonthSummaryChanges:
+      type: object
+      properties:
+        workdays:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,4})?$
+          nullable: true
+        leave_days:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,4})?$
+          nullable: true
+        late_days:
+          type: integer
+          maximum: 31
+          minimum: 0
+          nullable: true
+        early_days:
+          type: integer
+          maximum: 31
+          minimum: 0
+          nullable: true
+    MonthSummaryResult:
+      type: object
+      properties:
+        month_summary:
+          type: object
+          additionalProperties: {}
+        summary_revision:
+          type: string
+      required:
+      - month_summary
+      - summary_revision
     Opening:
       type: object
       properties:
@@ -6315,11 +8028,24 @@ components:
           format: date
           readOnly: true
           nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        public_available:
+          type: boolean
+          readOnly: true
+        content:
+          allOf:
+          - $ref: '#/components/schemas/HiringRequest'
+          readOnly: true
       required:
       - closed_at
+      - content
       - created_at
       - hiring_request
       - hiring_request_deadline
+      - public_available
       - published_at
       - slug
       - status
@@ -6327,7 +8053,20 @@ components:
       - team
       - team_name
       - title
+      - updated_at
       - uuid
+    OpeningRenew:
+      type: object
+      properties:
+        deadline:
+          type: string
+          format: date
+        expected_updated_at:
+          type: string
+          format: date-time
+      required:
+      - deadline
+      - expected_updated_at
     OpeningStatusEnum:
       enum:
       - open
@@ -6382,6 +8121,52 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AuditEvent'
+    PaginatedBoardRosterList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoardRoster'
+    PaginatedBoardSummaryList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoardSummary'
     PaginatedCandidateAttachmentList:
       type: object
       required:
@@ -6405,6 +8190,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CandidateAttachment'
+    PaginatedDocumentFolderList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocumentFolder'
     PaginatedDocumentList:
       type: object
       required:
@@ -6750,6 +8558,30 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Team'
+    PatchedDecide:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        action:
+          $ref: '#/components/schemas/DecideActionEnum'
+        reason:
+          type: string
+          default: ''
+          maxLength: 1000
+    PatchedDocumentFolderRename:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        expected_version:
+          type: integer
+          minimum: 1
     PatchedEmployeeSelfUpdate:
       type: object
       properties:
@@ -6769,6 +8601,16 @@ components:
     PatchedEmployeeUpdate:
       type: object
       properties:
+        joined_on:
+          type: string
+          format: date
+          nullable: true
+        attendance_code:
+          type: string
+          maxLength: 64
+        employee_code:
+          type: string
+          maxLength: 64
         display_name:
           type: string
           maxLength: 160
@@ -6838,6 +8680,10 @@ components:
     PatchedHiringRequestContent:
       type: object
       properties:
+        jd_document:
+          type: string
+          format: uuid
+          nullable: true
         title:
           type: string
           maxLength: 160
@@ -6873,6 +8719,9 @@ components:
     PatchedLeaveRequestUpdate:
       type: object
       properties:
+        approver_uuid:
+          type: string
+          format: uuid
         start_date:
           type: string
           format: date
@@ -6894,6 +8743,20 @@ components:
         expected_version:
           type: integer
           minimum: 1
+    PatchedMonthSummaryEdit:
+      type: object
+      properties:
+        month:
+          type: string
+          pattern: ^\d{4}-\d{2}$
+        revision:
+          type: string
+          maxLength: 64
+        changes:
+          $ref: '#/components/schemas/MonthSummaryChanges'
+        reason:
+          type: string
+          maxLength: 500
     PatchedPreferenceUpdate:
       type: object
       properties:
@@ -7177,12 +9040,24 @@ components:
           type: string
           format: date-time
           nullable: true
+        jd_url:
+          type: string
+          readOnly: true
+        jd_content:
+          type: string
+          readOnly: true
+        jd_view_url:
+          type: string
+          readOnly: true
       required:
       - benefits
       - deadline
       - description
       - employment_type
       - headcount
+      - jd_content
+      - jd_url
+      - jd_view_url
       - location
       - requirements
       - team_name
@@ -7299,6 +9174,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RecruitmentOptionTeam'
+        positions:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
       required:
       - teams
     Recurrence:
@@ -7362,6 +9242,9 @@ components:
         status_label:
           type: string
           readOnly: true
+        can_manage:
+          type: boolean
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -7369,6 +9252,7 @@ components:
       required:
       - assignee
       - assignee_name
+      - can_manage
       - created_at
       - creator_name
       - frequency
@@ -7708,9 +9592,34 @@ components:
       - employee_code
       - team_name
       - uuid
+    RoleEnum:
+      enum:
+      - ceo
+      - leader
+      - accountant
+      - ads
+      type: string
+      description: "* `` - \n* `ceo` - ceo\n* `leader` - leader\n* `accountant` -\
+        \ accountant\n* `ads` - ads"
+    RouteEnum:
+      enum:
+      - team
+      - ceo
+      type: string
+      description: |-
+        * `team` - team
+        * `ceo` - ceo
     SessionResponse:
       type: object
       properties:
+        auth_method:
+          type: string
+        csrf_cookie_name:
+          type: string
+        debug_available:
+          type: boolean
+        must_change_password:
+          type: boolean
         authenticated:
           type: boolean
         username:
@@ -7843,6 +9752,26 @@ components:
       - amount
       - employee_uuid
       - reason
+    StarHistoryPage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/StarEntry'
+      required:
+      - count
+      - next
+      - previous
+      - results
     StartPeriod457Enum:
       enum:
       - am
@@ -7859,6 +9788,42 @@ components:
       description: |-
         * `am` - am
         * `pm` - pm
+    Submit:
+      type: object
+      properties:
+        month:
+          type: string
+        target:
+          $ref: '#/components/schemas/TargetEnum'
+        note:
+          type: string
+          default: ''
+          maxLength: 1000
+        version:
+          type: integer
+          minimum: 0
+          default: 0
+      required:
+      - month
+      - target
+    TargetEnum:
+      enum:
+      - 100000000
+      - 130000000
+      - 210000000
+      - 300000000
+      - 400000000
+      - 500000000
+      - 600000000
+      type: integer
+      description: |-
+        * `100000000` - 100000000
+        * `130000000` - 130000000
+        * `210000000` - 210000000
+        * `300000000` - 300000000
+        * `400000000` - 400000000
+        * `500000000` - 500000000
+        * `600000000` - 600000000
     Task:
       type: object
       properties:
@@ -7940,6 +9905,15 @@ components:
         can_review:
           type: boolean
           readOnly: true
+        can_edit:
+          type: boolean
+          readOnly: true
+        can_add_brief:
+          type: boolean
+          readOnly: true
+        can_add_evidence:
+          type: boolean
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -7953,6 +9927,9 @@ components:
       - assignee_code
       - assignee_name
       - attachments
+      - can_add_brief
+      - can_add_evidence
+      - can_edit
       - can_review
       - can_submit
       - created_at
@@ -7965,6 +9942,27 @@ components:
       - team_name
       - title
       - updated_at
+      - uuid
+    TaskAssigneeOption:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        employee_code:
+          type: string
+        team:
+          type: string
+          format: uuid
+        team_name:
+          type: string
+      required:
+      - display_name
+      - employee_code
+      - team
+      - team_name
       - uuid
     TaskAttachment:
       type: object
@@ -8062,6 +10060,20 @@ components:
       - assignee_uuid
       - due_at
       - title
+    TaskOptions:
+      type: object
+      properties:
+        assignees:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskAssigneeOption'
+        teams:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskTeamOption'
+      required:
+      - assignees
+      - teams
     TaskStatusEnum:
       enum:
       - in_progress
@@ -8074,6 +10086,17 @@ components:
         * `pending_review` - Chờ xác nhận
         * `completed` - Đã hoàn thành
         * `rework` - Yêu cầu làm lại
+    TaskTeamOption:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        name:
+          type: string
+      required:
+      - name
+      - uuid
     Team:
       type: object
       properties:
@@ -8135,9 +10158,21 @@ components:
         file:
           type: string
           format: uri
+        team_uuid:
+          type: string
+          format: uuid
+        month:
+          type: string
+          pattern: ^\d{4}-\d{2}$
       required:
       - file
   securitySchemes:
+    CRMAutomationSignature:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Dedicated Ed25519 service signature, TTL <=30s, request-bound and
+        one-use jti in production.
     cookieAuth:
       type: apiKey
       in: cookie

@@ -15,7 +15,16 @@ class DebugSwitchRequestSerializer(serializers.Serializer):
     username = serializers.CharField()
 
 
+class LogoutResponseSerializer(serializers.Serializer):
+    logout_url = serializers.CharField(required=False)
+    detail = serializers.CharField(required=False)
+
+
 class SessionResponseSerializer(serializers.Serializer):
+    auth_method = serializers.CharField(required=False)
+    csrf_cookie_name = serializers.CharField(required=False)
+    debug_available = serializers.BooleanField(required=False)
+    must_change_password = serializers.BooleanField(required=False)
     authenticated = serializers.BooleanField()
     username = serializers.CharField(required=False)
     employee_uuid = serializers.UUIDField(required=False, allow_null=True)
