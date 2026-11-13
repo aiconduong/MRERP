@@ -1,6 +1,10 @@
 # Fixture kiểm thử demo HR
 
-`hr_demo.py` chỉ tạo KPI tháng trước và ứng viên giả cho `hr-demo-upgrade.spec.ts`. Script từ chối PostgreSQL và SQLite ngoài thư mục `tmp/` của repository. Dùng database mới cho mỗi lượt vì bài test chốt/mở lại phiếu và duyệt nghỉ. Không chạy `seed_demo` trên database Docker đang dùng.
+`hr_demo.py` chỉ tạo KPI tháng trước và ứng viên giả cho `hr-demo-upgrade.spec.ts`. Guard chung từ chối database đang dùng: SQLite phải nằm trong `tmp/`; PostgreSQL phải có `MRERP_ENV=test`, tên bắt đầu `mrerp_qa_` và khớp chính xác `MRERP_QA_DATABASE`. Không chạy fixture hoặc `seed_demo` trên database local/demo.
+
+Để chạy toàn bộ E2E, dùng `python scripts/qa_e2e.py --output tmp/qa-e2e` sau khi migrate và khởi động backend/frontend QA. Đặt `DJANGO_SETTINGS_MODULE=config.settings`, `PYTHONPATH=apps/mrerp/backend`, `E2E_DEMO_PASSWORD`, `E2E_BASE_URL` là URL loopback trên cổng QA riêng. Runner từ chối cổng local 4173 và demo 4180; reset dữ liệu mỗi file spec, seed dữ liệu giả và sinh workbook 60 người bằng `source_workbook.py`. Các test trong cùng spec vẫn dùng luồng fixture riêng của spec. Worker/Beat nên dừng trong lượt reset E2E; kiểm tra phục hồi queue chạy riêng.
+
+Workbook sinh tại thư mục bằng chứng trong `tmp/`, không đọc file HR thật và không cần file ngoài máy. `python scripts/test_qa_guards.py` kiểm tra guard từ chối local/demo/production, sai tên database và đường dẫn SQLite thoát `tmp/`.
 
 Từ root repository, dùng Python virtualenv đã cài `apps/mrerp/backend/requirements.txt`. Chuẩn bị trong một cửa sổ PowerShell riêng:
 

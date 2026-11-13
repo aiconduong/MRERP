@@ -3,8 +3,8 @@ import { expect, test } from '@playwright/test'
 test('HR cấp account và quản lý employment; CEO xem access bundle', async ({ page }) => {
   const demoPassword = process.env.E2E_DEMO_PASSWORD ?? 'Playwright-Only-1234!'
   const suffix = Date.now()
-  const employeeCode = `ACC-${suffix}`
-  const username = `account.${suffix}`
+  const employeeCode = `MRE${suffix}`
+  const username = employeeCode
 
   await page.goto('/')
   await page.getByLabel('Tài khoản').fill('hr.demo')
@@ -22,7 +22,9 @@ test('HR cấp account và quản lý employment; CEO xem access bundle', async 
   await page.getByRole('button', { name: 'Tạo Employee' }).click()
 
   const drawer = page.getByLabel('Hồ sơ nhân sự')
-  await drawer.getByLabel('Username cấp mới').fill(username)
+  await drawer.getByLabel('Họ và tên').fill('Hoàng Gia Huy')
+  await drawer.getByRole('button', { name: 'Lưu hồ sơ chi tiết' }).click()
+  await expect(drawer.getByLabel('Username cấp mới')).toHaveValue(username)
   await drawer.getByRole('button', { name: 'Cấp account' }).click()
   await expect(drawer.getByText('Mật khẩu tạm — chỉ hiển thị lần này')).toBeVisible()
 

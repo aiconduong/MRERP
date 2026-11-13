@@ -1,0 +1,118 @@
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { chooseLeaveTime } from './helpers/leave-time'
+
+async function openLeave(page: Page) {
+  await page.goto('/')
+  await page.getByLabel('Tài khoản', { exact: true }).fill('staff.demo')
+  await page.getByLabel('Mật khẩu', { exact: true }).fill(process.env.E2E_DEMO_PASSWORD ?? 'Playwright-Only-1234!')
+  await page.getByRole('button', { name: 'Đăng nhập MRERP' }).click()
+  await page.getByRole('button', { name: 'Nghỉ & Công', exact: true }).click()
+  await page.getByRole('button', { name: 'Đơn của tôi', exact: true }).click()
+}
+
+test('Một ô thời gian: bắt buộc, gửi nửa ngày, sửa buổi và gửi khoảng qua tháng', async ({ page }) => {
+  await openLeave(page)
+  const time = page.getByRole('button', { name: 'Thời gian nghỉ', exact: true })
+  const picker = page.getByRole('region', { name: 'Chọn thời gian nghỉ' })
+  await expect(page.locator('.leave-form input[type=date]')).toHaveCount(0)
+  await page.getByLabel('Lý do nghỉ').fill('Việc gia đình — kiểm tra nửa ngày')
+  await page.getByRole('button', { name: 'Gửi đơn xin nghỉ' }).click()
+  await expect(time).toHaveAttribute('aria-invalid', 'true')
+  await expect(time).toBeFocused()
+  await expect(page.getByRole('alert')).toContainText('Chọn thời gian nghỉ')
+  await time.click()
+  await expect(picker.getByRole('button', { name: 'Xong', exact: true })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(time).toBeFocused()
+  await expect(picker).toHaveCount(0)
+
+  await chooseLeaveTime(page, '2035-10-08', '2035-10-08', 'am', 'am')
+  await expect(time).toContainText('8/10/2035 · Buổi sáng')
+  await expect(time).toHaveAttribute('aria-invalid', 'false')
+  const create = page.waitForResponse(response => response.url().endsWith('/leave/requests/') && response.request().method() === 'POST')
+  await page.getByRole('button', { name: 'Gửi đơn xin nghỉ' }).click()
+  const created = await create
+  expect(created.status()).toBe(201)
+  expect(created.request().postDataJSON()).toMatchObject({ start_date: '2035-10-08', end_date: '2035-10-08', start_period: 'am', end_period: 'am' })
+  const ticket = page.locator('.leave-ticket').filter({ hasText: 'Việc gia đình — kiểm tra nửa ngày' })
+  await expect(ticket).toBeVisible()
+  await expect(time).toContainText('Chọn ngày hoặc khoảng ngày')
+  await ticket.getByRole('button', { name: 'Sửa đơn' }).click()
+  await expect(time).toContainText('8/10/2035 · Buổi sáng')
+  await time.click()
+  await picker.getByRole('button', { name: 'Buổi chiều', exact: true }).click()
+  await picker.getByRole('button', { name: 'Hủy', exact: true }).click()
+  await expect(time).toContainText('Buổi sáng')
+  await time.click()
+  await picker.getByRole('button', { name: 'Buổi chiều', exact: true }).click()
+  await picker.getByRole('button', { name: 'Xong', exact: true }).click()
+  const edit = page.waitForResponse(response => response.url().includes('/leave/requests/') && response.request().method() === 'PATCH')
+  await page.getByRole('button', { name: 'Lưu thay đổi' }).click()
+  const edited = await edit
+  expect(edited.status()).toBe(200)
+  expect(edited.request().postDataJSON()).toMatchObject({ start_period: 'pm', end_period: 'pm', expected_version: 1 })
+  await expect(ticket.locator('.leave-ticket__date')).toContainText('Chiều → Chiều')
+
+  await chooseLeaveTime(page, '2035-10-31', '2035-11-02', 'pm', 'am')
+  await expect(time).toContainText('31/10/2035 chiều → 2/11/2035 sáng')
+  await page.getByLabel('Lý do nghỉ').fill('Việc gia đình — khoảng nghỉ qua tháng')
+  const range = page.waitForResponse(response => response.url().endsWith('/leave/requests/') && response.request().method() === 'POST')
+  await page.getByRole('button', { name: 'Gửi đơn xin nghỉ' }).click()
+  const ranged = await range
+  expect(ranged.status()).toBe(201)
+  expect(ranged.request().postDataJSON()).toMatchObject({ start_date: '2035-10-31', end_date: '2035-11-02', start_period: 'pm', end_period: 'am' })
+  await expect(page.locator('.leave-ticket').filter({ hasText: 'Việc gia đình — khoảng nghỉ qua tháng' })).toBeVisible()
+})
+
+test('Một ô thời gian: bàn phím, hủy, lịch nhuận và bố cục desktop/mobile', async ({ page }) => {
+  await openLeave(page)
+  const time = page.getByRole('button', { name: 'Thời gian nghỉ', exact: true })
+  const picker = page.getByRole('region', { name: 'Chọn thời gian nghỉ' })
+  const problems: string[] = []
+  page.on('pageerror', error => problems.push(error.message))
+  async function capture(state: string) {
+    for (const [size, width, height] of [['desktop', 1440, 1000], ['mobile', 390, 844]] as const) {
+      await page.setViewportSize({ width, height })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
+      expect(await page.locator('.leave-time-field').evaluate(element => element.scrollWidth <= element.clientWidth)).toBeTruthy()
+      if (process.env.E2E_CAPTURE_LEAVE === 'true') {
+        await page.evaluate(() => scrollTo(0, 0))
+        await page.screenshot({ path: `../../../.impeccable/review/leave-timebox-${state}-${size}.png`, fullPage: true, animations: 'disabled' })
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 })
+  }
+  await chooseLeaveTime(page, '2026-10-08', '2026-10-08', 'am', 'am')
+  await page.getByLabel('Lý do nghỉ').fill('Giải quyết việc gia đình.')
+  await capture('closed')
+  await time.click()
+  await expect(picker.getByLabel('Tháng chọn nghỉ')).toBeFocused()
+  await capture('picker')
+  await picker.getByRole('button', { name: 'Chọn ngày 8/10/2026', exact: true }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(picker.getByRole('button', { name: 'Chọn ngày 9/10/2026', exact: true })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await picker.getByRole('button', { name: 'Chọn ngày 10/10/2026', exact: true }).click()
+  await expect(picker.getByRole('button', { name: 'Chọn ngày 9/10/2026', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await capture('range')
+  await picker.getByRole('button', { name: 'Hủy', exact: true }).click()
+  await expect(time).toContainText('8/10/2026 · Buổi sáng')
+  await time.click()
+  await picker.getByLabel('Tháng chọn nghỉ').fill('2028-02')
+  await expect(picker.getByRole('button', { name: 'Chọn ngày 29/2/2028', exact: true })).toBeVisible()
+  await picker.getByLabel('Tháng chọn nghỉ').fill('2027-02')
+  await expect(picker.locator('[data-leave-date="2027-02-29"]')).toHaveCount(0)
+  await picker.getByLabel('Tháng chọn nghỉ').fill('2030-01')
+  await picker.getByRole('button', { name: 'Tháng trước', exact: true }).click()
+  await expect(picker.getByLabel('Tháng chọn nghỉ')).toHaveValue('2029-12')
+  await page.getByLabel('Lý do nghỉ').click()
+  await expect(picker).toHaveCount(0)
+  await expect(time).toContainText('8/10/2026 · Buổi sáng')
+  await time.click()
+  await page.getByLabel('Lý do nghỉ').fill('Lý do đã chỉnh bằng bàn phím khi đang chọn thời gian.')
+  await expect(picker).toBeVisible()
+  await picker.getByRole('button', { name: 'Xong', exact: true }).click()
+  await expect(page.getByLabel('Lý do nghỉ')).toHaveValue('Lý do đã chỉnh bằng bàn phím khi đang chọn thời gian.')
+  expect(problems).toEqual([])
+})

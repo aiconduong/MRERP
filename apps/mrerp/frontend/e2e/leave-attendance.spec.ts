@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { chooseLeaveTime } from './helpers/leave-time'
 
 test('Staff gửi đơn, Leader duyệt và HR thấy công bị ảnh hưởng', async ({ page }) => {
   const demoPassword = process.env.E2E_DEMO_PASSWORD ?? 'Playwright-Only-1234!'
@@ -27,8 +28,8 @@ test('Staff gửi đơn, Leader duyệt và HR thấy công bị ảnh hưởng'
   await page.getByRole('button', { name: 'Nghỉ & Công', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Nghỉ & Công' })).toBeVisible()
 
-  await page.getByLabel('Từ ngày').fill(startDate)
-  await page.getByLabel('Đến ngày').fill(endDate)
+  await page.getByRole('button', { name: 'Đơn của tôi', exact: true }).click()
+  await chooseLeaveTime(page, startDate, endDate)
   await page.getByLabel('Lý do nghỉ').fill(ticketReason)
   await page.getByRole('button', { name: 'Gửi đơn xin nghỉ' }).click()
   const ownTicket = page.locator('.leave-ticket').filter({ hasText: ticketReason })
@@ -40,7 +41,7 @@ test('Staff gửi đơn, Leader duyệt và HR thấy công bị ảnh hưởng'
   await expect(page.locator('.leave-ticket').filter({ hasText: updatedReason })).toBeVisible()
 
   await page.getByLabel('Xem theo vai trò debug').selectOption('leader.demo')
-  await expect(page.getByRole('button', { name: 'Mở hồ sơ của Leader Alpha' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Mở hồ sơ của Lê Quốc Huy' })).toBeVisible()
   await page.getByRole('button', { name: 'Nghỉ & Công', exact: true }).click()
   await page.getByRole('button', { name: /Cần duyệt/ }).click()
   const reviewTicket = page.locator('.leave-ticket').filter({ hasText: updatedReason })
@@ -50,16 +51,14 @@ test('Staff gửi đơn, Leader duyệt và HR thấy công bị ảnh hưởng'
   await expect(page.locator('.leave-ticket').filter({ hasText: updatedReason })).toHaveCount(0)
 
   await page.getByLabel('Xem theo vai trò debug').selectOption('hr.demo')
-  await expect(page.getByRole('button', { name: 'Mở hồ sơ của HR Demo' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Mở hồ sơ của Trần Thu Trang' })).toBeVisible()
   await page.getByRole('button', { name: 'Nghỉ & Công', exact: true }).click()
-  await page.getByRole('button', { name: 'Công dự kiến' }).click()
-  await page.getByLabel('Tháng bảng công').fill(month)
-  const staffRow = page.locator('.attendance-row').filter({ hasText: 'STF01' })
-  await expect(staffRow).toContainText('2')
-  await expect(staffRow).toContainText(String(scheduledWorkdays - 2))
-  await staffRow.getByRole('button', { name: 'Điều chỉnh' }).click()
-  await page.getByLabel('Số ngày điều chỉnh').fill('-1')
-  await page.getByLabel('Lý do điều chỉnh').fill('Hiệu chỉnh công E2E')
-  await page.getByRole('button', { name: 'Lưu', exact: true }).click()
-  await expect(staffRow).toContainText(String(scheduledWorkdays - 3))
+  await expect(page.getByText('Tham khảo cho HR',{exact:true})).toHaveCount(0)
+  await expect(page.getByRole('button',{name:'Xem công dự kiến',exact:true})).toHaveCount(0)
+  // Projection remains a backend contract; it no longer adds another attendance UI.
+  const response = await page.request.get(`/api/v1/leave/attendance/?month=${month}`)
+  expect(response.ok()).toBeTruthy()
+  const staffRow = (await response.json()).find((row:{employee_code:string})=>row.employee_code==='STF01')
+  expect(Number(staffRow.approved_leave_days)).toBe(2)
+  expect(Number(staffRow.projected_workdays)).toBe(scheduledWorkdays-2)
 })

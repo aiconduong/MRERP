@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 test('HR tạo hồ sơ, Leader gán Team và chuyển lên Chính thức', async ({ page }) => {
   const demoPassword = process.env.E2E_DEMO_PASSWORD ?? 'Playwright-Only-1234!'
-  const employeeCode = `E2E-${Date.now()}`
+  const employeeCode = `MRE${Date.now()}`
 
   await page.goto('/')
   await page.getByLabel('Tài khoản').fill('hr.demo')
@@ -18,14 +18,14 @@ test('HR tạo hồ sơ, Leader gán Team và chuyển lên Chính thức', asyn
 
   const drawer = page.getByLabel('Hồ sơ nhân sự')
   await expect(drawer.getByText(employeeCode)).toBeVisible()
-  await drawer.getByLabel('Họ và tên').fill('Nhân sự E2E')
+  await drawer.getByLabel('Họ và tên').fill('Vũ Hoài An')
   await drawer.getByLabel('Vị trí').fill('QA nội bộ')
   await drawer.getByRole('button', { name: 'Lưu hồ sơ chi tiết' }).click()
-  await expect(drawer.getByRole('heading', { name: 'Nhân sự E2E' })).toBeVisible()
+  await expect(drawer.getByRole('heading', { name: 'Vũ Hoài An' })).toBeVisible()
   await drawer.getByRole('button', { name: 'Đóng hồ sơ' }).click()
 
   await page.getByLabel('Xem theo vai trò debug').selectOption('leader.demo')
-  await expect(page.getByRole('button', { name: 'Mở hồ sơ của Leader Alpha' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Mở hồ sơ của Lê Quốc Huy' })).toBeVisible()
   await page.getByRole('button', { name: 'Nhân sự', exact: true }).click()
   await page.getByLabel('Tìm nhân sự').fill(employeeCode)
   await page.getByRole('button', { name: new RegExp(employeeCode) }).click()

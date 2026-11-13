@@ -20,9 +20,10 @@ test("Leader gửi tuyển → HR duyệt → ứng viên public → pipeline Te
   const title = `Public QA ${Date.now()}`;
   await login(page, "leader.demo");
   await page.getByRole("button", { name: "Tuyển dụng", exact: true }).click();
-  await page.getByRole("tab", { name: /Yêu cầu tuyển/ }).click();
+  await page.getByRole("tab", { name: /Tin tuyển/ }).click();
+  await page.getByRole("button", {name:"Bản nháp & chờ duyệt"}).click();
   await page
-    .getByRole("button", { name: "Tạo yêu cầu tuyển", exact: true })
+    .getByRole("button", { name: "Tạo tin tuyển", exact: true })
     .click();
   await page.getByLabel("Vị trí", { exact: true }).fill(title);
   await page.getByLabel("Lý do nội bộ").fill("Lý do nội bộ bí mật");
@@ -48,17 +49,18 @@ test("Leader gửi tuyển → HR duyệt → ứng viên public → pipeline Te
   ).toContainText("Chờ duyệt");
   await persona(page, "hr.demo");
   await page.getByRole("button", { name: "Tuyển dụng", exact: true }).click();
-  await page.getByRole("tab", { name: /Yêu cầu tuyển/ }).click();
+  await page.getByRole("tab", { name: /Tin tuyển/ }).click();
+  await page.getByRole("button", {name:"Bản nháp & chờ duyệt"}).click();
   await page
     .locator(".recruitment-request-row")
     .filter({ hasText: title })
     .getByRole("button", { name: "Duyệt", exact: true })
     .click();
-  await page.getByRole("tab", { name: "Tin đang tuyển" }).click();
+  await page.getByRole("button", { name: "Tin đã duyệt" }).click();
   const href = await page
     .locator(".recruitment-request-row")
     .filter({ hasText: title })
-    .getByRole("link", { name: "Xem tin công khai" })
+    .getByRole("link", { name: "Xem tin tuyển dụng" })
     .getAttribute("href");
   const context = await browser.newContext({
     baseURL: test.info().project.use.baseURL,
@@ -81,12 +83,9 @@ test("Leader gửi tuyển → HR duyệt → ứng viên public → pipeline Te
   });
   await publicPage
     .getByLabel("Họ tên", { exact: true })
-    .fill("Ứng viên public E2E");
+    .fill("Phạm Thùy Linh");
   await publicPage
-    .getByLabel("Email", { exact: true })
-    .fill("e2e@example.test");
-  await publicPage
-    .getByLabel(/CV \(PDF/)
+    .getByLabel('CV', { exact: true })
     .setInputFiles({
       name: "cv.pdf",
       mimeType: "application/pdf",
@@ -104,7 +103,7 @@ test("Leader gửi tuyển → HR duyệt → ứng viên public → pipeline Te
   await page.getByRole("button", { name: "Tuyển dụng", exact: true }).click();
   await page.locator(".candidate-card").filter({ hasText: title }).click();
   await expect(
-    page.getByText("e2e@example.test", { exact: true }),
+    page.locator('.candidate-inspector').getByRole('link', { name: 'cv.pdf' }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Sàng lọc", exact: true }).click();
   await expect(page.locator(".candidate-inspector")).toContainText("Sàng lọc");
@@ -121,7 +120,9 @@ test("KPI tháng → chốt → nhân sự xác nhận → HR mở lại", async
     .click();
   const month = `${2100 + (Math.floor(Date.now() / 1000) % 7000)}-10`;
   await page.getByLabel("Tháng đánh giá").fill(month);
-  await page.getByRole("button", { name: /Staff Alpha.*Chưa đánh giá/ }).click();
+  const employeeRow = page.locator('.performance-person').filter({ hasText: 'Nguyễn Minh Anh' });
+  await expect(employeeRow).toContainText('Chưa tạo');
+  await employeeRow.click();
   await expect(page.getByLabel("Tên KPI 1", { exact: true })).toBeVisible();
   fs.mkdirSync(screenshots, { recursive: true });
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -135,6 +136,7 @@ test("KPI tháng → chốt → nhân sự xác nhận → HR mở lại", async
     .getByLabel("Tên KPI 1", { exact: true })
     .fill("Chất lượng nội dung");
   await page.getByLabel("Hoàn thành KPI 1", { exact: true }).fill("85");
+  await page.getByRole("tab", { name: "Tổng kết" }).click();
   await page
     .getByLabel("Nhận xét tổng kết", { exact: true })
     .fill("Đáp ứng mục tiêu tháng.");
@@ -142,8 +144,8 @@ test("KPI tháng → chốt → nhân sự xác nhận → HR mở lại", async
     .getByRole("button", { name: "Chốt đánh giá", exact: true })
     .click();
   await expect(
-    page.locator(".review-row").filter({ hasText: "Staff Alpha" }),
-  ).toContainText("85.00/100");
+    page.locator('.performance-person').filter({ hasText: "Nguyễn Minh Anh" }),
+  ).toContainText("85");
   fs.mkdirSync(screenshots, { recursive: true });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -163,19 +165,22 @@ test("KPI tháng → chốt → nhân sự xác nhận → HR mở lại", async
     .getByRole("button", { name: "Đánh giá nhân sự", exact: true })
     .click();
   await page.getByLabel("Tháng đánh giá").fill(month);
-  await page.locator(".review-row").filter({ hasText: "Staff Alpha" }).click();
+  await page.getByRole('button', {name:'Xem Nguyễn Minh Anh', exact:true}).click();
+  await page.getByRole("tab", {name:"Tổng kết"}).click();
   await page.getByLabel("Phản hồi của tôi").fill("Đã đọc và ghi nhận.");
   await page.getByRole("button", { name: "Xác nhận đã đọc" }).click();
-  await expect(page.locator(".review-row")).toContainText("Đã xác nhận");
+  await expect(page.locator('.performance-person').filter({hasText:'Nguyễn Minh Anh'})).toContainText("Đã xác nhận");
   await persona(page, "hr.demo");
   await page
     .getByRole("button", { name: "Đánh giá nhân sự", exact: true })
     .click();
   await page.getByLabel("Tháng đánh giá").fill(month);
-  await page.locator(".review-row").filter({ hasText: "Staff Alpha" }).click();
+  await page.getByRole('button', {name:'Xem Nguyễn Minh Anh', exact:true}).click();
+  await page.getByRole("tab", {name:"Tổng kết"}).click();
   await page.getByLabel("Lý do mở lại").fill("Rà soát lại mức hoàn thành");
   await page.getByRole("button", { name: "Mở lại phiếu" }).click();
-  await expect(page.locator(".review-row")).toContainText("Bản nháp");
+  await expect(page.locator('.performance-person').filter({hasText:'Nguyễn Minh Anh'})).toContainText("Nháp");
+  await page.getByRole("tab", {name:"Tổng kết"}).click();
   await page.getByText(/Lịch sử chốt và mở lại/).click();
   await expect(page.locator(".review-revision").last()).toContainText(
     "Đã đọc và ghi nhận.",

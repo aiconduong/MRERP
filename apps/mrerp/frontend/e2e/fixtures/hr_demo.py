@@ -1,4 +1,4 @@
-"""Synthetic fixture for hr-demo-upgrade.spec.ts, only in a scratch SQLite DB.
+"""Synthetic fixture for hr-demo-upgrade.spec.ts, only in an explicitly isolated QA DB.
 
 Run after migrate and seed_demo on a fresh database under the repository tmp/.
 Never run against the Docker/pilot database.
@@ -14,9 +14,8 @@ from performance_domain.models import PerformanceReview, PerformanceKPI
 from recruitment_domain.models import HiringRequest, JobOpening, Candidate, Application
 
 scratch_root = Path(__file__).resolve().parents[5] / "tmp"
-database = settings.DATABASES["default"]
-if database["ENGINE"] != "django.db.backends.sqlite3" or not Path(database["NAME"]).resolve().is_relative_to(scratch_root.resolve()):
-    raise SystemExit("HR E2E fixture requires an isolated SQLite database under repository tmp/.")
+from scratch_database import require_scratch_database
+require_scratch_database(settings.DATABASES['default'], scratch_root)
 if PerformanceReview.objects.filter(month="2026-10-01").exists():
     raise SystemExit("Use a fresh scratch database before running the HR demo E2E suite.")
 
@@ -27,5 +26,5 @@ PerformanceKPI.objects.get_or_create(review=review, position=0, defaults={"title
 if not Application.objects.filter(candidate__email="candidate@example.test").exists():
     hiring = HiringRequest.objects.create(team=staff.team, requester=leader, title="Ads Demo 06/10", description="Quản lý chiến dịch quảng cáo.", location="Hà Nội", employment_type="Toàn thời gian", requirements="Có kinh nghiệm Ads.", benefits="Trao đổi khi phỏng vấn.", deadline="2030-12-31", justification="Nội bộ")
     opening = JobOpening.objects.create(team=staff.team, hiring_request=hiring, title=hiring.title)
-    Application.objects.create(opening=opening, candidate=Candidate.objects.create(full_name="Ứng viên demo Ads", email="candidate@example.test", phone="0900000000"))
-print("Synthetic HR E2E fixture ready in scratch SQLite database.")
+    Application.objects.create(opening=opening, candidate=Candidate.objects.create(full_name="Trần Minh Khôi", email="candidate@example.test", phone="0900000000"))
+print("Synthetic HR E2E fixture ready in isolated QA database.")

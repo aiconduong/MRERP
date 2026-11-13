@@ -18,7 +18,7 @@ test('Staff đăng file, người khác tương tác/share và HR moderation', a
   await expect(page.locator('.feed-post-card').filter({ hasText: marker })).toBeVisible()
 
   await page.getByLabel('Xem theo vai trò debug').selectOption('other.demo')
-  await expect(page.getByRole('button', { name: 'Mở hồ sơ của Staff Beta' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Mở hồ sơ của Phạm Ngọc Mai' })).toBeVisible()
   await page.getByRole('button', { name: 'Bảng tin', exact: true }).click()
   const post = page.locator('.feed-post-card').filter({ hasText: marker })
   await post.getByPlaceholder('Viết bình luận…').fill('Đã nhận thông tin')
@@ -31,7 +31,7 @@ test('Staff đăng file, người khác tương tác/share và HR moderation', a
   await expect(page.locator('.feed-post-card').filter({ hasText: marker })).toHaveCount(2)
 
   await page.getByLabel('Xem theo vai trò debug').selectOption('hr.demo')
-  await expect(page.getByRole('button', { name: 'Mở hồ sơ của HR Demo' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Mở hồ sơ của Trần Thu Trang' })).toBeVisible()
   await page.getByRole('button', { name: 'Bảng tin', exact: true }).click()
   await expect(page.locator('.feed-post-card').filter({ hasText: marker })).toHaveCount(2)
   const original = page.locator('.feed-post-card').filter({ hasText: marker }).last()
