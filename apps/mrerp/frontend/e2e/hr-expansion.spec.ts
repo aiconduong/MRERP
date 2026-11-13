@@ -118,6 +118,7 @@ test("KPI tháng → chốt → nhân sự xác nhận → HR mở lại", async
   await page
     .getByRole("button", { name: "Đánh giá nhân sự", exact: true })
     .click();
+  await page.getByRole('button', { name: 'Phiếu đánh giá', exact: true }).click();
   const month = `${2100 + (Math.floor(Date.now() / 1000) % 7000)}-10`;
   await page.getByLabel("Tháng đánh giá").fill(month);
   const employeeRow = page.locator('.performance-person').filter({ hasText: 'Nguyễn Minh Anh' });
