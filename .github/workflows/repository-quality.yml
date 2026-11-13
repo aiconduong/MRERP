@@ -216,11 +216,15 @@ jobs:
         run: |
           python apps/mrerp/backend/manage.py runserver 127.0.0.1:8000 > backend-e2e.log 2>&1 &
           npm --prefix apps/mrerp/frontend run dev -- --host 127.0.0.1 --port 4177 --strictPort > frontend-e2e.log 2>&1 &
-          for attempt in {1..30}; do
+          # Vite may optimize dependencies on first start; wait longer and show why it failed.
+          for attempt in {1..120}; do
             if curl --fail --silent http://127.0.0.1:4177/ > /dev/null; then break; fi
             sleep 1
           done
-          curl --fail --silent http://127.0.0.1:4177/ > /dev/null
+          if ! curl --fail --silent http://127.0.0.1:4177/ > /dev/null; then
+            tail -n 40 frontend-e2e.log backend-e2e.log
+            exit 1
+          fi
           python scripts/qa_e2e.py --shard ${{ matrix.shard }}/8 --output tmp/qa-ci-e2e
 
       - name: Upload isolated E2E evidence
