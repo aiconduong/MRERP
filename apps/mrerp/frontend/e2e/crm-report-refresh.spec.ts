@@ -2,6 +2,13 @@ import { test, expect, type Page } from '@playwright/test'
 
 const initial = { uuid: 'collection-1', status: 'collecting', expected: 3, fetched: 1, published: 0, from: '2026-10-01', to: '2026-10-31', retry_at: null, error: '', error_code: '', can_publish: true, can_cancel: true }
 
+// Collection, refresh and data controls live in the compact sync menu since 11/11.
+async function openSync(page: Page) {
+  const menu = page.locator('details.report-sync-menu')
+  await expect(menu).toBeVisible()
+  if (!(await menu.evaluate(e => (e as HTMLDetailsElement).open))) await menu.locator(':scope > summary').click()
+}
+
 async function fixture(page: Page, role = 'leader', withTeam = true) {
   const state = { batch: null as typeof initial | null, starts: [] as Record<string, unknown>[], publishes: 0, reports: [] as string[], fail: false, busyElsewhere: false, sourceVersion: 'v1', freshnessCalls: 0 }
   await page.clock.install()
@@ -38,9 +45,15 @@ async function fixture(page: Page, role = 'leader', withTeam = true) {
   return state
 }
 
-test('Visible collection button, report-only refresh, single collection and publication with panel closed', async ({ page }) => {
+// Leader/CEO manual collection ("Lấy dữ liệu mới") was replaced by the scheduled
+// SelectiveSyncPanel (ADR-0061), covered by crm-advertising-workspace and
+// crm-selected-period. Kept as skipped until the product owner decides to delete them.
+const replacedFlow = test.skip
+
+replacedFlow('Visible collection button, report-only refresh, single collection and publication with panel closed', async ({ page }) => {
   const state = await fixture(page)
   await page.goto('/crm/reports?report_source=facebook_sheet&from=2026-10-01&to=2026-10-31&employee=qa&account=account-a')
+  await openSync(page)
   const collect = page.getByRole('button', { name: 'Lấy dữ liệu mới', exact: true })
   const refresh = page.getByRole('button', { name: 'Làm mới', exact: true })
   await expect(collect).toBeVisible()
@@ -72,10 +85,11 @@ test('Visible collection button, report-only refresh, single collection and publ
   expect(state.starts[1].refresh).toBe(true)
 })
 
-test('Pause and resume stay available with the data panel closed', async ({ page }) => {
+replacedFlow('Pause and resume stay available with the data panel closed', async ({ page }) => {
   const state = await fixture(page)
   state.batch = { ...initial }
   await page.goto('/crm/reports?report_source=facebook_sheet&team=team-a&from=2026-10-01&to=2026-10-31')
+  await openSync(page)
   await page.getByRole('button', { name: 'Tạm dừng', exact: true }).click()
   await expect(page.getByText('Đã tạm dừng', { exact: false })).toBeVisible()
   await page.clock.fastForward(5100)
@@ -86,9 +100,10 @@ test('Pause and resume stay available with the data panel closed', async ({ page
   await expect(page.getByRole('region', { name: 'Cập nhật chi phí Facebook' })).toHaveCount(0)
 })
 
-test('Outside error, retry and responsive controls', async ({ page }) => {
+replacedFlow('Outside error, retry and responsive controls', async ({ page }) => {
   const state = await fixture(page)
   await page.goto('/crm/reports?report_source=facebook_sheet&team=team-a&from=2026-10-01&to=2026-10-31')
+  await openSync(page)
   const collect = page.getByRole('button', { name: 'Lấy dữ liệu mới', exact: true })
   await expect(collect).toBeEnabled()
   state.fail = true
@@ -108,10 +123,11 @@ test('Outside error, retry and responsive controls', async ({ page }) => {
   }
 })
 
-test('Month view shows and publishes the current smaller collection without starting another', async ({ page }) => {
+replacedFlow('Month view shows and publishes the current smaller collection without starting another', async ({ page }) => {
   const state = await fixture(page)
   state.batch = { ...initial, from: '2026-10-16', to: '2026-10-22' }
   await page.goto('/crm/reports?report_source=facebook_sheet&team=team-a&from=2026-10-01&to=2026-10-31')
+  await openSync(page)
   await expect(page.getByRole('button', { name: 'Lấy dữ liệu mới', exact: true })).toBeDisabled()
   await expect(page.getByText('Đang lấy 1/3 · 16/10–22/10')).toBeVisible()
   state.batch = { ...state.batch, status: 'ready', fetched: 3 }
@@ -120,9 +136,10 @@ test('Month view shows and publishes the current smaller collection without star
   expect(state.starts).toHaveLength(0)
 })
 
-test('Missing Team shows a useful empty state without requesting a report', async ({ page }) => {
+replacedFlow('Missing Team shows a useful empty state without requesting a report', async ({ page }) => {
   const state = await fixture(page, 'ceo', false)
   await page.goto('/crm/reports?report_source=facebook_sheet')
+  await openSync(page)
   await expect(page.getByRole('button', { name: 'Lấy dữ liệu mới', exact: true })).toBeDisabled()
   await expect(page.getByRole('heading', { name: 'Chọn Team để xem báo cáo' })).toBeVisible()
   await expect(page.getByText('Báo cáo chi phí cần một Team cụ thể')).toBeVisible()
@@ -132,15 +149,17 @@ test('Missing Team shows a useful empty state without requesting a report', asyn
 test('Accountant cannot start Facebook collection from statistics', async ({ page }) => {
   const state = await fixture(page, 'accountant')
   await page.goto('/crm/reports?report_source=facebook_sheet&team=team-a')
+  await openSync(page)
   await expect(page.getByRole('button', { name: 'Làm mới', exact: true })).toBeEnabled()
   await expect(page.getByRole('button', { name: 'Lấy dữ liệu mới', exact: true })).toHaveCount(0)
   expect(state.starts).toHaveLength(0)
 })
 
-test('Another owner blocks duplicate starts without exposing or controlling their collection', async ({ page }) => {
+replacedFlow('Another owner blocks duplicate starts without exposing or controlling their collection', async ({ page }) => {
   const state = await fixture(page)
   state.busyElsewhere = true
   await page.goto('/crm/reports?report_source=facebook_sheet&team=team-a')
+  await openSync(page)
   await expect(page.getByRole('button', { name: 'Lấy dữ liệu mới', exact: true })).toBeDisabled()
   await expect(page.getByText('Đợt đang chạy bằng tài khoản khác.', { exact: false })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Tạm dừng', exact: true })).toHaveCount(0)
@@ -150,10 +169,11 @@ test('Another owner blocks duplicate starts without exposing or controlling thei
   expect(state.starts).toHaveLength(0)
 })
 
-test('Manager can pause another owner without automatically publishing or cancelling', async ({ page }) => {
+replacedFlow('Manager can pause another owner without automatically publishing or cancelling', async ({ page }) => {
   const state = await fixture(page, 'ceo')
   state.batch = { ...initial, can_publish: false, can_cancel: false }
   await page.goto('/crm/reports?report_source=facebook_sheet&team=team-a')
+  await openSync(page)
   await expect(page.getByText('Đang lấy 1/3', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'Tạm dừng', exact: true }).click()
   await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click()
@@ -165,9 +185,10 @@ test('Manager can pause another owner without automatically publishing or cancel
   expect(state.publishes).toBe(0)
 })
 
-test('Leader configures daily time in the data panel', async ({ page }) => {
+replacedFlow('Leader configures daily time in the data panel', async ({ page }) => {
   await fixture(page)
   await page.goto('/crm/reports?report_source=facebook_sheet&team=team-a')
+  await openSync(page)
   await page.getByRole('button', { name: 'Dữ liệu', exact: true }).click()
   const schedule = page.getByRole('region', { name: 'Lịch lấy dữ liệu tự động' })
   await expect(schedule.getByLabel('Giờ Việt Nam')).toHaveValue('02:00')
@@ -182,9 +203,10 @@ test('Leader configures daily time in the data panel', async ({ page }) => {
 })
 
 
-test('Interval mode and publication-only polling preserve filters', async ({page}) => {
+replacedFlow('Interval mode and publication-only polling preserve filters', async ({page}) => {
   const state = await fixture(page)
   await page.goto('/crm/reports?report_source=facebook_sheet&team=team-a&from=2026-10-01&to=2026-10-31&employee=qa')
+  await openSync(page)
   await expect(page.getByText('Tự động 30 phút', {exact:false})).toBeVisible()
   await expect.poll(()=>state.reports.length).toBeGreaterThan(0)
   await page.clock.fastForward(31000)

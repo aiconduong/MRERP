@@ -25,6 +25,8 @@ async function fixture(page: Page) {
   await page.goto('/crm/reports?view=employee_uuid&report_source=facebook_sheet&team=team-a&from=2026-11-01&to=2026-11-09')
   await expect.poll(() => state.reports).toBeGreaterThan(0)
   await expect.poll(() => state.polls).toBeGreaterThan(0)
+  // Refresh and data controls live in the compact sync menu since 11/11.
+  await page.locator('summary', { hasText: 'Đồng bộ' }).click()
   await expect(page.getByRole('button', { name: 'Làm mới', exact: true })).toBeEnabled()
   await expect(page.locator('.crm-sales-total')).toContainText('100.000')
   return state

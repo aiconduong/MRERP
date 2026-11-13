@@ -27,4 +27,12 @@ if not Application.objects.filter(candidate__email="candidate@example.test").exi
     hiring = HiringRequest.objects.create(team=staff.team, requester=leader, title="Ads Demo 06/10", description="Quản lý chiến dịch quảng cáo.", location="Hà Nội", employment_type="Toàn thời gian", requirements="Có kinh nghiệm Ads.", benefits="Trao đổi khi phỏng vấn.", deadline="2030-12-31", justification="Nội bộ")
     opening = JobOpening.objects.create(team=staff.team, hiring_request=hiring, title=hiring.title)
     Application.objects.create(opening=opening, candidate=Candidate.objects.create(full_name="Trần Minh Khôi", email="candidate@example.test", phone="0900000000"))
+# The debug role switcher only lists preset local names or this group; add the
+# synthetic seed_demo accounts so specs can switch between them.
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
+from mock_identity.views import DEBUG_PERSONA_GROUP
+personas, _ = Group.objects.get_or_create(name=DEBUG_PERSONA_GROUP)
+for user in get_user_model().objects.filter(username__in=["ceo.demo", "hr.demo", "leader.demo", "staff.demo", "other.demo"]):
+    user.groups.add(personas)
 print("Synthetic HR E2E fixture ready in isolated QA database.")
