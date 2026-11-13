@@ -23,7 +23,7 @@ test('Staff gửi đơn, Leader duyệt và HR thấy công bị ảnh hưởng'
 
   await page.goto('/')
   await page.getByLabel('Tài khoản').fill('staff.demo')
-  await page.getByLabel('Mật khẩu').fill(demoPassword)
+  await page.getByLabel('Mật khẩu', { exact: true }).fill(demoPassword)
   await page.getByRole('button', { name: 'Đăng nhập MRERP' }).click()
   await page.getByRole('button', { name: 'Nghỉ & Công', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Nghỉ & Công' })).toBeVisible()

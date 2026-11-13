@@ -8,7 +8,7 @@ test('HR cấp account và quản lý employment; CEO xem access bundle', async 
 
   await page.goto('/')
   await page.getByLabel('Tài khoản').fill('hr.demo')
-  await page.getByLabel('Mật khẩu').fill(demoPassword)
+  await page.getByLabel('Mật khẩu', { exact: true }).fill(demoPassword)
   await page.getByRole('button', { name: 'Đăng nhập MRERP' }).click()
 
   await page.getByRole('button', { name: 'Hồ sơ của tôi', exact: true }).click()

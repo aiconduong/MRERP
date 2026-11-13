@@ -5,7 +5,7 @@ const workspaceName = 'Giao việc & Tiến độ'
 async function login(page: Page) {
   await page.goto('/')
   await page.getByLabel('Tài khoản').fill('leader.demo')
-  await page.getByLabel('Mật khẩu').fill(password)
+  await page.getByLabel('Mật khẩu', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Đăng nhập MRERP' }).click()
   await page.getByRole('button', { name: workspaceName, exact: true }).click()
   await expect(page.getByRole('combobox', { name: 'Xem việc', exact: true })).toBeVisible()

@@ -7,7 +7,7 @@ test('Dashboard tách company và direct notification theo persona', async ({ pa
   const directText = `Direct E2E ${marker}`
   await page.goto('/')
   await page.getByLabel('Tài khoản').fill('leader.demo')
-  await page.getByLabel('Mật khẩu').fill(password)
+  await page.getByLabel('Mật khẩu', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Đăng nhập MRERP' }).click()
   await page.getByRole('button', { name: 'Bảng tin', exact: true }).click()
   await page.getByPlaceholder(/Thông báo, cập nhật/).fill(companyText)

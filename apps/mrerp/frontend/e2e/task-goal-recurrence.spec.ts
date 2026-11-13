@@ -13,7 +13,7 @@ test('Leader tạo Goal và recurring Task, Staff submit, Leader accept', async 
   const end = new Date(today.getTime() + 7 * 86400000)
   await page.goto('/')
   await page.getByLabel('Tài khoản').fill('leader.demo')
-  await page.getByLabel('Mật khẩu').fill(password)
+  await page.getByLabel('Mật khẩu', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Đăng nhập MRERP' }).click()
   await page.getByRole('button', { name: 'Giao việc & Tiến độ', exact: true }).click()
 

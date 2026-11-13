@@ -6,7 +6,7 @@ import path from 'node:path'
 const root=path.resolve('../../..')
 test('HR thay ảnh tháng cũ; file hết hạn giữ công và lịch sử, Staff/Leader không được thay',async({page,browser})=>{
  test.setTimeout(60000)
- const python=path.join(root,'.venv','Scripts/python.exe')
+ const python=process.env.E2E_PYTHON??path.join(root,'.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python')
  const env={...process.env,PYTHONPATH:path.join(root,'apps/mrerp/backend'),DJANGO_SETTINGS_MODULE:'config.settings'}
  fs.mkdirSync(path.join(root,'.impeccable/review'),{recursive:true})
  const capture=async(name:string)=>{

@@ -6,7 +6,7 @@ test('HR tạo hồ sơ, Leader gán Team và chuyển lên Chính thức', asyn
 
   await page.goto('/')
   await page.getByLabel('Tài khoản').fill('hr.demo')
-  await page.getByLabel('Mật khẩu').fill(demoPassword)
+  await page.getByLabel('Mật khẩu', { exact: true }).fill(demoPassword)
   await page.getByRole('button', { name: 'Đăng nhập MRERP' }).click()
   await page.getByRole('button', { name: 'Nhân sự', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Nhân sự' })).toBeVisible()

@@ -6,7 +6,7 @@ import {execFileSync} from 'node:child_process'
 const root=path.resolve('../../..')
 test('Một Bảng công: HR đăng Excel/ảnh, Leader đọc, Staff và Team khác đúng scope',async({page,browser})=>{
  test.setTimeout(60000)
- const python=path.join(root,'.venv','Scripts/python.exe')
+ const python=process.env.E2E_PYTHON??path.join(root,'.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python')
  execFileSync(python,[path.join(root,'apps/mrerp/frontend/e2e/fixtures/unified_attendance.py')],{cwd:root,env:{...process.env,PYTHONPATH:path.join(root,'apps/mrerp/backend'),DJANGO_SETTINGS_MODULE:'config.settings'}})
  fs.mkdirSync(path.join(root,'.impeccable/review'),{recursive:true})
  const capture=async(name:string)=>{await page.setViewportSize({width:1586,height:992});await page.getByRole('heading',{level:2}).first().click();await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:path.join(root,`.impeccable/review/weekly-${name}-desktop.png`),fullPage:true});await page.setViewportSize({width:390,height:844});await page.evaluate(()=>scrollTo(0,0));expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();await page.screenshot({path:path.join(root,`.impeccable/review/weekly-${name}-mobile.png`),fullPage:true});await page.setViewportSize({width:1586,height:992})}

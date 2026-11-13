@@ -6,7 +6,7 @@ const demoPassword = process.env.E2E_DEMO_PASSWORD ?? 'Playwright-Only-1234!'
 async function login(page: import('@playwright/test').Page, username: string) {
   await page.goto('/')
   await page.getByLabel('Tài khoản').fill(username)
-  await page.getByLabel('Mật khẩu').fill(demoPassword)
+  await page.getByLabel('Mật khẩu', { exact: true }).fill(demoPassword)
   await page.getByRole('button', { name: 'Đăng nhập MRERP' }).click()
   await expect(page.getByRole('button', { name: /Mở hồ sơ của/ })).toBeVisible()
 }
