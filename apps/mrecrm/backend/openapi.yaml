@@ -1,0 +1,3019 @@
+openapi: 3.0.3
+info:
+  title: MRECRM local
+  version: 1.0.0
+paths:
+  /api/v1/crm/{kind}/:
+    get:
+      operationId: api_v1_crm_kind_get
+      parameters:
+      - in: path
+        name: kind
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/{kind}/{uuid}/:
+    get:
+      operationId: api_v1_crm_kind_uuid_get
+      parameters:
+      - in: path
+        name: kind
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/campaigns/collections/:
+    get:
+      operationId: api_v1_crm_campaigns_collections_get
+      parameters:
+      - in: query
+        name: from
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: team
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: to
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_crm_campaigns_collections_post
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InsightsCollectionInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InsightsCollectionInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InsightsCollectionInput'
+        required: true
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          description: 'period_closed: Chỉ cập nhật tháng hiện tại (Asia/Ho_Chi_Minh).
+            Historical GET remains available; no role override.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: period_closed
+                  detail:
+                    type: string
+                    example: Chỉ cập nhật tháng hiện tại
+  /api/v1/crm/campaigns/collections/{uuid}/action/:
+    post:
+      operationId: api_v1_crm_campaigns_collections_uuid_action_post
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InsightsCollectionAction'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InsightsCollectionAction'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InsightsCollectionAction'
+        required: true
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          description: 'period_closed: Chỉ cập nhật tháng hiện tại (Asia/Ho_Chi_Minh).
+            Historical GET remains available; no role override.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: period_closed
+                  detail:
+                    type: string
+                    example: Chỉ cập nhật tháng hiện tại
+  /api/v1/crm/campaigns/connections/:
+    get:
+      operationId: api_v1_crm_campaigns_connections_get
+      parameters:
+      - in: query
+        name: team
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_crm_campaigns_connections_post
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManagedFacebookConnectionInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ManagedFacebookConnectionInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ManagedFacebookConnectionInput'
+        required: true
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/campaigns/cost-details/:
+    get:
+      operationId: api_v1_crm_campaigns_cost-details_get
+      description: Published cost ledger; totals cover all filtered rows. row/signature
+        returns scoped campaign provenance; stale signature returns 409.
+      parameters:
+      - in: query
+        name: account
+        schema:
+          type: string
+      - in: query
+        name: employee
+        schema:
+          type: string
+      - in: query
+        name: from
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: string
+      - in: query
+        name: product
+        schema:
+          type: string
+      - in: query
+        name: row
+        schema:
+          type: string
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: signature
+        schema:
+          type: string
+      - in: query
+        name: team
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: to
+        schema:
+          type: string
+      - in: query
+        name: unassigned
+        schema:
+          type: string
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/campaigns/report/:
+    get:
+      operationId: api_v1_crm_campaigns_report_get
+      parameters:
+      - in: query
+        name: account
+        schema:
+          type: string
+      - in: query
+        name: employee
+        schema:
+          type: string
+      - in: query
+        name: from
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: page
+        schema:
+          type: string
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: team
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: to
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: unassigned
+        schema:
+          type: string
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/campaigns/reset-progress/:
+    get:
+      operationId: api_v1_crm_campaigns_reset-progress_get
+      parameters:
+      - in: query
+        name: from
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: since
+        schema:
+          type: string
+      - in: query
+        name: team
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: to
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/campaigns/resets/:
+    get:
+      operationId: api_v1_crm_campaigns_resets_get
+      parameters:
+      - in: query
+        name: team
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_crm_campaigns_resets_post
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CampaignResetInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CampaignResetInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CampaignResetInput'
+        required: true
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          description: 'period_closed: Chỉ cập nhật tháng hiện tại (Asia/Ho_Chi_Minh).
+            Historical GET remains available; no role override.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: period_closed
+                  detail:
+                    type: string
+                    example: Chỉ cập nhật tháng hiện tại
+  /api/v1/crm/campaigns/resets/{uuid}/:
+    get:
+      operationId: api_v1_crm_campaigns_resets_uuid_get
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/campaigns/resets/{uuid}/publish/:
+    post:
+      operationId: api_v1_crm_campaigns_resets_uuid_publish_post
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          description: 'period_closed: Chỉ cập nhật tháng hiện tại (Asia/Ho_Chi_Minh).
+            Historical GET remains available; no role override.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: period_closed
+                  detail:
+                    type: string
+                    example: Chỉ cập nhật tháng hiện tại
+  /api/v1/crm/campaigns/schedule/:
+    get:
+      operationId: api_v1_crm_campaigns_schedule_get
+      parameters:
+      - in: query
+        name: compact
+        schema:
+          type: string
+        description: '1: current schedule/collection state without selective inventory
+          and history; authorization is unchanged.'
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_crm_campaigns_schedule_post
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/campaigns/schedule/run/:
+    get:
+      operationId: api_v1_crm_campaigns_schedule_run_get
+      parameters:
+      - in: query
+        name: compact
+        schema:
+          type: string
+        description: '1: current schedule/collection state without selective inventory
+          and history; authorization is unchanged.'
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_crm_campaigns_schedule_run_post
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/company-orders/{uuid}/price/:
+    post:
+      operationId: api_v1_crm_company-orders_uuid_price_post
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PriceInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PriceInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PriceInput'
+        required: true
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/company-orders/review/:
+    get:
+      operationId: api_v1_crm_company-orders_review_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/company-orders/review/{uuid}/:
+    post:
+      operationId: api_v1_crm_company-orders_review_uuid_post
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/context/:
+    get:
+      operationId: api_v1_crm_context_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/cpqc/policies/:
+    get:
+      operationId: api_v1_crm_cpqc_policies_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_crm_cpqc_policies_post
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/cpqc/policies/{uuid}/commit/:
+    post:
+      operationId: api_v1_crm_cpqc_policies_uuid_commit_post
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/cpqc/refresh/:
+    get:
+      operationId: api_v1_crm_cpqc_refresh_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                nullable: true
+                additionalProperties: true
+          description: ''
+    post:
+      operationId: api_v1_crm_cpqc_refresh_post
+      description: Reload known sources for one Employee UUID and one current-month
+        day. Both known and legacy missing modes are known-only. Returns no_known_sources
+        (409) without scheduling discovery when no source is known.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/cpqc/trace/:
+    get:
+      operationId: api_v1_crm_cpqc_trace_get
+      description: Campaign traces sorted by CPQC descending; positive spend only.
+        Rows include nullable decimal-string website_leads and cpa, boolean leads_available
+        and lead_query attribution metadata. Old snapshots retain null leads. currencies
+        lists source currencies across all pages.
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/exports/{kind}/:
+    get:
+      operationId: api_v1_crm_exports_kind_get
+      parameters:
+      - in: path
+        name: kind
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/crm/facebook/accounts/:
+    get:
+      operationId: api_v1_crm_facebook_accounts_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/facebook/accounts/refresh/:
+    post:
+      operationId: api_v1_crm_facebook_accounts_refresh_post
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/facebook/configuration/:
+    get:
+      operationId: api_v1_crm_facebook_configuration_get
+      parameters:
+      - in: query
+        name: team
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_crm_facebook_configuration_post
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/facebook/fetches/:
+    get:
+      operationId: api_v1_crm_facebook_fetches_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_crm_facebook_fetches_post
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FacebookFetchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FacebookFetchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FacebookFetchRequest'
+        required: true
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          description: 'period_closed: Chỉ cập nhật tháng hiện tại (Asia/Ho_Chi_Minh).
+            Historical GET remains available; no role override.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: period_closed
+                  detail:
+                    type: string
+                    example: Chỉ cập nhật tháng hiện tại
+  /api/v1/crm/facebook/fetches/{uuid}/:
+    get:
+      operationId: api_v1_crm_facebook_fetches_uuid_get
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/facebook/fetches/{uuid}/rows/:
+    get:
+      operationId: api_v1_crm_facebook_fetches_uuid_rows_get
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/facebook/status/:
+    get:
+      operationId: api_v1_crm_facebook_status_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/facebook/token/:
+    post:
+      operationId: api_v1_crm_facebook_token_post
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '410':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/imports/:
+    get:
+      operationId: api_v1_crm_imports_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_crm_imports_post
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CRMImportInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CRMImportInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CRMImportInput'
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/imports/{uuid}/:
+    get:
+      operationId: api_v1_crm_imports_uuid_get
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/imports/{uuid}/commit/:
+    post:
+      operationId: api_v1_crm_imports_uuid_commit_post
+      description: For sheet_metrics, also send complete=true to attest selected sources
+        cover the selected employee/period, or both sources cover the Team in legacy
+        mode. Missing confirmation fails 400; stale range fails 409. Other imports
+        keep their existing contract.
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommitInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CommitInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CommitInput'
+        required: true
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/imports/{uuid}/rows/{row_number}/price/:
+    post:
+      operationId: api_v1_crm_imports_uuid_rows_row_number_price_post
+      parameters:
+      - in: path
+        name: row_number
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PriceInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PriceInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PriceInput'
+        required: true
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/imports/{uuid}/source/:
+    get:
+      operationId: api_v1_crm_imports_uuid_source_get
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/crm/orders/{uuid}/price/:
+    post:
+      operationId: api_v1_crm_orders_uuid_price_post
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PriceInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PriceInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PriceInput'
+        required: true
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/performance/:
+    get:
+      operationId: api_v1_crm_performance_get
+      description: Team aggregates and confirmed monthly totals. Ads has no customer/contact
+        or source-file access. Detail includes redacted audit history.
+      parameters:
+      - in: query
+        name: metric
+        schema:
+          type: string
+          enum:
+          - clearance_profit
+          - clearance_sales
+          - completion
+          - personal_sales
+        description: Descending dense ranking; null values excluded.
+      - in: query
+        name: month
+        schema:
+          type: string
+        description: YYYY-MM, defaults to Vietnam current month.
+      - in: query
+        name: team
+        schema:
+          type: string
+        description: One Team UUID; mandatory for the monthly table, ignored on detail.
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/performance/{uuid}/:
+    get:
+      operationId: api_v1_crm_performance_uuid_get
+      description: Team aggregates and confirmed monthly totals. Ads has no customer/contact
+        or source-file access. Detail includes redacted audit history.
+      parameters:
+      - in: query
+        name: metric
+        schema:
+          type: string
+          enum:
+          - clearance_profit
+          - clearance_sales
+          - completion
+          - personal_sales
+        description: Descending dense ranking; null values excluded.
+      - in: query
+        name: month
+        schema:
+          type: string
+        description: YYYY-MM, defaults to Vietnam current month.
+      - in: query
+        name: team
+        schema:
+          type: string
+        description: One Team UUID; mandatory for the monthly table, ignored on detail.
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/ranking-sync/:
+    post:
+      operationId: api_v1_crm_ranking-sync_post
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncQuery'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SyncQuery'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SyncQuery'
+        required: true
+      security:
+      - RankingSyncSignature: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/reports/:
+    get:
+      operationId: api_v1_crm_reports_get
+      description: 'Default CRM response unchanged. report_source=sheet: published
+        Team/Employee/day aggregates, observed partial totals with per-metric coverage,
+        source/coverage/publication metadata; no source rows or PII.'
+      parameters:
+      - in: query
+        name: account
+        schema:
+          type: string
+        description: 'facebook_sheet only: scoped CampaignAccount UUID; filters CPQC,
+          not Sheet orders/revenue.'
+      - in: query
+        name: employee
+        schema:
+          type: string
+      - in: query
+        name: from
+        schema:
+          type: string
+      - in: query
+        name: report_source
+        schema:
+          type: string
+          enum:
+          - crm
+          - facebook_sheet
+          - sheet
+      - in: query
+        name: team
+        schema:
+          type: string
+      - in: query
+        name: to
+        schema:
+          type: string
+      - in: query
+        name: view
+        schema:
+          type: string
+        description: product_day adds scoped product_costs for facebook_sheet; Sheet
+          stays unchanged.
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/reports/freshness/:
+    get:
+      operationId: api_v1_crm_reports_freshness_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/reports/products/:
+    get:
+      operationId: api_v1_crm_reports_products_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/reports/products/sources/:
+    get:
+      operationId: api_v1_crm_reports_products_sources_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/reports/revenue-trace/:
+    get:
+      operationId: api_v1_crm_reports_revenue-trace_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/reports/sales-fx/:
+    get:
+      operationId: api_v1_crm_reports_sales-fx_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    put:
+      operationId: api_v1_crm_reports_sales-fx_put
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/reports/webcake-version/:
+    get:
+      operationId: api_v1_crm_reports_webcake-version_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/rewards-leaderboard/:
+    get:
+      operationId: api_v1_crm_rewards-leaderboard_get
+      parameters:
+      - in: query
+        name: month
+        schema:
+          type: string
+      - in: query
+        name: report_source
+        schema:
+          type: string
+          enum:
+          - facebook_sheet
+          - sheet
+      - in: query
+        name: sort
+        schema:
+          type: string
+          enum:
+          - profit
+          - ratio
+          - revenue
+      tags:
+      - v1
+      security:
+      - MRERPRewardsSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/settlements/{uuid}/confirm/:
+    post:
+      operationId: api_v1_crm_settlements_uuid_confirm_post
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ConfirmInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ConfirmInput'
+        required: true
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/targets/:
+    post:
+      operationId: api_v1_crm_targets_post
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TargetInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TargetInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TargetInput'
+        required: true
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/templates/{kind}/:
+    get:
+      operationId: api_v1_crm_templates_kind_get
+      parameters:
+      - in: path
+        name: kind
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/crm/webcake-sync/result/:
+    get:
+      operationId: api_v1_crm_webcake-sync_result_get
+      description: CEO only; isolated Webcake staging metadata; no PII or secrets.
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake-test/receipts/{uuid}/reprocess/:
+    post:
+      operationId: api_v1_crm_webcake-test_receipts_uuid_reprocess_post
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake-test/receive/:
+    post:
+      operationId: api_v1_crm_webcake-test_receive_post
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - WebcakeConnectionKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake-test/result/:
+    get:
+      operationId: api_v1_crm_webcake-test_result_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake/blacklist/:
+    get:
+      operationId: api_v1_crm_webcake_blacklist_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_crm_webcake_blacklist_post
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake/connections/:
+    get:
+      operationId: api_v1_crm_webcake_connections_get
+      description: 'Internal status only: never includes secrets or customer payloads.'
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake/connections/{uuid}/mapping/:
+    get:
+      operationId: api_v1_crm_webcake_connections_uuid_mapping_get
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_crm_webcake_connections_uuid_mapping_post
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake/manage/:
+    get:
+      operationId: api_v1_crm_webcake_manage_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake/manage/allocate/:
+    post:
+      operationId: api_v1_crm_webcake_manage_allocate_post
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AllocationInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AllocationInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AllocationInput'
+        required: true
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake/manage/check/:
+    get:
+      operationId: api_v1_crm_webcake_manage_check_get
+      parameters:
+      - in: query
+        name: attention
+        schema:
+          type: boolean
+      - in: query
+        name: configuration
+        schema:
+          type: string
+      - in: query
+        name: employee
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: location
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: team
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake/manage/configuration/:
+    post:
+      operationId: api_v1_crm_webcake_manage_configuration_post
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfigurationInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ConfigurationInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ConfigurationInput'
+        required: true
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    patch:
+      operationId: api_v1_crm_webcake_manage_configuration_patch
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedConfigurationEditInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedConfigurationEditInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedConfigurationEditInput'
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    delete:
+      operationId: api_v1_crm_webcake_manage_configuration_delete
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake/manage/configurations/:
+    post:
+      operationId: api_v1_crm_webcake_manage_configurations_post
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateConfigurationInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CreateConfigurationInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CreateConfigurationInput'
+        required: true
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake/manage/history/:
+    get:
+      operationId: api_v1_crm_webcake_manage_history_get
+      parameters:
+      - in: query
+        name: team
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_crm_webcake_manage_history_post
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HistoryInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/HistoryInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/HistoryInput'
+        required: true
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake/manage/pages/:
+    get:
+      operationId: api_v1_crm_webcake_manage_pages_get
+      parameters:
+      - in: query
+        name: attention
+        schema:
+          type: boolean
+      - in: query
+        name: configuration
+        schema:
+          type: string
+      - in: query
+        name: employee
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: location
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: team
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake/manage/team-configuration/:
+    post:
+      operationId: api_v1_crm_webcake_manage_team-configuration_post
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamConfigurationInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TeamConfigurationInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TeamConfigurationInput'
+        required: true
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake/review/:
+    get:
+      operationId: api_v1_crm_webcake_review_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake/review/{uuid}/:
+    post:
+      operationId: api_v1_crm_webcake_review_uuid_post
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake/setup/:
+    get:
+      operationId: api_v1_crm_webcake_setup_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_crm_webcake_setup_post
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetupInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SetupInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SetupInput'
+        required: true
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake/version/:
+    get:
+      operationId: api_v1_crm_webcake_version_get
+      tags:
+      - v1
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake/review/batch/:
+    post:
+      operationId: api_v1_crm_webcake_review_batch_post
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake/review/groups/:
+    get:
+      operationId: api_v1_crm_webcake_review_groups_get
+      tags:
+      - api
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/crm/webcake/review/history/:
+    get:
+      operationId: api_v1_crm_webcake_review_history_get
+      tags:
+      - api
+      security:
+      - MRERPLocalSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+components:
+  schemas:
+    AllocationInput:
+      type: object
+      properties:
+        page_id:
+          type: string
+          format: uuid
+        team_uuid:
+          type: string
+          format: uuid
+        employee_uuid:
+          type: string
+          format: uuid
+      required:
+      - employee_uuid
+      - page_id
+      - team_uuid
+    CRMImportInput:
+      oneOf:
+      - $ref: '#/components/schemas/UploadInput'
+      - $ref: '#/components/schemas/SheetInput'
+      - $ref: '#/components/schemas/CompanyUploadInput'
+      discriminator:
+        propertyName: kind
+        mapping:
+          null: '#/components/schemas/CompanyUploadInput'
+    CampaignResetInput:
+      type: object
+      properties:
+        account_uuid:
+          type: string
+          format: uuid
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+      required:
+      - account_uuid
+      - from
+      - to
+    CommitInput:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        reason:
+          type: string
+          default: ''
+          maxLength: 1000
+      required:
+      - version
+    CompanyUploadInput:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/CompanyUploadInputKindEnum'
+        file:
+          type: string
+          format: uri
+        timezone:
+          type: string
+          default: Asia/Ho_Chi_Minh
+        mapping:
+          type: string
+          default: '{}'
+          description: 'JSON object: source code to authorized employee UUID.'
+      required:
+      - file
+      - kind
+    CompanyUploadInputKindEnum:
+      enum:
+      - company_orders
+      type: string
+      description: '* `company_orders` - company_orders'
+    ConfigurationInput:
+      type: object
+      properties:
+        team_uuid:
+          type: string
+          format: uuid
+        employee_uuid:
+          type: string
+          format: uuid
+        configuration_id:
+          type: string
+          maxLength: 80
+      required:
+      - configuration_id
+    ConfirmInput:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        reason:
+          type: string
+          default: ''
+          maxLength: 1000
+        order_uuid:
+          type: string
+          format: uuid
+      required:
+      - order_uuid
+      - version
+    CreateConfigurationInput:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+          minLength: 1
+        scope:
+          $ref: '#/components/schemas/ScopeEnum'
+        team_uuid:
+          type: string
+          format: uuid
+        employee_uuid:
+          type: string
+          format: uuid
+        request_id:
+          type: string
+          format: uuid
+      required:
+      - name
+      - request_id
+      - scope
+      - team_uuid
+    CurrencyEnum:
+      enum:
+      - PHP
+      - VND
+      - USD
+      - THB
+      - MYR
+      - SGD
+      - EUR
+      - GBP
+      - IDR
+      type: string
+      description: '* `PHP` - PHP
+
+        * `VND` - VND
+
+        * `USD` - USD
+
+        * `THB` - THB
+
+        * `MYR` - MYR
+
+        * `SGD` - SGD
+
+        * `EUR` - EUR
+
+        * `GBP` - GBP
+
+        * `IDR` - IDR'
+    EmployeeRef:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 180
+        code:
+          type: string
+          maxLength: 80
+        team_uuid:
+          type: string
+          format: uuid
+          nullable: true
+        job_title:
+          type: string
+          default: ''
+          maxLength: 120
+        rank:
+          type: string
+          default: ''
+          maxLength: 16
+      required:
+      - code
+      - name
+      - team_uuid
+      - uuid
+    FacebookFetchRequest:
+      type: object
+      properties:
+        account_id:
+          type: string
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+      required:
+      - account_id
+      - from
+      - to
+    HistoryInput:
+      type: object
+      properties:
+        team_uuid:
+          type: string
+          format: uuid
+        action:
+          $ref: '#/components/schemas/HistoryInputActionEnum'
+        run_uuid:
+          type: string
+          format: uuid
+      required:
+      - action
+      - team_uuid
+    HistoryInputActionEnum:
+      enum:
+      - scan
+      - import
+      - resume
+      type: string
+      description: '* `scan` - scan
+
+        * `import` - import
+
+        * `resume` - resume'
+    InsightsCollectionAction:
+      type: object
+      properties:
+        action:
+          $ref: '#/components/schemas/InsightsCollectionActionActionEnum'
+      required:
+      - action
+    InsightsCollectionActionActionEnum:
+      enum:
+      - pause
+      - resume
+      - cancel
+      - publish
+      type: string
+      description: '* `pause` - pause
+
+        * `resume` - resume
+
+        * `cancel` - cancel
+
+        * `publish` - publish'
+    InsightsCollectionInput:
+      type: object
+      properties:
+        team:
+          type: string
+          format: uuid
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        refresh:
+          type: boolean
+      required:
+      - from
+      - team
+      - to
+    ManagedFacebookConnectionInput:
+      type: object
+      properties:
+        team:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 0
+        account_ids:
+          type: array
+          items:
+            type: string
+          maxItems: 1000
+      required:
+      - account_ids
+      - revision
+      - team
+    PatchedConfigurationEditInput:
+      type: object
+      properties:
+        configuration_id:
+          type: string
+          pattern: ^(personal|team|api):[0-9a-fA-F-]{36}$
+        version:
+          type: integer
+          minimum: 0
+        name:
+          type: string
+          maxLength: 120
+          minLength: 1
+        confirm:
+          type: boolean
+          default: false
+    PriceInput:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        currency:
+          $ref: '#/components/schemas/CurrencyEnum'
+        shipping:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+        reason:
+          type: string
+          maxLength: 1000
+      required:
+      - amount
+      - currency
+      - reason
+      - version
+    ScopeEnum:
+      enum:
+      - personal
+      - team
+      type: string
+      description: '* `personal` - personal
+
+        * `team` - team'
+    SetupInput:
+      type: object
+      properties:
+        action:
+          $ref: '#/components/schemas/SetupInputActionEnum'
+        employee_uuid:
+          type: string
+          format: uuid
+        date_from:
+          type: string
+          format: date
+      required:
+      - action
+      - employee_uuid
+    SetupInputActionEnum:
+      enum:
+      - create
+      - configuration
+      type: string
+      description: '* `create` - create
+
+        * `configuration` - configuration'
+    SheetInput:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/SheetInputKindEnum'
+        team_uuid:
+          type: string
+          format: uuid
+        employee_uuid:
+          type: string
+          format: uuid
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/SourcesEnum'
+        orders_file:
+          type: string
+          format: uri
+        costs_file:
+          type: string
+          format: uri
+        orders_tsv:
+          type: string
+          default: ''
+          maxLength: 2000000
+        costs_tsv:
+          type: string
+          default: ''
+          maxLength: 2000000
+        orders_empty:
+          type: boolean
+          default: false
+        costs_empty:
+          type: boolean
+          default: false
+        mapping:
+          type: object
+          additionalProperties:
+            type: string
+            format: uuid
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+      required:
+      - from
+      - kind
+      - team_uuid
+      - to
+    SheetInputKindEnum:
+      enum:
+      - sheet_metrics
+      type: string
+      description: '* `sheet_metrics` - sheet_metrics'
+    SourcesEnum:
+      enum:
+      - orders
+      - costs
+      type: string
+      description: '* `orders` - orders
+
+        * `costs` - costs'
+    SyncQuery:
+      type: object
+      properties:
+        action:
+          $ref: '#/components/schemas/SyncQueryActionEnum'
+        after:
+          type: integer
+          minimum: 0
+          default: 0
+        month:
+          type: string
+          pattern: ^20\d{2}-(0[1-9]|1[0-2])$
+        teams:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamRef'
+        employees:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmployeeRef'
+      required:
+      - action
+    SyncQueryActionEnum:
+      enum:
+      - changes
+      - ranking
+      type: string
+      description: '* `changes` - changes
+
+        * `ranking` - ranking'
+    TargetInput:
+      type: object
+      properties:
+        team_uuid:
+          type: string
+          format: uuid
+        employee_uuid:
+          type: string
+          format: uuid
+        month:
+          type: string
+          maxLength: 7
+        target:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+        version:
+          type: integer
+          minimum: 0
+        reason:
+          type: string
+          default: ''
+          maxLength: 1000
+      required:
+      - employee_uuid
+      - month
+      - target
+      - team_uuid
+      - version
+    TeamConfigurationInput:
+      type: object
+      properties:
+        team_uuid:
+          type: string
+          format: uuid
+      required:
+      - team_uuid
+    TeamRef:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 180
+      required:
+      - name
+      - uuid
+    UploadInput:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/UploadInputKindEnum'
+        file:
+          type: string
+          format: uri
+      required:
+      - file
+      - kind
+    UploadInputKindEnum:
+      enum:
+      - orders
+      - costs
+      - settlements
+      - performance
+      type: string
+      description: '* `orders` - orders
+
+        * `costs` - costs
+
+        * `settlements` - settlements
+
+        * `performance` - performance'
+  securitySchemes:
+    MRERPLocalSession:
+      type: apiKey
+      in: cookie
+      name: sessionid
+      description: Shared ERP native session (ADR-0069). Mutations require X-CSRFToken;
+        CRM verifies current ERP scope over a signed internal bridge. Read scope never
+        grants write capabilities.
+    MRERPRewardsSession:
+      type: apiKey
+      in: cookie
+      name: sessionid
+      description: Shared ERP native session (ADR-0069). Mutations require X-CSRFToken;
+        CRM verifies current ERP scope over a signed internal bridge. Read scope never
+        grants write capabilities.
+    RankingSyncSignature:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Dedicated read-only ranking signature; Ed25519, maximum 30 seconds,
+        body/method/path bound. Production requires a one-use jti (ADR-0069).
+    WebcakeConnectionKey:
+      type: http
+      scheme: bearer
+      description: Dedicated Webcake connection key, scoped by server configuration.
+        Never a user login token.

@@ -1,0 +1,469 @@
+"""Versioned CPQC conversion over immutable campaign snapshots; never calls Meta."""
+import hashlib
+import json
+import re
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
+from decimal import Decimal, InvalidOperation, localcontext
+from django.db import transaction
+from django.db.models import F, Q
+from django.utils import timezone
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework.exceptions import PermissionDenied, ValidationError, NotFound
+from drf_spectacular.utils import extend_schema, OpenApiTypes
+from .models import CpqcPolicy, CampaignConnection, CampaignAccount, CampaignCoverage, CampaignDay, Audit, SheetDay, WriteLock
+from .campaigns import allowed_team, identifier
+from .sheet_metrics import dates, report_sheet, summarize_report
+
+
+UNASSIGNED = '__unassigned__'
+
+
+def finalized_day(reset, account, day):
+    """A complete fetched report-day is usable intraday in its source timezone."""
+    return bool(reset.fetched_at and day <= timezone.now().astimezone(
+        ZoneInfo('Asia/Ho_Chi_Minh')).date())
+
+
+def historical_accounts(team):
+    # Availability governs new collection, not access to already published history.
+    return CampaignAccount.objects.filter(connection__team_uuid=team).filter(
+        Q(available=True) | Q(campaigncoverage__reset__status='complete') | Q(employeecampaigncoverage__reset__status='complete')).distinct()
+
+
+def sources(team, start, end):
+    accounts = list(historical_accounts(team).select_related('connection').order_by('account_id'))
+    covers = list(CampaignCoverage.objects.filter(account__in=accounts, date__range=(start,end)).select_related('reset').defer('reset__payload', 'reset__resolved'))
+    policies = list(CpqcPolicy.objects.filter(team_uuid=team, committed_at__isnull=False, date_from__lte=end, date_to__gte=start).order_by('committed_at','uuid'))
+    basis = {'accounts': [(str(a.pk), a.account_id,a.currency,a.timezone,a.connection.revision,a.connection.source_revision) for a in accounts], 'coverage': sorted((str(c.account_id),str(c.date),str(c.reset_id)) for c in covers), 'policies':[str(p.pk) for p in policies], 'sheet': sorted((str(r.date),str(r.batch_id)) for r in SheetDay.objects.filter(team_uuid=team,date__range=(start,end)))}
+    from .employee_cpqc import overlays
+    basis['employee_coverage'] = sorted((str(c.account_id), str(c.date), str(c.employee_uuid), str(c.reset_id)) for c in overlays(accounts,start,end,covers))
+    signature = hashlib.sha256(json.dumps(basis,sort_keys=True).encode()).hexdigest()
+    return accounts,covers,policies,signature
+
+
+def rules_input(data, accounts):
+    if not isinstance(data,dict) or set(data) != {'accounts','mode','campaigns'} or not isinstance(data['mode'],str) or data['mode'] not in {'all_recognized','selected'}:
+        raise ValidationError('Chọn rõ quy tắc campaign, không tự suy từ VIT/TEST.')
+    known = {a.account_id:a for a in accounts}
+    entries = data['accounts']
+    if not isinstance(entries,list) or not 1 <= len(entries) <= 1000:
+        raise ValidationError('Chọn tài khoản và tỷ giá có bằng chứng.')
+    seen=set(); normalized=[]
+    for entry in entries:
+        if not isinstance(entry,dict) or set(entry) != {'account_id','currency','rate'}:
+            raise ValidationError('Mỗi tài khoản cần account_id, currency, rate.')
+        aid=entry['account_id']
+        if not isinstance(aid,str) or aid in seen or aid not in known or entry['currency'] != known[aid].currency:
+            raise ValidationError('Tài khoản trùng, ngoài Team hoặc sai tiền tệ.')
+        try:
+            rate=Decimal(str(entry['rate']))
+            if not rate.is_finite() or not 0 < rate < Decimal('1e9') or rate.as_tuple().exponent < -6 or (entry['currency']=='VND' and rate != 1):raise ValueError()
+        except (ValueError,InvalidOperation):raise ValidationError('Tỷ giá phải là số dương, VND dùng 1.') from None
+        seen.add(aid);normalized.append({'account_id':aid,'currency':entry['currency'],'rate':format(rate,'f')})
+    ids=data['campaigns']
+    if not isinstance(ids,list) or len(ids)>10000 or any(not isinstance(v,str) or not re.fullmatch(r'act_\d{1,40}/\d{1,80}',v) or v.split('/')[0] not in seen for v in ids):
+        raise ValidationError('Campaign dùng khóa account_id/campaign_id thuộc nguồn đã chọn.')
+    if data['mode']=='selected' and not ids:raise ValidationError('Danh sách campaign hợp lệ chưa có.')
+    if data['mode']=='all_recognized' and ids:raise ValidationError('Chế độ toàn bộ không nhận danh sách lọc.')
+    return {'accounts':normalized,'mode':data['mode'],'campaigns':sorted(set(ids))}
+
+
+def report_accounts(ctx, team, value=None):
+    accounts = historical_accounts(team).order_by('name', 'account_id')
+    if (ctx['role'] == 'ads' and not ctx.get('team_read_access')):
+        own = CampaignDay.objects.filter(team_uuid=team, employee_uuid=ctx['employee_uuid'],
+            reset__status='complete', reset__campaigncoverage__date=F('date'),
+            reset__campaigncoverage__account=F('reset__account_id'))
+        from .models import EmployeeCampaignCoverage
+        extra = EmployeeCampaignCoverage.objects.filter(employee_uuid=ctx['employee_uuid'],account__connection__team_uuid=team,reset__status='complete')
+        accounts = accounts.filter(Q(pk__in=own.values('reset__account_id')) | Q(pk__in=extra.values('account_id')))
+    accounts = list(accounts)
+    selected = identifier(value) if value else None
+    if selected and selected not in {str(a.pk) for a in accounts}:
+        raise PermissionDenied('Tài khoản quảng cáo ngoài phạm vi được xem.')
+    return accounts, selected
+
+
+def day_sources(accounts, covers, policies, extra, day):
+    """Fingerprint only this day's immutable inputs; never today's other publications."""
+    covers = [c for c in covers if c.date == day]
+    extra = [c for c in extra if c.date == day]
+    policies = [p for p in policies if p.date_from <= day <= p.date_to]
+    basis = [str(day), [(str(a.pk), a.account_id, a.currency, a.timezone,
+                        a.connection.revision, a.connection.source_revision) for a in accounts],
+             sorted((str(c.account_id), str(c.reset_id)) for c in covers),
+             sorted((str(c.account_id), str(c.employee_uuid), str(c.reset_id)) for c in extra),
+             [str(p.pk) for p in policies]]
+    return accounts, covers, policies, hashlib.sha256(json.dumps(basis).encode()).hexdigest(), extra
+
+
+def _cache_conversion(key, answer):
+    if not key:
+        return
+    try:
+        from django.core.cache import cache
+        import pickle, zlib
+        packed = pickle.dumps(answer, protocol=pickle.HIGHEST_PROTOCOL)
+        if len(packed) <= 16 * 1024 * 1024:
+            packed = zlib.compress(packed, level=1)
+            if len(packed) <= 512 * 1024:
+                cache.set(key, packed, timeout=600 if key.startswith('cpqc-day:') else 60)
+    except Exception:
+        pass
+
+
+def converted(team, start, end, refs, override=None, include_traces=True, nonzero_only=False, account_uuid=None, include_unassigned=False, *, _captured=None):
+    accounts,covers,policies,signature = _captured[:4] if _captured is not None else sources(team,start,end)
+    if account_uuid:
+        accounts = [a for a in accounts if str(a.pk) == account_uuid]
+        covers = [c for c in covers if str(c.account_id) == account_uuid]
+    # Immutable publication signature includes employee overlays. Cache only the
+    # conversion, not authorization or mutable order/revenue data.
+    from django.conf import settings
+    from django.core.cache import cache
+    cache_key = None
+    if override is None and getattr(settings, 'CRM_REPORT_CACHE_ENABLED', False):
+        basis = [signature, str(start), str(end), [str(e['uuid']) for e in refs], include_traces, nonzero_only,
+                 account_uuid, include_unassigned]
+        prefix = 'cpqc-day:v4:' if _captured is not None else 'cpqc-conversion:v6:'
+        cache_key = prefix + hashlib.sha256(json.dumps(basis, sort_keys=True, default=str).encode()).hexdigest()
+        try:
+            cached = cache.get(cache_key)
+            if cached is not None:
+                import pickle, zlib
+                return pickle.loads(zlib.decompress(cached))
+        except Exception:
+            pass
+    from .employee_cpqc import overlays, scoped_rows
+    extra = _captured[4] if _captured is not None else overlays(accounts,start,end,covers)
+    period = dates(str(start), str(end))
+    if cache_key and len(period) > 1:
+        result, issues, traces = {}, set(), {}
+        for day in period:
+            values, warnings, _, details = converted(team, day, day, refs,
+                include_traces=include_traces, nonzero_only=nonzero_only,
+                account_uuid=account_uuid, include_unassigned=include_unassigned,
+                _captured=day_sources(accounts, covers, policies, extra, day))
+            result.update(values); issues.update(warnings); traces.update(details)
+        answer = result, sorted(issues), signature, traces
+        _cache_conversion(cache_key, answer)
+        return answer
+    if override:policies.append(override)
+    cover={(c.account_id,str(c.date)):c for c in covers}
+    # Immutable snapshot rows are read only after coverage IDs have been captured.
+    raw={}
+    rows = scoped_rows(covers,extra,start,end,nonzero=not include_traces or nonzero_only)
+    for row in rows:
+        if (not include_traces or nonzero_only) and not row.spend:continue
+        raw.setdefault((row.reset.account_id,str(row.date)),[]).append(row)
+    account_map={a.account_id:a for a in accounts}
+    result={};issues=set();traces={}
+    for day in dates(str(start),str(end)):
+        policy=next((p for p in reversed(policies) if p.date_from<=day<=p.date_to),None)
+        if not policy:
+            issues.add('Chưa xác nhận quy tắc CPQC cho một số ngày.');continue
+        configs = [c for c in policy.rules['accounts'] if not account_uuid or c['account_id'] in account_map]
+        sums={str(e['uuid']):Decimal(0) for e in refs};valid_sources=0;complete=policy.inventory_complete
+        if include_unassigned:
+            sums[UNASSIGNED] = Decimal(0)
+        day_trace={key:[] for key in sums}; snap=[];seen=set(); window_complete=True
+        for config in configs:
+            account=account_map.get(config['account_id']);c=cover.get((account.pk,str(day))) if account else None
+            if not c or c.reset.status!='complete' or c.reset.currency!=config['currency']:
+                window_complete=False
+                complete=False
+                if not account or not any(v.account_id==account.pk and v.date==day and v.reset.currency==config['currency'] for v in extra):continue
+            else:
+                valid_sources+=1;snap.append(str(c.reset_id))
+                window_complete = window_complete and finalized_day(c.reset, account, day)
+            for r in raw.get((account.pk,str(day)),[]):
+                window_complete = window_complete and finalized_day(r.reset, account, day)
+                if r.reset.currency != config['currency']:complete=False;continue
+                snap.append(str(r.reset_id))
+                if policy.rules['mode']=='selected' and account.account_id+'/'+r.campaign_id not in policy.rules['campaigns']:continue
+                if r.employee_uuid is None and r.spend:
+                    complete=False
+                eid = str(r.employee_uuid)
+                if r.employee_uuid is None:
+                    if not include_unassigned:continue
+                    eid = UNASSIGNED
+                elif str(r.team_uuid)!=team or eid not in sums:continue
+                key=(account.account_id,r.campaign_id,str(day))
+                if key in seen:continue
+                seen.add(key)
+                with localcontext() as ctx:
+                    ctx.prec=50;amount=r.spend*Decimal(config['rate']);sums[eid]+=amount
+                # Aggregate only: never expose unknown campaign names through a report.
+                if include_traces and eid != UNASSIGNED:
+                    with localcontext() as ctx:
+                        ctx.prec = 50
+                        cpa = format(r.spend / r.website_leads, 'f') if r.website_leads else None
+                    day_trace[str(r.employee_uuid)].append({'account_id':account.account_id,'campaign_id':r.campaign_id,'name':r.name,'spend':str(r.spend),'currency':r.reset.currency,'rate':config['rate'],'amount':format(amount,'f'),'snapshot':str(r.reset_id),'fetched_at':r.reset.fetched_at.isoformat() if r.reset.fetched_at else None,'basis':r.basis,'website_leads':format(r.website_leads,'f') if r.website_leads is not None else None,'leads_available':r.website_leads is not None,'cpa':cpa,'lead_query':r.reset.lead_query})
+        if set(account_map) != {c['account_id'] for c in configs}:complete=False
+        source_complete = bool(configs) and valid_sources == len(configs) and set(account_map) == {c['account_id'] for c in configs}
+        if not source_complete:issues.add('CPQC tạm tính từ nguồn đã lấy thành công; còn thiếu tài khoản hoặc ngày. Không phải tổng đầy đủ; chưa dùng để chốt %CPQC hoặc xếp hạng.')
+        elif not complete:issues.add('Đã có dữ liệu các tài khoản cấu hình; danh mục nguồn hoặc nhận diện nhân sự chưa được xác nhận đầy đủ.')
+        for eid,amount in sums.items():
+            observed = valid_sources or any(str(v.employee_uuid)==eid and v.date==day for v in extra)
+            result[(eid,str(day))]={'ad_cost':format(amount,'f') if observed and (amount != 0 or (source_complete and complete)) else None,'cost_complete':complete and source_complete,'cost_sources_complete':source_complete,'policy_uuid':str(policy.pk),'snapshots':sorted(set(snap))}
+            result[(eid,str(day))]['cost_window_complete'] = source_complete and window_complete
+            traces[(eid,str(day))]=day_trace[eid]
+    answer = result, sorted(issues), signature, traces
+    _cache_conversion(cache_key, answer)
+    return answer
+
+
+def report_cpqc(params,ctx,override=None):
+    from .report_snapshot import report_snapshot
+    with report_snapshot():
+        return _report_cpqc(params,ctx,override)
+
+
+def _report_cpqc(params,ctx,override=None):
+    team=allowed_team(ctx,params.get('team'))
+    accounts, selected_account = report_accounts(ctx, team, params.get('account'))
+    period=dates(params.get('from'),params.get('to'));start,end=period[0],period[-1]
+    sheet=report_sheet(params,ctx)
+    # A changed roster must not remove already published costs from a Team.
+    # Retain the recorded identity; never reassign money to today's employee.
+    if (ctx.get('team_read_access') or ctx['role'] in {'ceo','leader','rewards_reader'}) and not params.get('employee'):
+        present = {p['employee_uuid'] for p in sheet['groups']['employee_uuid']}
+        historical = CampaignDay.objects.filter(team_uuid=team, employee_uuid__isnull=False,
+            date__range=(start,end), reset__status='complete',
+            reset__account__connection__team_uuid=team,
+            reset__campaigncoverage__date=F('date'),
+            reset__campaigncoverage__account=F('reset__account_id')).exclude(spend=0).values(
+                'employee_uuid','employee_name','employee_code').distinct()
+        for row in historical:
+            eid = str(row['employee_uuid'])
+            if eid in present:continue
+            present.add(eid)
+            person = {'key':f'{team}/{eid}','employee_uuid':eid,'team_uuid':team,
+                      'name':row['employee_name'] or 'Nhân sự trong lịch sử','employee_code':row['employee_code']}
+            sheet['groups']['employee_uuid'].append(person)
+            sheet['groups']['employee_date'].extend({**person,'date':str(day),'value':None,'count':None,'ad_cost':None} for day in period)
+    refs=[e for e in ctx.get('performance_employees',ctx['employees']) if e['team_uuid']==team]
+    known={e['uuid'] for e in refs}
+    refs += [{'uuid':p['employee_uuid']} for p in sheet['groups']['employee_uuid'] if p['employee_uuid'] not in known]
+    product_view = params.get('view') == 'product_day'
+    # Product costs need spending traces, not the zero-spend campaign inventory.
+    # Coverage still determines confirmed zero versus missing data independently.
+    show_unassigned = (ctx.get('team_read_access') or ctx['role'] in {'ceo', 'leader', 'rewards_reader'}) and not params.get('employee')
+    costs,issues,signature,traces=converted(team,start,end,refs,override,include_traces=product_view,nonzero_only=product_view,account_uuid=selected_account,include_unassigned=show_unassigned)
+    daily=[]
+    for row in sheet['groups']['employee_date']:
+        data=costs.get((row['employee_uuid'],row['date']),{'ad_cost':None,'cost_complete':False})
+        from .report_ratios import daily_ratio_available
+        cell = {**row, **data, 'ratio_scope': 'configured_sources',
+                'ratio_scope_mismatch': bool(selected_account)}
+        cell['ratio_applicable'] = daily_ratio_available(cell)
+        daily.append(cell)
+    people=[{k:p[k] for k in ('key','team_uuid','employee_uuid','name','employee_code')} for p in sheet['groups']['employee_uuid']]
+    unassigned = [costs.get((UNASSIGNED,str(day)),{}) for day in period]
+    if show_unassigned and any(Decimal(r.get('ad_cost') or '0') != 0 for r in unassigned):
+        person = {'key':f'{team}/{UNASSIGNED}', 'team_uuid':team, 'employee_uuid':None,
+                  'name':'Chưa phân bổ', 'employee_code':''}
+        people.append(person)
+        for day, data in zip(period, unassigned):
+            daily.append({**person, **data, 'date':str(day), 'count':None, 'value':None,
+                          'ad_cost':data.get('ad_cost'), 'cost_complete':False, 'ratio_applicable':False})
+    result=summarize_report(daily,people,period,{team:True},'facebook_sheet')
+    result['issues']=issues;result['source_signature']=signature
+    result['accounts']=[{'uuid':str(a.pk),'account_id':a.account_id,'name':a.name} for a in accounts]
+    result['selected_account']=selected_account
+    if show_unassigned:
+        result['unassigned_ad_cost'] = format(sum((Decimal(r.get('ad_cost') or '0') for r in unassigned),Decimal(0)),'f')
+    result['definitions']='CPQC Facebook = chi phí campaign hợp lệ × tỷ giá đã xác nhận; số đơn/doanh số từ Sheet. Không cộng CPQC Sheet. Phạm vi Facebook, chưa gồm nguồn quảng cáo khác.'
+    if product_view:
+        visible_ids = {p['employee_uuid'] for p in people if p['employee_uuid']}
+        # Product labels are campaign-derived: Ads may inspect only their own labels.
+        if (ctx['role'] == 'ads' and not ctx.get('team_read_access')):
+            if params.get('employee') and params['employee'] != ctx['employee_uuid']:
+                raise PermissionDenied('Chỉ xem sản phẩm của chính mình.')
+            visible_ids &= {ctx['employee_uuid']}
+        result['product_costs'] = product_costs(period, costs, traces, visible_ids, team)
+        if show_unassigned:
+            result['product_costs']['unassigned_ad_cost'] = result['unassigned_ad_cost']
+        names = {p['employee_uuid']: p for p in people}
+        for row in result['product_costs']['details']:
+            person = names[row['employee_uuid']]
+            row['employee_code'] = person['employee_code']
+            row['employee_name'] = person['name']
+    from .webcake_reporting import apply_report_sales
+    result = apply_report_sales(result, params, ctx, period, team)
+    from .sheet_history import apply as apply_history
+    return apply_history(result, sheet, params, team, period)
+
+
+def campaign_product(name):
+    """Conservative grouping, not a canonical Product mapping or spelling correction."""
+    match = re.fullmatch(r'[^\s-]+\s*-\s*(?:VIT|TEST)\s*-\s*(.+)', name.strip(), re.I)
+    if not match:
+        return 'Chưa xác định sản phẩm'
+    body = match[1]
+    boundary = re.search(r'\s*-\s*\[AD[^\]]+\]', body, re.I)
+    if boundary:
+        body = body[:boundary.start()]
+    elif '-' in body or '[' in body or ']' in body:
+        return 'Chưa xác định sản phẩm'
+    return ' '.join(body.split()).upper() or 'Chưa xác định sản phẩm'
+
+
+def product_costs(period, costs, traces, visible_ids, team=None):
+    from .product_mapping import load_catalog, resolve_campaign
+    catalog = load_catalog(team) if team else []
+    amounts = {}
+    details = {}
+    references = {}
+    resolved_names = {}
+    for (eid, day), rows in traces.items():
+        if eid not in visible_ids:
+            continue
+        for row in rows:
+            if row['name'] not in resolved_names:
+                resolved_names[row['name']] = resolve_campaign(row['name'], catalog)
+            reference = resolved_names[row['name']]
+            product = reference['name'] if catalog else campaign_product(row['name'])
+            references[product] = reference['product_uuid']
+            key = (product, day)
+            with localcontext() as ctx:
+                ctx.prec = 50
+                amounts[key] = amounts.get(key, Decimal(0)) + Decimal(row['amount'])
+                # Preserve different source currencies/rates rather than invent a blended rate.
+                if Decimal(row['amount']) != 0:
+                    detail_key = (day, product, eid, row['currency'], row['rate'])
+                    details[detail_key] = details.get(detail_key, Decimal(0)) + Decimal(row['amount'])
+    days = []
+    for day in map(str, period):
+        cells = [costs.get((eid, day), {}) for eid in visible_ids]
+        known = [Decimal(c['ad_cost']) for c in cells if c.get('ad_cost') is not None]
+        with localcontext() as ctx:
+            ctx.prec = 50
+            total = format(sum(known, Decimal(0)), 'f') if known else None
+        days.append({'date': day, 'ad_cost': total,
+                     'complete': bool(cells) and all(c.get('cost_complete', False) for c in cells)})
+    rows = []
+    for name in sorted({key[0] for key in amounts}):
+        daily = []
+        for day in days:
+            value = amounts.get((name, day['date']))
+            if value is None and day['complete']:
+                value = Decimal(0)
+            # A zero observed in incomplete sources does not prove a zero total.
+            if value == 0 and not day['complete']:
+                value = None
+            daily.append({'date': day['date'], 'ad_cost': format(value, 'f') if value is not None else None})
+        with localcontext() as ctx:
+            ctx.prec = 50
+            known = [Decimal(d['ad_cost']) for d in daily if d['ad_cost'] is not None]
+            total = format(sum(known, Decimal(0)), 'f') if known else None
+        rows.append({'name': name, 'product_uuid': references.get(name), 'ad_cost': total, 'days': daily})
+    with localcontext() as ctx:
+        ctx.prec = 50
+        known = [Decimal(d['ad_cost']) for d in days if d['ad_cost'] is not None]
+        total = format(sum(known, Decimal(0)), 'f') if known else None
+    detail_rows = [{'date': day, 'product': product, 'product_uuid': references.get(product), 'employee_uuid': eid,
+                    'currency': currency, 'rate': rate, 'ad_cost': format(amount, 'f'), 'note': None}
+                   for (day, product, eid, currency, rate), amount in sorted(details.items())]
+    return {'rows': rows, 'days': days, 'ad_cost': total, 'details': detail_rows,
+            'complete': bool(days) and all(d['complete'] for d in days)}
+
+
+class PolicyView(APIView):
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self,request):
+        if request.auth['role']!='ceo':raise PermissionDenied()
+        team=allowed_team(request.auth,request.query_params.get('team'))
+        accounts=CampaignAccount.objects.filter(connection__team_uuid=team,available=True).order_by('name')
+        history=CpqcPolicy.objects.filter(team_uuid=team,committed_at__isnull=False).order_by('-committed_at')[:30]
+        return Response({'accounts':[{'account_id':a.account_id,'name':a.name,'currency':a.currency,'timezone':a.timezone} for a in accounts], 'history':[{'uuid':str(p.pk),'from':str(p.date_from),'to':str(p.date_to),'rules':p.rules,'evidence':p.evidence,'committed_at':p.committed_at} for p in history]})
+
+    @extend_schema(request=OpenApiTypes.OBJECT,responses=OpenApiTypes.OBJECT)
+    def post(self,request):
+        if request.auth['role']!='ceo':raise PermissionDenied()
+        data=request.data
+        if not isinstance(data,dict) or set(data)-{'team','from','to','rules','evidence','inventory_complete'}:raise ValidationError('Trường cấu hình không hợp lệ.')
+        team=allowed_team(request.auth,data.get('team'));period=dates(data.get('from'),data.get('to'))
+        evidence=data.get('evidence','')
+        if not isinstance(evidence,str) or not 10<=len(evidence.strip())<=2000:raise ValidationError('Ghi căn cứ tỷ giá, quy tắc lọc và phạm vi tài khoản (10–2000 ký tự).')
+        if not isinstance(data.get('inventory_complete'),bool):raise ValidationError('Xác nhận rõ phạm vi nguồn.')
+        with transaction.atomic():
+            WriteLock.objects.get_or_create(pk=1)
+            WriteLock.objects.select_for_update().get(pk=1)
+            list(CampaignConnection.objects.select_for_update().filter(team_uuid=team))
+            accounts,covers,_,signature=sources(team,period[0],period[-1])
+            rules=rules_input(data.get('rules',{}),accounts)
+            if rules['mode']=='selected':
+                known=set(CampaignDay.objects.filter(reset_id__in=[c.reset_id for c in covers],date__range=(period[0],period[-1])).values_list('reset__account__account_id','campaign_id'))
+                if any(tuple(key.split('/')) not in known for key in rules['campaigns']):
+                    raise ValidationError('Campaign chưa có trong snapshot của kỳ; lấy đủ nguồn và kiểm tra mã trước.')
+            draft=CpqcPolicy(team_uuid=team,actor_uuid=request.auth['employee_uuid'],date_from=period[0],date_to=period[-1],rules=rules,evidence=evidence.strip(),inventory_complete=data['inventory_complete'],baseline=signature)
+            before=report_cpqc(data,request.auth);after=report_cpqc(data,request.auth,draft)
+            sheet=report_sheet(data,request.auth)
+            draft.preview={'before':before['metrics'],'after':after['metrics'],'sheet':sheet['metrics'],'issues':after['issues'],'people':after['groups']['employee_uuid']}
+            original={p['key']:p.get('ad_cost') for p in sheet['groups']['employee_uuid']}
+            for person in draft.preview['people']:
+                person['sheet_ad_cost']=original.get(person['key'])
+                with localcontext() as ctx:
+                    ctx.prec=50
+                    person['difference']=str(Decimal(person['ad_cost'])-Decimal(person['sheet_ad_cost'])) if person['ad_cost'] is not None and person['sheet_ad_cost'] is not None else None
+            draft.save()
+        return Response({'uuid':str(draft.pk),**draft.preview},status=201)
+
+
+class PolicyCommitView(APIView):
+    @extend_schema(request=OpenApiTypes.OBJECT,responses=OpenApiTypes.OBJECT)
+    def post(self,request,uuid):
+        if request.auth['role']!='ceo':raise PermissionDenied()
+        with transaction.atomic():
+            WriteLock.objects.get_or_create(pk=1)
+            WriteLock.objects.select_for_update().get(pk=1)
+            p=CpqcPolicy.objects.filter(pk=uuid).first()
+            if not p:raise NotFound()
+            team=allowed_team(request.auth,str(p.team_uuid))
+            if str(p.actor_uuid)!=request.auth['employee_uuid']:raise PermissionDenied()
+            list(CampaignConnection.objects.select_for_update().filter(team_uuid=team))
+            p=CpqcPolicy.objects.select_for_update().get(pk=uuid)
+            if p.committed_at:return Response({'uuid':str(p.pk),'committed_at':p.committed_at})
+            if not isinstance(request.data,dict) or set(request.data)!={'confirmed'} or request.data.get('confirmed') is not True:raise ValidationError('Cần xác nhận căn cứ tính và chênh lệch.')
+            if sources(team,p.date_from,p.date_to)[3]!=p.baseline:return Response({'detail':'Nguồn hoặc quy tắc đã thay đổi. Xem trước lại.'},status=409)
+            p.committed_at=timezone.now();p.save(update_fields=['committed_at'])
+            from .report_publication import record_publication
+            record_publication('policy', p.pk, p.date_from, p.date_to)
+            Audit.objects.create(actor_uuid=request.auth['employee_uuid'],action='cpqc.policy.publish',kind='cpqc',object_uuid=p.pk,before={},after={'policy_uuid':str(p.pk)})
+        return Response({'uuid':str(p.pk),'committed_at':p.committed_at})
+
+
+class TraceView(APIView):
+    @extend_schema(responses=OpenApiTypes.OBJECT, description='Campaign traces sorted by CPQC descending; positive spend only. Rows include nullable decimal-string website_leads and cpa, boolean leads_available and lead_query attribution metadata. Old snapshots retain null leads. currencies lists source currencies across all pages.')
+    def get(self,request):
+        ctx=request.auth
+        if ctx['role']=='accountant' and not ctx.get('team_read_access'):raise PermissionDenied()
+        team=allowed_team(ctx,request.query_params.get('team'));eid=identifier(request.query_params.get('employee'))
+        readable_accounts, selected_account = report_accounts(ctx, team, request.query_params.get('account'))
+        refs=[e for e in ctx.get('performance_employees',ctx['employees']) if e['team_uuid']==team]
+        if eid not in {e['uuid'] for e in refs} or ((ctx['role']=='ads' and not ctx.get('team_read_access')) and eid!=ctx['employee_uuid']):raise PermissionDenied()
+        day=request.query_params.get('date');period=dates(day,day)
+        from .sheet_history import POLICY as HISTORY_POLICY
+        from .models import SheetDay
+        if SheetDay.objects.filter(team_uuid=team,date=day,batch__result__history_policy=HISTORY_POLICY).exists():
+            historical=report_cpqc({'team':team,'employee':eid,'from':day,'to':day,
+                                   **({'account':selected_account} if selected_account else {})},ctx)
+            cell=next((r for r in historical['groups']['employee_date'] if r['employee_uuid']==eid),{})
+            return Response({'can_refresh':False,'refresh_unavailable_reason':'Ngày này dùng nguồn lịch sử đã chốt.','source_status':None,'date':day,'employee_uuid':eid,
+                'calculation':{'ad_cost':cell.get('ad_cost'),'cost_complete':cell.get('cost_complete',False),'policy_uuid':cell.get('version')},
+                'source':'sheet_history','rows':[],'count':0,'page':1,'currencies':[],
+                'issues':['Số lịch sử đã đối chiếu từ Sheet; không phải tổng campaign Facebook của ngày này.']})
+        from .report_snapshot import report_snapshot
+        from .cpqc_trace_status import source_status, refresh_permission
+        with report_snapshot():
+            result,issues,_,traces=converted(team,period[0],period[0],refs,nonzero_only=True,account_uuid=selected_account)
+            provenance=source_status(team,eid,period[0],readable_accounts,selected_account)
+        try: page=int(request.query_params.get('page','1')); assert page>0
+        except (ValueError,AssertionError):raise ValidationError('Trang không hợp lệ.') from None
+        rows=[row for row in traces.get((eid,day),[]) if Decimal(row['spend']) > 0]
+        rows.sort(key=lambda row: (-Decimal(row['amount']), row['account_id'], row['campaign_id']))
+        can_refresh,reason = refresh_permission(ctx,team,period[0])
+        return Response({'can_refresh':can_refresh,'refresh_unavailable_reason':reason,'source_status':provenance,'date':day,'employee_uuid':eid,'calculation':result.get((eid,day)),'rows':rows[(page-1)*50:page*50],'count':len(rows),'page':page,'issues':issues,'currencies':sorted({r['currency'] for r in rows})})

@@ -1,0 +1,119 @@
+"""Short scope-bound cache of published reports, after per-request ERP auth."""
+import hashlib
+import json
+import time
+from functools import wraps
+from django.conf import settings
+from django.core.cache import cache
+from rest_framework.response import Response
+
+
+def cached_report(method=None, *, ttl=15, employee_overlays=True, max_bytes=512 * 1024):
+    if method is None:
+        return lambda function: cached_report(function, ttl=ttl, employee_overlays=employee_overlays, max_bytes=max_bytes)
+    @wraps(method)
+    def read(view, request, *args, **kwargs):
+        if not getattr(settings, 'CRM_REPORT_CACHE_ENABLED', False):
+            return method(view, request, *args, **kwargs)
+        ctx = request.auth
+        fields = ('role', 'team_uuid', 'teams', 'employees', 'performance_employees', 'write_teams',
+                  'team_read_access', 'can_read_contacts', 'company_scope', 'scope_version', 'mkt_sales_gross')
+        scope = {k: ctx.get(k) for k in fields}
+        from .mkt_sales_display import POLICY
+        scope['mkt_sales_display_policy'] = POLICY
+        from .models import SalesExchangeRate
+        if getattr(request, 'query_params', {}).get('view') == 'product_day' or '/reports/products/' in getattr(request, 'path', ''):
+            from .models import ProductReference
+            scope['product_catalog'] = list(ProductReference.objects.filter(team_uuid__in=[t['uuid'] for t in ctx.get('teams', [])]).order_by('uuid').values_list('uuid', 'name', 'aliases', 'version'))
+        scope['sales_fx'] = list(SalesExchangeRate.objects.filter(
+            team_uuid__in=[t['uuid'] for t in ctx.get('teams', [])]
+        ).order_by('team_uuid', 'month').values_list('team_uuid', 'month', 'version'))
+        if not ctx.get('team_read_access'):
+            scope['employee_uuid'] = ctx.get('employee_uuid')
+        # Read the key and report in the same database snapshot (see wrapper
+        # below). A committed coverage replacement must bypass the old cache.
+        from .models import CampaignCoverage, EmployeeCampaignCoverage, CpqcPolicy, SheetDay
+        teams = [t['uuid'] for t in ctx.get('teams', [])]
+        if getattr(request, 'query_params', None) is not None:
+            selected_team = request.query_params.get('team')
+            if selected_team in teams:
+                teams = [selected_team]
+            coverage_filter, sheet_filter, policy_filter = {}, {}, {}
+            try:
+                from datetime import date
+                start = date.fromisoformat(request.query_params.get('from', ''))
+                end = date.fromisoformat(request.query_params.get('to', ''))
+                coverage_filter = sheet_filter = {'date__range': (start, end)}
+                policy_filter = {'date_from__lte': end, 'date_to__gte': start}
+            except (TypeError, ValueError):
+                pass  # Endpoint validation retains the original error contract.
+            scope['publications'] = [
+                list(CampaignCoverage.objects.filter(account__connection__team_uuid__in=teams, **coverage_filter).order_by('pk').values_list('pk', 'reset_id')),
+                list(EmployeeCampaignCoverage.objects.filter(account__connection__team_uuid__in=teams, **coverage_filter).order_by('pk').values_list('pk', 'reset_id')) if employee_overlays else [],
+                list(CpqcPolicy.objects.filter(team_uuid__in=teams, committed_at__isnull=False, **policy_filter).order_by('pk').values_list('pk', flat=True)),
+                list(SheetDay.objects.filter(team_uuid__in=teams, **sheet_filter).order_by('pk').values_list('pk', 'batch_id')),
+            ]
+            from .models import CampaignAccount
+            scope['accounts'] = list(CampaignAccount.objects.filter(connection__team_uuid__in=teams)
+                .order_by('pk').values_list('pk', 'name', 'available', 'currency', 'timezone',
+                                           'connection__revision', 'connection__source_revision'))
+            if request.query_params.get('report_source') == 'facebook_sheet' or '/reports/products/' in getattr(request, 'path', ''):
+                from .campaigns import allowed_team
+                from .sheet_metrics import dates
+                from .models import WebcakeReportBinding, WebcakeReportOrder
+                team = allowed_team(ctx, request.query_params.get('team'))
+                period = dates(request.query_params.get('from'), request.query_params.get('to'))
+                from .sales_reconciliation import version
+                scope['sales_reconciliation'] = version(team, period)
+                bindings = WebcakeReportBinding.objects.filter(team_uuid=team)
+                scope['sales_bindings'] = list(bindings.order_by('pk').values())
+                # Only non-PII calculation inputs. Include shipping and state,
+                # not just row count, so corrections cannot keep a stale total.
+                scope['sales_rows'] = list(WebcakeReportOrder.objects.filter(binding__in=bindings,
+                    date__range=(period[0], period[-1])).order_by('pk').values_list(
+                    'pk', 'binding_id', 'date', 'state', 'reason', 'amount', 'currency', 'revision', 'updated_at',
+                    'source__details__normalized__version', 'source__details__normalized__shipping',
+                    'source__details__shipping_fee'))
+        from .report_ratios import RATIO_VERSION
+        key = 'published-report:v2:' + hashlib.sha256(json.dumps([RATIO_VERSION, request.get_full_path(), scope, kwargs], sort_keys=True, default=str).encode()).hexdigest()
+        try:
+            value = cache.get(key)
+            if value is not None:
+                return Response(value, headers={'Cache-Control':'private, no-store'})
+            if not cache.add(key+':lock', True, timeout=10):
+                until = time.monotonic()+2
+                while time.monotonic() < until:
+                    time.sleep(.05)
+                    value = cache.get(key)
+                    if value is not None:
+                        return Response(value, headers={'Cache-Control':'private, no-store'})
+        except Exception:
+            pass  # An unavailable optimization never changes authorization.
+        response = method(view, request, *args, **kwargs)
+        if response.status_code == 200:
+            try:
+                import pickle
+                if len(pickle.dumps(response.data, protocol=pickle.HIGHEST_PROTOCOL)) <= max_bytes:
+                    cache.set(key, response.data, timeout=ttl)
+            except Exception:
+                pass
+        response['Cache-Control'] = 'private, no-store'
+        return response
+    @wraps(method)
+    def consistent(view, request, *args, **kwargs):
+        from .report_snapshot import report_snapshot
+        with report_snapshot():
+            return read(view, request, *args, **kwargs)
+    return consistent
+
+
+def cached_statistics(method):
+    """Only the explicitly versioned Facebook/Sheet report, not mutable CRUD reports."""
+    cached = cached_report(method)
+
+    @wraps(method)
+    def read(view, request, *args, **kwargs):
+        if request.query_params.get('report_source') != 'facebook_sheet':
+            return method(view, request, *args, **kwargs)
+        return cached(view, request, *args, **kwargs)
+    return read

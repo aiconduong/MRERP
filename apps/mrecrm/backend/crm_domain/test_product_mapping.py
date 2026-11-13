@@ -1,0 +1,131 @@
+from copy import deepcopy
+from uuid import uuid4
+from io import StringIO
+import json
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import SimpleTestCase
+from django.test import TransactionTestCase
+from django.db import connection, close_old_connections
+from unittest import skipUnless
+from concurrent.futures import ThreadPoolExecutor
+from .product_mapping import resolve_campaign, resolve_webcake, campaign_candidate, key, load_catalog
+from .models import ProductReference
+from .test_cpqc import CpqcTests
+
+
+def catalog(name='JUICE – GREEN JUICE FOR GOLDEN HEALTH'):
+    return [dict(uuid=str(uuid4()),name=name,name_key=key(name),aliases=[],version=1)]
+
+
+class ProductResolutionTests(SimpleTestCase):
+    def test_real_campaign_shapes_and_aliases(self):
+        c=catalog()
+        for tail in [' - Test 22/10 VD6 Scale','-23/10 - Bản sao','-[ADA1F9FE9C94]-23/10-TEST-3 - Bản sao']:
+            r=resolve_campaign('LINHTX-VIT-'+c[0]['name']+tail,c)
+            self.assertEqual(r['product_uuid'],c[0]['uuid'])
+        self.assertIsNone(resolve_campaign('LINHTX-VIT-'+c[0]['name']+'-unrecognized',c)['product_uuid'])
+        self.assertEqual(campaign_candidate('LINHTX-VIT-BOOK-2'),'')
+        c[0]['aliases']=['JUICE GOLDEN HEALTH']
+        self.assertEqual(resolve_campaign('LINHTX-VIT-JUICE GOLDEN HEALTH - Test 22/10',c)['product_uuid'],c[0]['uuid'])
+
+    def test_no_partial_or_fuzzy_matching(self):
+        c=catalog('ROLL')
+        for name in ['ROLLS','ROLLING','ROLL-other-suffix']:
+            self.assertIsNone(resolve_campaign('LINHTX-VIT-'+name,c)['product_uuid'])
+        self.assertIsNone(resolve_campaign('ROLL',c)['product_uuid'])
+        c+=catalog('ROLL')
+        self.assertEqual(resolve_campaign('LINHTX-VIT-ROLL',c)['reason'],'ambiguous_alias')
+
+    def test_real_payload_literal_and_nested_book_selection(self):
+        c=catalog()
+        p={'product':'product','fields':{'radio':{'ads':'TRUONGEDU','radio_input_2':'Buy 1 Book "JUICE – GREEN JUICE FOR GOLDEN HEALTH" = 699 PHP + 80 PHP Shipping COD'}}}
+        before=deepcopy(p)
+        self.assertEqual(resolve_webcake(p,c)['product_uuid'],c[0]['uuid'])
+        self.assertEqual(p,before)
+        p['fields']['radio']['radio_input_2']='Buy Combo 2 Books "JUICE – GREEN JUICE FOR GOLDEN HEALTH" + "SALADS AND COLD DISHES" = 1199 PHP + Freeship'
+        self.assertEqual(resolve_webcake(p,c)['reason'],'combo_primary_unknown')
+        p['product']=c[0]['name']
+        self.assertEqual(resolve_webcake(p,c)['product_uuid'],c[0]['uuid'])
+        p['fields']['product']='UNKNOWN'
+        self.assertEqual(resolve_webcake(p,c)['reason'],'explicit_product_unmapped')
+
+    def test_combo_one_title_and_multiple_choices_do_not_guess(self):
+        c=catalog('BOOK')
+        p={'fields':{'radio':{'combo':'Buy Combo 2 Books "BOOK" = 1199 PHP + Freeship'}}}
+        self.assertEqual(resolve_webcake(p,c)['reason'],'combo_primary_unknown')
+        p['fields']['radio']['combo']=['Buy 1 Book "BOOK" = 699 PHP + 80 PHP ship','Buy 1 Book "OTHER" = 699 PHP + 80 PHP ship']
+        self.assertEqual(resolve_webcake(p,c)['reason'],'multiple_selections')
+        self.assertEqual(resolve_webcake({'product':'product'},c)['reason'],'missing_selection')
+
+
+class ProductReferenceIntegrationTests(CpqcTests):
+    def test_mapping_does_not_change_mkt_money_or_scope(self):
+        from .models import CampaignDay
+        CampaignDay.objects.all().update(name='NV001-VIT-JUICE – GREEN JUICE FOR GOLDEN HEALTH - Test 22/10 VD6 Scale')
+        self.publish()
+        before=self.report().data
+        ProductReference.objects.create(team_uuid=self.team,name='JUICE – GREEN JUICE FOR GOLDEN HEALTH',name_key=key('JUICE – GREEN JUICE FOR GOLDEN HEALTH'))
+        after=self.report().data
+        self.assertEqual(before,after)
+        detail=self.report(view='product_day').data
+        self.assertEqual(detail['metrics'],before['metrics'])
+        self.assertEqual(detail['product_costs']['rows'][0]['name'],'JUICE – GREEN JUICE FOR GOLDEN HEALTH')
+        self.assertEqual(detail['product_costs']['rows'][0]['product_uuid'],str(ProductReference.objects.get().pk))
+        self.assertEqual(load_catalog(uuid4()),[])
+        self.assertEqual(detail['product_costs']['ad_cost'],before['metrics']['ad_cost'])
+
+    def test_reconciliation_dry_run_and_apply_idempotent(self):
+        output=StringIO()
+        call_command('reconcile_products',team=self.team,stdout=output)
+        self.assertEqual(ProductReference.objects.count(),0)
+        first=json.loads(output.getvalue())
+        self.assertTrue(first['inbox_unchanged'])
+        for _ in range(2):
+            call_command('reconcile_products',team=self.team,apply=True,actor=self.me,reason='QA reporting reference discovery',stdout=StringIO())
+        self.assertEqual(ProductReference.objects.filter(team_uuid=self.team).count(),1)
+
+    def test_alias_change_version_scope_collision_and_audit(self):
+        from .models import Audit
+        a=ProductReference.objects.create(team_uuid=self.team,name='ALPHA',name_key='alpha')
+        b=ProductReference.objects.create(team_uuid=self.team,name='BETA',name_key='beta')
+        options=dict(team=self.team,product=a.pk,expected_version=1,actor=self.me,reason='Verified matching source title',stdout=StringIO())
+        for overrides in [dict(team=uuid4()),dict(expected_version=9),dict(alias=['BETA']),dict(alias=['product'])]:
+            with self.assertRaises(CommandError):
+                call_command('set_product_aliases',**{**options,**overrides})
+        call_command('set_product_aliases',**options,alias=['FIRST BOOK'])
+        a.refresh_from_db()
+        self.assertEqual(a.version,2)
+        self.assertEqual(resolve_campaign('NV001-VIT-FIRST BOOK',load_catalog(self.team))['product_uuid'],str(a.pk))
+        self.assertEqual(Audit.objects.filter(action='product.reference.aliases').count(),1)
+        with self.assertRaises(CommandError):
+            call_command('set_product_aliases',**options,alias=[])
+        # An alias must not be auto-discovered as a second canonical product.
+        from .models import CampaignDay
+        CampaignDay.objects.all().update(name='NV001-VIT-FIRST BOOK')
+        call_command('reconcile_products',team=self.team,apply=True,actor=self.me,reason='QA alias discovery check',stdout=StringIO())
+        self.assertEqual(ProductReference.objects.filter(team_uuid=self.team).count(),2)
+
+
+@skipUnless(connection.vendor == 'postgresql', 'Row locks require PostgreSQL')
+class ProductReferenceConcurrentTests(TransactionTestCase):
+    def test_concurrent_alias_claim_has_one_winner(self):
+        from .models import WriteLock, Audit
+        WriteLock.objects.get_or_create(pk=1)
+        team,actor=uuid4(),uuid4()
+        products=[ProductReference.objects.create(team_uuid=team,name=name,name_key=name.lower()) for name in ('ALPHA','BETA')]
+        def claim(product):
+            close_old_connections()
+            try:
+                call_command('set_product_aliases',team=team,product=product.pk,expected_version=1,
+                    actor=actor,alias=['SHARED TITLE'],reason='Concurrent QA alias claim',stdout=StringIO())
+                return 'ok'
+            except CommandError:
+                return 'conflict'
+            finally:
+                close_old_connections()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results=list(pool.map(claim,products))
+        self.assertCountEqual(results,['ok','conflict'])
+        self.assertEqual(Audit.objects.filter(action='product.reference.aliases').count(),1)
+        self.assertEqual(resolve_campaign('NV001-VIT-SHARED TITLE',load_catalog(team))['reason'],'matched')
