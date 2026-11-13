@@ -19,26 +19,31 @@ test('Một Bảng công: HR đăng Excel/ảnh, Leader đọc, Staff và Team k
  await page.getByLabel('Team bảng công',{exact:true}).selectOption({label:'Alpha'});await page.getByLabel('Tháng bảng công Team').fill('2026-09')
  await expect(page.getByRole('button',{name:'Lịch nghỉ của tôi',exact:true})).toHaveCount(0)
  await expect(page.getByRole('button',{name:'Lịch nghỉ Team',exact:true})).toHaveCount(0)
- await page.getByRole('button',{name:'Nhập Excel tháng',exact:true}).click();await page.getByLabel('File bảng công',{exact:true}).setInputFiles(path.join(root,'tmp/unified-attendance.xlsx'))
- await capture('upload')
- await page.getByRole('button',{name:'Xem trước',exact:true}).click();await expect(page.getByRole('heading',{name:'Kiểm tra bảng công'})).toBeVisible()
- for(const code of ['00001',...Array.from({length:7},(_,i)=>`UFT${String(i+2).padStart(2,'0')}`)]){const match=page.getByLabel(`Ghép mã ${code}`);if(await match.count())await match.selectOption(await match.locator('option').filter({hasText:code==='00001'?'STF01':code}).getAttribute('value')??'')}
- const replace=page.getByRole('checkbox',{name:/Tôi xác nhận thay thế/});if(await replace.count())await replace.check()
- await capture('preview')
- await page.getByRole('button',{name:'Đăng bảng công',exact:true}).click();await expect(page.locator('.unified-notice')).toContainText('Đã đăng bảng công')
- await expect(page.locator('.unified-month-grid')).toContainText('Nguyễn Minh Anh');await expect(page.locator('.unified-month-grid thead th')).toHaveCount(32)
- await role('leader.demo');await page.getByLabel('Tháng bảng công Team').fill('2026-09');await expect(page.locator('.unified-month-grid')).toContainText('Nguyễn Minh Anh');await expect(page.getByLabel('Team bảng công',{exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Đăng bảng công',exact:true})).toHaveCount(0);await expect(page.getByText('Đang mở bảng công…',{exact:true})).toHaveCount(0)
+ // The monthly Excel upload button was replaced by the HR month import (ADR-0039). Publish the
+ // synthetic September workbook through the board API with attendance mapping, then keep the
+ // per-persona scope checks below.
+ const env={...process.env,PYTHONPATH:path.join(root,'apps/mrerp/backend'),DJANGO_SETTINGS_MODULE:'config.settings'}
+ const mapping=JSON.parse(execFileSync(python,['-c',"import django,json; django.setup(); from people_domain.models import Employee; m={'00001':str(Employee.objects.get(employee_code='STF01').pk)}; m.update({e.employee_code:str(e.pk) for e in Employee.objects.filter(employee_code__startswith='UFT')}); print(json.dumps(m))"],{cwd:root,env}).toString())
+ const csrf=(await page.context().cookies()).find(c=>c.name==='csrftoken')!.value
+ const team=(await (await page.request.get('/api/v1/leave/team-boards/options/')).json()).teams.find((t:{name:string})=>t.name==='Alpha').uuid
+ const upload=await page.request.post('/api/v1/leave/team-boards/upload-preview/',{headers:{'X-CSRFToken':csrf},multipart:{team_uuid:team,month:'2026-09',title:'Bảng công tháng 9',read_attendance:'true',file:{name:'unified-attendance.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:fs.readFileSync(path.join(root,'tmp/unified-attendance.xlsx'))}}})
+ expect(upload.status(),await upload.text()).toBe(201)
+ const published=await page.request.post(`/api/v1/leave/team-boards/${(await upload.json()).uuid}/publish/`,{headers:{'X-CSRFToken':csrf},data:{mappings:mapping,replace_existing:true}})
+ expect(published.status(),await published.text()).toBe(200)
+ await page.reload();await page.getByRole('button',{name:'Nghỉ & Công',exact:true}).click();await page.getByLabel('Team bảng công',{exact:true}).selectOption({label:'Alpha'});await page.getByLabel('Tháng bảng công Team').fill('2026-09')
+ await expect(page.getByRole('region',{name:'Tổng hợp công HR'})).toContainText('Nguyễn Minh Anh')
+ await role('leader.demo');await page.getByLabel('Tháng bảng công Team').fill('2026-09');await expect(page.getByRole('region',{name:'Tổng hợp công HR'})).toContainText('Nguyễn Minh Anh');await expect(page.getByLabel('Team bảng công',{exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Đăng bảng công',exact:true})).toHaveCount(0);await expect(page.getByText('Đang mở bảng công…',{exact:true})).toHaveCount(0)
  await capture('leader')
  await page.getByRole('button',{name:'Xem file HR',exact:true}).click();await expect(page.getByRole('region',{name:'Nội dung Excel bảng công'})).toBeVisible();await page.getByRole('button',{name:'Ẩn file HR',exact:true}).click()
- await role('staff.demo');await page.getByLabel('Tháng bảng công Team').fill('2026-09');await expect(page.locator('.unified-month-grid')).toContainText('Nguyễn Minh Anh');await expect(page.getByRole('button',{name:'Đăng bảng công',exact:true})).toHaveCount(0)
+ await role('staff.demo');await page.getByLabel('Tháng bảng công Team').fill('2026-09');await expect(page.getByRole('region',{name:'Tổng hợp công HR'})).toContainText('Nguyễn Minh Anh');await expect(page.getByRole('button',{name:'Đăng bảng công',exact:true})).toHaveCount(0)
  const privateData=await (await page.request.get('/api/v1/leave/actual-attendance/?month=2026-09')).json();expect(privateData.employees.map((e:{code:string})=>e.code)).toEqual(['STF01'])
- await role('other.demo');await page.getByLabel('Tháng bảng công Team').fill('2026-09');await expect(page.locator('.unified-month-grid')).not.toContainText('Nguyễn Minh Anh')
+ await role('other.demo');await page.getByLabel('Tháng bảng công Team').fill('2026-09');await expect(page.getByRole('region',{name:'Tổng hợp công HR'})).not.toContainText('Nguyễn Minh Anh')
  const imgPage=await browser.newPage({viewport:{width:1000,height:400}});await imgPage.setContent('<body style="font:20px Arial;padding:20px;background:white"><h2>BẢNG CÔNG TEAM ALPHA · 05–10/10</h2><table border="1" cellpadding="16"><tr><th>Nhân sự</th><th>5 / T2</th><th>6 / T3</th><th>7 / T4</th><th>8 / T5</th><th>9 / T6</th><th>10 / T7</th></tr><tr><td>Nguyễn Minh Anh</td><td>x</td><td>x/2</td><td>x</td><td>x</td><td>x</td><td>x</td></tr></table><p>Dữ liệu minh họa</p></body>');const buffer=await imgPage.screenshot();await imgPage.close()
  await role('hr.demo');await page.getByLabel('Team bảng công',{exact:true}).selectOption({label:'Alpha'});await page.getByLabel('Tháng bảng công Team').fill('2026-10');await page.getByLabel('Kỳ xem bảng công').selectOption('week-1');await expect(page.getByLabel('Kỳ xem bảng công')).toContainText('Đầu tháng · 01/10–03/10');await capture('week-empty');await page.getByRole('button',{name:'Đăng ảnh tuần',exact:true}).click();await page.getByLabel('File bảng công',{exact:true}).setInputFiles({name:'team-alpha.png',mimeType:'image/png',buffer});await page.getByRole('button',{name:'Xem trước',exact:true}).click();await page.locator('.team-board-image img').evaluate((img:HTMLImageElement)=>img.decode());await expect(page.getByText('Ảnh đăng nguyên bản cho Team, không tự cập nhật số công.',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Đăng bảng công',exact:true}).click();await expect(page.locator('.unified-notice')).toContainText('Đã đăng bảng công')
  await expect(page.getByRole('button',{name:'Thay ảnh',exact:true})).toBeVisible()
  await page.getByLabel('Kỳ xem bảng công').selectOption('week-2');await expect(page.getByText('HR chưa đăng ảnh kỳ này',{exact:true})).toBeVisible();await expect(page.locator('.team-board-image img')).toHaveCount(0);await capture('week-empty-other')
  await page.getByLabel('Kỳ xem bảng công').selectOption('head');await expect(page.getByText('HR chưa đăng ảnh kỳ này',{exact:true})).toBeVisible()
- await page.getByLabel('Kỳ xem bảng công').selectOption('month');await expect(page.locator('.team-board-image img')).toHaveCount(0);await expect(page.getByRole('button',{name:'Nhập Excel tháng',exact:true})).toBeVisible()
+ await page.getByLabel('Kỳ xem bảng công').selectOption('month');await expect(page.locator('.team-board-image img')).toHaveCount(0);await expect(page.getByLabel('Nhập Excel công tháng')).toBeVisible()
  await page.getByLabel('Kỳ xem bảng công').selectOption('week-1');await expect(page.getByRole('button',{name:'Thay ảnh',exact:true})).toBeVisible()
  const boardList=`/api/v1/leave/team-boards/?month=2026-10&period=week-1&team_uuid=${await page.getByLabel('Team bảng công',{exact:true}).inputValue()}`
  const before=await (await page.request.get(boardList)).json()
