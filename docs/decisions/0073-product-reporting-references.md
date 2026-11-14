@@ -33,3 +33,15 @@ Xem [vận hành và mapping còn thiếu](../operations/product-mapping.md), [Q
 Người sở hữu duyệt endpoint đọc riêng và đưa giao diện đã duyệt lên VPS. Bảng mới là phép phân nhóm cùng snapshot Tổng hợp MKT, không có sổ tiền thứ hai. `ProductReference` UUID dùng làm bộ lọc nguồn; không thay hợp đồng chi phí sản phẩm của Quảng cáo. Dữ liệu lịch sử chỉ có tổng và combo chưa có sản phẩm báo cáo đi vào nhóm chưa xác định, không tạo đơn giả. CPQC chưa phân bổ giữ trong tổng Team. Mỗi ngày phải bảo toàn count/value/ad_cost; sai lệch trả lỗi thay vì công bố số khác MKT.
 
 Tab Ads lấy UUID/vị trí từ context ERP và kiểm lại Team tại server. Tổng Team trả riêng với người được xem Team; người chỉ xem mình không nhận tổng ngoài quyền. Cache và freshness của endpoint mới gồm catalog/version cùng phiên bản nguồn và phạm vi quyền. Không thêm migration, quyền ghi mapping hoặc thao tác sửa đơn. Xem [kiểm thử và triển khai](../testing/product-summary-20261110.md).
+
+
+## Sửa nhận diện sản phẩm và encoding được duyệt — 14/11/2026
+
+Người dùng yêu cầu sửa bộ ghép sản phẩm, hợp nhất biến thể tên JUICE lỗi mã hóa, giữ nguyên doanh số/số đơn/CPQC và đối chiếu trên bản sao trước khi đưa VPS. Chỉ đổi lớp phân nhóm báo cáo, không sửa đơn, payload, snapshot hoặc lịch sử tiền.
+
+- Đọc tên sách một cuốn sau `Buy 1 BOOK:` không bắt buộc ngoặc kép; nhận thêm mẫu `Buy COMBO: 1 BOOK...` và các tên sách được nêu rõ. Không chọn cuốn đầu làm sản phẩm đại diện.
+- Với form sách có lựa chọn mua hàng, `radio_input_2` chứa tên thuần được đối chiếu catalog trong cùng Team như một căn cứ sản phẩm đại diện. Giá trị Buy trong trường này vẫn là lựa chọn mua, không phải tên thuần. Chỉ trường này đứng một mình không đủ. Tên sản phẩm tường minh là căn cứ chính; tên gói mua/ấn bản chỉ dùng dự phòng vì có thể khác tên đại diện. Không dùng cặp tên này để tự tạo alias toàn cục. Các trường sản phẩm tường minh mâu thuẫn nhau vẫn giữ chưa xác định. Tên chưa có catalog không tự fuzzy-match.
+- Bổ sung catalog từ tên sách đầy đủ đã lưu bằng command `reconcile_products --source webcake`: mặc định dry-run, apply có actor/reason/audit và idempotency. Không đọc Meta/Webcake mới; không lấy tên page/khách hay mọi radio làm tên sản phẩm.
+- Hậu tố campaign chỉ mở rộng grammar đã kiểm chứng: EDU kèm số, BÀI/P/ĐH/CAMP/NHÓM kèm số, ngày và các marker cũ; không cắt hậu tố bất kỳ.
+- `product-reference-v2` phục hồi một lần encoding UTF-8 bị đọc nhầm cp1252/latin1 nếu round-trip khớp và dấu hiệu lỗi giảm, không bỏ ký tự. Khi biến thể lỗi trùng duy nhất tên chuẩn, Catalog trả chung UUID chuẩn và redirect UUID cũ khi lọc. Bản ghi nguồn và hai UUID catalog gốc vẫn giữ; không xóa lịch sử. Nhiều ứng viên chuẩn thì không tự chọn.
+- Cache/freshness sản phẩm chứa phiên bản resolver, tránh trả kết quả cũ. Tổng Team/người/ngày phải giữ nguyên cả khi dịch chuyển tiền từ nhóm chưa xác định sang sản phẩm đúng. Admin vẫn 90% trong Tổng hợp MKT; không mở rộng policy sang báo cáo sản phẩm.

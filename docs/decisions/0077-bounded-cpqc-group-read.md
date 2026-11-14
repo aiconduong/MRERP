@@ -2,6 +2,7 @@
 
 - Status: `Accepted`
 - Date: `2026-11-13`
+- Bổ sung: [ADR-0078](0078-cpqc-request-budget.md) thay kiểm quyền đầu/cuối nhóm bằng đầu/cuối lượt khi bật `FACEBOOK_CPQC_RUN_READ=1`.
 - Approval: Người dùng yêu cầu triển khai giảm kiểm quyền và metadata lặp, giữ nguyên quyền, đủ dữ liệu, không ảnh hưởng luồng khác và đo bằng dữ liệu thật.
 
 ## Quyết định

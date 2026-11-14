@@ -36,6 +36,10 @@ Reader yêu cầu 500 dòng mỗi trang danh sách/Insights (cố định server
 
 Theo [ADR-0077](../decisions/0077-bounded-cpqc-group-read.md), GET `/v1/legacy/cost-group` nhận đúng accounts/from/to/revision; tối đa 3 account duy nhất, cùng kỳ. Reader kiểm ads_read đầu/cuối, metadata một lần mỗi account và đọc hết trang Insights với trường CPQC cố định. Không cache quyền lâu dài, không trả partial pages; giữ kiểm revision giữa các phép đọc và kiểm quyền công bố tại CRM. Trả accounts keyed theo account ID, mỗi phần có account/data/pages hoặc lỗi invalid_data, cùng revision/from/to/complete và telemetry tổng. Lỗi nguồn/quyền/timeout làm fail toàn response. Operation cũ giữ tương thích. Chi tiết ngân sách, retry và rollback ở ADR.
 
+## Phiên lượt CPQC — 13/11/2026
+
+Theo [ADR-0078](../decisions/0078-cpqc-request-budget.md), GET `/v1/legacy/cost-run` chỉ nhận revision: Reader kiểm ads_read một lần, đọc `me/adaccounts` (id/name/currency/timezone_name, đủ trang) và trả `run` 32 ký tự hex, số tài khoản, `expires_in` 1800 giây và telemetry. Phiên chỉ nằm trong bộ nhớ Reader, gắn revision, tối đa 8 phiên; không lưu dòng Insights, cursor hay token. `cost-group` nhận thêm `run` tùy chọn: khi có, Reader bỏ kiểm quyền đầu/cuối nhóm và dùng metadata của phiên; tài khoản không có trong danh sách vẫn đọc metadata riêng. Phiên không tồn tại, hết hạn hoặc khác revision trả mã `run`, không đọc dữ liệu; CRM bắt đầu đúng một phiên mới. Revision vẫn kiểm giữa các trang và CRM vẫn kiểm quyền trước/sau công bố. Khi mức chờ pacer đổi, Reader log `meta_usage` chỉ gồm phần trăm usage lớn nhất theo header app/ad_account/business. `ads-identities` nhớ 6 giờ khi Meta từ chối truy vấn Ad mở rộng nhưng chấp nhận truy vấn đơn giản của cùng Ad, để không tốn một request mỗi đợt; Ad ID sai không được ghi nhớ.
+
 
 ## Cấu hình chỉ định — ADR-0038 (15/10/2026)
 
@@ -54,3 +58,11 @@ Thay quy tắc lấy tháng trước của ADR-0059/0061: chỉ nhận kỳ thu�
 Bổ sung 12/11: đọc metadata theo nhóm tối đa20 Ad ID duy nhất qua GET nội bộ `/v1/legacy/ads-identities?ads=ID,ID`. Không nhận fields/path/URL/method tùy ý. Reader kiểm quyền một lần, gọi GET từng Ad ID với trường cố định `id,account_id,campaign_id,campaign{id,account_id,name}`. Nguồn không hỗ trợ mở rộng trường thì dùng đường phẳng `ads-identity` và dùng lại metadata Campaign trong nhóm; vẫn kiểm đầy đủ quan hệ Ad–Campaign–Account, whitelist kết quả và revision. Không mở Graph root hoặc batch POST. Thời hạn nhóm590 giây, client592 giây trong deadline600 giây; không tăng tốc độ Meta. Nếu hết ngân sách, trả riêng ID đã xác minh và lỗi cho các ID còn lại; lỗi không biến thành thiếu ID/radio fallback. Giữ ads_read, mTLS, pacing và Retry-After; không gọi Insights, không sửa quảng cáo. CRM gom Ad ID đang chờ, cache một lần và ưu tiên xử lý receipt đã có bằng chứng; mỗi receipt vẫn tự kiểm Team, radio, giá, blacklist và trùng trước công bố.
 
 GET nội bộ `/v1/legacy/ads-identity?ad=ID&campaign=ID` (ít nhất một ID), chỉ số 1–40 chữ số, thêm revision tùy chọn. Reader gọi metadata cố định `id,account_id,campaign_id` cho Ad và `id,account_id,name` cho Campaign, kiểm quan hệ cả hai và tài khoản. Trả ad_id/campaign_id/account_id/campaign_name đã whitelist; không nhận fields, URL hay path tự do. mTLS, pacing, cache/coalescing và quyền ads_read hiện hành giữ nguyên. Đây là metadata, không lấy Insights tháng cũ. CRM kiểm tài khoản/nhân sự trong Team và lịch sử nhận diện không mâu thuẫn trước dùng UUID. Cache thành công 1 giờ, lỗi nguồn 5 phút; retry không tự hạ xuống radio.
+
+## Thông tin nguồn — 14/11/2026
+
+Theo [ADR-0080](../decisions/0080-leader-team-ad-accounts.md), `GET /v1/legacy/source-info` chỉ nhận revision.
+
+Reader kiểm `ads_read`, rồi đọc `me` và `app` với đúng trường `id,name`, và đọc `me/adaccounts` với các trường `id,name,account_status,currency,business{id,name}`, đủ mọi trang. Các quyền đã cấp lấy lại từ bước kiểm `ads_read`, không gọi Meta thêm.
+
+Response gồm `identity`, `app`, `permissions`, `accounts` (kèm Business Manager sở hữu) và `timing`. Không trả token, đoạn token, cursor hay trường nào khác. Dòng nào chứa token hoặc sai định dạng thì cả response bị từ chối. Revision được kiểm lại trước khi trả.

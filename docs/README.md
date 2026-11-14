@@ -178,3 +178,5 @@ Kết nối Webcake theo Team và phân bổ page: [QA 10/11](testing/webcake-te
 - [QA lịch sử Webcake theo Team — 10/11/2026](testing/webcake-history-qa-20261110.md).
 
 - Tối ưu kiểm quyền/metadata CPQC: [ADR-0077](decisions/0077-bounded-cpqc-group-read.md), [contract reader](architecture/facebook-reader-contract.md), [đo dữ liệu thật](testing/cpqc-group-read-20261113.md).
+
+- Đề xuất giảm request/chờ CPQC: [ADR-0078](decisions/0078-cpqc-request-budget.md) (Option B Accepted), [số đo pacing VPS](testing/cpqc-pacing-measure-20261113.md).

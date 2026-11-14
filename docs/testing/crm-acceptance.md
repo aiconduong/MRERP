@@ -281,3 +281,15 @@ Admin gốc; CEO không admin/Leader/Backoffice/Ads/viewer 90%, cùng ô/tổng,
 - CPQC / doanh số hiển thị, 100% và90% theo danh tính hiện hành; làm tròn, màu, tỷ lệ trên100% và số thập phân nhỏ giữ đúng.
 - Tooltip phân biệt giá trị quy ước với phép chia; không tuyên bố dữ liệu đã đầy đủ.
 - Không đổi tiền, số đơn, lịch đồng bộ, xếp hạng hoặc công thức KPI/thưởng.
+
+
+## Tổng hợp MKT: mọi tài khoản 90% — 14/11/2026
+
+Theo cập nhật ADR-0075: admin, CEO, Leader, Ads cùng nhận 90% doanh số nguồn cho từng ô ngày/người/Team/tổng kỳ. Claim admin cũ không mở ngoại lệ. Kiểm tra API, cache đổi phiên bản, Decimal và projection idempotent; CPQC, số đơn, tỷ giá, lịch sử nguồn và báo cáo sản phẩm giữ nguyên. %CPQC chia theo doanh số đang hiển thị.
+
+
+## Lịch sử ba tháng và hàng chờ theo ngày — 14/11/2026
+
+Đã chốt theo [ADR-0079](../decisions/0079-crm-history-window-review-days.md). Kiểm cửa sổ tháng hiện tại + hai tháng trước, chuyển năm/tháng 2/biên giờ Việt Nam; query URL/export/detail không vượt kỳ; CEO/Backoffice/accountant không đổi Team scope. Kiểm review ngày mới nhất trước phân trang, tổng ngày theo lọc, ngày thiếu cuối, không sửa đơn/tiền khi chỉ xem, desktop/mobile và duyệt nhóm.
+
+Bằng chứng: [kiểm thử và triển khai cửa sổ lịch sử](crm-history-window-20261114.md).

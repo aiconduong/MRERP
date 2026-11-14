@@ -115,3 +115,15 @@ Theo [ADR-0067](../decisions/0067-employee-day-cpqc-refresh.md), Reload một ng
 `cpqc/trace/` bổ sung `source_status` (`scope=known_employee_accounts`, `published`, `expected`, `last_fetched_at`) và `refresh_unavailable_reason`. Đếm tài khoản đã biết của nhân sự trong phạm vi được xem, đúng ngày và bộ lọc tài khoản; snapshot chung hoặc overlay mới hơn của đúng người. Snapshot complete có số 0 vẫn được tính; lượt chưa công bố/lỗi không cập nhật số nguồn hay giờ lấy. Thời điểm là lần lấy nguồn gần nhất trong các snapshot đang dùng, không phải thời điểm hoàn tất toàn bộ nguồn. Không khẳng định bao phủ toàn Team.
 
 Reload luôn có vị trí trong dialog; chưa được phép thì khóa nút và nêu lý do, không mở rộng quyền. Chi tiết tự đọc lại mỗi 30 giây/khi quay lại cửa sổ, giữ bảng đang có. Thay nhãn Đủ/Chưa đủ nguồn bằng thời điểm và số nguồn nhân sự. Không sửa tiền, công thức, lịch lấy hoặc dữ liệu lịch sử.
+
+### Nguồn CPQC của Team (14/11/2026)
+
+Theo [ADR-0080](../decisions/0080-leader-team-ad-accounts.md), đợt 1:
+
+- `GET campaigns/source/?team=`: CEO, Leader và Ads trong phạm vi Team được xem. Trả về:
+  - `source`: `fingerprint` (8 ký tự đầu của source revision), `checked_at`, `configured`. Riêng CEO và Leader thấy thêm `identity`, `app`, `permissions`, `businesses` khi đã có lần kiểm tra.
+  - `accounts`: `account_id`, `access` (`readable`, `inactive`, `missing_permission`, `unknown`), Business Manager, `last_fetched_at`, lỗi gần nhất trong 3 ngày nếu chưa có lần thành công nào sau đó, `cpqc` (`counting` hoặc `blocked`), `shared_with`.
+  - `can_refresh`.
+- `GET campaigns/source/` (không có team): tóm tắt cho mọi Team trong phạm vi người xem.
+- `POST campaigns/source/` với `{team, action: "refresh"}`: chỉ CEO hoặc Leader của Team (Leader có `team_read_access` thì Team phải nằm trong `write_teams`). Gọi Reader `source-info`, mỗi revision tối đa một lần mỗi 60 giây, lưu kết quả vào cache 24 giờ theo source revision.
+- Không có token hay đoạn token nào trong response. Lỗi từ Reader trả 502 hoặc 409 và không được lưu vào cache.

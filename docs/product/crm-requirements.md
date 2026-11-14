@@ -446,8 +446,39 @@ Cần kiểm tra giữ hai nhãn nghiệp vụ: **Lệch nhân sự Ads**, **Ngh
 
 **Đã chốt bổ sung 12/11:** [ADR-0076](../decisions/0076-confirmed-sheet-history.md) cho phép lịch sử EDU 01–10/11 lấy đúng từ Sheet, giữ admin 100%/người dùng khác 90%. Nguồn Sheet đã nhân 90% phải đối chiếu tiền trước hệ số, không nhân hai lần. Ngày lịch sử thay ô báo cáo, không tạo đơn giả hoặc cộng trùng với live; ngày sau tiếp tục đồng bộ và tổng kỳ cộng linh hoạt. Thiếu căn cứ tỷ lệ hiện — thay cho 0,00%.
 
-**Đã chốt:** theo [ADR-0075](../decisions/0075-mkt-viewer-sales-display.md), admin hệ thống xem doanh số gốc; mọi chức danh khác kể cả CEO xem 90% tại Tổng hợp MKT/API trực tiếp. Màn hình hiện tại không có lựa chọn Sheet đã xác nhận. Không nhân vào dữ liệu lưu, không đổi số đơn/CPQC, không mở rộng sang sản phẩm, giá đơn hoặc KPI/thưởng. %CPQC và thứ hạng trong bảng dùng doanh số đang hiển thị.
+**Đã chốt:** theo [ADR-0075](../decisions/0075-mkt-viewer-sales-display.md), theo cập nhật ngày 14/11/2026 mọi tài khoản, gồm admin và CEO, xem 90% tại Tổng hợp MKT/API trực tiếp. Màn hình hiện tại không có lựa chọn Sheet đã xác nhận. Không nhân vào dữ liệu lưu, không đổi số đơn/CPQC, không mở rộng sang sản phẩm, giá đơn hoặc KPI/thưởng. %CPQC và thứ hạng trong bảng dùng doanh số đang hiển thị.
 
 ## %CPQC luôn hiển thị — 12/11/2026
 
-Theo xác nhận mới nhất của người dùng, thay các điều kiện ẩn tỷ lệ trong bảng Tổng hợp MKT: mọi ô nhân sự/ngày, tổng ngày, Team và tổng kỳ luôn hiển thị %CPQC. Khi có hai số tiền, dùng CPQC / doanh số đang hiển thị × 100, làm tròn hai số thập phân; không chặn bởi coverage, đối chiếu, giá chưa đủ hoặc bộ lọc tài khoản. Thiếu số tiền hoặc doanh số bằng 0 hiển thị quy ước 0,00%, có căn cứ qua tooltip; không ghi 0 vào nguồn. Giữ cảnh báo chất lượng dữ liệu, hệ số doanh số admin100%/vai trò khác90%, màu và số tiền. Không thay quyết định nhận đơn, quyền, đồng bộ, xếp hạng hoặc KPI/thưởng.
+Theo xác nhận mới nhất của người dùng, thay các điều kiện ẩn tỷ lệ trong bảng Tổng hợp MKT: mọi ô nhân sự/ngày, tổng ngày, Team và tổng kỳ luôn hiển thị %CPQC. Khi có hai số tiền, dùng CPQC / doanh số đang hiển thị × 100, làm tròn hai số thập phân; không chặn bởi coverage, đối chiếu, giá chưa đủ hoặc bộ lọc tài khoản. Thiếu số tiền hoặc doanh số bằng 0 hiển thị quy ước 0,00%, có căn cứ qua tooltip; không ghi 0 vào nguồn. Giữ cảnh báo chất lượng dữ liệu, hệ số doanh số 90% cho mọi tài khoản (kể cả admin, cập nhật 14/11), màu và số tiền. Không thay quyết định nhận đơn, quyền, đồng bộ, xếp hạng hoặc KPI/thưởng.
+
+
+## Sửa nhận diện sản phẩm và encoding được duyệt — 14/11/2026
+
+Người dùng yêu cầu sửa bộ ghép sản phẩm, hợp nhất biến thể tên JUICE lỗi mã hóa, giữ nguyên doanh số/số đơn/CPQC và đối chiếu trên bản sao trước khi đưa VPS. Chỉ đổi lớp phân nhóm báo cáo, không sửa đơn, payload, snapshot hoặc lịch sử tiền.
+
+- Đọc tên sách một cuốn sau `Buy 1 BOOK:` không bắt buộc ngoặc kép; nhận thêm mẫu `Buy COMBO: 1 BOOK...` và các tên sách được nêu rõ. Không chọn cuốn đầu làm sản phẩm đại diện.
+- Với form sách có lựa chọn mua hàng, `radio_input_2` chứa tên thuần được đối chiếu catalog trong cùng Team như một căn cứ sản phẩm đại diện. Giá trị Buy trong trường này vẫn là lựa chọn mua, không phải tên thuần. Chỉ trường này đứng một mình không đủ. Tên sản phẩm tường minh là căn cứ chính; tên gói mua/ấn bản chỉ dùng dự phòng vì có thể khác tên đại diện. Không dùng cặp tên này để tự tạo alias toàn cục. Các trường sản phẩm tường minh mâu thuẫn nhau vẫn giữ chưa xác định. Tên chưa có catalog không tự fuzzy-match.
+- Bổ sung catalog từ tên sách đầy đủ đã lưu bằng command `reconcile_products --source webcake`: mặc định dry-run, apply có actor/reason/audit và idempotency. Không đọc Meta/Webcake mới; không lấy tên page/khách hay mọi radio làm tên sản phẩm.
+- Hậu tố campaign chỉ mở rộng grammar đã kiểm chứng: EDU kèm số, BÀI/P/ĐH/CAMP/NHÓM kèm số, ngày và các marker cũ; không cắt hậu tố bất kỳ.
+- `product-reference-v2` phục hồi một lần encoding UTF-8 bị đọc nhầm cp1252/latin1 nếu round-trip khớp và dấu hiệu lỗi giảm, không bỏ ký tự. Khi biến thể lỗi trùng duy nhất tên chuẩn, Catalog trả chung UUID chuẩn và redirect UUID cũ khi lọc. Bản ghi nguồn và hai UUID catalog gốc vẫn giữ; không xóa lịch sử. Nhiều ứng viên chuẩn thì không tự chọn.
+- Cache/freshness sản phẩm chứa phiên bản resolver, tránh trả kết quả cũ. Tổng Team/người/ngày phải giữ nguyên cả khi dịch chuyển tiền từ nhóm chưa xác định sang sản phẩm đúng. Admin vẫn 90% trong Tổng hợp MKT; không mở rộng policy sang báo cáo sản phẩm.
+
+### Quảng cáo và điều hướng mã Ads — cập nhật 14/11/2026
+
+- Quảng cáo dùng toàn bộ chiều rộng/chiều cao làm việc của shell thu gọn; menu CRM vẫn mở được. Bảng có Ngày, Sản phẩm, Nhân sự, Ghi chú, CPQC (VND), CP Ads và Tài khoản chạy.
+- Ghi chú hiển thị `AGENCY` theo yêu cầu; không cập nhật ngược dữ liệu nguồn. CP Ads là tổng spend nguyên tệ (kèm currency), không phải tỷ giá; tỷ giá vẫn dùng trong tính CPQC. Tên tài khoản lấy từ cấu hình nguồn, không tạo tên từ số thứ tự.
+- Chi tiết tách theo tài khoản/ngày/sản phẩm/nhân sự/tiền tệ/tỷ giá. Tổng báo cáo, quyền, dữ liệu EDU và nguồn đồng bộ không đổi.
+- Nhánh lịch sử đã lưu trong CRM trả CP Ads và tên tài khoản từ dòng nguồn đã có. Nếu lịch sử không lưu tiền tệ thì không tự suy đoán USD; không truy cập lại Sheet để hiển thị.
+- Các mã Ads là tab cùng hàng với Tổng hợp MKT, Tổng hợp sản phẩm, Xếp hạng & hiệu suất. Mã Ads mở Tổng hợp sản phẩm theo UUID nhân sự; chọn Tổng hợp sản phẩm trở lại tổng Team. Thanh cuộn ngang khi thiếu chỗ; không tải lại document khi chuyển tab.
+
+### Thông báo Cần kiểm tra — cập nhật 14/11/2026
+
+- Không hiện mã lỗi nội bộ làm nhãn hoặc lựa chọn bộ lọc. Đơn chưa đọc được thông tin quảng cáo phải phân biệt với đơn đã đọc chiến dịch nhưng chưa xác định duy nhất nhân sự. Chi tiết nêu căn cứ cần đối chiếu và bước kiểm tra lại; không khẳng định nhân sự đã điền sai khi chưa có bằng chứng.
+- `book_selection_missing` hiển thị “Chưa đọc được gói sách khách chọn”, không hứa hệ thống đang tự đọc lại. Hướng dẫn kiểm tra lựa chọn và cách Webcake gửi trường đó.
+- Mã lý do API, trạng thái đơn, quyền xử lý và doanh số giữ nguyên. Việc đọc thông báo không tự duyệt hoặc xử lý lại đơn. Nhãn dài xuống dòng trong cột lý do.
+
+
+## Lịch sử ba tháng và hàng chờ theo ngày — 14/11/2026
+
+Đã chốt theo [ADR-0079](../decisions/0079-crm-history-window-review-days.md). Phạm vi xem CRM: Staff và Leader Team chỉ xem tháng hiện tại và hai tháng trước, theo giờ Việt Nam. CEO, Backoffice theo UUID cấu hình ERP và vai trò Kế toán không giới hạn lịch sử trong phạm vi Team đã được cấp. Không xóa dữ liệu hoặc đổi đồng bộ. Cần kiểm tra chia ngày đặt đơn mới nhất trước; giữ hai nhãn và duyệt nhóm.

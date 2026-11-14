@@ -517,8 +517,33 @@ Tỷ lệ không đủ điều kiện hiển thị —, không chuyển thành 0
 
 ### Chi tiết projection MKT
 
-ERP context thêm boolean `mkt_sales_gross` chỉ từ is_superuser đã xác thực. Response `GET /api/v1/crm/reports/?report_source=facebook_sheet` (định danh legacy của API trực tiếp) thêm `sales_display: {policy: mkt-viewer-v1, factor: 1|0.9}`; value trong metrics và các nhóm được nhân đúng một lần bằng Decimal. Không đổi ad_cost/count hoặc endpoint nguồn khác. Thiếu/không phải boolean true nhận 0.9; client không truyền được ngoại lệ. Cache chứa cờ này và phiên bản policy, không dùng chung response admin/non-admin. Xem [ADR-0075](../decisions/0075-mkt-viewer-sales-display.md).
+Cập nhật 14/11/2026: ERP context giữ boolean `mkt_sales_gross` để tương thích; MKT không dùng claim này để mở ngoại lệ 100%. Response `GET /api/v1/crm/reports/?report_source=facebook_sheet` (định danh legacy của API trực tiếp) trả `sales_display: {policy: mkt-all-ninety-v2, factor: "0.9"}` cho mọi tài khoản kể cả admin. `value` trong metrics và các nhóm nhân đúng một lần bằng Decimal; không đổi ad_cost/count, dữ liệu lưu hoặc endpoint nguồn khác. Client không truyền được ngoại lệ. Cache chứa phiên bản policy mới để không dùng lại response 100% cũ. Xem [ADR-0075](../decisions/0075-mkt-viewer-sales-display.md).
 
 ## Chính sách trình bày %CPQC luôn hiện — 12/11/2026
 
 Quy tắc mới của người dùng thay việc dùng `ratio_applicable`/`sales_partial` để ẩn %CPQC trong bảng Tổng hợp MKT. Client tính từ `ad_cost` và `value` sau projection doanh số theo người xem. Tổng dùng tổng tiền đã hiển thị, không trung bình tỷ lệ ngày. Giá trị thiếu vẫn null trong API; UI dùng 0,00% quy ước với tooltip, doanh số0 cũng hiện0,00%. Các cờ coverage/eligibility giữ contract và ý nghĩa nội bộ, không mở quyền hay thay điều kiện KPI/thưởng. Không migration hoặc đổi endpoint.
+
+
+## Sửa nhận diện sản phẩm và encoding được duyệt — 14/11/2026
+
+Người dùng yêu cầu sửa bộ ghép sản phẩm, hợp nhất biến thể tên JUICE lỗi mã hóa, giữ nguyên doanh số/số đơn/CPQC và đối chiếu trên bản sao trước khi đưa VPS. Chỉ đổi lớp phân nhóm báo cáo, không sửa đơn, payload, snapshot hoặc lịch sử tiền.
+
+- Đọc tên sách một cuốn sau `Buy 1 BOOK:` không bắt buộc ngoặc kép; nhận thêm mẫu `Buy COMBO: 1 BOOK...` và các tên sách được nêu rõ. Không chọn cuốn đầu làm sản phẩm đại diện.
+- Với form sách có lựa chọn mua hàng, `radio_input_2` chứa tên thuần được đối chiếu catalog trong cùng Team như một căn cứ sản phẩm đại diện. Giá trị Buy trong trường này vẫn là lựa chọn mua, không phải tên thuần. Chỉ trường này đứng một mình không đủ. Tên sản phẩm tường minh là căn cứ chính; tên gói mua/ấn bản chỉ dùng dự phòng vì có thể khác tên đại diện. Không dùng cặp tên này để tự tạo alias toàn cục. Các trường sản phẩm tường minh mâu thuẫn nhau vẫn giữ chưa xác định. Tên chưa có catalog không tự fuzzy-match.
+- Bổ sung catalog từ tên sách đầy đủ đã lưu bằng command `reconcile_products --source webcake`: mặc định dry-run, apply có actor/reason/audit và idempotency. Không đọc Meta/Webcake mới; không lấy tên page/khách hay mọi radio làm tên sản phẩm.
+- Hậu tố campaign chỉ mở rộng grammar đã kiểm chứng: EDU kèm số, BÀI/P/ĐH/CAMP/NHÓM kèm số, ngày và các marker cũ; không cắt hậu tố bất kỳ.
+- `product-reference-v2` phục hồi một lần encoding UTF-8 bị đọc nhầm cp1252/latin1 nếu round-trip khớp và dấu hiệu lỗi giảm, không bỏ ký tự. Khi biến thể lỗi trùng duy nhất tên chuẩn, Catalog trả chung UUID chuẩn và redirect UUID cũ khi lọc. Bản ghi nguồn và hai UUID catalog gốc vẫn giữ; không xóa lịch sử. Nhiều ứng viên chuẩn thì không tự chọn.
+- Cache/freshness sản phẩm chứa phiên bản resolver, tránh trả kết quả cũ. Tổng Team/người/ngày phải giữ nguyên cả khi dịch chuyển tiền từ nhóm chưa xác định sang sản phẩm đúng. Admin vẫn 90% trong Tổng hợp MKT; không mở rộng policy sang báo cáo sản phẩm.
+
+### Projection Quảng cáo và tên tab Ads (14/11/2026)
+
+`GET /api/v1/crm/context/` bổ sung `report_employees`, chỉ chứa các employee đã nằm trong context được cấp. `code` dùng cùng `report_display_references` như báo cáo, không thay `employees.code`, UUID, Team hoặc authorization. Không tìm tên gần đúng hoặc tạo mã mới.
+
+`product_costs.details` bổ sung `ads_spend` (Decimal string nguyên tệ), `account_name` (tên cấu hình nguồn) và `source_row` ổn định theo khóa nhóm. Nhóm chi tiết thêm Account ID nội bộ để hai tài khoản có cùng currency/rate không bị gộp. Không trả Account ID/campaign ID mới trong dòng chi tiết. `note` là nhãn hiển thị `AGENCY` theo yêu cầu mới, thay quy ước note null trước đây; không ghi dữ liệu nguồn. Các nhóm/tổng CPQC hiện hành giữ nguyên. Cache projection sản phẩm tăng schema version; cache MKT không đổi.
+
+Frontend bỏ cột tỷ giá, hiển thị CP Ads kèm currency và Tài khoản chạy. Refresh lỗi tạm giữ bảng cùng phạm vi, lỗi 401/403 xóa bảng. Mã Ads trên thanh điều hướng dùng UUID và quyền server; không dùng tên tab làm quyền.
+
+
+## Lịch sử ba tháng và hàng chờ theo ngày — 14/11/2026
+
+Đã chốt theo [ADR-0079](../decisions/0079-crm-history-window-review-days.md). Context bổ sung history_window {unrestricted, min, max, current_month, timezone}. Permission kiểm kỳ ở API trước cache; kỳ ngoài quyền trả 403 history_period_forbidden, chi tiết ngoài kỳ trả 404, danh sách không chọn ngày tự giới hạn. Cache có cửa sổ động. Review groups trả thêm day_totals {ngày: {orders, groups}} sau lọc trước phân trang; sort source_day giảm dần, ngày thiếu cuối. Không đổi token/group_key và batch transaction.
