@@ -141,3 +141,4 @@ docs/tai-khoan-debug.local.txt
 
 # Internal handoff with infrastructure details; keep local only.
 /HANDOFF_*.md
+.claude/settings.local.json

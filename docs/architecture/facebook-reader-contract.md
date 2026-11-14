@@ -66,3 +66,16 @@ Theo [ADR-0080](../decisions/0080-leader-team-ad-accounts.md), `GET /v1/legacy/s
 Reader kiểm `ads_read`, rồi đọc `me` và `app` với đúng trường `id,name`, và đọc `me/adaccounts` với các trường `id,name,account_status,currency,business{id,name}`, đủ mọi trang. Các quyền đã cấp lấy lại từ bước kiểm `ads_read`, không gọi Meta thêm.
 
 Response gồm `identity`, `app`, `permissions`, `accounts` (kèm Business Manager sở hữu) và `timing`. Không trả token, đoạn token, cursor hay trường nào khác. Dòng nào chứa token hoặc sai định dạng thì cả response bị từ chối. Revision được kiểm lại trước khi trả.
+
+## Nhiều nguồn token — 14/11/2026 (ADR-0080 đợt 2a, chưa triển khai)
+
+- **Đường dẫn:** `/v1/<source>/<operation>`, với `source` là `legacy` hoặc `team-` kèm 12 ký tự hex. Reader từ chối mọi giá trị khác trước khi đọc token. Operation, tham số và allow-list Meta không đổi.
+- **Token:** `legacy` vẫn ở file cũ. Nguồn của Team là file cùng thư mục secret, tên `<file cũ>.<source>`, quyền 0600, ghi bằng atomic replace. Revision tính riêng theo token của từng nguồn.
+- **Listener 8444:** `status`, `challenge`, `rotate` nhận thêm `source` (không gửi thì là `legacy`, để CRM cũ vẫn chạy).
+  - Challenge gắn với nguồn; rotate phải dùng đúng nguồn đó, cả trong bản mã hóa.
+  - Nguồn của Team được bắt đầu với danh sách tài khoản rỗng, nhưng token phải đọc được ít nhất một tài khoản. `legacy` vẫn bắt buộc giữ các tài khoản đã cấp.
+  - Rotate trả thêm `source` và `accounts` (`id`, `name`, `currency`, `timezone_name`, tối đa 1000 dòng). Dòng nào chứa token thì bị bỏ.
+- **`cost-group`:** lỗi 403 của một tài khoản được cô lập thành `{error: "permission"}`, giống `invalid_data`; các tài khoản khác vẫn trả dữ liệu. Mất `ads_read` toàn token vẫn làm hỏng cả nhóm.
+- **`cost-run`:** trả thêm `listing` (metadata tài khoản đã đọc ở bước đầu phiên) để CRM thêm tài khoản mới của nguồn Team mà không tốn thêm request.
+- **`source-info`:** mỗi tài khoản có thêm `timezone_name`.
+- Mọi nguồn dùng chung một bộ điều tốc request (ADR-0078).

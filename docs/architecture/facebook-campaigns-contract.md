@@ -127,3 +127,24 @@ Theo [ADR-0080](../decisions/0080-leader-team-ad-accounts.md), đợt 1:
 - `GET campaigns/source/` (không có team): tóm tắt cho mọi Team trong phạm vi người xem.
 - `POST campaigns/source/` với `{team, action: "refresh"}`: chỉ CEO hoặc Leader của Team (Leader có `team_read_access` thì Team phải nằm trong `write_teams`). Gọi Reader `source-info`, mỗi revision tối đa một lần mỗi 60 giây, lưu kết quả vào cache 24 giờ theo source revision.
 - Không có token hay đoạn token nào trong response. Lỗi từ Reader trả 502 hoặc 409 và không được lưu vào cache.
+
+### Token riêng theo Team (ADR-0080 đợt 2a, chưa triển khai)
+
+- **`GET facebook/configuration/?team=`** trả `can_configure` (được đổi token hiện tại), `can_create` (được chuyển Team sang token riêng), `source` (`shared`, `own` hoặc `null`) và `shared_teams`.
+- **Quyền** (server kiểm, giao diện chỉ ẩn nút):
+  - Token chung `legacy`: CEO hoặc Leader được chỉ định (ADR-0038), vì đổi token ảnh hưởng mọi Team đang dùng.
+  - Token riêng của Team: CEO hoặc Leader của Team đó (Leader có `team_read_access` thì Team phải nằm trong `write_teams`).
+  - Chuyển sang token riêng: CEO hoặc Leader của Team, khi Team chưa có nguồn hoặc đang dùng `legacy`.
+  - Các vai trò khác bị từ chối 403.
+- **`POST facebook/configuration/`:**
+  - `{team, action: "challenge", mode: "create"}` sinh `source` mới dạng `team-` kèm 12 hex. Không có `mode` thì là đổi token của nguồn hiện tại.
+  - `{team, action: "rotate", envelope, source}` lưu token. `source` phải là nguồn hiện tại của Team, hoặc một nguồn `team-…` chưa Team nào dùng.
+  - Khi chuyển nguồn, CRM đổi `source_id` của `CampaignConnection`, tăng revision và hủy tác vụ đang mở của riêng Team đó. Chi phí đã công bố giữ nguyên.
+  - Ghi Audit `facebook_source_created` và `facebook_source_revision`, không chứa token hay envelope.
+- **Tài khoản theo quyền token** (chỉ với nguồn riêng; `legacy` vẫn do CEO gán):
+  - Sau khi lưu token và khi bấm Kiểm tra lại: tài khoản mới được thêm, tài khoản mất quyền chuyển `available=False`. Không xóa dòng nào.
+  - Chỉ đánh dấu mất quyền khi danh sách đầy đủ và Team không có đợt thu đang mở.
+  - Tài khoản đổi tiền tệ hoặc múi giờ mà đã có chi phí công bố thì bị tạm ngừng, không ghi đè.
+  - Mỗi phiên `cost-run` thêm tài khoản mới từ `listing`, không bao giờ bỏ tài khoản.
+- **403 theo tài khoản:** trong lượt chạy theo lịch, tài khoản bị Meta từ chối nhận mã `account_permission` và được cô lập như `invalid_data`; lượt vẫn công bố các tài khoản khác. Nếu mọi tài khoản của một nhóm đều bị từ chối, CRM gọi `status` một lần: token mất `ads_read` thì vẫn chặn cả lượt (`permission`).
+- **Đọc theo nguồn:** mọi lần gọi Reader cho CPQC dùng `source_id` của Team. `campaigns/source/` trả thêm `kind` (`shared` hoặc `own`) và `shared_teams`.
