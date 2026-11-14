@@ -16,16 +16,16 @@
 .rv .ur-summary{margin:0 0 10px}
 .rv .ur-table{border:1px solid var(--rv-line);background:#fff}
 [data-theme=dark] .rv .ur-table{background:var(--rv-paper)}
-.rv .ur-table table{table-layout:fixed;font-size:13px}
-.rv .ur-table thead th{position:sticky;top:0;z-index:3;padding:9px 10px;background:var(--rv-mineral);border-bottom:1px solid var(--rv-line);font-weight:600}
-.rv .ur-table th:first-child,.rv .ur-table th.rv-check{width:40px}
-.rv .ur-table thead th:nth-child(2){width:62px}
-.rv .ur-table thead th:nth-child(3){width:96px}
-.rv .ur-table thead th:nth-child(4){width:auto}
-.rv .ur-table thead th:nth-child(5){width:110px}
-.rv .ur-table thead th:nth-child(6){width:120px}
-.rv .ur-table thead th:last-child{width:250px}
-.rv .ur-table td{padding:9px 10px;border-bottom:1px solid color-mix(in srgb,var(--rv-line) 60%,transparent);vertical-align:middle;overflow-wrap:anywhere;text-align:left}
+.rv .ur-table>table{table-layout:fixed;font-size:13px}
+.rv .ur-table>table>thead>tr>th{position:sticky;top:0;z-index:3;padding:9px 10px;background:var(--rv-mineral);border-bottom:1px solid var(--rv-line);font-weight:600}
+.rv .ur-table>table>thead>tr>th:first-child,.rv .ur-table th.rv-check{width:40px}
+.rv .ur-table>table>thead>tr>th:nth-child(2){width:62px}
+.rv .ur-table>table>thead>tr>th:nth-child(3){width:96px}
+.rv .ur-table>table>thead>tr>th:nth-child(4){width:auto}
+.rv .ur-table>table>thead>tr>th:nth-child(5){width:110px}
+.rv .ur-table>table>thead>tr>th:nth-child(6){width:120px}
+.rv .ur-table>table>thead>tr>th:last-child{width:250px}
+.rv .ur-table>table>tbody>tr>td{padding:9px 10px;border-bottom:1px solid color-mix(in srgb,var(--rv-line) 60%,transparent);vertical-align:middle;overflow-wrap:anywhere;text-align:left}
 .rv .rv-check{text-align:center!important;padding-left:12px!important;padding-right:4px!important}
 .rv input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:#806000;cursor:pointer;vertical-align:middle}
 .rv-row,.rv-group{cursor:pointer}
@@ -56,7 +56,7 @@
 .crm-app .rv-chip{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 9px;border:1px solid var(--rv-line);border-radius:2px;background:#fff;color:var(--rv-ink);font-size:12px;font-weight:700}
 .crm-app .rv-chip:hover{background:#fff3c4}
 .crm-app .rv-chip[aria-pressed=true]{background:#11110f;color:#ffc400;border-color:#11110f}
-.rv .ur-expanded>td,.rv .rv-expanded>td{padding:18px 20px!important;background:#fffbef;cursor:default}
+.rv .ur-expanded>td,.rv .rv-expanded>td{padding:12px 14px 14px 52px!important;background:#fffbef;cursor:default}
 .rv-expanded .wrg-body{padding:0;font-size:13px}
 .rv-bulk{position:sticky;bottom:12px;z-index:5;display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:14px;padding:10px 12px 10px 16px;border-radius:5px;background:#11110f;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.18)}
 .rv-bulk-count{margin-right:auto}.rv-bulk-count b{color:#ffc400}
@@ -70,10 +70,10 @@
 .rv button:focus-visible,.rv input:focus-visible,.rv select:focus-visible,.rv summary:focus-visible{outline:3px solid rgba(255,196,0,.5);outline-offset:2px}
 .rv ::selection{background:#ffe58a;color:#11110f}
 @media(prefers-reduced-motion:reduce){.rv-row td,.rv-group td{transition:none}}
-@media(max-width:1000px){.rv .ur-table thead th:nth-child(5),.rv .ur-table tr.rv-row>td:nth-child(5),.rv .ur-table tr.rv-group>td:nth-child(5){display:none}.rv .ur-table thead th:last-child{width:200px}}
+@media(max-width:1000px){.rv .ur-table>table>thead>tr>th:nth-child(5),.rv .ur-table tr.rv-row>td:nth-child(5),.rv .ur-table tr.rv-group>td:nth-child(5){display:none}.rv .ur-table>table>thead>tr>th:last-child{width:200px}}
 @media(max-width:650px){
  .rv .ur-toolbar{flex-wrap:wrap}.rv .ur-toolbar>input{flex:1 1 100%}.rv .ur-toolbar select{flex:1}
- .rv .ur-table{border:0;background:none}.rv .ur-table table,.rv .ur-table tbody{display:block}.rv .ur-table thead{display:none}
+ .rv .ur-table{border:0;background:none}.rv .ur-table>table,.rv .ur-table>table>tbody{display:block}.rv .ur-table>table>thead{display:none}
  .rv .ur-table .ur-day{display:flex;align-items:center;border-bottom:2px solid var(--rv-ink)}.rv .ur-table .ur-day th{display:block;border:0!important;width:auto}.rv .ur-table .ur-day th.rv-check{flex:0 0 36px;padding:16px 0 8px!important;text-align:left!important}.rv .ur-table .ur-day th[colspan]{flex:1;padding-left:0}
  .rv-chips{margin-left:0}
  .rv .ur-table tr.rv-row,.rv .ur-table tr.rv-group{display:grid;grid-template-columns:36px 46px minmax(0,1fr) auto;gap:4px 10px;padding:12px 0;border-bottom:1px solid var(--rv-line)}
@@ -84,7 +84,20 @@
  .rv .ur-table tr>td.rv-money{grid-column:4;grid-row:1}
  .rv .ur-table tr>td.rv-what{grid-column:3/5;grid-row:2;white-space:normal}
  .rv .ur-table tr>td.rv-person{display:none!important}
- .rv .ur-table tr>td:last-child{grid-column:3/5;grid-row:3}
+ .rv .ur-table tr.rv-row>td:last-child,.rv .ur-table tr.rv-group>td:last-child{grid-column:3/5;grid-row:3}
  .rv .ur-table .ur-expanded,.rv .ur-table .rv-expanded{display:block}.rv .ur-table .ur-expanded>td,.rv .ur-table .rv-expanded>td{display:block;padding:12px!important}
  .rv-bulk{bottom:8px}.rv-bulk-count{flex-basis:100%}.rv-bulk label,.crm-app .rv-bulk input{flex:1 1 100%}.crm-app .rv-bulk select,.crm-app .rv-bulk input{width:100%}.rv-bulk button{flex:1}
 }
+/* One working bar: queue tabs, search, filters, refresh. The list starts right below. */
+.rv .ur-toolbar.rv-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;margin:0 0 8px;padding:0 0 8px;border-bottom:1px solid var(--rv-line)}
+.rv .rv-bar .rv-tabs{gap:18px;margin:0 8px 0 0;border:0}
+.crm-app .rv .rv-bar .rv-tabs button{min-height:36px;padding:6px 0}
+.rv .rv-bar>input{width:min(300px,100%)}
+.rv .rv-bar>input,.rv .rv-bar>select{height:36px}
+.rv .ur-summary{margin:0 0 8px;font-size:12px}
+.rv-history table{table-layout:fixed;min-width:0;width:100%;font-size:13px}
+.rv-history th,.rv-history td{padding:7px 10px!important;white-space:nowrap;vertical-align:middle}
+.rv-history th:nth-child(1){width:90px}.rv-history th:nth-child(2){width:120px}.rv-history th:nth-child(4){width:150px}
+.rv-history .rv-hreason span{display:block;overflow:hidden;text-overflow:ellipsis}
+.rv-history .rv-hreason small{display:none}
+@media(max-width:650px){.rv .rv-bar .rv-tabs{flex:1 1 100%}}

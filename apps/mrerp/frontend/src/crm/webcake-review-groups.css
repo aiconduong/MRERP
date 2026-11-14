@@ -10,3 +10,66 @@
 .ur-table .ur-day th{padding:20px 12px 10px;background:#f5f5f1;text-align:left;font-size:16px;font-weight:700}
 .ur-table .ur-day small{display:inline;margin-left:12px;font-size:12px;font-weight:400}
 @media(max-width:650px){.wrg-day{flex-wrap:wrap;gap:4px 12px}.ow-review-period>label{flex:1;min-width:140px}.ow-review-period>span{flex-basis:100%;padding:0}.ur-table .ur-day{display:table-row}.ur-table .ur-day th{grid-column:1/-1;display:block;width:100%}}
+
+/* Compact group body (Yellow Thread): one line per order, one decision row, no nested scroll. */
+.wrg-compact{padding:0;font-size:13px;font-variant-numeric:tabular-nums}
+.wrg-compact .wrg-evidence{display:flex;flex-wrap:wrap;gap:6px 28px;margin:0 0 10px;padding:0;border:0}
+.wrg-compact .wrg-evidence>div{display:flex;align-items:baseline;gap:8px;min-width:0}
+.wrg-compact .wrg-evidence dt{color:#686863;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.wrg-compact .wrg-evidence dd{display:flex;align-items:baseline;gap:8px;margin:0;min-width:0}
+.wrg-compact .wrg-evidence dd b{color:#11110f}
+.wrg-compact .wrg-evidence dd span{color:#686863;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46ch}
+:is(.rv,.wrg) table.wrg-orders{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;background:#fff;border:1px solid #deded7}
+:is(.rv,.wrg) table.wrg-orders th,.wrg table.wrg-orders th{position:static;width:auto;padding:7px 10px;background:#f5f5f1;border-bottom:1px solid #deded7;color:#686863;font-size:11px;font-weight:600;text-align:left;white-space:nowrap}
+:is(.rv,.wrg) table.wrg-orders td,.wrg table.wrg-orders td{display:table-cell;width:auto;padding:7px 10px;border-bottom:1px solid #efefea;vertical-align:middle;text-align:left;overflow-wrap:normal}
+:is(.rv,.wrg) table.wrg-orders tr:last-child>td{border-bottom:0}
+:is(.rv,.wrg) table.wrg-orders tr.wrg-on>td{background:#fffbe8}
+:is(.rv,.wrg) table.wrg-orders .wrg-c{padding-right:0;text-align:center}
+:is(.rv,.wrg) table.wrg-orders .wrg-n{text-align:right;white-space:nowrap}
+:is(.rv,.wrg) table.wrg-orders .wrg-x{text-align:right;white-space:nowrap}
+:is(.rv,.wrg) table.wrg-orders .wrg-dim{color:#686863}
+.wrg-orders .wrg-id{white-space:nowrap}.wrg-orders .wrg-id b{margin-right:8px}.wrg-orders .wrg-id time{color:#686863}
+.wrg-orders .wrg-who span,.wrg-orders .wrg-what span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wrg-orders .wrg-who small,.wrg-orders .wrg-what small{display:block;margin-top:1px;color:#686863;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:is(.rv,.wrg) table.wrg-orders th:nth-child(2){width:130px}:is(.rv,.wrg) table.wrg-orders th:nth-child(3){width:190px}:is(.rv,.wrg) table.wrg-orders th:nth-child(5){width:96px}:is(.rv,.wrg) table.wrg-orders th:nth-child(6){width:72px}:is(.rv,.wrg) table.wrg-orders th.wrg-x{width:96px}:is(.rv,.wrg) table.wrg-orders th.wrg-c{width:36px}
+.crm-app .wrg-orders .wrg-more{min-height:0;padding:3px 8px;border:1px solid #deded7;border-radius:3px;background:#fff;font-size:12px;font-weight:600;color:#11110f}
+.crm-app .wrg-orders .wrg-more[aria-expanded=true]{background:#11110f;border-color:#11110f;color:#ffc400}
+:is(.rv,.wrg) table.wrg-orders tr.wrg-detail>td{padding:8px 10px 10px 44px;background:#fafaf6;color:#3b3b36;font-size:12px}
+.wrg-detail p{margin:0 0 4px}.wrg-detail p:last-child{margin:0}.wrg-detail .wrg-match b{color:#11110f}
+.wrg-compact .wrg-pages{justify-content:flex-end;margin:8px 0 0}
+.wrg-compact .wrg-decision{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;margin-top:12px;padding:0;border:0}
+.wrg-compact .wrg-decision label{display:grid;gap:4px;color:#686863;font-size:11px;font-weight:600}
+.wrg-compact .wrg-decision select,.wrg-compact .wrg-decision input{height:34px;padding:0 10px;border:1px solid #deded7;border-radius:4px;background:#fff;color:#11110f;font-size:13px;font-weight:400}
+.wrg-compact .wrg-decision label:not(.wrg-note) select{min-width:170px}
+.wrg-compact .wrg-decision .wrg-note{flex:1 1 200px}.wrg-compact .wrg-decision .wrg-note input{width:100%}
+.wrg-compact .wrg-confirm{display:flex;align-items:center;gap:12px;margin:0 0 0 auto;padding:0;border:0}
+.wrg-compact .wrg-confirm span{color:#3b3b36;white-space:nowrap}.wrg-compact .wrg-confirm b{color:#11110f}
+.crm-app .wrg-compact .wrg-confirm .crm-primary{height:34px;min-height:0;padding:0 16px}
+@media(max-width:760px){
+ .wrg-compact .wrg-evidence{display:grid;gap:4px}
+ .wrg-compact .wrg-evidence dt{white-space:nowrap;min-width:38px}
+ .wrg-compact .wrg-evidence dd{flex:1;min-width:0}.wrg-compact .wrg-evidence dd span{max-width:none;flex:1;min-width:0}
+ :is(.rv,.wrg) table.wrg-orders{display:block;border:0;background:none}
+ :is(.rv,.wrg) table.wrg-orders thead{display:block}:is(.rv,.wrg) table.wrg-orders thead tr{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #deded7}
+ :is(.rv,.wrg) table.wrg-orders thead th{display:none}:is(.rv,.wrg) table.wrg-orders thead th.wrg-c{display:block;width:30px;padding:0;background:none;border:0;text-align:left}
+ :is(.rv,.wrg) table.wrg-orders thead tr::after{content:"Chọn cả nhóm";color:#686863;font-size:12px}
+ :is(.rv,.wrg) table.wrg-orders tbody{display:block}
+ :is(.rv,.wrg) table.wrg-orders tbody tr:not(.wrg-detail){display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:3px 10px;padding:10px 0;border-bottom:1px solid #efefea;background:transparent}
+ :is(.rv,.wrg) table.wrg-orders tbody tr.wrg-on:not(.wrg-detail){background:#fffbe8}
+ :is(.rv,.wrg) table.wrg-orders tbody tr>td{display:block;padding:0!important;border:0!important;width:auto;background:transparent!important}
+ :is(.rv,.wrg) table.wrg-orders td.wrg-c{grid-column:1;grid-row:1/4;text-align:left}
+ :is(.rv,.wrg) table.wrg-orders td.wrg-id{grid-column:2;grid-row:1}
+ :is(.rv,.wrg) table.wrg-orders td.wrg-n:not(.wrg-dim){grid-column:3;grid-row:1}
+ :is(.rv,.wrg) table.wrg-orders td.wrg-who{grid-column:2;grid-row:2}
+ :is(.rv,.wrg) table.wrg-orders td.wrg-x{grid-column:3;grid-row:2}
+ :is(.rv,.wrg) table.wrg-orders td.wrg-what{grid-column:2/4;grid-row:3}
+ :is(.rv,.wrg) table.wrg-orders td.wrg-dim{display:none!important}
+ :is(.rv,.wrg) table.wrg-orders tr.wrg-detail{display:block}:is(.rv,.wrg) table.wrg-orders tr.wrg-detail>td{display:block;padding:8px 10px!important;background:#fafaf6!important}
+ .wrg-compact .wrg-decision label{flex:1 1 100%}.wrg-compact .wrg-decision label select{width:100%;min-width:0}
+ .wrg-compact .wrg-confirm{flex:1 1 100%;justify-content:space-between;margin:0}
+}
+/* Why this group needs a decision: the first thing read when it opens. */
+.wrg-why{margin:0 0 10px;padding:8px 12px;border-left:3px solid #a83b32;background:#fff;font-size:13px}
+.wrg-why p{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:0}.wrg-why p+p{margin-top:6px}
+.wrg-why .rv-mk{align-self:center}.wrg-why b{color:#11110f}.wrg-why span{color:#11110f}
+.wrg-why small{flex-basis:100%;padding-left:16px;color:#686863;font-size:12px}
