@@ -9,7 +9,13 @@ function body(cost: string, stale = false) {
   return { source: 'facebook_sheet', metrics, team_metrics: metrics, groups: { employee_uuid: [row], employee_date: [{ ...row, date: '2026-11-01' }], date: [{ key: '2026-11-01', ...metrics }] }, ads: [], selected_employee: '', team_uuid: team, ...(stale ? { stale_report: true } : {}) }
 }
 async function mock(page: Page, product: (fresh: boolean, teamId: string) => Promise<object> | object) {
+  // Count only reads that completed: React StrictMode (dev server) mounts twice and
+  // aborts the first fetch, which the release bundle never sends.
   const reads: { fresh: boolean; team: string }[] = []
+  page.on('requestfinished', req => {
+    const url = new URL(req.url())
+    if (url.pathname.endsWith('/reports/products/')) reads.push({ fresh: req.headers()['x-report-fresh'] === '1', team: url.searchParams.get('team') || '' })
+  })
   await page.route('**/api/**', async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname
     if (req.method() !== 'GET') return route.fulfill({ status: 403, json: {} })
@@ -17,7 +23,6 @@ async function mock(page: Page, product: (fresh: boolean, teamId: string) => Pro
     if (path.endsWith('/crm/context/')) return route.fulfill({ json: { role: 'ceo', team_read_access: true, teams: [{ uuid: team, code: 'QA', name: 'QA' }, { uuid: 'team-b', code: 'QB', name: 'QB' }], employees: [], history_window: { min: null, max: null, current_month: '2026-11', unrestricted: true } } })
     if (path.endsWith('/reports/products/')) {
       const fresh = req.headers()['x-report-fresh'] === '1', teamId = url.searchParams.get('team') || ''
-      reads.push({ fresh, team: teamId })
       const out: any = await product(fresh, teamId)
       return out.__status ? route.fulfill({ status: out.__status, json: { detail: 'QA unavailable' } }) : route.fulfill({ json: out })
     }

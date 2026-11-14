@@ -27,7 +27,8 @@ class ReportIntegrityTests(TestCase):
         for group in ('employee_uuid', 'employee_date'):
             self.assertEqual({r['employee_uuid'] for r in result['groups'][group]}, {self.me})
             self.assertTrue(all(r['ad_cost'] is None for r in result['groups'][group]))
-        self.assertEqual(Decimal(result['groups']['employee_uuid'][0]['value']), Decimal('10000000'))
+        # ADR-0075: every viewer, CEO included, sees 90% of source sales in Tổng hợp MKT.
+        self.assertEqual(Decimal(result['groups']['employee_uuid'][0]['value']), Decimal('9000000'))
         self.assertEqual(result['groups']['employee_uuid'][0]['count'], 1)
         self.assertEqual(Decimal(result['unassigned_ad_cost']), Decimal('2160900'))
         self.assertEqual(sum(Decimal(r['ad_cost'] or 0) for r in result['groups']['date']), Decimal('2160900'))

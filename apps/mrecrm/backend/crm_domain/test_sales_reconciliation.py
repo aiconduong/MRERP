@@ -53,9 +53,11 @@ class SalesReconciliationTests(TestCase):
         base=summarize_report([dict(person,date=str(self.day),value=None,count=None,ad_cost='25',
             cost_complete=True,cost_window_complete=True,ratio_scope='configured_sources')],[person],[self.day],{self.team:True},'facebook_sheet')
         old=apply_report_sales(deepcopy(base),{},self.ctx,[self.day],self.team)
-        self.assertFalse(old['metrics']['ratio_applicable'])
+        # %CPQC uses recorded sales (approved 11/11); the certificate only marks the day reconciled.
+        self.assertFalse(old['groups']['employee_date'][0]['sales_reconciled'])
         self.check()
         new=apply_report_sales(deepcopy(base),{},self.ctx,[self.day],self.team)
+        self.assertTrue(new['groups']['employee_date'][0]['sales_reconciled'],new['groups']['employee_date'])
         self.assertTrue(new['metrics']['ratio_applicable'],new['groups']['employee_date'])
         for key in ('value','ad_cost','count'):self.assertEqual(old['metrics'][key],new['metrics'][key])
         receipt=WebcakeWebhookInbox.objects.get();receipt.review_version+=1;receipt.save()

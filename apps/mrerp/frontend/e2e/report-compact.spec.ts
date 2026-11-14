@@ -5,7 +5,7 @@ test('compact report keeps direct scope controls, product employees and reachabl
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url()), path = url.pathname
     if (path.endsWith('/auth/session/')) return route.fulfill({ json: { authenticated: true, display_name: 'QA', capabilities: [] } })
-    if (path.endsWith('/crm/context/')) return route.fulfill({ json: { role: 'ceo', teams: [{ uuid: 'edu', code: 'EDU', name: 'EDU' }, { uuid: 'alpha', code: 'ALPHA', name: 'Alpha' }], employees: [{ uuid: 'linh', code: 'LINHTX', name: 'Linh', team_uuid: 'edu' }] } })
+    if (path.endsWith('/crm/context/')) return route.fulfill({ json: { role: 'ceo', teams: [{ uuid: 'edu', code: 'EDU', name: 'EDU' }, { uuid: 'alpha', code: 'ALPHA', name: 'Alpha' }], employees: [{ uuid: 'linh', code: 'LINHTX', name: 'Linh', team_uuid: 'edu', job_title: 'Nhân sự chạy Ads', rank: 'staff' }] } })
     if (path.endsWith('/reports/products/')) {
       queries.push(url.searchParams)
       const metrics = { count: 2, value: '310042', ad_cost: '100000', ratio_applicable: false }
@@ -17,7 +17,7 @@ test('compact report keeps direct scope controls, product employees and reachabl
   })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/crm/reports?tab=products&team=edu&from=2026-11-01&to=2026-11-30')
-  await expect(page.getByRole('button', { name: 'LINHTX', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'LINHTX', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Bộ lọc/ })).toHaveCount(0)
   await expect(page.getByRole('combobox', { name: 'Xem theo', exact: true })).toHaveCount(0)
   await expect(page.getByRole('combobox', { name: 'Tên TK chạy', exact: true })).toHaveCount(0)
@@ -26,7 +26,7 @@ test('compact report keeps direct scope controls, product employees and reachabl
   await expect(page.getByRole('link', { name: 'Quảng cáo', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Lịch sử nhập Excel', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Thu gọn menu CRM', exact: true }).click()
-  await page.getByRole('button', { name: 'LINHTX', exact: true }).click()
+  await page.getByRole('link', { name: 'LINHTX', exact: true }).click()
   await expect(page.locator('.product-report-data')).toHaveAttribute('aria-busy', 'false')
   await page.getByRole('button', { name: 'Kỳ báo cáo: 2026-11', exact: true }).click()
   await page.getByRole('button', { name: 'Tháng 10 năm 2026', exact: true }).click()
@@ -38,7 +38,7 @@ test('compact report keeps direct scope controls, product employees and reachabl
   expect(queries.at(-1)?.get('from')).toBe('2026-10-01')
   expect(queries.at(-1)?.get('employee')).toBeFalsy()
   await page.getByRole('combobox', { name: 'Team', exact: true }).selectOption('edu')
-  await expect(page.getByRole('button', { name: 'LINHTX', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'LINHTX', exact: true })).toBeVisible()
   const scroll = page.getByRole('slider', { name: 'Kéo ngang bảng báo cáo' })
   await expect(scroll).toBeVisible()
   await expect(page.locator('.report-display-options')).toHaveCount(0)

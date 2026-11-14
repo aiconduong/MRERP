@@ -73,27 +73,29 @@ for (const tab of ['sales', 'products'] as const) {
   })
 }
 
+// Ads people are links in the report navigation; "Tổng hợp sản phẩm" is the all-people view.
 test('Product Ads tabs keep the same table on success and failed selection; no document reload', async ({ page }) => {
   const { state, ledger, geometry, release } = await setup(page, 'products')
   const before = await geometry()
-  for (const code of ['LINHTX', 'LUYENEDU', 'Tất cả']) {
+  for (const code of ['LINHTX', 'LUYENEDU', 'Tổng hợp sản phẩm']) {
     state.hold = true
-    await page.getByRole('button', { name: code, exact: true }).click()
+    await page.getByRole('link', { name: code, exact: true }).click()
     await expect(page.locator('.product-report-data')).toHaveAttribute('inert', '')
     expect(await geometry()).toEqual(before)
     await release()
-    await expect(page.getByRole('button', { name: code, exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('link', { name: code, exact: true })).toHaveAttribute('aria-current', 'page')
     await expect(ledger).toHaveAttribute('data-stable', 'yes')
     expect(await geometry()).toEqual(before)
   }
   state.fail = true
-  await page.getByRole('button', { name: 'LINHTX', exact: true }).click()
+  await page.getByRole('link', { name: 'LINHTX', exact: true }).click()
   await expect(page.getByRole('alert')).toBeVisible()
   expect(await geometry()).toEqual(before)
-  await expect(page.getByRole('button', { name: 'Tất cả', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  // The link keeps the requested person (Retry loads it); the previous table stays in place.
+  await expect(page.getByRole('link', { name: 'LINHTX', exact: true })).toHaveAttribute('aria-current', 'page')
   state.fail = false
   await page.getByRole('button', { name: 'Thử lại', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'LINHTX', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('link', { name: 'LINHTX', exact: true })).toHaveAttribute('aria-current', 'page')
   expect(await geometry()).toEqual(before)
   expect(state.documents).toBe(0); expect(state.writes).toBe(0)
 })
