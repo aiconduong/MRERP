@@ -37,7 +37,9 @@ def begin(client, token, revision):
         while len(_RUNS) >= MAX_RUNS:
             del _RUNS[min(_RUNS, key=lambda k: _RUNS[k]['expires'])]
         _RUNS[run_id] = {'revision': revision, 'accounts': accounts, 'expires': now + TTL_SECONDS}
-    return {'revision': revision, 'run': run_id, 'accounts': len(accounts),
+    # ADR-0080: the same verified listing lets CRM add newly granted accounts of a
+    # Team source without another request. Metadata only, never Insights.
+    return {'revision': revision, 'run': run_id, 'accounts': len(accounts), 'listing': list(accounts.values()),
             'expires_in': TTL_SECONDS, 'timing': client.metrics}
 
 

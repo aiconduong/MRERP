@@ -11,7 +11,7 @@ from decimal import Decimal, InvalidOperation
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
-from meta import MetaClient, MetaError, token_value, check_period
+from meta import MetaClient, MetaError, SOURCE_PATTERN, token_value, check_period
 
 FIELDS = {
     'accounts': 'id,name,currency,timezone_name',
@@ -60,7 +60,7 @@ def operation(target):
     query = dict(pairs)
     if len(query) != len(pairs):
         raise MetaError('invalid_data')
-    match = re.fullmatch(r'/v1/legacy/(status|accounts|account|campaigns|insights|account-insights|cost-group|cost-run|source-info|ads-identity|ads-identities)', url.path)
+    match = re.fullmatch(r'/v1/(?:' + SOURCE_PATTERN + r')/(status|accounts|account|campaigns|insights|account-insights|cost-group|cost-run|source-info|ads-identity|ads-identities)', url.path)
     if not match:
         raise MetaError('invalid_data')
     kind = match[1]
@@ -128,10 +128,18 @@ def operation(target):
     return ('account-insights' if combined else kind), query, path, params
 
 
+def source_of(target):
+    # ADR-0080 phase 2: the source is the fixed path segment; operation() validated it.
+    return urlsplit(target).path.split('/')[2]
+
+
 def dispatch(target):
     kind, query, path, params = operation(target)
     check_period(params)
-    token = token_value()
+    source = source_of(target)
+    def stored():
+        return token_value(source)
+    token = stored()
     if not token: raise MetaError('not_configured')
     current = revision(token)
     if query.get('revision') and not hmac.compare_digest(query['revision'], current):
@@ -157,10 +165,10 @@ def dispatch(target):
         return begin(client, token, current)
     if kind == 'source-info':
         from source_info import describe
-        return describe(client, token, current, revision, token_value)
+        return describe(client, token, current, revision, stored)
     if kind == 'cost-group':
         from cost_group import read_cost_group
-        return read_cost_group(client, query, params, token, current, revision, token_value, run=run)
+        return read_cost_group(client, query, params, token, current, revision, stored, run=run)
     if kind == 'ads-identities':
         requested=query['ads'].split(',')
         data=[];errors=[];campaigns={}
@@ -202,7 +210,7 @@ def dispatch(target):
                 else:
                     errors.extend({'ad_id':remaining,'code':code} for remaining in requested[index:])
                     break
-        if revision(token_value())!=current:raise MetaError('revision')
+        if revision(stored())!=current:raise MetaError('revision')
         return {'revision':current,'data':data,'errors':errors,'timing':client.metrics}
     if kind == 'ads-identity':
         ad = client.get(query['ad'], {'fields':'id,account_id,campaign_id'}) if query.get('ad') else None
@@ -213,11 +221,11 @@ def dispatch(target):
         if not isinstance(campaign,dict) or campaign.get('id') != campaign_id or not isinstance(campaign.get('name'),str): raise MetaError('invalid_data')
         account_id=campaign.get('account_id')
         if not isinstance(account_id,str) or not re.fullmatch(r'\d{1,40}',account_id) or ad and ad.get('account_id') != account_id: raise MetaError('invalid_data')
-        if token in campaign['name'] or revision(token_value()) != current: raise MetaError('revision')
+        if token in campaign['name'] or revision(stored()) != current: raise MetaError('revision')
         return {'revision':current,'data':{'ad_id':query.get('ad',''),'campaign_id':campaign_id,'account_id':'act_'+account_id,'campaign_name':campaign['name']},'timing':client.metrics}
     if kind == 'status':
-        if revision(token_value()) != current: raise MetaError('revision')
-        return {'configured':True,'source_id':'legacy','revision':current,'timing':client.metrics if isinstance(client.metrics,dict) else {}}
+        if revision(stored()) != current: raise MetaError('revision')
+        return {'configured':True,'source_id':source,'revision':current,'timing':client.metrics if isinstance(client.metrics,dict) else {}}
     account = client.get(query['account'], {'fields':FIELDS['account']}) if combined else None
     if kind == 'insights':
         if account is None: account = client.get(query['account'], {'fields':FIELDS['account']})
@@ -246,7 +254,7 @@ def dispatch(target):
             if not isinstance(cursor,str) or not re.fullmatch(r'[A-Za-z0-9_=+/.~-]{1,4096}',cursor) or token in cursor:
                 raise MetaError('invalid_data')
         result = {'data':[clean(row) for row in raw['data']], 'cursor':cursor}
-    if revision(token_value()) != current: raise MetaError('revision')
+    if revision(stored()) != current: raise MetaError('revision')
     if combined:
         if not isinstance(account,dict) or any(not isinstance(account.get(k),str) or token in account[k] for k in FIELDS['account'].split(',')):
             raise MetaError('invalid_data')

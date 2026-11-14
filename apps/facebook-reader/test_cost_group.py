@@ -89,11 +89,27 @@ class CostGroupTests(unittest.TestCase):
             self.assertEqual(server.dispatch(TARGET)['accounts']['act_1'], {'error': 'invalid_data'})
 
     def test_cooldown_and_timeout_are_not_swallowed(self):
-        for code in ['rate_limit', 'timeout', 'token', 'permission']:
+        for code in ['rate_limit', 'timeout', 'token']:
             self.client.get.side_effect = MetaError(code, 900)
             with self.assertRaises(MetaError) as exc: server.dispatch(TARGET)
             self.assertEqual(exc.exception.code, code)
             self.assertEqual(exc.exception.retry_after, 900)
+
+    def test_one_account_without_permission_is_isolated(self):
+        # ADR-0080: a 403 on one account must not block the other accounts of the group.
+        def read(path, params):
+            if path.startswith('act_1'): raise MetaError('permission')
+            return self.read(path, params)
+        self.client.get.side_effect = read
+        result = server.dispatch(TARGET)
+        self.assertEqual(result['accounts']['act_1'], {'error': 'permission'})
+        self.assertIn('data', result['accounts']['act_2'])
+        self.client.verify_read_only.assert_called()
+
+    def test_token_wide_permission_loss_still_fails_the_group(self):
+        self.client.verify_read_only.side_effect = [None, MetaError('permission')]
+        with self.assertRaises(MetaError) as exc: server.dispatch(TARGET)
+        self.assertEqual(exc.exception.code, 'permission')
 
     def test_group_size_budget_retries_singly_instead_of_skipping_valid_account(self):
         with patch('cost_group.MAX_RESULT_BYTES',1),self.assertRaises(MetaError) as exc:

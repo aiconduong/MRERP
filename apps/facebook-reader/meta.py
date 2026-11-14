@@ -50,9 +50,21 @@ def check_period(params, account_timezone=None):
         raise MetaError('period_closed')
 
 
-def token_value():
+SOURCE_PATTERN = r'legacy|team-[a-f0-9]{12}'
+
+
+def token_path(source='legacy'):
+    # ADR-0080 phase 2: `legacy` keeps the original file; a Team source is a
+    # sibling file in the same secret directory (atomic replace stays possible).
+    if not isinstance(source, str) or not re.fullmatch(SOURCE_PATTERN, source):
+        raise MetaError('invalid_data')
+    base = Path(settings.FACEBOOK_TOKEN_FILE)
+    return base if source == 'legacy' else base.with_name(base.name + '.' + source)
+
+
+def token_value(source='legacy'):
     try:
-        value = Path(settings.FACEBOOK_TOKEN_FILE).read_text(encoding="utf-8").strip()
+        value = token_path(source).read_text(encoding="utf-8").strip()
     except (OSError, ValueError):
         return ""
     return value if value and len(value) < 8192 and not any(c.isspace() for c in value) else ""

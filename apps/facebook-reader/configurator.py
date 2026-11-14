@@ -13,7 +13,7 @@ from uuid import UUID
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from meta import MetaError, settings, token_value
+from meta import MetaError, SOURCE_PATTERN, token_path, token_value
 
 
 def unpack(value, maximum):
@@ -35,11 +35,11 @@ class Configuration:
         self.pending, self.issued, self.rotated = {}, {}, {}
         self.lock = threading.Lock()
 
-    def state(self):
-        token = token_value()
-        return {'configured': bool(token), 'revision': self.revision(token)}
+    def state(self, source='legacy'):
+        token = token_value(source)
+        return {'configured': bool(token), 'revision': self.revision(token), 'source': source}
 
-    def challenge(self, actor, accounts):
+    def challenge(self, actor, accounts, source='legacy'):
         now = time.monotonic()
         with self.lock:
             self.pending = {k: v for k, v in self.pending.items() if v['expires'] > now}
@@ -48,12 +48,12 @@ class Configuration:
                 raise MetaError('rate_limit', 60)
             self.issued[actor] = recent + [now]
             nonce = secrets.token_urlsafe(32)
-            revision = self.state()['revision']
-            self.pending[nonce] = {'actor': actor, 'accounts': accounts, 'revision': revision, 'expires': now+300}
+            revision = self.state(source)['revision']
+            self.pending[nonce] = {'actor': actor, 'accounts': accounts, 'revision': revision, 'source': source, 'expires': now+300}
             public = self.key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
             return {'nonce': nonce, 'revision': revision, 'public_key': base64.b64encode(public).decode(), 'expires_in': 300}
 
-    def rotate(self, actor, envelope, accounts):
+    def rotate(self, actor, envelope, accounts, source='legacy'):
         if not isinstance(envelope, dict) or set(envelope) != {'nonce', 'key', 'iv', 'ciphertext'}:
             raise MetaError('invalid_data')
         nonce = envelope['nonce']
@@ -66,11 +66,11 @@ class Configuration:
             item = self.pending.pop(nonce, None)
             if not item or item['actor'] != actor or item['expires'] <= time.monotonic():
                 raise MetaError('revision')
-            if accounts != item['accounts']:
+            if accounts != item['accounts'] or source != item['source']:
                 raise MetaError('revision')
             if self.rotated.get(actor, 0) > time.monotonic()-60:
                 raise MetaError('rate_limit', 60)
-            if item['revision'] != self.state()['revision']:
+            if item['revision'] != self.state(source)['revision']:
                 raise MetaError('revision')
             try:
                 aes = self.key.decrypt(unpack(envelope['key'], 384), padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
@@ -81,7 +81,7 @@ class Configuration:
                 if not isinstance(payload, dict) or set(payload) != {'token', 'revision', 'source', 'actor'}:
                     raise ValueError()
                 token = payload['token']
-                if payload['revision'] != item['revision'] or payload['source'] != 'legacy' or payload['actor'] != actor:
+                if payload['revision'] != item['revision'] or payload['source'] != source or payload['actor'] != actor:
                     raise ValueError()
                 if not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9_-]{20,8191}', token):
                     raise ValueError()
@@ -90,18 +90,23 @@ class Configuration:
             self.rotated[actor] = time.monotonic()
             client = self.client(token=token, deadline=time.monotonic()+25)
             client.verify_read_only()
-            available = set()
+            available, listing = set(), []
+            fields = ('id', 'name', 'currency', 'timezone_name')
             for row in client.pages('me/adaccounts', {'fields': 'id,name,currency,timezone_name'}):
-                if not isinstance(row, dict) or not re.fullmatch(r'act_\d{1,40}', str(row.get('id', ''))):
+                if not isinstance(row, dict) or not re.fullmatch(r'act_\d{1,40}', str(row.get('id', ''))) or row['id'] in available:
                     raise MetaError('invalid_data')
                 available.add(row['id'])
                 if len(available) > 1000:
                     raise MetaError('invalid_data')
-            if not set(item['accounts']).issubset(available):
+                # ADR-0080: metadata for CRM to mirror a Team source's accounts.
+                if all(isinstance(row.get(k), str) and len(row[k]) <= 300 and token not in row[k] for k in fields):
+                    listing.append({k: row[k] for k in fields})
+            # A new Team source has no prior grant to keep, but must read at least one account.
+            if not available or not set(item['accounts']).issubset(available):
                 raise MetaError('permission')
-            if item['revision'] != self.state()['revision']:
+            if item['revision'] != self.state(source)['revision']:
                 raise MetaError('revision')
-            path = Path(settings.FACEBOOK_TOKEN_FILE)
+            path = token_path(source)
             temporary = path.with_name('.rotation-'+secrets.token_hex(12))
             try:
                 with temporary.open('x', encoding='utf-8') as stream:
@@ -112,7 +117,23 @@ class Configuration:
                 os.replace(temporary, path)
             finally:
                 temporary.unlink(missing_ok=True)
-            return self.state()
+            return {**self.state(source), 'accounts': listing}
+        finally:
+            self.lock.release()
+
+    def remove(self, actor, source):
+        """ADR-0080: delete a Team source's token file. Idempotent; `legacy` is never removable."""
+        if source == 'legacy':
+            raise MetaError('invalid_data')
+        if not self.lock.acquire(blocking=False):
+            raise MetaError('rate_limit', 60)
+        try:
+            if self.rotated.get(actor, 0) > time.monotonic()-60:
+                raise MetaError('rate_limit', 60)
+            self.rotated[actor] = time.monotonic()
+            self.pending = {k: v for k, v in self.pending.items() if v.get('source') != source}
+            token_path(source).unlink(missing_ok=True)
+            return self.state(source)
         finally:
             self.lock.release()
 
@@ -123,15 +144,24 @@ class Configuration:
             actor = str(UUID(body.get('actor', '')))
         except (ValueError, TypeError, AttributeError):
             raise MetaError('invalid_data') from None
-        if target == '/configuration/status' and set(body) == {'actor'}:
-            return self.state()
-        if target == '/configuration/challenge' and set(body) == {'actor', 'accounts'}:
+        # ADR-0080: `source` is optional; an older CRM keeps addressing `legacy`.
+        source = body.get('source', 'legacy')
+        if not isinstance(source, str) or not re.fullmatch(SOURCE_PATTERN, source):
+            raise MetaError('invalid_data')
+        keys = set(body) - {'source'}
+        if target == '/configuration/status' and keys == {'actor'}:
+            return self.state(source)
+        if target == '/configuration/challenge' and keys == {'actor', 'accounts'}:
             accounts = body['accounts']
-            if not isinstance(accounts, list) or not 1 <= len(accounts) <= 1000 or any(not isinstance(a, str) or not re.fullmatch(r'act_\d{1,40}', a) for a in accounts):
+            # Only a Team source may start without accounts (its first token); legacy keeps its grant.
+            minimum = 1 if source == 'legacy' else 0
+            if not isinstance(accounts, list) or not minimum <= len(accounts) <= 1000 or any(not isinstance(a, str) or not re.fullmatch(r'act_\d{1,40}', a) for a in accounts):
                 raise MetaError('invalid_data')
-            return self.challenge(actor, accounts)
-        if target == '/configuration/rotate' and set(body) == {'actor', 'envelope', 'accounts'}:
-            return self.rotate(actor, body['envelope'], body['accounts'])
+            return self.challenge(actor, accounts, source)
+        if target == '/configuration/rotate' and keys == {'actor', 'envelope', 'accounts'}:
+            return self.rotate(actor, body['envelope'], body['accounts'], source)
+        if target == '/configuration/remove' and keys == {'actor'} and source != 'legacy':
+            return self.remove(actor, source)
         raise MetaError('invalid_data')
 
 

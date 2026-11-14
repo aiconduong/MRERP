@@ -24,9 +24,9 @@ class SourceInfoTests(unittest.TestCase):
         self.client.get.side_effect = lambda path, params: {'me': {'id': '122129416923024771', 'name': 'EDU'},
                                                             'app': {'id': '1287450093312214', 'name': 'MRE CRM Reader'}}[path]
         self.client.pages.return_value = iter([
-            {'id': 'act_2500020573817652', 'name': 'MR - EDU 110', 'currency': 'USD', 'account_status': 1,
+            {'id': 'act_2500020573817652', 'name': 'MR - EDU 110', 'currency': 'USD', 'account_status': 1, 'timezone_name': 'Asia/Ho_Chi_Minh',
              'business': {'id': '1029384756', 'name': 'MR ECOM BM'}, 'secret': TOKEN},
-            {'id': 'act_1831646914848749', 'name': 'MR - EDU 115', 'currency': 'USD', 'account_status': 2}])
+            {'id': 'act_1831646914848749', 'name': 'MR - EDU 115', 'currency': 'USD', 'account_status': 2, 'timezone_name': 'America/Los_Angeles'}])
 
     def test_describes_identity_app_permissions_and_accounts_without_token(self):
         result = server.dispatch(TARGET)
@@ -36,10 +36,11 @@ class SourceInfoTests(unittest.TestCase):
         self.assertEqual([a['id'] for a in result['accounts']], ['act_2500020573817652', 'act_1831646914848749'])
         self.assertEqual(result['accounts'][0]['business'], {'id': '1029384756', 'name': 'MR ECOM BM'})
         self.assertIsNone(result['accounts'][1]['business'])
+        self.assertEqual(result['accounts'][1]['timezone_name'], 'America/Los_Angeles')
         self.assertNotIn(TOKEN, json.dumps(result))
         self.assertNotIn('secret', json.dumps(result))
         self.client.verify_read_only.assert_called_once()
-        self.client.pages.assert_called_once_with('me/adaccounts', {'fields': 'id,name,account_status,currency,business{id,name}'})
+        self.client.pages.assert_called_once_with('me/adaccounts', {'fields': 'id,name,account_status,currency,timezone_name,business{id,name}'})
 
     def test_token_reflected_or_malformed_rows_rejected(self):
         for bad in [{'id': 'act_1', 'name': TOKEN, 'currency': 'USD', 'account_status': 1},

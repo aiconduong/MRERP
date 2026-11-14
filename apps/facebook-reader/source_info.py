@@ -7,7 +7,7 @@ Never returns the token, a token fragment, a cursor or any other field.
 import re
 from meta import MetaError
 
-ACCOUNT_FIELDS = 'id,name,account_status,currency,business{id,name}'
+ACCOUNT_FIELDS = 'id,name,account_status,currency,timezone_name,business{id,name}'
 MAX_ACCOUNTS = 5000
 
 
@@ -26,11 +26,12 @@ def describe(client, token, revision, revision_of, token_value):
     for row in client.pages('me/adaccounts', {'fields': ACCOUNT_FIELDS}):
         if (not isinstance(row, dict) or not isinstance(row.get('id'), str) or not re.fullmatch(r'act_\d{1,40}', row['id'])
                 or row['id'] in seen or not isinstance(row.get('name'), str) or token in row['name']
-                or not isinstance(row.get('currency'), str) or not isinstance(row.get('account_status'), int)):
+                or not isinstance(row.get('currency'), str) or not isinstance(row.get('account_status'), int)
+                or not isinstance(row.get('timezone_name'), str) or token in row['timezone_name']):
             raise MetaError('invalid_data')
         business = row.get('business')
         seen.add(row['id'])
-        accounts.append({'id': row['id'], 'name': row['name'], 'currency': row['currency'],
+        accounts.append({'id': row['id'], 'name': row['name'], 'currency': row['currency'], 'timezone_name': row['timezone_name'],
                          'account_status': row['account_status'],
                          'business': _pair(business, token) if business is not None else None})
         if len(accounts) > MAX_ACCOUNTS:

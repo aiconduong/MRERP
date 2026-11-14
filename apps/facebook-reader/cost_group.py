@@ -70,10 +70,12 @@ def read_cost_group(client, query, params, token, revision, revision_of, token_v
             result[account_id] = {'account': account, 'data': rows, 'pages': pages}
         except MetaError as error:
             # Malformed account data is isolated; never return its partial pages.
-            # Authorization, deadline and source-wide errors invalidate the group.
-            if error.code != 'invalid_data':
+            # ADR-0080: a 403 on one account is isolated too. Token-wide loss of
+            # ads_read is still caught by the final check (or by CRM before
+            # publication inside a run). Deadline and source-wide errors invalidate the group.
+            if error.code not in {'invalid_data', 'permission'}:
                 raise
-            result[account_id] = {'error': 'invalid_data'}
+            result[account_id] = {'error': error.code}
     client.deadline = deadline
     client.account_timezone = None
     current()
