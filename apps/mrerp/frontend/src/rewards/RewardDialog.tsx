@@ -7,6 +7,8 @@ export function RewardDialog({ title, busy = false, onClose, children }: { title
     const opener = document.activeElement as HTMLElement | null
     const dialog = ref.current!
     dialog.showModal()
+    // showModal focuses the first button (Đóng); a field marked data-dialog-focus wins.
+    dialog.querySelector<HTMLElement>('[data-dialog-focus]')?.focus()
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => { dialog.close(); document.body.style.overflow = overflow; opener?.focus() }

@@ -26,7 +26,7 @@ export function OrdersWorkspace({context}:{context:CRMContext}){
  useEffect(()=>()=>{token.current++},[])
  function filter(k:keyof typeof filters,v:string){setFilters(f=>({...f,[k]:v,...(k==='team'?{employee:'',report_product:''}:{})}));setPage(1);if(k==='team'){token.current++;setSelected(null);setReviewPending(0)}}
  useEffect(()=>{const q=new URLSearchParams(location.search);Object.entries(filters).forEach(([key,value])=>{if(value||key==='team')q.set(key,value);else q.delete(key)});window.history.replaceState(null,'',`${location.pathname}?${q}`)},[filters])
- function closeDetail(){token.current++;setSelected(null);opener.current?.focus()}
+ function closeDetail(){token.current++;setSelected(null);const back=opener.current;requestAnimationFrame(()=>back?.focus())/* after the detail leaves the page */}
  async function detail(r:CRMRecord,trigger:HTMLElement){const n=++token.current;opener.current=trigger;try{const d=await crm.detail('orders',r.uuid);if(n===token.current)setSelected(d)}catch(e){if(n===token.current)setError(e instanceof Error?e.message:'Không mở được đơn.')}}
  async function loadHistory(){setOverlay('history');if(menu.current)menu.current.open=false;setHistoryBusy(true);setHistoryError('');try{setHistory((await crm.history()).results.filter(h=>h.kind==='orders'||h.kind==='company_orders'))}catch(e){setHistoryError(e instanceof Error?e.message:'Không tải được lịch sử.')}finally{setHistoryBusy(false)}}
  const active=Object.entries(filters).filter(([k,v])=>!['search','ordering','team'].includes(k)&&v).length
