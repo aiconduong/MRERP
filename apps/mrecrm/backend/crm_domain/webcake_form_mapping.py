@@ -63,6 +63,10 @@ def parse_combo(value):
     if not re.search(r'(?:\bgiá\b|=)', s, re.I): return None
     # A book title may itself contain numbers/prices. Only parse the price tail.
     price_text = s.split('=', 1)[1] if '=' in s else s
+    # "₱1,699" / "$12": read a leading currency symbol as the amount's unit.
+    price_text = re.sub(r'(₱|\$)\s*(\d+(?:[.,]\d+)*)(?![\d\w])', r'\2 \1', price_text)
+    # A trailing payment method is not part of the price or shipping label.
+    price_text = re.sub(r'\s*[•·|]\s*cash\s+on\s+delivery\.?\s*$', '', price_text, flags=re.I)
     tokens = list(_TOKEN.finditer(price_text))
     if not tokens: return None
     invalid = re.search(r'\b(?:từ|đến|hoặc|cũ|còn|giảm|was|now|or)\b|[-–]\s*\d', s, re.I)

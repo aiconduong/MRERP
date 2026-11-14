@@ -41,8 +41,24 @@ class BookParserTests(SimpleTestCase):
             n = normalize({'fields': {'radio': {'choice': label}}}, POLICY)
             self.assertIsNone(n['amount'])
             self.assertTrue(n['reason'])
+        # Product owner 14/11: priced non-book EDU products count as sales.
         n = normalize({'fields': {'radio': {'choice': 'Buy COMBO: 1 Vacuum sealer = 1399 PHP, Free shipping'}}}, POLICY)
-        self.assertEqual(n['reason'], 'book_selection_missing')
+        self.assertEqual((n['amount'], n['shipping'], n['reason']), ('1399', '0', ''))
+
+    def test_priced_non_book_products_and_payment_suffix(self):
+        cases = [
+            ('Buy 1: Sketchup Library USB = 1299 PHP + 80 PHP Shipping COD • Cash on Delivery', ('1299', '80')),
+            ('Buy Combo: 1 SketchUp Library USB + 1 The Definitive Guide to SketchUp Book = ₱1,699\nFree Shipping • Cash on Delivery', ('1699', '0')),
+        ]
+        for label, money in cases:
+            with self.subTest(label=label):
+                n = normalize({'currency': 'PHP', 'fields': {'radio': {'radio_input_1': label, 'radio_input_2': 'QA'}}}, POLICY)
+                self.assertEqual((n['amount'], n['shipping'], n['currency'], n['reason']), (*money, 'PHP', ''))
+        for label in ['Buy Combo: 1 SketchUp Library USB', 'Buy 1: USB = 999 PHP or 1299 PHP', 'Buy 1: USB = 1299 PHP + 80 USD Shipping']:
+            with self.subTest(label=label):
+                n = normalize({'currency': 'PHP', 'fields': {'radio': {'radio_input_1': label}}}, POLICY)
+                self.assertIsNone(n['amount'])
+                self.assertTrue(n['reason'])
 
     def test_single_book_and_cod_ship(self):
         n = normalize({'fields':{'radio':{'arbitrary':'Buy 1 Book "QA SALAD" = 699 PHP + 80 PHP Shipping COD'}},

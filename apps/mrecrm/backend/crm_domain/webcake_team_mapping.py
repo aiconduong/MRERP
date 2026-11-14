@@ -41,7 +41,9 @@ def normalize_books(payload, policy):
     # Reuse bounded selected-value parsing, never scan page text/contact fields.
     selected = selected_fields(payload)
     choices = [(path, value) for path, value in selected
-               if re.match(r'^\s*Buy\s+(?:\d+\s+Books?\b|Combo\s*[:(]?\s*\d+\s+Books?\b)', value, re.I)]
+               if re.match(r'^\s*Buy\s+(?:\d+\s+Books?\b|\d+\s*:|Combo\s*[:(]?\s*\d+\s+Books?\b|Combo\s*[:(])', value, re.I)]
+    # Non-book EDU products ("Buy 1: … USB = 1299 PHP + 80 PHP Shipping") count as sales
+    # when explicitly selected and priced (product owner, 14/11); unpriced choices stay held.
     clean = dict(payload)
     clean['fields'] = {'radio': {str(i): value for i, (_, value) in enumerate(choices)}}
     currencies = {text(payload.get('currency')).upper()} - {''}

@@ -104,7 +104,19 @@ def cached_priority(row, cache):
 
 def references(ctx, team):
     from .campaign_identity import source_references
-    return source_references([e for e in ctx.get('employees',[]) if str(e.get('team_uuid'))==str(team) and e.get('webcake_eligible') is True])
+    eligible = [e for e in ctx.get('employees',[]) if str(e.get('team_uuid'))==str(team) and e.get('webcake_eligible') is True]
+    # CPQC recognizes campaigns by the Ads code in performance_employees (e.g.
+    # DUONGEDU for MRE078). Add that code only for already eligible people, and
+    # never a code that maps to more than one employee.
+    by_uuid = {str(e['uuid']): e for e in eligible}
+    owners = {}
+    for p in ctx.get('performance_employees', []):
+        code = ' '.join(str(p.get('code') or '').upper().split())
+        if code: owners.setdefault(code, set()).add(str(p.get('uuid')))
+    known = {(str(e['uuid']), ' '.join(e['code'].upper().split())) for e in eligible}
+    extra = [{**by_uuid[uuid], 'code': code} for code, uuids in owners.items() if len(uuids) == 1
+             for uuid in uuids if uuid in by_uuid and (uuid, code) not in known]
+    return source_references(eligible + extra)
 
 
 def evaluate(row, c, ctx):

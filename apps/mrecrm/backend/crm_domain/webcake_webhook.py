@@ -217,7 +217,9 @@ def process_one(pk, config):
             from .webcake_order_attribution import policy_for
             row.attribution=evidence
             if evidence.get('error'):
-                row.reason=evidence['error'];row.next_attempt_at=retry_at(row.attempts);row.save();return
+                # Ads lookups that keep failing (no account access, unknown owner) re-query
+                # Meta at most hourly; an operator retry in review still runs at once.
+                row.reason=evidence['error'];row.next_attempt_at=retry_at(row.attempts,cap=3600);row.save();return
             resolved=policy_for(row,c,ctx,evidence)
             if resolved:
                 c=resolved
@@ -333,10 +335,10 @@ def process_one(pk, config):
             before={},after={'state':row.state,'reason':row.reason,'source_id':str(source.source_id),'trace_id':row.last_trace_id})
 
 
-def retry_at(attempts):
+def retry_at(attempts, cap=900):
     # Temporary outages remain recoverable; cap both delay and exponent.
     # Permanent business/permission holds do not enter this retry path.
-    return timezone.now() + timedelta(seconds=min(30 * 2 ** min(max(attempts - 1, 0), 5), 900))
+    return timezone.now() + timedelta(seconds=min(30 * 2 ** min(max(attempts - 1, 0), 7), cap))
 
 
 def process_pending(config):

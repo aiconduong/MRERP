@@ -45,6 +45,26 @@ class AttributionTests(TestCase):
 
     def post_batch(self,b):return self.client.post('/api/v1/crm/webcake/review/batch/',b,format='json')
 
+    def test_ads_code_from_performance_employees_identifies_eligible_person(self):
+        # ERP employees carry the HR code; CPQC's performance_employees carry the Ads
+        # code (DUONGEDU for MRE078). Webcake must recognize the same person.
+        person=self.ctx['employees'][0]
+        person['code']='MRE901'
+        self.ctx['performance_employees']=[{**person,'code':'DUO'}]
+        self.evidence['campaign_name']='DUO-VIT-Product'
+        self.receipt(201,radio='DUO');self.process();self.process()
+        self.assertEqual(WebcakeReportOrder.objects.filter(state='accepted').count(),1)
+        self.assertEqual(str(WebcakeReportOrder.objects.get().binding.employee_uuid),str(person['uuid']))
+
+    def test_ads_code_shared_by_two_people_is_not_guessed(self):
+        a,b=self.ctx['employees']
+        a['code']='MRE901';b['code']='MRE902'
+        self.ctx['performance_employees']=[{**a,'code':'DUO'},{**b,'code':'DUO'}]
+        self.evidence['campaign_name']='DUO-VIT-Product'
+        self.receipt(202,radio='DUO');self.process()
+        self.assertEqual(WebcakeReportOrder.objects.filter(state='accepted').count(),0)
+        self.assertNotEqual(WebcakeWebhookInbox.objects.get(display_id='202').state,'accepted')
+
     def test_same_person_and_radio_fallback_publish_once(self):
         self.receipt(101);self.receipt(102,ad=False);self.process();self.process()
         self.assertEqual(WebcakeReportOrder.objects.filter(state='accepted').count(),2)
