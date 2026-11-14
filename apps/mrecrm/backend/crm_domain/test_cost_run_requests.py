@@ -29,8 +29,9 @@ VN = ZoneInfo('Asia/Ho_Chi_Minh')
 
 class FakeGraph:
     """Counts every Graph GET by kind. Never touches the network."""
-    def __init__(self, accounts, days, revoke_after=None):
-        self.accounts, self.days, self.revoke_after = accounts, days, revoke_after
+    def __init__(self, accounts, days, revoke_after=None, denied=()):
+        # revoke_after: the token loses ads_read (token-wide). denied: grants removed per account.
+        self.accounts, self.days, self.revoke_after, self.denied = accounts, days, revoke_after, set(denied)
         self.counts = {'permissions': 0, 'adaccounts': 0, 'metadata': 0, 'insights': 0}
         self.log = []
 
@@ -42,7 +43,8 @@ class FakeGraph:
         self.log.append((path, query.get('fields')))
         if path == 'me/permissions':
             self.counts['permissions'] += 1
-            body = {'data': [{'permission': 'ads_read', 'status': 'granted'}]}
+            revoked = self.revoke_after is not None and self.counts['insights'] >= self.revoke_after
+            body = {'data': [{'permission': 'ads_read', 'status': 'declined' if revoked else 'granted'}]}
         elif path == 'me/adaccounts':
             self.counts['adaccounts'] += 1
             start = int(query.get('after', '0'))
@@ -54,7 +56,7 @@ class FakeGraph:
         elif path.endswith('/insights'):
             self.counts['insights'] += 1
             account = path.split('/')[0]
-            if self.revoke_after is not None and self.counts['insights'] > self.revoke_after:
+            if (self.revoke_after is not None and self.counts['insights'] > self.revoke_after) or account in self.denied:
                 raise HTTPError(req.full_url, 403, 'denied', {}, io.BytesIO(b'{"error":{"code":200}}'))
             body = {'data': [{'account_id': account[4:], 'campaign_id': '9' + account[4:], 'campaign_name': 'LINHTX - QA',
                               'date_start': str(day), 'date_stop': str(day), 'spend': '1.234567',
@@ -215,6 +217,27 @@ class RequestMeasureTests(TestCase):
         self.assertLessEqual(result['ready'], 10)
         self.assertFalse(CampaignReset.objects.filter(status='failed').exclude(payload={}).exists())
         self.record('revoked_mid_run', {k: v for k, v in result.items() if k != 'spend'})
+
+    def test_one_account_without_grant_is_isolated_and_the_slot_continues(self):
+        # ADR-0080: Meta 403 on one account while the token still has ads_read.
+        env = {'FACEBOOK_CPQC_GROUP_READ': '1', 'FACEBOOK_CPQC_RUN_READ': '1'}
+        denied = self.rows[4].account_id
+        graph = FakeGraph([r.account_id for r in self.rows], self.days, denied=[denied])
+        result = self.measure(env, graph)
+        self.assertEqual(result['status'], 'ready', result)
+        self.assertEqual(result['ready'], ACCOUNTS - 1)
+        failed = CampaignReset.objects.get(account__account_id=denied)
+        self.assertEqual((failed.status, failed.error_code, failed.payload), ('failed', 'account_permission', {}))
+        self.record('one_account_denied', {k: v for k, v in result.items() if k != 'spend'})
+
+    def test_every_account_of_a_group_denied_checks_the_token_once(self):
+        env = {'FACEBOOK_CPQC_GROUP_READ': '1', 'FACEBOOK_CPQC_RUN_READ': '1'}
+        denied = [r.account_id for r in self.rows[:3]]
+        graph = FakeGraph([r.account_id for r in self.rows], self.days, denied=denied)
+        result = self.measure(env, graph)
+        self.assertEqual(result['status'], 'ready', result)
+        self.assertEqual(result['ready'], ACCOUNTS - 3)
+        self.assertEqual(result['graph']['permissions'], 2)  # run start + one status check
 
     def test_old_reader_without_cost_run_keeps_group_read(self):
         env = {'FACEBOOK_CPQC_GROUP_READ': '1', 'FACEBOOK_CPQC_RUN_READ': '1'}

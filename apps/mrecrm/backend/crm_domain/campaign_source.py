@@ -43,6 +43,40 @@ def _valid(result):
             and (a.get('business') is None or pair(a['business'])) for a in accounts))
 
 
+def natural(name):
+    """EDU2 before EDU10; GD1..GD4 in order (numbers compared as numbers)."""
+    return [int(part) if part.isdigit() else part for part in re.split(r'(\d+)', re.sub(r'\s+', '', (name or '').upper()))]
+
+
+TOKEN_ERRORS = {'token', 'permission', 'not_configured', 'revision'}
+
+
+def health(connection, accounts, snap):
+    """ADR-0080: one readable status for the Team's source, from data CRM already has."""
+    from .models import CampaignSchedule
+    schedule = CampaignSchedule.objects.filter(connection=connection).first()
+    missing = sum(a['access'] == 'missing_permission' for a in accounts)
+    error = schedule.error_code if schedule else ''
+    if not connection.source_revision:
+        status = 'not_configured'
+    elif error in TOKEN_ERRORS:
+        status = 'token_error'
+    elif missing:
+        status = 'partial'
+    elif schedule and schedule.last_success_at and schedule.last_success_at >= timezone.now() - timedelta(hours=26):
+        status = 'ok'
+    elif snap is not None:
+        status = 'ok'
+    else:
+        status = 'unknown'
+    return {'status': status, 'schedule_enabled': bool(schedule and schedule.enabled),
+            'last_success_at': schedule.last_success_at if schedule else None,
+            'last_fetched_at': schedule.last_fetched_at if schedule else None,
+            'next_run_at': schedule.next_run_at if schedule and schedule.enabled else None,
+            'error_code': error, 'error': MESSAGES.get(error, '') if error else '',
+            'missing_permission': missing, 'accounts': len(accounts)}
+
+
 def _manager(ctx, team):
     return ctx['role'] == 'ceo' or (ctx['role'] == 'leader' and (
         not ctx.get('team_read_access') or team in {t['uuid'] for t in ctx.get('write_teams', ctx['teams'])}))
@@ -72,14 +106,14 @@ def _account_rows(ctx, team, connection, snap):
         if snap is not None:
             access = 'readable' if meta and meta.get('account_status') == 1 else ('inactive' if meta else 'missing_permission')
         else:
-            access = 'missing_permission' if failure and failure[0] == 'permission' else 'unknown'
+            access = 'missing_permission' if failure and failure[0] in {'permission', 'account_permission'} else 'unknown'
         counting = access in {'readable', 'unknown'} and not failure
         out.append({'account_id': a.account_id, 'name': a.name, 'currency': a.currency, 'timezone': a.timezone,
                     'access': access, 'account_status': ACCOUNT_STATUS.get((meta or {}).get('account_status'), None),
                     'business': (meta or {}).get('business'), 'last_fetched_at': fetched.get(a.pk),
                     'error_code': failure[0] if failure else '', 'error': MESSAGES.get(failure[0], '') if failure else '',
                     'cpqc': 'counting' if counting else 'blocked', 'shared_with': sorted(shared.get(a.account_id, []))})
-    return out
+    return sorted(out, key=lambda a: (natural(a['name']), a['account_id']))
 
 
 def detail(ctx, team):
@@ -89,13 +123,17 @@ def detail(ctx, team):
         return {'team': team, 'source': None, 'accounts': [], 'can_refresh': False}
     snap = _snapshot(connection.source_revision)
     accounts = _account_rows(ctx, team, connection, snap)
+    shared = connection.source_id == 'legacy'
     source = {'fingerprint': connection.source_revision[:8] if connection.source_revision else '',
-              'checked_at': (snap or {}).get('checked_at'), 'configured': bool(connection.source_revision)}
+              'checked_at': (snap or {}).get('checked_at'), 'configured': bool(connection.source_revision),
+              # ADR-0080 phase 2: shared `legacy` token or the Team's own token.
+              'kind': 'shared' if shared else 'own',
+              'shared_teams': CampaignConnection.objects.filter(source_id='legacy').count() if shared else 1}
     if snap is not None and ctx['role'] in {'ceo', 'leader'}:
         businesses = {a['business']['id']: a['business'] for a in accounts if a.get('business')}
         source.update(identity=snap['identity'], app=snap['app'], permissions=snap['permissions'],
                       businesses=sorted(businesses.values(), key=lambda b: b['name']))
-    return {'team': team, 'source': source, 'accounts': accounts,
+    return {'team': team, 'source': source, 'accounts': accounts, 'health': health(connection, accounts, snap),
             'can_refresh': manager and bool(connection.source_revision)}
 
 
@@ -134,13 +172,21 @@ class CampaignSourceView(CampaignView):
         except Exception:
             pass  # cache unavailable: still allow one bounded read
         try:
-            result = MetaClient(deadline=time.monotonic() + 300, expected_revision=connection.source_revision).call('source-info', {})
+            result = MetaClient(deadline=time.monotonic() + 300, source=connection.source_id, expected_revision=connection.source_revision).call('source-info', {})
         except MetaError as exc:
             return Response({'code': exc.code, 'detail': str(exc)}, status=502 if exc.code != 'revision' else 409)
         if not _valid(result):
             return Response({'code': 'invalid_data', 'detail': MESSAGES['invalid_data']}, status=502)
         snap = {k: result[k] for k in ('identity', 'app', 'permissions', 'accounts')}
         snap['checked_at'] = timezone.now().isoformat()
+        if connection.source_id != 'legacy':
+            # ADR-0080: a Team's own source follows the token's grants on Meta.
+            from django.db import transaction
+            from .source_accounts import _lock, mirror
+            with transaction.atomic():
+                locked = _lock(connection.pk)
+                if locked.source_revision == connection.source_revision and locked.source_id == connection.source_id:
+                    mirror(locked, result['accounts'], ctx['employee_uuid'])
         try:
             cache.set(PREFIX + connection.source_revision, snap, timeout=TTL)
         except Exception:

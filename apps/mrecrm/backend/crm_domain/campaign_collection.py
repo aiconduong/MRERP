@@ -29,8 +29,10 @@ def isolated_failure(batch, item):
     if not batch.selective or batch.telemetry.get('kind') not in SCHEDULED_KINDS:
         return False
     job = item.job
+    # ADR-0080: a 403 on one account (grant removed on Meta) is isolated like
+    # malformed data, so the other accounts of the slot still publish.
     return bool(job and job.status == 'failed' and (
-        job.error_code == 'invalid_data' or
+        job.error_code in {'invalid_data', 'account_permission'} or
         (job.error_code in {'network', 'timeout'} and item.attempts >= 3)
     ))
 
@@ -165,7 +167,7 @@ class CollectionActionView(CampaignView):
             if retry:
                 return Response({'detail':MESSAGES['rate_limit'],'code':'rate_limit','retry_at':retry},status=429)
             try:
-                MetaClient(deadline=time.monotonic()+150, expected_revision=checked.source_revision or 'invalid').verify_read_only()
+                MetaClient(deadline=time.monotonic()+150, source=checked.connection.source_id, expected_revision=checked.source_revision or 'invalid').verify_read_only()
             except MetaError as exc:
                 if exc.code == 'rate_limit':
                     job = checked.items.filter(job__status='ready').select_related('job').first()
@@ -216,7 +218,7 @@ class CollectionActionView(CampaignView):
                 # One shared credential is checked before and after the atomic batch.
                 # Failure here raises so every provisional row/coverage update rolls back.
                 try:
-                    MetaClient(deadline=time.monotonic()+150, expected_revision=batch.source_revision or 'invalid').verify_read_only()
+                    MetaClient(deadline=time.monotonic()+150, source=connection.source_id, expected_revision=batch.source_revision or 'invalid').verify_read_only()
                 except MetaError as error:
                     raise ValidationError({'detail': str(error), 'code': error.code}) from None
                 require_current(batch.date_from,batch.date_to)

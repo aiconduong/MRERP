@@ -28,17 +28,22 @@ class ConfigurationTests(TestCase):
         return self.client.post(self.url,{'team':self.team,'action':action,**kwargs},format='json')
 
     @patch('crm_domain.facebook_configuration.configuration_call')
-    def test_only_designated_leader(self,call):
+    def test_shared_source_only_designated_leader_or_ceo(self,call):
+        # ADR-0080: replacing the shared legacy token affects every Team on it.
         call.return_value={'revision':'a'*64,'nonce':'nonce','public_key':'fake'}
         self.assertTrue(self.client.get(self.url,{'team':self.team}).data['can_configure'])
         self.assertEqual(self.post().status_code,200)
-        for role in ['ceo','ads','accountant']:
+        self.ctx['role']='ceo'
+        self.assertEqual(self.post().status_code,200)
+        for role in ['ads','accountant']:
             self.ctx['role']=role
             self.assertEqual(self.post().status_code,403)
         self.ctx['role']='leader';self.ctx['employee_uuid']=str(uuid4())
-        self.assertFalse(self.client.get(self.url,{'team':self.team}).data['can_configure'])
+        data=self.client.get(self.url,{'team':self.team}).data
+        self.assertFalse(data['can_configure'])
+        self.assertTrue(data['can_create'])  # any Leader of the Team may move it to its own source
         self.assertEqual(self.post().status_code,403)
-        self.assertEqual(call.call_count,1)
+        self.assertEqual(call.call_count,2)
 
     @patch('crm_domain.facebook_configuration.configuration_call')
     def test_outside_scope_disabled_bad_session_and_plaintext(self,call):

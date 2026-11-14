@@ -13,6 +13,8 @@ MESSAGES = {
     'not_configured':'Dịch vụ đọc Facebook chưa được cấu hình.',
     'token':'Token nguồn hết hạn hoặc không hợp lệ. Người quản lý cần cập nhật tại dịch vụ đọc.',
     'permission':'Nguồn không có quyền đọc tài khoản này.',
+    # ADR-0080: one account's grant was removed while the token itself still reads.
+    'account_permission':'Tài khoản nguồn chưa được cấp quyền đọc tài khoản quảng cáo này trên Business Manager.',
     'revision':'Nguồn đã thay đổi. Kiểm tra lại kết nối rồi lấy dữ liệu mới.',
     'rate_limit':'Nguồn đang bận hoặc Meta giới hạn tốc độ. Thử lại sau.',
     'timeout':'Chưa lấy đủ dữ liệu trong thời hạn. Thử kỳ nhỏ hơn.',
@@ -22,6 +24,9 @@ MESSAGES = {
     'internal':'Không hoàn tất lấy dữ liệu. Vui lòng thử lại.',
     'run':'Phiên đọc CPQC đã hết hạn; bắt đầu phiên mới.',
 }
+
+SOURCE_PATTERN = r'legacy|team-[a-f0-9]{12}'
+
 
 class MetaError(Exception):
     def __init__(self,code,retry_after=0):
@@ -36,8 +41,10 @@ class NoRedirect(HTTPRedirectHandler):
 
 class MetaClient:
     def __init__(self,deadline=None,version=None,source='legacy',expected_revision=None):
-        if source != 'legacy' or (version and version != settings.FACEBOOK_API_VERSION):
+        # ADR-0080: `legacy` is the shared source; a Team source is `team-` + 12 hex.
+        if not isinstance(source,str) or not re.fullmatch(SOURCE_PATTERN,source) or (version and version != settings.FACEBOOK_API_VERSION):
             raise MetaError('invalid_data')
+        self.source = source
         self.deadline = deadline or time.monotonic()+600
         self.revision = expected_revision
         self.request_count = 0
@@ -65,7 +72,7 @@ class MetaClient:
             tls.load_cert_chain(settings.FACEBOOK_READER_CERT,settings.FACEBOOK_READER_KEY)
             remaining = self.deadline-time.monotonic()
             if remaining <= 0: raise MetaError('timeout')
-            url = 'https://facebook-reader:8443/v1/legacy/'+operation+'?'+urlencode(query)
+            url = 'https://facebook-reader:8443/v1/'+self.source+'/'+operation+'?'+urlencode(query)
             req = Request(url,method='GET',headers={'Accept':'application/json'})
             with build_opener(ProxyHandler({}), HTTPSHandler(context=tls),NoRedirect()).open(req,timeout=min(502 if operation == 'cost-group' else 302 if operation in {'cost-run','source-info'} else 592 if operation == 'ads-identities' else 192 if operation == 'account-insights' else 130,remaining)) as response:
                 raw = response.read(8*1024*1024+1)

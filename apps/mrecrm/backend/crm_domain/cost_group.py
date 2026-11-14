@@ -7,7 +7,7 @@ from .reader_client import MetaClient, MetaError
 
 class VerifiedCostClient(MetaClient):
     def __init__(self, job, result, reader, error=None, record_metrics=False):
-        super().__init__(deadline=reader.deadline, expected_revision=job.source_revision)
+        super().__init__(deadline=reader.deadline, source=reader.source, expected_revision=job.source_revision)
         self.job_id = job.pk
         self.account_id = job.account.account_id
         self.query = {'account': self.account_id, 'from': str(job.date_from), 'to': str(job.date_to)}
@@ -66,7 +66,10 @@ def run_read_enabled():
     return os.getenv('FACEBOOK_CPQC_RUN_READ', '0') == '1'
 
 
-def _run_id(reader, key, fresh=False):
+MAX_RUNS = 8
+
+
+def _run_id(reader, key, fresh=False, on_listing=None):
     # One run per collection (ADR-0078 "per run"), never shared across
     # collections. Process memory only; the reader enforces expiry/revision and
     # CRM still verifies the source before and after every publication.
@@ -81,8 +84,16 @@ def _run_id(reader, key, fresh=False):
             or type(ttl) is not int or ttl <= RUN_MARGIN_SECONDS):
         raise MetaError('invalid_data')
     with _RUN_LOCK:
-        _RUNS.clear()
+        # ADR-0080: several sources may collect at once; keep one run per
+        # (revision, collection) instead of discarding another source's run.
+        now = time.monotonic()
+        for stale in [k for k, v in _RUNS.items() if v[1] <= now or k[1] == key[1]]:
+            del _RUNS[stale]
+        while len(_RUNS) >= MAX_RUNS:
+            del _RUNS[min(_RUNS, key=lambda k: _RUNS[k][1])]
         _RUNS[key] = (run, started + ttl)
+    if on_listing is not None and isinstance(result.get('listing'), list):
+        on_listing(result['listing'])
     return run
 
 
@@ -94,8 +105,17 @@ def _read_group(reader, jobs, query, collection_id):
     if not run_read_enabled():
         return reader.call('cost-group', query)
     key = (jobs[0].source_revision, str(collection_id))
+    connection = jobs[0].account.connection
+
+    def listed(rows):
+        # ADR-0080: newly granted accounts of a Team source join the next slot.
+        from .source_accounts import add_listed_accounts
+        try:
+            add_listed_accounts(connection.pk, jobs[0].source_revision, rows)
+        except Exception:
+            pass  # never let account discovery break the cost read
     try:
-        run = _run_id(reader, key)
+        run = _run_id(reader, key, on_listing=listed)
     except MetaError as exc:
         # An older reader without cost-run (or an unusable listing): keep the
         # ADR-0077 group read, which verifies ads_read itself at both ends.
@@ -110,13 +130,13 @@ def _read_group(reader, jobs, query, collection_id):
         if exc.code != 'run':
             raise
     # Reader restarted or the run expired: begin exactly one new verified run.
-    return reader.call('cost-group', {**query, 'run': _run_id(reader, key, fresh=True)})
+    return reader.call('cost-group', {**query, 'run': _run_id(reader, key, fresh=True, on_listing=listed)})
 
 
 def collect_cost_group(jobs, collection_id=None):
     from .campaigns import _collect_campaigns
     first = jobs[0]
-    reader = MetaClient(deadline=time.monotonic() + 540, expected_revision=first.source_revision or 'invalid')
+    reader = MetaClient(deadline=time.monotonic() + 540, source=first.account.connection.source_id, expected_revision=first.source_revision or 'invalid')
     reader.fetch_period = (first.date_from, first.date_to)
     error, accounts = None, {}
     try:
@@ -132,10 +152,14 @@ def collect_cost_group(jobs, collection_id=None):
                 or not isinstance(accounts, dict) or set(accounts) != {j.account.account_id for j in jobs}):
             raise MetaError('invalid_data')
         for entry in accounts.values():
-            if not isinstance(entry, dict) or (entry != {'error': 'invalid_data'} and (
+            if not isinstance(entry, dict) or (entry not in ({'error': 'invalid_data'}, {'error': 'permission'}) and (
                     not isinstance(entry.get('account'), dict) or not isinstance(entry.get('data'), list)
                     or type(entry.get('pages')) is not int or not 1 <= entry['pages'] <= 10000)):
                 raise MetaError('invalid_data')
+        if all(entry == {'error': 'permission'} for entry in accounts.values()):
+            # Every account refused: either each grant was removed, or the token lost
+            # ads_read. One status check tells them apart; a token-wide loss stays fatal.
+            reader.call('status')
     except _LegacySingle:
         from .campaigns import collect_campaigns
         return collect_campaigns(str(first.pk))
@@ -143,5 +167,7 @@ def collect_cost_group(jobs, collection_id=None):
         error = exc if isinstance(exc, MetaError) else MetaError('internal')
     for index, job in enumerate(jobs):
         entry = accounts.get(job.account.account_id, {}) if error is None else {}
-        failure = error or (MetaError('invalid_data') if entry.get('error') else None)
+        # ADR-0080: a 403 on one account fails that account only (isolated in scheduled runs).
+        failure = error or ((MetaError('account_permission') if entry['error'] == 'permission' else MetaError(entry['error']))
+                            if entry.get('error') else None)
         _collect_campaigns(str(job.pk), VerifiedCostClient(job, entry, reader, failure, record_metrics=index == 0))

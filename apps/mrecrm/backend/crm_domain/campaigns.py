@@ -340,7 +340,7 @@ def _collect_campaigns(uuid, prepared_client=None):
         from .current_month import require_current
         require_current(job.date_from,job.date_to)
         remaining = 600 - (timezone.now() - job.created_at).total_seconds()
-        client = prepared_client or MetaClient(deadline=time.monotonic() + max(0, remaining), expected_revision=job.source_revision or "invalid")
+        client = prepared_client or MetaClient(deadline=time.monotonic() + max(0, remaining), source=job.account.connection.source_id, expected_revision=job.source_revision or "invalid")
         if prepared_client is not None:
             client.validate_job(job)
         client.fetch_period=(job.date_from,job.date_to)
@@ -428,7 +428,7 @@ class PublishView(CampaignView):
             retry_at=cooldown(checked.source_revision)
             if retry_at:return Response({'detail':'Đang chờ hạn mức nguồn phục hồi.', 'code':'rate_limit','retry_at':retry_at},status=429)
             try:
-                MetaClient(deadline=time.monotonic()+30, expected_revision=checked.source_revision or "invalid").verify_read_only()
+                MetaClient(deadline=time.monotonic()+30, source=checked.account.connection.source_id, expected_revision=checked.source_revision or "invalid").verify_read_only()
             except MetaError as error:
                 retry_at=record_cooldown(checked,error)
                 return Response({"detail":str(error),"code":error.code,'retry_at':retry_at},status=409)
@@ -453,7 +453,7 @@ def publish_ready(checked, ctx, *, batch_source_revision=None, source_refs=None,
             return Response({'detail': MESSAGES['revision'], 'code': 'revision'}, status=409)
         if batch_source_revision is None:
             try:
-                MetaClient(deadline=time.monotonic()+30, expected_revision=job.source_revision or 'invalid').verify_read_only()
+                MetaClient(deadline=time.monotonic()+30, source=connection.source_id, expected_revision=job.source_revision or 'invalid').verify_read_only()
             except MetaError as error:
                 return Response({'detail':str(error),'code':error.code},status=409)
         observed = job.fetched_at.astimezone(ZoneInfo(job.timezone)).date()

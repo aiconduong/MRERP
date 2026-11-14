@@ -158,7 +158,7 @@ def reconcile_and_publish(batch, ctx):
         raise ValueError('Source scope changed')
     if cooldown(batch.source_revision):
         return
-    verifier=MetaClient(deadline=clock.monotonic()+150,expected_revision=batch.source_revision or 'invalid')
+    verifier=MetaClient(deadline=clock.monotonic()+150,source=connection.source_id,expected_revision=batch.source_revision or 'invalid')
     verifier.verify_read_only()
     source_metrics=getattr(verifier,'source_metrics',{})
     for item in items:
@@ -178,7 +178,7 @@ def reconcile_and_publish(batch, ctx):
                 'difference':'0','rows':len(stored),'checked_at':timezone.now().isoformat(),
                 'publication_seconds':round((timezone.now()-started).total_seconds(),3)})
     # Credential verification after writing rolls back the enclosing transaction on failure.
-    verifier=MetaClient(deadline=clock.monotonic()+150,expected_revision=batch.source_revision or 'invalid')
+    verifier=MetaClient(deadline=clock.monotonic()+150,source=connection.source_id,expected_revision=batch.source_revision or 'invalid')
     verifier.verify_read_only()
     for key,value in getattr(verifier,'source_metrics',{}).items():
         source_metrics[key]=max(source_metrics.get(key,0),value) if key == 'max_interval_seconds' else source_metrics.get(key,0)+value
@@ -234,7 +234,7 @@ def tick(row,ctx,now):
         if batch.status == 'paused':
             row.state=batch.status;row.save(update_fields=['state']);return True
         # Recover batches left blocked by the previous worker on an account error.
-        if batch.status == 'blocked' and batch.error_code in {'invalid_data', 'network', 'timeout'}:
+        if batch.status == 'blocked' and batch.error_code in {'invalid_data', 'account_permission', 'network', 'timeout'}:
             failed = list(batch.items.filter(job__status='failed').select_related('job'))
             if failed and all(isolated_failure(batch, item) for item in failed):
                 batch.status = 'collecting'
