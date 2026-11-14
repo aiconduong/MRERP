@@ -4,9 +4,9 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-10T05:00:00Z'))
 })
 
-async function mock(page: import('@playwright/test').Page, options: { role?: string; fail?: boolean; version?: () => string } = {}) {
+async function mock(page: import('@playwright/test').Page, options: { role?: string; fail?: boolean; failStatus?: number; version?: () => string } = {}) {
   const calls: { path: string; method: string; body: unknown; query: URLSearchParams }[] = []
-  const details = Array.from({ length: 55 }, (_, i) => ({ source_row: String(i + 1), date: '2026-11-01', product: i < 50 ? 'Sản phẩm A' : 'Sản phẩm B', employee_uuid: 'qa-ads', employee_code: 'QA01', employee_name: 'Nhân sự QA', currency: 'USD', rate: '26250', ad_cost: '100.5', note: null }))
+  const details = Array.from({ length: 55 }, (_, i) => ({ source_row: String(i + 1), date: '2026-11-01', product: i < 50 ? 'Sản phẩm A' : 'Sản phẩm B', employee_uuid: 'qa-ads', employee_code: 'QA01', employee_name: 'Nhân sự QA', currency: 'USD', rate: '26250', ad_cost: '100.5', ads_spend: '0.0038285714', account_name: i % 2 ? 'MREDU102' : 'MREDU101', note: 'AGENCY' }))
   await page.route('**/api/**', async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname
     calls.push({ path, method: req.method(), body: req.postData() ? req.postDataJSON() : null, query: url.searchParams })
@@ -14,9 +14,9 @@ async function mock(page: import('@playwright/test').Page, options: { role?: str
     if (path.endsWith('/crm/context/')) return route.fulfill({ json: { employee_uuid: 'qa', role: options.role ?? 'ceo', team_read_access: true, teams: [{ uuid: 'team-a', code: 'A', name: 'Team A' }, { uuid: 'team-b', code: 'B', name: 'Team B' }], employees: [{ uuid: 'qa-ads', code: 'QA01', name: 'Nhân sự QA', team_uuid: 'team-a', job_title: 'Nhân sự chạy Ads', rank: 'staff' }] } })
     if (path.endsWith('/reports/freshness/')) return route.fulfill({ json: { version: options.version?.() ?? '1', enabled: true, fetched_at: null, state: 'scheduled' } })
     if (path.endsWith('/reports/')) {
-      if (options.fail) return route.fulfill({ status: 403, json: { detail: 'Không có quyền xem Team này.' } })
+      if (options.fail) return route.fulfill({ status: options.failStatus ?? 403, json: { detail: 'Không có quyền xem Team này.' } })
       const empty = url.searchParams.get('team') === 'team-b'
-      return route.fulfill({ json: { source: 'facebook_sheet', groups: {}, metrics: {}, accounts: [{ uuid: 'account-a', name: 'Tài khoản QA' }], product_costs: { details: empty ? [] : details, rows: empty ? [] : [{ name: 'Sản phẩm A', ad_cost: '5025', days: [] }, { name: 'Sản phẩm B', ad_cost: '502.5', days: [] }], days: [], ad_cost: empty ? '0' : '5527.5', unassigned_ad_cost: '20', complete: true } } })
+      return route.fulfill({ json: { source: 'facebook_sheet', groups: {employee_uuid:[], employee_date:[], date:[]}, metrics: {count:0,value:'0',ad_cost:'0'}, accounts: [{ uuid: 'account-a', name: 'Tài khoản QA' }], product_costs: { details: empty ? [] : details, rows: empty ? [] : [{ name: 'Sản phẩm A', ad_cost: '5025', days: [] }, { name: 'Sản phẩm B', ad_cost: '502.5', days: [] }], days: [], ad_cost: empty ? '0' : '5527.5', unassigned_ad_cost: '20', complete: true } } })
     }
     if (path.endsWith('/schedule/')) return route.fulfill({ json: { enabled: true, mode: 'selective', state: 'scheduled', version: 1 } })
     if (path.endsWith('/collections/')) return route.fulfill({ json: { collection: null } })
@@ -118,11 +118,11 @@ test('ads replaces legacy tabs, retains exact costs and paging, filters and back
   await page.getByRole('combobox', { name: 'Sản phẩm', exact: true }).selectOption('Sản phẩm B')
   await expect(page.getByText('5 dòng', { exact: true })).toBeVisible()
   await expect(page.getByText('502,5 đ', { exact: true })).toBeVisible()
-  await page.getByRole('combobox', { name: 'Tên TK chạy', exact: true }).selectOption('account-a')
+  await page.getByRole('combobox', { name: 'Tài khoản chạy', exact: true }).selectOption('account-a')
   await expect.poll(() => calls.filter(c => c.path.endsWith('/reports/')).at(-1)?.query.get('account')).toBe('account-a')
   await page.getByRole('combobox', { name: 'Team', exact: true }).selectOption('team-b')
   await expect(page.getByText('0 dòng', { exact: true })).toBeVisible()
-  await expect(page.getByRole('combobox', { name: 'Tên TK chạy', exact: true })).toHaveValue('')
+  await expect(page.getByRole('combobox', { name: 'Tài khoản chạy', exact: true })).toHaveValue('')
   await page.goBack()
   await expect(page.getByText('55 dòng', { exact: true })).toBeVisible()
   expect(calls.some(c => c.path.includes('/costs/') || c.path.includes('/imports/'))).toBe(false)
@@ -163,6 +163,7 @@ test('read-only user cannot start sync, denied report has no stale rows', async 
 })
 
 test('Compact reports removes legacy Product selector and keeps separate advertising navigation', async ({ page }) => {
+  page.on('pageerror',e=>console.log('PAGE ERROR',e.message))
   await mock(page)
   await page.goto('/crm/reports?view=product_day&team=team-a&from=2026-11-01&to=2026-11-30')
   await expect(page.getByRole('combobox', { name: 'Xem theo', exact: true })).toHaveCount(0)
@@ -174,4 +175,34 @@ test('Compact reports removes legacy Product selector and keeps separate adverti
   await expect(page.getByRole('combobox', { name: 'Xem theo', exact: true })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Tổng hợp sản phẩm', exact: true })).toBeVisible()
   await expect(page).toHaveURL(/\/crm\/reports\?/)
+})
+
+
+test('expanded advertising ledger shows source spend/accounts, survives refresh errors and recovery', async ({ page }) => {
+  let fail = false
+  await mock(page, { get fail() { return fail }, failStatus: 503 })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/crm/ads?team=team-a&from=2026-11-01&to=2026-11-30')
+  await expect(page.getByText('55 dòng', { exact:true })).toBeVisible()
+  await expect(page.getByRole('columnheader', {name:'CP Ads',exact:true})).toBeVisible()
+  await expect(page.getByRole('columnheader', {name:'Tỷ giá',exact:true})).toHaveCount(0)
+  await expect(page.getByRole('columnheader', {name:'Tài khoản chạy',exact:true})).toBeVisible()
+  await expect(page.getByRole('cell',{name:'AGENCY',exact:true})).toHaveCount(50)
+  const ledger=page.locator('.product-detail-table')
+  const box=await ledger.boundingBox();expect(box!.width).toBeGreaterThan(1400);expect(box!.height).toBeGreaterThan(550)
+  await ledger.evaluate(el=>{el.scrollTop=500;el.setAttribute('data-kept','true')})
+  let docs=0;page.on('request',req=>{if(req.isNavigationRequest() && req.frame()===page.mainFrame())docs++})
+  const before=await ledger.evaluate(el=>({top:el.getBoundingClientRect().top,height:el.clientHeight,scroll:el.scrollTop}))
+  fail=true;await page.getByRole('button',{name:'Làm mới bảng',exact:true}).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(ledger).toHaveAttribute('data-kept','true')
+  expect(await ledger.evaluate(el=>({top:el.getBoundingClientRect().top,height:el.clientHeight,scroll:el.scrollTop}))).toEqual(before)
+  fail=false;await page.getByRole('button',{name:'Thử lại',exact:true}).click()
+  await expect(page.getByRole('alert')).toHaveCount(0);await expect(ledger).toHaveAttribute('data-kept','true')
+  expect(docs).toBe(0)
+  await ledger.evaluate(el=>el.scrollTop=0)
+  await page.screenshot({path:'../../../tmp/ads-layout-20261114/advertising-desktop.png'})
+  await page.setViewportSize({width:390,height:844})
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+  await page.screenshot({path:'../../../tmp/ads-layout-20261114/advertising-mobile.png'})
 })
