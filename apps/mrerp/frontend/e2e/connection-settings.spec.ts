@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
+import { generateKeyPairSync } from 'node:crypto'
 
-// ADR-0080 phase 1: "Cấu hình kết nối" — Team list with CPQC source, API tree and source panel.
+// ADR-0080 phases 1–2: "Cấu hình kết nối" — Team list with CPQC source, API tree and source panel.
 const seen = { id: 'team:qa', name: 'CRM - EDU', deleted: false, last_received_at: '2026-11-14T03:00:00Z' }
 const teams = [{ uuid: 'edu', name: 'EDU', code: 'EDU', pages: 3, unassigned: 1, attention: 0, last_order_at: seen.last_received_at, can_configure: true, page_search: '' },
   { uuid: 'trend', name: 'Trend', code: 'TR', pages: 0, unassigned: 0, attention: 0, last_order_at: null, can_configure: true, page_search: '' }]
@@ -12,15 +13,20 @@ const pages = [
   { page_id: 'p3', team_uuid: 'edu', employee_uuid: null, employee_name: 'Chưa phân bổ', name: 'Tiếng Anh cho bé', location: 'https://hdglab1131.online/english-kids', state: 'attention', pending: 1, last_received_at: null, last_order_at: null, last_api: null, observed_apis: [] }]
 const source = {
   team: 'edu', can_refresh: true,
-  source: { fingerprint: 'a1b2c3d4', checked_at: null, configured: true },
+  health: { status: 'partial', schedule_enabled: true, last_success_at: '2026-11-14T08:05:00Z', last_fetched_at: '2026-11-14T08:04:00Z', next_run_at: '2026-11-14T10:00:00Z', error_code: '', error: '', missing_permission: 1, accounts: 2 },
+  source: { fingerprint: 'a1b2c3d4', checked_at: null, configured: true, kind: 'shared', shared_teams: 3 },
   accounts: [
     { account_id: 'act_2500020573817652', name: 'MR - EDU 110', currency: 'USD', access: 'unknown', account_status: null, business: null, last_fetched_at: '2026-11-14T02:04:00Z', error_code: '', error: '', cpqc: 'counting', shared_with: [] },
     { account_id: 'act_1831646914848749', name: 'MR - EDU 115', currency: 'USD', access: 'missing_permission', account_status: null, business: null, last_fetched_at: null, error_code: 'permission', error: 'Nguồn không có quyền đọc tài khoản này.', cpqc: 'blocked', shared_with: [] }]}
-const refreshed = { ...source, source: { fingerprint: 'a1b2c3d4', checked_at: '2026-11-14T04:00:00Z', configured: true, identity: { id: '122129416923024771', name: 'EDU' }, app: { id: '1287450093312214', name: 'MRE CRM Reader' }, permissions: ['ads_read'], businesses: [{ id: '1029384756', name: 'MR ECOM BM' }] },
+const refreshed = { ...source, source: { fingerprint: 'a1b2c3d4', checked_at: '2026-11-14T04:00:00Z', configured: true, kind: 'shared', shared_teams: 3, identity: { id: '122129416923024771', name: 'EDU' }, app: { id: '1287450093312214', name: 'MRE CRM Reader' }, permissions: ['ads_read'], businesses: [{ id: '1029384756', name: 'MR ECOM BM' }] },
   accounts: [{ ...source.accounts[0], access: 'readable', business: { id: '1029384756', name: 'MR ECOM BM' }, shared_with: ['Trend'] }, source.accounts[1]] }
 
-async function mock(page: Page, opts: { sourceStatus?: number; canConfigure?: boolean } = {}) {
+type Perms = { can_configure: boolean; can_create?: boolean; source?: 'shared' | 'own'; shared_teams?: number }
+const publicKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
+
+async function mock(page: Page, opts: { sourceStatus?: number; canConfigure?: boolean; perms?: Perms; own?: boolean } = {}) {
   const calls: { method: string; path: string; body?: unknown }[] = []
+  let own = !!opts.own
   await page.route('**/api/v1/crm/**', async route => {
     const req = route.request(), u = new URL(req.url()), path = u.pathname
     calls.push({ method: req.method(), path, body: req.method() === 'POST' ? req.postDataJSON() : undefined })
@@ -28,11 +34,17 @@ async function mock(page: Page, opts: { sourceStatus?: number; canConfigure?: bo
     if (path.endsWith('/webcake/manage/')) return route.fulfill({ json: { teams, people: [{ uuid: 'linh', name: 'Linh QA', source_code: 'LINHTX', team_uuid: 'edu' }], configurations: configs, api_filters: [seen], unverified_pages: 1 } })
     if (path.endsWith('/campaigns/source/')) {
       if (opts.sourceStatus) return route.fulfill({ status: opts.sourceStatus, json: { detail: 'Không có quyền' } })
-      if (req.method() === 'POST') return route.fulfill({ json: refreshed })
-      if (u.searchParams.get('team')) return route.fulfill({ json: source })
+      if (req.method() === 'POST') return route.fulfill({ json: own ? { ...refreshed, source: { ...refreshed.source, kind: 'own', shared_teams: 1 } } : refreshed })
+      if (u.searchParams.get('team')) return route.fulfill({ json: own ? { ...source, source: { ...source.source, fingerprint: 'e5f6a7b8', kind: 'own', shared_teams: 1 } } : source })
       return route.fulfill({ json: { teams: [{ team: 'edu', configured: true, identity: { id: '122129416923024771', name: 'EDU' }, accounts: 2, missing_permission: 1 }, { team: 'trend', configured: false, identity: null, accounts: 0, missing_permission: 0 }] } })
     }
-    if (path.endsWith('/facebook/configuration/')) return route.fulfill({ json: { can_configure: !!opts.canConfigure } })
+    if (path.endsWith('/facebook/configuration/')) {
+      const body = req.method() === 'POST' ? req.postDataJSON() : null
+      if (body?.action === 'challenge') return route.fulfill({ json: { nonce: 'n'.repeat(43), revision: 'c'.repeat(64), public_key: publicKey, expires_in: 300, actor: 'me', source: body.mode === 'create' ? 'team-0123456789ab' : 'legacy' } })
+      if (body?.action === 'remove') { own = false; return route.fulfill({ json: { configured: true, revision: 'a'.repeat(64), source: 'shared', accounts: null } }) }
+      if (body?.action === 'rotate') { own = true; return route.fulfill({ json: { configured: true, revision: 'd'.repeat(64), source: 'own', accounts: { added: 2, removed: 0, kept: 0 } } }) }
+      return route.fulfill({ json: own ? { can_configure: true, can_create: false, source: 'own', shared_teams: 1 } : opts.perms ?? { can_configure: !!opts.canConfigure, source: 'shared', shared_teams: 3 } })
+    }
     return route.fulfill({ status: 404, json: {} })
   })
   return calls
@@ -61,24 +73,35 @@ test('team list shows CPQC source; team shows API tree and source panel', async 
   await expect(tree.getByText('Feng Shui', { exact: true })).toBeVisible()
   await expect(tree.getByRole('button', { name: 'Phân bổ', exact: true })).toBeVisible()
 
-  // CPQC source: no identity until checked; token never shown; refresh fills identity and BM.
+  // Sales and CPQC are separate tabs; the CPQC tab hides the page tools.
+  await expect(page.locator('section.cpqc-source')).toHaveCount(0)
+  await page.getByRole('button', { name: 'CPQC', exact: true }).click()
+  await expect(page).toHaveURL(/tab=cpqc/)
+  await expect(page.locator('table.wc-tree')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Gắn page mới' })).toHaveCount(0)
+  // A never-checked source is read once automatically for a manager; the token is never shown.
   const panel = page.locator('section.cpqc-source')
-  await expect(panel.getByText('Chưa kiểm tra', { exact: true }).first()).toBeVisible()
-  await expect(panel.locator('code.cpqc-secret')).toHaveText('••••••••••••••••')
-  await panel.getByRole('button', { name: 'Hiện' }).click()
-  await expect(panel.locator('code.cpqc-secret')).toHaveText('•••• mã nhận diện a1b2c3d4')
-  await expect(panel.getByRole('row').filter({ hasText: 'MR - EDU 115' })).toContainText('Thiếu quyền')
-  await expect(panel.getByRole('row').filter({ hasText: 'MR - EDU 115' })).toContainText('Không tính được')
-  await panel.getByRole('button', { name: 'Kiểm tra lại' }).click()
   await expect(panel).toContainText('EDU · ID 122129416923024771')
   await expect(panel).toContainText('MR ECOM BM · ID 1029384756')
   await expect(panel).toContainText('MRE CRM Reader · App ID 1287450093312214')
+  await expect(panel.locator('code.cpqc-secret')).toHaveText('••••••••••••••••')
+  await panel.getByRole('button', { name: 'Hiện' }).click()
+  await expect(panel.locator('code.cpqc-secret')).toHaveText('•••• mã nhận diện a1b2c3d4')
+  await expect(panel.locator('.cpqc-health')).toContainText('Thiếu quyền một số tài khoản')
+  await expect(panel.locator('.cpqc-health')).toContainText('1/2 tài khoản thiếu quyền')
+  await expect(panel.locator('table.cpqc-accounts tbody tr td:first-child strong')).toHaveText(['MR - EDU 110', 'MR - EDU 115'])
+  await expect(panel.getByRole('row').filter({ hasText: 'MR - EDU 115' })).toContainText('Thiếu quyền')
   await expect(panel.getByRole('row').filter({ hasText: 'MR - EDU 110' })).toContainText('Chung với Trend')
-  expect(calls.filter(c => c.method === 'POST' && c.path.endsWith('/campaigns/source/'))).toEqual([{ method: 'POST', path: '/api/v1/crm/campaigns/source/', body: { team: 'edu', action: 'refresh' } }])
+  const refreshes = () => calls.filter(c => c.method === 'POST' && c.path.endsWith('/campaigns/source/'))
+  expect(refreshes()).toEqual([{ method: 'POST', path: '/api/v1/crm/campaigns/source/', body: { team: 'edu', action: 'refresh' } }])
+  await panel.getByRole('button', { name: 'Kiểm tra quyền' }).click()
+  await expect.poll(() => refreshes().length).toBe(2)
+  await expect(panel.locator('.cpqc-note').first()).toContainText('Bạn chỉ xem được nguồn')
 
-  // Đổi token: the form stays hidden for anyone the server does not designate.
-  await panel.getByRole('button', { name: 'Đổi token' }).click()
-  await expect(panel.getByText('Chỉ người được chỉ định mới thấy ô nhập token.')).toBeVisible()
+  // Token buttons only for whom the server allows them; the shared source is labelled.
+  await expect(panel).toContainText('Token chung · 3 Team')
+  await expect(panel.getByRole('button', { name: 'Đổi token' })).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: 'Dùng token riêng cho Team' })).toHaveCount(0)
   await expect(panel.locator('input[type=password], textarea')).toHaveCount(0)
 
   for (const width of [1360, 390]) { await page.setViewportSize({ width, height: 900 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy(); if (process.env.CONNECTION_SHOTS) await page.screenshot({ path: `${process.env.CONNECTION_SHOTS}/team-${width}.png`, fullPage: true }) }
@@ -96,10 +119,50 @@ test('roles without CPQC access keep the Webcake tree and hide the source panel'
   expect(errors).toEqual([])
 })
 
-test('designated operator sees the token form inside the source panel', async ({ page }) => {
+test('designated operator or CEO replacing the shared token is warned about other Teams', async ({ page }) => {
   await mock(page, { canConfigure: true })
   await page.goto('/e2e/fixtures/webcake-management-qa.html')
+  await page.getByRole('button', { name: 'CPQC', exact: true }).click()
   const panel = page.locator('section.cpqc-source')
   await panel.getByRole('button', { name: 'Đổi token' }).click()
   await expect(panel.locator('input[type=password], textarea').first()).toBeVisible()
+  await expect(panel.getByRole('note')).toContainText('Token chung đang dùng cho 3 Team')
+})
+
+test('Leader moves the Team to its own token; the token never leaves the browser in clear', async ({ page }) => {
+  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message))
+  const calls = await mock(page, { perms: { can_configure: false, can_create: true, source: 'shared', shared_teams: 3 } })
+  await page.goto('/e2e/fixtures/webcake-management-qa.html')
+  await page.getByRole('button', { name: 'CPQC', exact: true }).click()
+  const panel = page.locator('section.cpqc-source')
+  await expect(panel.getByRole('button', { name: 'Đổi token' })).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Dùng token riêng cho Team' }).click()
+  const fake = 'FAKE_QA_TEAM_TOKEN_' + 'x'.repeat(24)
+  await panel.getByLabel('Token riêng cho Team').fill(fake)
+  await panel.getByRole('button', { name: 'Kiểm tra & lưu token' }).click()
+  await expect(panel).toContainText('Token riêng của Team')
+  await expect(panel.locator('input[type=password]')).toHaveCount(0)
+  const posts = calls.filter(c => c.method === 'POST' && c.path.endsWith('/facebook/configuration/'))
+  expect(posts.map(c => (c.body as { action: string }).action)).toEqual(['challenge', 'rotate'])
+  expect(posts[0].body).toEqual({ team: 'edu', action: 'challenge', mode: 'create' })
+  expect((posts[1].body as { source: string }).source).toBe('team-0123456789ab')
+  expect(JSON.stringify(calls)).not.toContain(fake)
+  await expect(panel.getByRole('button', { name: 'Đổi token' })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('Leader removes the own Team token after confirming; the Team returns to the shared token', async ({ page }) => {
+  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message))
+  const calls = await mock(page, { own: true })
+  await page.goto('/e2e/fixtures/webcake-management-qa.html?tab=cpqc')
+  const panel = page.locator('section.cpqc-source')
+  await expect(panel).toContainText('Token riêng của Team')
+  await panel.getByRole('button', { name: 'Xóa token riêng' }).click()
+  await expect(panel.getByRole('group', { name: 'Xác nhận xóa token riêng' })).toContainText('chi phí đã công bố giữ nguyên')
+  await panel.getByRole('button', { name: 'Xác nhận xóa' }).click()
+  await expect(panel).toContainText('Đã xóa token riêng. Team quay về token chung.')
+  await expect(panel).toContainText('Token chung · 3 Team')
+  await expect(panel.getByRole('button', { name: 'Xóa token riêng' })).toHaveCount(0)
+  expect(calls.filter(c => c.method === 'POST' && c.path.endsWith('/facebook/configuration/')).map(c => c.body)).toEqual([{ team: 'edu', action: 'remove' }])
+  expect(errors).toEqual([])
 })

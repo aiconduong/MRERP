@@ -19,6 +19,7 @@ test('production bundle: Cấu hình kết nối menu, API tree and CPQC source'
   await expect(page.getByRole('link', { name: 'Kết nối Webcake' })).toHaveCount(0)
   await expect(page.locator('table.wc-tree .wc-api-row')).toContainText('CRM - EDU')
   await expect(page.locator('table.wc-tree .wc-person-row')).toContainText('Linh QA · 1 page')
+  await page.getByRole('button', { name: 'CPQC', exact: true }).click()  // ADR-0080 phase 2: separate tab
   const panel = page.locator('section.cpqc-source')
   await expect(panel).toContainText('EDU · ID 122129416923024771')
   await expect(panel.getByRole('row').filter({ hasText: 'MR - EDU 115' })).toContainText('Không tính được')
