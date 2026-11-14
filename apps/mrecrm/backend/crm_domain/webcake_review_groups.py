@@ -2,6 +2,7 @@
 import hashlib
 from uuid import UUID
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema, OpenApiTypes
 from rest_framework.views import APIView
@@ -51,7 +52,10 @@ def entry(row,ctx):
     allowed={str(t['uuid']) for t in ctx.get('teams',[])}
     matches=[]
     for other in matching_orders(row) if 'suspected_duplicate' in flags(row) else []:
-        if str(other.team_uuid) not in allowed:
+        from .history_access import window, ZONE
+        bounds = window(ctx)
+        day = str(other.source_day or other.received_at.astimezone(ZONE).date())
+        if str(other.team_uuid) not in allowed or (bounds['min'] and not bounds['min'] <= day <= bounds['max']):
             matches.append({'restricted':True});continue
         data=customer_data(other.payload)
         matches.append({'uuid':str(other.pk),'display_id':other.display_id,'name':data['full_name'],'phone':data['phone_number'],
@@ -73,7 +77,9 @@ class WebcakeReviewGroupsView(APIView):
         qs=review_filters(writable(request.auth),request.query_params,day_field='source_day').filter(state='pending',reason__in=['ads_mismatch','suspected_duplicate'])
         groups={}
         pages={str(p.pk):p.name for p in WebcakeConnectedPage.objects.filter(page_id__in=qs.values('page_id'))}
-        for row in qs.order_by('received_at','pk').iterator(chunk_size=200):
+        from .webcake_review import newest_pks
+        ordered=newest_pks(qs);by_pk={r.pk:r for r in qs.filter(pk__in=ordered)}
+        for row in (by_pk[pk] for pk in ordered):
             key=group_key(row)
             if key not in groups:
                 groups[key]={'key':key,'team_uuid':str(row.team_uuid),'page_id':str(row.page_id),'page_name':pages.get(str(row.page_id),''),
@@ -85,9 +91,17 @@ class WebcakeReviewGroupsView(APIView):
         search=str(request.query_params.get('search','')).strip().casefold()
         label=request.query_params.get('label','')
         result=[g for g in groups.values() if (not label or label in g['flags']) and (not search or search in str(g).casefold())]
+        # Rows are already newest first; a group sorts by its newest order.
+        rank={g['key']:i for i,g in enumerate(groups.values())}
+        result.sort(key=lambda g: (g['date'] if g['date'] != 'None' else '', -rank[g['key']]), reverse=True)
+        day_totals = {}
+        for g in result:
+            day = g['date'] if g['date'] != 'None' else ''
+            totals = day_totals.setdefault(day, {'groups': 0, 'orders': 0})
+            totals['groups'] += 1; totals['orders'] += len(g['rows'])
         try: page=max(1,int(request.query_params.get('page',1)))
         except ValueError: raise ValidationError('Trang không hợp lệ.') from None
-        return Response({'count':len(result),'order_count':sum(len(g['rows']) for g in result),'results':result[(page-1)*20:page*20]})
+        return Response({'day_totals':day_totals,'count':len(result),'order_count':sum(len(g['rows']) for g in result),'results':result[(page-1)*20:page*20]})
 
 
 class WebcakeReviewBatchView(APIView):

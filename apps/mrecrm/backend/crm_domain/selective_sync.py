@@ -19,6 +19,18 @@ def record_evidence(item_id, values, additive=False):
     item.save(update_fields=['evidence'])
 
 
+def audit_quiet_until(now):
+    """ADR-0078: audits neither start nor continue this close to the next slot."""
+    import os
+    if os.getenv('FACEBOOK_CPQC_RUN_READ', '0') != '1':
+        return now
+    try:
+        minutes = max(0, min(120, int(os.getenv('FACEBOOK_AUDIT_QUIET_MINUTES', '30'))))
+    except ValueError:
+        minutes = 30
+    return now + timedelta(minutes=minutes)
+
+
 def next_slot(now):
     local = now.astimezone(LOCAL)
     for hour in HOURS:
@@ -84,6 +96,8 @@ def build_batch(row, ctx, now, *, force_full=False):
                 reason = 'retry_account' if retry_start is not None else reasons[a.pk]
                 chosen.append((a,start,end,0 if reason!='rotation' else 1,reason))
         kind = 'full' if force_full else 'slot'
+    elif row.next_run_at <= audit_quiet_until(now):
+        return None  # ADR-0078: leave the Meta usage budget to the coming slot.
     else:
         # Yesterday is a required daily sweep; older coverage is rechecked on a seven-day rolling basis.
         first = today.replace(day=1)

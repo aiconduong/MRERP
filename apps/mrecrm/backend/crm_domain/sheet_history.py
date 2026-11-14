@@ -207,7 +207,7 @@ def cost_projection(old, daily, covered, team, period):
             ref = lookup(d['product'], catalog)
             details.append({'date': r['date'], 'product': ref['name'], 'product_uuid': ref['product_uuid'],
                 'employee_uuid': r['employee_uuid'], 'employee_code': r['employee_code'], 'employee_name': r['name'],
-                'ad_cost': d['ad_cost'], 'rate': d['rate'], 'currency': None, 'note': d['note'],
+                'ad_cost': d['ad_cost'], 'rate': d['rate'], 'currency': None, 'note': 'AGENCY', 'ads_spend': d['spend'], 'account_name': d['account_name'],
                 'source': 'sheet_history', 'source_row': d['source_row'], 'version': r['version']})
     sums = defaultdict(lambda: Decimal(0))
     for d in details:

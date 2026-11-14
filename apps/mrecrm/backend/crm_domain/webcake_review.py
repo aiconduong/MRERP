@@ -5,7 +5,7 @@ import re
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 from django.db import transaction
-from django.db.models import Count, Sum, Max, Q
+from django.db.models import Count, Sum, Max, Q, F
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -16,6 +16,26 @@ from .models import Audit, WebcakeWebhookInbox, WebcakeReportOrder, Order, Order
 from .services import Conflict
 from .webcake_blacklist import check, normalize_phone, BlacklistUnavailable, lock
 from .webcake_customer import customer_data, customer_issue
+
+
+SOURCE_TZ = ZoneInfo('Asia/Ho_Chi_Minh')
+
+
+def order_moment(inserted_at, fallback):
+    """Customer order time; Webcake sends both naive local and UTC strings."""
+    try: created = parse_datetime(str(inserted_at or ''))
+    except (TypeError, ValueError): created = None
+    if created is None: return fallback
+    return created.replace(tzinfo=SOURCE_TZ) if timezone.is_naive(created) else created
+
+
+def newest_pks(qs):
+    """Newest order day first, then newest order time; one light query, no payloads."""
+    from datetime import date
+    from django.db.models.fields.json import KT
+    rows = qs.values_list('pk', 'source_day', 'received_at', KT('payload__inserted_at'))
+    rows = sorted(rows, key=lambda r: (r[1] or date.min, order_moment(r[3], r[2]), r[2], str(r[0])), reverse=True)
+    return [r[0] for r in rows]
 
 
 def identity(c, payload):
@@ -85,7 +105,8 @@ def scoped(ctx):
     if ctx.get('role') not in {'ceo','accountant','leader'}: raise PermissionDenied('Không có quyền xử lý đơn Webcake.')
     qs = WebcakeWebhookInbox.objects.all()
     if ctx['role'] == 'leader' or ctx.get('team_read_access'): qs = qs.filter(team_uuid__in=[t['uuid'] for t in ctx.get('teams',[])])
-    return qs
+    from .history_access import visible
+    return visible(qs, ctx, 'source_day', fallback='received_at')
 
 
 def review_attention():
@@ -114,7 +135,20 @@ def review_diagnosis(row, customer):
     if issue == 'missing_customer_name':
         return 'Thiếu họ tên khách', 'Webcake chưa gửi họ tên khách.'
     if row.reason == 'book_selection_missing':
-        return 'Chờ đọc lại lựa chọn mua', 'Lượt xử lý trước chưa đọc được lựa chọn khách gửi. Kiểm tra lại bằng cấu hình hiện hành; không tự bỏ qua kiểm tra giá, blacklist hoặc trùng số.'
+        return 'Chưa đọc được gói sách khách chọn', 'Dữ liệu đơn chưa có lựa chọn sách mà CRM nhận diện được. Kiểm tra gói khách chọn và cách Webcake gửi trường này, rồi bấm Kiểm tra lại.'
+    diagnoses = {
+        'ads_lookup_invalid_data': ('Chưa đọc được thông tin quảng cáo', 'Mã quảng cáo trong link đặt hàng hoặc dữ liệu Facebook trả về chưa dùng được để đối chiếu nhân sự. Kiểm tra mã quảng cáo, mã chiến dịch và kết nối Facebook, rồi bấm Kiểm tra lại.'),
+        'ads_identity_unverified': ('Chưa xác định được người chạy quảng cáo', 'Chiến dịch chưa khớp duy nhất một nhân sự trong Team, hoặc lịch sử chiến dịch ghi nhận người khác. Cần đối chiếu mã Ads và người phụ trách chiến dịch trước khi kiểm tra lại đơn.'),
+        'radio_identity_unverified': ('Mã Ads trên form chưa khớp nhân sự', 'Mã Ads Webcake gửi chưa khớp duy nhất một nhân sự đủ điều kiện trong Team. Kiểm tra mã Ads trên form và mã đã gắn với hồ sơ nhân sự.'),
+        'ads_account_outside_team': ('Tài khoản quảng cáo chưa thuộc nguồn của Team', 'Tài khoản quảng cáo của đơn chưa được cấp cho Team này hoặc đã ngừng khả dụng. Người quản lý cần kiểm tra cấu hình nguồn quảng cáo.'),
+        'ads_lookup_network': ('Chưa kết nối được Facebook', 'CRM chưa đọc được thông tin quảng cáo do lỗi kết nối. Khi kết nối phục hồi, kiểm tra lại đơn; đơn hiện chưa cộng doanh số.'),
+        'ads_lookup_timeout': ('Facebook chưa trả thông tin quảng cáo', 'Lượt đọc thông tin quảng cáo đã quá thời gian chờ. Kiểm tra lại sau; đơn hiện chưa cộng doanh số.'),
+        'ads_lookup_rate_limit': ('Facebook đang giới hạn lượt đọc', 'Chưa thể đối chiếu người chạy quảng cáo. Chờ hết thời gian giới hạn rồi kiểm tra lại đơn.'),
+        'ads_lookup_token': ('Kết nối Facebook cần đăng nhập lại', 'Người quản lý cần kiểm tra và cập nhật quyền truy cập Facebook, rồi kiểm tra lại đơn.'),
+        'ads_lookup_permission': ('Chưa có quyền đọc quảng cáo Facebook', 'Kết nối hiện tại chưa đọc được quảng cáo của đơn. Người quản lý cần kiểm tra quyền tài khoản quảng cáo, rồi kiểm tra lại đơn.'),
+    }
+    if row.reason in diagnoses:
+        return diagnoses[row.reason]
     return '', ''
 
 
@@ -152,13 +186,15 @@ class WebcakeReviewView(APIView):
         rows=[]
         from .models import WebcakeConnectedPage
         connections={str(p.page_id):str(p.connection_id) for p in WebcakeConnectedPage.objects.all()}
-        for r in qs.order_by('received_at','pk')[(page-1)*50:page*50]:
+        ordered = newest_pks(qs)[(page-1)*50:page*50]
+        by_pk = {r.pk: r for r in qs.filter(pk__in=ordered)}
+        for r in (by_pk[pk] for pk in ordered):
             customer = customer_data(r.payload)
             reason_label, reason_detail = review_diagnosis(r, customer)
             rows.append({'uuid':str(r.pk),'display_id':r.display_id,'version':r.review_version,'state':r.state,'reason':r.reason,
                 'reason_label':reason_label, 'reason_detail':reason_detail,
                 'customer_issue':customer_issue(r.payload),
-                'source_created_at':r.payload.get('inserted_at'), 'received_at':r.received_at,
+                'source_created_at':r.payload.get('inserted_at'), 'ordered_at':order_moment(r.payload.get('inserted_at'), None), 'received_at':r.received_at,
                 'connection_id':connections.get(str(r.page_id)),
                 'employee_uuid':str(r.employee_uuid) if r.employee_uuid else None,
                 'employee_name':next((p.get('name','') for p in request.auth.get('employees',[]) if str(p.get('uuid'))==str(r.employee_uuid)),''),

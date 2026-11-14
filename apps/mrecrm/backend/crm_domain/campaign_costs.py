@@ -74,6 +74,11 @@ class CostDetailsView(CampaignView):
                 latest = max(filter(None, (latest, overlay_day)), default=None)
             end = latest or timezone.localdate()
             period = dates(str(end.replace(day=1)), str(end))
+        from .history_access import window, validate
+        bounds = window(ctx)
+        if not q.get('from') and bounds['min'] and str(period[0]) < bounds['min']:
+            period = dates(bounds['current_month']+'-01', bounds['max'])
+        validate(ctx, {'from': str(period[0]), 'to': str(period[-1])})
         start, end = period[0], period[-1]
         costs, issues, signature, traces = converted(team, start, end, refs, nonzero_only=True)
         if q.get('row') and q.get('signature') != signature:

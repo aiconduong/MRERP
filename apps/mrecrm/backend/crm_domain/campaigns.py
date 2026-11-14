@@ -223,6 +223,8 @@ class ResetsView(CampaignView):
         team = allowed_team(request.auth, request.query_params.get('team'))
         expire()
         jobs = CampaignReset.objects.filter(account__in=accounts_in_scope(request.auth, team))
+        from .history_access import visible
+        jobs = visible(visible(jobs, request.auth, 'date_from'), request.auth, 'date_to')
         if request.auth['role'] == 'ads':
             jobs = jobs.filter(actor_uuid=request.auth['employee_uuid'])
         return Response({'results': [run_info(j) for j in jobs.order_by('-created_at')[:50]]})

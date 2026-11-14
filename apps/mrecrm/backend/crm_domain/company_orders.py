@@ -235,7 +235,8 @@ class CompanyReviewView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self,request):
         require_write(request.auth,'orders')
-        qs=scope(CompanyOrderSource.objects.filter(state='pending'),request.auth).order_by('date','uuid')
+        from .history_access import visible
+        qs=visible(scope(CompanyOrderSource.objects.filter(state='pending'),request.auth),request.auth).order_by('-date','-uuid')
         from .review_filters import review_filters
         qs=review_filters(qs,request.query_params)
         try:
@@ -245,7 +246,7 @@ class CompanyReviewView(APIView):
         results=[]
         for x in qs[(page-1)*50:page*50]:
             matches=[]
-            for other in scope(CompanyOrderSource.objects.filter(duplicate_key=x.duplicate_key).exclude(pk=x.pk).exclude(state='excluded'),request.auth).select_related('order')[:20]:
+            for other in visible(scope(CompanyOrderSource.objects.filter(duplicate_key=x.duplicate_key).exclude(pk=x.pk).exclude(state='excluded'),request.auth),request.auth).select_related('order')[:20]:
                 matches.append({'uuid':str(other.pk),'code':other.order.code if other.order else 'Chờ kiểm tra',
                     'placed_at':other.row.get('placed_at'),'customer_name':other.row.get('customer_name'),
                     'package':other.row.get('package'),'employee_name':other.row.get('employee_name')})

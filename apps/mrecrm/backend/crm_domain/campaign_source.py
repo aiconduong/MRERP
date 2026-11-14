@@ -1,0 +1,153 @@
+"""ADR-0080 (phase 1): the CPQC source of a Team for the connection screen.
+
+Read-only view of the token identity (Meta user, Developer App, permissions),
+the ad accounts the Team counts, their owning Business Manager and whether
+each account currently contributes CPQC. Never returns the token or any token
+fragment; the fingerprint is a prefix of the HMAC source revision.
+"""
+import re
+import time
+from datetime import timedelta
+from django.core.cache import cache
+from django.db.models import Max
+from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.response import Response
+
+from .campaigns import CampaignView, accounts_in_scope, allowed_team
+from .models import CampaignAccount, CampaignConnection, CampaignReset
+from .reader_client import MetaClient, MetaError, MESSAGES
+
+PREFIX = 'campaign-source-info:v1:'
+TTL = 24 * 3600
+REFRESH_LOCK = 60
+ACCOUNT_STATUS = {1: 'active', 2: 'disabled', 3: 'unsettled', 7: 'pending_review', 9: 'grace_period', 101: 'closed'}
+
+
+def _snapshot(revision):
+    try:
+        return cache.get(PREFIX + revision) if revision else None
+    except Exception:
+        return None
+
+
+def _valid(result):
+    def pair(v):
+        return isinstance(v, dict) and isinstance(v.get('id'), str) and re.fullmatch(r'\d{1,40}', v['id']) and isinstance(v.get('name'), str)
+    accounts = result.get('accounts')
+    return (pair(result.get('identity')) and pair(result.get('app')) and isinstance(result.get('permissions'), list)
+            and isinstance(accounts, list) and all(isinstance(a, dict) and isinstance(a.get('id'), str)
+            and re.fullmatch(r'act_\d{1,40}', a['id']) and isinstance(a.get('name'), str)
+            and (a.get('business') is None or pair(a['business'])) for a in accounts))
+
+
+def _manager(ctx, team):
+    return ctx['role'] == 'ceo' or (ctx['role'] == 'leader' and (
+        not ctx.get('team_read_access') or team in {t['uuid'] for t in ctx.get('write_teams', ctx['teams'])}))
+
+
+def _account_rows(ctx, team, connection, snap):
+    rows = list(accounts_in_scope(ctx, team))
+    ids = [a.pk for a in rows]
+    fetched = dict(CampaignReset.objects.filter(account_id__in=ids, status__in=['ready', 'complete'])
+                   .values('account_id').annotate(at=Max('fetched_at')).values_list('account_id', 'at'))
+    recent = timezone.now() - timedelta(days=3)
+    failures = {}
+    for f in CampaignReset.objects.filter(account_id__in=ids, status='failed', finished_at__gte=recent).order_by('finished_at'):
+        failures[f.account_id] = (f.error_code, f.finished_at)
+    names = {t['uuid']: t.get('name') or t.get('code') for t in ctx['teams']}
+    shared = {}
+    for account_id, other in (CampaignAccount.objects.filter(account_id__in=[a.account_id for a in rows], available=True)
+                              .exclude(connection=connection).values_list('account_id', 'connection__team_uuid')):
+        shared.setdefault(account_id, []).append(names.get(str(other), 'Team khác'))
+    listing = {a['id']: a for a in (snap or {}).get('accounts', [])}
+    out = []
+    for a in rows:
+        meta = listing.get(a.account_id)
+        failure = failures.get(a.pk)
+        if failure and fetched.get(a.pk) and fetched[a.pk] > failure[1]:
+            failure = None  # a later success supersedes an older failure
+        if snap is not None:
+            access = 'readable' if meta and meta.get('account_status') == 1 else ('inactive' if meta else 'missing_permission')
+        else:
+            access = 'missing_permission' if failure and failure[0] == 'permission' else 'unknown'
+        counting = access in {'readable', 'unknown'} and not failure
+        out.append({'account_id': a.account_id, 'name': a.name, 'currency': a.currency, 'timezone': a.timezone,
+                    'access': access, 'account_status': ACCOUNT_STATUS.get((meta or {}).get('account_status'), None),
+                    'business': (meta or {}).get('business'), 'last_fetched_at': fetched.get(a.pk),
+                    'error_code': failure[0] if failure else '', 'error': MESSAGES.get(failure[0], '') if failure else '',
+                    'cpqc': 'counting' if counting else 'blocked', 'shared_with': sorted(shared.get(a.account_id, []))})
+    return out
+
+
+def detail(ctx, team):
+    connection = CampaignConnection.objects.filter(team_uuid=team).first()
+    manager = _manager(ctx, team)
+    if connection is None:
+        return {'team': team, 'source': None, 'accounts': [], 'can_refresh': False}
+    snap = _snapshot(connection.source_revision)
+    accounts = _account_rows(ctx, team, connection, snap)
+    source = {'fingerprint': connection.source_revision[:8] if connection.source_revision else '',
+              'checked_at': (snap or {}).get('checked_at'), 'configured': bool(connection.source_revision)}
+    if snap is not None and ctx['role'] in {'ceo', 'leader'}:
+        businesses = {a['business']['id']: a['business'] for a in accounts if a.get('business')}
+        source.update(identity=snap['identity'], app=snap['app'], permissions=snap['permissions'],
+                      businesses=sorted(businesses.values(), key=lambda b: b['name']))
+    return {'team': team, 'source': source, 'accounts': accounts,
+            'can_refresh': manager and bool(connection.source_revision)}
+
+
+class CampaignSourceView(CampaignView):
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        ctx = request.auth
+        if request.query_params.get('team'):
+            return Response(detail(ctx, allowed_team(ctx, request.query_params['team'])))
+        teams = []
+        for t in ctx['teams']:
+            data = detail(ctx, t['uuid'])
+            src = data['source'] or {}
+            teams.append({'team': t['uuid'], 'configured': bool(src.get('configured')),
+                          'identity': src.get('identity'), 'accounts': len(data['accounts']),
+                          'missing_permission': sum(a['access'] == 'missing_permission' for a in data['accounts']),
+                          'checked_at': src.get('checked_at')})
+        return Response({'teams': teams})
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        ctx = request.auth
+        if set(request.data) - {'team', 'action'} or request.data.get('action') != 'refresh':
+            raise ValidationError('Chỉ hỗ trợ kiểm tra lại nguồn.')
+        team = allowed_team(ctx, request.data.get('team'))
+        if not _manager(ctx, team):
+            raise PermissionDenied('Chỉ CEO hoặc Leader của Team được kiểm tra lại nguồn.')
+        connection = CampaignConnection.objects.filter(team_uuid=team).first()
+        if connection is None or not connection.source_revision:
+            raise ValidationError('Team chưa có nguồn CPQC.')
+        try:
+            if not cache.add(PREFIX + 'lock:' + connection.source_revision, 1, timeout=REFRESH_LOCK):
+                raise ValidationError('Nguồn vừa được kiểm tra. Thử lại sau một phút.')
+        except ValidationError:
+            raise
+        except Exception:
+            pass  # cache unavailable: still allow one bounded read
+        try:
+            result = MetaClient(deadline=time.monotonic() + 300, expected_revision=connection.source_revision).call('source-info', {})
+        except MetaError as exc:
+            return Response({'code': exc.code, 'detail': str(exc)}, status=502 if exc.code != 'revision' else 409)
+        if not _valid(result):
+            return Response({'code': 'invalid_data', 'detail': MESSAGES['invalid_data']}, status=502)
+        snap = {k: result[k] for k in ('identity', 'app', 'permissions', 'accounts')}
+        snap['checked_at'] = timezone.now().isoformat()
+        try:
+            cache.set(PREFIX + connection.source_revision, snap, timeout=TTL)
+        except Exception:
+            pass
+        data = detail(ctx, team)
+        if data['source'] is not None and 'identity' not in data['source'] and ctx['role'] in {'ceo', 'leader'}:
+            # Cache unavailable: return the fresh read once without persisting it.
+            data['source'].update(identity=snap['identity'], app=snap['app'], permissions=snap['permissions'],
+                                  checked_at=snap['checked_at'])
+        return Response(data)

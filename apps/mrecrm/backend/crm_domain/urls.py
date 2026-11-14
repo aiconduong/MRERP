@@ -18,6 +18,7 @@ from .product_report import ProductReportView, ProductSourcesView
 from .views import ContextView, RecordsView, ImportsView, ImportDetailView, CommitView, ConfirmView, TemplateView, ExportView, SourceView, ReportsView
 from .performance import PerformanceView, TargetView
 from .webcake_dynamic import WebcakeConnectionsView
+from .campaign_source import CampaignSourceView
 from .webcake_setup import WebcakeSetupView
 from .webcake_manage import WebcakeManageView, WebcakeManagePagesView, WebcakeCheckView, WebcakeConfigurationView
 from .facebook import FacebookStatusView, FacebookTokenView, FacebookAccountsView, FacebookRefreshView, FacebookFetchesView, FacebookFetchView, FacebookRowsView
@@ -80,6 +81,7 @@ urlpatterns = [
     path("cpqc/trace/", TraceView.as_view()),
     path("cpqc/refresh/", EmployeeRefreshView.as_view()),
     path("campaigns/connections/", ConnectionsView.as_view()),
+    path("campaigns/source/", CampaignSourceView.as_view()),
     path("campaigns/resets/", ResetsView.as_view()),
     path("campaigns/reset-progress/", ResetProgressView.as_view()),
     path("campaigns/resets/<uuid:uuid>/", ResetView.as_view()),

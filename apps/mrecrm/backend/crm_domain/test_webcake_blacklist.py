@@ -133,6 +133,30 @@ class BlacklistTests(WebhookTests):
             self.assertEqual(review_diagnosis(row,customer_data(payload))[0],label)
             self.assertEqual(payload,original)
 
+    def test_review_explains_ads_and_book_failures_without_processing_orders(self):
+        self.send()
+        row = WebcakeWebhookInbox.objects.get()
+        self.auth()
+        cases = [
+            ('ads_lookup_invalid_data', 'Chưa đọc được thông tin quảng cáo', 'mã chiến dịch'),
+            ('ads_identity_unverified', 'Chưa xác định được người chạy quảng cáo', 'lịch sử chiến dịch'),
+            ('book_selection_missing', 'Chưa đọc được gói sách khách chọn', 'Webcake gửi trường này'),
+            ('ads_lookup_rate_limit', 'Facebook đang giới hạn lượt đọc', 'thời gian giới hạn'),
+        ]
+        for code, label, detail in cases:
+            row.reason = code
+            row.save(update_fields=['reason'])
+            before = WebcakeWebhookInbox.objects.filter(pk=row.pk).values().get()
+            response = self.client.get('/api/v1/crm/webcake/review/')
+            self.assertEqual(response.status_code, 200)
+            result = response.data['results'][0]
+            self.assertEqual(result['reason'], code)  # Internal contract stays stable.
+            self.assertEqual(result['reason_label'], label)
+            self.assertIn(detail, result['reason_detail'])
+            self.assertEqual(WebcakeWebhookInbox.objects.filter(pk=row.pk).values().get(), before)
+            self.assertEqual(WebcakeReportOrder.objects.count(), 0)
+            self.assertEqual(Order.objects.count(), 0)
+
     def test_phone_strings_and_invalid_values(self):
         self.assertEqual(normalize_phone(' 090-000.0001 '),'0900000001')
         self.assertEqual(normalize_phone('+63 (999) 000-001'),'63999000001')

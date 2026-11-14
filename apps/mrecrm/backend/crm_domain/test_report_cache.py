@@ -112,6 +112,18 @@ class ReportCacheTests(TestCase):
         read(None,request)
         self.assertEqual(self.calls,4)
 
+    def test_product_parser_version_bypasses_old_cache_without_source_mutation(self):
+        from uuid import uuid4
+        team=str(uuid4());request=self.request(teams=(team,))
+        request.query_params={'view':'product_day','team':team}
+        read=self.reader()
+        with patch('crm_domain.product_mapping.VERSION','old-parser'):
+            read(None,request);read(None,request)
+        self.assertEqual(self.calls,1)
+        with patch('crm_domain.product_mapping.VERSION','new-parser'):
+            read(None,request)
+        self.assertEqual(self.calls,2)
+
 
 @override_settings(CRM_REPORT_CACHE_ENABLED=True, CACHES={'default':{'BACKEND':'django.core.cache.backends.locmem.LocMemCache'}})
 class StaleReportTests(ReportCacheTests):

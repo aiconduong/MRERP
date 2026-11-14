@@ -23,10 +23,15 @@ def cached_report(method=None, *, ttl=15, employee_overlays=True, max_bytes=512 
         fields = ('role', 'team_uuid', 'teams', 'employees', 'performance_employees', 'write_teams',
                   'team_read_access', 'can_read_contacts', 'company_scope', 'scope_version', 'mkt_sales_gross')
         scope = {k: ctx.get(k) for k in fields}
+        from .history_access import window
+        scope['history_window'] = window(ctx)
         from .mkt_sales_display import POLICY
         scope['mkt_sales_display_policy'] = POLICY
         from .models import SalesExchangeRate
         if getattr(request, 'query_params', {}).get('view') == 'product_day' or '/reports/products/' in getattr(request, 'path', ''):
+            from .product_mapping import VERSION as PRODUCT_MAPPING_VERSION
+            scope['product_mapping_version'] = PRODUCT_MAPPING_VERSION
+            scope['product_cost_detail_schema'] = 2
             from .models import ProductReference
             scope['product_catalog'] = list(ProductReference.objects.filter(team_uuid__in=[t['uuid'] for t in ctx.get('teams', [])]).order_by('uuid').values_list('uuid', 'name', 'aliases', 'version'))
         scope['sales_fx'] = list(SalesExchangeRate.objects.filter(

@@ -322,7 +322,10 @@ def step(batch):
                 return  # Quiesce the legacy run before a checkpoint-preserving handover.
         if current.selective and current.telemetry.get('kind') in {'daily_audit','history_audit'}:
             from .models import CampaignSchedule
-            if CampaignSchedule.objects.filter(connection=connection,enabled=True,mode='selective',next_run_at__lte=timezone.now()).exists():
+            from .selective_sync import audit_quiet_until
+            # ADR-0078: stop background audits before a slot so they do not raise
+            # the shared Meta usage tier the slot will then have to wait on.
+            if CampaignSchedule.objects.filter(connection=connection,enabled=True,mode='selective',next_run_at__lte=audit_quiet_until(timezone.now())).exists():
                 return  # Yield at an account boundary; schedule tick preserves and defers this batch.
         if current.created_at < timezone.now()-timedelta(days=7):
             current.status='expired';current.error_code='timeout';current.save();return
@@ -375,10 +378,11 @@ def step(batch):
         group = [(item, job)]
         # Opt in only for scheduled CPQC. Employee reloads and full campaign
         # collection keep their original path. Never change priority or period.
-        if (os.getenv('FACEBOOK_CPQC_GROUP_READ', '0') == '1' and current.selective
+        grouped = (os.getenv('FACEBOOK_CPQC_GROUP_READ', '0') == '1' and current.selective
                 and current.telemetry.get('kind') in SCHEDULED_KINDS
                 and not current.telemetry.get('shared_scope') and not current.telemetry.get('known_only')
-                and item.attempts == 1):
+                and item.attempts == 1)
+        if grouped:
             for extra in eligible[1:]:
                 if len(group) >= 3:
                     break
@@ -396,9 +400,11 @@ def step(batch):
         current.error_code='';current.retry_at=None;current.save()
     collect_started = time.monotonic()
     collect_wall_started = timezone.now()
-    if len(group) > 1:
-        from .cost_group import collect_cost_group
-        collect_cost_group([entry[1] for entry in group])
+    from .cost_group import collect_cost_group, run_read_enabled
+    # ADR-0078: inside a verified run a lone account also avoids the
+    # per-account permission and metadata requests of the legacy path.
+    if len(group) > 1 or (grouped and run_read_enabled()):
+        collect_cost_group([entry[1] for entry in group], collection_id=batch.pk)
     else:
         collect_campaigns(str(job.pk))
     for _, collected in group:

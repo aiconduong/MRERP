@@ -14,7 +14,7 @@ from .sheet_metrics import preview_sheet, commit_sheet
 class CpqcTests(TestCase):
     def setUp(self):
         self.ctx=context('ceo');self.team=self.ctx['team_uuid'];self.me=self.ctx['employee_uuid']
-        self.ctx['mkt_sales_gross']=True  # Baseline ledger assertions use the administrator view.
+        self.ctx['mkt_sales_gross']=True  # Legacy admin claim must also receive 90%.
         self.client=APIClient()
         p=patch('crm_domain.identity.fetch_context',side_effect=lambda r:self.ctx);p.start();self.addCleanup(p.stop)
         self.connection=CampaignConnection.objects.create(team_uuid=self.team)
@@ -49,7 +49,7 @@ class CpqcTests(TestCase):
     def report(self,**changes):
         return self.client.get('/api/v1/crm/reports/',{'report_source':'facebook_sheet','team':self.team,'from':'2026-10-01','to':'2026-10-31',**changes})
 
-    def test_mkt_ceo_ninety_after_admin_without_changing_stored_values(self):
+    def test_mkt_admin_and_ceo_same_ninety_without_changing_stored_values(self):
         from copy import deepcopy
         from django.test import override_settings
         from django.core.cache import cache
@@ -63,10 +63,11 @@ class CpqcTests(TestCase):
             for name,rows in gross['groups'].items():
                 for before,after in zip(rows,net['groups'][name]):
                     if before.get('value') is None:self.assertIsNone(after.get('value'))
-                    else:self.assertEqual(Decimal(after['value']),Decimal(before['value'])*Decimal('0.9'))
+                    else:self.assertEqual(Decimal(after['value']),Decimal(before['value']))
                     self.assertEqual(before.get('count'),after.get('count'))
                     self.assertEqual(before.get('ad_cost'),after.get('ad_cost'))
-            self.assertEqual(Decimal(net['metrics']['value']),Decimal(gross['metrics']['value'])*Decimal('0.9'))
+            self.assertEqual(Decimal(net['metrics']['value']),Decimal('9000000'))
+            self.assertEqual(net['metrics']['value'],gross['metrics']['value'])
             self.ctx['mkt_sales_gross']=True
             self.assertEqual(self.report().data,gross)
         self.assertEqual(list(SheetDay.objects.values()),stored)
@@ -226,7 +227,7 @@ class CpqcTests(TestCase):
         d=self.report().data
         self.assertEqual(Decimal(d['metrics']['ad_cost']),Decimal('2160900'))
         self.assertEqual(d['metrics']['count'], 1)
-        self.assertEqual(Decimal(d['metrics']['value']), Decimal('10000000'))
+        self.assertEqual(Decimal(d['metrics']['value']), Decimal('9000000'))
         from .cpqc import report_cpqc
         legacy = report_cpqc({'team': self.team, 'from': '2026-10-01', 'to': '2026-10-31'}, self.ctx)
         self.assertEqual(Decimal(legacy['metrics']['value']), Decimal('10000000'))

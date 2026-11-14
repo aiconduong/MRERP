@@ -18,10 +18,10 @@ def sample():
 
 
 class MKTSalesDisplayTests(TestCase):
-    def test_all_roles_except_admin_ninety_and_source_immutable(self):
+    def test_all_roles_including_admin_ninety_and_source_immutable(self):
         original=sample(); before=deepcopy(original)
-        for role in ('ceo','accountant','leader','ads','viewer'):
-            result=project(original,{'role':role})
+        for role in ('admin','ceo','accountant','leader','ads','viewer'):
+            result=project(original,{'role':role,'mkt_sales_gross':role=='admin'})
             self.assertEqual(Decimal(result['metrics']['value']),Decimal('352440'))
             for rows in result['groups'].values():
                 self.assertEqual(Decimal(rows[0]['value']),Decimal('352440'))
@@ -32,15 +32,14 @@ class MKTSalesDisplayTests(TestCase):
             self.assertEqual(Decimal(result['groups']['employee_date'][2]['value']),0)
         self.assertEqual(original,before)
 
-    def test_admin_claim_strict_boolean_and_idempotent(self):
-        for value in (None,False,'true',1):
-            self.assertEqual(project(sample(),{'mkt_sales_gross':value})['sales_display']['factor'],'0.9')
-        gross=project(sample(),{'mkt_sales_gross':True})
-        self.assertEqual(gross['metrics'],sample()['metrics'])
-        self.assertEqual(project(gross,{'mkt_sales_gross':True}),gross)
+    def test_legacy_admin_claim_has_no_exception_and_projection_is_idempotent(self):
         net=project(sample(),{})
+        for value in (None,False,True,'true',1):
+            self.assertEqual(project(sample(),{'mkt_sales_gross':value}),net)
+            self.assertEqual(project(net,{'mkt_sales_gross':value}),net)
         self.assertEqual(project(net,{}),net)
-        with self.assertRaises(ValueError):project(gross,{})
+        old=sample();old['sales_display']={'policy':'mkt-viewer-v1','factor':'1'}
+        with self.assertRaises(ValueError):project(old,{})
 
     def test_decimal_precision_and_derived_ratio(self):
         source=sample();source['metrics']['value']='12345678901234567890.123456'
@@ -51,7 +50,7 @@ class MKTSalesDisplayTests(TestCase):
 
     @override_settings(CRM_REPORT_CACHE_ENABLED=False)
     def test_api_ignores_claim_in_query_and_headers(self):
-        ctx={'role':'ceo','teams':[],'employees':[],'mkt_sales_gross':False}
+        ctx={'role':'ceo','teams':[],'employees':[],'mkt_sales_gross':True}
         request=APIRequestFactory().get('/api/v1/crm/reports/?report_source=facebook_sheet&mkt_sales_gross=true',HTTP_X_MKT_SALES_GROSS='true')
         force_authenticate(request,user=SimpleNamespace(is_authenticated=True),token=ctx)
         with patch('crm_domain.cpqc.report_cpqc',return_value=sample()),patch('crm_domain.ads_participation.filter_ads_report',side_effect=lambda r,c:r):

@@ -81,7 +81,48 @@ class ProductCostTests(CpqcTests):
         self.assertEqual({r['date'] for r in details},{'2026-10-01'})
         self.assertEqual({r['employee_uuid'] for r in details},{self.me})
         self.assertEqual({r['employee_code'] for r in details},{'NV001'})
-        self.assertTrue(all(r['note'] is None for r in details))
+        self.assertTrue(all(r['note'] == 'AGENCY' for r in details))
         self.assertEqual(sum(Decimal(r['ad_cost']) for r in details),Decimal(products['ad_cost']))
         self.assertNotIn('account_id',str(details))
         self.assertNotIn('campaign_id',str(details))
+
+    def test_accounts_with_same_rate_remain_separate_without_changing_totals(self):
+        other = CampaignAccount.objects.create(connection=self.connection, account_id='act_456', name='MREDU102', currency='USD', timezone='Asia/Shanghai')
+        self.account.name = 'MREDU101'; self.account.save(update_fields=['name'])
+        self.snapshot('5.123456', account=other)
+        rules = {**self.data['rules'], 'accounts': self.data['rules']['accounts'] + [{'account_id':'act_456','currency':'USD','rate':'26250'}]}
+        self.publish(rules=rules)
+        normal = self.report().data
+        result = self.report(view='product_day').data
+        product = result.pop('product_costs')
+        self.assertEqual(result, normal)
+        self.assertEqual(len(product['details']), 2)
+        self.assertEqual({r['account_name'] for r in product['details']}, {'MREDU101','MREDU102'})
+        self.assertEqual(len({r['source_row'] for r in product['details']}), 2)
+        for row in product['details']:
+            self.assertEqual(Decimal(row['ads_spend']) * Decimal(row['rate']), Decimal(row['ad_cost']))
+        self.assertEqual(sum(Decimal(r['ad_cost']) for r in product['details']), Decimal(product['ad_cost']))
+
+    def test_context_report_labels_do_not_change_employee_identity_or_scope(self):
+        from .models import CampaignRecognition
+        CampaignRecognition.objects.create(account_id=self.account.account_id, campaign_id='label-test', history=[{'employee_uuid': self.me, 'team_uuid': self.team, 'employee_code': 'LINHTX'}])
+        self.ctx['employees'][0]['code'] = 'MRE001'
+        response = self.client.get('/api/v1/crm/context/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['employees'], self.ctx['employees'])
+        labels = response.data['report_employees']
+        self.assertEqual({p['uuid'] for p in labels}, {p['uuid'] for p in self.ctx.get('performance_employees', self.ctx['employees'])})
+        self.assertEqual(next(p for p in labels if p['uuid'] == self.me)['code'], 'LINHTX')
+
+    def test_saved_history_projects_spend_account_without_changing_amounts(self):
+        from .sheet_history import cost_projection
+        from datetime import date
+        details = [{'product':'QA', 'ad_cost':'26250', 'rate':'26250', 'spend':'1', 'account_name':'MREDU101', 'note':'old', 'source_row':2}]
+        daily = [{'date':'2026-10-01', 'employee_uuid':self.me, 'employee_code':'NV001', 'name':'QA', 'ad_cost':'26250', 'cost_complete':True, 'version':'1', 'history_costs':details}]
+        result = cost_projection({'details':[]}, daily, {'2026-10-01'}, self.team, [date(2026,10,1)])
+        row = result['details'][0]
+        self.assertEqual(row['ads_spend'], '1')
+        self.assertEqual(row['account_name'], 'MREDU101')
+        self.assertEqual(row['note'], 'AGENCY')
+        self.assertEqual(result['ad_cost'], '26250')
+        self.assertEqual(details[0]['note'], 'old')

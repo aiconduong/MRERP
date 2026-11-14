@@ -2,7 +2,7 @@
 import re
 import unicodedata
 
-VERSION = 'product-reference-v1'
+VERSION = 'product-reference-v2'
 UNKNOWN = 'Chưa xác định sản phẩm'
 PLACEHOLDERS = {'', 'product', 'undefined', 'null', 'none'}
 
@@ -10,12 +10,49 @@ PLACEHOLDERS = {'', 'product', 'undefined', 'null', 'none'}
 class Catalog(list):
     """Build one exact-match index per report, not per campaign trace."""
     def __init__(self, rows):
-        super().__init__(rows)
+        # Collapse only reversible encoding variants, not similar product names.
+        # Keep source rows untouched and preserve old UUID filters through redirects.
+        groups = {}
+        for source in rows:
+            row = dict(source, aliases=list(source['aliases']))
+            groups.setdefault(key(repair_encoding(row['name'])), []).append(row)
+        canonical = []
+        self.redirects = {}
+        for variants in groups.values():
+            clean = [r for r in variants if repair_encoding(r['name']) == r['name']]
+            if len(variants) > 1 and len(clean) != 1:
+                canonical.extend(variants)  # Ambiguous identities remain ambiguous.
+                continue
+            target = dict((clean or variants)[0])
+            target['name'] = repair_encoding(target['name'])
+            target['aliases'] = list(dict.fromkeys(
+                value for row in variants for value in [row['name'], *row['aliases']]))
+            for row in variants:
+                self.redirects[str(row['uuid'])] = str(target['uuid'])
+            canonical.append(target)
+        super().__init__(canonical)
         self.by_key = {}
         for row in self:
-            for value in {key(row['name']), *(key(a) for a in row['aliases'])}:
+            for value in {key(repair_encoding(v)) for v in [row['name'], *row['aliases']]}:
                 if value:
                     self.by_key.setdefault(value, []).append(row)
+
+
+def repair_encoding(value):
+    """One strictly reversible UTF-8 misdecode; no lossy replacement or transliteration."""
+    if not isinstance(value, str) or not any(c in value for c in ('Ã', 'Â', 'â', 'ð')):
+        return value
+    for encoding in ('cp1252', 'latin1'):
+        try:
+            fixed = value.encode(encoding).decode('utf-8')
+            if (fixed != value and fixed.encode('utf-8').decode(encoding) == value
+                    and sum(fixed.count(c) for c in ('Ã', 'Â', 'â', 'ð'))
+                    < sum(value.count(c) for c in ('Ã', 'Â', 'â', 'ð'))
+                    and not any(ord(c) < 32 for c in fixed)):
+                return fixed
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            continue
+    return value
 
 
 def key(value):
@@ -35,9 +72,9 @@ def suffix_known(value):
     # [AD...] is the existing verified product boundary, independent of later notes.
     if re.match(r'^\[ad[a-z0-9]+\](?:$|[\s-])', value):
         return True
-    if not re.search(r'\d/\d|\b(?:test|scale|vd\d+|v\d+|bản sao|camp nhân)\b', value):
+    if not re.search(r'\d/\d|\b(?:edu\s*\d+|test|scale|vd\d+|v\d+|bản sao|camp nhân)\b', value):
         return False
-    tokens = r'(?:\d{1,2}/\d{1,2}(?:/\d{2,4})?|test|scale|vd\d+|v\d+|bản sao|camp nhân|\d+)'
+    tokens = r'(?:\d{1,2}/\d{1,2}(?:/\d{2,4})?|edu\s*\d+|bài\s*\d+|p\s*\d+|đh\s*\d+|camp\s*\d+|nhóm\s*\d+|test|scale|vd\d+|v\d+|bản sao|camp nhân|\d+)'
     return bool(value and re.fullmatch(tokens + r'(?:[\s-]+' + tokens + r')*', value))
 
 
@@ -69,7 +106,9 @@ def result(reason, product=None, source=''):
 
 
 def lookup(value, catalog):
-    target = key(value)
+    if not isinstance(catalog, Catalog):
+        catalog = Catalog(catalog)
+    target = key(repair_encoding(value))
     matches = catalog.by_key.get(target, []) if isinstance(catalog, Catalog) else [p for p in catalog if target and target in {key(p['name']), *(key(a) for a in p['aliases'])}]
     return result('matched', matches[0]) if len(matches) == 1 else result('ambiguous_alias' if matches else 'unknown_product')
 
@@ -92,27 +131,61 @@ def webcake_evidence(payload):
     values = selected_fields(payload)
     explicit = [('product', payload.get('product'))] + [(p, v) for p, v in values if p.endswith('.product')]
     explicit = [(p, v) for p, v in explicit if key(v) not in PLACEHOLDERS]
-    choices = [(p, v) for p, v in values if re.match(r'^\s*Buy\s+(?:\d+\s+Books?\b|Combo\s+\d+\s+Books?\b)', v, re.I)]
+    choices = [(p, v) for p, v in values if PURCHASE.match(v)]
     return explicit, choices
+
+
+PURCHASE = re.compile(r'^\s*Buy\s+(?:\d+\s+Books?\b|Combo\b)', re.I)
+
+
+def purchase_titles(value):
+    """Return (single purchase, explicit titles). Never choose a combo's first book."""
+    label = value.split('=', 1)[0].strip()
+    single = re.match(r'^\s*Buy\s+1\s+Book\b\s*:?\s*(.*)$', label, re.I)
+    quoted = [v.strip() for v in re.findall(r'["“]([^"”]+)["”]', label) if v.strip()]
+    if single:
+        tail = single[1].strip()
+        if len(quoted) == 1 and tail.strip('"“” ') == quoted[0]:
+            return True, quoted
+        if not quoted and tail and not re.search(r'\s\+\s|\b(?:combo|\d+\s+books?)\b', tail, re.I):
+            return True, [tail]
+    return False, quoted
+
+
+def product_candidates(payload):
+    """Discover full purchase titles only; a field ID alone cannot create a product."""
+    _, choices = webcake_evidence(payload)
+    if len(choices) != 1:
+        return []
+    _, titles = purchase_titles(choices[0][1])
+    return titles
 
 
 def resolve_webcake(payload, catalog):
     explicit, choices = webcake_evidence(payload)
-    # A separately sent product is the reporting product, not the contents of a combo.
+    from .webcake_form_mapping import selected_fields
+    # Verified book-form field, used only with a purchase and a known catalog title.
+    # A value containing another Buy choice is not an explicit product field.
+    radio = [(p, v) for p, v in selected_fields(payload)
+             if p.endswith('.radio_input_2') and key(v) not in PLACEHOLDERS and not PURCHASE.match(v)]
+    if choices:
+        explicit += radio
+    if len(choices) > 1:
+        return result('multiple_selections')
+    single, titles = purchase_titles(choices[0][1]) if choices else (False, [])
     if explicit:
         matches = [lookup(v, catalog) for _, v in explicit]
         if any(m['reason'] != 'matched' for m in matches):
             return result('explicit_product_unmapped')
         if len({m['product_uuid'] for m in matches}) != 1:
             return result('conflicting_product_fields')
+        # Explicit form product is the primary reporting product. Purchase labels
+        # describe offers/bundles and can use different book titles; they are only
+        # a fallback, never an automatically inferred alias or a primary override.
         return {**matches[0], 'source': explicit[0][0]}
     if len(choices) != 1:
         return result('missing_selection' if not choices else 'multiple_selections')
-    path, combo = choices[0]
-    label = combo.split('=', 1)[0]
-    # Even one quoted title in a 2-book combo does not prove a primary product.
-    count = re.match(r'^\s*Buy\s+(?:Combo\s+)?(\d+)\s+Books?', label, re.I)
-    titles = re.findall(r'["“]([^"”]+)["”]', label)
-    if not count or int(count[1]) != 1 or len(titles) != 1:
+    path, _ = choices[0]
+    if not single or len(titles) != 1:
         return result('combo_primary_unknown', source=path)
     return {**lookup(titles[0], catalog), 'source': path}

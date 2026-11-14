@@ -20,6 +20,7 @@ MESSAGES = {
     'invalid_data':'Dữ liệu nguồn chưa đầy đủ hoặc không hợp lệ.',
     'queue':'Chưa đưa được tác vụ vào hàng đợi.',
     'internal':'Không hoàn tất lấy dữ liệu. Vui lòng thử lại.',
+    'run':'Phiên đọc CPQC đã hết hạn; bắt đầu phiên mới.',
 }
 
 class MetaError(Exception):
@@ -50,7 +51,7 @@ class MetaClient:
         if self.fetch_period:
             from .current_month import allowed
             if not allowed(*self.fetch_period): raise MetaError('period_closed')
-        if operation not in {'status','accounts','account','campaigns','insights','account-insights','cost-group','ads-identity','ads-identities'}:
+        if operation not in {'status','accounts','account','campaigns','insights','account-insights','cost-group','cost-run','source-info','ads-identity','ads-identities'}:
             raise MetaError('invalid_data')
         if operation in {'insights','account-insights','cost-group'}:
             from .current_month import allowed
@@ -66,7 +67,7 @@ class MetaClient:
             if remaining <= 0: raise MetaError('timeout')
             url = 'https://facebook-reader:8443/v1/legacy/'+operation+'?'+urlencode(query)
             req = Request(url,method='GET',headers={'Accept':'application/json'})
-            with build_opener(ProxyHandler({}), HTTPSHandler(context=tls),NoRedirect()).open(req,timeout=min(502 if operation == 'cost-group' else 592 if operation == 'ads-identities' else 192 if operation == 'account-insights' else 130,remaining)) as response:
+            with build_opener(ProxyHandler({}), HTTPSHandler(context=tls),NoRedirect()).open(req,timeout=min(502 if operation == 'cost-group' else 302 if operation in {'cost-run','source-info'} else 592 if operation == 'ads-identities' else 192 if operation == 'account-insights' else 130,remaining)) as response:
                 raw = response.read(8*1024*1024+1)
                 if len(raw)>8*1024*1024: raise MetaError('invalid_data')
                 result = json.loads(raw)

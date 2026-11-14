@@ -9,7 +9,7 @@ from django.test import TransactionTestCase
 from django.db import connection, close_old_connections
 from unittest import skipUnless
 from concurrent.futures import ThreadPoolExecutor
-from .product_mapping import resolve_campaign, resolve_webcake, campaign_candidate, key, load_catalog
+from .product_mapping import resolve_campaign, resolve_webcake, campaign_candidate, key, load_catalog, Catalog, repair_encoding, product_candidates
 from .models import ProductReference
 from .test_cpqc import CpqcTests
 
@@ -19,6 +19,70 @@ def catalog(name='JUICE – GREEN JUICE FOR GOLDEN HEALTH'):
 
 
 class ProductResolutionTests(SimpleTestCase):
+    def test_reversible_encoding_collapses_only_one_clean_canonical(self):
+        clean = catalog('ALPHA – BETA')
+        broken = catalog('ALPHA â€“ BETA')
+        original = deepcopy(clean + broken)
+        c = Catalog(clean + broken)
+        self.assertEqual(len(c), 1)
+        self.assertEqual(c.redirects[broken[0]['uuid']], clean[0]['uuid'])
+        self.assertEqual(resolve_campaign('NV-VIT-ALPHA â€“ BETA', c)['product_uuid'], clean[0]['uuid'])
+        self.assertEqual(clean + broken, original)
+        for value in ['ĐÂY LÀ SÁCH', 'ALPHA & BETA', 'BOOK-2', 'MALFORMED â€']:
+            self.assertEqual(repair_encoding(value), value)
+        duplicate = Catalog(clean + catalog('ALPHA – BETA') + broken)
+        self.assertEqual(resolve_campaign('NV-VIT-ALPHA – BETA', duplicate)['reason'], 'ambiguous_alias')
+
+    def test_unquoted_single_and_verified_radio_product(self):
+        c = catalog('BOOK: A GUIDE')
+        p = {'fields':{'radio':{'radio_input_1':'Buy 1 BOOK: BOOK: A GUIDE = 799 PHP + 80 PHP Shipping COD',
+                              'radio_input_2':'BOOK: A GUIDE'}}}
+        before = deepcopy(p)
+        self.assertEqual(resolve_webcake(p,c)['product_uuid'], c[0]['uuid'])
+        self.assertEqual(product_candidates(p), ['BOOK: A GUIDE'])
+        self.assertEqual(p,before)
+        p['fields']['radio'].pop('radio_input_2')
+        self.assertEqual(resolve_webcake(p,c)['product_uuid'], c[0]['uuid'])
+        p['fields']['radio']['radio_input_2']='OTHER'
+        c += catalog('OTHER')
+        self.assertEqual(resolve_webcake(p,c)['product_uuid'], c[-1]['uuid'])
+
+    def test_combo_primary_requires_verified_explicit_field(self):
+        c = catalog('ALPHA') + catalog('BETA') + catalog('OTHER')
+        p = {'fields':{'radio_input_1':'Buy COMBO: 1 BOOK: "ALPHA" + 1 BOOK: "BETA" = 1299 PHP, Free shipping',
+                       'radio_input_2':'ALPHA'}}
+        self.assertEqual(resolve_webcake(p,c)['product_uuid'], c[0]['uuid'])
+        p['fields']['radio_input_2']='OTHER'
+        self.assertEqual(resolve_webcake(p,c)['product_uuid'], c[2]['uuid'])
+        p['fields'].pop('radio_input_2')
+        self.assertEqual(resolve_webcake(p,c)['reason'], 'combo_primary_unknown')
+        p['fields']['radio_input_1']='Buy COMBO 2 BOOKS = 1299 PHP, Free shipping'
+        p['fields']['radio_input_2']='ALPHA'
+        self.assertEqual(resolve_webcake(p,c)['product_uuid'], c[0]['uuid'])
+        p['fields']['radio_input_1']='Buy COMBO 2 BOOKS BETA + OTHER = 1299 PHP, Free shipping'
+        self.assertEqual(resolve_webcake(p,c)['product_uuid'], c[0]['uuid'])
+        self.assertEqual(resolve_webcake({'fields':{'radio_input_2':'ALPHA'}},c)['reason'],'missing_selection')
+
+    def test_explicit_primary_and_offer_titles_are_not_global_aliases(self):
+        c = catalog('FOOD AND BUSINESS') + catalog('FOOD & BUSINESS')
+        p = {'fields': {'radio_input_1': 'Buy COMBO (1 BOOK: "FOOD & BUSINESS" + "OTHER") = 100 PHP',
+                        'radio_input_2': 'FOOD AND BUSINESS'}}
+        self.assertEqual(resolve_webcake(p,c)['product_uuid'], c[0]['uuid'])
+        self.assertEqual(len(Catalog(c)), 2)
+        p['product'] = 'FOOD & BUSINESS'
+        self.assertEqual(resolve_webcake(p,c)['reason'], 'conflicting_product_fields')
+        p.pop('product')
+        p['fields'].pop('radio_input_2')
+        self.assertEqual(resolve_webcake(p,c)['reason'], 'combo_primary_unknown')
+        p['fields']['radio_input_1'] = 'Buy COMBO 2 BOOKS PIANO = 100 PHP'
+        self.assertEqual(product_candidates(p), [])
+
+    def test_new_campaign_suffix_is_bounded_and_preserves_product_punctuation(self):
+        c = catalog('ALPHA-BETA')
+        for suffix in ['-EDU 110', '-EDU 110 - ĐH 03', '-1/11 BÀI1 P2', '-EDU95 - TEST 01 - CAMP 03']:
+            self.assertEqual(resolve_campaign('NV-VIT-ALPHA-BETA'+suffix,c)['product_uuid'], c[0]['uuid'])
+        self.assertIsNone(resolve_campaign('NV-VIT-ALPHA-BETA-EDU SPECIAL',c)['product_uuid'])
+
     def test_real_campaign_shapes_and_aliases(self):
         c=catalog()
         for tail in [' - Test 22/10 VD6 Scale','-23/10 - Bản sao','-[ADA1F9FE9C94]-23/10-TEST-3 - Bản sao']:
@@ -60,6 +124,17 @@ class ProductResolutionTests(SimpleTestCase):
 
 
 class ProductReferenceIntegrationTests(CpqcTests):
+    def test_encoding_redirect_keeps_source_rows_and_team_scope(self):
+        from .product_report import product_filter
+        from rest_framework.exceptions import PermissionDenied
+        clean = ProductReference.objects.create(team_uuid=self.team,name='ALPHA – BETA',name_key=key('ALPHA – BETA'))
+        broken = ProductReference.objects.create(team_uuid=self.team,name='ALPHA â€“ BETA',name_key=key('ALPHA â€“ BETA'))
+        before = list(ProductReference.objects.values())
+        self.assertEqual(product_filter(str(broken.pk),self.team),str(clean.pk))
+        self.assertEqual(product_filter(str(clean.pk),self.team),str(clean.pk))
+        with self.assertRaises(PermissionDenied):product_filter(str(broken.pk),str(uuid4()))
+        self.assertEqual(list(ProductReference.objects.values()),before)
+
     def test_mapping_does_not_change_mkt_money_or_scope(self):
         from .models import CampaignDay
         CampaignDay.objects.all().update(name='NV001-VIT-JUICE – GREEN JUICE FOR GOLDEN HEALTH - Test 22/10 VD6 Scale')

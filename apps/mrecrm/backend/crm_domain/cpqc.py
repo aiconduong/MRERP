@@ -283,7 +283,7 @@ def _report_cpqc(params,ctx,override=None):
             if params.get('employee') and params['employee'] != ctx['employee_uuid']:
                 raise PermissionDenied('Chỉ xem sản phẩm của chính mình.')
             visible_ids &= {ctx['employee_uuid']}
-        result['product_costs'] = product_costs(period, costs, traces, visible_ids, team)
+        result['product_costs'] = product_costs(period, costs, traces, visible_ids, team, {a.account_id: a.name for a in accounts})
         if show_unassigned:
             result['product_costs']['unassigned_ad_cost'] = result['unassigned_ad_cost']
         names = {p['employee_uuid']: p for p in people}
@@ -311,7 +311,7 @@ def campaign_product(name):
     return ' '.join(body.split()).upper() or 'Chưa xác định sản phẩm'
 
 
-def product_costs(period, costs, traces, visible_ids, team=None):
+def product_costs(period, costs, traces, visible_ids, team=None, account_names=None):
     from .product_mapping import load_catalog, resolve_campaign
     catalog = load_catalog(team) if team else []
     amounts = {}
@@ -333,8 +333,9 @@ def product_costs(period, costs, traces, visible_ids, team=None):
                 amounts[key] = amounts.get(key, Decimal(0)) + Decimal(row['amount'])
                 # Preserve different source currencies/rates rather than invent a blended rate.
                 if Decimal(row['amount']) != 0:
-                    detail_key = (day, product, eid, row['currency'], row['rate'])
-                    details[detail_key] = details.get(detail_key, Decimal(0)) + Decimal(row['amount'])
+                    detail_key = (day, product, eid, row['currency'], row['rate'], row['account_id'])
+                    amount, spend = details.get(detail_key, (Decimal(0), Decimal(0)))
+                    details[detail_key] = (amount + Decimal(row['amount']), spend + Decimal(row['spend']))
     days = []
     for day in map(str, period):
         cells = [costs.get((eid, day), {}) for eid in visible_ids]
@@ -365,8 +366,10 @@ def product_costs(period, costs, traces, visible_ids, team=None):
         known = [Decimal(d['ad_cost']) for d in days if d['ad_cost'] is not None]
         total = format(sum(known, Decimal(0)), 'f') if known else None
     detail_rows = [{'date': day, 'product': product, 'product_uuid': references.get(product), 'employee_uuid': eid,
-                    'currency': currency, 'rate': rate, 'ad_cost': format(amount, 'f'), 'note': None}
-                   for (day, product, eid, currency, rate), amount in sorted(details.items())]
+                    'currency': currency, 'rate': rate, 'ad_cost': format(amount, 'f'), 'note': 'AGENCY',
+                    'ads_spend': format(spend, 'f'), 'account_name': (account_names or {}).get(account_id, ''),
+                    'source_row': hashlib.sha256(json.dumps([day, product, eid, currency, rate, account_id]).encode()).hexdigest()[:24]}
+                   for (day, product, eid, currency, rate, account_id), (amount, spend) in sorted(details.items())]
     return {'rows': rows, 'days': days, 'ad_cost': total, 'details': detail_rows,
             'complete': bool(days) and all(d['complete'] for d in days)}
 

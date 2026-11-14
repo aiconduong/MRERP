@@ -83,6 +83,10 @@ def queryset(kind, ctx, params):
     if kind == 'orders' and params.get('report_product'):
         from .product_report import order_ids
         qs = qs.filter(pk__in=order_ids(params, ctx))
+    if kind in {'orders', 'costs'}:
+        from .history_access import visible, validate
+        validate(ctx, params)
+        qs = visible(qs, ctx)
     return filtered(qs, params, kind, allow_customer_search=ctx.get('can_read_contacts', ctx['role'] != 'ads'))
 
 
@@ -132,7 +136,14 @@ def payload(obj, ctx, detail=False):
 class ContextView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
-        return Response(request.auth)
+        from .campaign_identity import report_display_references
+        ctx = request.auth
+        refs = ctx.get('performance_employees', ctx.get('employees', []))
+        labels = report_display_references(refs)
+        from .history_access import window
+        return Response({**ctx, 'history_window': window(ctx), 'report_employees': [
+            {**person, 'code': labels[person['uuid']]['code']} for person in refs
+        ]})
 
 
 class RecordsView(APIView):

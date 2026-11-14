@@ -67,6 +67,9 @@ def fetch_context(request, *, rewards=False):
         raise IdentityUnavailable()
     if rewards and data.get('purpose') != 'rewards_leaderboard':
         raise IdentityUnavailable()
+    if not rewards:
+        from .history_access import unrestricted
+        data['history_unrestricted'] = unrestricted(data)
     if not rewards and method == 'POST' and data.get('team_read_access'):
         # Broader read access never grants mutation access, including to a
         # Backoffice Leader whose readable Teams exceed managed Teams.

@@ -30,6 +30,15 @@ class ProductReportTests(TestCase):
         self.publish()
         self.q = {'team':self.team,'from':'2026-10-01','to':'2026-10-31'}
 
+    def assert_mkt_projection(self, gross, mkt):
+        # Product reporting remains gross; the approved 90% policy is MKT only.
+        for metric in ('count', 'ad_cost'):
+            self.assertEqual(gross[metric], mkt[metric])
+        if gross['value'] is None:
+            self.assertIsNone(mkt['value'])
+        else:
+            self.assertEqual(Decimal(mkt['value']), Decimal(gross['value']) * Decimal('0.9'))
+
     def products(self, fresh=False, **kw):
         # The browser re-requests with X-Report-Fresh after a stale_report.
         headers = {'HTTP_X_REPORT_FRESH': '1'} if fresh else {}
@@ -40,8 +49,10 @@ class ProductReportTests(TestCase):
         for _ in range(2):
             r = self.products()
             self.assertEqual(r.status_code,200,r.data)
-            self.assertEqual(r.data['metrics'],before['metrics'])
-            self.assertEqual(r.data['groups']['date'],before['groups']['date'])
+            self.assert_mkt_projection(r.data['metrics'],before['metrics'])
+            for gross, mkt in zip(r.data['groups']['date'], before['groups']['date']):
+                self.assertEqual(gross['key'], mkt['key'])
+                self.assert_mkt_projection(gross, mkt)
             unknown = next(p for p in r.data['groups']['employee_uuid'] if p['employee_uuid']=='unknown')
             self.assertEqual(Decimal(unknown['value']), Decimal('10000000'))
             self.assertTrue(r.data['historical_sources'])
@@ -54,12 +65,12 @@ class ProductReportTests(TestCase):
         # One complete snapshot contains both people.
         latest = CampaignDay.objects.order_by('-id').first()
         CampaignDay.objects.create(reset=latest.reset,campaign_id='1',name='NV001-VIT-QA',date='2026-10-01',spend='5',employee_uuid=self.me,team_uuid=self.team)
-        self.assertEqual(self.products().data['metrics'],self.report().data['metrics'])
+        self.assert_mkt_projection(self.products().data['metrics'],self.report().data['metrics'])
         self.assertNotIn(other, [p['uuid'] for p in self.products().data['ads']])
         self.assertEqual(self.products(employee=other).status_code,403)
         r = self.products(employee=self.me)
         self.assertEqual(r.status_code,200,r.data)
-        self.assertEqual(r.data['team_metrics'],self.report().data['metrics'])
+        self.assert_mkt_projection(r.data['team_metrics'],self.report().data['metrics'])
         self.assertLess(Decimal(r.data['metrics']['ad_cost']),Decimal(r.data['team_metrics']['ad_cost']))
 
     def test_api_scope_history_campaigns_and_no_customer_data(self):
@@ -115,7 +126,7 @@ class ProductReportTests(TestCase):
         self.assertEqual(refreshed.status_code, 200)
         self.assertEqual(refreshed['Cache-Control'], 'private, no-store')
         self.assertEqual(Decimal(refreshed.data['metrics']['ad_cost']), Decimal('2625000'))
-        self.assertEqual(refreshed.data['metrics'], self.report().data['metrics'])
+        self.assert_mkt_projection(refreshed.data['metrics'], self.report().data['metrics'])
         self.assertEqual(refreshed.data['team_metrics']['ad_cost'], refreshed.data['metrics']['ad_cost'])
         self.assertEqual(sum(Decimal(r['ad_cost'] or 0) for r in refreshed.data['groups']['employee_uuid']), Decimal('2625000'))
 
@@ -167,7 +178,7 @@ class ProductWebcakeTests(ReportSalesTests):
         base=apply_report_sales(base,{},self.ctx,[day],team)
         base['product_costs']={'rows':[{'product_uuid':str(product.pk),'name':'QA BOOK','days':[{'date':str(day),'ad_cost':'25'}]}]}
         result=project(base,team,[day],load_catalog(team))
-        self.assertFalse(result['groups']['employee_date'][0]['ratio_applicable'])  # No independent sales reconciliation yet.
+        self.assertTrue(result['groups']['employee_date'][0]['ratio_applicable'])  # Matching source amounts and coverage are available.
         self.assertEqual(result['metrics'],base['metrics'])
         base['groups']['employee_date'][0]['cost_sources_complete']=False
         self.assertFalse(project(base,team,[day],load_catalog(team))['groups']['employee_date'][0]['ratio_applicable'])

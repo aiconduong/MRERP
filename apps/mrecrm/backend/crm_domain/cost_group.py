@@ -1,4 +1,6 @@
 """Immediate consumption of a complete, freshly verified reader group."""
+import os
+import threading
 import time
 from .reader_client import MetaClient, MetaError
 
@@ -54,19 +56,76 @@ class VerifiedCostClient(MetaClient):
         return {'revision': self.revision}
 
 
-def collect_cost_group(jobs):
+_RUNS = {}
+_RUN_LOCK = threading.Lock()
+RUN_MARGIN_SECONDS = 120
+
+
+def run_read_enabled():
+    """ADR-0078: verify ads_read and list account metadata once per run."""
+    return os.getenv('FACEBOOK_CPQC_RUN_READ', '0') == '1'
+
+
+def _run_id(reader, key, fresh=False):
+    # One run per collection (ADR-0078 "per run"), never shared across
+    # collections. Process memory only; the reader enforces expiry/revision and
+    # CRM still verifies the source before and after every publication.
+    with _RUN_LOCK:
+        cached = _RUNS.get(key)
+        if cached and not fresh and cached[1] - RUN_MARGIN_SECONDS > time.monotonic():
+            return cached[0]
+    started = time.monotonic()
+    result = reader.call('cost-run', {})
+    run, ttl = result.get('run'), result.get('expires_in')
+    if (not isinstance(run, str) or len(run) != 32 or any(c not in '0123456789abcdef' for c in run)
+            or type(ttl) is not int or ttl <= RUN_MARGIN_SECONDS):
+        raise MetaError('invalid_data')
+    with _RUN_LOCK:
+        _RUNS.clear()
+        _RUNS[key] = (run, started + ttl)
+    return run
+
+
+class _LegacySingle(Exception):
+    """A lone account cannot use cost-group without a run; use the original path."""
+
+
+def _read_group(reader, jobs, query, collection_id):
+    if not run_read_enabled():
+        return reader.call('cost-group', query)
+    key = (jobs[0].source_revision, str(collection_id))
+    try:
+        run = _run_id(reader, key)
+    except MetaError as exc:
+        # An older reader without cost-run (or an unusable listing): keep the
+        # ADR-0077 group read, which verifies ads_read itself at both ends.
+        if exc.code != 'invalid_data':
+            raise
+        if len(jobs) < 2:
+            raise _LegacySingle() from None
+        return reader.call('cost-group', query)
+    try:
+        return reader.call('cost-group', {**query, 'run': run})
+    except MetaError as exc:
+        if exc.code != 'run':
+            raise
+    # Reader restarted or the run expired: begin exactly one new verified run.
+    return reader.call('cost-group', {**query, 'run': _run_id(reader, key, fresh=True)})
+
+
+def collect_cost_group(jobs, collection_id=None):
     from .campaigns import _collect_campaigns
     first = jobs[0]
     reader = MetaClient(deadline=time.monotonic() + 540, expected_revision=first.source_revision or 'invalid')
     reader.fetch_period = (first.date_from, first.date_to)
     error, accounts = None, {}
     try:
-        if (not 2 <= len(jobs) <= 3 or len({j.account.account_id for j in jobs}) != len(jobs)
+        if (not (1 if run_read_enabled() else 2) <= len(jobs) <= 3 or len({j.account.account_id for j in jobs}) != len(jobs)
                 or any(not j.insights_only or (j.date_from, j.date_to, j.source_revision, j.revision, j.account.connection_id, j.actor_uuid)
                        != (first.date_from, first.date_to, first.source_revision, first.revision, first.account.connection_id, first.actor_uuid) for j in jobs)):
             raise MetaError('invalid_data')
-        result = reader.call('cost-group', {'accounts': ','.join(j.account.account_id for j in jobs),
-            'from': str(first.date_from), 'to': str(first.date_to)})
+        result = _read_group(reader, jobs, {'accounts': ','.join(j.account.account_id for j in jobs),
+            'from': str(first.date_from), 'to': str(first.date_to)}, collection_id)
         accounts = result.get('accounts')
         if (result.get('complete') is not True or result.get('revision') != first.source_revision
                 or (result.get('from'), result.get('to')) != (str(first.date_from), str(first.date_to))
@@ -77,6 +136,9 @@ def collect_cost_group(jobs):
                     not isinstance(entry.get('account'), dict) or not isinstance(entry.get('data'), list)
                     or type(entry.get('pages')) is not int or not 1 <= entry['pages'] <= 10000)):
                 raise MetaError('invalid_data')
+    except _LegacySingle:
+        from .campaigns import collect_campaigns
+        return collect_campaigns(str(first.pk))
     except Exception as exc:
         error = exc if isinstance(exc, MetaError) else MetaError('internal')
     for index, job in enumerate(jobs):

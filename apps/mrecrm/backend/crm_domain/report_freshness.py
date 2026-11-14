@@ -96,6 +96,8 @@ class ReportFreshnessView(APIView):
         basis.append(['webcake-vnd-v3', [rate_config(team, m) for m in sorted({str(d)[:7] for d in period})], SALES_POLICY])
         if request.query_params.get('tab') == 'products':
             from .models import ProductReference
+            from .product_mapping import VERSION as PRODUCT_MAPPING_VERSION
+            basis.append(PRODUCT_MAPPING_VERSION)
             basis.append(list(ProductReference.objects.filter(team_uuid=team).order_by('uuid').values_list('uuid','name','aliases','version')))
         from .sales_reconciliation import version as reconciliation_version
         basis.append(reconciliation_version(team, period))

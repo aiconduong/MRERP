@@ -62,7 +62,7 @@ def product_filter(value, team):
         raise ValidationError('Sản phẩm báo cáo không hợp lệ.') from None
     if not ProductReference.objects.filter(pk=product, team_uuid=team).exists():
         raise PermissionDenied('Sản phẩm ngoài Team.')
-    return str(product)
+    return load_catalog(team).redirects.get(str(product), str(product))
 
 
 def sales_rows(base, team, period, catalog):

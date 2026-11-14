@@ -1,13 +1,14 @@
-"""Viewer-specific MKT display only; never change source or worker calculations."""
+"""MKT sales display only; never change source or worker calculations."""
 from copy import deepcopy
 from decimal import Decimal, localcontext
 
-POLICY = 'mkt-viewer-v1'
+POLICY = 'mkt-all-ninety-v2'
 
 
 def project(report, ctx):
-    # The claim comes from ERP's authenticated context, never request parameters.
-    factor = Decimal('1') if ctx.get('mkt_sales_gross') is True else Decimal('0.9')
+    # All viewers, including administrators, use the same approved projection.
+    # The legacy ERP claim remains compatible but grants no gross exception.
+    factor = Decimal('0.9')
     result = deepcopy(report)
     previous = result.get('sales_display')
     if previous:

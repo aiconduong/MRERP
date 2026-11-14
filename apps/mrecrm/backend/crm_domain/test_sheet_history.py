@@ -46,14 +46,14 @@ class SheetHistoryTests(TestCase):
         self.assertFalse(WebcakeReportOrder.objects.exists())
         report = self.report().data
         self.assertEqual(Decimal(report['metrics']['ad_cost']), Decimal('262800.5'))
-        self.assertEqual(Decimal(report['metrics']['value']), Decimal('3000'))
+        self.assertEqual(Decimal(report['metrics']['value']), Decimal('2700'))
         self.assertEqual(report['metrics']['count'], 3)
         # Facebook may change both a covered historical date and a later live day.
         self.snapshot('900', day='2026-10-01')
         self.snapshot('20', day='2026-10-03')
         after = self.report().data
         self.assertEqual(Decimal(after['metrics']['ad_cost']), Decimal('525300.5'))
-        self.assertEqual(Decimal(after['metrics']['value']), Decimal('3000'))
+        self.assertEqual(Decimal(after['metrics']['value']), Decimal('2700'))
         self.assertEqual(Decimal(next(r for r in after['groups']['date'] if r['key']=='2026-10-01')['ad_cost']), Decimal('100.5'))
         self.assertEqual(Decimal(after['metrics']['ad_cost']), sum(Decimal(r['ad_cost']) for r in after['groups']['date'] if r['ad_cost'] is not None))
 
@@ -62,7 +62,9 @@ class SheetHistoryTests(TestCase):
         q = {'team':self.team,'from':'2026-10-01','to':'2026-10-02'}
         product = build_report(q, self.ctx)
         mkt = self.report(**{'from': q['from'], 'to': q['to']}).data
-        self.assertEqual(product['metrics'], mkt['metrics'])
+        self.assertEqual(Decimal(mkt['metrics']['value']), Decimal(product['metrics']['value'])*Decimal('0.9'))
+        self.assertEqual(product['metrics']['count'], mkt['metrics']['count'])
+        self.assertEqual(product['metrics']['ad_cost'], mkt['metrics']['ad_cost'])
         row = next(p for p in product['groups']['employee_uuid'] if p['name']=='QA Book')
         self.assertEqual(Decimal(row['value']), Decimal('3000'))
         self.assertEqual(row['count'], 3)
@@ -99,7 +101,7 @@ class SheetHistoryTests(TestCase):
         self.save_history()
         after=self.report().data
         self.assertNotEqual(before['metrics'],after['metrics'])
-        self.assertEqual(Decimal(after['metrics']['value']), Decimal('3000'))
+        self.assertEqual(Decimal(after['metrics']['value']), Decimal('2700'))
 
     def test_trace_does_not_show_overlapping_facebook_campaigns(self):
         self.save_history()

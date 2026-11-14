@@ -55,7 +55,7 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 11 * 1024 * 1024
 REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "crm_domain.exceptions.crm_exception_handler",
     "DEFAULT_AUTHENTICATION_CLASSES": ["crm_domain.identity.MRERPSessionBridge"],
-    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated", "crm_domain.history_access.CRMHistoryPermission"],
     "UNAUTHENTICATED_USER": None,
     "DEFAULT_SCHEMA_CLASS": "crm_domain.schema.CRMSchema",
     "DEFAULT_RENDERER_CLASSES": ["crm_domain.renderers.CRMJSONRenderer"],

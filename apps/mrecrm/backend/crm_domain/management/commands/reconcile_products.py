@@ -7,12 +7,13 @@ from uuid import UUID
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from crm_domain.models import ProductReference, CampaignDay, WebcakeWebhookInbox, Audit, WriteLock
-from crm_domain.product_mapping import Catalog, key, campaign_candidate, webcake_evidence, load_catalog, resolve_webcake, resolve_campaign, lookup
+from crm_domain.product_mapping import Catalog, key, campaign_candidate, product_candidates, load_catalog, resolve_webcake, resolve_campaign, lookup, repair_encoding
 
 
 class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument('--team', required=True, type=UUID)
+        parser.add_argument('--source', choices=['all', 'webcake', 'campaign'], default='all')
         parser.add_argument('--apply', action='store_true')
         parser.add_argument('--actor', type=UUID)
         parser.add_argument('--reason', default='')
@@ -22,20 +23,25 @@ class Command(BaseCommand):
         if options['apply'] and (not options['actor'] or len(options['reason'].strip()) < 10):
             raise CommandError('--apply requires --actor and a reason of at least 10 characters')
         # Read saved source only. No external calls or Sheet/Apps Script access.
-        campaigns = list(CampaignDay.objects.filter(team_uuid=team).values_list('name', flat=True).distinct())
+        campaigns = (list(CampaignDay.objects.filter(team_uuid=team).values_list('name', flat=True).distinct())
+                     if options['source'] != 'webcake' else [])
         inbox = list(WebcakeWebhookInbox.objects.filter(team_uuid=team).order_by('uuid'))
         candidates = {}
         for name in campaigns:
-            candidate = campaign_candidate(name)
+            candidate = repair_encoding(campaign_candidate(name))
             if candidate and len(candidate) <= 200:
                 candidates.setdefault(key(candidate), (candidate, 'campaign_name'))
+        catalog = load_catalog(team)
         for receipt in inbox:
-            _, choices = webcake_evidence(receipt.payload)
-            for _, choice in choices:
-                # These titles can identify books, not a combo's primary reporting product.
-                for title in re.findall(r'["“]([^"”]+)["”]', choice.split('=', 1)[0]):
-                    if 0 < len(title.strip()) <= 200:
-                        candidates.setdefault(key(title), (title.strip(), 'selected_book_title'))
+            if options['source'] == 'campaign':
+                break
+            if resolve_webcake(receipt.payload, catalog)['reason'] == 'matched':
+                continue  # Do not create offer-title duplicates of a known primary.
+            # Titles identify catalog entries, never a combo's primary product.
+            for title in product_candidates(receipt.payload):
+                title = repair_encoding(title).strip()
+                if 0 < len(title) <= 200:
+                    candidates.setdefault(key(title), (title, 'selected_book_title'))
         catalog = load_catalog(team)
         existing = {p['name_key'] for p in catalog}
         new = {k: v for k, v in candidates.items() if lookup(v[0], catalog)['reason'] == 'unknown_product'}

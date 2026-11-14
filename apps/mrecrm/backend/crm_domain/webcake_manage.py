@@ -219,11 +219,13 @@ class ManageQuery(serializers.Serializer):
     search = serializers.CharField(required=False, allow_blank=True, max_length=200)
     attention = serializers.BooleanField(required=False, default=False)
     page = serializers.IntegerField(min_value=1, required=False, default=1)
+    # The connection tree reads a whole Team at once; the table keeps 20 per page.
+    page_size = serializers.IntegerField(min_value=1, max_value=500, required=False, default=20)
     location = serializers.CharField(required=False, max_length=1500)
     configuration = serializers.CharField(required=False, max_length=80, allow_blank=True)
 
 
-QUERY = [OpenApiParameter(n, type=t) for n, t in [('employee', OpenApiTypes.UUID), ('search', str), ('attention', bool), ('page', int), ('location', str), ('configuration', str), ('team', OpenApiTypes.UUID)]]
+QUERY = [OpenApiParameter(n, type=t) for n, t in [('employee', OpenApiTypes.UUID), ('search', str), ('attention', bool), ('page', int), ('page_size', int), ('location', str), ('configuration', str), ('team', OpenApiTypes.UUID)]]
 
 
 class WebcakeManageView(WebcakeSetupView):
@@ -292,8 +294,9 @@ class WebcakeManagePagesView(WebcakeManageView):
         api_filter = q.get('configuration')
         if api_filter:
             rows = [p for p in rows if (p['last_api'] is None if api_filter == 'unverified' else p['last_api'] is not None and p['last_api']['id'] == api_filter)]
-        start = (q['page'] - 1) * 20
-        return Response({'count': len(rows), 'results': rows[start:start + 20]})
+        size = q['page_size']
+        start = (q['page'] - 1) * size
+        return Response({'count': len(rows), 'results': rows[start:start + size]})
 
 
 class WebcakeCheckView(WebcakeManageView):
