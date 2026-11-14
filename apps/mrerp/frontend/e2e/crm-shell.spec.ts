@@ -28,7 +28,7 @@ test('ERP shortcut opens independent CRM, preserving entitlement and route histo
 })
 test('direct CRM requires login, retains requested route, theme and logout',async({page,context})=>{
  await identity(context,false);await page.goto('/crm/reports');await expect(page.getByRole('button',{name:'Đăng nhập MRERP'})).toBeVisible();await expect(page.locator('.crm-app')).toHaveCount(0)
- await page.getByLabel('Tài khoản',{exact:true}).fill('crm.fixture');await page.getByLabel('Mật khẩu',{exact:true}).fill('fixture-only');await page.getByRole('button',{name:'Đăng nhập MRERP'}).click();await expect(page).toHaveURL(/\/crm\/reports$/)
+ await page.getByLabel('Tài khoản',{exact:true}).fill('crm.fixture');await page.getByLabel('Mật khẩu',{exact:true}).fill('fixture-only');await page.getByRole('button',{name:'Đăng nhập MRERP'}).click();/* the report may add its default filters to the URL */await expect(page).toHaveURL(/\/crm\/reports(\?|$)/)
  await page.getByRole('button',{name:'Cài đặt',exact:true}).click();await page.locator('.theme-toggle').click();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');await page.locator('.theme-toggle').click();await page.getByRole('button',{name:'Đăng xuất',exact:false}).click();await expect(page.locator('.crm-app')).toHaveCount(0);await expect(page.getByRole('button',{name:'Đăng nhập MRERP'})).toBeVisible()
 })
 test('orders detail, empty state and mobile keyboard work',async({page,context})=>{
