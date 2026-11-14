@@ -5,6 +5,10 @@ from meta import MetaError
 
 
 class AdsIdentityTests(unittest.TestCase):
+    def setUp(self):
+        server.ADS_EXPANSION['unsupported_until']=0.0
+        self.addCleanup(server.ADS_EXPANSION.__setitem__,'unsupported_until',0.0)
+
     def test_metadata_code100_is_not_retried_as_network_failure(self):
         from io import BytesIO
         from urllib.error import HTTPError
@@ -82,3 +86,51 @@ class AdsIdentityTests(unittest.TestCase):
             with patch('server.token_value',return_value='test-secret'),patch('server.revision',return_value='a'*64),patch('server.MetaClient') as cls:
                 cls.return_value.get.side_effect=[{'id':'12','account_id':'9','campaign_id':campaign},{'id':'34','account_id':account,'name':'AAA'}]
                 with self.assertRaises(MetaError):server.dispatch('/v1/legacy/ads-identity?ad=12&campaign=34')
+
+
+class AdsExpansionMemoryTests(unittest.TestCase):
+    """Unsupported expansion is remembered across batches; a bad Ad ID is not."""
+    EXPANDED={'fields':'id,account_id,campaign_id,campaign{id,account_id,name}'}
+    FLAT={'fields':'id,account_id,campaign_id'}
+
+    def setUp(self):
+        server.ADS_EXPANSION['unsupported_until']=0.0
+        self.addCleanup(server.ADS_EXPANSION.__setitem__,'unsupported_until',0.0)
+
+    def batch(self,side_effect,ads='12'):
+        with patch('server.token_value',return_value='test-secret'),patch('server.revision',return_value='a'*64),patch('server.MetaClient') as cls:
+            cls.return_value.metrics={};cls.return_value.get.side_effect=side_effect
+            result=server.dispatch('/v1/legacy/ads-identities?ads='+ads)
+            return result,[c.args for c in cls.return_value.get.call_args_list]
+
+    def flat(self,x):return {'id':x,'account_id':'9','campaign_id':'34'}
+    campaign={'id':'34','account_id':'9','name':'AAA'}
+
+    def test_next_batch_skips_rejected_expansion(self):
+        self.batch([MetaError('invalid_data'),self.flat('12'),self.campaign])
+        result,calls=self.batch([self.flat('13'),self.campaign],ads='13')
+        self.assertEqual(calls,[('13',self.FLAT),('34',{'fields':'id,account_id,name'})])
+        self.assertEqual(len(result['data']),1)
+
+    def test_bad_ad_id_does_not_disable_expansion(self):
+        result,_=self.batch([MetaError('invalid_data'),MetaError('invalid_data')])
+        self.assertEqual(result['errors'],[{'ad_id':'12','code':'invalid_data'}])
+        self.assertEqual(server.ADS_EXPANSION['unsupported_until'],0.0)
+        _,calls=self.batch([{**self.flat('13'),'campaign':self.campaign}],ads='13')
+        self.assertEqual(calls,[('13',self.EXPANDED)])
+
+    def test_flat_success_of_other_ad_does_not_count_as_proof(self):
+        # Ad 12: expansion and flat both fail (bad ID); ad 13 then reads flat in the same batch.
+        self.batch([MetaError('invalid_data'),MetaError('invalid_data'),self.flat('13'),self.campaign],ads='12,13')
+        self.assertEqual(server.ADS_EXPANSION['unsupported_until'],0.0)
+
+    def test_expansion_is_probed_again_after_retry_window(self):
+        self.batch([MetaError('invalid_data'),self.flat('12'),self.campaign])
+        server.ADS_EXPANSION['unsupported_until']=0.0  # window elapsed
+        _,calls=self.batch([{**self.flat('13'),'campaign':self.campaign}],ads='13')
+        self.assertEqual(calls,[('13',self.EXPANDED)])
+
+    def test_rate_limit_on_expansion_is_not_learned(self):
+        result,_=self.batch([MetaError('rate_limit',60)],ads='12,13')
+        self.assertEqual(server.ADS_EXPANSION['unsupported_until'],0.0)
+        self.assertEqual(result['errors'],[{'ad_id':x,'code':'rate_limit'} for x in ['12','13']])

@@ -20,6 +20,11 @@ FIELDS = {
     'insights': 'account_id,campaign_id,campaign_name,date_start,date_stop,spend,account_currency',
 }
 SLOTS = threading.BoundedSemaphore(4)
+# When Meta rejects the expanded Ad->Campaign read (code 100) but the flat read of
+# the same Ad succeeds, the expansion itself is unsupported: skip it for a while
+# instead of spending one paced request per batch to rediscover it.
+EXPANSION_RETRY_SECONDS = 6 * 3600
+ADS_EXPANSION = {'unsupported_until': 0.0}
 
 
 def website_leads(row, action_type='offsite_conversion.fb_pixel_lead'):
@@ -55,13 +60,18 @@ def operation(target):
     query = dict(pairs)
     if len(query) != len(pairs):
         raise MetaError('invalid_data')
-    match = re.fullmatch(r'/v1/legacy/(status|accounts|account|campaigns|insights|account-insights|cost-group|ads-identity|ads-identities)', url.path)
+    match = re.fullmatch(r'/v1/legacy/(status|accounts|account|campaigns|insights|account-insights|cost-group|cost-run|source-info|ads-identity|ads-identities)', url.path)
     if not match:
         raise MetaError('invalid_data')
     kind = match[1]
+    if kind in {'cost-run', 'source-info'}:
+        if set(query) != {'revision'} or not re.fullmatch(r'[a-f0-9]{64}', query['revision']):
+            raise MetaError('invalid_data')
+        return kind, query, '', {}
     if kind == 'cost-group':
         accounts = query.get('accounts', '').split(',')
-        if (set(query) != {'accounts', 'from', 'to', 'revision'} or not 1 <= len(accounts) <= 3
+        if (set(query) - {'run'} != {'accounts', 'from', 'to', 'revision'} or not 1 <= len(accounts) <= 3
+                or 'run' in query and not re.fullmatch(r'[a-f0-9]{32}', query['run'])
                 or len(set(accounts)) != len(accounts)
                 or any(not re.fullmatch(r'act_\d{1,40}', value) for value in accounts)
                 or not re.fullmatch(r'[a-f0-9]{64}', query.get('revision', ''))):
@@ -132,16 +142,31 @@ def dispatch(target):
     if combined: kind = 'insights'
     # A batch amortizes the same paced requests over up to 20 identities. Give
     # it time to share the existing budget with CPQC without raising the rate.
-    client = MetaClient(token=token, deadline=time.monotonic()+(500 if kind=='cost-group' else 590 if kind=='ads-identities' else 190 if combined else 128))
+    client = MetaClient(token=token, deadline=time.monotonic()+(500 if kind=='cost-group' else 300 if kind in {'cost-run','source-info'} else 590 if kind=='ads-identities' else 190 if combined else 128))
     client.period_params=params
-    client.verify_read_only()
+    run = None
+    if kind == 'cost-group' and 'run' in query:
+        from cost_run import lookup
+        # ADR-0078: ads_read was verified when this run began; CRM verifies again before publication.
+        run = lookup(query['run'], current)
+        client._read_verified = True
+    else:
+        client.verify_read_only()
+    if kind == 'cost-run':
+        from cost_run import begin
+        return begin(client, token, current)
+    if kind == 'source-info':
+        from source_info import describe
+        return describe(client, token, current, revision, token_value)
     if kind == 'cost-group':
         from cost_group import read_cost_group
-        return read_cost_group(client, query, params, token, current, revision, token_value)
+        return read_cost_group(client, query, params, token, current, revision, token_value, run=run)
     if kind == 'ads-identities':
         requested=query['ads'].split(',')
-        data=[];errors=[];campaigns={};expanded=True
+        data=[];errors=[];campaigns={}
+        expanded=time.monotonic()>=ADS_EXPANSION['unsupported_until']
         for index,ad_id in enumerate(requested):
+            probed=False
             try:
                 # Marketing IDs in this source reject Graph's multi-ID root.
                 # Expand the linked campaign on each fixed Ad GET when supported.
@@ -150,8 +175,13 @@ def dispatch(target):
                     try:ad=client.get(ad_id,{'fields':'id,account_id,campaign_id,campaign{id,account_id,name}'})
                     except MetaError as exc:
                         if exc.code!='invalid_data':raise
-                        expanded=False
-                if not expanded:ad=client.get(ad_id,{'fields':'id,account_id,campaign_id'})
+                        expanded=False;probed=True
+                if not expanded:
+                    ad=client.get(ad_id,{'fields':'id,account_id,campaign_id'})
+                    if probed:
+                        # Same Ad, flat read accepted: the expansion, not the ID, was rejected.
+                        ADS_EXPANSION['unsupported_until']=time.monotonic()+EXPANSION_RETRY_SECONDS
+                        print(json.dumps({'event':'ads_expansion_unsupported','retry_seconds':EXPANSION_RETRY_SECONDS}),flush=True)
                 if (not isinstance(ad,dict) or ad.get('id')!=ad_id
                         or not isinstance(ad.get('account_id'),str) or not re.fullmatch(r'\d{1,40}',ad['account_id'])
                         or not isinstance(ad.get('campaign_id'),str) or not re.fullmatch(r'\d{1,40}',ad['campaign_id'])):

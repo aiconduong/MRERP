@@ -124,16 +124,25 @@ class RequestPacer:
             elif isinstance(value, list):
                 for item in value:
                     visit(item)
-        for name in ('X-App-Usage', 'X-Ad-Account-Usage', 'X-Business-Use-Case-Usage'):
+        by_header = {}
+        for label, name in (('app', 'X-App-Usage'), ('ad_account', 'X-Ad-Account-Usage'), ('business', 'X-Business-Use-Case-Usage')):
+            before = len(values)
             try:
                 visit(json.loads(headers.get(name, '{}')))
             except (ValueError, TypeError):
                 pass
+            if len(values) > before:
+                by_header[label] = max(values[before:])
         with self.lock:
             now = time.monotonic()
             if values:
                 usage = max(values)
+                previous = self.interval
                 self.interval = 60 if usage >= 90 else 30 if usage >= 80 else 15 if usage >= 60 else 5
+                if self.interval != previous:
+                    # ADR-0078 telemetry: numeric percentages only; no account, URL or token.
+                    print(json.dumps({'event': 'meta_usage', 'interval': self.interval, 'previous': previous,
+                                      **{k: round(v, 1) for k, v in by_header.items()}}), flush=True)
                 self.observed_at = now
                 # Interval is start-to-start; network time already consumes it.
                 anchor = now if self.last_started is None else self.last_started
@@ -176,11 +185,14 @@ class MetaClient:
                 granted.add(item['permission'])
         if 'ads_read' not in granted:
             raise MetaError('permission')
+        self.granted = sorted(granted)
         self._read_verified = True
 
     def get(self, path, params):
         fixed_identity = bool(re.fullmatch(r'\d{1,40}',path)) and params in ({'fields':'id,account_id,campaign_id'},{'fields':'id,account_id,name'},{'fields':'id,account_id,campaign_id,campaign{id,account_id,name}'})
-        if not fixed_identity and not re.fullmatch(r"me/(permissions|adaccounts)|act_\d+(/insights|/campaigns)?", path):
+        # Token identity for the connection screen: only id and name, never other fields.
+        source_identity = path in {'me', 'app'} and params == {'fields': 'id,name'}
+        if not fixed_identity and not source_identity and not re.fullmatch(r"me/(permissions|adaccounts)|act_\d+(/insights|/campaigns)?", path):
             raise MetaError("invalid_data")
         allowed = {'fields', 'limit', 'after'}
         if path.endswith('/insights'):

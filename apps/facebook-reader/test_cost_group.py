@@ -108,3 +108,116 @@ class CostGroupTests(unittest.TestCase):
                        TARGET.replace('2026-11-12', '2026-10-12')]:
             with self.subTest(target=target), self.assertRaises(MetaError): server.dispatch(target)
         self.client.get.assert_not_called()
+
+
+class CostRunTests(unittest.TestCase):
+    """ADR-0078: ads_read and account metadata once per scheduled run."""
+    def setUp(self):
+        import cost_run
+        self.cost_run = cost_run
+        cost_run._RUNS.clear()
+        self.addCleanup(cost_run._RUNS.clear)
+        self.stack = []
+        for target, kwargs in [('meta.datetime', {}), ('server.token_value', {'return_value': TOKEN}),
+                               ('server.revision', {'return_value': REV}), ('server.MetaClient', {})]:
+            p = patch(target, **kwargs); value = p.start(); self.addCleanup(p.stop); self.stack.append(value)
+        self.stack[0].now.return_value = datetime(2026, 11, 13, tzinfo=timezone.utc)
+        self.client = self.stack[3].return_value
+        self.client.deadline = time.monotonic() + 500
+        self.client.metrics = {'requests': 2, 'permission_requests': 1}
+        self.client.pages.return_value = iter([
+            {'id': 'act_1', 'name': 'QA1', 'currency': 'USD', 'timezone_name': 'UTC', 'secret': TOKEN},
+            {'id': 'act_2', 'name': 'QA2', 'currency': 'USD', 'timezone_name': 'UTC'}])
+        self.client.get.side_effect = CostGroupTests.read.__get__(self)
+
+    def begin(self):
+        return server.dispatch('/v1/legacy/cost-run?revision=' + REV)
+
+    def test_run_verifies_once_and_lists_metadata_without_secret(self):
+        result = self.begin()
+        self.assertRegex(result['run'], r'^[a-f0-9]{32}$')
+        self.assertEqual(result['accounts'], 2)
+        self.assertEqual(self.client.verify_read_only.call_count, 1)
+        self.client.pages.assert_called_once_with('me/adaccounts', {'fields': 'id,name,currency,timezone_name'})
+        self.assertNotIn(TOKEN, json.dumps(result))
+        self.assertNotIn(TOKEN, json.dumps(self.cost_run._RUNS))
+
+    def test_group_in_run_reads_only_insights(self):
+        run = self.begin()['run']
+        self.client.reset_mock()
+        result = server.dispatch(TARGET + '&run=' + run)
+        self.assertTrue(result['complete'])
+        self.client.verify_read_only.assert_not_called()
+        self.assertEqual([c.args[0] for c in self.client.get.call_args_list], ['act_1/insights', 'act_2/insights'])
+        self.assertEqual(result['accounts']['act_2']['account']['name'], 'QA2')
+        self.assertTrue(self.client._read_verified)
+
+    def test_account_missing_from_listing_keeps_metadata_get(self):
+        self.client.pages.return_value = iter([{'id': 'act_1', 'name': 'QA1', 'currency': 'USD', 'timezone_name': 'UTC'}])
+        run = self.begin()['run']
+        self.client.reset_mock()
+        server.dispatch(TARGET + '&run=' + run)
+        self.assertEqual([c.args[0] for c in self.client.get.call_args_list], ['act_1/insights', 'act_2', 'act_2/insights'])
+
+    def test_unknown_expired_or_other_revision_run_never_reads(self):
+        run = self.begin()['run']
+        self.client.reset_mock()
+        for target, change in [('f' * 32, None), (run, 'expire'), (run, 'revision')]:
+            if change == 'expire': self.cost_run._RUNS[run]['expires'] = 0
+            if change == 'revision':
+                run = self.begin()['run']; self.cost_run._RUNS[run]['revision'] = 'b' * 64; target = run
+                self.client.reset_mock()
+            with self.subTest(change=change), self.assertRaises(MetaError) as exc:
+                server.dispatch(TARGET + '&run=' + target)
+            self.assertEqual(exc.exception.code, 'run')
+        self.client.get.assert_not_called()
+
+    def test_revision_change_mid_run_still_rejects_group(self):
+        run = self.begin()['run']
+        self.stack[2].side_effect = [REV, REV, 'b' * 64]
+        with self.assertRaises(MetaError) as exc: server.dispatch(TARGET + '&run=' + run)
+        self.assertEqual(exc.exception.code, 'revision')
+
+    def test_malformed_listing_or_query_rejected(self):
+        self.client.pages.return_value = iter([{'id': '1', 'name': 'x', 'currency': 'USD', 'timezone_name': 'UTC'}])
+        with self.assertRaises(MetaError): self.begin()
+        self.assertFalse(self.cost_run._RUNS)
+        for target in ['/v1/legacy/cost-run', '/v1/legacy/cost-run?revision=' + REV + '&accounts=act_1',
+                       TARGET + '&run=xyz', TARGET + '&run=' + 'A' * 32]:
+            with self.subTest(target=target), self.assertRaises(MetaError): server.dispatch(target)
+
+    def test_run_store_is_bounded(self):
+        for _ in range(self.cost_run.MAX_RUNS + 3):
+            self.client.pages.return_value = iter([])
+            self.begin()
+        self.assertEqual(len(self.cost_run._RUNS), self.cost_run.MAX_RUNS)
+
+    def test_closed_period_still_rejected_with_run(self):
+        run = self.begin()['run']
+        self.client.reset_mock()
+        with self.assertRaises(MetaError) as exc:
+            server.dispatch(TARGET.replace('2026-11-12', '2026-10-12') + '&run=' + run)
+        self.assertEqual(exc.exception.code, 'period_closed')
+        self.client.get.assert_not_called()
+
+    def test_concurrent_runs_are_isolated_and_bounded(self):
+        import threading
+        ids, errors = [], []
+        def worker():
+            try:
+                ids.append(self.cost_run.begin(self.client, TOKEN, REV)['run'])
+            except Exception as exc:  # pragma: no cover - surfaced below
+                errors.append(exc)
+        self.client.pages.side_effect = lambda *a: iter([{'id': 'act_1', 'name': 'x', 'currency': 'USD', 'timezone_name': 'UTC'}])
+        threads = [threading.Thread(target=worker) for _ in range(20)]
+        for t in threads: t.start()
+        for t in threads: t.join()
+        self.assertFalse(errors)
+        self.assertEqual(len(set(ids)), 20)
+        self.assertLessEqual(len(self.cost_run._RUNS), self.cost_run.MAX_RUNS)
+
+    def test_run_lookup_rejects_other_revision(self):
+        run = self.begin()['run']
+        with self.assertRaises(MetaError) as exc:
+            self.cost_run.lookup(run, 'b' * 64)
+        self.assertEqual(exc.exception.code, 'run')

@@ -202,6 +202,15 @@ class PacerTests(unittest.TestCase):
             self.assertEqual(error.exception.code,'rate_limit')
             self.assertGreaterEqual(error.exception.retry_after,600)
 
+    def test_interval_change_logs_numeric_usage_only(self):
+        import io,contextlib
+        p=meta.RequestPacer();clock,mono,_=self.clock();out=io.StringIO()
+        with mono,contextlib.redirect_stdout(out):
+            p.observe({'X-App-Usage':'{"call_count":12}','X-Ad-Account-Usage':'{"acc_id_util_pct":64.27}'})
+            p.observe({'X-Ad-Account-Usage':'{"acc_id_util_pct":61}'})
+        lines=[json.loads(l) for l in out.getvalue().splitlines()]
+        self.assertEqual(lines,[{'event':'meta_usage','interval':15,'previous':5,'app':12,'ad_account':64.3}])
+
     def test_network_elapsed_is_not_waited_again(self):
         p=meta.RequestPacer();clock,mono,sleeper=self.clock()
         with mono,sleeper:

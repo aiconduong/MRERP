@@ -1,4 +1,5 @@
-"""One bounded CPQC read, fresh authorization at both ends; no shared cache."""
+"""One bounded CPQC read. Without a run: fresh authorization at both ends.
+With an ADR-0078 run: authorization at run start and again by CRM before publication."""
 import json
 import re
 from meta import MetaError, check_period
@@ -8,7 +9,7 @@ INSIGHT_FIELDS = 'account_id,campaign_id,campaign_name,date_start,date_stop,spen
 MAX_RESULT_BYTES = 7 * 1024 * 1024
 
 
-def read_cost_group(client, query, params, token, revision, revision_of, token_value):
+def read_cost_group(client, query, params, token, revision, revision_of, token_value, run=None):
     result = {}
     deadline = client.deadline
     # Reserve time for the mandatory final permission request, including pacing.
@@ -29,7 +30,10 @@ def read_cost_group(client, query, params, token, revision, revision_of, token_v
             current()
             # Do not carry the previous account's timezone to the metadata GET.
             client.account_timezone = None
-            account = clean(client.get(account_id, {'fields': ACCOUNT_FIELDS}), ACCOUNT_FIELDS)
+            listed = run['accounts'].get(account_id) if run else None
+            # A run reuses its verified me/adaccounts listing; an account absent
+            # from that listing keeps the original per-account metadata GET.
+            account = clean(listed or client.get(account_id, {'fields': ACCOUNT_FIELDS}), ACCOUNT_FIELDS)
             if account['id'].removeprefix('act_') != account_id.removeprefix('act_'):
                 raise MetaError('invalid_data')
             client.account_timezone = account['timezone_name']
@@ -73,8 +77,9 @@ def read_cost_group(client, query, params, token, revision, revision_of, token_v
     client.deadline = deadline
     client.account_timezone = None
     current()
-    client.verify_read_only()
-    current()
+    if run is None:
+        client.verify_read_only()
+        current()
     check_period(params)
     return {'revision': revision, 'accounts': result, 'timing': client.metrics,
             'from': query['from'], 'to': query['to'], 'complete': True}

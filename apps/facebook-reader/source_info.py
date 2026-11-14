@@ -1,0 +1,42 @@
+"""ADR-0080: describe the configured source for the connection screen.
+
+Returns who issued the token (Meta user or system user), the Developer App, the
+granted permissions and the ad accounts with their owning Business Manager.
+Never returns the token, a token fragment, a cursor or any other field.
+"""
+import re
+from meta import MetaError
+
+ACCOUNT_FIELDS = 'id,name,account_status,currency,business{id,name}'
+MAX_ACCOUNTS = 5000
+
+
+def _pair(raw, token):
+    if (not isinstance(raw, dict) or not isinstance(raw.get('id'), str) or not re.fullmatch(r'\d{1,40}', raw['id'])
+            or not isinstance(raw.get('name'), str) or token in raw['name'] or len(raw['name']) > 300):
+        raise MetaError('invalid_data')
+    return {'id': raw['id'], 'name': raw['name']}
+
+
+def describe(client, token, revision, revision_of, token_value):
+    """Caller has just verified ads_read on this client (client.granted is set)."""
+    identity = _pair(client.get('me', {'fields': 'id,name'}), token)
+    app = _pair(client.get('app', {'fields': 'id,name'}), token)
+    accounts, seen = [], set()
+    for row in client.pages('me/adaccounts', {'fields': ACCOUNT_FIELDS}):
+        if (not isinstance(row, dict) or not isinstance(row.get('id'), str) or not re.fullmatch(r'act_\d{1,40}', row['id'])
+                or row['id'] in seen or not isinstance(row.get('name'), str) or token in row['name']
+                or not isinstance(row.get('currency'), str) or not isinstance(row.get('account_status'), int)):
+            raise MetaError('invalid_data')
+        business = row.get('business')
+        seen.add(row['id'])
+        accounts.append({'id': row['id'], 'name': row['name'], 'currency': row['currency'],
+                         'account_status': row['account_status'],
+                         'business': _pair(business, token) if business is not None else None})
+        if len(accounts) > MAX_ACCOUNTS:
+            raise MetaError('invalid_data')
+    if revision_of(token_value()) != revision:
+        raise MetaError('revision')
+    permissions = [p for p in getattr(client, 'granted', []) if isinstance(p, str) and re.fullmatch(r'[a-z_]{1,64}', p)]
+    return {'revision': revision, 'identity': identity, 'app': app, 'permissions': permissions,
+            'accounts': accounts, 'timing': client.metrics}
