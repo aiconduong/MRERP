@@ -1,3 +1,4 @@
+import { historyBounds, limitHistory } from './history-access'
 import { ProductReportWorkspace } from './ProductReportWorkspace'
 import { withDefaultCRMTeam } from './team-selection'
 import { SalesFxInput } from './SalesFxInput'
@@ -26,7 +27,7 @@ function reportSearch(search: string, context: CRMContext) {
     params.set('report_source', 'facebook_sheet')
   }
   withDefaultCRMTeam(params, context)
-  return `?${params}`
+  return `?${limitHistory(params, context)}`
 }
 
 export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
@@ -46,6 +47,7 @@ export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
   const params = new URLSearchParams(search), tab = params.get('tab') === 'products' ? 'products' : params.get('tab') === 'performance' ? 'performance' : 'sales'
   const month = params.get('month') || currentMonth()
   const team = params.get('team') || ''
+  const adsPeople = (context.report_employees ?? context.performance_employees ?? context.employees).filter(p => p.team_uuid === team && p.job_title === 'Nhân sự chạy Ads' && !['leader', 'manager', 'ceo'].includes(p.rank ?? ''))
   const metric = params.get('metric') || 'personal_sales'
   const canWrite = context.role === 'ceo' || context.role === 'leader'
   const changed = useCallback(() => {
@@ -141,11 +143,22 @@ export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
     const normalized = reportSearch(next.size ? `?${next}` : '', context)
     window.history.pushState(null, '', `/crm/reports${normalized}`); setSearch(normalized); setImporting(false); closeDetail()
   }
+  function employeeHref(id: string) {
+    const q = new URLSearchParams(search)
+    for (const key of ['source', 'status', 'search', 'metric', 'month', 'view', 'account']) q.delete(key)
+    q.set('tab', 'products'); q.set('employee', id)
+    return `/crm/reports${reportSearch(`?${q}`, context)}`
+  }
+  function selectAds(e: MouseEvent<HTMLAnchorElement>, id: string) {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+    e.preventDefault(); const next = employeeHref(id).split('?')[1]
+    window.history.pushState(null, '', `/crm/reports?${next}`); setSearch(`?${next}`); closeDetail()
+  }
   function switchTab(e: MouseEvent<HTMLAnchorElement>, value: string) { if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); change('tab', value) }
   const openEmployee = useCallback((id: string) => { const q = new URLSearchParams(search); for (const key of ['tab', 'month', 'metric', 'view', 'sample']) q.delete(key); q.set('employee', id); window.location.assign(`/crm/orders?${q}`) }, [search])
   return <section className={`crm-report-workspace report-compact ${focused ? 'report-focused' : ''}`} data-tab={tab}>
     <div className="crm-report-topline">
-    <nav className="crm-report-tabs" aria-label="Loại báo cáo"><a href="/crm/reports?tab=sales" aria-current={tab === 'sales' ? 'page' : undefined} onClick={e => switchTab(e, 'sales')}>Tổng hợp MKT</a><a href="/crm/reports?tab=products" aria-current={tab === 'products' ? 'page' : undefined} onClick={e => switchTab(e, 'products')}>Tổng hợp sản phẩm</a><a href="/crm/reports?tab=performance" aria-current={tab === 'performance' ? 'page' : undefined} onClick={e => switchTab(e, 'performance')}>Xếp hạng & hiệu suất</a></nav>
+    <nav className="crm-report-tabs" aria-label="Loại báo cáo"><a href="/crm/reports?tab=sales" aria-current={tab === 'sales' ? 'page' : undefined} onClick={e => switchTab(e, 'sales')}>Tổng hợp MKT</a><a href="/crm/reports?tab=products" aria-current={tab === 'products' && !params.get('employee') ? 'page' : undefined} onClick={e => switchTab(e, 'products')}>Tổng hợp sản phẩm</a><a href="/crm/reports?tab=performance" aria-current={tab === 'performance' ? 'page' : undefined} onClick={e => switchTab(e, 'performance')}>Xếp hạng & hiệu suất</a>{adsPeople.map(p => <a className="report-ads-tab" key={p.uuid} title={p.name} href={employeeHref(p.uuid)} aria-current={tab === 'products' && params.get('employee') === p.uuid ? 'page' : undefined} onClick={e => selectAds(e, p.uuid)}>{p.code}</a>)}</nav>
     <div className="report-quick-controls" ref={setCompactTools}/>
     {tab === 'sales' && <details className="report-sync-menu"><summary>Đồng bộ &amp; tỷ giá<Chevron/></summary><div className="report-sync-content">
       <div className="report-tools-bar"><div className="sheet-source-tools">
@@ -170,9 +183,9 @@ export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
       </section>
     </div></details>}
     </div>
-    {tab === 'products' ? <ProductReportWorkspace compactTools={compactTools} focused={focused} onToggleFocus={() => setFocused(v => !v)} context={context} search={search} onChange={q => { window.history.pushState(null, '', `/crm/reports?${q}`); setSearch(`?${q}`) }}/> : tab === 'performance' ? <>
+    {tab === 'products' ? <ProductReportWorkspace inlineNavigation compactTools={compactTools} focused={focused} onToggleFocus={() => setFocused(v => !v)} context={context} search={search} onChange={q => { window.history.pushState(null, '', `/crm/reports?${q}`); setSearch(`?${q}`) }}/> : tab === 'performance' ? <>
       <div className="crm-performance-heading"><div><h2>Hiệu suất của Team</h2><p>Tổng kết tháng do Leader/CEO xác nhận.</p></div><div className="report-tools-bar"><button onClick={changed} disabled={loading || !team} aria-label="Làm mới" aria-busy={loading}>{loading ? 'Đang làm mới…' : 'Làm mới'}</button>{canWrite && <button className="crm-primary" onClick={() => setImporting(true)}>Nhập tổng kết Excel</button>}</div></div>
-      <section className="filters" aria-label="Bộ lọc hiệu suất"><label>Tháng hiệu suất<input type="month" value={month} onChange={e => change('month', e.target.value)}/></label><label>Team xếp hạng<select value={team} onChange={e => change('team', e.target.value)} disabled={context.teams.length <= 1}><option value="">Chọn một Team</option>{context.teams.map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</select></label><label>Xếp hạng theo<select value={metric} onChange={e => change('metric', e.target.value)}><option value="personal_sales">Doanh số cá nhân</option><option value="clearance_sales">Doanh số xả tồn</option><option value="clearance_profit">Lợi nhuận gộp xả tồn</option><option value="completion">% hoàn thành xả tồn</option></select></label></section>
+      <section className="filters" aria-label="Bộ lọc hiệu suất"><label>Tháng hiệu suất<input type="month" min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} value={month} onChange={e => change('month', e.target.value)}/></label><label>Team xếp hạng<select value={team} onChange={e => change('team', e.target.value)} disabled={context.teams.length <= 1}><option value="">Chọn một Team</option>{context.teams.map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</select></label><label>Xếp hạng theo<select value={metric} onChange={e => change('metric', e.target.value)}><option value="personal_sales">Doanh số cá nhân</option><option value="clearance_sales">Doanh số xả tồn</option><option value="clearance_profit">Lợi nhuận gộp xả tồn</option><option value="completion">% hoàn thành xả tồn</option></select></label></section>
       {importing && <CRMImport kind="performance" onClose={() => setImporting(false)} onCommitted={changed}/>}
     </> : <CRMReports compactTools={compactTools} focused={focused} onToggleFocus={() => setFocused(v => !v)} report={sales} context={context} search={search} loading={loading} error={error} onRetry={changed} onEmployee={openEmployee} onApply={values => {
       const next = new URLSearchParams({ tab: 'sales', report_source: 'facebook_sheet' })

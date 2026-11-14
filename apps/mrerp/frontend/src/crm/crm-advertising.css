@@ -5,3 +5,33 @@
 .crm-app .crm-advertising-frame>p[role=status]{padding:12px}
 .crm-app .crm-advertising .report-data-panel{margin-top:12px}
 @media(max-width:700px){.crm-app .crm-advertising .ads-primary-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.crm-app .crm-advertising .ads-primary-toolbar label{min-width:0;width:auto}.crm-app .crm-advertising .ads-primary-toolbar select,.crm-app .crm-advertising .ads-primary-toolbar input{width:100%;min-width:0}.crm-app .crm-advertising .ads-fullscreen-button{margin-left:0}}
+/* Advertising is a working ledger: fill the viewport, keep controls above it. */
+.crm-reports-compact .crm-advertising{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
+.crm-advertising .advertising-title{font-family:inherit;font-size:16px;line-height:24px;margin:0 12px 0 0}
+.crm-advertising>.report-tools-bar{flex:none;margin:0;padding:8px 0 4px}
+.crm-advertising .sheet-source-tools{gap:8px;align-items:center;flex-wrap:wrap}
+.crm-advertising>.crm-sales-source{flex:none;margin:0;padding:2px 0 6px;font-size:11px}
+.crm-advertising .crm-advertising-frame{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;margin:0;border:0;border-radius:0;position:relative}
+.crm-advertising .crm-sales-primary-toolbar{flex:none;padding:8px 0;gap:10px;border-top:1px solid var(--line)}
+.crm-advertising .crm-sales-primary-toolbar label{font-size:11px}
+.crm-advertising .crm-sales-primary-toolbar select,.crm-advertising .crm-sales-primary-toolbar input,.crm-advertising .crm-sales-primary-toolbar button{min-height:32px;height:32px;padding:4px 8px;font-size:12px}
+.crm-advertising .crm-product-detail{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;padding:0}
+.crm-advertising .product-detail-tools{flex:none;gap:10px;margin:0;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.crm-advertising .product-detail-tools label{font-size:11px}
+.crm-advertising .product-detail-tools select{width:auto;min-width:130px;max-width:300px;height:32px;min-height:32px;font-size:12px;padding:4px 8px}
+.crm-advertising .product-period-total{margin-left:auto;white-space:nowrap}
+.crm-advertising .product-detail-table{flex:1;height:auto;min-height:100px;max-height:none;overflow:auto;scrollbar-color:#85857a var(--mineral)}
+.crm-advertising .product-detail-table table{min-width:1050px;font-size:13px}
+.crm-advertising .product-detail-table th,.crm-advertising .product-detail-table td{padding:9px 10px;vertical-align:middle}
+.crm-advertising .product-detail-table .number{font-variant-numeric:tabular-nums;white-space:nowrap}
+.crm-advertising .product-detail-table small{font-size:10px;color:var(--muted)}
+.crm-advertising .product-detail-table tbody tr:hover{background:var(--mineral)}
+.crm-advertising .product-item-col{width:auto}.crm-advertising .product-date-col{width:70px}
+.crm-advertising .product-person-col{width:112px}.crm-advertising .product-note-col{width:85px}
+.crm-advertising .product-cost-col{width:145px}.crm-advertising .product-rate-col{width:115px}
+.crm-advertising .product-account-col{width:155px}
+.crm-advertising .ads-report-footer{order:2;flex:none;min-height:30px;margin:0;padding:3px 0;font-size:11px}
+.crm-advertising .ads-report-footer button{min-height:26px;height:26px;padding:3px 8px;font-size:11px}
+.crm-advertising .advertising-refresh-status,.crm-advertising .advertising-refresh-error{position:absolute;bottom:35px;right:10px;z-index:4;background:var(--paper);border:1px solid var(--line);padding:8px 12px;margin:0;font-size:12px;max-width:calc(100% - 20px)}
+.crm-advertising .advertising-refresh-status{pointer-events:none}
+@media(max-width:700px){.crm-advertising .crm-sales-primary-toolbar{display:grid;grid-template-columns:1fr 1fr}.crm-advertising .product-detail-tools label{flex:1;min-width:125px}.crm-advertising .product-detail-tools select{width:100%;max-width:100%}.crm-advertising .product-period-total{flex:1}.crm-advertising>.crm-sales-source{white-space:nowrap;overflow:auto}.crm-advertising .advertising-title{font-size:14px}}

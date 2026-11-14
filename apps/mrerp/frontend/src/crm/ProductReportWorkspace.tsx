@@ -1,3 +1,4 @@
+import { historyBounds } from './history-access'
 import { createPortal } from 'react-dom'
 import { ReportFocus, ReportPeriod, ReportTeam, Chevron } from './ReportQuickControls'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
@@ -25,7 +26,7 @@ function remember(entry: Loaded) {
   while (remembered.size > 6) remembered.delete(remembered.keys().next().value as string)
 }
 
-export function ProductReportWorkspace({ context, search, onChange, compactTools, focused = false, onToggleFocus }: { context: CRMContext; search: string; onChange: (q: URLSearchParams) => void; compactTools?: HTMLDivElement | null; focused?: boolean; onToggleFocus?: () => void }) {
+export function ProductReportWorkspace({ context, search, onChange, compactTools, focused = false, onToggleFocus, inlineNavigation = false }: { inlineNavigation?: boolean; context: CRMContext; search: string; onChange: (q: URLSearchParams) => void; compactTools?: HTMLDivElement | null; focused?: boolean; onToggleFocus?: () => void }) {
   const q = new URLSearchParams(search), team = q.get('team') || '', from = q.get('from') || '', to = q.get('to') || '', employee = q.get('employee') || ''
   const [current, setLoaded] = useState<Loaded | null>(() => remembered.get(`${team}/${from}/${to}`) ?? null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0)
   const [cost, setCost] = useState<CpqcCell | null>(null), [fullscreen, setFullscreen] = useState(false)
@@ -122,16 +123,16 @@ export function ProductReportWorkspace({ context, search, onChange, compactTools
   const validTime = syncedAt && !Number.isNaN(syncedAt.getTime()) ? syncedAt : null
   const reloadControl = <div className="report-refresh-group"><button className="report-refresh" onClick={() => setRevision(r => r + 1)} disabled={busy || !team}>{busy ? 'Đang tải…' : 'Tải lại bảng'}</button>{team && <small className="report-sync-stamp" role="status" title={validTime ? `Facebook đồng bộ thành công gần nhất của Team: ${validTime.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} (giờ Việt Nam). Mốc này không xác nhận toàn bộ kỳ đã đủ dữ liệu.` : undefined}>Facebook: {sync?.failed ? 'chưa kiểm tra được' : !sync ? 'đang kiểm tra…' : validTime ? <time dateTime={validTime.toISOString()}>{validTime.toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })} · {validTime.toLocaleDateString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit' })}</time> : 'chưa có lần thành công'}</small>}</div>
   return <section ref={holder} tabIndex={-1} className={`product-report-workspace crm-sales-grouped ${fullscreen ? 'product-report-fullscreen' : ''}`} aria-label="Tổng hợp sản phẩm">
-    {onToggleFocus ? compactTools && createPortal(<><ReportTeam context={context} team={team} onChange={value => change('team', value)}/><ReportPeriod month={from.slice(0, 7)} onChange={value => change('month', value)}/>{reloadControl}<ReportFocus focused={focused} onClick={onToggleFocus}/></>, compactTools) : <>
+    {onToggleFocus ? compactTools && createPortal(<><ReportTeam context={context} team={team} onChange={value => change('team', value)}/><ReportPeriod min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} month={from.slice(0, 7)} onChange={value => change('month', value)}/>{reloadControl}<ReportFocus focused={focused} onClick={onToggleFocus}/></>, compactTools) : <>
     <div className="product-report-tools">
-      <label>Tháng<input type="month" value={from.slice(0, 7)} onChange={e => { if (e.target.value) change('month', e.target.value) }}/></label>
+      <label>Tháng<input type="month" min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} value={from.slice(0, 7)} onChange={e => { if (e.target.value) change('month', e.target.value) }}/></label>
       <label>Team<select value={team} onChange={e => change('team', e.target.value)}><option value="">Chọn Team</option>{context.teams.map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</select></label>
       {reloadControl}
       <button className="product-report-expand" onClick={() => setFullscreen(v => !v)}>{fullscreen ? 'Thu gọn' : 'Toàn màn hình'}</button>
     </div>
     </>}
     {report && <>
-      <div className="product-employee-strip"><span className="product-employee-label">Nhân sự</span><button className="product-employee-scroll" aria-label="Cuộn nhân sự sang trái" onClick={() => adsTabs.current?.scrollBy({ left: -260, behavior: 'smooth' })}><Chevron left/></button><nav ref={adsTabs} className="product-ads-tabs" aria-label="Mã Ads"><button aria-pressed={!displayedEmployee} aria-busy={switching && busy && !employee} onClick={() => change('employee', '')}>Tất cả</button>{report.ads.map(a => <button key={a.uuid} title={a.name} aria-pressed={displayedEmployee === a.uuid} aria-busy={switching && busy && employee === a.uuid} onClick={() => change('employee', a.uuid)}>{a.code}</button>)}</nav><button className="product-employee-scroll" aria-label="Cuộn nhân sự sang phải" onClick={() => adsTabs.current?.scrollBy({ left: 260, behavior: 'smooth' })}><Chevron right/></button></div>
+      {!inlineNavigation && <div className="product-employee-strip"><span className="product-employee-label">Nhân sự</span><button className="product-employee-scroll" aria-label="Cuộn nhân sự sang trái" onClick={() => adsTabs.current?.scrollBy({ left: -260, behavior: 'smooth' })}><Chevron left/></button><nav ref={adsTabs} className="product-ads-tabs" aria-label="Mã Ads"><button aria-pressed={!displayedEmployee} aria-busy={switching && busy && !employee} onClick={() => change('employee', '')}>Tất cả</button>{report.ads.map(a => <button key={a.uuid} title={a.name} aria-pressed={displayedEmployee === a.uuid} aria-busy={switching && busy && employee === a.uuid} onClick={() => change('employee', a.uuid)}>{a.code}</button>)}</nav><button className="product-employee-scroll" aria-label="Cuộn nhân sự sang phải" onClick={() => adsTabs.current?.scrollBy({ left: 260, behavior: 'smooth' })}><Chevron right/></button></div>}
       <div className="product-report-state"><span className="product-team-total">Tổng {context.role === 'ads' && !context.team_read_access ? 'phạm vi được xem' : 'Team'} · {report.team_metrics.count ?? '—'} đơn · Doanh số {sheetMoney(report.team_metrics.value)} · CPQC {sheetMoney(report.team_metrics.ad_cost)}</span></div>
     </>}
     {busy && report && <small className="report-refresh-status" role="status">{switching ? `Đang tải ${report.ads.find(a => a.uuid === employee)?.code || 'Tất cả'}…` : 'Đang cập nhật…'}</small>}

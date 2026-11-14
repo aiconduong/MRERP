@@ -13,3 +13,20 @@
 .wc-config-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px}.wc-workspace .wc-edit-button{display:inline-flex;align-items:center;justify-content:center;min-width:40px;min-height:40px;padding:10px!important}.wc-edit-config .wc-delete-button{background:#a32620;color:#fff;border-color:#a32620}.wc-edit-config .wc-delete-link{color:#a32620;background:transparent}.wc-edit-config .wc-actions{justify-content:space-between}.wc-edit-config input{font-size:16px}.wc-edit-config button:disabled{opacity:.55;cursor:not-allowed}
 
 .wc-api-history{margin-top:6px;font-size:12px}.wc-api-history summary{cursor:pointer}.wc-api-history small{white-space:normal}.wc-tools{flex-wrap:wrap}
+
+/* ADR-0080: Cấu hình kết nối — sections, API tree and CPQC source */
+.wc-section{margin:0 0 32px}.wc-section-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding-bottom:10px;margin-bottom:12px;border-bottom:2px solid currentColor}
+.wc-section-head h2{margin:0;font-size:1.05rem}.wc-section-head small,.wc-muted{color:var(--wc-muted);font-weight:400}.wc-spacer{flex:1}
+.wc-workspace .wc-link{border:0!important;background:transparent!important;padding:2px 0!important;min-height:0!important;text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.wc-tree .wc-api-row th{background:var(--paper,#f6f6f2);text-align:left;padding:10px 12px}.wc-api-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.wc-toggle{border:0!important;background:transparent!important;padding:0!important;min-height:0!important;font-weight:700;display:inline-flex;align-items:center;gap:8px}
+.wc-toggle::before{content:'';width:0;height:0;border-left:6px solid currentColor;border-block:5px solid transparent;transition:transform .15s}.wc-toggle[aria-expanded=true]::before{transform:rotate(90deg)}
+.wc-tree .wc-person-row th{text-align:left;font-weight:650;font-size:.92em;padding:8px 12px 8px 30px;border-left:3px solid var(--wc-line)}
+.wc-tree .wc-page-row td:first-child{padding-left:48px}.wc-warn{display:block;color:#8a5a00}
+.cpqc-kv{display:grid;grid-template-columns:170px minmax(0,1fr);gap:8px 16px;margin:4px 0 16px}.cpqc-kv dt{color:var(--wc-muted)}.cpqc-kv dd{margin:0;overflow-wrap:anywhere;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cpqc-secret{border:1px solid var(--wc-line);border-radius:4px;padding:2px 8px;font-size:.85em}
+.cpqc-tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:4px;margin:0 6px 2px 0;white-space:nowrap}
+.cpqc-tag.ok{color:#226d45;background:#eef5ef}.cpqc-tag.err{color:#a13227;background:#fbeeea}.cpqc-tag.warn{color:#8a5a00;background:#fff4d6}.cpqc-tag.gray{color:#5b6056;background:#f0f1eb}
+.cpqc-accounts td small{display:block;color:var(--wc-muted)}.cpqc-note{color:#823021;margin-top:12px}.cpqc-rotate{border:1px solid var(--wc-line);padding:14px;margin-bottom:16px}.cpqc-rotate small{color:var(--wc-muted)}
+@media(max-width:700px){.cpqc-kv{grid-template-columns:1fr}.cpqc-kv dt{margin-top:6px}.wc-tree .wc-page-row td:first-child{padding-left:20px}.wc-tree .wc-person-row th{padding-left:14px}}
+.wc-workspace .wc-tree td[colspan]{text-align:left}.wc-tree .wc-page-row td:nth-child(2) button{margin-left:10px}

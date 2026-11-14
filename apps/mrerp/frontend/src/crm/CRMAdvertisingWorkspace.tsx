@@ -1,3 +1,4 @@
+import { historyBounds, limitHistory } from './history-access'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { request } from '../api'
 import { type CRMContext, type Report } from './crm-api'
@@ -22,7 +23,7 @@ function advertisingSearch(search: string, context: CRMContext) {
   params.set('view', 'product_day')
   params.set('report_source', 'facebook_sheet')
   withDefaultCRMTeam(params, context)
-  return salesSearch(`?${params}`)
+  return salesSearch(`?${limitHistory(params, context)}`)
 }
 
 type Freshness = { version: string; enabled: boolean; fetched_at: string | null; published_at?: string | null; state: string }
@@ -67,7 +68,7 @@ export function CRMAdvertisingWorkspace({ context }: { context: CRMContext }) {
       .then(report => { if (active) setResult({ search, context, report }) })
       .catch(e => {
         if (!active) return
-        setResult(null)
+        if ([401, 403].includes(e.status)) setResult(null)
         setError(e instanceof Error && e.name !== 'AbortError' ? e.message : 'Tải chi phí quá lâu. Vui lòng thử lại.')
       }).finally(() => { clearTimeout(timeout); if (active) { setLoading(false); setSettledScope(reportScope) } })
     return () => { active = false; clearTimeout(timeout); controller.abort() }
@@ -111,7 +112,7 @@ export function CRMAdvertisingWorkspace({ context }: { context: CRMContext }) {
   }
   return <section className="crm-report-workspace crm-advertising" aria-label="Chi phí quảng cáo theo sản phẩm">
     <div className="report-tools-bar"><div className="sheet-source-tools">
-      <span className="crm-sales-source">Chi phí đã công bố · VND</span>
+      <h1 className="advertising-title">Quảng cáo</h1>
       <div className="report-collection-actions" ref={setActions}/>
       <button disabled={!team || loading} onClick={refresh}>{loading ? 'Đang tải…' : 'Làm mới bảng'}</button>
     </div></div>
@@ -122,15 +123,16 @@ export function CRMAdvertisingWorkspace({ context }: { context: CRMContext }) {
     {dataOpen && <section className="report-data-panel" aria-label="Cấu hình chi phí"><header><strong>Cấu hình chi phí</strong><button onClick={() => setDataOpen(false)}>Đóng</button></header>{context.role === 'ceo' ? <CpqcSettings key={`${team}/${from}/${to}`} team={team} from={from} to={to} onSaved={refresh}/> : <p>Quy tắc chi phí do CEO quản lý. Lịch và tiến độ nằm trong Chi tiết đồng bộ.</p>}</section>}
     <section ref={frame} className="crm-sales-frame crm-advertising-frame" aria-label="Bảng chi phí sản phẩm">
       <div className="ads-primary-toolbar">
-        <label>Kỳ báo cáo<input type="month" value={from.slice(0, 7)} onChange={e => { if (e.target.value) apply(monthPeriod(e.target.value)) }}/></label>
+        <label>Kỳ báo cáo<input type="month" min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} value={from.slice(0, 7)} onChange={e => { if (e.target.value) apply(monthPeriod(e.target.value)) }}/></label>
         <label>Team<select value={team} onChange={e => apply({ team: e.target.value })}><option value="">Chọn một Team</option>{context.teams.map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</select></label>
         <label className="ads-employee-filter">Nhân sự<select value={params.get('employee') || ''} onChange={e => apply({ employee: e.target.value })}><option value="">Tất cả nhân sự</option>{people.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}{params.get('employee') && !people.some(p => p.uuid === params.get('employee')) && <option value={params.get('employee')!}>Nhân sự đã chọn</option>}</select></label>
-        <label>Tên TK chạy<select value={params.get('account') || ''} onChange={e => apply({ account: e.target.value })}><option value="">Tất cả tài khoản</option>{report?.accounts?.map(a => <option key={a.uuid} value={a.uuid}>{a.name}</option>)}{params.get('account') && !report?.accounts?.some(a => a.uuid === params.get('account')) && <option value={params.get('account')!}>Tài khoản đã chọn</option>}</select></label>
+        <label>Tài khoản chạy<select value={params.get('account') || ''} onChange={e => apply({ account: e.target.value })}><option value="">Tất cả tài khoản</option>{report?.accounts?.map(a => <option key={a.uuid} value={a.uuid}>{a.name}</option>)}{params.get('account') && !report?.accounts?.some(a => a.uuid === params.get('account')) && <option value={params.get('account')!}>Tài khoản đã chọn</option>}</select></label>
         {document.fullscreenEnabled && <button className="ads-fullscreen-button" aria-pressed={fullscreen} onClick={() => void toggleFullscreen()}>{fullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}</button>}
       </div>
-      {error ? <div className="crm-error" role="alert"><p>{error}</p><button onClick={refresh}>Thử lại</button></div> : !team ? <div className="empty" role="status"><h2>Chọn Team để xem chi phí</h2><p>Chọn Team và kỳ báo cáo ở phía trên.</p></div> : <>
-        {loading && <p role="status">{report ? 'Đang cập nhật · Đang hiển thị bản đã tải trước đó.' : 'Đang tải chi phí…'}</p>}
-        {report?.product_costs ? <CRMProductCosts key={search} data={report.product_costs} density="compact"/> : report && !loading && <div className="empty" role="status"><h2>Chưa có chi phí chi tiết</h2><p>Nguồn đã công bố chưa có chi tiết sản phẩm trong kỳ này.</p></div>}
+      {error && !report ? <div className="crm-error" role="alert"><p>{error}</p><button onClick={refresh}>Thử lại</button></div> : !team ? <div className="empty" role="status"><h2>Chọn Team để xem chi phí</h2><p>Chọn Team và kỳ báo cáo ở phía trên.</p></div> : <>
+        {loading && <p className="advertising-refresh-status" role="status">{report ? 'Đang cập nhật · Đang hiển thị bản đã tải trước đó.' : 'Đang tải chi phí…'}</p>}
+        {error && report && <div className="advertising-refresh-error" role="alert">{error} <button onClick={refresh}>Thử lại</button></div>}
+        {report?.product_costs ? <CRMProductCosts key={search} data={report.product_costs} density="compact" accountFilter={false}/> : report && !loading && <div className="empty" role="status"><h2>Chưa có chi phí chi tiết</h2><p>Nguồn đã công bố chưa có chi tiết sản phẩm trong kỳ này.</p></div>}
       </>}
     </section>
   </section>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CRMContext } from './crm-api'
 
-export function ReportPeriod({ month, onChange }: { month: string; onChange: (month: string) => void }) {
+export function ReportPeriod({ month, onChange, min, max }: { month: string; onChange: (month: string) => void; min?: string; max?: string }) {
   const [open, setOpen] = useState(false), [year, setYear] = useState(Number(month.slice(0, 4)) || new Date().getFullYear())
   const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -14,7 +14,7 @@ export function ReportPeriod({ month, onChange }: { month: string; onChange: (mo
   }, [open])
   return <div className="report-period" ref={root}>
     <button type="button" ref={trigger} aria-haspopup="dialog" aria-expanded={open} aria-label={`Kỳ báo cáo: ${month || 'Chọn tháng'}`} onClick={() => { setYear(Number(month.slice(0, 4)) || new Date().getFullYear()); setOpen(v => !v) }}>{month ? `Tháng ${Number(month.slice(5))}, ${month.slice(0, 4)}` : 'Kỳ báo cáo'}<Chevron/></button>
-    {open && <div className="report-period-picker" role="dialog" aria-label="Chọn kỳ báo cáo"><div className="report-period-year"><button type="button" aria-label="Năm trước" onClick={() => setYear(y => y - 1)}><Chevron left/></button><strong>{year}</strong><button type="button" aria-label="Năm sau" onClick={() => setYear(y => y + 1)}><Chevron right/></button></div><div className="report-period-months">{Array.from({ length: 12 }, (_, i) => { const value = `${year}-${String(i + 1).padStart(2, '0')}`; return <button type="button" key={value} aria-label={`Tháng ${i + 1} năm ${year}`} aria-pressed={value === month} onClick={() => { onChange(value); setOpen(false); trigger.current?.focus() }}>Tháng {i + 1}</button> })}</div><small>Chọn tháng để xem ngay</small></div>}
+    {open && <div className="report-period-picker" role="dialog" aria-label="Chọn kỳ báo cáo"><div className="report-period-year"><button type="button" aria-label="Năm trước" disabled={!!min && year <= Number(min.slice(0, 4))} onClick={() => setYear(y => y - 1)}><Chevron left/></button><strong>{year}</strong><button type="button" aria-label="Năm sau" disabled={!!max && year >= Number(max.slice(0, 4))} onClick={() => setYear(y => y + 1)}><Chevron right/></button></div><div className="report-period-months">{Array.from({ length: 12 }, (_, i) => { const value = `${year}-${String(i + 1).padStart(2, '0')}`; return <button type="button" key={value} aria-label={`Tháng ${i + 1} năm ${year}`} disabled={!!min && value < min || !!max && value > max} aria-pressed={value === month} onClick={() => { onChange(value); setOpen(false); trigger.current?.focus() }}>Tháng {i + 1}</button> })}</div><small>Chọn tháng để xem ngay</small></div>}
   </div>
 }
 
