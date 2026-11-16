@@ -62,11 +62,12 @@ class SheetHistoryTests(TestCase):
         q = {'team':self.team,'from':'2026-10-01','to':'2026-10-02'}
         product = build_report(q, self.ctx)
         mkt = self.report(**{'from': q['from'], 'to': q['to']}).data
-        self.assertEqual(Decimal(mkt['metrics']['value']), Decimal(product['metrics']['value'])*Decimal('0.9'))
+        # 16/11/2026: Tổng hợp sản phẩm shows the same 90% sales as MKT (ADR-0075 update).
+        self.assertEqual(Decimal(mkt['metrics']['value']), Decimal(product['metrics']['value']))
         self.assertEqual(product['metrics']['count'], mkt['metrics']['count'])
         self.assertEqual(product['metrics']['ad_cost'], mkt['metrics']['ad_cost'])
         row = next(p for p in product['groups']['employee_uuid'] if p['name']=='QA Book')
-        self.assertEqual(Decimal(row['value']), Decimal('3000'))
+        self.assertEqual(Decimal(row['value']), Decimal('2700'))  # 90% of 3000
         self.assertEqual(row['count'], 3)
         self.assertEqual(Decimal(row['ad_cost']), Decimal('300.5'))
         self.assertEqual(build_report({**q,'employee':self.me},self.ctx)['metrics'], product['metrics'])
@@ -133,4 +134,4 @@ class SheetHistoryTests(TestCase):
         self.assertEqual(row['count'],0)
         self.assertEqual(Decimal(row['value']),Decimal(0))
         self.assertEqual(Decimal(row['ad_cost']),Decimal(200))
-        self.assertEqual(Decimal(product['metrics']['value']),Decimal(1000))
+        self.assertEqual(Decimal(product['metrics']['value']),Decimal(900))  # 90% of 1000
