@@ -6,7 +6,7 @@ from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation, localcontext
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -230,11 +230,13 @@ def _report_cpqc(params,ctx,override=None):
     # Retain the recorded identity; never reassign money to today's employee.
     if (ctx.get('team_read_access') or ctx['role'] in {'ceo','leader','rewards_reader'}) and not params.get('employee'):
         present = {p['employee_uuid'] for p in sheet['groups']['employee_uuid']}
+        # Same rows as joining the coverage table, but as EXISTS limited to the period:
+        # the join made Postgres re-scan each day's snapshots per coverage row (~3-4 s).
+        covered = CampaignCoverage.objects.filter(reset_id=OuterRef('reset_id'), account_id=OuterRef('reset__account_id'),
+            date=OuterRef('date'), date__range=(start,end))
         historical = CampaignDay.objects.filter(team_uuid=team, employee_uuid__isnull=False,
             date__range=(start,end), reset__status='complete',
-            reset__account__connection__team_uuid=team,
-            reset__campaigncoverage__date=F('date'),
-            reset__campaigncoverage__account=F('reset__account_id')).exclude(spend=0).values(
+            reset__account__connection__team_uuid=team).filter(Exists(covered)).exclude(spend=0).values(
                 'employee_uuid','employee_name','employee_code').distinct()
         for row in historical:
             eid = str(row['employee_uuid'])
