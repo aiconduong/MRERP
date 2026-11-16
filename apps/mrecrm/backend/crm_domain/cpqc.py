@@ -36,7 +36,7 @@ def sources(team, start, end):
     accounts = list(historical_accounts(team).select_related('connection').order_by('account_id'))
     covers = list(CampaignCoverage.objects.filter(account__in=accounts, date__range=(start,end)).select_related('reset').defer('reset__payload', 'reset__resolved'))
     policies = list(CpqcPolicy.objects.filter(team_uuid=team, committed_at__isnull=False, date_from__lte=end, date_to__gte=start).order_by('committed_at','uuid'))
-    basis = {'accounts': [(str(a.pk), a.account_id,a.currency,a.timezone,a.connection.revision,a.connection.source_revision) for a in accounts], 'coverage': sorted((str(c.account_id),str(c.date),str(c.reset_id)) for c in covers), 'policies':[str(p.pk) for p in policies], 'sheet': sorted((str(r.date),str(r.batch_id)) for r in SheetDay.objects.filter(team_uuid=team,date__range=(start,end)))}
+    basis = {'accounts': [(str(a.pk), a.account_id,a.currency,a.timezone,a.connection.revision,a.connection.source_revision) for a in accounts], 'coverage': sorted((str(c.account_id),str(c.date),str(c.reset_id)) for c in covers), 'policies':[str(p.pk) for p in policies], 'sheet': sorted((str(d),str(b)) for d,b in SheetDay.objects.filter(team_uuid=team,date__range=(start,end)).values_list('date','batch_id'))}
     from .employee_cpqc import overlays
     basis['employee_coverage'] = sorted((str(c.account_id), str(c.date), str(c.employee_uuid), str(c.reset_id)) for c in overlays(accounts,start,end,covers))
     signature = hashlib.sha256(json.dumps(basis,sort_keys=True).encode()).hexdigest()
@@ -114,8 +114,15 @@ def _cache_conversion(key, answer):
         pass
 
 
-def converted(team, start, end, refs, override=None, include_traces=True, nonzero_only=False, account_uuid=None, include_unassigned=False, *, _captured=None):
-    accounts,covers,policies,signature = _captured[:4] if _captured is not None else sources(team,start,end)
+def converted(team, start, end, refs, override=None, include_traces=True, nonzero_only=False, account_uuid=None, include_unassigned=False, *, _captured=None, _rows=None, _skip_lookup=False):
+    if _captured is not None:
+        accounts,covers,policies,signature = _captured[:4]
+    else:
+        # Same consistent snapshot within one report request: read the sources once.
+        from .request_memo import remember
+        accounts,covers,policies,signature = remember(('cpqc-sources', str(team), str(start), str(end)),
+                                                      lambda: sources(team,start,end))
+        accounts,covers,policies = list(accounts),list(covers),list(policies)
     if account_uuid:
         accounts = [a for a in accounts if str(a.pk) == account_uuid]
         covers = [c for c in covers if str(c.account_id) == account_uuid]
@@ -130,7 +137,7 @@ def converted(team, start, end, refs, override=None, include_traces=True, nonzer
         prefix = 'cpqc-day:v4:' if _captured is not None else 'cpqc-conversion:v6:'
         cache_key = prefix + hashlib.sha256(json.dumps(basis, sort_keys=True, default=str).encode()).hexdigest()
         try:
-            cached = cache.get(cache_key)
+            cached = None if _skip_lookup else cache.get(cache_key)
             if cached is not None:
                 import pickle, zlib
                 return pickle.loads(zlib.decompress(cached))
@@ -140,12 +147,41 @@ def converted(team, start, end, refs, override=None, include_traces=True, nonzer
     extra = _captured[4] if _captured is not None else overlays(accounts,start,end,covers)
     period = dates(str(start), str(end))
     if cache_key and len(period) > 1:
+        import pickle, zlib
         result, issues, traces = {}, set(), {}
+        captured = {day: day_sources(accounts, covers, policies, extra, day) for day in period}
+        # Same per-day keys as before (cpqc-day:v4), fetched in one round trip.
+        keys = {day: 'cpqc-day:v4:' + hashlib.sha256(json.dumps(
+            [captured[day][3], str(day), str(day), [str(e['uuid']) for e in refs], include_traces, nonzero_only,
+             account_uuid, include_unassigned], sort_keys=True, default=str).encode()).hexdigest() for day in period}
+        try:
+            found = cache.get_many(list(keys.values()))
+        except Exception:
+            found = {}
+        answers = {}
         for day in period:
-            values, warnings, _, details = converted(team, day, day, refs,
+            try:
+                if keys[day] in found:
+                    answers[day] = pickle.loads(zlib.decompress(found[keys[day]]))
+            except Exception:
+                pass
+        # Days not in the cache read their snapshot rows in one query instead of one per day.
+        missing = [day for day in period if day not in answers]
+        by_day = {day: [] for day in missing}
+        if missing:
+            # The Team and the employee tab of one request read the same snapshot rows.
+            from .request_memo import remember
+            nonzero = not include_traces or nonzero_only
+            snapshot_rows = remember(('cpqc-rows', str(team), str(min(missing)), str(max(missing)), account_uuid, nonzero, signature),
+                                     lambda: scoped_rows(covers, extra, min(missing), max(missing), nonzero=nonzero))
+            for row in snapshot_rows:
+                if row.date in by_day:
+                    by_day[row.date].append(row)
+        for day in period:
+            values, warnings, _, details = answers.get(day) or converted(team, day, day, refs,
                 include_traces=include_traces, nonzero_only=nonzero_only,
                 account_uuid=account_uuid, include_unassigned=include_unassigned,
-                _captured=day_sources(accounts, covers, policies, extra, day))
+                _captured=captured[day], _rows=by_day[day], _skip_lookup=True)
             result.update(values); issues.update(warnings); traces.update(details)
         answer = result, sorted(issues), signature, traces
         _cache_conversion(cache_key, answer)
@@ -154,7 +190,7 @@ def converted(team, start, end, refs, override=None, include_traces=True, nonzer
     cover={(c.account_id,str(c.date)):c for c in covers}
     # Immutable snapshot rows are read only after coverage IDs have been captured.
     raw={}
-    rows = scoped_rows(covers,extra,start,end,nonzero=not include_traces or nonzero_only)
+    rows = _rows if _rows is not None else scoped_rows(covers,extra,start,end,nonzero=not include_traces or nonzero_only)
     for row in rows:
         if (not include_traces or nonzero_only) and not row.spend:continue
         raw.setdefault((row.reset.account_id,str(row.date)),[]).append(row)
@@ -225,7 +261,8 @@ def _report_cpqc(params,ctx,override=None):
     team=allowed_team(ctx,params.get('team'))
     accounts, selected_account = report_accounts(ctx, team, params.get('account'))
     period=dates(params.get('from'),params.get('to'));start,end=period[0],period[-1]
-    sheet=report_sheet(params,ctx)
+    # Sheet CHI PHÍ details are never used by the CPQC report (it builds its own product costs).
+    sheet=report_sheet(params,ctx,False)
     # A changed roster must not remove already published costs from a Team.
     # Retain the recorded identity; never reassign money to today's employee.
     if (ctx.get('team_read_access') or ctx['role'] in {'ceo','leader','rewards_reader'}) and not params.get('employee'):

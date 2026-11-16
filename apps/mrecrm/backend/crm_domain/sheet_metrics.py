@@ -320,7 +320,7 @@ def commit_sheet(pk, data, ctx):
         return sheet_payload(batch, ctx)
 
 
-def report_sheet(params, ctx):
+def report_sheet(params, ctx, details=True):
     period = dates(params.get("from"), params.get("to"))
     teams = {t["uuid"]: t for t in ctx["teams"]}
     if ctx["role"] == "ads" and not ctx.get("team_read_access"):
@@ -337,7 +337,9 @@ def report_sheet(params, ctx):
         except ValueError:
             raise ValidationError("Mã nhân sự không hợp lệ.") from None
     # One SELECT obtains both coverage and values from the same committed DB snapshot.
-    records = list(SheetDay.objects.filter(team_uuid__in=teams, date__in=period).select_related("batch"))
+    # Only the batch publication time is read here, not the whole import batch.
+    records = list(SheetDay.objects.filter(team_uuid__in=teams, date__in=period).select_related("batch")
+                   .only("team_uuid", "date", "people", "batch", "batch__committed_at"))
     if employee:
         historical = {str(r.team_uuid) for r in records if any(p["employee_uuid"] == employee for p in r.people)}
         current_team = {e["team_uuid"] for e in ctx.get("performance_employees", ctx["employees"]) if e["uuid"] == employee}
@@ -389,7 +391,7 @@ def report_sheet(params, ctx):
                 daily.append({**identity, "date": str(day), "count": None, "value": None, "ad_cost": None,
                               "version": None, "published_at": None})
     result = summarize_report(daily, list(people.values()), period, teams, "sheet")
-    if params.get('view') == 'product_day':
+    if details and params.get('view') == 'product_day':
         from .sheet_cost_details import report_details
         details = report_details(period, teams, employee, ctx)
         if details is not None:
@@ -423,20 +425,27 @@ def summarize_report(daily, people, period, teams, source):
             from .report_ratios import confirmed_zero_total
             values['sales_confirmed_zero'] = confirmed_zero_total(rows)
         return {**values, "metric_coverage": coverage, "complete": bool(rows) and all(v["known"] == v["expected"] for v in coverage.values()) and all(p.get("cost_complete", True) for p in rows)}
-    person_groups = [{**p, **aggregate([r for r in daily if r["key"] == p["key"]])} for p in people]
-    dates_group = [{"key": str(d), **aggregate([r for r in daily if r["date"] == str(d)])} for d in period]
+    # Group once (same row order as filtering the list per group), not one scan per group.
+    by_key, by_date, by_team, by_team_date = {}, {}, {}, {}
+    for r in daily:
+        by_key.setdefault(r["key"], []).append(r)
+        by_date.setdefault(r["date"], []).append(r)
+        by_team.setdefault(r["team_uuid"], []).append(r)
+        by_team_date.setdefault((r["team_uuid"], r["date"]), []).append(r)
+    person_groups = [{**p, **aggregate(by_key.get(p["key"], []))} for p in people]
+    dates_group = [{"key": str(d), **aggregate(by_date.get(str(d), []))} for d in period]
     from .report_ratios import daily_total_available
     for group in dates_group:
-        rows = [r for r in daily if r['date'] == group['key']]
+        rows = by_date.get(group['key'], [])
         if any(r.get('ratio_scope') == 'configured_sources' for r in rows):
             from .report_ratios import aggregate_ratio_available
             group['ratio_applicable'] = aggregate_ratio_available(group)
             from .report_ratios import confirmed_zero_total
             group['sales_confirmed_zero'] = confirmed_zero_total(rows)
             group['ratio_scope'] = 'configured_sources'
-    team_groups = [{"key": t, **aggregate([r for r in daily if r["team_uuid"] == t])} for t in teams]
+    team_groups = [{"key": t, **aggregate(by_team.get(t, []))} for t in teams]
     summary = aggregate(daily)
-    missing = [{"team_uuid": t, "date": str(d)} for t in teams for d in period if any(p.get(k) is None or (k == "ad_cost" and not p.get("cost_complete", True)) for p in daily if p["team_uuid"] == t and p["date"] == str(d) for k in ("count", "value", "ad_cost"))]
+    missing = [{"team_uuid": t, "date": str(d)} for t in teams for d in period if any(p.get(k) is None or (k == "ad_cost" and not p.get("cost_complete", True)) for p in by_team_date.get((t, str(d)), []) for k in ("count", "value", "ad_cost"))]
     return {"source": source, "metrics": {k: summary[k] for k in ("count", "value", "ad_cost", "ratio_applicable", "sales_confirmed_zero") if k in summary},
             "groups": {"employee_uuid": person_groups, "employee_date": daily, "date": dates_group, "team_uuid": team_groups},
             "coverage": {"complete": summary["complete"], "missing": missing, "metrics": summary["metric_coverage"], "period_days": len(period)},

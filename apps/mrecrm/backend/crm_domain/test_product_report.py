@@ -55,7 +55,10 @@ class ProductReportTests(TestCase):
                 self.assert_mkt_projection(gross, mkt)
             unknown = next(p for p in r.data['groups']['employee_uuid'] if p['employee_uuid']=='unknown')
             self.assertEqual(Decimal(unknown['value']), Decimal('9000000'))  # 90% of 10.000.000
-            self.assertTrue(r.data['historical_sources'])
+            # The screen response is trimmed; the historical rows stay in the report itself.
+            self.assertNotIn('historical_sources', r.data)
+            from .product_report import build_report
+            self.assertTrue(build_report(self.q, self.ctx)['historical_sources'])
         self.assertEqual(self.report().data,before)
 
     def test_tab_totals_hidden_person_and_unassigned_stay_in_team(self):
@@ -159,6 +162,8 @@ class ProductReportTests(TestCase):
             restricted=self.products().data
             self.assertEqual(restricted['metrics'],restricted['team_metrics'])
             self.assertEqual(restricted['selected_employee'],self.me)
+            # Restricted Ads: the scoped Team base is reused, not built a second time.
+            self.assertEqual(calls.call_count,7)
         for denial in [AuthenticationFailed('Session unavailable'),PermissionDenied('Inactive')]:
             with patch('crm_domain.identity.fetch_context',side_effect=denial):
                 self.assertEqual(self.products().status_code,403)

@@ -72,11 +72,16 @@ def sales_rows(base, team, period, catalog):
     employees = {e for e, _ in active if e}
     rows = list(WebcakeReportOrder.objects.filter(state='accepted', binding__reporting_enabled=True,
         binding__team_uuid=team, binding__employee_uuid__in=employees, date__range=(period[0], period[-1]))
-        .select_related('binding', 'source'))
+        .select_related('binding', 'source')
+        # Only what this projection and its callers read (product_unknown also reads page_name).
+        .only('order_id', 'date', 'amount', 'currency', 'binding', 'source', 'binding__employee_uuid', 'binding__page_id',
+              'source__organization_id', 'source__display_id', 'source__page_name', 'source__details'))
     inbox = {(r.organization_id, str(r.page_id), r.display_id): r.payload for r in
              WebcakeWebhookInbox.objects.filter(team_uuid=team, employee_uuid__in=employees,
                 source_day__range=(period[0], period[-1])).only('organization_id','page_id','display_id','payload')}
-    rates = {str(day)[:7]: rate_config(team, str(day)[:7])['rate'] for day in period}
+    from .request_memo import remember
+    rates = {month: remember(('sales-rate', str(team), month), lambda month=month: rate_config(team, month))['rate']
+             for month in {str(day)[:7] for day in period}}
     for row in rows:
         eid, day = str(row.binding.employee_uuid), str(row.date)
         if (eid, day) not in active:
@@ -126,9 +131,13 @@ def project(base, team, period, catalog):
             add(UNKNOWN, r['date'], 'value', r.get('value'))
             historical.append({k: r.get(k) for k in ('employee_uuid', 'employee_code', 'date', 'count', 'value', 'version', 'published_at')})
     # Unassigned CPQC has no campaign labels (privacy contract); retain explicitly.
+    known_by_day = {}
+    for (p, d), c in cells.items():
+        if c['ad_cost'] is not None:
+            known_by_day.setdefault(d, []).append(c['ad_cost'])
     for target in base['groups']['date']:
         day = target['key']
-        known = [c['ad_cost'] for (p,d),c in cells.items() if d == day and c['ad_cost'] is not None]
+        known = known_by_day.get(day, [])
         if target.get('ad_cost') is not None:
             remainder = Decimal(target['ad_cost']) - sum(known, Decimal(0))
             if remainder or not known:
@@ -144,9 +153,12 @@ def project(base, team, period, catalog):
             for pid in products:
                 cell(pid, target['key']).update(count=0, value=Decimal(0))
     from .report_ratios import daily_ratio_available
+    rows_by_day = {}
+    for r in base['groups']['employee_date']:
+        rows_by_day.setdefault(r['date'], []).append(r)
     day_costs_complete = {}
     for day in map(str, period):
-        source_rows = [r for r in base['groups']['employee_date'] if r['date'] == day]
+        source_rows = rows_by_day.get(day, [])
         unknown = cells.get((UNKNOWN, day), {})
         # An unresolved cost/order might belong to any named product. Preserve
         # its money in totals, but do not claim a complete product ratio yet.
@@ -159,7 +171,7 @@ def project(base, team, period, catalog):
         for day in map(str, period):
             c = cell(pid, day)
             c['cost_sources_complete'] = day_costs_complete[day] and pid != UNKNOWN
-            source_rows = [r for r in base['groups']['employee_date'] if r['date'] == day]
+            source_rows = rows_by_day.get(day, [])
             c['cost_window_complete'] = bool(source_rows) and all(r.get('cost_window_complete', False) for r in source_rows)
             c['sales_reconciled'] = bool(source_rows) and all(r.get('sales_reconciled', False) for r in source_rows)
             c['sales_confirmed_zero'] = c['sales_reconciled'] and c.get('value') == 0
@@ -193,25 +205,45 @@ def build_report(params, ctx):
         q['employee'] = ctx['employee_uuid']
     # A restricted Ads identity never receives a larger Team total.
     team_base = team_base_report(q, ctx)
-    base = report_cpqc({**q, 'employee':employee}, ctx) if employee else team_base
+    # Restricted Ads: the "Team" base already is exactly this employee's report.
+    same = employee and q.get('employee') == employee
+    base = report_cpqc({**q, 'employee':employee}, ctx) if employee and not same else team_base
     result = project(base, team, period, load_catalog(team))
     allowed = ads_employee_ids(ctx)
     roster = team_base['groups']['employee_uuid']
     result['ads'] = [{'uuid':r['employee_uuid'], 'code':r['employee_code'], 'name':r['name']}
                      for r in roster if r.get('employee_uuid') in allowed]
-    result['team_metrics'] = team_base['metrics']
+    result['team_metrics'] = dict(team_base['metrics'])
     result['selected_employee'] = employee
     result['team_uuid'] = team
     result['definitions'] = ''
     from .mkt_sales_display import project_products
-    return project_products(result)
+    # Every scaled cell above is a fresh object owned by this result: no deep copy needed.
+    return project_products(result, copy=False)
+
+
+# What the product screen (ProductReportWorkspace → CRMAdsLedger, rankSales) reads.
+SCREEN_ROW = ('key', 'date', 'count', 'value', 'ad_cost', 'name', 'employee_code', 'employee_uuid',
+              'cost_complete', 'ratio_applicable')
+SCREEN_TOP = ('source', 'metrics', 'team_metrics', 'issues', 'ads', 'selected_employee', 'team_uuid', 'sales_display')
+
+
+def screen_payload(result):
+    """Response trim only; the numbers are the ones build_report produced."""
+    out = {k: result[k] for k in SCREEN_TOP if k in result}
+    groups = result.get('groups', {})
+    out['groups'] = {name: [{k: row[k] for k in SCREEN_ROW if k in row} for row in groups.get(name, [])]
+                     for name in ('employee_uuid', 'employee_date', 'date')}
+    if 'coverage' in result:
+        out['coverage'] = {'metrics': result['coverage'].get('metrics', {})}
+    return out
 
 
 class ProductReportView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     @cached_report(max_bytes=4 * 1024 * 1024, stale_ttl=600)
     def get(self, request):
-        return Response(build_report(request.query_params, request.auth))
+        return Response(screen_payload(build_report(request.query_params, request.auth)))
 
 
 def order_ids(params, ctx):

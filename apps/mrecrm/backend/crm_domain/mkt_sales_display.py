@@ -42,12 +42,12 @@ def scale_value(cell, factor=Decimal('0.9')):
             cell['value'] = format(Decimal(str(cell['value'])) * factor, 'f')
 
 
-def project_products(report):
+def project_products(report, copy=True):
     """Tổng hợp sản phẩm: same 90% sales display as MKT for every viewer (user request 16/11/2026).
 
     Only displayed sales change; order counts, CPQC, stored data and order prices stay gross.
     """
-    result = deepcopy(report)
+    result = deepcopy(report) if copy else report
     marker = {'policy': PRODUCT_POLICY, 'factor': '0.9'}
     if result.get('sales_display'):
         if result['sales_display'] != marker:

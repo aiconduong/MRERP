@@ -187,18 +187,24 @@ def apply_report_sales(base, params, ctx, period, team):
     bindings=[b for b in bindings if str(b.employee_uuid) in visible]
     if not bindings:
         return base
-    rates = {month: rate_config(team, month) for month in {str(d)[:7] for d in period}}
+    from .request_memo import remember
+    rates = {month: dict(remember(('sales-rate', str(team), month), lambda month=month: rate_config(team, month)))
+             for month in {str(d)[:7] for d in period}}
     fx = rates[str(period[0])[:7]]
     by_person={}
     for b in bindings:
         by_person.setdefault(str(b.employee_uuid),[]).append(b)
     lookup = {}
     orders = WebcakeReportOrder.objects.filter(binding__in=bindings, date__in=period, state='accepted')
-    for row in orders.values('binding__employee_uuid', 'date', 'amount', 'currency', 'source__details').iterator(chunk_size=500):
+    # Only the two shipping keys webcake_shipping reads, not the whole order form JSON.
+    for row in orders.values('binding__employee_uuid', 'date', 'amount', 'currency',
+                             'source__details__normalized', 'source__details__shipping_fee').iterator(chunk_size=500):
         key = (str(row['binding__employee_uuid']), str(row['date']))
         cell = lookup.setdefault(key, {'orders': 0, 'priced': 0, 'sales': None})
         cell['orders'] += 1
-        native, complete = sales_amount(row['amount'], webcake_shipping(row['source__details']))
+        shipping = webcake_shipping({'normalized': row['source__details__normalized'],
+                                     'shipping_fee': row['source__details__shipping_fee']})
+        native, complete = sales_amount(row['amount'], shipping)
         converted = vnd(native, row['currency'], rates[str(row['date'])[:7]]['rate'])
         if converted is not None:
             cell['sales'] = (cell['sales'] or Decimal(0)) + converted
