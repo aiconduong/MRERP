@@ -31,13 +31,13 @@ class ProductReportTests(TestCase):
         self.q = {'team':self.team,'from':'2026-10-01','to':'2026-10-31'}
 
     def assert_mkt_projection(self, gross, mkt):
-        # Product reporting remains gross; the approved 90% policy is MKT only.
+        # 16/11/2026: Tổng hợp sản phẩm shows the same 90% sales as MKT; counts and CPQC unchanged.
         for metric in ('count', 'ad_cost'):
             self.assertEqual(gross[metric], mkt[metric])
         if gross['value'] is None:
             self.assertIsNone(mkt['value'])
         else:
-            self.assertEqual(Decimal(mkt['value']), Decimal(gross['value']) * Decimal('0.9'))
+            self.assertEqual(Decimal(mkt['value']), Decimal(gross['value']))
 
     def products(self, fresh=False, **kw):
         # The browser re-requests with X-Report-Fresh after a stale_report.
@@ -54,7 +54,7 @@ class ProductReportTests(TestCase):
                 self.assertEqual(gross['key'], mkt['key'])
                 self.assert_mkt_projection(gross, mkt)
             unknown = next(p for p in r.data['groups']['employee_uuid'] if p['employee_uuid']=='unknown')
-            self.assertEqual(Decimal(unknown['value']), Decimal('10000000'))
+            self.assertEqual(Decimal(unknown['value']), Decimal('9000000'))  # 90% of 10.000.000
             self.assertTrue(r.data['historical_sources'])
         self.assertEqual(self.report().data,before)
 
@@ -216,3 +216,21 @@ class ProductWebcakeTests(ReportSalesTests):
         r=project(base,team,[day],load_catalog(team))
         self.assertEqual(r['groups']['employee_uuid'][0]['count'],9)
         self.assertEqual(r['groups']['employee_uuid'][0]['value'],'999')
+
+
+class ProductSalesDisplayTests(TestCase):
+    def test_every_value_cell_is_ninety_percent_once(self):
+        from crm_domain.mkt_sales_display import project_products
+        cell = lambda v: {'count': 2, 'value': v, 'ad_cost': '50'}
+        report = {'metrics': cell('1000'), 'team_metrics': cell('2000'), 'historical_sources': [cell('300')],
+                  'groups': {'employee_uuid': [cell('100')], 'employee_date': [cell('100'), cell(None)], 'date': [cell('0')]}}
+        out = project_products(report)
+        self.assertEqual(Decimal(out['metrics']['value']), Decimal('900'))
+        self.assertEqual(Decimal(out['team_metrics']['value']), Decimal('1800'))
+        self.assertEqual(Decimal(out['historical_sources'][0]['value']), Decimal('270'))
+        self.assertEqual(Decimal(out['groups']['employee_uuid'][0]['value']), Decimal('90'))
+        self.assertIsNone(out['groups']['employee_date'][1]['value'])
+        self.assertEqual(Decimal(out['groups']['date'][0]['value']), Decimal('0'))
+        self.assertEqual(out['metrics']['count'], 2); self.assertEqual(out['metrics']['ad_cost'], '50')
+        self.assertEqual(report['metrics']['value'], '1000')  # source untouched
+        self.assertEqual(project_products(out), out)  # never scaled twice

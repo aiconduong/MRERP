@@ -266,6 +266,8 @@ Catalog hiện Team chưa có page/nhân sự, loại Backoffice dù đổi tên
 
 ### Tổng hợp MKT — ADR-0075
 
+Cập nhật 16/11/2026: Tổng hợp sản phẩm (tổng Team và từng nhân sự) cùng 90% doanh số với Tổng hợp MKT cho cùng phạm vi; số đơn/CPQC không đổi; không nhân hai lần; cache cũ không được dùng. Bằng chứng: `crm_domain.test_product_report`.
+
 ### Lịch sử xác nhận — ADR-0076
 
 Đối chiếu từng người/ngày/CPQC/doanh số/số đơn với nguồn; tổng sản phẩm bằng MKT trước hệ số. Lưu tiền gốc, 90% đúng một lần và không lộ gross qua trường phụ. Công bố lại idempotent; baseline cũ bị từ chối. Snapshot Facebook mới trong ngày lịch sử không cộng chồng, ngày live sau tăng thì tổng kỳ tăng tương ứng. Bảo toàn Order, Webcake và CampaignDay; quyền ngoài Team/own bị từ chối. Cache tự đổi theo SheetDay batch. Tỷ lệ thiếu dữ liệu hiện — và tỷ lệ hợp lệ vẫn tính từ số hiển thị. [Quyết định](../decisions/0076-confirmed-sheet-history.md).

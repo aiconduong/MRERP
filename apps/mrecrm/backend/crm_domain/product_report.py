@@ -203,7 +203,8 @@ def build_report(params, ctx):
     result['selected_employee'] = employee
     result['team_uuid'] = team
     result['definitions'] = ''
-    return result
+    from .mkt_sales_display import project_products
+    return project_products(result)
 
 
 class ProductReportView(APIView):
@@ -240,8 +241,10 @@ class ProductSourcesView(APIView):
         base = report_cpqc(q, request.auth)
         catalog = load_catalog(team)
         if request.query_params.get('kind') == 'history':
+            from .mkt_sales_display import scale_value
             rows = [r for r in project(base, team, period, catalog)['historical_sources']
                     if r.get('product_uuid', UNKNOWN) == pid]
+            for r in rows: scale_value(r)  # same 90% display as the product table
             return Response({'count':len(rows), 'rows':rows[(page-1)*50:page*50]})
         refs = [{'uuid':r['employee_uuid']} for r in base['groups']['employee_uuid'] if r.get('employee_uuid')]
         _, _, _, traces = converted(team, period[0], period[-1], refs, include_traces=True,

@@ -446,6 +446,8 @@ Cần kiểm tra giữ hai nhãn nghiệp vụ: **Lệch nhân sự Ads**, **Ngh
 
 **Đã chốt bổ sung 12/11:** [ADR-0076](../decisions/0076-confirmed-sheet-history.md) cho phép lịch sử EDU 01–10/11 lấy đúng từ Sheet, giữ admin 100%/người dùng khác 90%. Nguồn Sheet đã nhân 90% phải đối chiếu tiền trước hệ số, không nhân hai lần. Ngày lịch sử thay ô báo cáo, không tạo đơn giả hoặc cộng trùng với live; ngày sau tiếp tục đồng bộ và tổng kỳ cộng linh hoạt. Thiếu căn cứ tỷ lệ hiện — thay cho 0,00%.
 
+**Đã chốt (cập nhật 16/11/2026):** Tổng hợp sản phẩm, gồm tổng Team và tab từng nhân sự, cũng hiện 90% doanh số cho mọi người xem; số đơn và CPQC giữ nguyên. Xem [ADR-0075](../decisions/0075-mkt-viewer-sales-display.md).
+
 **Đã chốt:** theo [ADR-0075](../decisions/0075-mkt-viewer-sales-display.md), theo cập nhật ngày 14/11/2026 mọi tài khoản, gồm admin và CEO, xem 90% tại Tổng hợp MKT/API trực tiếp. Màn hình hiện tại không có lựa chọn Sheet đã xác nhận. Không nhân vào dữ liệu lưu, không đổi số đơn/CPQC, không mở rộng sang sản phẩm, giá đơn hoặc KPI/thưởng. %CPQC và thứ hạng trong bảng dùng doanh số đang hiển thị.
 
 ## %CPQC luôn hiển thị — 12/11/2026

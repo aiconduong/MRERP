@@ -4,6 +4,12 @@
 - Date: `2026-11-11`
 - Approval: Người dùng yêu cầu admin thấy doanh số gốc, mọi chức danh khác kể cả CEO thấy 90%; xác nhận chỉ áp dụng **Tổng hợp MKT, API trực tiếp trên VPS**. Màn hình hiện hành không có nguồn “Sheet đã xác nhận”.
 
+## Cập nhật được duyệt 16/11/2026 — mở rộng sang Tổng hợp sản phẩm
+
+Người dùng yêu cầu Tổng hợp sản phẩm, cả tab tổng của Team lẫn tab xem riêng từng nhân sự, cũng hiện 90% doanh số. Quy tắc hiện hành: response API Tổng hợp sản phẩm (`/reports/products/`) nhân 0,9 đúng một lần cho doanh số tổng kỳ, tổng Team, từng sản phẩm, từng ngày và nguồn lịch sử (bảng nguồn `kind=history`), cho mọi người xem. Số đơn, CPQC, tỷ giá, giá đơn và dữ liệu lưu giữ nguyên; %CPQC trong bảng dùng doanh số đang hiển thị. Policy `product-all-ninety-v1` tách cache cũ. Trang Quản lý đơn hàng, giá từng đơn và KPI/thưởng vẫn dùng số gốc.
+
+Thay thế câu "không đổi báo cáo sản phẩm" ở các mục bên dưới.
+
 ## Cập nhật được duyệt 14/11/2026
 
 Người dùng yêu cầu admin cũng xem 90% doanh số. Quy tắc hiện hành: mọi người xem Tổng hợp MKT đều nhận hệ số 0,9, kể cả ERP context có `mkt_sales_gross=true`. Claim cũ giữ tương thích nhưng không còn ngoại lệ doanh số gốc. Policy `mkt-all-ninety-v2` thay `mkt-viewer-v1` để tách cache cũ. Không đổi dữ liệu lưu, CPQC, số đơn, quyền, báo cáo sản phẩm hoặc KPI. %CPQC và xếp hạng tiếp tục dùng doanh số đang hiển thị.

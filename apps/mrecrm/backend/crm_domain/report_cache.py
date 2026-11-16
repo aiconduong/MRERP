@@ -32,6 +32,8 @@ def cached_report(method=None, *, ttl=15, employee_overlays=True, max_bytes=512 
             from .product_mapping import VERSION as PRODUCT_MAPPING_VERSION
             scope['product_mapping_version'] = PRODUCT_MAPPING_VERSION
             scope['product_cost_detail_schema'] = 2
+            from .mkt_sales_display import PRODUCT_POLICY
+            scope['product_sales_display_policy'] = PRODUCT_POLICY
             from .models import ProductReference
             scope['product_catalog'] = list(ProductReference.objects.filter(team_uuid__in=[t['uuid'] for t in ctx.get('teams', [])]).order_by('uuid').values_list('uuid', 'name', 'aliases', 'version'))
         scope['sales_fx'] = list(SalesExchangeRate.objects.filter(

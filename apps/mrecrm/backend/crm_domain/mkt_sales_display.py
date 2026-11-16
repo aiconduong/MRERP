@@ -30,3 +30,34 @@ def project(report, ctx):
                 cell.pop(key, None)
     result['sales_display'] = {'policy': POLICY, 'factor': str(factor)}
     return result
+
+
+PRODUCT_POLICY = 'product-all-ninety-v1'
+
+
+def scale_value(cell, factor=Decimal('0.9')):
+    if cell.get('value') is not None:
+        with localcontext() as precision:
+            precision.prec = 50
+            cell['value'] = format(Decimal(str(cell['value'])) * factor, 'f')
+
+
+def project_products(report):
+    """Tổng hợp sản phẩm: same 90% sales display as MKT for every viewer (user request 16/11/2026).
+
+    Only displayed sales change; order counts, CPQC, stored data and order prices stay gross.
+    """
+    result = deepcopy(report)
+    marker = {'policy': PRODUCT_POLICY, 'factor': '0.9'}
+    if result.get('sales_display'):
+        if result['sales_display'] != marker:
+            raise ValueError('Product projection requires an unprojected report')
+        return result
+    cells = [result.get('metrics') or {}, result.get('team_metrics') or {}]
+    for name in ('employee_uuid', 'employee_date', 'date', 'team_uuid'):
+        cells.extend(result.get('groups', {}).get(name, []))
+    cells.extend(result.get('historical_sources') or [])
+    for cell in cells:
+        scale_value(cell)
+    result['sales_display'] = marker
+    return result
