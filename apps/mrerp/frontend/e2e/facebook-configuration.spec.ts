@@ -10,7 +10,7 @@ for (const mobile of [false,true]) test(`compact Facebook configuration ${mobile
   await context.route('**/api/**',async r=>{
     const path=new URL(r.request().url()).pathname
     if(path.endsWith('/auth/session/'))return r.fulfill({json:{authenticated:true,username:'qa',display_name:'Thế Anh',capabilities:[],product_entitlements:[]}})
-    if(path.endsWith('/crm/context/'))return r.fulfill({json:{employee_uuid:'person-1',role:'leader',teams:[{uuid:'team-1',name:'EDU',code:'EDU'}],employees:[]}})
+    if(path.endsWith('/crm/context/'))return r.fulfill({json:{employee_uuid:'person-1',role:'ads',team_uuid:'team-1',teams:[{uuid:'team-1',name:'EDU',code:'EDU'}],employees:[]}})
     if(path.endsWith('/crm/reports/'))return r.fulfill({json:{metrics:{count:0,value:'0',ad_cost:null},groups:{employee_uuid:[],employee_date:[],date:[],team_uuid:[]},definitions:''}})
     if(path.endsWith('/collections/'))return r.fulfill({json:{collection:null}})
     if(path.endsWith('/reset-progress/'))return r.fulfill({json:{accounts:[{uuid:'1',name:'EDU 1',covered_days:7,expected_days:14,coverage_complete:false,covered_from:'2026-10-01',covered_to:'2026-10-07'},{uuid:'2',name:'EDU 2',covered_days:0,expected_days:14,coverage_complete:false}]}})
@@ -30,8 +30,10 @@ for (const mobile of [false,true]) test(`compact Facebook configuration ${mobile
     return r.fulfill({status:403,json:{detail:'QA'}})
   })
   await page.goto(route)
-  const toggle=page.getByRole('button',{name:'Dữ liệu'})
+  const toggle=page.getByRole('button',{name:'Dữ liệu',exact:true})
   await expect(page.locator('.report-refresh-panel')).toHaveCount(0)
+  // The data panel lives in the "Đồng bộ & tỷ giá" menu, shown to Ads viewers (Leaders configure tokens on Cấu hình kết nối).
+  await page.locator('.report-sync-menu > summary').click()
   await toggle.click()
   await expect(page.getByText('Có dữ liệu 1/2')).toBeVisible()
   await expect(page.getByText('Đủ kỳ 0/2 · Chi tiết')).toBeVisible()
@@ -49,5 +51,5 @@ for (const mobile of [false,true]) test(`compact Facebook configuration ${mobile
   await page.screenshot({path:`../../../tmp/token-implemented-${mobile?'mobile':'desktop'}.png`,fullPage:true})
   expect(await page.locator('.report-refresh-panel').evaluate(e=>e.getBoundingClientRect().right<=innerWidth)).toBe(true)
   allowed=false;await page.reload();await expect(page.locator('.report-refresh-panel')).toHaveCount(0)
-  await toggle.click();await expect(token).toHaveCount(0)
+  await page.locator('.report-sync-menu > summary').click();await toggle.click();await expect(token).toHaveCount(0)
 })
