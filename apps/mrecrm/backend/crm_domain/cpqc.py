@@ -32,9 +32,30 @@ def historical_accounts(team):
         Q(available=True) | Q(campaigncoverage__reset__status='complete') | Q(employeecampaigncoverage__reset__status='complete')).distinct()
 
 
+RESET_FIELDS = ('account_id', 'status', 'currency', 'fetched_at', 'finished_at', 'timezone', 'lead_query',
+                'date_from', 'date_to', 'revision', 'source_revision', 'insights_only', 'error_code')
+
+
+def coverage_rows(accounts, start, end):
+    """Read-only coverage with its snapshot as light objects (same attributes the readers use).
+
+    Building ~2 Django model objects per coverage row dominated sources() on the VPS. A snapshot
+    shared by several days is one object, as before through select_related."""
+    from types import SimpleNamespace
+    resets, covers = {}, []
+    for row in CampaignCoverage.objects.filter(account__in=accounts, date__range=(start, end)).values_list(
+            'pk', 'account_id', 'date', 'reset_id', *('reset__' + f for f in RESET_FIELDS)).iterator(chunk_size=2000):
+        pk, account_id, day, reset_id, values = row[0], row[1], row[2], row[3], row[4:]
+        reset = resets.get(reset_id)
+        if reset is None:
+            reset = resets[reset_id] = SimpleNamespace(pk=reset_id, uuid=reset_id, **dict(zip(RESET_FIELDS, values)))
+        covers.append(SimpleNamespace(pk=pk, id=pk, account_id=account_id, date=day, reset_id=reset_id, reset=reset))
+    return covers
+
+
 def sources(team, start, end):
     accounts = list(historical_accounts(team).select_related('connection').order_by('account_id'))
-    covers = list(CampaignCoverage.objects.filter(account__in=accounts, date__range=(start,end)).select_related('reset').defer('reset__payload', 'reset__resolved'))
+    covers = coverage_rows(accounts, start, end)
     policies = list(CpqcPolicy.objects.filter(team_uuid=team, committed_at__isnull=False, date_from__lte=end, date_to__gte=start).order_by('committed_at','uuid'))
     basis = {'accounts': [(str(a.pk), a.account_id,a.currency,a.timezone,a.connection.revision,a.connection.source_revision) for a in accounts], 'coverage': sorted((str(c.account_id),str(c.date),str(c.reset_id)) for c in covers), 'policies':[str(p.pk) for p in policies], 'sheet': sorted((str(d),str(b)) for d,b in SheetDay.objects.filter(team_uuid=team,date__range=(start,end)).values_list('date','batch_id'))}
     from .employee_cpqc import overlays
@@ -196,6 +217,8 @@ def converted(team, start, end, refs, override=None, include_traces=True, nonzer
         raw.setdefault((row.reset.account_id,str(row.date)),[]).append(row)
     account_map={a.account_id:a for a in accounts}
     result={};issues=set();traces={}
+    # finalized_day(), evaluated once per conversion instead of once per campaign row.
+    today = timezone.now().astimezone(ZoneInfo('Asia/Ho_Chi_Minh')).date()
     for day in dates(str(start),str(end)):
         policy=next((p for p in reversed(policies) if p.date_from<=day<=p.date_to),None)
         if not policy:
@@ -213,9 +236,9 @@ def converted(team, start, end, refs, override=None, include_traces=True, nonzer
                 if not account or not any(v.account_id==account.pk and v.date==day and v.reset.currency==config['currency'] for v in extra):continue
             else:
                 valid_sources+=1;snap.append(str(c.reset_id))
-                window_complete = window_complete and finalized_day(c.reset, account, day)
+                window_complete = window_complete and bool(c.reset.fetched_at and day <= today)
             for r in raw.get((account.pk,str(day)),[]):
-                window_complete = window_complete and finalized_day(r.reset, account, day)
+                window_complete = window_complete and bool(r.reset.fetched_at and day <= today)
                 if r.reset.currency != config['currency']:complete=False;continue
                 snap.append(str(r.reset_id))
                 if policy.rules['mode']=='selected' and account.account_id+'/'+r.campaign_id not in policy.rules['campaigns']:continue

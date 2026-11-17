@@ -70,15 +70,19 @@ def sales_rows(base, team, period, catalog):
     active = {(r['employee_uuid'], r['date']) for r in base['groups']['employee_date']
               if r.get('sales_origin') == 'webcake'}
     employees = {e for e, _ in active if e}
-    rows = list(WebcakeReportOrder.objects.filter(state='accepted', binding__reporting_enabled=True,
-        binding__team_uuid=team, binding__employee_uuid__in=employees, date__range=(period[0], period[-1]))
-        .select_related('binding', 'source')
-        # Only what this projection and its callers read (product_unknown also reads page_name).
-        .only('order_id', 'date', 'amount', 'currency', 'binding', 'source', 'binding__employee_uuid', 'binding__page_id',
-              'source__organization_id', 'source__display_id', 'source__page_name', 'source__details'))
-    inbox = {(r.organization_id, str(r.page_id), r.display_id): r.payload for r in
+    # Plain values, not model instances: only what this projection and its callers read
+    # (order_ids, product_unknown). Building ~3 Django objects per order was the slow part.
+    fields = ('order_id', 'date', 'amount', 'currency', 'binding__employee_uuid', 'binding__page_id',
+              'source__organization_id', 'source__display_id', 'source__page_name', 'source__details')
+    rows = [SimpleNamespace(order_id=v[0], date=v[1], amount=v[2], currency=v[3],
+                            binding=SimpleNamespace(employee_uuid=v[4], page_id=v[5]),
+                            source=SimpleNamespace(organization_id=v[6], display_id=v[7], page_name=v[8], details=v[9]))
+            for v in WebcakeReportOrder.objects.filter(state='accepted', binding__reporting_enabled=True,
+                binding__team_uuid=team, binding__employee_uuid__in=employees, date__range=(period[0], period[-1]))
+                .values_list(*fields).iterator(chunk_size=2000)]
+    inbox = {(org, str(page), display): payload for org, page, display, payload in
              WebcakeWebhookInbox.objects.filter(team_uuid=team, employee_uuid__in=employees,
-                source_day__range=(period[0], period[-1])).only('organization_id','page_id','display_id','payload')}
+                source_day__range=(period[0], period[-1])).values_list('organization_id', 'page_id', 'display_id', 'payload')}
     from .request_memo import remember
     rates = {month: remember(('sales-rate', str(team), month), lambda month=month: rate_config(team, month))['rate']
              for month in {str(day)[:7] for day in period}}

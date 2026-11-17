@@ -230,7 +230,7 @@ def process_reconciliation():
 
 
 def evidence_for(team, period):
-    current_scope=page_scope(team); answer={}
+    current_scope=report_page_scope(team); answer={}
     runs=WebcakeSalesReconciliation.objects.filter(team_uuid=team,state='complete',date_from__lte=period[-1],
         until__gte=datetime.combine(period[0],time.min,tzinfo=ZONE)).order_by('-created_at')
     ledger = None
@@ -248,14 +248,26 @@ def evidence_for(team, period):
     return answer
 
 
+def report_page_scope(team):
+    """page_scope for report reads: computed once per report request (request memo), never for sync runs."""
+    from .request_memo import remember
+    return remember(('sales-page-scope', str(team)), lambda: page_scope(team))
+
+
 def version(team, period):
+    from .request_memo import remember
+    # The report cache key, webcake_version and freshness of one request read the same snapshot.
+    return remember(('sales-recon-version', str(team), str(period[0]), str(period[-1])), lambda: _version(team, period))
+
+
+def _version(team, period):
     # Covers held/changed receipts too, not only accepted revenue publications.
     runs=WebcakeSalesReconciliation.objects.filter(team_uuid=team,date_from__lte=period[-1],
         until__gte=datetime.combine(period[0],time.min,tzinfo=ZONE))
     from django.db.models import Max,Count,Sum
     receipts=WebcakeWebhookInbox.objects.filter(team_uuid=team).aggregate(count=Count('pk'),updated=Max('last_received_at'),review=Sum('review_version'))
     unresolved=WebcakeUnresolvedDelivery.objects.filter(connection__team_uuid=team).aggregate(count=Count('pk'),updated=Max('last_received_at'))
-    return digest([page_scope(team),receipts,unresolved,list(runs.order_by('pk').values_list('pk','state','updated_at'))])
+    return digest([report_page_scope(team),receipts,unresolved,list(runs.order_by('pk').values_list('pk','state','updated_at'))])
 
 
 def apply_evidence(daily,team,period):
