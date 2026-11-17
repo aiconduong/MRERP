@@ -109,7 +109,7 @@ CDN chỉ dành cho static asset phù hợp; không sửa database query hoặc 
 
 - Backup nằm ngoài VPS chính.
 - Quyền truy cập backup rõ ràng và tối thiểu.
-- Có lịch retention sau khi được quyết định.
+- Có lịch retention sau khi được quyết định. Riêng dòng chi phí CPQC không còn được công bố: xoá ngay sau công bố theo [ADR-0082](../decisions/0082-keep-only-published-cpqc-snapshot-rows.md); sao lưu DB CRM trước lần dọn đầu.
 - Phải diễn tập restore, không chỉ kiểm tra file backup tồn tại.
 - Restore drill phải xác minh database/application có thể khởi động và dữ liệu quan trọng đọc được.
 

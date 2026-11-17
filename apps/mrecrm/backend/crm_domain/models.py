@@ -169,6 +169,8 @@ class CampaignDay(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['reset', 'campaign_id', 'date'], name='campaign_snapshot_day')]
+        # Đợt C: reports probe one snapshot's rows for one day (coverage EXISTS, scoped rows).
+        indexes = [models.Index(fields=['reset', 'date'], name='campaign_day_reset_date')]
 
 
 class Record(models.Model):

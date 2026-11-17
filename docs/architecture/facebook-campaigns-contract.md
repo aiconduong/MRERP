@@ -148,3 +148,5 @@ Theo [ADR-0080](../decisions/0080-leader-team-ad-accounts.md), đợt 1:
   - Mỗi phiên `cost-run` thêm tài khoản mới từ `listing`, không bao giờ bỏ tài khoản.
 - **403 theo tài khoản:** trong lượt chạy theo lịch, tài khoản bị Meta từ chối nhận mã `account_permission` và được cô lập như `invalid_data`; lượt vẫn công bố các tài khoản khác. Nếu mọi tài khoản của một nhóm đều bị từ chối, CRM gọi `status` một lần: token mất `ads_read` thì vẫn chặn cả lượt (`permission`).
 - **Đọc theo nguồn:** mọi lần gọi Reader cho CPQC dùng `source_id` của Team. `campaigns/source/` trả thêm `kind` (`shared` hoặc `own`) và `shared_teams`.
+
+Cập nhật 17/11/2026 theo [ADR-0082](../decisions/0082-keep-only-published-cpqc-snapshot-rows.md): sau khi công bố, dòng `CampaignDay` của cặp (lượt lấy, ngày) không còn coverage/overlay trỏ tới bị xoá; bản ghi lượt lấy, bản gốc trước khi sửa mã nhân sự và đợt lấy còn mở vẫn giữ. Lệnh `purge_superseded_snapshots` dọn toàn bộ, chạy lại an toàn.

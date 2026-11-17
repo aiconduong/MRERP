@@ -518,6 +518,11 @@ def publish_ready(checked, ctx, *, batch_source_revision=None, source_refs=None,
                 EmployeeCampaignCoverage.objects.update_or_create(account=job.account, date=day, employee_uuid=employee_scope, defaults={'reset': job})
             else:
                 CampaignCoverage.objects.update_or_create(account=job.account, date=day, defaults={'reset': job})
+        # ADR-0082: once this publication is committed, older snapshot rows of the same
+        # account-days are no longer read by anything; keep only what reports use.
+        from .snapshot_purge import purge_after_publication
+        published_days = list(days(job.date_from, job.date_to))
+        transaction.on_commit(lambda: purge_after_publication(job.account_id, published_days))
         from .report_publication import record_publication
         from .models import CampaignCollectionItem
         selective = CampaignCollectionItem.objects.filter(job=job, collection__selective=True).exists()
