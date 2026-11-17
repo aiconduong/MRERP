@@ -150,3 +150,5 @@ Theo [ADR-0080](../decisions/0080-leader-team-ad-accounts.md), đợt 1:
 - **Đọc theo nguồn:** mọi lần gọi Reader cho CPQC dùng `source_id` của Team. `campaigns/source/` trả thêm `kind` (`shared` hoặc `own`) và `shared_teams`.
 
 Cập nhật 17/11/2026 theo [ADR-0082](../decisions/0082-keep-only-published-cpqc-snapshot-rows.md): sau khi công bố, dòng `CampaignDay` của cặp (lượt lấy, ngày) không còn coverage/overlay trỏ tới bị xoá; bản ghi lượt lấy, bản gốc trước khi sửa mã nhân sự và đợt lấy còn mở vẫn giữ. Lệnh `purge_superseded_snapshots` dọn toàn bộ, chạy lại an toàn.
+
+Cập nhật 17/11/2026 theo [ADR-0083](../decisions/0083-idle-accounts-daily-read-only.md): tài khoản nhóm `rotation` không vào lượt `daily_audit`; chỉ đọc một lần mỗi ngày ở khung xoay vòng (hôm qua + hôm nay). Có chi tiêu thì tự chuyển sang `recent_spend`.

@@ -101,6 +101,22 @@ class SelectiveTests(TestCase):
         CampaignDay.objects.create(reset=job,campaign_id='1',date=today-timedelta(days=1),name='New campaign',spend=Decimal('1'))
         self.assertEqual(inventory([self.account],today)[self.account.pk],'recent_spend')
 
+    def test_idle_accounts_skip_the_second_daily_read_until_they_spend_again(self):
+        """Idle (rotation) accounts: one daily rotation read only; spend makes them priority again."""
+        row=self.schedule(); now=datetime(2026,11,3,10,0,tzinfo=LOCAL); row.next_run_at=now+timedelta(hours=1); row.save()
+        idle=CampaignAccount.objects.create(connection=self.connection,account_id='act_777',name='Idle',currency='USD',timezone='Asia/Ho_Chi_Minh',available=True)
+        reasons={self.account.pk:'recent_spend', idle.pk:'rotation'}
+        with patch('crm_domain.selective_sync.inventory',return_value=reasons),patch('crm_domain.selective_sync.audit_quiet_until',return_value=now-timedelta(hours=1)),patch('crm_domain.campaign_collection.dispatch'):
+            batch=build_batch(row,self.ctx,now)
+        audited={i.account_id for i in batch.items.all()}
+        self.assertIn(self.account.pk,audited)
+        self.assertNotIn(idle.pk,audited)
+        batch.status='complete';batch.save()
+        reasons[idle.pk]='recent_spend'  # it started spending: daily check applies again
+        with patch('crm_domain.selective_sync.inventory',return_value=reasons),patch('crm_domain.selective_sync.audit_quiet_until',return_value=now-timedelta(hours=1)),patch('crm_domain.campaign_collection.dispatch'):
+            again=build_batch(row,self.ctx,now)
+        self.assertIn(idle.pk,{i.account_id for i in again.items.all()})
+
     def test_slot_periods_and_no_replay_storm(self):
         row=self.schedule()
         for hour in (2,6,9,13,15,17,20):

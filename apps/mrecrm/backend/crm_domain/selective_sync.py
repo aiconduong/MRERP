@@ -115,6 +115,11 @@ def build_batch(row, ctx, now, *, force_full=False):
             for a in accounts:
                 if a.pk in deferred:
                     continue
+                # An idle (rotation) account is read once a day by its rotation slot, which already
+                # covers yesterday and today; a second daily read of yesterday only spends Meta quota.
+                # Any spend found moves it to recent_spend, and then this daily check applies again.
+                if kind == 'daily_audit' and reasons.get(a.pk) == 'rotation':
+                    continue
                 count = CampaignCoverage.objects.filter(account=a,date__range=(start,end),reset__status='complete',reset__fetched_at__gte=threshold).count()
                 if count < (end-start).days+1:
                     chosen.append((a,start,end,2,kind))
