@@ -168,6 +168,7 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 
 - [ADR-0078 — Giảm request và thời gian chờ khi thu thập CPQC](0078-cpqc-request-budget.md) — Option B Accepted và đã triển khai VPS 13/11 (slot 37–38 request, 4–5,5 phút); Option C Proposed.
 
+- [ADR-0081 — Kết quả báo cáo dùng chung cho người đọc cả Team và giữ sẵn](0081-shared-team-report-cache.md) — Accepted 17/11.
 - [ADR-0080 — Cấu hình kết nối theo Team: API Webcake và một nguồn CPQC](0080-leader-team-ad-accounts.md) — Proposed 14/11; chờ duyệt mockup `tmp/team-source-panel`, chưa code.
 
 - [ADR-0079 — Phạm vi lịch sử CRM và hàng chờ theo ngày](0079-crm-history-window-review-days.md) — Accepted.

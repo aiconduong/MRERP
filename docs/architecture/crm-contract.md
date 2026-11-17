@@ -258,7 +258,7 @@ Cập nhật giá nguồn 04/11: binding price_mode=source, verified_page_curren
 
 ### Webcake webhook local — 04/11/2026
 
-Đầu nhận POST webcake-test/receive/ giữ đường dẫn và xác thực cũ; khi cấu hình report_webhook được bật, lưu WebcakeWebhookInbox trước trả 202 (mới) hoặc 200 (gửi lại), gồm receipt_id, state, reason, trace_id. Chưa công bố nếu hợp đồng nguồn chưa xác minh. GET reports/webcake-version/ kiểm quyền Team/Ads-own qua context ERP, chỉ trả version, Cache-Control private/no-store; dùng mỗi 2 giây trên bảng có binding Webcake. Chi tiết và trạng thái nghiệm thu theo ADR-0065 và QA webhook 04/11/2026.
+Đầu nhận POST webcake-test/receive/ giữ đường dẫn và xác thực cũ; khi cấu hình report_webhook được bật, lưu WebcakeWebhookInbox trước trả 202 (mới) hoặc 200 (gửi lại), gồm receipt_id, state, reason, trace_id. Chưa công bố nếu hợp đồng nguồn chưa xác minh. GET reports/webcake-version/ kiểm quyền Team/Ads-own qua context ERP, chỉ trả version, Cache-Control private/no-store; dùng mỗi 30 giây trên bảng có binding Webcake (ADR-0081; trước đây 2 giây). Chi tiết và trạng thái nghiệm thu theo ADR-0065 và QA webhook 04/11/2026.
 
 ## Webcake blacklist và review — ADR-0066
 
@@ -428,6 +428,8 @@ Giới hạn một mục cache sản phẩm/tổng Team là 4 MiB; các endpoint
 Frontend theo dõi phiên bản theo Team/kỳ, không khởi động lại polling khi đổi mã
 Ads; nhường lượt kiểm tra phiên bản khi đang tải lựa chọn mới. Giữ lịch kiểm tra
 2 giây cho đơn và 30 giây cho CPQC khi trang hiện, không lưu báo cáo ở localStorage.
+
+Cập nhật 17/11/2026 theo [ADR-0081](../decisions/0081-shared-team-report-cache.md): kết quả `/reports/products/`, tổng Team và Tổng hợp MKT giữ 600 giây (bảng cũ hiện ngay 1800 giây); người đọc cả Team có cùng phạm vi dùng chung kết quả sau khi Team được kiểm quyền; vòng `warm_reports` giữ sẵn trang vừa xem khi dữ liệu đổi. Nhịp kiểm tra đơn đổi thành 30 giây. Giao diện nhớ bảng theo từng tab trong trang và tải sẵn từng tab một.
 
 
 ## Team receiver — 10/11/2026

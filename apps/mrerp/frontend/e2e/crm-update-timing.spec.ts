@@ -46,14 +46,14 @@ test('CPQC publication triggers a report read at 30 seconds, unchanged versions 
   expect(s.writes).toBe(0)
 })
 
-test('Sales correction triggers a read within the two second polling tick', async ({ page }) => {
+test('Sales correction triggers a read within the 30 second polling tick (ADR-0081)', async ({ page }) => {
   const s = await fixture(page), before = s.reports
   s.sales = 's2'
-  await page.clock.runFor(2100)
+  await page.clock.runFor(30100)
   await expect.poll(() => s.reports).toBe(before + 1)
   await expect(page.locator('.crm-sales-total')).toContainText('150.000')
   await expect(page.getByRole('button', { name: 'Làm mới', exact: true })).toBeEnabled()
-  await page.clock.runFor(4100)
+  await page.clock.runFor(30100)
   expect(s.reports).toBe(before + 1)
   expect(s.writes).toBe(0)
 })

@@ -8,13 +8,35 @@ from django.core.cache import cache
 from rest_framework.response import Response
 
 
-def cached_report(method=None, *, ttl=15, employee_overlays=True, max_bytes=512 * 1024, stale_ttl=0):
+# ADR-0081: identity parts that never change a Team reader's report. Every other
+# ctx field (teams, rosters, read access, history window) stays in the key.
+VIEWER_ONLY = ('role', 'team_uuid', 'write_teams', 'can_read_contacts', 'company_scope')
+UI_ONLY_PARAMS = {'tab'}
+
+
+def shared_scope(ctx, shared):
+    """Team readers with an identical scope may share one published result (ADR-0081)."""
+    return bool(shared) and ctx.get('team_read_access') is True
+
+
+def report_path(request, shared):
+    if not shared:
+        return request.get_full_path()
+    params = sorted((k, v) for k, v in request.query_params.items() if k not in UI_ONLY_PARAMS)
+    return request.path + '?' + json.dumps(params)
+
+
+def cached_report(method=None, *, ttl=15, employee_overlays=True, max_bytes=512 * 1024, stale_ttl=0, shared=False):
     """stale_ttl > 0 lets a viewer see their own last report at once while a
     fresh one is built: same path and authorization scope, never another
-    viewer's data. The client must then re-request with X-Report-Fresh: 1."""
+    viewer's data. The client must then re-request with X-Report-Fresh: 1.
+
+    shared=True (ADR-0081): Team readers whose whole report scope is identical
+    share the result; viewer-only identity fields are left out of the key and the
+    Team is authorized before any cache read. Restricted viewers keep own keys."""
     if method is None:
         return lambda function: cached_report(function, ttl=ttl, employee_overlays=employee_overlays,
-                                              max_bytes=max_bytes, stale_ttl=stale_ttl)
+                                              max_bytes=max_bytes, stale_ttl=stale_ttl, shared=shared)
     @wraps(method)
     def read(view, request, *args, **kwargs):
         if not getattr(settings, 'CRM_REPORT_CACHE_ENABLED', False):
@@ -41,9 +63,19 @@ def cached_report(method=None, *, ttl=15, employee_overlays=True, max_bytes=512 
         ).order_by('team_uuid', 'month').values_list('team_uuid', 'month', 'version'))
         if not ctx.get('team_read_access'):
             scope['employee_uuid'] = ctx.get('employee_uuid')
+        share = shared_scope(ctx, shared)
+        if share:
+            # Authorize the Team before reading anything another viewer warmed.
+            from .campaigns import allowed_team
+            if request.query_params.get('team'):
+                allowed_team(ctx, request.query_params.get('team'))
+            for field in VIEWER_ONLY:
+                scope.pop(field, None)
+        path = report_path(request, share)
+        version = 'v3-team' if share else 'v1'
         # Authorization-only scope (no data fingerprint) for the stale fallback.
-        latest_key = 'published-report-latest:v1:' + hashlib.sha256(json.dumps(
-            [request.get_full_path(), scope, kwargs], sort_keys=True, default=str).encode()).hexdigest()
+        latest_key = f'published-report-latest:{version}:' + hashlib.sha256(json.dumps(
+            [path, scope, kwargs], sort_keys=True, default=str).encode()).hexdigest()
         headers = getattr(request, 'headers', None) or {}
         allow_stale = stale_ttl > 0 and headers.get('X-Report-Fresh') != '1'
         # Read the key and report in the same database snapshot (see wrapper
@@ -91,7 +123,11 @@ def cached_report(method=None, *, ttl=15, employee_overlays=True, max_bytes=512 
                     'source__details__normalized__version', 'source__details__normalized__shipping',
                     'source__details__shipping_fee'))
         from .report_ratios import RATIO_VERSION
-        key = 'published-report:v2:' + hashlib.sha256(json.dumps([RATIO_VERSION, request.get_full_path(), scope, kwargs], sort_keys=True, default=str).encode()).hexdigest()
+        key = ('published-report:v3-team:' if share else 'published-report:v2:') + hashlib.sha256(
+            json.dumps([RATIO_VERSION, path, scope, kwargs], sort_keys=True, default=str).encode()).hexdigest()
+        if share:
+            from .report_warm import remember_target
+            remember_target(request, ctx)
         try:
             value = cache.get(key)
             if value is not None:
@@ -131,7 +167,8 @@ def cached_report(method=None, *, ttl=15, employee_overlays=True, max_bytes=512 
 
 def cached_statistics(method):
     """Only the explicitly versioned Facebook/Sheet report, not mutable CRUD reports."""
-    cached = cached_report(method)
+    # The key fingerprints every published input, so a longer ttl cannot serve old numbers.
+    cached = cached_report(method, ttl=600, shared=True)
 
     @wraps(method)
     def read(view, request, *args, **kwargs):

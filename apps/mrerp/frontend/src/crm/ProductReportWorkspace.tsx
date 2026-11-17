@@ -17,14 +17,23 @@ type Publication = { version: string; published_at?: string | null }
 const base = '/api/v1/crm/reports/products/'
 const StableLedger = memo(CRMAdsLedger)
 const ignoreEmployee = () => {}
-type Loaded = { report: ProductReport; query: string; scope: string; context: CRMContext }
+type Loaded = { report: ProductReport; query: string; scope: string; context: CRMContext; revision?: number }
 // In-memory only (never browser storage): show the last table of a scope at
 // once on return, then refresh it. Reused only for the same session context.
 const remembered = new Map<string, Loaded>()
+// Same, per tab (team total and each Ads tab): a tab already seen or prefetched
+// shows at once while its fresh numbers load in the background.
+const rememberedTabs = new Map<string, Loaded>()
 function remember(entry: Loaded) {
   remembered.delete(entry.scope); remembered.set(entry.scope, entry)
   while (remembered.size > 6) remembered.delete(remembered.keys().next().value as string)
+  rememberTab(entry)
 }
+function rememberTab(entry: Loaded) {
+  rememberedTabs.delete(entry.query); rememberedTabs.set(entry.query, entry)
+  while (rememberedTabs.size > 40) rememberedTabs.delete(rememberedTabs.keys().next().value as string)
+}
+const PREFETCH_GAP_MS = 300
 
 export function ProductReportWorkspace({ context, search, onChange, compactTools, focused = false, onToggleFocus, inlineNavigation = false }: { inlineNavigation?: boolean; context: CRMContext; search: string; onChange: (q: URLSearchParams) => void; compactTools?: HTMLDivElement | null; focused?: boolean; onToggleFocus?: () => void }) {
   const q = new URLSearchParams(search), team = q.get('team') || '', from = q.get('from') || '', to = q.get('to') || '', employee = q.get('employee') || ''
@@ -33,8 +42,9 @@ export function ProductReportWorkspace({ context, search, onChange, compactTools
   const [publication, setPublication] = useState<{ scope: string; at: string | null; failed: boolean } | null>(null)
   const holder = useRef<HTMLElement>(null), adsTabs = useRef<HTMLElement>(null)
   const scope = `${team}/${from}/${to}`
-  const loaded = current?.scope === scope ? current : remembered.get(scope) ?? current
   const query = new URLSearchParams({ team, from, to, employee, tab: 'products', report_source: 'facebook_sheet' }).toString()
+  const exact = rememberedTabs.get(query)
+  const loaded = (exact?.context === context ? exact : null) ?? (current?.scope === scope ? current : remembered.get(scope) ?? current)
   const report = loaded?.scope === scope && loaded.context === context ? loaded.report : null
   const switching = !!report && loaded?.query !== query
   const displayedEmployee = report?.selected_employee || ''
@@ -50,7 +60,7 @@ export function ProductReportWorkspace({ context, search, onChange, compactTools
     let live = true; let retry: number | undefined; const controller = new AbortController(); setError('')
     if (!team) { setBusy(false); return }
     loading.current = true; setBusy(true)
-    const show = (r: ProductReport) => { const entry = { report:r, query, scope, context }; remember(entry); setLoaded(entry) }
+    const show = (r: ProductReport) => { const entry = { report:r, query, scope, context, revision }; remember(entry); setLoaded(entry) }
     // A stale_report is this viewer's last table: show it now, then wait for the fresh build.
     request<ProductReport & { stale_report?: boolean }>(`${base}?${query}`, { signal: controller.signal }).then(r => {
       if (!live) return
@@ -68,6 +78,32 @@ export function ProductReportWorkspace({ context, search, onChange, compactTools
   useEffect(() => {
     if (!busy && pendingPublication.current) { pendingPublication.current = false; setRevision(r => r + 1) }
   }, [busy])
+  // Prefetch the other tabs one at a time once the page is idle, so clicking a
+  // tab shows its table at once. Stops on any click, scope change or hidden page.
+  const adsKey = report?.ads.map(a => a.uuid).join(',') ?? ''
+  useEffect(() => {
+    if (!team || !hasReport || busy || switching) return
+    let live = true; const controller = new AbortController()
+    const tabs = ['', ...adsKey.split(',').filter(Boolean)]
+    void (async () => {
+      for (const person of tabs) {
+        const next = new URLSearchParams({ team, from, to, employee: person, tab: 'products', report_source: 'facebook_sheet' }).toString()
+        const known = rememberedTabs.get(next)
+        if (next === query || (known && known.context === context && known.revision === revision)) continue
+        await new Promise(resolve => window.setTimeout(resolve, PREFETCH_GAP_MS))
+        if (!live || document.hidden) return
+        try {
+          // The marker only labels background reads for tests/logs; the server treats them like any read.
+          const marker = { 'X-Report-Prefetch': '1' }
+          let r = await request<ProductReport & { stale_report?: boolean }>(`${base}?${next}`, { signal: controller.signal, headers: marker })
+          if (r.stale_report) r = await request<ProductReport>(`${base}?${next}`, { signal: controller.signal, headers: { ...marker, 'X-Report-Fresh': '1' } })
+          if (!live) return
+          rememberTab({ report: r, query: next, scope, context, revision })
+        } catch { return }
+      }
+    })()
+    return () => { live = false; controller.abort() }
+  }, [team, from, to, scope, query, context, revision, hasReport, busy, switching, adsKey])
   useEffect(() => {
     if (!team || !hasReport) return
     let live = true
@@ -95,7 +131,8 @@ export function ProductReportWorkspace({ context, search, onChange, compactTools
     const refresh = () => { void poll('freshness', true); void poll('webcake-version', true) }
     refresh()
     const publications = window.setInterval(() => void poll('freshness'), 30000)
-    const orders = window.setInterval(() => void poll('webcake-version'), 2000)
+    // 30 s (ADR-0081): new orders show within half a minute without competing with report builds.
+    const orders = window.setInterval(() => void poll('webcake-version'), 30000)
     window.addEventListener('focus', refresh); document.addEventListener('visibilitychange', refresh)
     return () => { live = false; clearInterval(publications); clearInterval(orders); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh) }
   }, [publicationQuery, context, team, hasReport, revision])

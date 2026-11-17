@@ -11,9 +11,10 @@ async function setup(page: Page, tab: 'sales' | 'products') {
     if (path.endsWith('/auth/session/')) return route.fulfill({ json: { authenticated: true, username: 'qa', display_name: 'QA', capabilities: [] } })
     if (path.endsWith('/crm/context/')) return route.fulfill({ json: { role: 'accountant', employee_uuid: 'qa', teams: [{ uuid: 'team-a', name: 'EDU', code: 'EDU' }, { uuid: 'team-b', name: 'QA Team B', code: 'QA' }], employees: people, performance_employees: people } })
     if (path.endsWith('/reports/') || path.endsWith('/reports/products/')) {
-      state.reads++
+      if (!req.headers()['x-report-prefetch']) state.reads++  // background tab prefetch (ADR-0081) counted separately
       const version = state.version, team = url.searchParams.get('team')!, employee = url.searchParams.get('employee') || ''
-      if (state.hold) await new Promise<void>(resolve => state.releases.push(resolve))
+      const prefetch = !!req.headers()['x-report-prefetch']
+      if (state.hold && !prefetch) await new Promise<void>(resolve => state.releases.push(resolve))
       if (state.fail) return route.fulfill({ status: 503, json: { detail: 'QA nguồn tạm lỗi' } })
       const metrics = { count: Number(version), value: String(Number(version) * 300000), ad_cost: '100000' }
       const rows = people.map((p, i) => ({ key: `${team}/${tab === 'products' ? 'product-' + i : p.uuid}`, employee_uuid: tab === 'products' ? 'product-' + i : p.uuid, team_uuid: team, name: `${team === 'team-a' ? 'EDU' : 'QA Team B'} ${tab === 'products' ? 'PRODUCT' : p.code} ${i}`, employee_code: p.code, ...metrics }))
@@ -39,7 +40,7 @@ for (const tab of ['sales', 'products'] as const) {
     const { state, ledger, geometry, release } = await setup(page, tab)
     const before = await geometry()
     state.hold = true; state.version = '2'
-    await page.clock.runFor(2100)
+    await page.clock.runFor(30100)
     await expect(page.locator('.report-refresh-status')).toBeVisible()
     expect(await geometry()).toEqual(before)
     await release()
@@ -48,7 +49,7 @@ for (const tab of ['sales', 'products'] as const) {
     await expect(ledger).toHaveAttribute('data-stable', 'yes')
     await expect(ledger.locator('table')).toHaveAttribute('data-stable', 'yes')
     state.fail = true; state.version = '3'
-    await page.clock.runFor(2100)
+    await page.clock.runFor(30100)
     await expect(page.getByRole('alert')).toContainText('QA nguồn tạm lỗi')
     expect(await geometry()).toEqual(before)
     const failedReads = state.reads
@@ -65,7 +66,7 @@ for (const tab of ['sales', 'products'] as const) {
     await page.screenshot({ path: `../../../tmp/report-jitter-20261113/${tab}-desktop.png` })
     await page.setViewportSize({ width: 390, height: 844 })
     const mobile = await geometry()
-    state.fail = true; state.version = '4'; await page.clock.runFor(2100)
+    state.fail = true; state.version = '4'; await page.clock.runFor(30100)
     await expect(page.getByRole('alert')).toBeVisible()
     expect(await geometry()).toEqual(mobile)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -80,7 +81,9 @@ test('Product Ads tabs keep the same table on success and failed selection; no d
   for (const code of ['LINHTX', 'LUYENEDU', 'Tổng hợp sản phẩm']) {
     state.hold = true
     await page.getByRole('link', { name: code, exact: true }).click()
-    await expect(page.locator('.product-report-data')).toHaveAttribute('inert', '')
+    // A remembered or prefetched tab shows at once (ADR-0081, product-tab-prefetch.spec);
+    // otherwise the previous table stays in place. Either way the table never jumps.
+    await expect(page.locator('.product-report-data')).toBeVisible()
     expect(await geometry()).toEqual(before)
     await release()
     await expect(page.getByRole('link', { name: code, exact: true })).toHaveAttribute('aria-current', 'page')
@@ -126,7 +129,7 @@ test('MKT Team selection hides old scope, restores scroll and aborts superseded 
 for (const tab of ['sales', 'products'] as const) test(`${tab} recovers automatically after a failed refresh without a new publication`, async ({ page }) => {
   const { state, ledger } = await setup(page, tab)
   state.fail = true; state.version = '2'
-  await page.clock.runFor(2100)
+  await page.clock.runFor(30100)
   await expect(page.getByRole('alert')).toBeVisible()
   const reads = state.reads
   state.fail = false

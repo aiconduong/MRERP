@@ -26,7 +26,7 @@ test('Background report failure and recovery keep table geometry and scroll posi
   const geometry = () => ledger.evaluate(el => ({ top: el.getBoundingClientRect().top, height: el.clientHeight, scrollTop: el.scrollTop, scrollLeft: el.scrollLeft }))
   const before = await geometry()
   fail = true; version = '2'
-  await page.clock.runFor(2100)
+  await page.clock.runFor(30100)
   await expect(page.getByRole('alert')).toContainText('QA nguồn tạm lỗi')
   const failed = await geometry()
   console.log(JSON.stringify({ before, failed }))
@@ -39,7 +39,7 @@ test('Background report failure and recovery keep table geometry and scroll posi
   await page.screenshot({ path: '../../../tmp/report-stability-20261111/error-mobile.png' })
   await page.setViewportSize({ width: 986, height: 892 })
   fail = false; version = '3'
-  await page.clock.runFor(2100)
+  await page.clock.runFor(30100)
   await expect(page.getByRole('alert')).toHaveCount(0)
   expect(await geometry()).toEqual(before)
   expect(reads).toBeGreaterThanOrEqual(3)

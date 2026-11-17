@@ -23,7 +23,7 @@ UNKNOWN = 'unknown'
 UNKNOWN_NAME = 'Chưa xác định sản phẩm'
 
 
-@cached_report(max_bytes=4 * 1024 * 1024)
+@cached_report(ttl=600, max_bytes=4 * 1024 * 1024, shared=True)
 def _team_base(_view, request):
     return Response(report_cpqc(request.query_params, request.auth))
 
@@ -34,7 +34,7 @@ def team_base_report(params, ctx):
     # snapshot; identity is still authenticated on every external request.
     path = '/api/v1/crm/reports/products/_team_base/'
     query = urlencode(sorted(params.items()))
-    request = SimpleNamespace(auth=ctx, query_params=params, path=path,
+    request = SimpleNamespace(auth=ctx, query_params=params, path=path, headers={},
                               get_full_path=lambda: path + '?' + query)
     return _team_base(None, request).data
 
@@ -241,7 +241,7 @@ def screen_payload(result):
 
 class ProductReportView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
-    @cached_report(max_bytes=4 * 1024 * 1024, stale_ttl=600)
+    @cached_report(ttl=600, max_bytes=4 * 1024 * 1024, stale_ttl=1800, shared=True)
     def get(self, request):
         return Response(screen_payload(build_report(request.query_params, request.auth)))
 

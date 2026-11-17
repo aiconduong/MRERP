@@ -384,7 +384,7 @@ Nghiệm thu: scope known-only/không nguồn/nguồn bị thu hồi; legacy mis
 
 Người dùng yêu cầu xử lý ba điểm chưa đạt của bài tải đa Team: Quảng cáo phải đọc cùng snapshot nhân sự/ngày với Thống kê; công bố bị khóa bận phải được thử lại và phục hồi; giảm CPU tính báo cáo tháng. Giữ nguyên CPQC, tỷ giá, số liệu đã công bố, quyền và giao diện. Chỉ kiểm thử trên bản sao, không triển khai app thật trong đợt này.
 
-Cache chỉ tối ưu kết quả từ snapshot đã công bố, không thay việc xác minh quyền mỗi request. Coverage hoặc overlay mới phải tạo khóa cache mới; key và kết quả nhìn cùng snapshot database. Cache lỗi vẫn tính bằng đường đọc gốc. Doanh số/đơn Webcake không được giữ trong cache phép quy đổi Facebook.
+Cache chỉ tối ưu kết quả từ snapshot đã công bố, không thay việc xác minh quyền mỗi request. Theo ADR-0081, người đọc cả Team có cùng phạm vi dùng chung kết quả đã kiểm quyền Team; Ads bị giới hạn giữ khóa riêng. Coverage hoặc overlay mới phải tạo khóa cache mới; key và kết quả nhìn cùng snapshot database. Cache lỗi vẫn tính bằng đường đọc gốc. Doanh số/đơn Webcake không được giữ trong cache phép quy đổi Facebook.
 
 Ngày 10/11/2026, người dùng yêu cầu tiếp tục đưa pha 80 Reload xuống dưới 5 giây và chạy đủ 30 phút trên bản sao. Cache trung gian CPQC và bảng chi phí được chia theo ngày: snapshot hoặc policy đổi ngày nào thì tính lại ngày đó, ghép kỳ theo thứ tự cũ. Không đổi nguồn, phép tính Decimal, tỷ giá, dấu vết snapshot, dữ liệu gốc hoặc phân quyền. Kết quả phải bằng đường tính không cache, kể cả thiếu ngày/tỷ giá và policy chọn campaign. Không triển khai app thật trong đợt kiểm thử.
 

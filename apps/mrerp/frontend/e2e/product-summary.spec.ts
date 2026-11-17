@@ -51,7 +51,7 @@ test('Product summary keeps 31 days, Ads scope, source links, polling and mobile
   await page.getByRole('button',{name:'Căn cứ CPQC SALADS AND COLD DISHES · 01/10',exact:true}).click()
   await expect(page.getByRole('dialog')).toContainText('LINHTX-VIT-SALADS-TEST')
   await page.keyboard.press('Escape')
-  const previous=requests;version='2';await expect.poll(()=>requests,{timeout:10000}).toBeGreaterThan(previous)
+  const previous=requests;version='2';await expect.poll(()=>requests,{timeout:35000}).toBeGreaterThan(previous)
   expect(metadataQueries.length).toBeGreaterThan(0)
   expect(metadataQueries.every(q=>!new URLSearchParams(q).get('employee'))).toBe(true)
   await page.screenshot({path:'../../../tmp/product-summary-desktop.png',fullPage:true})

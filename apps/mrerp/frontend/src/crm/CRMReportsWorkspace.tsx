@@ -30,6 +30,14 @@ function reportSearch(search: string, context: CRMContext) {
   return `?${limitHistory(params, context)}`
 }
 
+// In-memory only (never browser storage): the last MKT table per filter, shown at
+// once when returning to it while the fresh numbers load. Same session context only.
+const rememberedSales = new Map<string, { report: Report; context: unknown }>()
+function rememberSales(search: string, report: Report, context: unknown) {
+  rememberedSales.delete(search); rememberedSales.set(search, { report, context })
+  while (rememberedSales.size > 20) rememberedSales.delete(rememberedSales.keys().next().value as string)
+}
+
 export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
   const [search, setSearch] = useState(() => reportSearch(window.location.search, context)), [revision, setRevision] = useState(0)
   const [sales, setSales] = useState<Report | null>(null), [performance, setPerformance] = useState<PerformanceReport | null>(null)
@@ -91,12 +99,14 @@ export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
         const data = await request<{version: string}>(`/api/v1/crm/reports/webcake-version/${search}`)
         // A failed report keeps its old version. Do not immediately restart the
         // effect and hammer the report endpoint; retry at most once per 30s.
-        if (active && data.version !== webcakeVersion) { retryAfter = Date.now() + 30000; changed() }
+        // Just under one 30 s tick, so the next tick may retry (at most once per tick).
+        if (active && data.version !== webcakeVersion) { retryAfter = Date.now() + 25000; changed() }
       } catch { /* Keep displayed data; retry on next tick. */ }
       finally { busy = false }
     }
     void refresh()
-    const timer = window.setInterval(() => void refresh(), 2000)
+    // 30 s (ADR-0081): new orders show within half a minute without competing with report builds.
+    const timer = window.setInterval(() => void refresh(), 30000)
     document.addEventListener('visibilitychange', refresh)
     window.addEventListener('focus', refresh)
     return () => { active = false; clearInterval(timer); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('focus', refresh) }
@@ -119,7 +129,10 @@ export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
     const controller = new AbortController()
     setError('')
     // Keep the current table during a same-scope refresh, never across identity/filter changes.
-    if (loadedScope.current?.search !== search || loadedScope.current?.context !== context) setSales(null)
+    if (loadedScope.current?.search !== search || loadedScope.current?.context !== context) {
+      const known = rememberedSales.get(search)
+      setSales(known && known.context === context ? known.report : null)
+    }
     setPerformance(null)
     loadedScope.current = { search, context }
     if (tab === 'products') { setLoading(false); return }
@@ -128,7 +141,7 @@ export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
     setLoading(true)
     const query = tab === 'performance' ? new URLSearchParams({ month, team, metric }).toString() : search.replace(/^\?/, '')
     const promise = tab === 'performance' ? crm.performance(query) : request<Report>(`/api/v1/crm/reports/?${query}`, { signal: controller.signal })
-    promise.then(data => { if (active) { if (tab === 'performance') setPerformance(data as PerformanceReport); else setSales(data as Report) } }).catch(e => { if (active) setError(e instanceof Error ? e.message : 'Không tải được báo cáo.') }).finally(() => { if (active) setLoading(false) })
+    promise.then(data => { if (active) { if (tab === 'performance') setPerformance(data as PerformanceReport); else { setSales(data as Report); rememberSales(search, data as Report, context) } } }).catch(e => { if (active) setError(e instanceof Error ? e.message : 'Không tải được báo cáo.') }).finally(() => { if (active) setLoading(false) })
     return () => { active = false; controller.abort() }
   }, [search, tab, team, month, metric, revision, context])
   function change(key: string, value: string) {
