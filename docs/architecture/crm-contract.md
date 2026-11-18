@@ -604,3 +604,9 @@ Người dùng xác nhận 17/11/2026: tỷ giá luôn theo ô CEO/kế toán đ
 - Context CRM (từ ERP `crm_bridge`) thêm `employees[].market`, `performance_employees[].market`. `teams[]`, `write_teams[]`, `webcake_teams[]` thêm `market` (mã chung hoặc rỗng) và `markets` (danh sách mã). Mã: `PH`, `TH`, `MY`. Không thêm PII; phạm vi Team giữ nguyên.
 - Không thêm API báo cáo. Màn Tất cả Team gọi `GET reports/?report_source=facebook_sheet&team=…&from=…&to=…` cho từng Team của thị trường rồi cộng ở giao diện. Tổng = tổng các Team; ô `null` của một Team bỏ khỏi tổng.
 - URL giao diện: `market=` cùng `team=` rỗng là Tất cả Team của thị trường.
+
+## Cấu hình kết nối — ADR-0090
+
+- Màn `/crm/webcake` gồm cột Team bên trái, hai màn Doanh số / CPQC và hàng ô nền tảng. Webcake và Facebook dùng đúng các API hiện có; Google, TikTok, Shopee là ô "Sắp có", không gọi API.
+- Quyền đọc màn: superuser, `ceo`, `leader` (Team mình), `ads` và `viewer` (chỉ xem). `accountant` và người có Team nhà code `BACKOFFICE` nhận 403 ở `GET webcake/manage/`, `manage/pages/`, `manage/check/`, `manage/history/` và `POST manage/configuration/` (đọc cấu hình).
+- Context CRM thêm `can_open_connections` (cùng quy tắc) để ẩn menu. `campaigns/source/` và `facebook/configuration/` giữ quyền đọc cũ.

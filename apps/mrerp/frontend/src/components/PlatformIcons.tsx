@@ -15,6 +15,14 @@ function Mark({ platform, size }: { platform: AdPlatform; size: number }) {
   return <svg {...common}><rect width="24" height="24" rx="6" fill="#EE4D2D"/><path d="M7 9h10l-.8 9.2a1 1 0 0 1-1 .8H8.8a1 1 0 0 1-1-.8zm2.6 0V8a2.4 2.4 0 0 1 4.8 0v1" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinejoin="round"/><path d="M13.6 12.1c-.4-.4-1-.6-1.6-.6-.8 0-1.4.4-1.4 1 0 1.3 3 .8 3 2.2 0 .7-.7 1.1-1.6 1.1-.7 0-1.3-.2-1.7-.7" fill="none" stroke="#fff" strokeWidth="1.1" strokeLinecap="round"/></svg>
 }
 
+/** Connection sources (ADR-0090): the four ad platforms plus Webcake for sales. */
+export type SourceKind = AdPlatform | 'webcake'
+export const SOURCE_LABELS: Record<SourceKind, string> = { ...PLATFORM_LABELS, webcake: 'Webcake' }
+export function SourceLogo({ kind, size = 36 }: { kind: SourceKind; size?: number }) {
+  if (kind === 'webcake') return <svg width={size} height={size} viewBox="0 0 24 24" role="img" aria-label="Webcake"><rect width="24" height="24" rx="6" fill="#2D6CDF"/><path d="M5 8l2.4 8.5L10 10.2l2 6.3 2-6.3 2.6 6.3L19 8" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
+  return <Mark platform={kind} size={size}/>
+}
+
 export function PlatformIcons({ platforms, size = 18 }: { platforms?: string[] | null; size?: number }) {
   const known = (platforms ?? []).filter((p): p is AdPlatform => p in PLATFORM_LABELS)
   if (!known.length) return null

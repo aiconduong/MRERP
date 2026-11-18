@@ -24,7 +24,7 @@ test('production bundle: Cấu hình kết nối menu, API tree and CPQC source'
   await expect(panel).toContainText('EDU · ID 122129416923024771')
   await expect(panel.getByRole('row').filter({ hasText: 'MR - EDU 115' })).toContainText('Không tính được')
   await expect(page.locator('section.cpqc-source .cpqc-tag.err').first()).toHaveCSS('color', 'rgb(161, 50, 39)')
-  await page.getByRole('button', { name: 'Về danh sách Team' }).click()
+  await page.getByRole('button', { name: /^Tất cả Team/ }).click()
   await expect(page.getByRole('columnheader', { name: 'Nguồn CPQC' })).toBeVisible()
   expect(errors).toEqual([])
 })

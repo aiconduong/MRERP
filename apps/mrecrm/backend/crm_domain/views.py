@@ -141,7 +141,8 @@ class ContextView(APIView):
         refs = ctx.get('performance_employees', ctx.get('employees', []))
         labels = report_display_references(refs)
         from .history_access import window
-        return Response({**ctx, 'history_window': window(ctx), 'report_employees': [
+        from .webcake_manage import can_open_connections
+        return Response({**ctx, 'history_window': window(ctx), 'can_open_connections': can_open_connections(ctx), 'report_employees': [
             {**person, 'code': labels[person['uuid']]['code']} for person in refs
         ]})
 

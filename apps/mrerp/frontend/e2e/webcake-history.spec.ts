@@ -17,7 +17,7 @@ test('history preview, safe import, missing rows and reload',async({page})=>{
   if(p.endsWith('/pages/'))return route.fulfill({json:{count:0,results:[]}})
   return route.fulfill({json:{teams:[{uuid:'edu',name:'EDU',code:'EDU',pages:0,unassigned:0,attention:0,can_configure:true,page_search:''}],people:[],configurations:[],api_filters:[]}})
  })
- await page.goto('/e2e/fixtures/webcake-management-qa.html');await page.getByRole('button',{name:'Về danh sách Team'}).click()
+ await page.goto('/e2e/fixtures/webcake-management-qa.html');await page.getByRole('button',{name:/^Tất cả Team/}).click()
  await page.getByRole('button',{name:'Xem page'}).click()
  await page.getByRole('button',{name:'Lấy đơn lịch sử',exact:true}).click()
  await page.getByRole('button',{name:'Kiểm tra tháng này'}).click()

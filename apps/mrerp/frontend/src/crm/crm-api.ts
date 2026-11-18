@@ -5,6 +5,8 @@ import { crmNavigationContext } from './team-selection'
 export type Kind = 'orders' | 'costs' | 'settlements' | 'performance'
 export type CRMContext = {
   company_scope?: boolean
+  // ADR-0090: false for accountants and the BackOffice Team; the server refuses the screen too.
+  can_open_connections?: boolean
   history_window?: {unrestricted: boolean; min: string | null; max: string | null; current_month: string; timezone: string}
   default_team_uuid?: string | null
   employee_uuid: string; display_name: string; role: 'ceo' | 'leader' | 'accountant' | 'ads' | 'viewer'; team_read_access?: boolean; can_read_contacts?: boolean; team_uuid: string | null

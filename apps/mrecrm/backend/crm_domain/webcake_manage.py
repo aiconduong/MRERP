@@ -31,6 +31,25 @@ def read_people(ctx):
     return employees
 
 
+def can_open_connections(ctx):
+    """ADR-0090: who may open "Cấu hình kết nối". Accountants and the BackOffice Team may not.
+
+    System admin (superuser claim) and CEO: every Team. Leader: own Teams. Ads and staff
+    without a CRM grant (`viewer` under Team read access): read only, as before.
+    """
+    if ctx.get('mkt_sales_gross') is True or ctx.get('role') == 'ceo':
+        return True
+    if ctx.get('role') not in {'leader', 'ads', 'viewer'}:
+        return False
+    home = next((t for t in ctx.get('teams', []) if str(t.get('uuid')) == str(ctx.get('team_uuid'))), None)
+    return not (home and str(home.get('code', '')).strip().upper() == 'BACKOFFICE')
+
+
+def require_connections(ctx):
+    if not can_open_connections(ctx):
+        raise PermissionDenied('Kế toán và Team BackOffice không dùng màn Cấu hình kết nối.')
+
+
 def selected_person(ctx, employee):
     person = read_people(ctx).get(str(employee))
     if not person:
@@ -233,6 +252,7 @@ class WebcakeManageView(WebcakeSetupView):
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
+        require_connections(request.auth)
         c, _ = runtime()
         owners = read_people(request.auth)
         rows = page_rows(request.auth, c)
@@ -278,6 +298,7 @@ class WebcakeManageView(WebcakeSetupView):
 class WebcakeManagePagesView(WebcakeManageView):
     @extend_schema(parameters=QUERY, responses=OpenApiTypes.OBJECT)
     def get(self, request):
+        require_connections(request.auth)
         query = ManageQuery(data=request.query_params); query.is_valid(raise_exception=True)
         q = query.validated_data
         c, _ = runtime()
@@ -302,6 +323,7 @@ class WebcakeManagePagesView(WebcakeManageView):
 class WebcakeCheckView(WebcakeManageView):
     @extend_schema(parameters=QUERY, responses=OpenApiTypes.OBJECT)
     def get(self, request):
+        require_connections(request.auth)
         query = ManageQuery(data=request.query_params); query.is_valid(raise_exception=True)
         q = query.validated_data
         person=None
@@ -408,6 +430,7 @@ class WebcakeConfigurationView(WebcakeSetupView):
 
     @extend_schema(request=ConfigurationInput, responses=OpenApiTypes.OBJECT)
     def post(self, request):
+        require_connections(request.auth)
         data = ConfigurationInput(data=request.data); data.is_valid(raise_exception=True)
         employee = str(data.validated_data.get('employee_uuid',''))
         team = str(data.validated_data.get('team_uuid',''))

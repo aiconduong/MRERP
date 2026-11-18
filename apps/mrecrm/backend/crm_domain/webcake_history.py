@@ -303,6 +303,8 @@ class HistoryInput(serializers.Serializer):
 class WebcakeHistoryView(APIView):
     @extend_schema(parameters=[OpenApiParameter('team',OpenApiTypes.UUID,required=True)],responses=OpenApiTypes.OBJECT)
     def get(self,request):
+        from .webcake_manage import require_connections
+        require_connections(request.auth)
         team=request.query_params.get('team');require_team(request.auth,team)
         try:history_config(team);configured=True
         except SyncError:configured=False
@@ -312,6 +314,8 @@ class WebcakeHistoryView(APIView):
     @extend_schema(request=HistoryInput,responses=OpenApiTypes.OBJECT)
     @transaction.atomic
     def post(self,request):
+        from .webcake_manage import require_connections
+        require_connections(request.auth)
         s=HistoryInput(data=request.data);s.is_valid(raise_exception=True)
         team=str(s.validated_data['team_uuid']);require_team(request.auth,team,True)
         try:c=history_config(team)
