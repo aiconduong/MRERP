@@ -20,7 +20,7 @@ def decide(row):
     """The drop rule for one waiting order, or 'queue_first' / None (stays as it is)."""
     if customer_phone_invalid(row.payload):
         return 'invalid_phone_auto_excluded'
-    if row.reason == 'book_selection_missing':
+    if row.reason == 'book_selection_missing' and not row.normalized.get('selection_unread'):
         return 'no_product_auto_excluded'
     if row.normalized_phone and blacklisted(row):
         return 'phone_blacklisted'

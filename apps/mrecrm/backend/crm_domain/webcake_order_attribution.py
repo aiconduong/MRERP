@@ -164,6 +164,11 @@ ASSIGNABLE = frozenset({
 })
 
 
+# ADR-0085 (18/11): the ad cannot be read because its account is not granted to the CRM source.
+# The form's Ads code then decides when it names exactly one eligible employee (as the Sheet does).
+FORM_CODE_FALLBACK = frozenset({'ads_lookup_invalid_data', 'ads_lookup_permission'})
+
+
 def evidence_hash(evidence):
     from .webcake_webhook import digest
     return digest({k:v for k,v in evidence.items() if k not in {'flags','checked_at'}})
@@ -174,10 +179,13 @@ def policy_for(row, c, ctx, evidence):
     decision=row.attribution_decision
     chosen=(evidence.get('ads') or evidence.get('radio') or {}).get('uuid')
     if evidence.get('error'):
-        # Only a reviewer's choice made on this same evidence settles an unidentified order.
-        if (evidence['error'] not in ASSIGNABLE or not decision.get('manual')
-                or decision.get('evidence_hash') != evidence_hash(evidence)): return None
-        chosen=decision.get('employee_uuid')
+        # A reviewer's choice made on this same evidence settles an unidentified order first.
+        if (evidence['error'] in ASSIGNABLE and decision.get('manual')
+                and decision.get('evidence_hash') == evidence_hash(evidence)):
+            chosen=decision.get('employee_uuid')
+        elif evidence['error'] in FORM_CODE_FALLBACK and (evidence.get('radio') or {}).get('uuid'):
+            chosen=evidence['radio']['uuid']
+        else: return None
     elif evidence.get('flags'):
         if decision.get('evidence_hash') != evidence_hash(evidence): return None
         chosen=decision.get('employee_uuid')

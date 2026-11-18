@@ -41,7 +41,8 @@ def normalize_books(payload, policy):
     # Reuse bounded selected-value parsing, never scan page text/contact fields.
     selected = selected_fields(payload)
     choices = [(path, value) for path, value in selected
-               if re.match(r'^\s*Buy\s+(?:\d+\s+Books?\b|\d+\s*:|Combo\s*[:(]?\s*\d+\s+Books?\b|Combo\s*[:(])', value, re.I)]
+               if re.match(r'^\s*Buy\s+(?:\d+\s+Books?\b|\d+\s*:|\d+\s*["“]|Combo\s*[:(]?\s*\d+\s+Books?\b|Combo\s*\d+\s*:|Combo\s*[:(])', value, re.I)]
+    # Also 'Buy 1 "SKETCHUP LIBRARY USB" = …' and 'Buy COMBO 2: 1 BOOK: "…" + … = 1499 PHP …' (EDU forms, 16/11).
     # Non-book EDU products ("Buy 1: … USB = 1299 PHP + 80 PHP Shipping") count as sales
     # when explicitly selected and priced (product owner, 14/11); unpriced choices stay held.
     clean = dict(payload)
@@ -84,6 +85,9 @@ def normalize_books(payload, policy):
                       recognition_rule='edu-priced-selection-v2')
     if not choices:
         result.update(reason='book_selection_missing', amount=None, shipping=None)
+        # ADR-0085: a purchase choice CRM cannot read yet is held, never dropped as "no product".
+        if any(text(v) for p, v in selected if p.rsplit('.', 1)[-1] in {'radio_input_1', 'choice', 'product'}) or payload.get('variations'):
+            result['selection_unread'] = True
     elif result.get('reason') not in {'currency_conflict', 'unsupported_currency', 'currency_unverified'}:
         result['reason'] = 'missing_product_mapping' if not product else 'price_needs_confirmation' if result['amount'] is None else ''
     return result

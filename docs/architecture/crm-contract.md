@@ -526,6 +526,8 @@ API báo cáo bổ sung `sales_reconciled`, `sales_confirmed_zero`, `cost_window
   - Lưu `attribution_decision={employee_uuid, evidence_hash, manual:true}` và xếp xử lý lại ngay.
   - `policy_for` dùng quyết định này khi bằng chứng Ads còn cùng hash. Lỗi Facebook tạm thời không được chọn.
 - **`manage.py auto_resolve_review [--dry-run]`:** áp luật cho đơn `pending` đã lưu, theo `received_at`, cùng thứ tự khoá với worker. Không gọi Facebook / ERP; chạy lại không đổi gì.
+- **`FORM_CODE_FALLBACK`** (`ads_lookup_invalid_data`, `ads_lookup_permission`): `policy_for` dùng `evidence.radio` khi không có quyết định tay khớp hash.
+- **`normalize_books`:** đặt `selection_unread=true` khi có giá trị lựa chọn mua nhưng không đọc được. Lúc đó worker và lệnh giữ `book_selection_missing` ở trạng thái `pending`.
 - Endpoint review cũ giữ tương thích; `exclude_grouped=1` chỉ bỏ các nhóm mới khỏi danh sách bổ sung dữ liệu, không thay pending_count.
 - Migration 0039 thêm binding attribution_key mặc định rỗng, Inbox attribution/decision, cache Ads và batch idempotency. Không backfill, không viết lại tiền/nhân sự cũ. Lịch sử mới nhập đi cùng worker đối chiếu; deferred publication chỉ cho persisted history run đã quét đủ, đúng nguồn/page/kỳ.
 

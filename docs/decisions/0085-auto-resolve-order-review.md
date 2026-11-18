@@ -53,3 +53,12 @@
 - **Doanh số:** đơn đầu của các nhóm trùng chưa có đơn nào được ghi nhận sẽ được cộng doanh số (trước đây cả nhóm đều chờ). Đơn bị loại vốn chưa được cộng, nên không có số nào giảm.
 - **Rủi ro:** khách thật mua hai lần cùng sản phẩm trong cùng ngày sẽ mất đơn thứ hai. Người dùng chấp nhận.
 - **Rollback:** đặt lại image cũ. Đơn đã tự loại không tự mở lại, và lịch sử audit cho biết đơn nào bị loại tự động.
+
+## Bổ sung 18/11/2026 (người dùng chốt sau khi đối chiếu Sheet)
+
+- **Ghi theo mã form khi tài khoản quảng cáo chưa cấp quyền.** Khi CRM không đọc được quảng cáo (`ads_lookup_invalid_data`, `ads_lookup_permission`) mà mã Ads trên form khớp đúng một nhân sự đủ điều kiện, đơn được ghi nhận cho người đó, như Sheet đang làm.
+  - Lựa chọn tay ở "Ghi nhận cho" vẫn được ưu tiên.
+  - Lỗi Facebook tạm thời không dùng luật này.
+- **"Không chọn sản phẩm" chỉ khi khách thật sự không chọn.** Nếu form có lựa chọn mua (`radio_input_1`, `choice`, `product` hoặc `variations`) mà CRM chưa đọc được, đơn được giữ chờ (`selection_unread`), không tự loại.
+  - Bộ đọc nhận thêm hai kiểu `Buy 1 "…" = …` và `Buy COMBO 2: 1 BOOK: "…" + … = …`.
+  - 5 đơn ngày 16–17/11 bị loại nhầm vì hai kiểu này đã được mở lại.

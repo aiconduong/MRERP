@@ -251,7 +251,7 @@ def process_one(pk, config):
             row.reason=issue;row.save();return
         if d.get('is_draft') is True or 'draft' in str(d.get('status','')).lower():
             row.state='excluded';row.reason='draft_form';row.save();return
-        if normalized and normalized.get('reason') == 'book_selection_missing':
+        if normalized and normalized.get('reason') == 'book_selection_missing' and not normalized.get('selection_unread'):
             auto_exclude(row, c, 'no_product_auto_excluded'); return
         if ads_error:
             if row.normalized_phone and blacklisted(row):

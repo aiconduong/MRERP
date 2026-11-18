@@ -497,6 +497,10 @@ Người dùng chốt ngày 18/11/2026. Cập nhật này thay thế phần duy�
 - Có sản phẩm nhưng chưa mapping, thiếu họ tên, lỗi tiền tệ / giá / ERP giữ như cũ.
 
 Đơn đang chờ từ trước được xử lý một lần bằng `auto_resolve_review` (xem trước bằng `--dry-run`). Giữ nguyên thiết kế giao diện. Đơn file Excel công ty không đổi.
+Bổ sung cùng ngày:
+- Tài khoản quảng cáo chưa cấp quyền mà mã Ads trên form khớp đúng một nhân sự thì tự ghi nhận cho người đó (như Sheet).
+- Đơn có lựa chọn mua mà CRM chưa đọc được thì giữ chờ, không coi là "không chọn sản phẩm".
+
 
 ## Lịch sử ba tháng và hàng chờ theo ngày — 14/11/2026
 

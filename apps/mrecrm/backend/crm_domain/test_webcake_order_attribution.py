@@ -115,8 +115,9 @@ class AttributionTests(TestCase):
         body={'version':row.review_version,'action':'assign_employee','employee_uuid':employee,'reason':'Đã hỏi người chạy',**extra}
         return self.client.post(f'/api/v1/crm/webcake/review/{row.pk}/',body,format='json')
 
-    def unidentified(self,display=301,error='invalid_data',**kw):
-        row=self.receipt(display,**kw)
+    def unidentified(self,display=301,error='invalid_data',radio='ZZZ',**kw):
+        # The form code names nobody here, so the form-code fallback does not settle the order.
+        row=self.receipt(display,radio=radio,**kw)
         with patch('crm_domain.webcake_order_attribution.lookup',side_effect=MetaError(error)):self.process()
         row.refresh_from_db();return row
 
@@ -125,7 +126,7 @@ class AttributionTests(TestCase):
         self.assertEqual((row.state,row.reason),('pending','ads_lookup_invalid_data'))
         listed=next(r for r in self.client.get('/api/v1/crm/webcake/review/').data['results'] if r['uuid']==str(row.pk))
         self.assertTrue(listed['assignable'])
-        self.assertEqual(listed['suggested_employee_uuid'],self.ctx['employees'][0]['uuid'])
+        self.assertIsNone(listed['suggested_employee_uuid'])
         self.assertEqual({p['uuid'] for p in listed['employees']},{e['uuid'] for e in self.ctx['employees']})
         chosen=self.ctx['employees'][1]['uuid']
         self.assertEqual(self.assign(row,chosen).status_code,200)
@@ -152,10 +153,28 @@ class AttributionTests(TestCase):
     def test_choice_is_dropped_when_the_ads_evidence_changes(self):
         row=self.unidentified()
         self.assertEqual(self.assign(row,self.ctx['employees'][1]['uuid']).status_code,200)
-        self.evidence['campaign_name']='AAA-VIT-Product'  # access granted meanwhile: the ad names AAA
+        self.evidence['campaign_name']='AAA-VIT-Product'  # access granted meanwhile: the ad now reads AAA
         self.process()
+        row.refresh_from_db()
+        # New evidence (ad AAA, form code unknown): the earlier choice no longer applies.
+        self.assertEqual((row.state,row.reason),('pending','radio_identity_unverified'))
+        self.assertFalse(WebcakeReportOrder.objects.exists())
+
+    def test_ungranted_ad_account_is_recorded_by_the_form_code(self):
+        # ADR-0085 (18/11): like the Sheet, the form's Ads code decides when the ad cannot be read.
+        for display,error in ((321,'invalid_data'),(322,'permission')):
+            row=self.unidentified(display,error,radio='BBB',phone='09100'+str(display))
+            self.assertEqual(row.state,'accepted',row.reason)
+            report=WebcakeReportOrder.objects.get(source__display_id=str(display))
+            self.assertEqual(str(report.binding.employee_uuid),self.ctx['employees'][1]['uuid'])
+        # A temporary Facebook error never falls back to the form code.
+        held=self.unidentified(323,'network',radio='BBB',phone='0910000323')
+        self.assertEqual((held.state,held.reason),('pending','ads_lookup_network'))
+        # A reviewer's earlier choice wins over the form code.
+        row=self.unidentified(324,radio='ZZZ',phone='0910000324')
+        self.assertEqual(self.assign(row,self.ctx['employees'][0]['uuid']).status_code,200)
+        with patch('crm_domain.webcake_order_attribution.lookup',side_effect=MetaError('invalid_data')):self.process()
         row.refresh_from_db();self.assertEqual(row.state,'accepted')
-        self.assertEqual(str(WebcakeReportOrder.objects.get().binding.employee_uuid),self.ctx['employees'][0]['uuid'])
 
     def test_unidentified_repeat_and_blacklisted_orders_are_dropped(self):
         self.receipt(311,phone='0900000009');self.process()

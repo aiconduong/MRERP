@@ -94,6 +94,25 @@ class AutoDropBookTests(TestCase):
     send = dynamic.DynamicPageTests.send
     process = dynamic.DynamicPageTests.process
 
+    def test_new_edu_choice_formats_are_read_and_unreadable_choice_waits(self):
+        # 16/11 forms: these were taken for "no product" and must be recorded with their combo price.
+        combo = 'Buy COMBO 2: 1 BOOK: " Chinese Language Literacy Handbook " + 1 BOOK: " 300 Chinese Phrasebook" + Note Book = 1499 PHP + Free shipping'
+        usb = 'Buy 1 "SKETCHUP LIBRARY USB" = 1299 PHP + 80 PHP Shipping COD'
+        self.send(display_id=50, phone_number='0900000050', fields={'radio': {'radio_input_1': combo, 'radio_input_2': 'CHINESE LANGUAGE LITERACY HANDBOOK'}})
+        self.send(display_id=51, phone_number='0900000051', fields={'radio': {'radio_input_1': usb, 'radio_input_2': 'SKETCHUP LIBRARY USB'}})
+        self.send(display_id=52, phone_number='0900000052', fields={'radio': {'radio_input_1': 'Gói đặc biệt tháng 11'}})
+        self.process()
+        combo_row = WebcakeWebhookInbox.objects.get(display_id='50')
+        usb_row = WebcakeWebhookInbox.objects.get(display_id='51')
+        self.assertEqual(combo_row.state, 'accepted', combo_row.reason)
+        self.assertEqual((combo_row.normalized['amount'], combo_row.normalized['shipping']), ('1499', '0'))
+        self.assertEqual(usb_row.state, 'accepted', usb_row.reason)
+        self.assertEqual((usb_row.normalized['amount'], usb_row.normalized['shipping']), ('1299', '80'))
+        unread = WebcakeWebhookInbox.objects.get(display_id='52')
+        self.assertEqual(unread.state, 'pending')  # an unreadable choice waits for a mapping, never dropped
+        out = StringIO(); call_command('auto_resolve_review', stdout=out)
+        unread.refresh_from_db(); self.assertEqual(unread.state, 'pending')
+
     def test_no_product_chosen_is_dropped_but_unmapped_product_waits(self):
         self.send(display_id=40, fields={'radio': {}})
         self.process()
