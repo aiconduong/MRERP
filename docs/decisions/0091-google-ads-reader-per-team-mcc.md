@@ -39,7 +39,7 @@ Màn Cấu hình kết nối ([ADR-0090](0090-connection-settings-redesign.md)) 
 ### 2. Bộ đọc riêng `google-ads-reader`
 Cùng khuôn [ADR-0035](0035-facebook-reader-isolation.md):
 - **Cách ly:** non-root, filesystem chỉ đọc trừ thư mục khóa, không DB, không Docker socket.
-- **Mạng:** egress chỉ tới `oauth2.googleapis.com` và `googleads.googleapis.com`. CRM gọi bộ đọc qua mTLS trên mạng nội bộ.
+- **Mạng:** giống bộ đọc Facebook: CRM gọi bộ đọc qua mTLS trên mạng nội bộ `reader-private`; bộ đọc ra Internet qua `reader-egress`. Mạng egress của VPS không lọc theo tên miền, nên giới hạn "chỉ `oauth2.googleapis.com` và `googleads.googleapis.com`" được bảo đảm trong code bộ đọc (từ chối mọi URL khác, không theo redirect, không dùng proxy), không phải ở tầng mạng.
 - **Lưu khóa:**
   - File JSON được trình duyệt mã hóa (RSA-OAEP + AES-GCM, cùng cơ chế token Facebook), CRM chỉ chuyển tiếp phong bì.
   - Bộ đọc giải mã và lưu theo nguồn `gteam-<12 hex>`, kèm một bản khóa trước để quay lại (như [ADR-0088](0088-keep-previous-token-and-restore.md)).
