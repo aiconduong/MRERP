@@ -1,7 +1,7 @@
+import { isAdsTitle } from '../components/PlatformIcons'
 import { historyBounds, limitHistory } from './history-access'
 import { ProductReportWorkspace } from './ProductReportWorkspace'
 import { withDefaultCRMTeam } from './team-selection'
-import { SalesFxInput } from './SalesFxInput'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { crm, money, type CRMContext, type PerformanceReport, type PerformanceRow, type Report } from './crm-api'
@@ -55,7 +55,7 @@ export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
   const params = new URLSearchParams(search), tab = params.get('tab') === 'products' ? 'products' : params.get('tab') === 'performance' ? 'performance' : 'sales'
   const month = params.get('month') || currentMonth()
   const team = params.get('team') || ''
-  const adsPeople = (context.report_employees ?? context.performance_employees ?? context.employees).filter(p => p.team_uuid === team && p.job_title === 'Nhân sự chạy Ads' && !['leader', 'manager', 'ceo'].includes(p.rank ?? ''))
+  const adsPeople = (context.report_employees ?? context.performance_employees ?? context.employees).filter(p => p.team_uuid === team && isAdsTitle(p.job_title) && !['leader', 'manager', 'ceo'].includes(p.rank ?? ''))
   const metric = params.get('metric') || 'personal_sales'
   const canWrite = context.role === 'ceo' || context.role === 'leader'
   const changed = useCallback(() => {
@@ -173,10 +173,9 @@ export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
     <div className="crm-report-topline">
     <nav className="crm-report-tabs" aria-label="Loại báo cáo"><a href="/crm/reports?tab=sales" aria-current={tab === 'sales' ? 'page' : undefined} onClick={e => switchTab(e, 'sales')}>Tổng hợp MKT</a><a href="/crm/reports?tab=products" aria-current={tab === 'products' && !params.get('employee') ? 'page' : undefined} onClick={e => switchTab(e, 'products')}>Tổng hợp sản phẩm</a><a href="/crm/reports?tab=performance" aria-current={tab === 'performance' ? 'page' : undefined} onClick={e => switchTab(e, 'performance')}>Xếp hạng & hiệu suất</a>{adsPeople.map(p => <a className="report-ads-tab" key={p.uuid} title={p.name} href={employeeHref(p.uuid)} aria-current={tab === 'products' && params.get('employee') === p.uuid ? 'page' : undefined} onClick={e => selectAds(e, p.uuid)}>{p.code}</a>)}</nav>
     <div className="report-quick-controls" ref={setCompactTools}/>
-    {tab === 'sales' && <details className="report-sync-menu"><summary>Đồng bộ &amp; tỷ giá<Chevron/></summary><div className="report-sync-content">
+    {tab === 'sales' && <details className="report-sync-menu"><summary>Đồng bộ<Chevron/></summary><div className="report-sync-content">
       <div className="report-tools-bar"><div className="sheet-source-tools">
         <span className="crm-sales-source">Nguồn báo cáo: API trực tiếp</span>
-        {team && <SalesFxInput key={`${team}/${params.get('from')?.slice(0, 7)}`} team={team} month={params.get('from')?.slice(0, 7) || ''} editable={['ceo', 'accountant'].includes(context.role)} onSaved={changed}/>}
         {params.get('report_source') === 'facebook_sheet' && context.role !== 'accountant' && <div className="report-collection-actions" ref={setCollectionActions}/>}
         {!canWrite && <><button onClick={changed} disabled={loading || (params.get('report_source') === 'facebook_sheet' && !team)} aria-label="Làm mới" aria-busy={loading}>{loading ? 'Đang làm mới…' : 'Làm mới'}</button>
         <button aria-expanded={dataOpen} aria-controls="report-data-panel" onClick={() => dataOpen ? closeData() : setDataOpen(true)}>Dữ liệu</button></>}

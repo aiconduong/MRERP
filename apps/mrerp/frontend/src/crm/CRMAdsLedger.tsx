@@ -1,9 +1,10 @@
 import { ReportHorizontalScroll } from './ReportHorizontalScroll'
-import { Fragment, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { Fragment, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { money, sheetMoney, type CRMContext, type Report } from './crm-api'
 import { CpqcTrace, type CpqcCell } from './CpqcTrace'
 import { rankSales, type SalesSort } from './sales-ranking'
 import { cpqcRatio as ratio } from './cpqc-ratio'
+import { PlatformIcons, platformsForTitle } from '../components/PlatformIcons'
 import './crm-ads-ledger.css'
 
 type Metrics = { sales_confirmed_zero?: boolean; sales_partial?: boolean; count?: number | string | null; value?: string | number | null; ad_cost?: string | number | null; ratio_applicable?: boolean }
@@ -24,8 +25,8 @@ function valueText(data: Metrics, key: Metric, sheet = false) {
   return key === 'count' ? Number(data.count).toLocaleString('vi-VN') : (sheet ? sheetMoney(data[key]) : money(data[key])).replace(/\s*₫$/, '')
 }
 
-export function CRMAdsLedger({ report, context, from, to, sample, onEmployee, density, sort = 'revenue', onOrders, onCost, groupLabel = 'Nhân sự', compact = false }: {
-  compact?: boolean
+export function CRMAdsLedger({ report, context, from, to, sample, onEmployee, density, sort = 'revenue', onOrders, onCost, groupLabel = 'Nhân sự', compact = false, side, sideLabel = '' }: {
+  compact?: boolean; side?: ReactNode; sideLabel?: string
   report: Report; context: CRMContext; from: string; to: string; sample: boolean; onEmployee: (id: string) => void; density: string; sort?: SalesSort; onOrders?: (cell: CpqcCell) => void; onCost?: (cell: CpqcCell) => void; groupLabel?: string
 }) {
   const ledger = useRef<HTMLDivElement>(null)
@@ -65,7 +66,7 @@ export function CRMAdsLedger({ report, context, from, to, sample, onEmployee, de
   }
   const coverage = report.source === 'facebook_sheet' && <p className="ads-definition" role="status">CPQC có dữ liệu: {report.coverage?.metrics?.ad_cost?.days ?? 0}/{length} ngày · Doanh số: {report.coverage?.metrics?.value?.days ?? 0}/{length} ngày · Số đơn: {report.coverage?.metrics?.count?.days ?? 0}/{length} ngày{report.issues?.length ? ' · Còn nguồn cần đối chiếu' : ''}</p>
   if (!daily && people.length) return <div className="empty"><h3>Chưa có số liệu chi tiết theo ngày</h3><p>Chọn tổng hợp theo Nhân sự để xem tổng kỳ.</p></div>
-  return <div className={`crm-ads-report ${density === 'comfortable' ? 'ads-comfortable' : ''}`} style={{ '--ads-days': days.length } as CSSProperties}>
+  return <div className={`crm-ads-report ${density === 'comfortable' ? 'ads-comfortable' : ''} ${side ? 'ads-has-side' : ''}`} style={{ '--ads-days': days.length } as CSSProperties}>
     {!compact && <details className="report-display-options" open><summary hidden={!compact}>Hiển thị bảng</summary><div className="ads-window-tools">
       <button type="button" aria-label="Khoảng ngày trước" disabled={start === first} onClick={() => { setOffset(Math.max(0, offset - windowSize)); setInspection('') }}>Trước</button>
       <label className="ads-start"><span className="sr-only">Khoảng ngày đang xem</span><select aria-label="Khoảng ngày đang xem" value={start} onChange={e => { setOffset(Number(e.target.value) - first); setInspection('') }}>{windows.map(day => <option key={day} value={day}>{dayLabel(day)} – {dayLabel(Math.min(last, day + windowSize - 1))}</option>)}</select></label>
@@ -78,18 +79,22 @@ export function CRMAdsLedger({ report, context, from, to, sample, onEmployee, de
     <div ref={ledger} className="table-wrap ads-ledger" tabIndex={0} role="region" aria-label="Bảng Ads gộp theo nhân sự và ngày">
       <table>
         <caption className="sr-only">Nhân sự xếp theo {sort === 'revenue' ? 'doanh số giảm dần' : sort === 'ratio' ? '%CPQC tăng dần' : 'doanh số trừ CPQC giảm dần'} trong kỳ; thiếu dữ liệu xếp cuối. Bốn chỉ số mỗi nhân sự. Tổng kỳ {from || dayISO(first)} đến {to || dayISO(last)}, không thay đổi khi chuyển khoảng ngày.</caption>
-        <colgroup><col className="ads-person-col"/><col className="ads-metric-col"/><col className="ads-total-col"/>{days.map(day => <col key={day}/>)}</colgroup>
-        <thead><tr><th className="ads-person" scope="col">{groupLabel}</th><th className="ads-metric" scope="col">Chỉ số</th><th className="ads-period-total" scope="col">Tổng kỳ<small>{dayLabel(first)}–{dayLabel(last)}</small></th>{days.map(day => <th key={day} scope="col">{dayLabel(day)}<small>{new Intl.DateTimeFormat('vi-VN', { weekday: 'short', timeZone: 'UTC' }).format(day * dayMs)}</small></th>)}</tr></thead>
+        <colgroup>{side && <col className="ads-side-col"/>}<col className="ads-person-col"/><col className="ads-metric-col"/><col className="ads-total-col"/>{days.map(day => <col key={day}/>)}</colgroup>
+        <thead><tr>{side && <th className="ads-side" scope="col">{sideLabel}</th>}<th className="ads-person" scope="col">{groupLabel}</th><th className="ads-metric" scope="col">Chỉ số</th><th className="ads-period-total" scope="col">Tổng kỳ<small>{dayLabel(first)}–{dayLabel(last)}</small></th>{days.map(day => <th key={day} scope="col">{dayLabel(day)}<small>{new Intl.DateTimeFormat('vi-VN', { weekday: 'short', timeZone: 'UTC' }).format(day * dayMs)}</small></th>)}</tr></thead>
         <tbody className="ads-aggregate">{metrics.map(([key, label], i) => <tr className={`ads-metric-${key}`} key={key} style={{ '--ads-index': i } as CSSProperties}>
+          {i === 0 && side && <td className="ads-side" rowSpan={4}>{side}</td>}
           {i === 0 && <th className="ads-person" rowSpan={4} scope="rowgroup">Tổng cộng<small>{people.length} {groupLabel === 'Sản phẩm' ? 'sản phẩm' : 'nhóm nhân sự'}</small></th>}
           <th className="ads-metric" scope="row">{sheet && key === 'value' ? 'Doanh số' : label}</th>{amount(report.metrics, key, 'Tổng cộng · Tổng kỳ', true)}{days.map(day => <Fragment key={day}>{amount(dailyTotals.get(dayISO(day)) ?? emptyCell, key, `Tổng cộng · ${dayLabel(day)}`)}</Fragment>)}
         </tr>)}</tbody>
-        {visible.map(person => {
+        {visible.map((person, position) => {
           const ref = context.employees.find(e => e.uuid === (sheet ? person.key.split('/').at(-1) : person.key))
           const metadata = person as typeof person & { name?: string; employee_code?: string; employee_uuid?: string | null }
+          const owner = metadata.employee_uuid || ref?.uuid || (sheet ? person.key.split('/').at(-1) : person.key)
+          const platforms = platformsForTitle([...(context.performance_employees ?? []), ...context.employees].find(e => e.uuid === owner)?.job_title)
           const name = metadata.name || ref?.name || (person.key === 'unassigned' ? 'Chưa phân công / Chi phí chung' : 'Nhân sự lưu trong lịch sử')
           const code = metadata.employee_code || ref?.code
           return <tbody className="ads-person-group" key={person.key}>{metrics.map(([key, label], i) => <tr className={`ads-metric-${key}`} key={key}>
+            {i === 0 && side && <td className="ads-side ads-side-person" rowSpan={4}><div className="ads-side-box"><span className="ads-side-index">{(current - 1) * pageSize + position + 1}</span><PlatformIcons platforms={platforms}/></div></td>}
             {i === 0 && <th className="ads-person" rowSpan={4} scope="rowgroup"><span className="ads-person-name">{name}</span><small hidden={groupLabel === 'Sản phẩm'}>{code || (person.key.endsWith('/__unassigned__') || person.key === 'unassigned' ? 'Chờ xác nhận nhân sự' : 'Chưa có mã ERP')}</small>{!sheet && !sample && person.key !== 'unassigned' && (context.team_read_access || context.role !== 'ads' || person.key === context.employee_uuid) && <button className="ads-orders" type="button" aria-label={`Xem đơn của ${name}`} onClick={() => onEmployee(person.key)}>Xem đơn</button>}</th>}
             <th className="ads-metric" scope="row">{sheet && key === 'value' ? 'Doanh số' : label}</th>{amount(person, key, `${name} · Tổng kỳ`, true, {team: sheet ? person.key.split('/')[0] : '', employee: metadata.employee_uuid || ref?.uuid || (sheet ? person.key.split('/').at(-1)! : person.key), date: '', label: `${name} · Tổng kỳ`})}{days.map(day => <Fragment key={day}>{amount(index.get(`${person.key}/${dayISO(day)}`) ?? emptyCell, key, `${name} · ${dayLabel(day)}`, false, report.source === 'facebook_sheet' && !!metadata.employee_uuid && (groupLabel === 'Sản phẩm' || context.team_read_access || context.role !== 'ads' || person.key.split('/')[1] === context.employee_uuid) ? { account: report.selected_account, team: person.key.split('/')[0], employee: person.key.split('/')[1], date: dayISO(day), label: `${name} · ${dayLabel(day)}` } : undefined)}</Fragment>)}
           </tr>)}</tbody>

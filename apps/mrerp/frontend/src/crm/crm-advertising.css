@@ -35,3 +35,44 @@
 .crm-advertising .advertising-refresh-status,.crm-advertising .advertising-refresh-error{position:absolute;bottom:35px;right:10px;z-index:4;background:var(--paper);border:1px solid var(--line);padding:8px 12px;margin:0;font-size:12px;max-width:calc(100% - 20px)}
 .crm-advertising .advertising-refresh-status{pointer-events:none}
 @media(max-width:700px){.crm-advertising .crm-sales-primary-toolbar{display:grid;grid-template-columns:1fr 1fr}.crm-advertising .product-detail-tools label{flex:1;min-width:125px}.crm-advertising .product-detail-tools select{width:100%;max-width:100%}.crm-advertising .product-period-total{flex:1}.crm-advertising>.crm-sales-source{white-space:nowrap;overflow:auto}.crm-advertising .advertising-title{font-size:14px}}
+/* One compact working bar (title, filters, sync status, actions) so the ledger gets the height. */
+.crm-advertising .ads-compact-toolbar{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 0;margin:0;border-bottom:1px solid var(--line)}
+.crm-advertising .ads-compact-toolbar .advertising-title{margin:0 6px 0 0;font-size:16px;line-height:30px;white-space:nowrap}
+.crm-advertising .ads-compact-toolbar .ads-filter{display:block;margin:0}
+.crm-advertising .ads-compact-toolbar select,.crm-advertising .ads-compact-toolbar input,.crm-advertising .ads-compact-toolbar button{height:30px;min-height:30px;padding:3px 8px;font-size:12px}
+.crm-advertising .ads-compact-toolbar input[type=month]{width:138px}
+.crm-advertising .ads-compact-toolbar select{width:auto;min-width:110px;max-width:220px}
+.crm-advertising .ads-compact-toolbar .ads-employee-filter select{max-width:240px}
+.crm-advertising .ads-toolbar-gap{flex:1}
+.crm-advertising .ads-compact-toolbar .ads-freshness{margin:0;padding:0;font-size:11px;white-space:nowrap;color:var(--muted);display:inline-flex;align-items:center;gap:5px}
+.crm-advertising .ads-fresh-dot{width:7px;height:7px;border-radius:50%;background:#b8b8ad}.crm-advertising .ads-fresh-dot.on{background:#1f9d55}
+.crm-advertising .ads-compact-toolbar .report-collection-actions{display:flex;gap:6px;align-items:center}
+.crm-advertising .ads-compact-toolbar .ads-fullscreen-button{margin-left:0}
+.crm-advertising .crm-product-detail .product-detail-tools{border-top:0;padding:4px 0}
+@media(max-width:700px){.crm-advertising .ads-compact-toolbar{display:flex}.crm-advertising .ads-compact-toolbar .advertising-title{width:100%}.crm-advertising .ads-toolbar-gap{display:none}.crm-advertising .ads-compact-toolbar .ads-filter{flex:1 1 140px}.crm-advertising .ads-compact-toolbar select,.crm-advertising .ads-compact-toolbar input[type=month]{width:100%;max-width:none}}
+.crm-app .crm-advertising .ads-compact-toolbar .ads-employee-filter{min-width:0}
+/* Denser ledger rows: currency on the same line, tighter padding → more rows per screen. */
+.crm-advertising .product-detail-table th,.crm-advertising .product-detail-table td{padding:6px 10px}
+.crm-advertising .product-detail-table td small{display:inline;margin:0 0 0 4px}
+@media(max-width:700px){
+.crm-advertising .ads-compact-toolbar{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.crm-advertising .ads-compact-toolbar .advertising-title,.crm-advertising .ads-compact-toolbar .ads-freshness,.crm-advertising .ads-compact-toolbar .report-collection-actions{grid-column:1/-1}
+.crm-app .crm-advertising .ads-compact-toolbar .ads-filter{min-width:0;width:auto;grid-column:auto}
+.crm-advertising .ads-compact-toolbar select,.crm-advertising .ads-compact-toolbar input[type=month],.crm-advertising .ads-compact-toolbar button{width:100%;min-width:0;max-width:none}
+.crm-advertising .ads-compact-toolbar .report-collection-actions>*{flex:1}
+}
+/* Day / Product / Total live in the top bar (portal from CRMProductCosts). */
+.crm-advertising .ads-product-tools{display:contents}
+.crm-advertising .ads-product-tools .product-detail-tools{display:contents}
+.crm-advertising .ads-product-tools label{font-size:0;margin:0;display:block}
+.crm-advertising .ads-product-tools select{font-size:12px;height:30px;min-height:30px;padding:3px 8px;width:auto;min-width:120px;max-width:280px}
+.crm-advertising .ads-product-tools .product-period-total{margin:0 0 0 6px;font-size:11px;white-space:nowrap;display:inline-flex;align-items:baseline;gap:6px}
+.crm-advertising .ads-product-tools .product-period-total strong{font-size:16px}
+@media(max-width:700px){.crm-advertising .ads-product-tools select{width:100%;max-width:none;min-width:0}.crm-advertising .ads-product-tools .product-period-total{grid-column:1/-1;margin:0}}
+/* 18/11: no sync text or fullscreen in the bar; actions right-aligned; table starts higher. */
+.crm-advertising .ads-compact-toolbar{padding:4px 0}
+.crm-advertising .ads-compact-toolbar .report-collection-actions{margin-left:auto}
+.crm-advertising .ads-product-tools select{max-width:230px}
+.crm-advertising .ads-compact-toolbar .ads-employee-filter select{max-width:200px}
+.crm-sync-drawer .ads-last-updated{display:block;margin:2px 0 0;padding:0;font-size:12px}
+@media(max-width:700px){.crm-advertising .ads-compact-toolbar .report-collection-actions{margin-left:0}}

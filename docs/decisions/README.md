@@ -172,6 +172,7 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0088 — Giữ một bản token trước và quay lại từ giao diện](0088-keep-previous-token-and-restore.md) — Accepted 18/11.
 - [ADR-0085 — Tự động xử lý "Cần kiểm tra" của đơn Webcake](0085-auto-resolve-order-review.md) — Accepted 18/11.
 - [ADR-0083 — Tài khoản quảng cáo không chạy chỉ được đọc một lần mỗi ngày](0083-idle-accounts-daily-read-only.md) — Accepted 17/11.
+- [ADR-0084 — Tỷ giá chốt ngày 05 và cột thông báo target trên Tổng hợp MKT](0084-monthly-fx-day-five-and-target-notice.md) — Accepted 18/11.
 - [ADR-0082 — Chỉ giữ dòng chi phí CPQC của bản đang được báo cáo dùng](0082-keep-only-published-cpqc-snapshot-rows.md) — Accepted 17/11.
 - [ADR-0081 — Kết quả báo cáo dùng chung cho người đọc cả Team và giữ sẵn](0081-shared-team-report-cache.md) — Accepted 17/11.
 - [ADR-0080 — Cấu hình kết nối theo Team: API Webcake và một nguồn CPQC](0080-leader-team-ad-accounts.md) — Proposed 14/11; chờ duyệt mockup `tmp/team-source-panel`, chưa code.

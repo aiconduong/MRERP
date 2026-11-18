@@ -3,6 +3,7 @@ from .webcake_teams import WebcakeTeamConfigurationView, WebcakePageAllocationVi
 from .webcake_sync import WebcakeSyncResultView
 from .webcake_api_configurations import WebcakeCreateConfigurationView
 from .sales_fx import SalesExchangeRateView
+from .sales_target import SalesTargetView
 from .revenue_trace import RevenueTraceView
 from .webcake_blacklist import BlacklistView
 from .webcake_review import WebcakeReviewView, WebcakeReviewDetailView, WebcakeVersionView
@@ -41,6 +42,7 @@ urlpatterns = [
     path('reports/products/', ProductReportView.as_view()),
     path('reports/products/sources/', ProductSourcesView.as_view()),
     path("reports/sales-fx/", SalesExchangeRateView.as_view()),
+    path("reports/sales-target/", SalesTargetView.as_view()),
     path("webcake/connections/", WebcakeConnectionsView.as_view()),
     path("webcake/setup/", WebcakeSetupView.as_view()),
     path("webcake/manage/", WebcakeManageView.as_view()),

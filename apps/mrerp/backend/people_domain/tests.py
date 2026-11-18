@@ -34,10 +34,13 @@ class PeopleApiTests(APITestCase):
         self.assertNotIn("national_id", response.data["results"][0])
         self.assertNotIn("employment_status", response.data["results"][0])
 
-    def test_leader_sees_all_teams_without_sensitive_fields(self):
+    def test_leader_sees_only_led_teams_without_sensitive_fields(self):
+        # ADR-0084: a Leader sees only the Teams they lead (ALPHA here), plus themself.
         response = self.list_employees(self.leader)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["count"], 6)
+        alpha = Team.objects.get(code="ALPHA")
+        self.assertEqual(response.data["count"], Employee.objects.filter(team=alpha).count())
+        self.assertTrue(all(str(item["team"]) == str(alpha.pk) for item in response.data["results"]))
         self.assertIn("employment_status", response.data["results"][0])
         self.assertNotIn("national_id", response.data["results"][0])
         probation = next(item for item in response.data["results"] if item["employee_code"] == "TRY-ALPHA-01")

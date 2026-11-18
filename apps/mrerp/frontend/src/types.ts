@@ -43,6 +43,9 @@ export type Employee = {
   display_name: string
   job_title: string
   job_title_options?: string[]
+  market?: string
+  market_options?: string[]
+  can_edit?: boolean
   team: string | null
   team_name: string | null
   employment_status?: 'probation' | 'official' | 'paused' | 'terminated'

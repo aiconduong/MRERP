@@ -28,12 +28,13 @@ async function fixture(context: BrowserContext, role = 'ceo') {
   })
   return calls
 }
+// The first column is the month notice (target, ADS, rate) beside the person column.
 const url = '/crm/reports?tab=sales&from=2026-10-01&to=2026-10-31'
 test('Short selected period keeps the full-width mockup frame and aligned amounts', async ({ page, context }) => {
   await fixture(context); await page.setViewportSize({ width: 1920, height: 1080 })
   await page.goto(url.replace('to=2026-10-31', 'to=2026-10-05'))
   await page.getByRole('button', { name: 'Toàn màn hình', exact: true }).click()
-  const widths = await page.locator('.ads-ledger thead th').evaluateAll(cells => cells.slice(3).map(e => e.getBoundingClientRect().width))
+  const widths = await page.locator('.ads-ledger thead th').evaluateAll(cells => cells.slice(4).map(e => e.getBoundingClientRect().width))
   expect(widths).toHaveLength(5); expect(widths.every(w => w >= 118)).toBe(true)
   expect((await page.locator('.ads-ledger').boundingBox())!.width).toBeGreaterThan(1850)
   const sizes = await page.locator('.ads-ledger').evaluate(e => ({ content: e.scrollWidth, frame: e.clientWidth }))
@@ -65,7 +66,7 @@ test('Grouped report uses employee-day data, exact ratios, unknown costs and fix
   await expect(page.locator('.report-display-options')).toHaveCount(0)
   await page.locator('.ads-ledger').evaluate(el => { el.scrollLeft = 700 })
   expect(await page.locator('.ads-aggregate .ads-period-total').allTextContents()).toEqual(total); expect(calls.length).toBe(n)
-  await expect(page.locator('.ads-ledger thead th')).toHaveCount(34)
+  await expect(page.locator('.ads-ledger thead th')).toHaveCount(35)
   await expect(page.locator('.ads-ledger thead')).toContainText('31/10')
 })
 test('Employee filter and view persist in URL; Ads cannot open peer orders', async ({ page, context }) => {
@@ -105,18 +106,18 @@ test('Sparse data never removes calendar days; default month and explicit 30-day
   await page.goto('/crm/reports?tab=sales')
   await expect(page).toHaveURL(/from=2026-10-01&to=2026-10-31/)
   await expect(page.locator('.report-display-options')).toHaveCount(0)
-  await expect(page.locator('.ads-ledger thead th')).toHaveCount(34)
+  await expect(page.locator('.ads-ledger thead th')).toHaveCount(35)
   expect(calls.every(q => q.includes('from=2026-10-01') && q.includes('to=2026-10-31'))).toBe(true)
   await expect(page.locator('.ads-person-group').first().locator('.ads-metric-ad_cost .ads-day-value').last()).toHaveText('—')
   await expect(page.getByRole('combobox', { name: 'Nhân sự', exact: true })).toBeVisible()
   await page.goto('/crm/reports?tab=sales&team=t1&from=2026-10-01&to=2026-10-30')
-  await expect(page.locator('.ads-ledger thead th')).toHaveCount(33)
+  await expect(page.locator('.ads-ledger thead th')).toHaveCount(34)
   await page.reload()
-  await expect(page.locator('.ads-ledger thead th')).toHaveCount(33)
+  await expect(page.locator('.ads-ledger thead th')).toHaveCount(34)
   await page.getByRole('button', { name: 'Kỳ báo cáo: 2026-10', exact: true }).click()
   await page.getByRole('button', { name: 'Tháng 11 năm 2026', exact: true }).click()
   await expect(page).toHaveURL(/from=2026-11-01&to=2026-11-30/)
-  await expect(page.locator('.ads-ledger thead th')).toHaveCount(33)
+  await expect(page.locator('.ads-ledger thead th')).toHaveCount(34)
   await page.goBack()
   await expect(page.locator('.ads-ledger thead')).toContainText('30/10')
 })

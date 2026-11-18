@@ -64,10 +64,27 @@ def _update_employee_details(*, actor, employee: Employee, validated_data: dict)
             raise ValidationError({"version": "Hồ sơ đã thay đổi. Hãy tải lại trước khi lưu."})
         if 'job_title' in validated_data and validated_data['job_title'] != locked.job_title:
             from .job_titles import job_title_options
-            if not actor.has_perm('people_domain.change_employee'):
-                raise PermissionDenied('Chỉ HR/CEO được sửa vị trí.')
             if validated_data['job_title'] and validated_data['job_title'] not in job_title_options(locked):
-                raise ValidationError({'job_title': 'Chọn vị trí phù hợp với Team.'})
+                raise ValidationError({'job_title': 'Leader và CEO không có vị trí; người khác chọn vị trí phù hợp với Team.'})
+        from .access import can_edit_employee, is_full_editor
+        own = getattr(actor, 'employee_profile', None)
+        self_service = own is not None and own.pk == locked.pk and set(validated_data) <= {'display_name', 'date_of_birth', 'address'}
+        if self_service:
+            pass  # Own profile: the self serializer already limits the fields.
+        elif not can_edit_employee(actor, locked):
+            raise PermissionDenied('Bạn không có quyền sửa hồ sơ nhân sự này.')
+        if not self_service and not is_full_editor(actor):
+            from .access import LEADER_EDIT_FIELDS
+            if set(validated_data) - LEADER_EDIT_FIELDS:
+                raise PermissionDenied('Leader chỉ sửa họ tên, vị trí, thị trường và cấp bậc.')
+        if 'rank' in validated_data and validated_data['rank'] != locked.rank:
+            # Staff <-> Trưởng nhóm here; Leader/CEO ranks follow the access bundle in Admin Panel.
+            if {validated_data['rank'], locked.rank} - {'staff', 'captain'}:
+                raise ValidationError({'rank': 'Chỉ đổi giữa Staff và Trưởng nhóm; Leader/CEO đổi trong Admin Panel.'})
+        if 'market' in validated_data and validated_data['market'] != locked.market:
+            from .markets import market_options
+            if validated_data['market'] and validated_data['market'] not in market_options(locked):
+                raise ValidationError({'market': 'CEO và Team BackOffice không chọn thị trường; còn lại chọn Philippines, Thái Lan hoặc Malaysia.'})
         if "joined_on" in validated_data:
             from .models import AccountHandover
             if not actor.has_perm("people_domain.change_employee"):

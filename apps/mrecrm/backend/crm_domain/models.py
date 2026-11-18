@@ -13,6 +13,19 @@ class SalesExchangeRate(models.Model):
         constraints = [models.UniqueConstraint(fields=['team_uuid', 'month'], name='sales_fx_team_month')]
 
 
+class SalesMonthTarget(models.Model):
+    """Header notice only (target and ADS %); never used in any report calculation."""
+    team_uuid = models.UUIDField()
+    month = models.CharField(max_length=7)
+    target = models.DecimalField(max_digits=16, decimal_places=0, default=0)
+    ads_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    version = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['team_uuid', 'month'], name='sales_target_team_month')]
+
+
 class ReportPublication(models.Model):
     key = models.CharField(max_length=180, unique=True)
     month = models.CharField(max_length=7, db_index=True)
