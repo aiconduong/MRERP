@@ -27,10 +27,6 @@ class AdversarialAuthorizationTests(TestCase):
         self.transport = transport_patch.start()
         self.addCleanup(transport_patch.stop)
         self.transport.return_value.open.side_effect = self.erp_response
-        from datetime import datetime, timezone as tz
-        clock = patch('crm_domain.current_month.timezone.now', return_value=datetime(2026, 11, 5, 3, tzinfo=tz.utc))
-        clock.start()  # FX writes are allowed on day 5 of the current month.
-        self.addCleanup(clock.stop)
         self.orders = []
         for code, team in [('allowed', self.a), ('read-only', self.b)]:
             self.orders.append(Order.objects.create(

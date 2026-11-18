@@ -32,7 +32,7 @@ for (const mobile of [false,true]) test(`compact Facebook configuration ${mobile
   await page.goto(route)
   const toggle=page.getByRole('button',{name:'Dữ liệu',exact:true})
   await expect(page.locator('.report-refresh-panel')).toHaveCount(0)
-  // The data panel lives in the "Đồng bộ" menu, shown to Ads viewers (Leaders configure tokens on Cấu hình kết nối).
+  // The data panel lives in the "Đồng bộ & tỷ giá" menu, shown to Ads viewers (Leaders configure tokens on Cấu hình kết nối).
   await page.locator('.report-sync-menu > summary').click()
   await toggle.click()
   await expect(page.getByText('Có dữ liệu 1/2')).toBeVisible()

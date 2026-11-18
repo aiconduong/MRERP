@@ -24,7 +24,6 @@ Tài liệu này là contract nội bộ của slice People/HR Phase 1. [Data ow
 - `display_name`;
 - `employee_code`;
 - `job_title`;
-- `market` (thị trường, [ADR-0084](../decisions/0084-monthly-fx-day-five-and-target-notice.md));
 - `team_uuid` và tên hiển thị.
 
 Staff nhận `basic` trong cùng Team; Leader nhận `basic` toàn công ty. Projection `hr_detail` dành cho HR và CEO, bổ sung username/account mapping, CCCD, ngày sinh, địa chỉ và employment status. Leader nhận employment status của target trong command promotion nhưng field nhạy cảm không xuất hiện trong directory payload.
@@ -169,15 +168,3 @@ GET employees nhận employment_status=official hoặc probation, lọc trước
 **Đã chốt theo yêu cầu trực tiếp:** Trend Ads do Vương Đình Tâm (MRE020) lãnh đạo; Trend Test do Phạm Hải Ninh (MRE005) lãnh đạo. Tạo hai Team với UUID riêng, chuyển hai Leader bằng dịch vụ membership có lịch sử và audit; không sửa UUID/Team của dữ liệu CRM lịch sử. Lệnh `split_trend_teams --actor <mã CEO> --apply` thực hiện có transaction, kiểm tra danh tính và quyền, chạy lại không tạo trùng. Không có `--apply` chỉ xem trước.
 
 **Đang chờ danh sách:** 19 Staff chưa có vị trí Ads/Test giữ nguyên trong Team TREND cũ. Người dùng xác nhận sẽ cung cấp phân nhóm sau; chưa archive Team cũ, chưa suy vị trí hoặc chuyển hàng loạt. BackOffice chỉ có vị trí hành chính/kế toán theo ADR-0070, không chạy quảng cáo.
-
-## Vị trí và thị trường — 18/11/2026
-
-**Đã chốt** theo [ADR-0084](../decisions/0084-monthly-fx-day-five-and-target-notice.md), thay bốn nhãn của ADR-0070:
-- `job_title`: Ads Facebook, Ads Shopee, Ads Google, Ads TikTok, Test (Team thường); Kế toán, HCNS, Sale, Vận hành, Mua hàng (Team BackOffice). Leader và CEO không có vị trí. Mỗi người một vị trí; nền tảng (icon trên CRM) suy ra từ vị trí.
-- Nhân sự Ads = bốn vị trí Ads, cộng nhãn cũ "Nhân sự chạy Ads" cho tới khi HR chọn lại từng người. Migration đổi "Nhân sự Test" → "Test", "Hành chính nhân sự" → "HCNS".
-- `market`: một trong PH (Philippines), TH (Thái Lan), MY (Malaysia). CEO và Team BackOffice không chọn.
-- HR/CEO sửa (quyền `change_employee`, expected version, audit). Ô `ad_platforms` làm trong ngày đã bỏ (migration 0011).
-
-## Quyền sửa hồ sơ nhân sự — 18/11/2026
-
-**Đã chốt** theo [ADR-0084](../decisions/0084-monthly-fx-day-five-and-target-notice.md): Admin, HCNS và CEO thấy và sửa mọi nhân sự (HCNS thêm `promote_any_employee`, `manage_membership`, `view_company_directory`). Leader chỉ thấy và sửa nhân sự thuộc Team mình lead, giới hạn ở `display_name`, `rank` (Staff ↔ Trưởng nhóm), `job_title`, `market`. Payload có `can_edit` theo từng nhân sự.

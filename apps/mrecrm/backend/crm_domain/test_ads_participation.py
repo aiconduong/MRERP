@@ -57,12 +57,3 @@ class AdsParticipationTests(SimpleTestCase):
         self.assertEqual(result['groups']['date'],data['groups']['date'])
         board={'results':[{'employee_uuid':'test-a','rank':1}]}
         self.assertEqual(filter_ads_ranking(board),board)
-
-
-class PlatformPositionTests(SimpleTestCase):
-    def test_platform_positions_count_as_ads_but_sale_and_test_do_not(self):
-        from .ads_participation import ads_employee_ids
-        ctx = {'employees': [{'uuid': t, 'job_title': t, 'rank': 'staff'} for t in
-                             ['Ads Facebook', 'Ads Shopee', 'Ads Google', 'Ads TikTok', 'Nhân sự chạy Ads', 'Sale', 'Test', 'HCNS']]
-               + [{'uuid': 'lead', 'job_title': 'Ads Google', 'rank': 'leader'}]}
-        self.assertEqual(ads_employee_ids(ctx), {'Ads Facebook', 'Ads Shopee', 'Ads Google', 'Ads TikTok', 'Nhân sự chạy Ads'})

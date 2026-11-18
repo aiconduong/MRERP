@@ -142,7 +142,7 @@ for (const tab of ['sales', 'products'] as const) test(`${tab} recovers automati
 for (const tab of ['sales', 'products'] as const) test(`${tab}: manual Reload keeps the actual table and viewport`, async ({ page }) => {
   const { state, ledger, geometry, release } = await setup(page, tab)
   const before = await geometry(), reads = state.reads
-  if (tab === 'sales') await page.getByText('Đồng bộ', { exact: true }).click()
+  if (tab === 'sales') await page.getByText('Đồng bộ & tỷ giá', { exact: true }).click()
   state.hold = true
   await page.getByRole('button', { name: tab === 'sales' ? 'Làm mới' : 'Tải lại bảng', exact: true }).click()
   await expect(page.locator('.report-refresh-status')).toBeVisible()

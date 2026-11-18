@@ -1,4 +1,3 @@
-import { isAdsTitle } from '../components/PlatformIcons'
 import { historyBounds } from './history-access'
 import { createPortal } from 'react-dom'
 import { ReportFocus, ReportPeriod, ReportTeam } from './ReportQuickControls'
@@ -7,7 +6,6 @@ import { money, dateLabel, type Report, type CRMContext, type EmployeeMetrics } 
 import { sampleSalesContext, sampleSalesReport } from './sampleSalesReport'
 import { CRMProductCosts } from './CRMProductCosts'
 import { CRMAdsLedger } from './CRMAdsLedger'
-import { ReportMonthSide } from './ReportMonthSide'
 import { rankSales } from './sales-ranking'
 import { cpqcRatio } from './cpqc-ratio'
 import { monthPeriod } from './sales-period'
@@ -37,11 +35,6 @@ export function CRMReports({ report, context, search, loading, error, onApply, o
   const [density, setDensity] = useState('compact')
   const sort = 'revenue' as const
   const sample = import.meta.env.DEV && params.get('sample') === '1'
-  const sideTeam = params.get('team') || '', sideMonth = (params.get('from') || '').slice(0, 7)
-  // Stable element so the memoized ledger does not re-render on every parent render.
-  const side = useMemo(() => !sample && sideTeam && /^\d{4}-\d{2}$/.test(sideMonth)
-    ? <ReportMonthSide key={`${sideTeam}/${sideMonth}`} team={sideTeam} month={sideMonth} onFxSaved={onRetry}/> : undefined,
-  [sample, sideTeam, sideMonth])
   const waitingForTeam = !sample && params.get('report_source') === 'facebook_sheet' && !params.get('team')
   const result = useRef<HTMLElement>(null), fullscreenButton = useRef<HTMLButtonElement>(null)
   const scroll = useRef({ top: 0, left: 0 })
@@ -76,7 +69,7 @@ export function CRMReports({ report, context, search, loading, error, onApply, o
   const refs = useMemo(() => sample ? sampleSalesContext(context) : ['sheet', 'facebook_sheet'].includes(reportSource) ? { ...context, employees: context.performance_employees ?? context.employees } : context, [sample, context, reportSource])
   const activeParams = params
   const visibleReport = sample ? sampleSalesReport(context, Object.fromEntries(keys.map(k => [k, params.get(k) || '']))) : report
-  const people = refs.employees.filter(e => (sample || (isAdsTitle(e.job_title) && !['leader', 'manager', 'ceo'].includes(e.rank ?? ''))) && (!draft.team || e.team_uuid === draft.team))
+  const people = refs.employees.filter(e => (sample || (e.job_title === 'Nhân sự chạy Ads' && !['leader', 'manager', 'ceo'].includes(e.rank ?? ''))) && (!draft.team || e.team_uuid === draft.team))
   const sourceRows = visibleReport?.groups[dailyView ? 'employee_uuid' : group] ?? []
   const rows = group === 'date' ? sourceRows : rankSales(sourceRows, undefined, 'revenue'), pages = Math.max(1, Math.ceil(rows.length / size)), current = Math.min(page, pages)
   const m = visibleReport?.metrics ?? {}, activeTeam = refs.teams.find(t => t.uuid === activeParams.get('team'))
@@ -151,7 +144,7 @@ export function CRMReports({ report, context, search, loading, error, onApply, o
       {waitingForTeam && !loading && !error && !visibleReport && <div className="empty" role="status"><h3>Chọn Team để xem báo cáo</h3><p>Báo cáo chi phí cần một Team cụ thể để đối chiếu CPQC Facebook với số liệu Sheet.</p></div>}
       {!sample && error && <div className={`crm-error${visibleReport ? ' report-refresh-error' : ''}`} role="alert"><p>{visibleReport && 'Chưa cập nhật được. Đang giữ bảng trước đó. '}{error}</p><button onClick={onRetry}>Thử lại</button></div>}
       {!sample && loading && !visibleReport ? <div className="empty" role="status">Đang tải báo cáo…</div> : visibleReport && <>
-        {productView && visibleReport.product_costs ? <CRMProductCosts key={search} data={visibleReport.product_costs} density={density}/> : productView && visibleReport.source === 'sheet' ? <div className="product-sheet-unavailable" role="status"><h3>Chưa có chi phí Sheet theo sản phẩm</h3><p>Bản đã nhập chỉ có ngày, nhân sự và tổng tiền. Cần các dòng ITEM, MARKETER, CPQC và tỷ giá từ bảng chi phí Sheet để hiện bảng chi tiết này.</p><button disabled={!params.get('team')} onClick={() => onApply({ ...draft, view: 'product_day', report_source: 'facebook_sheet' })}>Xem chi tiết từ Facebook</button> <button onClick={() => changeView('employee_day')}>Về bảng nhân sự</button></div> : productView && visibleReport.source === 'facebook_sheet' ? (visibleReport.product_costs ? <CRMProductCosts key={search} data={visibleReport.product_costs} density={density}/> : <p role="status">Chưa tải được chi tiết sản phẩm.</p>) : dailyView ? <StableLedger compact={!!onToggleFocus} side={productView ? undefined : side} sideLabel={sideMonth ? `Tháng ${Number(sideMonth.slice(5))}` : ''} report={visibleReport} context={refs} from={params.get('from') || ''} to={params.get('to') || ''} sample={sample} onEmployee={onEmployee} density={density} sort={sort}/> : <>
+        {productView && visibleReport.product_costs ? <CRMProductCosts key={search} data={visibleReport.product_costs} density={density}/> : productView && visibleReport.source === 'sheet' ? <div className="product-sheet-unavailable" role="status"><h3>Chưa có chi phí Sheet theo sản phẩm</h3><p>Bản đã nhập chỉ có ngày, nhân sự và tổng tiền. Cần các dòng ITEM, MARKETER, CPQC và tỷ giá từ bảng chi phí Sheet để hiện bảng chi tiết này.</p><button disabled={!params.get('team')} onClick={() => onApply({ ...draft, view: 'product_day', report_source: 'facebook_sheet' })}>Xem chi tiết từ Facebook</button> <button onClick={() => changeView('employee_day')}>Về bảng nhân sự</button></div> : productView && visibleReport.source === 'facebook_sheet' ? (visibleReport.product_costs ? <CRMProductCosts key={search} data={visibleReport.product_costs} density={density}/> : <p role="status">Chưa tải được chi tiết sản phẩm.</p>) : dailyView ? <StableLedger compact={!!onToggleFocus} report={visibleReport} context={refs} from={params.get('from') || ''} to={params.get('to') || ''} sample={sample} onEmployee={onEmployee} density={density} sort={sort}/> : <>
         <div className="table-wrap crm-sales-ledger" tabIndex={0} role="region" aria-label="Bảng theo dõi bán hàng, cuộn để xem thêm"><table>
           <caption className="sr-only">Báo cáo {period}. Dòng tổng cộng cho toàn bộ kết quả đã lọc.</caption>
           <colgroup><col className="crm-sales-index-col"/><col className="crm-sales-name-col"/><col/><col/><col/><col/></colgroup>

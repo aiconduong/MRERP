@@ -45,6 +45,8 @@ Theo [ADR-0078](../decisions/0078-cpqc-request-budget.md), GET `/v1/legacy/cost-
 
 Listener dữ liệu 8443 giữ nguyên. Listener nội bộ 8444 dùng CA/client cấu hình riêng, không mount client cấu hình vào worker. POST cố định `/configuration/status`, `/configuration/challenge`, `/configuration/rotate`. Challenge RSA-OAEP/AES-GCM dùng một lần trong 5 phút. Chỉ reader giải mã; credential được kiểm tra ads_read và các tài khoản đã cấp trước atomic replace. Secret chuyển vào thư mục riêng chỉ reader mount writable; không mở filesystem còn lại.
 
+[ADR-0088](../decisions/0088-keep-previous-token-and-restore.md): mỗi lần thay token, reader giữ token đang dùng ở `<token>.previous` (0600, một bản). `/configuration/status` trả thêm `previous {configured, revision, saved_at}`, chỉ có fingerprint. `/configuration/restore {actor, accounts, source?}` kiểm token trước như rotate rồi hoán đổi hai file; kiểm tra không đạt thì không đổi gì. Xoá token riêng thì xoá luôn bản trước.
+
 CRM `/api/v1/crm/facebook/configuration/?team=UUID` GET trả `can_configure`; chỉ người được chỉ định nhận trạng thái nguồn. POST nhận action `challenge`, `rotate` hoặc `reconcile` và team; rotate chỉ nhận envelope mã hóa. Các vai trò khác bị chặn tại server. Mọi POST xác minh phiên/CSRF qua ERP và xác minh lại quyền trước khi gọi reader. Mất response sau lưu: reconcile đọc revision và cập nhật kết nối, không ghi lại credential. Token cũ không trả về UI.
 
 ## Giới hạn tháng hiện tại — 04/11/2026

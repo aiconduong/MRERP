@@ -1,7 +1,7 @@
 import type { Employee } from '../types'
 
 export const rankLabels: Record<string, string> = {
-  staff: 'Staff', captain: 'Trưởng nhóm', leader: 'Leader', manager: 'Manager', ceo: 'CEO',
+  staff: 'Staff', captain: 'Captain', leader: 'Leader', manager: 'Manager', ceo: 'CEO',
 }
 
 export function initials(employee?: Employee) {

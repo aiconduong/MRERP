@@ -28,6 +28,49 @@ def unpack(value, maximum):
         raise MetaError('invalid_data') from None
 
 
+def previous_path(source='legacy'):
+    path = token_path(source)
+    return path.with_name(path.name + '.previous')
+
+
+def previous_value(source='legacy'):
+    """The one kept previous token (ADR-0088), with the same checks as the current token."""
+    try:
+        value = previous_path(source).read_text(encoding='utf-8').strip()
+    except (OSError, ValueError):
+        return ''
+    return value if value and len(value) < 8192 and not any(c.isspace() for c in value) else ''
+
+
+def write_secret(path, value):
+    """Atomic 0600 write in the secret directory."""
+    temporary = path.with_name('.rotation-'+secrets.token_hex(12))
+    try:
+        with temporary.open('x', encoding='utf-8') as stream:
+            os.chmod(temporary, 0o600)
+            stream.write(value)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def account_listing(client, token):
+    available, listing = set(), []
+    fields = ('id', 'name', 'currency', 'timezone_name')
+    for row in client.pages('me/adaccounts', {'fields': 'id,name,currency,timezone_name'}):
+        if not isinstance(row, dict) or not re.fullmatch(r'act_\d{1,40}', str(row.get('id', ''))) or row['id'] in available:
+            raise MetaError('invalid_data')
+        available.add(row['id'])
+        if len(available) > 1000:
+            raise MetaError('invalid_data')
+        # ADR-0080: metadata for CRM to mirror a Team source's accounts.
+        if all(isinstance(row.get(k), str) and len(row[k]) <= 300 and token not in row[k] for k in fields):
+            listing.append({k: row[k] for k in fields})
+    return available, listing
+
+
 class Configuration:
     def __init__(self, revision, client):
         self.revision, self.client = revision, client
@@ -37,7 +80,49 @@ class Configuration:
 
     def state(self, source='legacy'):
         token = token_value(source)
-        return {'configured': bool(token), 'revision': self.revision(token), 'source': source}
+        previous = previous_value(source)
+        saved = None
+        if previous:
+            try:
+                saved = int(previous_path(source).stat().st_mtime)
+            except OSError:
+                saved = None
+        # ADR-0088: only the fingerprint and time of the previous token, never the token.
+        return {'configured': bool(token), 'revision': self.revision(token), 'source': source,
+                'previous': {'configured': bool(previous), 'revision': self.revision(previous) if previous else None,
+                             'saved_at': saved}}
+
+    def restore(self, actor, accounts, source='legacy'):
+        """ADR-0088: swap the current token with the kept previous one, after the same checks as rotate."""
+        if not self.lock.acquire(blocking=False):
+            raise MetaError('rate_limit', 60)
+        try:
+            if self.rotated.get(actor, 0) > time.monotonic()-60:
+                raise MetaError('rate_limit', 60)
+            previous, current = previous_value(source), token_value(source)
+            if not previous:
+                raise MetaError('not_configured')
+            self.rotated[actor] = time.monotonic()
+            client = self.client(token=previous, deadline=time.monotonic()+25)
+            client.verify_read_only()
+            available, listing = account_listing(client, previous)
+            if not available or not set(accounts).issubset(available):
+                raise MetaError('permission')
+            # Keep the token being replaced first, then switch: no step loses a token.
+            following = previous_path(source).with_name(previous_path(source).name + '.next')
+            if current:
+                write_secret(following, current)
+            try:
+                write_secret(token_path(source), previous)
+                if current:
+                    os.replace(following, previous_path(source))
+            finally:
+                following.unlink(missing_ok=True)
+            # Challenges issued for the replaced token would fail their revision check anyway.
+            self.pending = {k: v for k, v in self.pending.items() if v.get('source') != source}
+            return {**self.state(source), 'accounts': listing}
+        finally:
+            self.lock.release()
 
     def challenge(self, actor, accounts, source='legacy'):
         now = time.monotonic()
@@ -90,33 +175,18 @@ class Configuration:
             self.rotated[actor] = time.monotonic()
             client = self.client(token=token, deadline=time.monotonic()+25)
             client.verify_read_only()
-            available, listing = set(), []
-            fields = ('id', 'name', 'currency', 'timezone_name')
-            for row in client.pages('me/adaccounts', {'fields': 'id,name,currency,timezone_name'}):
-                if not isinstance(row, dict) or not re.fullmatch(r'act_\d{1,40}', str(row.get('id', ''))) or row['id'] in available:
-                    raise MetaError('invalid_data')
-                available.add(row['id'])
-                if len(available) > 1000:
-                    raise MetaError('invalid_data')
-                # ADR-0080: metadata for CRM to mirror a Team source's accounts.
-                if all(isinstance(row.get(k), str) and len(row[k]) <= 300 and token not in row[k] for k in fields):
-                    listing.append({k: row[k] for k in fields})
+            available, listing = account_listing(client, token)
             # A new Team source has no prior grant to keep, but must read at least one account.
             if not available or not set(item['accounts']).issubset(available):
                 raise MetaError('permission')
             if item['revision'] != self.state(source)['revision']:
                 raise MetaError('revision')
             path = token_path(source)
-            temporary = path.with_name('.rotation-'+secrets.token_hex(12))
-            try:
-                with temporary.open('x', encoding='utf-8') as stream:
-                    os.chmod(temporary, 0o600)
-                    stream.write(token)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                os.replace(temporary, path)
-            finally:
-                temporary.unlink(missing_ok=True)
+            # ADR-0088: keep the token being replaced so the screen can switch back to it.
+            current = token_value(source)
+            if current:
+                write_secret(previous_path(source), current)
+            write_secret(path, token)
             return {**self.state(source), 'accounts': listing}
         finally:
             self.lock.release()
@@ -133,6 +203,7 @@ class Configuration:
             self.rotated[actor] = time.monotonic()
             self.pending = {k: v for k, v in self.pending.items() if v.get('source') != source}
             token_path(source).unlink(missing_ok=True)
+            previous_path(source).unlink(missing_ok=True)  # ADR-0088: no orphan secret for a removed source
             return self.state(source)
         finally:
             self.lock.release()
@@ -160,6 +231,12 @@ class Configuration:
             return self.challenge(actor, accounts, source)
         if target == '/configuration/rotate' and keys == {'actor', 'envelope', 'accounts'}:
             return self.rotate(actor, body['envelope'], body['accounts'], source)
+        if target == '/configuration/restore' and keys == {'actor', 'accounts'}:
+            accounts = body['accounts']
+            minimum = 1 if source == 'legacy' else 0
+            if not isinstance(accounts, list) or not minimum <= len(accounts) <= 1000 or any(not isinstance(a, str) or not re.fullmatch(r'act_\d{1,40}', a) for a in accounts):
+                raise MetaError('invalid_data')
+            return self.restore(actor, accounts, source)
         if target == '/configuration/remove' and keys == {'actor'} and source != 'legacy':
             return self.remove(actor, source)
         raise MetaError('invalid_data')

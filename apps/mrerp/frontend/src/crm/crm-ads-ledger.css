@@ -1,4 +1,4 @@
-.crm-app .crm-sales-grouped{--ads-side:0px;--ads-person:124px;--ads-metric:96px;--ads-total:130px}
+.crm-app .crm-sales-grouped{--ads-person:170px;--ads-metric:96px;--ads-total:130px}
 .crm-app .crm-ads-report{--ads-row:28px;min-width:0}
 .crm-app .ads-comfortable{--ads-row:36px}
 .crm-app .ads-window-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 10px;font-size:12px}
@@ -8,16 +8,16 @@
 .crm-app .ads-window-label{font-weight:700;white-space:nowrap}
 .crm-app .ads-window-tools>button[aria-label="Khoảng ngày tiếp theo"]{margin-right:auto}
 .crm-app .ads-ledger{height:calc(100dvh - 334px);min-height:310px;width:100%;scrollbar-gutter:stable;max-width:100%;overflow:auto;isolation:isolate;border:1px solid var(--line);scrollbar-width:thin;scrollbar-color:var(--muted) var(--mineral)}
-.crm-app .ads-ledger table{width:100%;min-width:calc(var(--ads-side) + var(--ads-person) + var(--ads-metric) + var(--ads-total) + var(--ads-days)*118px);border-collapse:separate;border-spacing:0;table-layout:fixed;font-variant-numeric:tabular-nums}
+.crm-app .ads-ledger table{width:100%;min-width:calc(var(--ads-person) + var(--ads-metric) + var(--ads-total) + var(--ads-days)*118px);border-collapse:separate;border-spacing:0;table-layout:fixed;font-variant-numeric:tabular-nums}
 .crm-app .ads-ledger .ads-person-col{width:var(--ads-person)}.crm-app .ads-ledger .ads-metric-col{width:var(--ads-metric)}.crm-app .ads-ledger .ads-total-col{width:var(--ads-total)}
 .crm-app .ads-ledger th,.crm-app .ads-ledger td{padding:0 10px;height:var(--ads-row);border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);font-size:12px;line-height:1.3;text-align:right;white-space:nowrap;background:var(--paper);color:var(--ink)}
 .crm-app .ads-ledger th:last-child,.crm-app .ads-ledger td:last-child{border-right:0}
 .crm-app .ads-ledger thead th{position:sticky;top:0;z-index:5;height:44px;background:#171714;color:#fff;font-weight:600}
 .crm-app .ads-ledger small{display:block;font-size:10px;font-weight:400;line-height:1.4;margin-top:3px;color:var(--muted)}
 .crm-app .ads-ledger thead small{color:#ccc}
-.crm-app .ads-ledger .ads-person{position:sticky;left:var(--ads-side);z-index:2;text-align:left;white-space:normal;vertical-align:middle;background:var(--paper);border-bottom-color:#bdbdae}
-.crm-app .ads-ledger .ads-metric{position:sticky;left:calc(var(--ads-side) + var(--ads-person));z-index:2;text-align:left;font-size:11px;font-weight:500}
-.crm-app .ads-ledger .ads-period-total{position:sticky;left:calc(var(--ads-side) + var(--ads-person) + var(--ads-metric));z-index:2;font-weight:700;border-right:1px solid #cebd7e;background:#fff7d6}
+.crm-app .ads-ledger .ads-person{position:sticky;left:0;z-index:2;text-align:left;white-space:normal;vertical-align:middle;background:var(--paper);border-bottom-color:#bdbdae}
+.crm-app .ads-ledger .ads-metric{position:sticky;left:var(--ads-person);z-index:2;text-align:left;font-size:11px;font-weight:500}
+.crm-app .ads-ledger .ads-period-total{position:sticky;left:calc(var(--ads-person) + var(--ads-metric));z-index:2;font-weight:700;border-right:1px solid #cebd7e;background:#fff7d6}
 .crm-app .ads-ledger thead .ads-person,.crm-app .ads-ledger thead .ads-metric,.crm-app .ads-ledger thead .ads-period-total{z-index:7;background:#171714;color:#fff}
 .crm-app .ads-ledger thead .ads-period-total{background:#ffdf63;color:#20201c}.crm-app .ads-ledger thead .ads-period-total small{color:#594400}
 .crm-app .ads-ledger .ads-aggregate th,.crm-app .ads-ledger .ads-aggregate td{position:sticky;top:calc(44px + var(--ads-index)*var(--ads-row));z-index:3;background:#fff1bf;color:#302800;font-weight:700}
@@ -40,7 +40,7 @@
 .crm-app .crm-sales-grouped .crm-sales-result-heading select{width:160px}
 .crm-app .crm-sales-fullscreen .ads-ledger{height:calc(100dvh - 210px);min-height:200px}
 @media(max-width:900px){.crm-app .ads-ledger{height:60dvh}.crm-app .ads-window-label{margin-right:0}.crm-app .crm-sales-fullscreen .ads-ledger{height:calc(100dvh - 290px)}}
-@media(max-width:700px){.crm-app .crm-sales-grouped{--ads-person:112px;--ads-metric:78px;--ads-total:112px}.crm-app .ads-ledger .ads-person-col{width:var(--ads-person)}.crm-app .ads-ledger .ads-metric,.crm-app .ads-ledger .ads-period-total{left:auto}.crm-app .ads-ledger tbody:not(.ads-aggregate) .ads-metric,.crm-app .ads-ledger tbody:not(.ads-aggregate) .ads-period-total{position:static}.crm-app .ads-window-tools{gap:6px}.crm-app .ads-window-label{display:none}.crm-app .ads-window-tools label{font-size:11px}.crm-app .ads-report-footer>div{gap:6px}.crm-app .ads-person-button{min-height:40px}.crm-app .crm-sales-fullscreen .ads-ledger{height:calc(100dvh - 310px)}}
+@media(max-width:700px){.crm-app .crm-sales-grouped{--ads-person:132px;--ads-metric:78px;--ads-total:112px}.crm-app .ads-ledger .ads-person-col{width:var(--ads-person)}.crm-app .ads-ledger .ads-metric,.crm-app .ads-ledger .ads-period-total{left:auto}.crm-app .ads-ledger tbody:not(.ads-aggregate) .ads-metric,.crm-app .ads-ledger tbody:not(.ads-aggregate) .ads-period-total{position:static}.crm-app .ads-window-tools{gap:6px}.crm-app .ads-window-label{display:none}.crm-app .ads-window-tools label{font-size:11px}.crm-app .ads-report-footer>div{gap:6px}.crm-app .ads-person-button{min-height:40px}.crm-app .crm-sales-fullscreen .ads-ledger{height:calc(100dvh - 310px)}}
 [data-theme=dark] .crm-app .ads-ledger thead th{background:#171714!important;color:#fff!important}
 [data-theme=dark] .crm-app .ads-ledger thead .ads-period-total{background:#ffdf63!important;color:#20201c!important}
 [data-theme=dark] .crm-app .ads-ledger thead .ads-period-total small{color:#594400!important}
@@ -121,7 +121,7 @@
 .crm-app .report-data-panel .report-refresh-panel{position:static;width:100%;max-width:none;box-shadow:none;border:0;padding:12px 0 0;margin:0}
 .crm-app .report-data-panel .report-refresh-panel p{margin:8px 0}
 .crm-app .ads-products{--ads-person:280px;--ads-metric:0px}
-.crm-app .ads-products .ads-ledger .ads-period-total{left:calc(var(--ads-side) + var(--ads-person))}
+.crm-app .ads-products .ads-ledger .ads-period-total{left:var(--ads-person)}
 .crm-app .ads-products .ads-ledger th.ads-person{overflow-wrap:anywhere;padding-block:8px}
 .crm-app .ads-products .ads-window-tools select{max-width:min(480px,65vw)}
 @media(max-width:700px){.crm-app .ads-products{--ads-person:150px;--ads-total:112px}.crm-app .ads-products .ads-ledger tbody .ads-period-total{position:sticky;left:var(--ads-person)}.crm-app .report-data-actions{flex-direction:column}}
@@ -148,7 +148,3 @@
 .cpqc-refresh-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
 
 .crm-app .ads-ratio.ads-pending .ads-ratio-value{color:var(--muted);font-weight:400}
-
-.crm-app .crm-ads-report.ads-has-side{--ads-side:92px}
-.crm-app .ads-has-side .ads-side-col{width:var(--ads-side)}
-@media(max-width:700px){.crm-app .crm-ads-report.ads-has-side{--ads-side:76px}.crm-app .ads-has-side .ads-ledger .ads-side{position:static}.crm-app .ads-has-side .ads-ledger .ads-person{left:0}}

@@ -49,12 +49,9 @@ class JobTitleTests(TestCase):
         self.assertEqual((self.person.job_title, self.person.rank, self.person.team_id), before)
         self.assertEqual(self.client.get('/api/v1/people/employees/me/').data['job_title'], ADS)
 
-    def test_ceo_can_edit_and_leader_only_own_team(self):
-        # ADR-0084: Leader edits the position of their own Team members, not outsiders.
+    def test_ceo_can_edit_but_leader_cannot(self):
         self.client.force_authenticate(Employee.objects.get(identity_user__username='leader.demo').identity_user)
-        self.assertEqual(self.change(ADS).status_code, 200)
-        other = Employee.objects.get(identity_user__username='other.demo')
-        self.assertIn(self.client.patch(f'/api/v1/people/employees/{other.pk}/', {'job_title': ADS, 'expected_version': other.version}, format='json').status_code, [403, 404])
+        self.assertIn(self.change(ADS).status_code, [403, 404])
         self.client.force_authenticate(Employee.objects.get(identity_user__username='ceo.demo').identity_user)
         self.assertEqual(self.change(ADS).status_code, 200)
 

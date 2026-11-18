@@ -1,0 +1,34 @@
+# ADR-0088: Giữ một bản token trước và quay lại từ giao diện
+
+- Status: `Accepted`
+- Date: `2026-11-18`
+- Deciders: Người dùng chốt ngày 18/11/2026: "UI nên cho phép việc quay lại token cũ".
+- Related source of truth: [Facebook reader contract](../architecture/facebook-reader-contract.md), [CRM contract](../architecture/crm-contract.md), [vận hành Facebook VPS](../operations/facebook-vps.md)
+- Related open decision: `Không có`
+- Supersedes: `Không có` (bổ sung [ADR-0038](0038-designated-leader-facebook-configuration.md) và [ADR-0080](0080-leader-team-ad-accounts.md))
+- Superseded by: `Không có`
+- Status rationale: Giao diện không bao giờ hiện lại token. Vì vậy trước khi đổi token, người dùng không có cách giữ lại token cũ để dự phòng.
+
+## Decision
+
+- **Giữ bản trước khi thay.** Mỗi lần thay token (chung `legacy` hoặc riêng `team-…`), bộ đọc chép token đang dùng sang file `<token>.previous` cùng thư mục bí mật.
+  - Ghi atomic, quyền 0600.
+  - Chỉ giữ đúng một bản trước, bản mới ghi đè bản cũ hơn.
+- **`/configuration/status`** trả thêm `previous {configured, revision, saved_at}`. Chỉ có fingerprint HMAC và thời điểm, không bao giờ có token.
+- **Thao tác mới `/configuration/restore {actor, accounts, source?}`** (cùng khoá và giới hạn 60 giây như rotate):
+  - Kiểm token trước bằng `ads_read` và `me/adaccounts`. Với `legacy`, token trước phải đọc được đủ các tài khoản đang gắn.
+  - Hoán đổi hai file: token đang dùng trở thành token trước. Nhờ vậy có thể đổi qua lại mà không mất token nào.
+  - Kiểm tra không đạt thì không đổi file nào.
+- **CRM `POST facebook/configuration/` với `action=restore`:**
+  - Quyền giống đổi token: token chung thì CEO hoặc Leader được chỉ định; token riêng thì Leader Team hoặc CEO.
+  - `adopt_revision` huỷ các lượt đang đọc; token riêng thì đồng bộ lại tài khoản; ghi audit `facebook_source_restored`.
+- **`GET facebook/configuration/`** trả `previous {fingerprint (8 ký tự), saved_at}` và `can_restore`, chỉ cho người có quyền đổi token.
+- **Giao diện CPQC · Nguồn** thêm dòng "Token trước đó: mã … · thay lúc …" và nút "Quay lại token trước", có bước xác nhận.
+- **Xoá token riêng** thì xoá luôn token trước của nguồn đó, không để lại secret mồ côi.
+
+## Consequences
+
+- Đổi nhầm token thì quay lại bằng một lần bấm, không cần xin lại token cũ.
+- Máy chủ giữ thêm một token trong thư mục bí mật (cùng mức bảo vệ với token đang dùng).
+- Lần đầu chuyển Team sang "Dùng token riêng cho Team" thì chưa có token trước. Đường quay lại lúc đó là "Xóa token riêng" để về token chung.
+- Rollback: đặt lại image reader và crm-backend trước đó. File `.previous` để lại không ảnh hưởng gì.

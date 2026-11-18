@@ -8,6 +8,7 @@ import json
 import re
 import secrets
 import ssl
+from datetime import datetime, timezone as dt_timezone
 from pathlib import Path
 from urllib.request import Request, build_opener, HTTPSHandler, ProxyHandler
 from urllib.error import HTTPError, URLError
@@ -39,7 +40,7 @@ def designated(ctx, team):
 
 @sensitive_variables()
 def configuration_call(operation, body):
-    if operation not in {'status', 'challenge', 'rotate', 'remove'}:
+    if operation not in {'status', 'challenge', 'rotate', 'remove', 'restore'}:
         raise MetaError('invalid_data')
     try:
         folder = Path('/run/reader-config-client')
@@ -101,6 +102,23 @@ def reader_body(source, **body):
     return body if source == 'legacy' else {**body, 'source': source}
 
 
+def previous_token(ctx, connection, can_rotate):
+    """ADR-0088: fingerprint and time of the kept previous token, for people who may switch back. Never the token."""
+    if not can_rotate or connection is None or not connection.source_revision:
+        return {'previous': None, 'can_restore': False}
+    try:
+        state = configuration_call('status', reader_body(connection.source_id, actor=ctx['employee_uuid']))
+    except MetaError:
+        return {'previous': None, 'can_restore': False}
+    previous = state.get('previous') if isinstance(state.get('previous'), dict) else {}
+    fingerprint = str(previous.get('revision') or '')
+    if not previous.get('configured') or not re.fullmatch('[a-f0-9]{64}', fingerprint):
+        return {'previous': None, 'can_restore': False}
+    saved = previous.get('saved_at')
+    saved_at = datetime.fromtimestamp(saved, dt_timezone.utc).isoformat() if isinstance(saved, int) and not isinstance(saved, bool) else None
+    return {'previous': {'fingerprint': fingerprint[:8], 'saved_at': saved_at}, 'can_restore': True}
+
+
 class FacebookConfigurationView(CampaignView):
     @extend_schema(parameters=[OpenApiParameter('team', str, required=True)], responses={200: dict})
     def get(self, request):
@@ -109,7 +127,8 @@ class FacebookConfigurationView(CampaignView):
         can_rotate, can_create = permissions(request.auth, team, connection)
         source = None if connection is None else ('shared' if connection.source_id == 'legacy' else 'own')
         shared = CampaignConnection.objects.filter(source_id='legacy').count() if source == 'shared' else 1 if source else 0
-        return Response({'can_configure': can_rotate, 'can_create': can_create, 'source': source, 'shared_teams': shared})
+        return Response({'can_configure': can_rotate, 'can_create': can_create, 'source': source, 'shared_teams': shared,
+                         **previous_token(request.auth, connection, can_rotate)})
 
     @extend_schema(request=dict, responses={200: dict, 400: dict, 403: dict, 409: dict})
     @sensitive_variables()
@@ -118,7 +137,7 @@ class FacebookConfigurationView(CampaignView):
         action = request.data.get('action')
         shapes = {'challenge': [{'team','action'}, {'team','action','mode'}],
                   'rotate': [{'team','action','envelope'}, {'team','action','envelope','source'}],
-                  'reconcile': [{'team','action'}], 'remove': [{'team','action'}]}
+                  'reconcile': [{'team','action'}], 'remove': [{'team','action'}], 'restore': [{'team','action'}]}
         if action not in shapes or set(request.data) not in shapes[action]:
             raise ValidationError('Chỉ nhận yêu cầu cấu hình đã mã hóa.')
         mode = request.data.get('mode', 'rotate')
@@ -165,6 +184,26 @@ class FacebookConfigurationView(CampaignView):
                                          before={'source': source}, after={'source': 'legacy'})
                     adopt_revision(shared['revision'], actor, 'legacy')
                     return Response({'configured': True, 'revision': shared['revision'], 'source': 'shared', 'accounts': None})
+                if action == 'restore':
+                    # ADR-0088: switch back to the token kept by the last rotation (the replaced one is kept in turn).
+                    if source is None or not can_rotate:
+                        raise PermissionDenied('Không có quyền cấu hình nguồn của Team này.')
+                    accounts = legacy_accounts() if source == 'legacy' else []
+                    if source == 'legacy' and not accounts:
+                        raise ValidationError('Chưa có tài khoản nguồn được cấp.')
+                    before = connection.source_revision
+                    result = configuration_call('restore', reader_body(source, actor=actor, accounts=accounts))
+                    if result.get('source', 'legacy') != source:
+                        raise MetaError('invalid_data')
+                    adopt_revision(result['revision'], actor, source)
+                    synced = None
+                    if source != 'legacy':
+                        connection.refresh_from_db()
+                        synced = mirror(connection, result.get('accounts'), actor)
+                    Audit.objects.create(actor_uuid=actor, action='facebook_source_restored', kind='facebook', object_uuid=connection.pk,
+                                         before={'revision': before}, after={'revision': result['revision'], 'source': source})
+                    return Response({'configured': True, 'restored': True, 'revision': result['revision'],
+                                     'source': 'shared' if source == 'legacy' else 'own', 'accounts': synced})
                 if not (can_create if mode == 'create' else can_rotate) or source is None:
                     raise PermissionDenied('Không có quyền cấu hình nguồn của Team này.')
                 accounts = legacy_accounts() if source == 'legacy' else []

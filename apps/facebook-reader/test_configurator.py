@@ -87,4 +87,53 @@ class ConfigTests(unittest.TestCase):
                           ('/campaign/delete',{'actor':self.actor})]:
             with self.subTest(path=path),self.assertRaises(MetaError):self.config.dispatch(path,body)
 
+    def previous(self):
+        return Path(str(self.path)+'.previous')
+
+    def test_rotation_keeps_previous_and_restore_swaps_back_and_forth(self):
+        # ADR-0088: one previous token is kept; switching back keeps the replaced one.
+        self.assertFalse(self.config.state()['previous']['configured'])
+        old=self.config.state()['revision']
+        self.config.rotate(self.actor,self.envelope(),['act_123'])
+        new=self.config.state()['revision']
+        self.assertEqual(self.previous().read_text(),'OLD_FAKE_TOKEN_1234567890')
+        state=self.config.state()
+        self.assertEqual(state['previous']['revision'],old)
+        self.assertIsInstance(state['previous']['saved_at'],int)
+        self.assertNotIn('TOKEN',json.dumps(state))
+        import os,stat
+        if os.name!='nt':self.assertEqual(stat.S_IMODE(self.previous().stat().st_mode),0o600)
+        self.config.rotated={}
+        result=self.config.restore(self.actor,['act_123'])
+        self.assertNotIn('TOKEN',json.dumps(result))
+        self.assertEqual((result['revision'],result['previous']['revision']),(old,new))
+        self.assertEqual(self.path.read_text(),'OLD_FAKE_TOKEN_1234567890')
+        self.assertEqual(self.previous().read_text(),'NEW_FAKE_TOKEN_1234567890')
+        with self.assertRaises(MetaError):self.config.restore(self.actor,['act_123'])  # 60 s limit
+        self.config.rotated={}
+        self.config.dispatch('/configuration/restore',{'actor':self.actor,'accounts':['act_123']})
+        self.assertEqual(self.path.read_text(),'NEW_FAKE_TOKEN_1234567890')
+        self.assertEqual(list(Path(self.folder.name).glob('.rotation-*'))+list(Path(self.folder.name).glob('*.next')),[])
+
+    def test_restore_refused_keeps_both_tokens(self):
+        with self.assertRaises(MetaError) as missing:self.config.restore(self.actor,['act_123'])
+        self.assertEqual(missing.exception.code,'not_configured')
+        self.config.rotate(self.actor,self.envelope(),['act_123'])
+        for case in ['token','permission','accounts']:
+            with self.subTest(case=case):
+                self.config.rotated={};Fake.error=None;Fake.accounts=['act_123']
+                if case=='accounts':Fake.accounts=['act_999']  # cannot read the accounts in use
+                else:Fake.error=case
+                with self.assertRaises(MetaError):self.config.restore(self.actor,['act_123'])
+                self.assertEqual(self.path.read_text(),'NEW_FAKE_TOKEN_1234567890')
+                self.assertEqual(self.previous().read_text(),'OLD_FAKE_TOKEN_1234567890')
+
+    def test_team_source_removal_drops_its_previous_token(self):
+        team=Path(str(self.path)+'.team-0123456789ab');team.write_text('TEAM_FAKE_TOKEN_1234567890')
+        Path(str(team)+'.previous').write_text('TEAM_OLD_FAKE_TOKEN_123456')
+        self.assertTrue(self.config.state('team-0123456789ab')['previous']['configured'])
+        self.config.remove(self.actor,'team-0123456789ab')
+        self.assertFalse(team.exists());self.assertFalse(Path(str(team)+'.previous').exists())
+        self.assertTrue(self.path.exists())
+
 if __name__=='__main__':unittest.main()

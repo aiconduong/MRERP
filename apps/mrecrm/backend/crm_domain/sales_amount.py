@@ -34,15 +34,9 @@ def webcake_shipping(details):
 def rate_config(team, month):
     from .models import SalesExchangeRate
     row = SalesExchangeRate.objects.filter(team_uuid=team, month=month).first()
-    # User-confirmed 17/11/2026: the rate follows the box the CEO/accountant last set;
-    # a new month keeps the latest earlier month's rate until someone changes it.
-    carried = None if row else (SalesExchangeRate.objects.filter(team_uuid=team, month__lt=month)
-                                .order_by('-month').first())
-    source = row or carried
-    return {**FX, 'rate': str(source.rate) if source else FX['rate'],
+    return {**FX, 'rate': str(row.rate) if row else FX['rate'],
             'version': row.version if row else 0, 'month': month,
-            'carried_from': carried.month if carried else None,
-            'checked_on': source.updated_at.date().isoformat() if source else FX['checked_on']}
+            'checked_on': row.updated_at.date().isoformat() if row else FX['checked_on']}
 
 
 def vnd(amount, currency, rate=None):

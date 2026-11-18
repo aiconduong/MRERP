@@ -1,10 +1,8 @@
 import { useState } from 'react'
-import { createPortal } from 'react-dom'
 import { sheetMoney, type ProductCosts } from './crm-api'
 import './crm-ads-ledger.css'
 
-// toolsTarget: render the Day/Product/Total controls into a host toolbar (Advertising page).
-export function CRMProductCosts({ data, density, accountFilter = true, toolsTarget }: { data: ProductCosts; density: string; accountFilter?: boolean; toolsTarget?: HTMLElement | null }) {
+export function CRMProductCosts({ data, density, accountFilter = true }: { data: ProductCosts; density: string; accountFilter?: boolean }) {
   const [selected, setSelected] = useState('')
   const [page, setPage] = useState(1)
   const [day, setDay] = useState('')
@@ -19,14 +17,11 @@ export function CRMProductCosts({ data, density, accountFilter = true, toolsTarg
   const shownTotal = day || account ? `${dayTotal / 1000000n}.${String(dayTotal % 1000000n).padStart(6, '0')}` : summary?.ad_cost
   const amount = (value: string | null | undefined) => value == null ? '—' : sheetMoney(value).replace(/\s*₫$/, '')
   const rate = (value: string) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 6 }).format(Number(value))
-  // In the compact Advertising bar the note moves into the total's tooltip so the table keeps the height.
-  const unassignedNote = data.unassigned_ad_cost && Number(data.unassigned_ad_cost) > 0 ? `Chưa phân bổ nhân sự: ${amount(data.unassigned_ad_cost)} đ · Đã giữ trong tổng Team, chưa nằm trong chi tiết sản phẩm.` : ''
-  const tools = <div className="product-detail-tools"><label>Ngày<select aria-label="Ngày chi phí" value={day} onChange={e => { setDay(e.target.value); setPage(1) }}><option value="">{dates.length ? `Tất cả · ${dayLabel(dates[0])}–${dayLabel(dates[dates.length - 1])}` : 'Tất cả ngày'}</option>{dates.map(date => <option key={date} value={date}>{dayLabel(date)}</option>)}</select></label><label>Sản phẩm<select aria-label="Sản phẩm" value={selected} onChange={e => { setSelected(e.target.value); setPage(1) }}><option value="">Tất cả sản phẩm</option>{data.rows.map(row => <option key={row.name}>{row.name}</option>)}</select></label>{accountFilter && <label>Tài khoản chạy<select aria-label="Tài khoản chạy" value={account} onChange={e => { setAccount(e.target.value); setPage(1) }}><option value="">Tất cả tài khoản</option>{accounts.map(name => <option key={name} value={name}>{name}</option>)}</select></label>}<div className="product-period-total" title={unassignedNote || undefined}><span>{day ? `Tổng ngày ${dayLabel(day)}` : 'Tổng kỳ'}</span><strong>{amount(shownTotal)} đ</strong></div></div>
   return <div className={`crm-product-detail ads-${density}`}>
     {data.source_label && <p role="status">{data.source_label} · Tổng chi tiết độc lập với bảng nhân sự.</p>}
-    {toolsTarget ? createPortal(tools, toolsTarget) : tools}
+    <div className="product-detail-tools"><label>Ngày<select aria-label="Ngày chi phí" value={day} onChange={e => { setDay(e.target.value); setPage(1) }}><option value="">{dates.length ? `Tất cả · ${dayLabel(dates[0])}–${dayLabel(dates[dates.length - 1])}` : 'Tất cả ngày'}</option>{dates.map(date => <option key={date} value={date}>{dayLabel(date)}</option>)}</select></label><label>Sản phẩm<select aria-label="Sản phẩm" value={selected} onChange={e => { setSelected(e.target.value); setPage(1) }}><option value="">Tất cả sản phẩm</option>{data.rows.map(row => <option key={row.name}>{row.name}</option>)}</select></label>{accountFilter && <label>Tài khoản chạy<select aria-label="Tài khoản chạy" value={account} onChange={e => { setAccount(e.target.value); setPage(1) }}><option value="">Tất cả tài khoản</option>{accounts.map(name => <option key={name} value={name}>{name}</option>)}</select></label>}<div className="product-period-total"><span>{day ? `Tổng ngày ${dayLabel(day)}` : 'Tổng kỳ'}</span><strong>{amount(shownTotal)} đ</strong></div></div>
     <div className="ads-report-footer"><div><span>{rows.length} dòng</span><button disabled={current <= 1} onClick={() => setPage(current - 1)}>Trước</button><span>{current}/{pages}</span><button disabled={current >= pages} onClick={() => setPage(current + 1)}>Sau</button></div></div>
-    {unassignedNote && !toolsTarget && <p className="ads-definition">{unassignedNote}</p>}
+    {data.unassigned_ad_cost && Number(data.unassigned_ad_cost) > 0 && <p className="ads-definition">Chưa phân bổ nhân sự: {amount(data.unassigned_ad_cost)} đ · Đã giữ trong tổng Team, chưa nằm trong chi tiết sản phẩm.</p>}
     <div className="product-detail-table" tabIndex={0} role="region" aria-label="Chi phí chi tiết theo ngày, sản phẩm và nhân sự">
       <table><caption className="sr-only">Chi phí theo ngày, sản phẩm, nhân sự và tài khoản chạy. Tổng kỳ không đổi khi chuyển trang.</caption>
         <colgroup><col className="product-date-col"/><col className="product-item-col"/><col className="product-person-col"/><col className="product-note-col"/><col className="product-cost-col"/><col className="product-rate-col"/><col className="product-account-col"/></colgroup>

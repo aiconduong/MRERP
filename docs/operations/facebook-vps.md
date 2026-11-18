@@ -38,3 +38,8 @@ Trước rollback: tắt lịch VPS, dừng beat, cho worker dừng an toàn r�
 - Kiểm thử hồi quy: `crm_domain.test_sync_handover_recovery`, `crm_domain.test_publication_timestamp.PublicationTimestampTests`; giao diện: `e2e/report-sync-time.spec.ts` và `e2e/product-report-reload.spec.ts`.
 
 Lịch sử đơn hàng là nguồn riêng: trước khi nhập bù, phải xác minh workspace đọc lịch sử sở hữu các page đang phát webhook thật. `organization_id` do đầu nhận đóng dấu không chứng minh workspace nguồn. Không nhập các bản ghi thử, không lấy tổng báo cáo để tạo đơn, không đánh dấu đối soát đầy đủ khi chưa đọc được nguồn thật.
+
+## Quay lại token trước (ADR-0088)
+
+- Màn CPQC · Nguồn có nút "Quay lại token trước" khi máy chủ còn giữ token trước. Token đang dùng được giữ lại làm token trước, nên có thể đổi qua lại.
+- Khôi phục bằng tay khi cần: trong thư mục bí mật của reader, file token trước nằm cạnh file token với hậu tố `.previous`. Không đọc nội dung ra màn hình hay log. Sau khi hoán đổi, vào màn CPQC bấm "Kiểm tra quyền" để CRM nhận phiên bản mới.

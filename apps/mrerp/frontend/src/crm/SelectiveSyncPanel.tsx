@@ -1,5 +1,5 @@
 import {currentMonthAllowed} from './current-month'
-import {useCallback,useEffect,useRef,useState, type ReactNode} from 'react'
+import {useCallback,useEffect,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {request} from '../api'
 import {CampaignSchedule} from './CampaignSchedule'
@@ -14,7 +14,7 @@ type Check={status:string;source:string;assigned:string;unassigned:string;exclud
 const base='/api/v1/crm/campaigns/';
 const when=(v:string|null)=>v?new Date(v).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'—';
 const duration=(v?:number)=>v==null?'—':v<60?`${Math.round(v)} giây`:`${(v/60).toFixed(1)} phút`;
-export function SelectiveSyncPanel({team,from,to,actionsTarget,onRefresh,onData,loading,deferPolling=false,lastUpdated}:{team:string;from:string;to:string;actionsTarget:HTMLElement|null;onRefresh:()=>void;onData:()=>void;loading:boolean;deferPolling?:boolean;lastUpdated?:ReactNode}){
+export function SelectiveSyncPanel({team,from,to,actionsTarget,onRefresh,onData,loading,deferPolling=false}:{team:string;from:string;to:string;actionsTarget:HTMLElement|null;onRefresh:()=>void;onData:()=>void;loading:boolean;deferPolling?:boolean}){
  const [schedule,S]=useState<Schedule|null>(null),[batch,B]=useState<Batch|null>(null),[error,E]=useState(''),[busy,U]=useState(false),[opened,O]=useState(false),[check,C]=useState<Check|null>(null),[filter,F]=useState('all');
  const dialog=useRef<HTMLDialogElement>(null),opener=useRef<HTMLElement|null>(null),scope=useRef(''),pending=useRef<{scope:string;id:number}|null>(null),sequence=useRef(0);
  const [scheduleLoaded,loadSchedule]=useState(false);
@@ -48,7 +48,7 @@ export function SelectiveSyncPanel({team,from,to,actionsTarget,onRefresh,onData,
  const primaryAction=batch?.status==='collecting'?'pause':batch&&['paused','blocked'].includes(batch.status)?'resume':'start';
  const primaryLabel=primaryAction==='pause'?'Tạm dừng':primaryAction==='resume'?'Tiếp tục':batch?.status==='ready'?'Đang công bố…':'Đồng bộ Facebook';
  return <>{actionsTarget&&createPortal(<><button className="crm-primary" disabled={(closed&&primaryAction!=='pause')||!team||!schedule||busy||batch?.status==='ready'} aria-busy={busy} title={primaryAction==='pause'?'Tạm dừng lượt lấy hiện tại':`Lấy CPQC ${from} – ${to}`} onClick={()=>act(primaryAction)}>{busy?'Đang xử lý…':primaryLabel}</button><button disabled={!team} onClick={open}>Chi tiết đồng bộ</button></>,actionsTarget)}
- {closed&&<p className="crm-sales-source">Chỉ cập nhật tháng hiện tại</p>}{error&&!opened&&<p role="alert" className="crm-sales-source">{error}</p>}<dialog className="crm-sync-drawer" ref={dialog} aria-labelledby="crm-sync-title" onCancel={()=>{O(false);opener.current?.focus()}}><header><div><h2 id="crm-sync-title">Đồng bộ CPQC</h2><small>Kỳ đã chọn: {from} – {to} · Giờ Việt Nam</small>{lastUpdated}</div><button onClick={close}>Đóng</button></header><div className="crm-sync-body">
+ {closed&&<p className="crm-sales-source">Chỉ cập nhật tháng hiện tại</p>}{error&&!opened&&<p role="alert" className="crm-sales-source">{error}</p>}<dialog className="crm-sync-drawer" ref={dialog} aria-labelledby="crm-sync-title" onCancel={()=>{O(false);opener.current?.focus()}}><header><div><h2 id="crm-sync-title">Đồng bộ CPQC</h2><small>Kỳ đã chọn: {from} – {to} · Giờ Việt Nam</small></div><button onClick={close}>Đóng</button></header><div className="crm-sync-body">
  <section aria-live="polite"><strong className="crm-sync-title">{title}</strong><p>{active?`Đã lấy ${batch.fetched}/${batch.expected} · Đã cập nhật ${batch.published}/${batch.expected}`:data?`${data.fresh_count}/${data.expected} nguồn mới ở mốc gần nhất`:batch?`${batch.published}/${batch.expected} nguồn đã công bố`:'Chưa có lượt lấy'}</p><progress aria-label="Nguồn đã cập nhật" max={(active?batch.expected:data?.expected)||1} value={active?batch.published:data?.fresh_count??0}/><small>{data?`Ưu tiên mốc này ${data.priority_checked}/${data.priority_expected} · ${data.expected-data.fresh_count} nguồn dùng bản cũ`:'Lượt lấy đầy đủ'}</small>{batch&&<small>Kỳ đang lấy: {batch.from} – {batch.to}</small>}{active&&(batch.from!==from||batch.to!==to)&&<small>Đợt hiện tại khác kỳ đã chọn. Chờ hoàn tất trước khi lấy kỳ này.</small>}{batch?.retry_at&&<small>Chờ nguồn đến {when(batch.retry_at)}</small>}</section>
  {error&&<p role="alert">{error}</p>}{(batch?.error||schedule?.error_code)&&<p role="alert">{batch?.error||`Chưa hoàn tất: ${schedule?.error_code}`}</p>}
  <div className="crm-sync-action">{batch?.status==='collecting'&&<button disabled={busy} onClick={()=>act('pause')}>Tạm dừng</button>}{batch&&['paused','blocked'].includes(batch.status)&&<button disabled={closed||busy} onClick={()=>act('resume')}>Tiếp tục</button>}{batch?.status==='ready'&&!batch.selective&&batch.can_publish!==false&&<button disabled={closed||busy} onClick={()=>act('publish')}>Công bố</button>}</div>

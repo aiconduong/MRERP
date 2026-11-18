@@ -78,7 +78,7 @@ class EmployeeCodeTests(APITestCase):
             self.assertEqual(self.change_code().status_code, 403)
             other = get_user_model().objects.get(username='other.demo').employee_profile
             result = self.client.patch(f'/api/v1/people/employees/{other.pk}/', {'employee_code': 'MRE888', 'expected_version': other.version}, format='json')
-            self.assertIn(result.status_code, [403, 404])  # outside a Leader's Teams is not even visible
+            self.assertEqual(result.status_code, 403)
         with self.assertRaises(PermissionDenied):
             update_employee_details(actor=self.staff, employee=self.target, validated_data={'employee_code': 'MRE001', 'expected_version': self.target.version})
 

@@ -43,7 +43,7 @@ class ConfigurationTests(TestCase):
         self.assertFalse(data['can_configure'])
         self.assertTrue(data['can_create'])  # any Leader of the Team may move it to its own source
         self.assertEqual(self.post().status_code,403)
-        self.assertEqual(call.call_count,2)
+        self.assertEqual(call.call_count,3)  # two challenges + the previous-token status for the first screen read
 
     @patch('crm_domain.facebook_configuration.configuration_call')
     def test_outside_scope_disabled_bad_session_and_plaintext(self,call):
@@ -82,6 +82,68 @@ class ConfigurationTests(TestCase):
         self.path.unlink()
         self.assertEqual(self.post().status_code,403)
         self.assertEqual(call.call_count,1)
+
+    @patch('crm_domain.facebook_configuration.configuration_call')
+    def test_screen_shows_previous_fingerprint_only_to_people_who_may_switch(self,call):
+        # ADR-0088: fingerprint and time only, never the token.
+        call.return_value={'configured':True,'revision':'a'*64,'source':'legacy',
+                           'previous':{'configured':True,'revision':'f'*64,'saved_at':1763450000}}
+        data=self.client.get(self.url,{'team':self.team}).data
+        self.assertTrue(data['can_restore'])
+        self.assertEqual(data['previous']['fingerprint'],'f'*8)
+        self.assertTrue(data['previous']['saved_at'].startswith('2025-11-18'))
+        call.return_value={'configured':True,'revision':'a'*64,'previous':{'configured':False,'revision':None,'saved_at':None}}
+        self.assertFalse(self.client.get(self.url,{'team':self.team}).data['can_restore'])
+        call.reset_mock()
+        self.ctx['employee_uuid']=str(uuid4())  # a Leader who is not designated for the shared token
+        data=self.client.get(self.url,{'team':self.team}).data
+        self.assertEqual((data['previous'],data['can_restore']),(None,False))
+        call.assert_not_called()
+
+    @patch('crm_domain.facebook_configuration.configuration_call')
+    def test_restore_switches_source_cancels_open_reads_and_is_audited(self,call):
+        day=timezone.now().date()
+        args=dict(account=self.account,revision=1,actor_uuid=self.ctx['employee_uuid'],date_from=day,date_to=day,currency='USD',timezone='Asia/Shanghai',source_revision='a'*64)
+        pending=CampaignReset.objects.create(**args,status='running')
+        published=CampaignReset.objects.create(**args,status='complete')
+        call.return_value={'configured':True,'revision':'b'*64,'source':'legacy','accounts':[]}
+        response=self.post('restore')
+        self.assertEqual(response.status_code,200,response.data)
+        self.assertTrue(response.data['restored'])
+        name,body=call.call_args.args
+        self.assertEqual((name,body['accounts']),('restore',['act_123']))
+        self.connection.refresh_from_db();pending.refresh_from_db();published.refresh_from_db()
+        self.assertEqual(self.connection.source_revision,'b'*64)
+        self.assertEqual((pending.status,published.status),('failed','complete'))
+        audit=Audit.objects.get(action='facebook_source_restored')
+        self.assertEqual((audit.before,audit.after['revision']),({'revision':'a'*64},'b'*64))
+
+    @patch('crm_domain.facebook_configuration.configuration_call')
+    def test_restore_refused_without_right_or_when_reader_refuses(self,call):
+        from .reader_client import MetaError
+        for role in ['ads','accountant']:
+            self.ctx['role']=role
+            self.assertEqual(self.post('restore').status_code,403)
+        self.ctx['role']='leader';self.ctx['employee_uuid']=str(uuid4())
+        self.assertEqual(self.post('restore').status_code,403)
+        call.assert_not_called()
+        self.ctx['role']='ceo'
+        call.side_effect=MetaError('permission')  # previous token cannot read the accounts in use
+        self.assertEqual(self.post('restore').status_code,409)
+        self.connection.refresh_from_db();self.assertEqual(self.connection.source_revision,'a'*64)
+        self.assertFalse(Audit.objects.filter(action='facebook_source_restored').exists())
+
+    @patch('crm_domain.facebook_configuration.configuration_call')
+    def test_team_source_restore_mirrors_its_accounts(self,call):
+        self.connection.source_id='team-0123456789ab';self.connection.save()
+        self.ctx['role']='leader';self.ctx['write_teams']=[{'uuid':self.team}]
+        call.return_value={'configured':True,'revision':'c'*64,'source':'team-0123456789ab',
+                           'accounts':[{'id':'act_123','name':'A','currency':'USD','timezone_name':'Asia/Shanghai'},
+                                       {'id':'act_456','name':'B','currency':'USD','timezone_name':'Asia/Shanghai'}]}
+        response=self.post('restore')
+        self.assertEqual(response.status_code,200,response.data)
+        self.assertEqual(call.call_args.args[1]['source'],'team-0123456789ab')
+        self.assertEqual(set(CampaignAccount.objects.filter(connection=self.connection,available=True).values_list('account_id',flat=True)),{'act_123','act_456'})
 
     @patch('crm_domain.facebook_configuration.MetaClient')
     @patch('crm_domain.facebook_configuration.configuration_call')
