@@ -171,8 +171,56 @@ class ConfigurationTests(TestCase):
         self.connection.refresh_from_db();retired.refresh_from_db()
         self.assertEqual((self.connection.source_id,self.connection.source_revision),('legacy','a'*64))
         self.assertTrue(retired.available)
-        self.assertIn('remove',[c.args[0] for c in call.call_args_list])
+        # The Team's own token stays on the server: it is now the previous token and one click brings it back.
+        self.assertNotIn('remove',[c.args[0] for c in call.call_args_list])
         self.assertTrue(Audit.objects.filter(action='facebook_source_restored',after__source='legacy').exists())
+        data=self.client.get(self.url,{'team':self.team}).data
+        self.assertEqual((data['previous']['fingerprint'],data['previous']['kind'],data['can_restore']),('c'*8,'own',True))
+        client.return_value.pages.return_value=[{'id':'act_123','name':'A','currency':'USD','timezone_name':'Asia/Shanghai'}]
+        response=self.post('restore')
+        self.assertEqual(response.status_code,200,response.data)
+        self.assertEqual(response.data['source'],'own')
+        self.connection.refresh_from_db()
+        self.assertEqual((self.connection.source_id,self.connection.source_revision),('team-0123456789ab','c'*64))
+        data=self.client.get(self.url,{'team':self.team}).data
+        self.assertEqual((data['previous']['fingerprint'],data['previous']['kind']),('a'*8,'shared'))  # and back again
+
+    @patch('crm_domain.facebook_configuration.configuration_call')
+    def test_only_the_two_newest_tokens_are_kept(self,call):
+        # A Team back on the shared token keeps its own token K as previous. Entering a new token N applies N at once;
+        # the previous is then the shared token (the one used right before) and K is removed from the server.
+        self.connection.source_id='legacy';self.connection.save()
+        Audit.objects.create(actor_uuid=self.ctx['employee_uuid'],action='facebook_source_restored',kind='facebook',object_uuid=self.connection.pk,before={'source':'team-aaaaaaaaaaaa'},after={'source':'legacy'})
+        self.ctx['role']='ceo'
+        ops=[]
+        def reader(operation,body):
+            ops.append((operation,body.get('source')))
+            if operation=='challenge':return {'nonce':'n','revision':'0'*64,'public_key':'k'}
+            if operation=='rotate':return {'configured':True,'revision':'d'*64,'source':body['source'],'accounts':[{'id':'act_123','name':'A','currency':'USD','timezone_name':'Asia/Shanghai'}]}
+            if operation=='status' and body.get('source'):
+                return {'configured':True,'revision':'e'*64,'source':body['source'],'previous':{'configured':False,'revision':None,'saved_at':None}}
+            if operation=='status':return {'configured':True,'revision':'a'*64,'source':'legacy'}
+            return {'configured':False,'revision':'0'*64}
+        call.side_effect=reader
+        challenge=self.post('challenge',mode='create')
+        self.assertEqual(challenge.status_code,200,challenge.data)
+        response=self.post('rotate',envelope=self.envelope,source=challenge.data['source'])
+        self.assertEqual(response.status_code,200,response.data)
+        self.connection.refresh_from_db()
+        self.assertEqual(self.connection.source_id,challenge.data['source'])
+        self.assertIn(('remove','team-aaaaaaaaaaaa'),ops)
+        data=self.client.get(self.url,{'team':self.team}).data
+        self.assertEqual((data['previous']['fingerprint'],data['previous']['kind']),('a'*8,'shared'))
+        # Replacing that own token: the previous becomes the token the reader kept on this rotation.
+        def reader2(operation,body):
+            if operation=='challenge':return {'nonce':'n','revision':'d'*64,'public_key':'k'}
+            if operation=='rotate':return {'configured':True,'revision':'f'*64,'source':body['source'],'accounts':[]}
+            if operation=='status':return {'configured':True,'revision':'f'*64,'source':body.get('source','legacy'),'previous':{'configured':True,'revision':'d'*64,'saved_at':1763450000}}
+            return {}
+        call.side_effect=reader2
+        self.assertEqual(self.post('rotate',envelope=self.envelope).status_code,200)
+        data=self.client.get(self.url,{'team':self.team}).data
+        self.assertEqual((data['previous']['fingerprint'],data['previous']['kind']),('d'*8,'own'))
 
     @patch('crm_domain.facebook_configuration.MetaClient')
     @patch('crm_domain.facebook_configuration.configuration_call')

@@ -102,44 +102,75 @@ def reader_body(source, **body):
     return body if source == 'legacy' else {**body, 'source': source}
 
 
-def previous_token(ctx, connection, can_rotate):
-    """ADR-0088: fingerprint and time of the kept previous token, for people who may switch back. Never the token."""
-    if not can_rotate or connection is None or not connection.source_revision:
-        return {'previous': None, 'can_restore': False}
+SWITCHES = ('facebook_source_created', 'facebook_source_restored', 'facebook_source_removed', 'facebook_source_rotated')
+
+
+def switch_target(connection):
+    """What "Quay lại token trước" switches to: the token the Team used right before the current one.
+
+    ('shared', None): the shared token; ('own', source): a kept Team token; ('swap', source): the token
+    the reader kept when this source was last replaced. Read from the Team's own audit trail."""
+    last = Audit.objects.filter(object_uuid=connection.pk, action__in=SWITCHES).order_by('-created_at').first()
+    current = connection.source_id
+    if last is not None:
+        before, after = last.before or {}, last.after or {}
+        if last.action == 'facebook_source_created' and current != 'legacy':
+            return ('shared', None)
+        if last.action == 'facebook_source_restored' and after.get('source') == current and 'source' in before:
+            left = before.get('source')
+            if current != 'legacy' and left == 'legacy':
+                return ('shared', None)
+            if current == 'legacy' and left and TEAM_SOURCE.fullmatch(str(left)):
+                return ('own', left)
+    return ('swap', current)
+
+
+def previous_token(ctx, connection, can_rotate, can_create):
+    """ADR-0088: fingerprint and time of the real previous token, for people who may switch back. Never the token."""
+    none = {'previous': None, 'can_restore': False}
+    if connection is None or not connection.source_revision:
+        return none
+    kind, source = switch_target(connection)
+    # Same rights as the switch itself: back to a kept Team token is a Team change, the rest needs the source's right.
+    if not (can_create if kind == 'own' else can_rotate):
+        return none
+    actor = ctx['employee_uuid']
+    left = Audit.objects.filter(object_uuid=connection.pk, action__in=SWITCHES).order_by('-created_at').values_list('created_at', flat=True).first()
     try:
-        state = configuration_call('status', reader_body(connection.source_id, actor=ctx['employee_uuid']))
+        if kind == 'shared':
+            state = configuration_call('status', {'actor': actor})
+            fingerprint, saved_at, configured = str(state.get('revision') or ''), (left.isoformat() if left else None), state.get('configured') is True
+        elif kind == 'own':
+            state = configuration_call('status', reader_body(source, actor=actor))
+            fingerprint, saved_at, configured = str(state.get('revision') or ''), (left.isoformat() if left else None), state.get('configured') is True
+        else:
+            state = configuration_call('status', reader_body(source, actor=actor))
+            previous = state.get('previous') if isinstance(state.get('previous'), dict) else {}
+            saved = previous.get('saved_at')
+            fingerprint = str(previous.get('revision') or '')
+            saved_at = datetime.fromtimestamp(saved, dt_timezone.utc).isoformat() if isinstance(saved, int) and not isinstance(saved, bool) else None
+            configured = bool(previous.get('configured'))
+            kind = 'shared' if source == 'legacy' else 'own'
     except MetaError:
-        return {'previous': None, 'can_restore': False}
-    previous = state.get('previous') if isinstance(state.get('previous'), dict) else {}
-    fingerprint = str(previous.get('revision') or '')
-    if not previous.get('configured') or not re.fullmatch('[a-f0-9]{64}', fingerprint):
-        if connection.source_id == 'legacy':
-            return {'previous': None, 'can_restore': False}
-        # A Team that left the shared token for its own: the shared token is its previous token.
-        try:
-            shared = configuration_call('status', {'actor': ctx['employee_uuid']})
-        except MetaError:
-            return {'previous': None, 'can_restore': False}
-        fingerprint = str(shared.get('revision') or '')
-        if shared.get('configured') is not True or not re.fullmatch('[a-f0-9]{64}', fingerprint):
-            return {'previous': None, 'can_restore': False}
-        left = Audit.objects.filter(object_uuid=connection.pk, action='facebook_source_created').order_by('-created_at').values_list('created_at', flat=True).first()
-        return {'previous': {'fingerprint': fingerprint[:8], 'saved_at': left.isoformat() if left else None, 'kind': 'shared'}, 'can_restore': True}
-    saved = previous.get('saved_at')
-    saved_at = datetime.fromtimestamp(saved, dt_timezone.utc).isoformat() if isinstance(saved, int) and not isinstance(saved, bool) else None
-    return {'previous': {'fingerprint': fingerprint[:8], 'saved_at': saved_at, 'kind': 'own'}, 'can_restore': True}
+        return none
+    if not configured or not re.fullmatch('[a-f0-9]{64}', fingerprint):
+        return none
+    return {'previous': {'fingerprint': fingerprint[:8], 'saved_at': saved_at, 'kind': kind}, 'can_restore': True}
 
 
-def back_to_shared(connection, source, actor):
-    """Drop a Team's own token; the Team reads again with the shared token. Caller holds the write lock."""
+def back_to_shared(connection, source, actor, keep=False):
+    """The Team reads again with the shared token. With keep, its own token stays on the server so the
+    Team can switch back to it; without, the own token is removed. Caller holds the write lock."""
     shared = configuration_call('status', {'actor': actor})
     if shared.get('configured') is not True:
         raise ValidationError('Token chung chưa được cấu hình; chưa thể bỏ token riêng.')
-    configuration_call('remove', {'actor': actor, 'source': source})
+    if not keep:
+        configuration_call('remove', {'actor': actor, 'source': source})
     connection.source_id = 'legacy'
     connection.save(update_fields=['source_id', 'updated_at'])
-    Audit.objects.create(actor_uuid=actor, action='facebook_source_removed', kind='facebook', object_uuid=connection.pk,
-                         before={'source': source}, after={'source': 'legacy'})
+    if not keep:
+        Audit.objects.create(actor_uuid=actor, action='facebook_source_removed', kind='facebook', object_uuid=connection.pk,
+                             before={'source': source}, after={'source': 'legacy'})
     adopt_revision(shared['revision'], actor, 'legacy')
     # Accounts the shared token reads count again (the Team token may have retired some); none are created.
     try:
@@ -151,6 +182,31 @@ def back_to_shared(connection, source, actor):
     return shared['revision']
 
 
+def back_to_own(connection, source, actor):
+    """Switch a Team from the shared token back to its kept own token. Caller holds the write lock."""
+    state = configuration_call('status', reader_body(source, actor=actor))
+    if state.get('configured') is not True:
+        raise ValidationError('Token trước đó không còn trên máy chủ; hãy dán lại token.')
+    client = MetaClient(source=source, expected_revision=state['revision'])
+    client.verify_read_only()
+    listing = list(client.pages('me/adaccounts', {'fields': 'id,name,currency,timezone_name'}))
+    connection.source_id = source
+    connection.save(update_fields=['source_id', 'updated_at'])
+    adopt_revision(state['revision'], actor, source)
+    connection.refresh_from_db()
+    return state['revision'], mirror(connection, listing, actor)
+
+
+def drop_kept_own(connection, actor, keep=None):
+    """Only the two newest tokens are kept: a Team token left behind by an earlier switch is removed."""
+    kind, kept = switch_target(connection)
+    if kind == 'own' and kept and kept != keep and not CampaignConnection.objects.filter(source_id=kept).exists():
+        try:
+            configuration_call('remove', {'actor': actor, 'source': kept})
+        except MetaError:
+            pass  # Removing an orphan secret must not block saving the new token.
+
+
 class FacebookConfigurationView(CampaignView):
     @extend_schema(parameters=[OpenApiParameter('team', str, required=True)], responses={200: dict})
     def get(self, request):
@@ -160,7 +216,7 @@ class FacebookConfigurationView(CampaignView):
         source = None if connection is None else ('shared' if connection.source_id == 'legacy' else 'own')
         shared = CampaignConnection.objects.filter(source_id='legacy').count() if source == 'shared' else 1 if source else 0
         return Response({'can_configure': can_rotate, 'can_create': can_create, 'source': source, 'shared_teams': shared,
-                         **previous_token(request.auth, connection, can_rotate)})
+                         **previous_token(request.auth, connection, can_rotate, can_create)})
 
     @extend_schema(request=dict, responses={200: dict, 400: dict, 403: dict, 409: dict})
     @sensitive_variables()
@@ -209,17 +265,26 @@ class FacebookConfigurationView(CampaignView):
                     revision = back_to_shared(connection, source, actor)
                     return Response({'configured': True, 'revision': revision, 'source': 'shared', 'accounts': None})
                 if action == 'restore':
-                    # ADR-0088: switch back to the token kept by the last rotation (the replaced one is kept in turn).
-                    if source is None or not can_rotate:
+                    # ADR-0088: switch to the token used right before the current one; the current one becomes the previous.
+                    if source is None:
                         raise PermissionDenied('Không có quyền cấu hình nguồn của Team này.')
-                    if source != 'legacy':
-                        kept = configuration_call('status', reader_body(source, actor=actor)).get('previous') or {}
-                        if not kept.get('configured'):
-                            # The Team's first own token replaced the shared one: going back means the shared token again.
-                            revision = back_to_shared(connection, source, actor)
-                            Audit.objects.create(actor_uuid=actor, action='facebook_source_restored', kind='facebook', object_uuid=connection.pk,
-                                                 before={'source': source}, after={'revision': revision, 'source': 'legacy'})
-                            return Response({'configured': True, 'restored': True, 'revision': revision, 'source': 'shared', 'accounts': None})
+                    kind, target = switch_target(connection)
+                    if kind == 'shared':
+                        if not can_rotate:
+                            raise PermissionDenied('Không có quyền cấu hình nguồn của Team này.')
+                        revision = back_to_shared(connection, source, actor, keep=True)
+                        Audit.objects.create(actor_uuid=actor, action='facebook_source_restored', kind='facebook', object_uuid=connection.pk,
+                                             before={'source': source}, after={'revision': revision, 'source': 'legacy'})
+                        return Response({'configured': True, 'restored': True, 'revision': revision, 'source': 'shared', 'accounts': None})
+                    if kind == 'own':
+                        if not can_create:
+                            raise PermissionDenied('Không có quyền cấu hình nguồn của Team này.')
+                        revision, synced = back_to_own(connection, target, actor)
+                        Audit.objects.create(actor_uuid=actor, action='facebook_source_restored', kind='facebook', object_uuid=connection.pk,
+                                             before={'source': 'legacy'}, after={'revision': revision, 'source': target})
+                        return Response({'configured': True, 'restored': True, 'revision': revision, 'source': 'own', 'accounts': synced})
+                    if not can_rotate:
+                        raise PermissionDenied('Không có quyền cấu hình nguồn của Team này.')
                     accounts = legacy_accounts() if source == 'legacy' else []
                     if source == 'legacy' and not accounts:
                         raise ValidationError('Chưa có tài khoản nguồn được cấp.')
@@ -259,10 +324,16 @@ class FacebookConfigurationView(CampaignView):
                 if mode == 'create':
                     connection = connection or CampaignConnection(team_uuid=team, source_revision='')
                     before = connection.source_id if connection.pk else None
+                    if connection.pk:
+                        drop_kept_own(connection, actor, keep=source)
                     connection.source_id = source
                     connection.save()
                     Audit.objects.create(actor_uuid=actor, action='facebook_source_created', kind='facebook', object_uuid=connection.pk,
                                          before={'source': before}, after={'source': source})
+                elif action == 'rotate' and connection is not None:
+                    # Marks that the Team's previous token is now the one the reader kept on this rotation.
+                    Audit.objects.create(actor_uuid=actor, action='facebook_source_rotated', kind='facebook', object_uuid=connection.pk,
+                                         before={'revision': connection.source_revision}, after={'source': source, 'revision': result['revision']})
                 adopt_revision(result['revision'], actor, source)
                 synced = None
                 if source != 'legacy':

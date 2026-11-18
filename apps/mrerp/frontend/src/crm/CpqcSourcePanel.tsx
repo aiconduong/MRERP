@@ -75,9 +75,7 @@ export function CpqcSourcePanel({ team }: { team: string }) {
     {!data && !error && <p role="status">Đang tải nguồn CPQC…</p>}
     {data && !canEdit && <p className="cpqc-note">Bạn chỉ xem được nguồn. Token riêng của Team do Leader Team hoặc CEO quản lý; token chung do CEO hoặc người được chỉ định quản lý.</p>}
     {confirmRestore && <div className="cpqc-rotate" role="group" aria-label="Xác nhận quay lại token trước">
-      <p>{perms.previous?.kind === 'shared'
-        ? <>Dùng lại token trước (mã {perms.previous.fingerprint}), là token Team dùng trước lần đổi đầu tiên. Token hiện tại của Team bị xóa khỏi máy chủ; muốn dùng lại thì dán lại. Chi phí đã lấy giữ nguyên.</>
-        : <>Dùng lại token trước (mã {perms.previous?.fingerprint}). Token đang dùng được giữ lại làm token trước, nên có thể đổi lại. Chi phí đã lấy giữ nguyên. Tài khoản mà token trước không đọc được sẽ báo thiếu quyền.</>}</p>
+      <p>Dùng lại token trước (mã {perms.previous?.fingerprint}). Token đang dùng được giữ lại làm token trước, nên bấm lần nữa là đổi lại. Chi phí đã lấy giữ nguyên. Tài khoản mà token trước không đọc được sẽ báo thiếu quyền.</p>
       <button className="crm-primary" disabled={busy} onClick={() => void restore()}>{busy ? 'Đang quay lại…' : 'Xác nhận quay lại'}</button><button disabled={busy} onClick={() => setConfirmRestore(false)}>Hủy</button></div>}
     {form && <div className="cpqc-rotate"><FacebookTokenConfiguration key={form} team={team} mode={form} permissions={perms} onSaved={saved} /></div>}
     {data && health && <div className="cpqc-health" aria-label="Tình trạng nguồn">

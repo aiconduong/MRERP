@@ -161,7 +161,7 @@ test('Leader switches back after the first token change; the Team reads with the
   await expect(panel).toContainText('Token riêng của Team')
   await expect(panel.getByRole('button', { name: 'Xóa token riêng' })).toHaveCount(0)
   await panel.getByRole('button', { name: 'Quay lại token trước' }).click()
-  await expect(panel.getByRole('group', { name: 'Xác nhận quay lại token trước' })).toContainText('trước lần đổi đầu tiên')
+  await expect(panel.getByRole('group', { name: 'Xác nhận quay lại token trước' })).toContainText('bấm lần nữa là đổi lại')
   await panel.getByRole('button', { name: 'Xác nhận quay lại' }).click()
   await expect(panel).toContainText('Đã quay lại token trước')
   await expect(panel).toContainText('Token chung · 3 Team')

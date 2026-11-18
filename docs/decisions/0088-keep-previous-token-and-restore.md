@@ -42,3 +42,15 @@ Người dùng chốt: mỗi Team có nguồn riêng, nên màn CPQC · Nguồn 
 - Bỏ nút "Dùng token riêng cho Team" và "Xóa token riêng". Sau lần đổi đầu tiên, "Quay lại token trước" đưa Team về lại token chung (`previous.kind = shared`), dùng chung đường xử lý `back_to_shared` với thao tác xoá token riêng cũ. Lúc đó các tài khoản token chung đọc được sẽ được tính lại.
 - Bỏ dòng nhắc "… tài khoản không tính được CPQC …" dưới bảng tài khoản (bảng đã ghi trạng thái từng tài khoản) và dòng chữ cuối menu trái của CRM.
 - Bước kiểm tra token khi lưu hoặc quay lại dùng bộ giãn nhịp riêng (`MetaClient(pacer=RequestPacer())`), không xếp hàng sau các request đọc chi phí. Ngày 18/11, một lượt lưu token trùng lúc lấy CPQC đã quá hạn 25 giây và bị huỷ.
+
+## Bổ sung 18/11/2026: luôn giữ hai token mới nhất
+
+Người dùng chốt: "Token trước đó" luôn là token Team dùng ngay trước token hiện tại; điền token mới là áp dụng ngay; chỉ đổi qua lại giữa hai token mới nhất.
+
+- Quay từ token riêng về token chung **không còn xoá token riêng**. Token riêng trở thành "token trước", bấm lần nữa là Team dùng lại nó (`back_to_own`).
+- "Token trước đó" được xác định từ lần chuyển gần nhất của Team (`switch_target`, đọc audit `facebook_source_created/restored/rotated/removed`):
+  - vừa tách khỏi token chung, hoặc vừa quay lại token riêng từ token chung → token trước là token chung;
+  - vừa quay về token chung → token trước là token riêng đã giữ;
+  - vừa thay token riêng → token trước là bản reader giữ ở `.previous`.
+- Điền token mới khi Team đang ở token chung mà còn giữ một token riêng cũ: token mới được dùng ngay, token trước là token chung, token riêng cũ bị xoá khỏi máy chủ (`drop_kept_own`). Nhờ vậy chỉ còn hai token mới nhất.
+- Quyền: quay về token riêng đã giữ là thay đổi của Team (Leader Team hoặc CEO); các trường hợp khác cần quyền của nguồn đang dùng.
