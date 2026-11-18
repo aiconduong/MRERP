@@ -110,7 +110,7 @@ class PeopleApiTests(APITestCase):
         self.assertEqual(employee.employment_status, Employee.EmploymentStatus.PROBATION)
         self.assertTrue(employee.identity_user.is_active)
         self.assertTrue(employee.identity_user.check_password(response.data["temporary_password"]))
-        self.assertTrue(employee.account_state.must_change_password)
+        self.assertFalse(employee.account_state.must_change_password)  # ADR-0089: no forced change at first login
         event = AuditEvent.objects.get(action="people.employee.created", target_uuid=str(employee.pk))
         self.assertNotIn("password", str(event.changes).lower())
 

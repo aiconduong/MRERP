@@ -48,7 +48,8 @@ def provision_account(*, employee, username: str) -> tuple[object, str]:
         raise ValidationError({"username": "Tài khoản đã tồn tại."})
     password = temporary_password()
     user = User.objects.create_user(username=username, password=password, is_active=True)
-    EmployeeAccountState.objects.update_or_create(employee=employee, defaults={"must_change_password": True})
+    # ADR-0089: no forced password change on first login; the person may still change it any time.
+    EmployeeAccountState.objects.update_or_create(employee=employee, defaults={"must_change_password": False})
     return user, password
 
 
@@ -60,7 +61,7 @@ def reset_password(*, employee) -> str:
     employee.identity_user.set_password(password)
     employee.identity_user.save(update_fields=["password"])
     state, _ = EmployeeAccountState.objects.get_or_create(employee=employee)
-    state.must_change_password = True
+    state.must_change_password = False  # ADR-0089
     state.save(update_fields=["must_change_password", "updated_at"])
     return password
 

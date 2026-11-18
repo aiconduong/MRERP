@@ -88,7 +88,7 @@ def handover_account(*, actor, employee, employee_code, display_name, ended_on, 
             new_user.groups.add(Group.objects.get(name=STAFF_GROUP))
             successor = Employee.objects.create(employee_code=code, display_name=display_name.strip(),
                                                 joined_on=joined_on, team=team, identity_user=new_user)
-            EmployeeAccountState.objects.create(employee=successor, must_change_password=True)
+            EmployeeAccountState.objects.create(employee=successor, must_change_password=False)  # ADR-0089
             handover = AccountHandover.objects.create(previous_employee=old, successor=successor,
                 username=username, ended_on=ended_on, joined_on=joined_on, actor=actor, note=note.strip())
             old.version += 1

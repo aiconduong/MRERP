@@ -108,8 +108,9 @@ def operate(*, actor, employee, action, username='', expected_operation=None, op
             path = user_path(link.subject)
             if action in {'provision','reset'}:
                 password = temporary_password()
-                admin(path+'/reset-password', {'type':'password','value':password,'temporary':True}, 'PUT')
-                EmployeeAccountState.objects.update_or_create(employee=target, defaults={'must_change_password':True})
+                # ADR-0089: the password is not temporary; nobody is forced to change it at first login.
+                admin(path+'/reset-password', {'type':'password','value':password,'temporary':False}, 'PUT')
+                EmployeeAccountState.objects.update_or_create(employee=target, defaults={'must_change_password':False})
             admin(path, {'enabled':link.desired_active}, 'PUT')
             admin(path+'/logout', method='POST')
             link.sync_state = 'ready'

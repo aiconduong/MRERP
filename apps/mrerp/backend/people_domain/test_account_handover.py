@@ -62,7 +62,7 @@ class AccountHandoverTests(APITestCase):
         self.assertFalse(TeamLeadership.objects.filter(leader=new).exists())
         self.assertFalse(CRMAccessGrant.objects.filter(employee=new).exists())
         self.assertEqual(new.employment_status, 'probation')
-        self.assertTrue(new.account_state.must_change_password)
+        self.assertFalse(new.account_state.must_change_password)  # ADR-0089
         self.old_user.refresh_from_db()
         self.assertFalse(self.old_user.is_active or self.old_user.has_usable_password())
         self.assertFalse(self.old_user.groups.exists() or self.old_user.user_permissions.exists())
