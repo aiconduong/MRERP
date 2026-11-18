@@ -17,6 +17,8 @@ async function mock(page: Page, ctx: Record<string, unknown>, calls: string[] = 
     if (p.endsWith('/campaigns/source/')) return route.fulfill({ json: u.searchParams.get('team')
       ? { team: 'edu', can_refresh: false, source: { fingerprint: 'a1b2c3d4', checked_at: null, configured: true, kind: 'shared', shared_teams: 2, permissions: ['ads_read'], businesses: [] }, accounts: [] }
       : { teams: [{ team: 'edu', configured: true, identity: { id: '1', name: 'EDU' }, accounts: 3, missing_permission: 0 }, { team: 'trend', configured: false, identity: null, accounts: 0, missing_permission: 0 }] } })
+    if (p.endsWith('/google/sources/')) return route.fulfill({ json: { teams: [] } })
+    if (p.endsWith('/google/configuration/')) return route.fulfill({ json: { configured: false, can_configure: ctx.role === 'ceo', can_restore: false, mcc: null, identity: null, fingerprint: null, previous: null, accounts: [] } })
     if (p.endsWith('/facebook/configuration/')) return route.fulfill({ json: { can_configure: false, can_create: false, source: 'shared', shared_teams: 2 } })
     return route.fulfill({ json: { count: 0, results: [], version: '1' } })
   })
@@ -47,7 +49,8 @@ for (const width of [1280, 375]) test(`CEO at ${width}px: Team list, two screens
   await expect(cost.getByRole('button', { name: /Facebook Ads/ })).toContainText('Đang đọc')
   await expect(page.locator('section.cpqc-source')).toBeVisible()
   await cost.getByRole('button', { name: /Google Ads/ }).click()
-  await expect(page.getByRole('region', { name: 'Google Ads' })).toContainText('mã MCC')
+  await expect(cost.getByRole('button', { name: /Google Ads/ })).toContainText('Chưa kết nối')
+  await expect(page.getByRole('region', { name: 'Google Ads', exact: true }).getByLabel('Mã MCC')).toBeVisible()
   await nav.getByRole('button', { name: /Trend Ads/ }).click()
   await expect(page.locator('.cx-head h1')).toHaveText('Trend Ads')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)

@@ -668,3 +668,47 @@ class ProductReference(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['team_uuid', 'name_key'], name='product_reference_team_key')]
+
+
+# ADR-0091: Google Ads, read through each Team's MCC by the isolated google-ads-reader. Phase 1 is
+# a preview only: nothing here feeds CPQC, reports or rankings. Facebook tables stay untouched.
+class GoogleAdsConnection(models.Model):
+    uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    team_uuid = models.UUIDField(unique=True)
+    source_id = models.CharField(max_length=24, unique=True)
+    source_revision = models.CharField(max_length=64, blank=True)
+    mcc_id = models.CharField(max_length=10, blank=True)
+    identity = models.CharField(max_length=160, blank=True)
+    version = models.PositiveIntegerField(default=1)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class GoogleAdsAccount(models.Model):
+    uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    connection = models.ForeignKey(GoogleAdsConnection, on_delete=models.PROTECT, related_name='accounts')
+    customer_id = models.CharField(max_length=10)
+    name = models.CharField(max_length=255, blank=True)
+    currency = models.CharField(max_length=8, blank=True)
+    timezone = models.CharField(max_length=80, blank=True)
+    manager = models.BooleanField(default=False)
+    status = models.CharField(max_length=32, blank=True)
+    available = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['connection', 'customer_id'], name='google_account_per_connection')]
+
+
+class GoogleAdsCampaignDay(models.Model):
+    """Preview snapshot: the last read of one account and day replaces the earlier one."""
+    account = models.ForeignKey(GoogleAdsAccount, on_delete=models.PROTECT, related_name='days')
+    campaign_id = models.CharField(max_length=20)
+    name = models.CharField(max_length=255, blank=True)
+    status = models.CharField(max_length=32, blank=True)
+    date = models.DateField()
+    cost_micros = models.BigIntegerField()
+    currency = models.CharField(max_length=8, blank=True)
+    source_revision = models.CharField(max_length=64)
+    fetched_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['account', 'campaign_id', 'date'], name='google_campaign_day')]

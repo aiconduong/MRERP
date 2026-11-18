@@ -610,3 +610,9 @@ Người dùng xác nhận 17/11/2026: tỷ giá luôn theo ô CEO/kế toán đ
 - Màn `/crm/webcake` gồm cột Team bên trái, hai màn Doanh số / CPQC và hàng ô nền tảng. Webcake và Facebook dùng đúng các API hiện có; Google, TikTok, Shopee là ô "Sắp có", không gọi API.
 - Quyền đọc màn: superuser, `ceo`, `leader` (Team mình), `ads` và `viewer` (chỉ xem). `accountant` và người có Team nhà code `BACKOFFICE` nhận 403 ở `GET webcake/manage/`, `manage/pages/`, `manage/check/`, `manage/history/` và `POST manage/configuration/` (đọc cấu hình).
 - Context CRM thêm `can_open_connections` (cùng quy tắc) để ẩn menu. `campaigns/source/` và `facebook/configuration/` giữ quyền đọc cũ.
+
+## Google Ads qua MCC của Team — ADR-0091 (giai đoạn 1: xem thử)
+
+- Bộ đọc riêng `google-ads-reader` (mTLS): `GET /v1/gteam-…/status|accounts|costs?account=&from=&to=` (tối đa 31 ngày, chỉ tài khoản dưới MCC của nguồn) và `POST /configuration/status|challenge|rotate|restore|remove` ở cổng cấu hình riêng. Chỉ `googleAds:search` với GAQL cố định; khóa lưu trong bộ đọc, giữ một bản trước. Lưu khóa chỉ khi service account có vai trò `READ_ONLY` trên MCC.
+- CRM: `GET/POST google/configuration/?team` (`challenge`, `rotate` với `envelope` + `source`, `restore`, `remove`); `GET google/sources/`; `POST google/accounts/refresh/`; `GET/POST google/preview/` (`team, account, from, to`). Đọc: như màn Cấu hình kết nối (ADR-0090). Ghi và đọc thử mới: CEO, Admin hoặc Leader của Team.
+- Bảng `GoogleAdsConnection`, `GoogleAdsAccount`, `GoogleAdsCampaignDay` (migration 0044), tách khỏi bảng Facebook. Bản xem thử không vào CPQC, báo cáo hay xếp hạng (`counts_in_cpqc: false`).

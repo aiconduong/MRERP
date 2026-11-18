@@ -1,0 +1,194 @@
+"""Google Ads reader tests on a fake Google transport (ADR-0091). No network."""
+import base64
+import json
+import os
+import secrets
+import tempfile
+import unittest
+from datetime import date, timedelta
+from pathlib import Path
+
+TMP = tempfile.TemporaryDirectory()
+os.environ['GOOGLE_KEY_DIR'] = str(Path(TMP.name) / 'keys')
+(Path(TMP.name) / 'rev.key').write_bytes(secrets.token_bytes(32))
+os.environ['GOOGLE_REVISION_KEY'] = str(Path(TMP.name) / 'rev.key')
+
+from cryptography.hazmat.primitives import hashes, serialization  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric import padding, rsa  # noqa: E402
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM  # noqa: E402
+
+import gads  # noqa: E402
+import server  # noqa: E402
+
+PEM = rsa.generate_private_key(public_exponent=65537, key_size=2048).private_bytes(
+    serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+EMAIL = 'crm-reader@mre-crm.iam.gserviceaccount.com'
+KEY = {'type': 'service_account', 'project_id': 'mre-crm', 'private_key_id': 'a' * 40, 'private_key': PEM,
+       'client_email': EMAIL, 'client_id': '1', 'token_uri': 'https://evil.example/token'}
+SOURCE = 'gteam-0123456789ab'
+ACTOR = '11111111-1111-4111-8111-111111111111'
+
+
+class FakeGoogle:
+    def __init__(self, role='READ_ONLY'):
+        self.role, self.calls, self.fail = role, [], {}
+
+    def __call__(self, method, url, headers, body, timeout):
+        self.calls.append((method, url, headers, body))
+        if url == gads.TOKEN_URL:
+            assert b'assertion=' in body and method == 'POST'
+            return 200, {}, json.dumps({'access_token': 'ya29.fake', 'expires_in': 3600}).encode()
+        assert url.startswith(gads.API_HOST + '/' + gads.API_VERSION + '/customers/') and url.endswith('/googleAds:search')
+        assert headers['login-customer-id'] == '1234567890' and headers['Authorization'] == 'Bearer ya29.fake'
+        query = json.loads(body)['query']
+        if 'mutate' in url.lower():
+            raise AssertionError('mutate')
+        if query in self.fail:
+            return self.fail[query]
+        if 'customer_user_access' in query:
+            return 200, {}, json.dumps({'results': [{'customerUserAccess': {'emailAddress': EMAIL, 'accessRole': self.role}}]}).encode()
+        if 'FROM customer_client' in query:
+            return 200, {}, json.dumps({'results': [
+                {'customerClient': {'id': '1234567890', 'descriptiveName': 'MCC Team', 'currencyCode': 'PHP', 'timeZone': 'Asia/Manila', 'manager': True, 'status': 'ENABLED', 'level': 0}},
+                {'customerClient': {'id': '2222222222', 'descriptiveName': 'PH Search 01', 'currencyCode': 'PHP', 'timeZone': 'Asia/Manila', 'manager': False, 'status': 'ENABLED', 'level': 1}}]}).encode()
+        if query.startswith('SELECT customer.id'):
+            return 200, {}, json.dumps({'results': [{'customer': {'id': '2222222222', 'descriptiveName': 'PH Search 01', 'currencyCode': 'PHP', 'timeZone': 'Asia/Manila'}}]}).encode()
+        if 'FROM campaign' in query:
+            if 'pageToken' not in json.loads(body):
+                return 200, {}, json.dumps({'results': [{'campaign': {'id': '9', 'name': 'LINHTX-VIT-SERUM', 'status': 'ENABLED'}, 'segments': {'date': '2026-11-01'}, 'metrics': {'costMicros': '12500000'}}], 'nextPageToken': 'p2'}).encode()
+            return 200, {}, json.dumps({'results': [{'campaign': {'id': '9', 'name': 'LINHTX-VIT-SERUM', 'status': 'ENABLED'}, 'segments': {'date': '2026-11-02'}, 'metrics': {'costMicros': '0'}}]}).encode()
+        return 400, {}, b'{}'
+
+
+def store(record=None):
+    gads.KEY_DIR.mkdir(parents=True, exist_ok=True)
+    (gads.KEY_DIR / SOURCE).write_text(gads.canonical(gads.parse_record(record or {'mcc': '1234567890', 'key': KEY})))
+
+
+def envelope(config, payload_key, mcc='123-456-7890'):
+    challenge = config.challenge(ACTOR, SOURCE)
+    public = serialization.load_der_public_key(base64.b64decode(challenge['public_key']))
+    aes, iv = secrets.token_bytes(32), secrets.token_bytes(12)
+    payload = json.dumps({'key': payload_key, 'mcc': mcc, 'revision': challenge['revision'], 'source': SOURCE, 'actor': ACTOR}).encode()
+    encode = lambda b: base64.b64encode(b).decode()
+    return {'nonce': challenge['nonce'], 'iv': encode(iv),
+            'key': encode(public.encrypt(aes, padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))),
+            'ciphertext': encode(AESGCM(aes).encrypt(iv, payload, challenge['nonce'].encode()))}
+
+
+class ReaderTests(unittest.TestCase):
+    def setUp(self):
+        for p in gads.KEY_DIR.glob('*') if gads.KEY_DIR.exists() else []:
+            p.unlink()
+        self.google = FakeGoogle()
+        server.TRANSPORT['send'] = self.google
+
+    def test_key_fields_kept_and_token_uri_never_used(self):
+        record = gads.parse_record({'mcc': '1234567890', 'key': KEY})
+        self.assertEqual(set(record['key']), {'type', 'client_email', 'private_key_id', 'private_key'})
+        store()
+        server.dispatch(f'/v1/{SOURCE}/status')
+        self.assertTrue(all('evil' not in c[1] for c in self.google.calls))
+
+    def test_routes_are_a_fixed_list(self):
+        store()
+        bad = [f'/v1/{SOURCE}/mutate', f'/v1/{SOURCE}/costs?account=1&from=2026-11-01&to=2026-11-02',
+               f'/v1/{SOURCE}/costs?account=2222222222&from=2026-10-01&to=2026-11-15',
+               f'/v1/{SOURCE}/accounts?query=SELECT', '/v1/legacy/status', f'/v1/{SOURCE}/status?revision=x',
+               f'/v1/{SOURCE}/costs?account=2222222222&account=2&from=2026-11-01&to=2026-11-02',
+               f'//evil/v1/{SOURCE}/status', f'/v1/{SOURCE}%2Fstatus']
+        for target in bad:
+            with self.subTest(target=target), self.assertRaises(gads.GoogleError):
+                server.dispatch(target)
+
+    def test_accounts_and_costs_read_only_paged_and_no_secret(self):
+        store()
+        accounts = server.dispatch(f'/v1/{SOURCE}/accounts')
+        self.assertEqual([a['customer_id'] for a in accounts['data']], ['1234567890', '2222222222'])
+        end = date.today()
+        costs = server.dispatch(f'/v1/{SOURCE}/costs?account=2222222222&from={end - timedelta(days=3)}&to={end}')
+        self.assertEqual([(r['date'], r['cost_micros']) for r in costs['data']], [('2026-11-01', '12500000'), ('2026-11-02', '0')])
+        self.assertEqual(costs['account']['currency'], 'PHP')
+        blob = json.dumps([accounts, costs])
+        self.assertNotIn('PRIVATE KEY', blob)
+        self.assertNotIn('ya29', blob)
+        self.assertTrue(all(c[0] == 'POST' and (c[1] == gads.TOKEN_URL or c[1].endswith('googleAds:search')) for c in self.google.calls))
+
+    def test_cost_of_an_account_outside_the_mcc_is_refused(self):
+        store()
+        end = date.today()
+        with self.assertRaises(gads.GoogleError) as caught:
+            server.dispatch(f'/v1/{SOURCE}/costs?account=3333333333&from={end}&to={end}')
+        self.assertEqual(caught.exception.code, 'permission')
+
+    def test_only_read_only_role_is_accepted(self):
+        store()
+        for role, code in [('ADMIN', 'not_read_only'), ('STANDARD', 'not_read_only'), (None, 'permission')]:
+            self.google.role = role
+            if role is None:
+                self.google.fail[gads.Q_ACCESS] = (200, {}, b'{"results": []}')
+            with self.subTest(role=role), self.assertRaises(gads.GoogleError) as caught:
+                server.dispatch(f'/v1/{SOURCE}/status')
+            self.assertEqual(caught.exception.code, code)
+
+    def test_revision_mismatch_and_missing_key(self):
+        with self.assertRaises(gads.GoogleError) as caught:
+            server.dispatch(f'/v1/{SOURCE}/status')
+        self.assertEqual(caught.exception.code, 'not_configured')
+        store()
+        with self.assertRaises(gads.GoogleError) as caught:
+            server.dispatch(f'/v1/{SOURCE}/status?revision={"0" * 64}')
+        self.assertEqual(caught.exception.code, 'revision')
+
+    def test_quota_and_unapproved_project_are_reported(self):
+        store()
+        self.google.fail[gads.Q_ACCESS] = (403, {}, json.dumps({'error': {'status': 'PERMISSION_DENIED', 'details': [{'errors': [{'errorCode': {'authorizationError': 'CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION'}}]}]}}).encode())
+        with self.assertRaises(gads.GoogleError) as caught:
+            server.dispatch(f'/v1/{SOURCE}/status')
+        self.assertEqual(caught.exception.code, 'not_approved')
+
+    def test_rotate_keeps_previous_and_restore_swaps(self):
+        config = server.Configuration()
+        first = config.rotate(ACTOR, envelope(config, json.dumps(KEY)), SOURCE)
+        self.assertEqual((first['configured'], first['mcc'], first['identity']), (True, '1234567890', EMAIL))
+        self.assertNotIn('PRIVATE', json.dumps(first))
+        config.rotated.clear()
+        other = dict(KEY, private_key_id='b' * 40)
+        second = config.rotate(ACTOR, envelope(config, json.dumps(other)), SOURCE)
+        self.assertTrue(second['previous']['configured'])
+        self.assertNotEqual(first['revision'], second['revision'])
+        config.rotated.clear()
+        back = config.restore(ACTOR, SOURCE)
+        self.assertEqual(back['revision'], first['revision'])
+        self.assertEqual(back['previous']['revision'], second['revision'])
+        self.assertEqual(oct((gads.KEY_DIR / SOURCE).stat().st_mode & 0o777)[-3:], '600' if os.name != 'nt' else oct((gads.KEY_DIR / SOURCE).stat().st_mode & 0o777)[-3:])
+        removed = config.remove(ACTOR, SOURCE)
+        self.assertFalse(removed['configured'] or removed['previous']['configured'])
+
+    def test_rotate_refuses_bad_key_wrong_role_and_replay(self):
+        config = server.Configuration()
+        with self.assertRaises(gads.GoogleError):
+            config.rotate(ACTOR, envelope(config, json.dumps(dict(KEY, type='authorized_user'))), SOURCE)
+        with self.assertRaises(gads.GoogleError):
+            config.rotate(ACTOR, envelope(config, json.dumps(KEY), mcc='12345'), SOURCE)
+        self.google.role = 'ADMIN'
+        sealed = envelope(config, json.dumps(KEY))
+        with self.assertRaises(gads.GoogleError) as caught:
+            config.rotate(ACTOR, sealed, SOURCE)
+        self.assertEqual(caught.exception.code, 'not_read_only')
+        self.assertFalse((gads.KEY_DIR / SOURCE).exists())
+        with self.assertRaises(gads.GoogleError) as caught:
+            config.rotate(ACTOR, sealed, SOURCE)  # a nonce is single-use
+        self.assertEqual(caught.exception.code, 'revision')
+
+    def test_configuration_dispatch_shapes(self):
+        config = server.Configuration()
+        for target, body in [('/configuration/status', {'actor': ACTOR}), ('/configuration/status', {'actor': 'x', 'source': SOURCE}),
+                             ('/configuration/status', {'actor': ACTOR, 'source': 'legacy'}), ('/configuration/run', {'actor': ACTOR, 'source': SOURCE})]:
+            with self.subTest(target=target, body=body), self.assertRaises(gads.GoogleError):
+                config.dispatch(target, body)
+        self.assertFalse(config.dispatch('/configuration/status', {'actor': ACTOR, 'source': SOURCE})['configured'])
+
+
+if __name__ == '__main__':
+    unittest.main()

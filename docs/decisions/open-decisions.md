@@ -30,6 +30,7 @@ Mọi mục trong phần **Đang mở** có trạng thái **Chưa quyết địn
 | OD-21 | Secret manager, config delivery, certificate automation và rotation cho production | Security, deployment, operations |
 | OD-27 | Contract ASSETCONTROL–MKTLogin: resource mapping, API authentication, permission, sync/reconciliation, failure handling và rollback | Product boundary, data ownership, integration, security, operations, testing |
 | OD-28 | Policy bàn giao máy công ty và xử lý thu hồi: actor, quyền Windows/remote, bằng chứng, tài nguyên dùng chung, ngoại lệ và tiêu chí hoàn tất | Integration, authorization, operations, testing |
+| OD-29 | Tích hợp chi phí quảng cáo Google Ads, TikTok Ads và Shopee Ads: thứ tự, chủ sở hữu credential, Reader cô lập, kiểm soát chỉ đọc, xoay vòng token và quy tắc chuyển đổi | CRM requirements, Facebook Reader contract, integration, security, operations |
 
 ## Chi tiết các nhóm cần duyệt sớm
 
@@ -80,6 +81,12 @@ OD-08 và OD-17 yêu cầu audit code, workflow, dữ liệu và deployment th�
 **OD-28 vẫn Chưa quyết định.** Người dùng muốn giữ MKTLogin trên máy công ty cho khoảng 50–60 nhân sự và tính trước bước thu hồi. Cần chốt ai kiểm soát quyền sử dụng Windows/remote, ai thu và kiểm tra máy, ai xác nhận bằng chứng, thời điểm hiệu lực, trường hợp chưa lấy được máy, tài nguyên dùng chung và người có quyền duyệt ngoại lệ. Sở hữu máy không tự bảo đảm đã ngắt quyền truy cập; bàn giao máy không vô hiệu hóa phiên ở nơi khác hoặc thu lại dữ liệu đã sao chép.
 
 [Bản vẽ và kiến trúc máy công ty](../architecture/mktlogin-company-device-proposal.md) và [ADR-0016](0016-mktlogin-company-device-integration-proposal.md) là **Proposed**, chưa được chấp nhận: kiểm kê API chỉ đọc, liên kết/cấp phát rồi theo dõi từng phần thu hồi. OD-27 giữ contract kỹ thuật; OD-28 giữ policy vận hành/bằng chứng. Không tự mở ASSETCONTROL cho IT/HR/Staff (OD-18), không chọn service authentication (OD-11/OD-21) hoặc codebase ASSETCONTROL MRE (OD-17).
+
+### Quảng cáo ngoài Facebook
+
+**OD-29 vẫn Chưa quyết định.** Ngày 18/11/2026, người dùng cho biết công ty còn kinh doanh trên Google và sàn, và yêu cầu khảo sát Google Ads, TikTok Ads và Shopee Ads. [Ghi chú khảo sát](../architecture/ads-platforms-api-research.md) đối chiếu từng thao tác Facebook Reader với API của ba nền tảng. Ghi chú này không chọn nền tảng làm trước, không cấp credential và không mở rộng [ADR-0035](0035-facebook-reader-isolation.md). Google và Shopee không có quyền chỉ đọc ở mức token, nên cần quyết định kiểm soát thay thế trước khi hiện thực.
+
+Ngày 18/11/2026, người dùng yêu cầu triển khai Google Ads thật, mỗi Team một MCC. [ADR-0091](0091-google-ads-reader-per-team-mcc.md) (**Accepted** 18/11, giai đoạn 1) chọn bộ đọc Google riêng và giai đoạn xem thử trước khi tính CPQC. TikTok và Shopee vẫn Chưa quyết định.
 
 ### Repository baseline
 

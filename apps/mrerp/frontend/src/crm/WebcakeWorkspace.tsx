@@ -7,6 +7,7 @@ import {WebcakeHistoryPanel} from './WebcakeHistoryPanel'
 import {CpqcSourcePanel} from './CpqcSourcePanel'
 import {SourceLogo} from '../components/PlatformIcons'
 import {ComingSoonPanel,SourcePanel,SourceTiles,type Tile} from './connections/ConnectionTiles'
+import {GoogleAdsPanel} from './connections/GoogleAdsPanel'
 import './webcake-workspace.css'
 import './connections/connections.css'
 
@@ -56,6 +57,9 @@ export function WebcakeWorkspace({context}:{context:CRMContext}){
  const [section,setSection]=useState<'sales'|'cpqc'>(()=>new URLSearchParams(location.search).get('tab')==='cpqc'?'cpqc':'sales')
  // ADR-0090: one tile per source in each section; Webcake and Facebook are live, the rest are planned.
  const [platform,setPlatform]=useState<{sales:string;cpqc:string}>({sales:'webcake',cpqc:'facebook'})
+ // ADR-0091: Teams with a Google Ads key (MCC + service account), for the tile and the Team list icon.
+ const [google,setGoogle]=useState<Set<string>>(()=>new Set())
+ useEffect(()=>{const c=new AbortController();request<{teams:{team:string}[]}>('/api/v1/crm/google/sources/',{signal:c.signal}).then(r=>setGoogle(new Set((r?.teams??[]).map(t=>t.team)))).catch(()=>undefined);return()=>c.abort()},[revision])
  const action=useRef(0)
  useEffect(()=>{const c=new AbortController();request<Inventory>(endpoint,{signal:c.signal}).then(r=>{setData({...r,teams:crmTeamOptions(r.teams)});setError('')}).catch(e=>{if(!c.signal.aborted)setError(message(e))});return()=>c.abort()},[revision])
  useEffect(()=>{if(!team)return;const c=new AbortController();setPages(null);setPageError('');const q=new URLSearchParams({team,search,attention:String(attention),page:String(page),page_size:String(TREE_SIZE),configuration:api});const timer=setTimeout(()=>{request<{count:number;results:Page[]}>(endpoint+'pages/?'+q,{signal:c.signal}).then(setPages).catch(e=>{if(!c.signal.aborted)setPageError(message(e))})},180);return()=>{clearTimeout(timer);c.abort()}},[team,search,attention,page,api,revision])
@@ -91,7 +95,7 @@ export function WebcakeWorkspace({context}:{context:CRMContext}){
  const [fbState,fbStatus]=sourceState(team)
  const costTiles:Tile[]=[
   {id:'facebook',kind:'facebook',name:'Facebook Ads',hint:'Qua BM · token chỉ đọc',state:fbState,status:fbStatus},
-  {id:'google',kind:'google',name:'Google Ads',hint:'Qua MCC · khóa chỉ đọc',state:'soon',status:'Sắp có'},
+  {id:'google',kind:'google',name:'Google Ads',hint:'Qua MCC · khóa chỉ đọc',state:google.has(team)?'ok':'off',status:google.has(team)?'Đang xem thử':'Chưa kết nối'},
   {id:'tiktok_ads',kind:'tiktok',name:'TikTok Ads',hint:'Qua Business Center',state:'soon',status:'Sắp có'},
   {id:'shopee_ads',kind:'shopee',name:'Shopee Ads',hint:'Chủ shop ủy quyền',state:'soon',status:'Sắp có'}]
  const choose=(id:string)=>setPlatform(v=>cpqc?{...v,cpqc:id}:{...v,sales:id})
@@ -114,7 +118,7 @@ export function WebcakeWorkspace({context}:{context:CRMContext}){
  return <section className="wc-workspace cx-workspace">
   <nav className="cx-teams" aria-label="Chọn Team">
    <button className="cx-team cx-team-all" aria-current={!team} onClick={()=>selectTeam('')}><span className="cx-team-text"><strong>Tất cả Team</strong><small>{data?.teams?.length??0} Team · cấu hình API</small></span></button>
-   {data?.teams?.map(t=>{const s=source(t.uuid);return <button key={t.uuid} className="cx-team" aria-current={t.uuid===team} onClick={()=>selectTeam(t.uuid)}><span className="cx-team-text"><strong>{t.name}</strong><small>{t.pages} page{t.unassigned?` · ${t.unassigned} chưa phân bổ`:''}</small></span><span className="cx-minis" aria-label={`Webcake ${t.pages?'đang có':'chưa có'}, Facebook ${s?.configured?'đang có':'chưa có'}`}><span className={t.pages?'on':''}><SourceLogo kind="webcake" size={16}/></span><span className={s?.configured?'on':''}><SourceLogo kind="facebook" size={16}/></span><span><SourceLogo kind="google" size={16}/></span></span></button>})}
+   {data?.teams?.map(t=>{const s=source(t.uuid);return <button key={t.uuid} className="cx-team" aria-current={t.uuid===team} onClick={()=>selectTeam(t.uuid)}><span className="cx-team-text"><strong>{t.name}</strong><small>{t.pages} page{t.unassigned?` · ${t.unassigned} chưa phân bổ`:''}</small></span><span className="cx-minis" aria-label={`Webcake ${t.pages?'đang có':'chưa có'}, Facebook ${s?.configured?'đang có':'chưa có'}`}><span className={t.pages?'on':''}><SourceLogo kind="webcake" size={16}/></span><span className={s?.configured?'on':''}><SourceLogo kind="facebook" size={16}/></span><span className={google.has(t.uuid)?'on':''}><SourceLogo kind="google" size={16}/></span></span></button>})}
   </nav>
   <div className="cx-main">
   {!team?<>
@@ -125,7 +129,7 @@ export function WebcakeWorkspace({context}:{context:CRMContext}){
   {error&&<p role="alert" className="crm-error">{error}</p>}
   {!data?(!error&&<p role="status">Đang tải kết nối…</p>):team?<>
    <SourceTiles label={cpqc?'Nguồn CPQC':'Nguồn doanh số'} tiles={cpqc?costTiles:salesTiles} selected={pick2} onSelect={choose}/>
-   {cpqc?(pick2==='facebook'?<SourcePanel kind="facebook" title="Facebook Ads" subtitle="Qua BM · token chỉ đọc"><CpqcSourcePanel key={team} team={team}/></SourcePanel>:<ComingSoonPanel id={pick2}/>)
+   {cpqc?(pick2==='facebook'?<SourcePanel kind="facebook" title="Facebook Ads" subtitle="Qua BM · token chỉ đọc"><CpqcSourcePanel key={team} team={team}/></SourcePanel>:pick2==='google'?<SourcePanel kind="google" title="Google Ads" subtitle="Qua MCC · khóa chỉ đọc · giai đoạn xem thử, chưa tính CPQC"><GoogleAdsPanel key={team} team={team} onChanged={()=>setRevision(v=>v+1)}/></SourcePanel>:<ComingSoonPanel id={pick2}/>)
     :(pick2==='webcake'?webcake:<ComingSoonPanel id={pick2}/>)}
   </>:tab==='teams'?<><div className="table-wrap"><table><thead><tr><th>Team</th><th>Page</th><th>Chưa phân bổ</th><th>Lần cuối nhận đơn</th>{sources&&<th>Nguồn CPQC</th>}<th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>{visible.map(t=><tr key={t.uuid}><td><strong>{t.name}</strong></td><td>{t.pages}</td><td>{t.unassigned||'—'}</td><td>{time(t.last_order_at)}</td>{sources&&<td>{(()=>{const s=source(t.uuid);return !s?.configured?<span className="wc-muted">Chưa có</span>:<>{s.identity?.name??'Đã cấu hình'}{s.missing_permission>0&&<small className="wc-warn">{s.missing_permission} thiếu quyền</small>}</>})()}</td>}<td><button onClick={()=>selectTeam(t.uuid)}>Xem page</button></td></tr>)}</tbody></table></div>{!visible.length&&<div className="wc-empty">Không có Team phù hợp.</div>}</>:<>
    <div className="table-wrap"><table><thead><tr><th>Cấu hình</th><th>Team</th><th>Phạm vi</th><th>Page gửi gần nhất</th><th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>{data.configurations.filter(c=>fold(c.name).includes(fold(search))).map(c=><tr key={c.id}><td><strong>{c.name}</strong></td><td>{data.teams?.find(t=>t.uuid===c.team_uuid)?.name||'—'}</td><td>{c.scope==='team'?'Dùng chung Team':'API cá nhân cũ'}</td><td>{c.last_seen_pages??0}</td><td><div className="wc-config-actions"><button onClick={()=>open(c.team_uuid,'api','',c.id)}>Lấy cấu hình</button>{c.can_manage&&<button className="wc-edit-button" aria-label={`Sửa cấu hình ${c.name}`} onClick={()=>{reset();setEditor(c);setEditName(c.name);setConfirmDelete(false)}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></svg></button>}</div></td></tr>)}</tbody></table></div>{Boolean(data.unverified_pages)&&<p className="wc-check-note">{data.unverified_pages} page chưa xác minh API. Số 0 chưa chứng minh cấu hình không được dùng.</p>}
