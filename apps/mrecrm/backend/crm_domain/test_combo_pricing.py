@@ -81,7 +81,12 @@ class ComboPricingTests(CompanyOrderTests):
         b=source_row(2);b[8]=a[8]
         c=source_row(3,phone='111');c[8]='Unknown'
         d=source_row(4,phone='222');d[8]='Combo = 10 USD'
-        self.commit(self.preview([a,b,c,d]))
+        # Rows 1–2 imported before 18/11/2026, when duplicates waited for review.
+        from unittest.mock import patch
+        from .models import ImportBatch
+        prev=self.preview([a,b,c,d]);batch=ImportBatch.objects.get(pk=prev['uuid'])
+        batch.rows=[{**r,'state':'pending'} if r['row_number'] in (1,2) else r for r in batch.rows];batch.save()
+        with patch('crm_domain.company_orders.classify',lambda rows,ctx:[dict(r) for r in rows]):self.commit(prev)
         data=self.client.get('/api/v1/crm/orders/').json()['sales']['total'][0]
         self.assertEqual(data['count'],2);self.assertEqual(data['priced_count'],0);self.assertEqual(data['currencies'],{'USD':'10.00'})
         s=CompanyOrderSource.objects.filter(state='pending').first()

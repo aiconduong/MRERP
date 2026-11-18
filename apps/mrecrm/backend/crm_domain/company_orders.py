@@ -29,6 +29,7 @@ from .policy import require_write, allowed_batch, scope
 from .services import Conflict, revalidate_refs, snapshot
 
 KIND = 'company_orders'
+DUPLICATE_REASON = 'Tự loại: trùng SĐT + sản phẩm + ngày, chỉ nhận đơn đầu tiên'
 
 
 def normalized(value):
@@ -145,6 +146,11 @@ def classify(rows, ctx):
     for order in legacy:
         for line in order.lines.all():
             previous_keys.add(duplicate_key(order.customer_phone, line.product, order.date))
+    # Same phone + product + day: only the first order counts (user decision 18/11/2026).
+    # An order already in CRM is first; otherwise the earliest row of the file wins.
+    first = {}
+    for row in sorted(ready, key=lambda r: (r.get('placed_at') or '', r['row_number'])):
+        first.setdefault(row['duplicate_key'], row['fingerprint'])
     seen = set()
     for row in ready:
         fp = row['fingerprint']
@@ -152,8 +158,8 @@ def classify(rows, ctx):
             row['state'] = 'error'; row['errors'] = ['Dòng đã tồn tại ngoài phạm vi được phép.']
         elif fp in existing or fp in seen:
             row['state'] = 'existing'
-        elif keys[row['duplicate_key']] > 1 or row['duplicate_key'] in previous_keys:
-            row['state'] = 'pending'
+        elif row['duplicate_key'] in previous_keys or (keys[row['duplicate_key']] > 1 and first[row['duplicate_key']] != fp):
+            row['state'] = 'excluded'; row['excluded_reason'] = DUPLICATE_REASON
         else:
             row['state'] = 'ready'
         seen.add(fp)

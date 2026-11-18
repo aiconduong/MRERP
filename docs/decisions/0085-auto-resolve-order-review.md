@@ -46,7 +46,7 @@
 - `--dry-run` chạy thật rồi hoàn tác, nên in đúng số đơn sẽ đổi.
 - Chạy lại lần hai không đổi gì.
 
-Đơn từ file Excel công ty giữ nguyên cách duyệt cũ.
+Đơn từ file Excel công ty giữ nguyên cách duyệt cũ. (Thay ngày 18/11/2026 — xem mục "File Excel công ty" cuối tài liệu.)
 
 ## Consequences
 
@@ -62,3 +62,18 @@
 - **"Không chọn sản phẩm" chỉ khi khách thật sự không chọn.** Nếu form có lựa chọn mua (`radio_input_1`, `choice`, `product` hoặc `variations`) mà CRM chưa đọc được, đơn được giữ chờ (`selection_unread`), không tự loại.
   - Bộ đọc nhận thêm hai kiểu `Buy 1 "…" = …` và `Buy COMBO 2: 1 BOOK: "…" + … = …`.
   - 5 đơn ngày 16–17/11 bị loại nhầm vì hai kiểu này đã được mở lại.
+
+## File Excel công ty — 18/11/2026
+
+Người dùng chốt: trùng số điện thoại và sản phẩm thì chỉ nhận đơn đầu tiên, kể cả đơn nhập từ file Excel công ty.
+- **Khóa trùng:** SĐT + sản phẩm + ngày, như cũ.
+- **Khi xem trước và nhập file:**
+  - CRM đã có đơn cùng khóa (đơn công ty đã ghi nhận, đơn đang chờ, hoặc đơn CRM cũ) thì dòng mới bị loại.
+  - Nếu chưa có, dòng đặt sớm nhất trong file được nhận (giờ ở cột A, rồi số dòng); các dòng sau bị loại.
+  - Dòng bị loại ghi lý do "Tự loại: trùng SĐT + sản phẩm + ngày, chỉ nhận đơn đầu tiên" trong kết quả xem trước và lịch sử file. Không tạo đơn, không vào hàng chờ.
+- **Dòng đã chờ từ trước:** lệnh `manage.py auto_resolve_company_orders [--dry-run]` xử lý một lần.
+  - Nhóm đã có đơn trong CRM thì loại hết.
+  - Nếu chưa có, nhận dòng sớm nhất, loại phần còn lại.
+  - Mỗi dòng ghi audit `company_order.keep|exclude` với `auto=true`.
+  - Chạy lại không đổi gì.
+- Thao tác Giữ / Loại tay cho dòng còn chờ vẫn hoạt động.

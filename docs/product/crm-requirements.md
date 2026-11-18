@@ -496,7 +496,7 @@ Người dùng chốt ngày 18/11/2026. Cập nhật này thay thế phần duy�
 - Lệch nhân sự Ads vẫn duyệt theo nhóm.
 - Có sản phẩm nhưng chưa mapping, thiếu họ tên, lỗi tiền tệ / giá / ERP giữ như cũ.
 
-Đơn đang chờ từ trước được xử lý một lần bằng `auto_resolve_review` (xem trước bằng `--dry-run`). Giữ nguyên thiết kế giao diện. Đơn file Excel công ty không đổi.
+Đơn đang chờ từ trước được xử lý một lần bằng `auto_resolve_review` (xem trước bằng `--dry-run`). Giữ nguyên thiết kế giao diện. Đơn file Excel công ty dùng cùng luật trùng từ 18/11/2026 (mục dưới).
 Bổ sung cùng ngày:
 - Tài khoản quảng cáo chưa cấp quyền mà mã Ads trên form khớp đúng một nhân sự thì tự ghi nhận cho người đó (như Sheet).
 - Đơn có lựa chọn mua mà CRM chưa đọc được thì giữ chờ, không coi là "không chọn sản phẩm".
@@ -529,3 +529,11 @@ Bổ sung cùng ngày:
 - Hiện số nhà, đường và barangay / thành phố / tỉnh ở dòng đơn, chi tiết và nhóm lệch nhân sự.
 - Tên vùng lấy từ bảng lưu sẵn, không hiện mã thô; khách không ghi số nhà, đường thì ghi rõ.
 - Quyền xem như số điện thoại; đơn đối chiếu ngoài phạm vi vẫn bị che.
+
+## File Excel công ty: chỉ nhận đơn đầu tiên — 18/11/2026 (ADR-0085)
+
+Người dùng chốt: trùng SĐT + sản phẩm + ngày thì chỉ nhận đơn đầu tiên, cả với file Excel công ty.
+- CRM đã có đơn cùng khóa thì dòng mới bị loại.
+- Nếu chưa có, dòng đặt sớm nhất trong file được nhận, các dòng sau bị loại.
+- Xem trước ghi "Bị loại" kèm lý do. Không còn đưa vào Cần kiểm tra.
+- Dòng đã chờ từ trước được xử lý một lần bằng `auto_resolve_company_orders` (xem trước bằng `--dry-run`).

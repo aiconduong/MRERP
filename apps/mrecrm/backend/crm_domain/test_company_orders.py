@@ -44,6 +44,13 @@ class CompanyOrderTests(TestCase):
 
     def commit(self,p):return commit_company(p['uuid'],p['version'],self.ctx)
 
+    def waiting(self,rows):
+        """Rows imported before 18/11/2026, when every duplicate waited for review."""
+        from .models import ImportBatch
+        p=self.preview(rows);b=ImportBatch.objects.get(pk=p['uuid'])
+        b.rows=[{**r,'state':'pending'} for r in b.rows];b.save()
+        with patch('crm_domain.company_orders.classify',lambda rows,ctx:[dict(r) for r in rows]):self.commit(p)
+
     def test_headerless_draft_unknown_money_and_retry(self):
         p=self.preview([source_row(),source_row(2,draft=True)])
         self.assertEqual(p['counts'],{'ready':1,'excluded':1})
@@ -56,9 +63,40 @@ class CompanyOrderTests(TestCase):
         self.assertEqual(q['counts'],{'existing':1,'excluded':1});self.commit(q)
         self.assertEqual(Order.objects.count(),1)
 
-    def test_duplicate_group_waits_for_review(self):
-        p=self.preview([source_row(),source_row(2)])
-        self.assertEqual(p['counts'],{'pending':2});self.commit(p);self.assertEqual(Order.objects.count(),0)
+    def test_duplicate_group_keeps_only_the_first_order(self):
+        # Same phone + product + day: the earliest order is recorded, the later one is dropped at import.
+        p=self.preview([source_row(2),source_row(1)])
+        self.assertEqual(p['counts'],{'ready':1,'excluded':1})
+        later=next(r for r in p['rows'] if r['state']=='excluded')
+        self.assertEqual(later['row_number'],1)
+        self.assertIn('chỉ nhận đơn đầu tiên',later['excluded_reason'])
+        self.assertEqual(self.commit(p)['result']['created'],1)
+        self.assertEqual(Order.objects.count(),1)
+        self.assertEqual(CompanyOrderSource.objects.get().row_number,2)
+        self.assertEqual(self.client.get('/api/v1/crm/company-orders/review/').json()['count'],0)
+        # A later file with the same customer and product that day is dropped too.
+        q=self.preview([source_row(5)])
+        self.assertEqual(q['counts'],{'excluded':1});self.commit(q)
+        self.assertEqual(Order.objects.count(),1)
+
+    def test_rows_already_waiting_are_resolved_once_by_command(self):
+        from io import StringIO
+        from django.core.management import call_command
+        self.waiting([source_row(3),source_row(1),source_row(2,product='Sách khác')])
+        self.assertEqual(CompanyOrderSource.objects.filter(state='pending').count(),3)
+        out=StringIO();call_command('auto_resolve_company_orders','--dry-run',stdout=out)
+        self.assertIn('accepted=2 excluded=1',out.getvalue())
+        self.assertEqual(CompanyOrderSource.objects.filter(state='pending').count(),3)
+        call_command('auto_resolve_company_orders',stdout=StringIO())
+        first=CompanyOrderSource.objects.get(row_number=2)
+        self.assertEqual((first.state,CompanyOrderSource.objects.get(row_number=1).state),('accepted','excluded'))
+        self.assertEqual(CompanyOrderSource.objects.get(row_number=3).state,'accepted')
+        self.assertEqual(Order.objects.count(),2)
+        out=StringIO();call_command('auto_resolve_company_orders',stdout=out)
+        self.assertIn('groups=0',out.getvalue())
+
+    def test_manual_review_still_works_for_waiting_rows(self):
+        self.waiting([source_row(),source_row(2)])
         result=self.client.get('/api/v1/crm/company-orders/review/').json()
         self.assertEqual(result['count'],2)
         a,b=result['results']
@@ -74,7 +112,7 @@ class CompanyOrderTests(TestCase):
         self.commit(p)
         with self.assertRaises(Conflict):self.commit(q)
         q=self.preview([source_row(),source_row(2)])
-        self.assertEqual(q['counts'],{'existing':1,'pending':1});self.commit(q)
+        self.assertEqual(q['counts'],{'existing':1,'excluded':1});self.commit(q)
         self.assertEqual(Order.objects.count(),1)
 
     def test_different_day_or_product_is_not_duplicate(self):
@@ -164,7 +202,7 @@ class CompanyOrderTests(TestCase):
         self.assertEqual(self.client.get('/api/v1/crm/orders/',{'search':'Khách giả'}).json()['count'],0)
 
     def test_review_group_ids_only_cover_visible_sources(self):
-        self.commit(self.preview([source_row(),source_row(2)]))
+        self.waiting([source_row(),source_row(2)])
         rows=self.client.get('/api/v1/crm/company-orders/review/').json()['results']
         self.assertEqual(rows[0]['duplicate_group'],rows[1]['duplicate_group'])
         self.assertEqual(rows[0]['matches'][0]['uuid'],rows[1]['uuid'])

@@ -581,3 +581,9 @@ Frontend bỏ cột tỷ giá, hiển thị CP Ads kèm currency và Tài khoả
 - `GET /api/v1/crm/webcake/review/groups/`: mỗi đơn và mỗi đơn đối chiếu được phép xem thêm `address`. Đơn ngoài phạm vi vẫn chỉ trả `{restricted: true}`.
 - Tên vùng: `crm_domain/webcake_address.py` đọc `crm_domain/geo/ph.json` (`{province, district, commune}: {mã: tên}`), tạo bằng `scripts/fetch_ph_geo.py` từ API địa giới công khai của Pancake. Không gọi mạng khi xử lý request. Mã không có trong bảng thì bỏ qua.
 - Quyền: địa chỉ đi cùng điểm cuối và phạm vi đang trả số điện thoại. Không có quyền mới, không đổi audit, trạng thái hay doanh số.
+
+## File Excel công ty: luật trùng — ADR-0085 (18/11/2026)
+
+- `classify()`: dòng trùng `duplicate_key` (SĐT + sản phẩm + ngày) có `state=excluded` và `excluded_reason`. Trường hợp loại: đã có `CompanyOrderSource` chưa bị loại, hoặc đơn CRM cũ cùng khóa, hoặc dòng không phải dòng sớm nhất trong file (theo `placed_at`, rồi `row_number`). Dòng sớm nhất là `ready`. Không còn tạo `pending` vì trùng; commit không lưu dòng bị loại.
+- `manage.py auto_resolve_company_orders [--dry-run]`: với `CompanyOrderSource state=pending`, nhóm theo khóa. Đã có đơn trong CRM thì loại hết; nếu chưa, `create_order` cho dòng sớm nhất và loại phần còn lại. Audit `company_order.keep|exclude` (`auto=true`), actor là người nhập file.
+- `GET/POST company-orders/review/` giữ nguyên cho dòng còn chờ.
