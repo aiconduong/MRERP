@@ -80,9 +80,8 @@ export function UnifiedOrderReview({scopeQuery,refresh,onChanged,onCount,tab='pe
  {manager&&e.web?.connection_id&&e.reason==='missing_product_mapping'&&<button onClick={()=>setMapping(e.web!.connection_id!)}>Mapping sản phẩm</button>}
  </div></div>{editing&&(e.file?<PriceEditor price={e.price} version={e.version} url={`/api/v1/crm/company-orders/${e.uuid}/price/`} onClose={()=>setEditing(false)} onSaved={()=>{setOpen('');reload();onChanged()}}/>:<WebPrice entry={e} onSaved={()=>{setOpen('');reload();onChanged()}}/>)}</td></tr>}</Fragment>}
  return <section className="unified-review rv" aria-label="Đơn cần kiểm tra">
- <div className="ur-summary"><span>{`${total} đơn chờ · ${sections.length} lý do · mới nhất ở trên · chưa cộng vào Thống kê`}{needle?` · đang tìm trong ${loaded} đơn đã tải`:''}</span><span role="status">{progress?`Đang gửi ${progress.done}/${progress.total} đơn…`:notice}</span></div>
+ <div className="ur-summary"><span>{busy&&!sections.length?'Đang tải hàng chờ…':`${total} đơn chờ · ${sections.length} lý do · mới nhất ở trên · chưa cộng vào Thống kê`}{needle?` · đang tìm trong ${loaded} đơn đã tải`:''}</span><span role="status">{progress?`Đang gửi ${progress.done}/${progress.total} đơn…`:notice}</span></div>
  {error&&<p className="crm-error" role="alert">{error} <button onClick={reload} disabled={busy||saving}>Tải lại</button></p>}
- {busy&&!sections.length&&<p role="status">Đang tải…</p>}
  {!busy&&!error&&!sections.length&&<div className="empty">{needle?'Không có đơn phù hợp.':'Không còn đơn cần kiểm tra.'}</div>}
  {sections.map(s=>{const shut=closed.includes(s.key),keys=selectable(s.items),all=keys.length>0&&keys.every(k=>picked.includes(k)),loadedHere=s.items.reduce((n,i)=>n+size(i),0),money=s.items.flatMap(i=>i.entry?[i.entry]:[])
   return <section key={s.key} className={`rr${shut?' rr-closed':''}`} aria-label={s.label}>
