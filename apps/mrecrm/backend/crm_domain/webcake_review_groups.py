@@ -14,6 +14,7 @@ from .webcake_webhook import digest
 from .webcake_blacklist import lock
 from .webcake_duplicates import matching_orders, book_product
 from .webcake_customer import customer_data
+from .webcake_address import customer_address
 from .webcake_order_attribution import evidence_hash, references
 from .services import Conflict
 
@@ -58,12 +59,12 @@ def entry(row,ctx):
         if str(other.team_uuid) not in allowed or (bounds['min'] and not bounds['min'] <= day <= bounds['max']):
             matches.append({'restricted':True});continue
         data=customer_data(other.payload)
-        matches.append({'uuid':str(other.pk),'display_id':other.display_id,'name':data['full_name'],'phone':data['phone_number'],
+        matches.append({'uuid':str(other.pk),'display_id':other.display_id,'name':data['full_name'],'phone':data['phone_number'],'address':customer_address(other.payload),
             'created_at':other.payload.get('inserted_at'),'product':other.product,'combo':other.normalized.get('combo'),
             'amount':other.normalized.get('amount',other.payload.get('total_price')),'shipping':other.normalized.get('shipping',other.payload.get('shipping_fee')),
             'currency':other.normalized.get('currency',other.payload.get('currency')),'state':other.state})
     return {'uuid':str(row.pk),'display_id':row.display_id,'version':row.review_version,'token':token(row),
-        'name':customer['full_name'],'phone':customer['phone_number'],'product':row.product,'combo':row.normalized.get('combo'),
+        'name':customer['full_name'],'phone':customer['phone_number'],'address':customer_address(row.payload),'product':row.product,'combo':row.normalized.get('combo'),
         'created_at':row.payload.get('inserted_at'),'amount':row.normalized.get('amount',row.payload.get('total_price')),
         'shipping':row.normalized.get('shipping',row.payload.get('shipping_fee')),'currency':row.normalized.get('currency',row.payload.get('currency','')),
         'evidence':row.attribution,'matches':matches}

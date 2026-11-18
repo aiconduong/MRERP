@@ -571,4 +571,13 @@ Frontend bỏ cột tỷ giá, hiển thị CP Ads kèm currency và Tài khoả
 
 ## Lịch sử ba tháng và hàng chờ theo ngày — 14/11/2026
 
-Đã chốt theo [ADR-0079](../decisions/0079-crm-history-window-review-days.md). Context bổ sung history_window {unrestricted, min, max, current_month, timezone}. Permission kiểm kỳ ở API trước cache; kỳ ngoài quyền trả 403 history_period_forbidden, chi tiết ngoài kỳ trả 404, danh sách không chọn ngày tự giới hạn. Cache có cửa sổ động. Review groups trả thêm day_totals {ngày: {orders, groups}} sau lọc trước phân trang; sort source_day giảm dần, ngày thiếu cuối. Không đổi token/group_key và batch transaction.
+Đã chốt theo [ADR-0079](../decisions/0079-crm-history-window-review-days.md). Context bổ sung history_window {unrestricted, min, max, current_month, timezone}. Permission kiểm kỳ ở API trước cache; kỳ ngoài quyền trả 403 history_period_forbidden, chi tiết ngoài kỳ trả 404, danh sách không chọn ngày tự giới hạn. Cache có cửa sổ động. Review groups trả thêm day_totals {ngày: {orders, groups}} sau lọc trước phân trang; sort source_day giảm dần, ngày thiếu cuối. Không đổi token/group_key và batch transaction. Màn Đơn hàng chia hàng chờ theo lý do từ 18/11 (ADR-0086, mục dưới); day_totals còn dùng cho màn nhóm độc lập.
+
+## Hàng chờ theo lý do và địa chỉ khách — ADR-0086
+
+- `GET /api/v1/crm/webcake/review/`:
+  - Mỗi dòng thêm `address: {line, area} | null`. `line` là số nhà, đường (`fields.address`, dự phòng `address`), tối đa 300 ký tự, gộp khoảng trắng. `area` là "Barangay, Thành phố, Tỉnh" đổi từ `commune_id`/`district_id`/`province_id`.
+  - Thêm `reason_counts: {reason: số đơn}` trên cùng queryset đã lọc của trang (state, Team, nhân sự, ngày, `exclude_grouped`), trước phân trang.
+- `GET /api/v1/crm/webcake/review/groups/`: mỗi đơn và mỗi đơn đối chiếu được phép xem thêm `address`. Đơn ngoài phạm vi vẫn chỉ trả `{restricted: true}`.
+- Tên vùng: `crm_domain/webcake_address.py` đọc `crm_domain/geo/ph.json` (`{province, district, commune}: {mã: tên}`), tạo bằng `scripts/fetch_ph_geo.py` từ API địa giới công khai của Pancake. Không gọi mạng khi xử lý request. Mã không có trong bảng thì bỏ qua.
+- Quyền: địa chỉ đi cùng điểm cuối và phạm vi đang trả số điện thoại. Không có quyền mới, không đổi audit, trạng thái hay doanh số.

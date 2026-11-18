@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-test('production calendar scope and newest review days', async ({page}) => {
+test('production calendar scope and newest review day first inside a reason', async ({page}) => {
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message))
   const person={uuid:'qa',code:'QA',name:'QA',team_uuid:'edu'}
   const groups=['2026-11-14','2026-11-13'].map((date,i)=>({key:'g'+i,page_id:'p'+i,page_name:'Page QA '+i,date,flags:['ads_mismatch'],employees:[person],rows:[{uuid:String(i),display_id:String(i),version:1,token:'qa',name:'QA Customer',phone:'0900000000',product:'QA BOOK',amount:'699',shipping:'80',currency:'PHP',evidence:{ads:{...person},radio:{...person,code:'QB'}},matches:[]}]}))
@@ -21,7 +21,9 @@ test('production calendar scope and newest review days', async ({page}) => {
   await expect.poll(()=>reviewQueries.length).toBeGreaterThan(0)
   expect(reviewQueries.every(q=>!q.get('from')||q.get('from')!>='2026-09-01')).toBe(true)
   expect(reviewQueries.some(q=>q.get('from')==='2026-11-01')).toBe(true)
-  await expect(page.locator('.ur-day .rv-date')).toHaveText(['14/11/2026','13/11/2026'])
+  // Grouped by reason; inside it the newest order day comes first.
+  await expect(page.locator('.rr-title h3')).toHaveText(['Lệch nhân sự Ads'])
+  await expect(page.locator('.rr .rv-time b')).toHaveText(['Hôm nay','Hôm qua'])
   await page.getByRole('button',{name:/^Nhóm \d+ đơn$/}).first().click()
   await expect(page.getByRole('button',{name:'Xác nhận 1 đơn'})).toBeDisabled()
   await page.goto('/crm/ads?from=2026-08-01&to=2026-08-31')

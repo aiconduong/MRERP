@@ -37,7 +37,9 @@ test('Review: choose the employee of an unidentified-Ads order, history shows au
  await record.click()
  await expect(review.getByRole('status').filter({hasText:'#U1: đã ghi nhận cho Nguyễn A'})).toBeVisible()
  expect(posted).toEqual([{path:'/api/v1/crm/webcake/review/u1/',body:{version:3,action:'assign_employee',reason:'Đã hỏi người chạy quảng cáo',employee_uuid:'e1'}}])
- await review.getByRole('tab',{name:'Đã kiểm tra'}).click()
- await expect(review.getByRole('row',{name:/#X9/})).toContainText('Tự loại')
- await expect(review.getByRole('row',{name:/#X9/})).toContainText('Tự loại: trùng đơn')
+ // Checked orders are a tab of the orders bar; automatic drops are listed there.
+ await page.getByRole('button',{name:'Đã kiểm tra',exact:true}).click()
+ const done=page.getByRole('region',{name:'Đơn đã kiểm tra'})
+ await expect(done.getByRole('row',{name:/#X9/})).toContainText('Tự loại')
+ await expect(done.getByRole('row',{name:/#X9/})).toContainText('Tự loại: trùng đơn')
 })

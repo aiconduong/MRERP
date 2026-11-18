@@ -5,14 +5,6 @@
 
 /* Review table B (Yellow Thread): compact rows, newest day/time first, bulk re-check. */
 .rv{--rv-ink:var(--ink,#11110f);--rv-muted:var(--muted,#686863);--rv-line:var(--line,#deded7);--rv-paper:var(--paper,#fbfbf8);--rv-mineral:var(--mineral,#f5f5f1);padding-top:4px;font-variant-numeric:tabular-nums}
-.rv-tabs{display:flex;gap:22px;border-bottom:1px solid var(--rv-line);margin-bottom:14px}
-.crm-app .rv-tabs button{display:flex;align-items:center;gap:7px;min-height:42px;padding:8px 0;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--rv-muted);font-weight:600}
-.crm-app .rv-tabs button[aria-selected=true]{color:var(--rv-ink);border-bottom-color:#ffc400}
-.crm-app .rv-tabs button:hover{background:none;color:var(--rv-ink)}
-.rv-tabs b{padding:1px 6px;border-radius:2px;background:#11110f;color:#ffc400;font-size:12px}
-.rv .ur-toolbar{gap:10px;margin:0 0 10px}.crm-app .rv .ur-toolbar>input{flex:1 1 280px;max-width:380px;width:auto}
-.crm-app .rv .ur-toolbar select{flex:0 1 210px;width:auto;min-width:150px}
-.crm-app .rv .ur-toolbar>button{margin-left:auto;white-space:nowrap;background:var(--rv-mineral)}
 .rv .ur-summary{margin:0 0 10px}
 .rv .ur-table{border:1px solid var(--rv-line);background:#fff}
 [data-theme=dark] .rv .ur-table{background:var(--rv-paper)}
@@ -34,10 +26,8 @@
 .rv-row.rv-on td{background:#fffbe8}
 .rv-row.rv-open td,.rv-group.rv-open td{background:#fff3c4}
 [data-theme=dark] .rv-row:hover td,[data-theme=dark] .rv-group:hover td,[data-theme=dark] .rv-row.rv-on td{background:#2a2715}
-.rv .rv-time time{font:700 18px/1 "Barlow Condensed",sans-serif;color:var(--rv-ink)}
 .crm-app .rv .rv-link{padding:0;border:0;background:none;font-weight:700;color:var(--rv-ink);text-decoration:underline;text-decoration-color:transparent;text-underline-offset:3px}
 .crm-app .rv .rv-link:hover{background:none;text-decoration-color:#ffc400}
-.rv .rv-what{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rv .rv-dim{color:var(--rv-muted)}
 .rv .rv-person{color:var(--rv-muted)}
 .rv .ur-table .rv-money,.rv .ur-table td.rv-money{text-align:right;white-space:nowrap}
@@ -46,16 +36,6 @@
 .rv .badge.rv-wait::before,.rv-mk.rv-wait{background:#8f8f86}
 .rv .badge.rv-data::before,.rv-mk.rv-data{background:#c79400}
 .rv .badge.rv-risk::before,.rv-mk.rv-risk{background:#a83b32}
-.rv .ur-table .ur-day th{padding:16px 10px 8px;background:var(--rv-paper);border-bottom:2px solid var(--rv-ink);font-weight:400;vertical-align:middle}
-.rv-dayhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.rv-date{font:800 22px/1 "Barlow Condensed",sans-serif;color:var(--rv-ink)}
-.rv-rel{padding:2px 7px;border-radius:2px;background:var(--rv-mineral);color:var(--rv-ink);font-size:12px;font-weight:600}
-.rv-rel.rv-today{background:#ffc400;color:#11110f}
-.rv-count{color:var(--rv-muted);font-size:13px}
-.rv-chips{display:flex;gap:6px;margin-left:auto}
-.crm-app .rv-chip{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 9px;border:1px solid var(--rv-line);border-radius:2px;background:#fff;color:var(--rv-ink);font-size:12px;font-weight:700}
-.crm-app .rv-chip:hover{background:#fff3c4}
-.crm-app .rv-chip[aria-pressed=true]{background:#11110f;color:#ffc400;border-color:#11110f}
 .rv .ur-expanded>td,.rv .rv-expanded>td{padding:12px 14px 14px 52px!important;background:#fffbef;cursor:default}
 .rv-expanded .wrg-body{padding:0;font-size:13px}
 .rv-bulk{position:sticky;bottom:12px;z-index:5;display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:14px;padding:10px 12px 10px 16px;border-radius:5px;background:#11110f;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.18)}
@@ -72,10 +52,7 @@
 @media(prefers-reduced-motion:reduce){.rv-row td,.rv-group td{transition:none}}
 @media(max-width:1000px){.rv .ur-table>table>thead>tr>th:nth-child(5),.rv .ur-table tr.rv-row>td:nth-child(5),.rv .ur-table tr.rv-group>td:nth-child(5){display:none}.rv .ur-table>table>thead>tr>th:last-child{width:200px}}
 @media(max-width:650px){
- .rv .ur-toolbar{flex-wrap:wrap}.rv .ur-toolbar>input{flex:1 1 100%}.rv .ur-toolbar select{flex:1}
  .rv .ur-table{border:0;background:none}.rv .ur-table>table,.rv .ur-table>table>tbody{display:block}.rv .ur-table>table>thead{display:none}
- .rv .ur-table .ur-day{display:flex;align-items:center;border-bottom:2px solid var(--rv-ink)}.rv .ur-table .ur-day th{display:block;border:0!important;width:auto}.rv .ur-table .ur-day th.rv-check{flex:0 0 36px;padding:16px 0 8px!important;text-align:left!important}.rv .ur-table .ur-day th[colspan]{flex:1;padding-left:0}
- .rv-chips{margin-left:0}
  .rv .ur-table tr.rv-row,.rv .ur-table tr.rv-group{display:grid;grid-template-columns:36px 46px minmax(0,1fr) auto;gap:4px 10px;padding:12px 0;border-bottom:1px solid var(--rv-line)}
  .rv .ur-table tr.rv-row>td,.rv .ur-table tr.rv-group>td{display:block;padding:0!important;border:0;width:auto}
  .rv .ur-table tr>td.rv-check{grid-column:1;grid-row:1/3;padding-top:2px!important;text-align:left!important}
@@ -89,15 +66,59 @@
  .rv-bulk{bottom:8px}.rv-bulk-count{flex-basis:100%}.rv-bulk label,.crm-app .rv-bulk input{flex:1 1 100%}.crm-app .rv-bulk select,.crm-app .rv-bulk input{width:100%}.rv-bulk button{flex:1}
 }
 /* One working bar: queue tabs, search, filters, refresh. The list starts right below. */
-.rv .ur-toolbar.rv-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;margin:0 0 8px;padding:0 0 8px;border-bottom:1px solid var(--rv-line)}
-.rv .rv-bar .rv-tabs{gap:18px;margin:0 8px 0 0;border:0}
-.crm-app .rv .rv-bar .rv-tabs button{min-height:36px;padding:6px 0}
-.rv .rv-bar>input{width:min(300px,100%)}
-.rv .rv-bar>input,.rv .rv-bar>select{height:36px}
 .rv .ur-summary{margin:0 0 8px;font-size:12px}
 .rv-history table{table-layout:fixed;min-width:0;width:100%;font-size:13px}
 .rv-history th,.rv-history td{padding:7px 10px!important;white-space:nowrap;vertical-align:middle}
 .rv-history th:nth-child(1){width:90px}.rv-history th:nth-child(2){width:120px}.rv-history th:nth-child(4){width:150px}
 .rv-history .rv-hreason span{display:block;overflow:hidden;text-overflow:ellipsis}
 .rv-history .rv-hreason small{display:none}
-@media(max-width:650px){.rv .rv-bar .rv-tabs{flex:1 1 100%}}
+
+/* Grouped by reason: one block per reason, newest order first inside it. */
+.rr{margin:0 0 12px;border:1px solid var(--rv-line);background:#fff}
+[data-theme=dark] .rr{background:var(--rv-paper)}
+.rr-head{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;border-bottom:2px solid var(--rv-ink)}
+.rr-closed .rr-head{border-bottom:0}
+.rr-c{display:flex;justify-content:center}
+.crm-app .rr .rr-title{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;min-height:0;padding:9px 0;border:0;background:none;text-align:left;color:var(--rv-ink);cursor:pointer}
+.crm-app .rr .rr-title:hover{background:none}
+.rr-title h3{margin:0;font:700 19px/1.15 "Barlow Condensed",sans-serif;letter-spacing:-.01em}
+.rr-count{font-size:13px;color:var(--rv-muted)}
+.rr-money{font-size:13px;font-variant-numeric:tabular-nums}
+.rr-chev{width:16px;height:16px;color:var(--rv-muted);transition:transform .15s ease-out}
+.rr-closed .rr-chev{transform:rotate(-90deg)}
+.crm-app .rr .rr-recheck{margin-right:12px;height:32px;min-height:32px;padding:0 12px;font-size:12px}
+.rr-hint{grid-column:2/-1;margin:-4px 12px 9px 0;max-width:900px;font-size:12px;line-height:1.5;color:var(--rv-muted)}
+.rr .ur-table{border:0}
+.rr .ur-table>table>thead>tr>th:nth-child(3){width:92px}
+.rr .ur-table>table>thead>tr>th:nth-child(5){width:18%}
+.rr .ur-table>table>thead>tr>th:nth-child(6){width:140px}
+.rr .ur-table>table>thead>tr>th:last-child{width:120px;text-align:right}
+.rr .ur-table>table>tbody>tr>td{vertical-align:top}
+.rv .rv-time b{display:block;font-weight:600}.rv .rv-time time{display:block;margin-top:2px;font-size:12px;color:var(--rv-muted)}
+.rv .rv-who b{font-weight:600}
+.rr-addr{display:flex;gap:5px;align-items:flex-start;margin-top:3px;font-size:12px;line-height:1.45;color:#3f3f3b}
+.rr-addr-none{color:var(--rv-muted);font-style:italic}
+[data-theme=dark] .rr-addr{color:var(--rv-muted)}
+.rr-pin{flex:none;margin-top:1px;color:var(--rv-muted)}
+.rv-mobile{display:none}
+.rr-facts{display:grid;grid-template-columns:110px minmax(0,1fr);gap:4px 12px;margin:10px 0;font-size:13px}
+.rr-facts dt{color:var(--rv-muted)}.rr-facts dd{margin:0}
+.wrg-who .rr-addr{margin-top:4px}
+@media(prefers-reduced-motion:reduce){.rr-chev{transition:none}}
+@media(max-width:1000px){.rr .ur-table>table>thead>tr>th:nth-child(5),.rr .ur-table tr.rv-row>td.rv-what,.rr .ur-table>table>thead>tr>th:nth-child(6),.rr .ur-table tr.rv-row>td.rv-person{display:none}}
+@media(max-width:650px){
+ .rr-head{grid-template-columns:36px minmax(0,1fr)}.crm-app .rr .rr-recheck{grid-column:2;justify-self:start;margin:0 0 8px}.rr-hint{grid-column:1/-1;margin:0 12px 10px 36px}
+ .rr .ur-table tr.rv-row,.rr .ur-table tr.rv-group{grid-template-columns:36px 58px minmax(0,1fr)}
+ .rr .ur-table tr>td.rv-who{grid-column:3;grid-row:2;white-space:normal}
+ .rr .ur-table tr>td.rv-code{grid-column:3;grid-row:1}
+ .rr .ur-table tr>td.rv-money,.rr .ur-table tr>td.rv-what{display:none!important}
+ .rv-mobile{display:block;margin-top:4px;font-size:12px}
+ .rr-facts{grid-template-columns:90px minmax(0,1fr)}
+}
+.rv .ur-table td small.rv-mobile{display:none}
+.rr .ur-table>table>thead>tr>th:nth-child(2){width:80px}
+.rr .ur-table>table>thead>tr>th:nth-child(3){width:104px}
+.wrg-orders .wrg-who .rr-addr{display:flex;white-space:normal;overflow:visible}
+.wrg-orders .wrg-who .rr-addr span{display:inline;white-space:normal}
+@media(max-width:650px){.rv .ur-table td small.rv-mobile{display:block}}
+.rv .ur-table td small.rr-note{display:block;margin:2px 0 0;font-size:12px;font-weight:600;color:var(--rv-ink)}

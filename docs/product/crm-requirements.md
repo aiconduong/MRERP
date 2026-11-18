@@ -504,4 +504,28 @@ Bổ sung cùng ngày:
 
 ## Lịch sử ba tháng và hàng chờ theo ngày — 14/11/2026
 
-Đã chốt theo [ADR-0079](../decisions/0079-crm-history-window-review-days.md). Phạm vi xem CRM: Staff và Leader Team chỉ xem tháng hiện tại và hai tháng trước, theo giờ Việt Nam. CEO, Backoffice theo UUID cấu hình ERP và vai trò Kế toán không giới hạn lịch sử trong phạm vi Team đã được cấp. Không xóa dữ liệu hoặc đổi đồng bộ. Cần kiểm tra chia ngày đặt đơn mới nhất trước; giữ hai nhãn và duyệt nhóm.
+Đã chốt theo [ADR-0079](../decisions/0079-crm-history-window-review-days.md). Phạm vi xem CRM: Staff và Leader Team chỉ xem tháng hiện tại và hai tháng trước, theo giờ Việt Nam. CEO, Backoffice theo UUID cấu hình ERP và vai trò Kế toán không giới hạn lịch sử trong phạm vi Team đã được cấp. Không xóa dữ liệu hoặc đổi đồng bộ. Phần Cần kiểm tra chia theo ngày đã được thay bằng chia theo lý do (ADR-0086, mục dưới).
+
+## Cần kiểm tra theo lý do và thanh làm việc Đơn hàng — 18/11/2026 (ADR-0086)
+
+Đã chốt theo [ADR-0086](../decisions/0086-review-by-reason-and-address.md); người dùng duyệt mockup ngày 18/11/2026. Thay phần chia ngày của mục Lịch sử ba tháng và phần "giữ nguyên thiết kế giao diện" của ADR-0085.
+
+**Thanh làm việc.** Quản lý đơn hàng chỉ còn một hàng:
+- Tab bên trái: Đã ghi nhận · Cần kiểm tra · Đã kiểm tra.
+- Bên phải: Team, ô tìm (mã đơn, khách, SĐT, địa chỉ, sản phẩm), nhân sự, Bộ lọc, Tải lại.
+- Nút ••• chứa Nhập Excel, Blacklist, Xuất Excel, Lịch sử nhập, Thống kê số đơn.
+- Team thành ô chọn thay cho hàng nút; quy tắc Team của mục 09/11 giữ nguyên (mặc định, Tất cả, đổi Team xóa nhân sự, Xóa lọc giữ Team).
+- Bộ lọc mở ngày cho mọi tab. Giao hàng, sản phẩm, nguồn, sắp xếp chỉ ở Đã ghi nhận.
+
+**Cần kiểm tra chia theo lý do.**
+- Mỗi lý do một khối đóng/mở được; khối nhiều đơn hơn nằm trên.
+- Trong khối, đơn mới nhất ở trên, ô thời gian ghi Hôm nay / Hôm qua / dd/mm và giờ.
+- Đầu khối có số đơn trên toàn hàng chờ đã lọc, tổng tiền và câu hướng dẫn; mới tải một phần thì ghi "đã tải x".
+- Dòng ghi kết luận riêng khi khác tên khối.
+- "Kiểm tra lại cả nhóm" chỉ chọn sẵn các đơn; vẫn chọn lý do và xác nhận như kiểm tra lại nhiều đơn.
+- Mọi thao tác cũ giữ nguyên: Ghi nhận cho, Kiểm tra lại, Sửa giá, Mapping sản phẩm, duyệt nhóm Lệch nhân sự Ads.
+
+**Địa chỉ khách.**
+- Hiện số nhà, đường và barangay / thành phố / tỉnh ở dòng đơn, chi tiết và nhóm lệch nhân sự.
+- Tên vùng lấy từ bảng lưu sẵn, không hiện mã thô; khách không ghi số nhà, đường thì ghi rõ.
+- Quyền xem như số điện thoại; đơn đối chiếu ngoài phạm vi vẫn bị che.

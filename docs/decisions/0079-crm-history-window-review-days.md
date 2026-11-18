@@ -1,6 +1,6 @@
 # ADR-0079 — Phạm vi lịch sử CRM và hàng chờ theo ngày
 
-- Trạng thái: Accepted.
+- Trạng thái: Accepted. Phần hàng chờ theo ngày bị thay bởi [ADR-0086](0086-review-by-reason-and-address.md) ngày 18/11/2026; phạm vi ba tháng giữ nguyên.
 - Ngày: 14/11/2026.
 - Căn cứ: người dùng yêu cầu Staff/Leader Team chỉ xem ba tháng gần nhất; CEO, Backoffice (gồm Leader Backoffice) và Kế toán xem lịch sử; Cần kiểm tra sắp theo ngày mới nhất.
 

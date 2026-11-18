@@ -25,6 +25,7 @@ test('Blacklist shows blocked numbers, clear actions and keeps version checks', 
  })
  await page.goto('/crm/orders?trace=orders&from=2026-11-11&to=2026-11-11')
  await expect(page.getByRole('link',{name:/Về Thống kê|Thống kê đơn hàng/})).toHaveCount(0)
+ await page.getByLabel('Thao tác khác').click()
  await page.getByRole('button',{name:'Blacklist',exact:true}).click()
  await expect(page.getByText('2 số đang chặn')).toBeVisible()
  await expect(page.getByText(/Phiên bản 3|Initial import/)).toHaveCount(0)

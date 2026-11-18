@@ -21,7 +21,8 @@ test('Native combo price, manual edit and partial sales',async({page})=>{
  await page.getByRole('button',{name:'Lưu giá',exact:true}).click()
  await expect(page.getByLabel('Khách QA').getByText('900 PHP',{exact:true})).toBeVisible()
  await page.keyboard.press('Escape')
- await page.getByRole('button',{name:'Thống kê số đơn ↗'}).click()
+ await page.getByLabel('Thao tác khác').click()
+ await page.getByRole('button',{name:'Thống kê số đơn',exact:true}).click()
  // The order list behind also shows 900 PHP; check the statistics panel itself.
  await expect(page.locator('.ow-panel').getByRole('cell',{name:/900 PHP/})).toBeVisible()
  await expect(page.getByText('Tạm tính từ 1/2 đơn').first()).toBeVisible()

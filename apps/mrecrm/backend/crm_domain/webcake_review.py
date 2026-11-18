@@ -16,6 +16,7 @@ from .models import Audit, WebcakeWebhookInbox, WebcakeReportOrder, Order, Order
 from .services import Conflict
 from .webcake_blacklist import check, normalize_phone, BlacklistUnavailable, lock
 from .webcake_customer import customer_data, customer_issue
+from .webcake_address import customer_address
 
 
 SOURCE_TZ = ZoneInfo('Asia/Ho_Chi_Minh')
@@ -240,13 +241,15 @@ class WebcakeReviewView(APIView):
                 'connection_id':connections.get(str(r.page_id)),
                 'employee_uuid':str(r.employee_uuid) if r.employee_uuid else None,
                 'employee_name':next((p.get('name','') for p in request.auth.get('employees',[]) if str(p.get('uuid'))==str(r.employee_uuid)),''),
-                'phone':customer['phone_number'], 'name':customer['full_name'],'product':r.product,'date':r.source_day,
+                'phone':customer['phone_number'], 'name':customer['full_name'],'address':customer_address(r.payload),'product':r.product,'date':r.source_day,
                 'total_price':r.payload.get('total_price'),'shipping_fee':r.payload.get('shipping_fee'),
                 'normalized':r.normalized,
                 'team_uuid':str(r.team_uuid) if r.team_uuid else None,
                 **assignment(r, request.auth, people_by_team),
                 'history':list(Audit.objects.filter(object_uuid=r.pk,action='webcake.review').order_by('-created_at').values('action','created_at','reason','after')[:20])})
-        return Response({'count':qs.count(),'pending_count':pending_count,'results':rows,
+        # Totals per reason over the whole filtered queue, so a reason section never claims only the loaded page.
+        reason_counts = dict(qs.order_by().values_list('reason').annotate(n=Count('pk')))
+        return Response({'count':qs.count(),'pending_count':pending_count,'reason_counts':reason_counts,'results':rows,
                          'can_manage_mapping':request.auth.get('role') in {'ceo','accountant'}})
 
 
