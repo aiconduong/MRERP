@@ -54,3 +54,18 @@ Người dùng chốt: "Token trước đó" luôn là token Team dùng ngay tr�
   - vừa thay token riêng → token trước là bản reader giữ ở `.previous`.
 - Điền token mới khi Team đang ở token chung mà còn giữ một token riêng cũ: token mới được dùng ngay, token trước là token chung, token riêng cũ bị xoá khỏi máy chủ (`drop_kept_own`). Nhờ vậy chỉ còn hai token mới nhất.
 - Quyền: quay về token riêng đã giữ là thay đổi của Team (Leader Team hoặc CEO); các trường hợp khác cần quyền của nguồn đang dùng.
+
+## Sửa 18/11/2026: bốn lỗi khi đổi token qua lại
+
+Người dùng yêu cầu kiểm tra kỹ việc đổi token với nhiều vai trò, rồi duyệt "Sửa cả 4". Bộ test `crm_domain/test_token_switch_matrix.py` chạy CRM cùng đúng code `Configuration` của reader và tìm ra bốn lỗi:
+
+- **Token Team cũ nhất không bị xoá.** `drop_kept_own` gọi `remove` ngay sau khi cùng người đó vừa lưu token, nên giới hạn một lần mỗi phút của reader từ chối và lỗi bị bỏ qua. Sửa: `remove` không còn bị giới hạn này, vì việc xoá không gọi Meta và chỉ CRM gọi được qua mTLS sau khi kiểm quyền.
+- **Dán lại đúng token đang dùng làm mất token trước.** Sửa: reader không ghi gì khi token mới trùng token hiện tại.
+- **Về token chung mà tài khoản chỉ token riêng đọc được vẫn được tính.** Sửa: `back_to_shared` tắt `available` của các tài khoản token chung không liệt kê được. Nếu không liệt kê được do lỗi Meta thì giữ nguyên như cũ.
+- **Token có quyền ghi chỉ báo "Không hoàn tất lấy dữ liệu".** Sửa: CRM có thông báo riêng cho mã `unsafe_permissions`.
+
+Giữ nguyên các giới hạn sau:
+- Mỗi người một lần lưu hoặc khôi phục mỗi phút. CEO đổi hai Team trong cùng một phút thì Team sau bị từ chối.
+- Hai người cùng lưu một lúc thì người sau được báo thử lại.
+
+Bản sửa phải triển khai cả reader lẫn CRM. Nếu chỉ triển khai CRM thì token cũ vẫn chưa được xoá.

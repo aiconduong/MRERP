@@ -186,9 +186,12 @@ class Configuration:
             path = token_path(source)
             # ADR-0088: keep the token being replaced so the screen can switch back to it.
             current = token_value(source)
-            if current:
+            # Pasting the token already in use changes nothing: the real previous token stays kept.
+            if current and current != token:
                 write_secret(previous_path(source), current)
-            write_secret(path, token)
+                write_secret(path, token)
+            elif not current:
+                write_secret(path, token)
             return {**self.state(source), 'accounts': listing}
         finally:
             self.lock.release()
@@ -200,9 +203,8 @@ class Configuration:
         if not self.lock.acquire(blocking=False):
             raise MetaError('rate_limit', 60)
         try:
-            if self.rotated.get(actor, 0) > time.monotonic()-60:
-                raise MetaError('rate_limit', 60)
-            self.rotated[actor] = time.monotonic()
+            # No per-person limit here: removal makes no Meta request, and CRM removes the oldest Team token
+            # right after the same person saved a new one (ADR-0088); the limit silently kept it forever.
             self.pending = {k: v for k, v in self.pending.items() if v.get('source') != source}
             token_path(source).unlink(missing_ok=True)
             previous_path(source).unlink(missing_ok=True)  # ADR-0088: no orphan secret for a removed source

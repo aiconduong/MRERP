@@ -21,6 +21,7 @@ MESSAGES = {
     'network':'Không kết nối được dịch vụ đọc Facebook. Bản dữ liệu cũ được giữ.',
     'invalid_data':'Dữ liệu nguồn chưa đầy đủ hoặc không hợp lệ.',
     'queue':'Chưa đưa được tác vụ vào hàng đợi.',
+    'unsafe_permissions':'Đã chặn token có quyền ngoài phạm vi chỉ đọc. Cần token riêng chỉ có ads_read và public_profile (nếu có); không dùng token quản lý của Leader.',
     'internal':'Không hoàn tất lấy dữ liệu. Vui lòng thử lại.',
     'run':'Phiên đọc CPQC đã hết hạn; bắt đầu phiên mới.',
 }

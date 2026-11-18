@@ -173,10 +173,13 @@ def back_to_shared(connection, source, actor, keep=False):
                              before={'source': source}, after={'source': 'legacy'})
     adopt_revision(shared['revision'], actor, 'legacy')
     # Accounts the shared token reads count again (the Team token may have retired some); none are created.
+    # Accounts only the Team token could read stop counting: the shared token cannot read them.
     try:
         listed = {a.get('id') for a in MetaClient(source='legacy', expected_revision=shared['revision']).pages(
             'me/adaccounts', {'fields': 'id'}) if isinstance(a, dict)}
-        CampaignAccount.objects.filter(connection=connection, account_id__in=listed).update(available=True)
+        accounts = CampaignAccount.objects.filter(connection=connection)
+        accounts.filter(account_id__in=listed).update(available=True)
+        accounts.exclude(account_id__in=listed).update(available=False)
     except MetaError:
         pass  # The next connection check or reconcile restores them.
     return shared['revision']

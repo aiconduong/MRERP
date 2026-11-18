@@ -137,6 +137,21 @@ class ConfigTests(unittest.TestCase):
         self.assertFalse(team.exists());self.assertFalse(Path(str(team)+'.previous').exists())
         self.assertTrue(self.path.exists())
 
+    def test_team_source_removal_is_not_refused_right_after_a_save(self):
+        # ADR-0088: CRM removes the oldest Team token just after the same person saved a new one.
+        team=Path(str(self.path)+'.team-0123456789ab');team.write_text('TEAM_FAKE_TOKEN_1234567890')
+        self.config.rotate(self.actor,self.envelope(),['act_123'])
+        self.config.remove(self.actor,'team-0123456789ab')
+        self.assertFalse(team.exists())
+
+    def test_pasting_the_current_token_again_keeps_the_real_previous(self):
+        self.config.rotate(self.actor,self.envelope(),['act_123'])
+        self.assertEqual(self.previous().read_text(),'OLD_FAKE_TOKEN_1234567890')
+        self.config.rotated={}
+        self.config.rotate(self.actor,self.envelope(),['act_123'])  # the same new token again
+        self.assertEqual(self.path.read_text(),'NEW_FAKE_TOKEN_1234567890')
+        self.assertEqual(self.previous().read_text(),'OLD_FAKE_TOKEN_1234567890')
+
     def test_token_check_does_not_queue_behind_cost_reads(self):
         # 18/11: a rotation during a CPQC slot timed out waiting for the shared request budget.
         import meta
