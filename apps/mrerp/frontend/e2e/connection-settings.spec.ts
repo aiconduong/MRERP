@@ -41,9 +41,9 @@ async function mock(page: Page, opts: { sourceStatus?: number; canConfigure?: bo
     if (path.endsWith('/facebook/configuration/')) {
       const body = req.method() === 'POST' ? req.postDataJSON() : null
       if (body?.action === 'challenge') return route.fulfill({ json: { nonce: 'n'.repeat(43), revision: 'c'.repeat(64), public_key: publicKey, expires_in: 300, actor: 'me', source: body.mode === 'create' ? 'team-0123456789ab' : 'legacy' } })
-      if (body?.action === 'remove') { own = false; return route.fulfill({ json: { configured: true, revision: 'a'.repeat(64), source: 'shared', accounts: null } }) }
+      if (body?.action === 'remove' || body?.action === 'restore') { own = false; return route.fulfill({ json: { configured: true, restored: body.action === 'restore', revision: 'a'.repeat(64), source: 'shared', accounts: null } }) }
       if (body?.action === 'rotate') { own = true; return route.fulfill({ json: { configured: true, revision: 'd'.repeat(64), source: 'own', accounts: { added: 2, removed: 0, kept: 0 } } }) }
-      return route.fulfill({ json: own ? { can_configure: true, can_create: false, source: 'own', shared_teams: 1 } : opts.perms ?? { can_configure: !!opts.canConfigure, source: 'shared', shared_teams: 3 } })
+      return route.fulfill({ json: own ? { can_configure: true, can_create: false, source: 'own', shared_teams: 1, previous: { fingerprint: 'a1b2c3d4', saved_at: '2026-11-18T07:00:00Z', kind: 'shared' }, can_restore: true } : opts.perms ?? { can_configure: !!opts.canConfigure, source: 'shared', shared_teams: 3 } })
     }
     return route.fulfill({ status: 404, json: {} })
   })
@@ -101,8 +101,9 @@ test('team list shows CPQC source; team shows API tree and source panel', async 
   // Token buttons only for whom the server allows them; the shared source is labelled.
   await expect(panel).toContainText('Token chung · 3 Team')
   await expect(panel.getByRole('button', { name: 'Đổi token' })).toHaveCount(0)
-  await expect(panel.getByRole('button', { name: 'Dùng token riêng cho Team' })).toHaveCount(0)
   await expect(panel.locator('input[type=password], textarea')).toHaveCount(0)
+  // The account table speaks for itself; no extra reminder line under it (18/11).
+  await expect(panel).not.toContainText('không tính được CPQC. Chủ tài khoản')
 
   for (const width of [1360, 390]) { await page.setViewportSize({ width, height: 900 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy(); if (process.env.CONNECTION_SHOTS) await page.screenshot({ path: `${process.env.CONNECTION_SHOTS}/team-${width}.png`, fullPage: true }) }
   expect(errors).toEqual([])
@@ -119,14 +120,16 @@ test('roles without CPQC access keep the Webcake tree and hide the source panel'
   expect(errors).toEqual([])
 })
 
-test('designated operator or CEO replacing the shared token is warned about other Teams', async ({ page }) => {
-  await mock(page, { canConfigure: true })
+test('a Team never replaces the shared token from its own panel', async ({ page }) => {
+  // One "Đổi token" per Team (18/11): on the shared token it gives the Team its own token, others keep theirs.
+  await mock(page, { perms: { can_configure: true, can_create: true, source: 'shared', shared_teams: 3 } })
   await page.goto('/e2e/fixtures/webcake-management-qa.html')
   await page.getByRole('button', { name: 'CPQC', exact: true }).click()
   const panel = page.locator('section.cpqc-source')
+  await expect(panel.getByRole('button', { name: 'Đổi token' })).toHaveCount(1)
   await panel.getByRole('button', { name: 'Đổi token' }).click()
-  await expect(panel.locator('input[type=password], textarea').first()).toBeVisible()
-  await expect(panel.getByRole('note')).toContainText('Token chung đang dùng cho 3 Team')
+  await expect(panel.getByLabel('Token mới cho Team')).toBeVisible()
+  await expect(panel.getByRole('note').filter({ hasText: 'Token chung đang dùng' })).toHaveCount(0)
 })
 
 test('Leader moves the Team to its own token; the token never leaves the browser in clear', async ({ page }) => {
@@ -135,10 +138,9 @@ test('Leader moves the Team to its own token; the token never leaves the browser
   await page.goto('/e2e/fixtures/webcake-management-qa.html')
   await page.getByRole('button', { name: 'CPQC', exact: true }).click()
   const panel = page.locator('section.cpqc-source')
-  await expect(panel.getByRole('button', { name: 'Đổi token' })).toHaveCount(0)
-  await panel.getByRole('button', { name: 'Dùng token riêng cho Team' }).click()
+  await panel.getByRole('button', { name: 'Đổi token' }).click()
   const fake = 'FAKE_QA_TEAM_TOKEN_' + 'x'.repeat(24)
-  await panel.getByLabel('Token riêng cho Team').fill(fake)
+  await panel.getByLabel('Token mới cho Team').fill(fake)
   await panel.getByRole('button', { name: 'Kiểm tra & lưu token' }).click()
   await expect(panel).toContainText('Token riêng của Team')
   await expect(panel.locator('input[type=password]')).toHaveCount(0)
@@ -151,18 +153,18 @@ test('Leader moves the Team to its own token; the token never leaves the browser
   expect(errors).toEqual([])
 })
 
-test('Leader removes the own Team token after confirming; the Team returns to the shared token', async ({ page }) => {
+test('Leader switches back after the first token change; the Team reads with the earlier token again', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message))
   const calls = await mock(page, { own: true })
   await page.goto('/e2e/fixtures/webcake-management-qa.html?tab=cpqc')
   const panel = page.locator('section.cpqc-source')
   await expect(panel).toContainText('Token riêng của Team')
-  await panel.getByRole('button', { name: 'Xóa token riêng' }).click()
-  await expect(panel.getByRole('group', { name: 'Xác nhận xóa token riêng' })).toContainText('chi phí đã công bố giữ nguyên')
-  await panel.getByRole('button', { name: 'Xác nhận xóa' }).click()
-  await expect(panel).toContainText('Đã xóa token riêng. Team quay về token chung.')
-  await expect(panel).toContainText('Token chung · 3 Team')
   await expect(panel.getByRole('button', { name: 'Xóa token riêng' })).toHaveCount(0)
-  expect(calls.filter(c => c.method === 'POST' && c.path.endsWith('/facebook/configuration/')).map(c => c.body)).toEqual([{ team: 'edu', action: 'remove' }])
+  await panel.getByRole('button', { name: 'Quay lại token trước' }).click()
+  await expect(panel.getByRole('group', { name: 'Xác nhận quay lại token trước' })).toContainText('trước lần đổi đầu tiên')
+  await panel.getByRole('button', { name: 'Xác nhận quay lại' }).click()
+  await expect(panel).toContainText('Đã quay lại token trước')
+  await expect(panel).toContainText('Token chung · 3 Team')
+  expect(calls.filter(c => c.method === 'POST' && c.path.endsWith('/facebook/configuration/')).map(c => c.body)).toEqual([{ team: 'edu', action: 'restore' }])
   expect(errors).toEqual([])
 })

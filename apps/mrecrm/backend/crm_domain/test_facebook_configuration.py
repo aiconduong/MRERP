@@ -137,13 +137,42 @@ class ConfigurationTests(TestCase):
     def test_team_source_restore_mirrors_its_accounts(self,call):
         self.connection.source_id='team-0123456789ab';self.connection.save()
         self.ctx['role']='leader';self.ctx['write_teams']=[{'uuid':self.team}]
-        call.return_value={'configured':True,'revision':'c'*64,'source':'team-0123456789ab',
-                           'accounts':[{'id':'act_123','name':'A','currency':'USD','timezone_name':'Asia/Shanghai'},
-                                       {'id':'act_456','name':'B','currency':'USD','timezone_name':'Asia/Shanghai'}]}
+        restored={'configured':True,'revision':'c'*64,'source':'team-0123456789ab',
+                  'accounts':[{'id':'act_123','name':'A','currency':'USD','timezone_name':'Asia/Shanghai'},
+                              {'id':'act_456','name':'B','currency':'USD','timezone_name':'Asia/Shanghai'}]}
+        call.side_effect=lambda op,body:{'configured':True,'revision':'a'*64,'previous':{'configured':True,'revision':'c'*64,'saved_at':1}} if op=='status' else restored
         response=self.post('restore')
         self.assertEqual(response.status_code,200,response.data)
+        self.assertEqual(call.call_args.args[0],'restore')
         self.assertEqual(call.call_args.args[1]['source'],'team-0123456789ab')
         self.assertEqual(set(CampaignAccount.objects.filter(connection=self.connection,available=True).values_list('account_id',flat=True)),{'act_123','act_456'})
+
+    @patch('crm_domain.facebook_configuration.MetaClient')
+    @patch('crm_domain.facebook_configuration.configuration_call')
+    def test_first_own_token_switches_back_to_the_shared_token(self,call,client):
+        # One "Đổi token" per Team: its first own token replaced the shared one, so going back means the shared token.
+        self.connection.source_id='team-0123456789ab';self.connection.source_revision='c'*64;self.connection.save()
+        Audit.objects.create(actor_uuid=self.ctx['employee_uuid'],action='facebook_source_created',kind='facebook',object_uuid=self.connection.pk,before={'source':'legacy'},after={'source':'team-0123456789ab'})
+        retired=CampaignAccount.objects.create(connection=self.connection,account_id='act_777',currency='USD',timezone='Asia/Shanghai',available=False)
+        self.ctx['write_teams']=[{'uuid':self.team}]
+        def reader(operation,body):
+            if operation=='status' and body.get('source'):
+                return {'configured':True,'revision':'c'*64,'source':body['source'],'previous':{'configured':False,'revision':None,'saved_at':None}}
+            if operation=='status':return {'configured':True,'revision':'a'*64,'source':'legacy'}
+            if operation=='remove':return {'configured':False,'revision':'0'*64,'source':body['source']}
+            raise AssertionError(operation)
+        call.side_effect=reader
+        client.return_value.pages.return_value=[{'id':'act_123'},{'id':'act_777'}]
+        data=self.client.get(self.url,{'team':self.team}).data
+        self.assertEqual((data['previous']['fingerprint'],data['previous']['kind'],data['can_restore']),('a'*8,'shared',True))
+        response=self.post('restore')
+        self.assertEqual(response.status_code,200,response.data)
+        self.assertEqual(response.data['source'],'shared')
+        self.connection.refresh_from_db();retired.refresh_from_db()
+        self.assertEqual((self.connection.source_id,self.connection.source_revision),('legacy','a'*64))
+        self.assertTrue(retired.available)
+        self.assertIn('remove',[c.args[0] for c in call.call_args_list])
+        self.assertTrue(Audit.objects.filter(action='facebook_source_restored',after__source='legacy').exists())
 
     @patch('crm_domain.facebook_configuration.MetaClient')
     @patch('crm_domain.facebook_configuration.configuration_call')

@@ -29,6 +29,8 @@ export function FacebookTokenConfiguration({team,mode='rotate',permissions,onSav
   },[team,permissions])
   const perms=permissions??fetched
   const allowed=mode==='create'?!!perms?.can_create:!!perms?.can_configure
+  // The Team's own token (CPQC · Nguồn); the report screen keeps its plain "Token Facebook" field.
+  const teamToken=mode==='create'||perms?.source==='own'
   async function save(reconcile=false) {
     setBusy(true);setMessage('');setFailed(false)
     let value=token.trim();setToken('');setShown(false)
@@ -40,7 +42,7 @@ export function FacebookTokenConfiguration({team,mode='rotate',permissions,onSav
         const envelope=await encrypt(value,challenge);value=''
         await request(url,{method:'POST',body:JSON.stringify({team,action:'rotate',envelope,source:challenge.source})})
       }
-      setMessage(mode==='create'?'Đã chuyển Team sang token riêng.':'Đã lưu kết nối.');setFailed(false)
+      setMessage(teamToken?'Đã lưu token mới cho Team.':'Đã lưu kết nối.');setFailed(false)
       onSaved?.()
     } catch(e) {setMessage(e instanceof Error?e.message:'Chưa lưu được kết nối.');setFailed(true)}
     finally {value='';setBusy(false)}
@@ -48,7 +50,7 @@ export function FacebookTokenConfiguration({team,mode='rotate',permissions,onSav
   if (!allowed) return null
   const shared=mode==='rotate'&&perms?.source==='shared'&&(perms.shared_teams??0)>1
   return <div className="facebook-token-configuration">
-    <label htmlFor={`facebook-source-token-${mode}`}>{mode==='create'?'Token riêng cho Team':'Token Facebook'}</label>
+    <label htmlFor={`facebook-source-token-${mode}`}>{teamToken?'Token mới cho Team':'Token Facebook'}</label>
     {shared && <p className="cpqc-note" role="note">Token chung đang dùng cho {perms?.shared_teams} Team. Đổi token này ảnh hưởng tất cả các Team đó.</p>}
     <div className="facebook-token-input"><input id={`facebook-source-token-${mode}`} type={shown?'text':'password'} value={token} autoComplete="off" spellCheck={false} maxLength={8191} placeholder="Dán token mới" disabled={busy} onChange={e=>setToken(e.target.value)}/><button type="button" aria-pressed={shown} onClick={()=>setShown(!shown)}>{shown?'Ẩn':'Hiện'}</button></div>
     <button disabled={busy||!token.trim()} onClick={()=>void save()}>{busy?'Đang kiểm tra…':'Kiểm tra & lưu token'}</button>

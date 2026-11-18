@@ -32,3 +32,12 @@
 - Máy chủ giữ thêm một token trong thư mục bí mật (cùng mức bảo vệ với token đang dùng).
 - Lần đầu chuyển Team sang "Dùng token riêng cho Team" thì chưa có token trước. Đường quay lại lúc đó là "Xóa token riêng" để về token chung.
 - Rollback: đặt lại image reader và crm-backend trước đó. File `.previous` để lại không ảnh hưởng gì.
+
+## Bổ sung 18/11/2026: một nút "Đổi token" cho mỗi Team
+
+Người dùng chốt: mỗi Team có nguồn riêng, nên màn CPQC · Nguồn chỉ còn **một nút "Đổi token"** cho token của chính Team.
+
+- Team đang dùng token chung mà bấm "Đổi token" thì được tách thành token riêng (`mode=create`). Token mới không cần đọc đủ tài khoản của token chung; tài khoản của Team là đúng danh sách token mới thấy. Các Team khác và token chung không bị ảnh hưởng.
+- Team đã có token riêng mà bấm "Đổi token" thì thay token riêng đó, và token cũ được giữ làm "token trước".
+- Bỏ nút "Dùng token riêng cho Team" và "Xóa token riêng". Sau lần đổi đầu tiên, "Quay lại token trước" đưa Team về lại token chung (`previous.kind = shared`), dùng chung đường xử lý `back_to_shared` với thao tác xoá token riêng cũ. Lúc đó các tài khoản token chung đọc được sẽ được tính lại.
+- Bỏ dòng nhắc "… tài khoản không tính được CPQC …" dưới bảng tài khoản (bảng đã ghi trạng thái từng tài khoản) và dòng chữ cuối menu trái của CRM.

@@ -16,7 +16,7 @@ function routes(page: import('@playwright/test').Page, state: { previous: boolea
         state.posts.push(req.postDataJSON()); state.fingerprint = 'f1f2f3f4'
         return route.fulfill({ json: { configured: true, restored: true, revision: 'f'.repeat(64), source: 'shared', accounts: null } })
       }
-      return route.fulfill({ json: { can_configure: state.canConfigure, can_create: false, source: 'shared', shared_teams: 1,
+      return route.fulfill({ json: { can_configure: state.canConfigure, can_create: state.canConfigure, source: 'shared', shared_teams: 1,
         previous: state.previous ? { fingerprint: state.fingerprint === 'a1b2c3d4' ? 'f1f2f3f4' : 'a1b2c3d4', saved_at: '2026-11-18T07:05:00Z' } : null,
         can_restore: state.previous && state.canConfigure } })
     }
