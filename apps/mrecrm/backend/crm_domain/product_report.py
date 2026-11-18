@@ -50,7 +50,20 @@ def parameters(params, ctx):
     if employee and employee not in {e['uuid'] for e in ctx.get('performance_employees', ctx['employees'])
                                    if e['team_uuid'] == team} & ads_employee_ids(ctx):
         raise PermissionDenied('Nhân sự Ads ngoài phạm vi Team.')
+    from .ads_units import unit_people
+    members = unit_people(ctx, team, params.get('unit'))  # ADR-0092: validates the unit early
+    if employee and members is not None and employee not in members:
+        raise PermissionDenied('Nhân sự ngoài khối Ads đang xem.')
     return team, period, employee
+
+
+def with_unit(q, params, ctx, team):
+    """Carry the Ads unit (requested or the viewer's own) into the CPQC report query (ADR-0092)."""
+    from .ads_units import selected_unit
+    unit = selected_unit(ctx, team, params.get('unit'))
+    if unit:
+        q['unit'] = unit
+    return q
 
 
 def product_filter(value, team):
@@ -203,7 +216,7 @@ def project(base, team, period, catalog):
 
 def build_report(params, ctx):
     team, period, employee = parameters(params, ctx)
-    q = {'team':team, 'from':str(period[0]), 'to':str(period[-1]), 'view':'product_day'}
+    q = with_unit({'team':team, 'from':str(period[0]), 'to':str(period[-1]), 'view':'product_day'}, params, ctx, team)
     if params.get('account'): q['account'] = params['account']
     if ctx['role'] == 'ads' and not ctx.get('team_read_access'):
         q['employee'] = ctx['employee_uuid']
@@ -253,7 +266,7 @@ class ProductReportView(APIView):
 def order_ids(params, ctx):
     team, period, employee = parameters(params, ctx)
     pid = product_filter(params.get('report_product'), team)
-    q = {'team':team, 'from':str(period[0]), 'to':str(period[-1])}
+    q = with_unit({'team':team, 'from':str(period[0]), 'to':str(period[-1])}, params, ctx, team)
     if employee: q['employee'] = employee
     base = report_cpqc(q, ctx)
     return [row.order_id for row, ref, _, _ in sales_rows(base, team, period, load_catalog(team))
@@ -271,7 +284,7 @@ class ProductSourcesView(APIView):
             if page < 1: raise ValueError()
         except ValueError:
             raise ValidationError('Trang không hợp lệ.') from None
-        q = {'team':team, 'from':str(period[0]), 'to':str(period[-1]), 'view':'product_day'}
+        q = with_unit({'team':team, 'from':str(period[0]), 'to':str(period[-1]), 'view':'product_day'}, request.query_params, request.auth, team)
         if employee: q['employee'] = employee
         if request.query_params.get('account'): q['account'] = request.query_params['account']
         base = report_cpqc(q, request.auth)

@@ -17,6 +17,7 @@ import { currentMonth, performanceFields } from './performance-utils'
 import { salesSearch } from './sales-period'
 import './crm-performance.css'
 import { Chevron } from './ReportQuickControls'
+import { inUnit, teamOf, unitOf } from './team-units'
 
 function reportSearch(search: string, context: CRMContext) {
   const params = new URLSearchParams(salesSearch(search))
@@ -54,8 +55,9 @@ export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
   const loadedScope = useRef<{ search: string; context: CRMContext } | null>(null)
   const params = new URLSearchParams(search), tab = params.get('tab') === 'products' ? 'products' : params.get('tab') === 'performance' ? 'performance' : 'sales'
   const month = params.get('month') || currentMonth()
-  const team = params.get('team') || ''
-  const adsPeople = (context.report_employees ?? context.performance_employees ?? context.employees).filter(p => p.team_uuid === team && isAdsTitle(p.job_title) && !['leader', 'manager', 'ceo'].includes(p.rank ?? ''))
+  // ADR-0092: the selector value may carry an Ads unit (`<team>:FB`); children that write get the Team itself.
+  const teamValue = params.get('team') || '', team = teamOf(teamValue), unit = unitOf(context, teamValue)
+  const adsPeople = (context.report_employees ?? context.performance_employees ?? context.employees).filter(p => p.team_uuid === team && inUnit(p, unit) && isAdsTitle(p.job_title) && !['leader', 'manager', 'ceo'].includes(p.rank ?? ''))
   const metric = params.get('metric') || 'personal_sales'
   const canWrite = context.role === 'ceo' || context.role === 'leader'
   const changed = useCallback(() => {

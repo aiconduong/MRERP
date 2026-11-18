@@ -7,7 +7,11 @@ from uuid import UUID
 from rest_framework.exceptions import ValidationError
 
 
-def review_filters(qs, params, *, day_field='date'):
+def review_filters(qs, params, *, day_field='date', ctx=None):
+    if ctx is not None:
+        # ADR-0092: the selected Ads unit, and the viewer's own unit when limited to one.
+        from .ads_units import unit_filter
+        qs = unit_filter(qs, ctx, params)
     for key in ('team', 'employee'):
         raw = params.get(key)
         if not raw:

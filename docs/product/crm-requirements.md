@@ -548,3 +548,21 @@ Người dùng chốt: trùng SĐT + sản phẩm + ngày thì chỉ nhận đơ
   - Doanh số mỗi Team đã quy VND theo tỷ giá tháng của Team.
   - Bấm tên Team để xem từng nhân sự.
 - Thị trường chỉ có một Team thì mở thẳng Team đó. Chưa có lựa chọn "Tất cả thị trường".
+
+## Khối Ads trong Team — 18/11/2026 (ADR-0092)
+
+**Sơ đồ khối:**
+- Philippines: FB Trend, GG Trend, FB EDU.
+- Thái Lan: FB, GG.
+- Malaysia: FB-GG.
+
+**Cách chia:**
+- Sơ đồ Team trên ERP giữ nguyên; chỉ Trend Ads và Thái Lan chia khối, theo chức danh Ads Facebook / Ads Google.
+- Khối hiện ở Quảng cáo, Quản lý đơn hàng (cả Cần kiểm tra), Báo cáo chi phí, Tổng hợp MKT / sản phẩm.
+
+**Quyền xem:**
+- Leader xem và sửa cả hai khối.
+- Người Test chỉ xem.
+- Ads Facebook / Google chỉ xem khối của mình.
+
+Trend Test và Sàn ẩn khỏi CRM, vẫn giữ trên ERP.

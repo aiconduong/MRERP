@@ -4,6 +4,11 @@ import type { CRMContext, Report } from './crm-api'
 import { CRMAdsLedger } from './CRMAdsLedger'
 import { MARKETS, availableMarkets, marketReport, marketTeams, mixedTeams, teamMarket } from './report-markets'
 import './report-markets.css'
+import { inUnit, teamChoices, teamOf } from './team-units'
+
+/** ADR-0092: the market's blocks: one per Ads unit of a split Team, one per other Team (never "Cả Team" twice). */
+export const marketBlocks = (context: CRMContext, market: string) =>
+  teamChoices(context, marketTeams(context, market)).filter(c => c.unit || !(context.teams.find(t => t.uuid === c.team)?.units ?? []).length)
 
 /** Market buttons before the Team picker (ADR-0087). Hidden when the viewer reads one market only. */
 export function ReportMarket({ context, market, onChange }: { context: CRMContext; market: string; onChange: (code: string) => void }) {
@@ -14,11 +19,12 @@ export function ReportMarket({ context, market, onChange }: { context: CRMContex
 
 /** Team picker limited to the chosen market, with "Tất cả Team" when the market has several. */
 export function ReportMarketTeam({ context, market, team, onChange }: { context: CRMContext; market: string; team: string; onChange: (team: string) => void }) {
-  const teams = market ? marketTeams(context, market) : context.teams
+  const choices = teamChoices(context, market ? marketTeams(context, market) : context.teams)
+  const blocks = market ? marketBlocks(context, market).length : 0
   return <select className="report-quick-team" aria-label="Team" title="Chuyển Team" value={team} onChange={e => onChange(e.target.value)}>
-    {market && teams.length > 1 ? <option value="">Tất cả Team · {teams.length}</option> : !market && <option value="">Chọn Team</option>}
-    {teams.map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}
-    {team && !teams.some(t => t.uuid === team) && <option value={team}>{context.teams.find(t => t.uuid === team)?.name ?? 'Team đã chọn'}</option>}
+    {market && blocks > 1 ? <option value="">Tất cả Team · {blocks}</option> : !market && <option value="">Chọn Team</option>}
+    {choices.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+    {team && !choices.some(c => c.value === team) && <option value={team}>{context.teams.find(t => t.uuid === teamOf(team))?.name ?? 'Team đã chọn'}</option>}
   </select>
 }
 
@@ -31,16 +37,16 @@ export const currentMarket = (context: CRMContext, params: URLSearchParams) => p
  */
 export function MarketReport({ context, market, from, to, refresh, onTeam }: { context: CRMContext; market: string; from: string; to: string; refresh: number; onTeam: (team: string) => void }) {
   const info = MARKETS.find(m => m.code === market)
-  const teams = marketTeams(context, market)
+  const blocks = marketBlocks(context, market)
   const people = context.performance_employees ?? context.employees
   const [report, setReport] = useState<Report | null>(null), [error, setError] = useState(''), [loading, setLoading] = useState(true)
-  const key = teams.map(t => t.uuid).join(',')
+  const key = blocks.map(b => b.value).join(',')
   useEffect(() => {
     const controller = new AbortController(); let live = true
     setLoading(true); setError('')
     const ids = key ? key.split(',') : []
     Promise.all(ids.map(team => request<Report>(`/api/v1/crm/reports/?${new URLSearchParams({ tab: 'sales', report_source: 'facebook_sheet', team, from, to })}`, { signal: controller.signal })))
-      .then(reports => { if (live) setReport(marketReport(ids.map(uuid => ({ uuid, name: context.teams.find(t => t.uuid === uuid)?.name ?? 'Team', size: people.filter(p => p.team_uuid === uuid).length })), reports)) })
+      .then(reports => { if (live) setReport(marketReport(ids.map(value => { const block = blocks.find(b => b.value === value); return { uuid: value, name: block?.label ?? 'Team', size: people.filter(p => p.team_uuid === teamOf(value) && inUnit(p, block?.unit ?? '')).length } }), reports)) })
       .catch(e => { if (live && !controller.signal.aborted) setError(e instanceof Error ? e.message : 'Không tải được báo cáo thị trường.') })
       .finally(() => { if (live) setLoading(false) })
     return () => { live = false; controller.abort() }
@@ -48,7 +54,7 @@ export function MarketReport({ context, market, from, to, refresh, onTeam }: { c
   if (!info) return null
   const mixed = mixedTeams(context)
   return <div className="report-market-view">
-    <p className="crm-sales-source report-market-state"><b>{info.name}</b> · {teams.length} Team · Doanh số {info.currency} quy VND theo tỷ giá tháng của từng Team · Bấm tên Team để xem từng nhân sự</p>
+    <p className="crm-sales-source report-market-state"><b>{info.name}</b> · {blocks.length} Team · Doanh số {info.currency} quy VND theo tỷ giá tháng của từng Team · Bấm tên Team để xem từng nhân sự</p>
     {!!mixed.length && <p className="crm-error report-market-mixed" role="status">{mixed.map(t => t.name).join(', ')} có nhân sự thuộc nhiều thị trường nên chưa xếp vào thị trường nào. Nhờ HR sửa thị trường trong hồ sơ nhân sự.</p>}
     {error && <div className="crm-error" role="alert"><p>{error}</p></div>}
     {loading && !report ? <div className="empty" role="status">Đang tải báo cáo thị trường…</div> : report && <>

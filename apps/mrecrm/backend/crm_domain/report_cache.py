@@ -43,7 +43,8 @@ def cached_report(method=None, *, ttl=15, employee_overlays=True, max_bytes=512 
             return method(view, request, *args, **kwargs)
         ctx = request.auth
         fields = ('role', 'team_uuid', 'teams', 'employees', 'performance_employees', 'write_teams',
-                  'team_read_access', 'can_read_contacts', 'company_scope', 'scope_version', 'mkt_sales_gross')
+                  'team_read_access', 'can_read_contacts', 'company_scope', 'scope_version', 'mkt_sales_gross',
+                  'unit_scope')  # ADR-0092: a viewer limited to one Ads unit never shares a whole-Team result
         scope = {k: ctx.get(k) for k in fields}
         from .history_access import window
         scope['history_window'] = window(ctx)

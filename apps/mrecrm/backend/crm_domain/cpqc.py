@@ -286,9 +286,12 @@ def _report_cpqc(params,ctx,override=None):
     period=dates(params.get('from'),params.get('to'));start,end=period[0],period[-1]
     # Sheet CHI PHÍ details are never used by the CPQC report (it builds its own product costs).
     sheet=report_sheet(params,ctx,False)
+    # ADR-0092: an Ads unit is the Team's employees with that title; no historical or unassigned rows.
+    from .ads_units import unit_people
+    unit_members=unit_people(ctx,team,params.get('unit'))
     # A changed roster must not remove already published costs from a Team.
     # Retain the recorded identity; never reassign money to today's employee.
-    if (ctx.get('team_read_access') or ctx['role'] in {'ceo','leader','rewards_reader'}) and not params.get('employee'):
+    if (ctx.get('team_read_access') or ctx['role'] in {'ceo','leader','rewards_reader'}) and not params.get('employee') and unit_members is None:
         present = {p['employee_uuid'] for p in sheet['groups']['employee_uuid']}
         # Same rows as joining the coverage table, but as EXISTS limited to the period:
         # the join made Postgres re-scan each day's snapshots per coverage row (~3-4 s).
@@ -307,12 +310,16 @@ def _report_cpqc(params,ctx,override=None):
             sheet['groups']['employee_uuid'].append(person)
             sheet['groups']['employee_date'].extend({**person,'date':str(day),'value':None,'count':None,'ad_cost':None} for day in period)
     refs=[e for e in ctx.get('performance_employees',ctx['employees']) if e['team_uuid']==team]
+    if unit_members is not None:
+        for key in ('employee_uuid','employee_date'):
+            sheet['groups'][key]=[r for r in sheet['groups'][key] if str(r.get('employee_uuid')) in unit_members]
+        refs=[e for e in refs if str(e['uuid']) in unit_members]
     known={e['uuid'] for e in refs}
     refs += [{'uuid':p['employee_uuid']} for p in sheet['groups']['employee_uuid'] if p['employee_uuid'] not in known]
     product_view = params.get('view') == 'product_day'
     # Product costs need spending traces, not the zero-spend campaign inventory.
     # Coverage still determines confirmed zero versus missing data independently.
-    show_unassigned = (ctx.get('team_read_access') or ctx['role'] in {'ceo', 'leader', 'rewards_reader'}) and not params.get('employee')
+    show_unassigned = (ctx.get('team_read_access') or ctx['role'] in {'ceo', 'leader', 'rewards_reader'}) and not params.get('employee') and unit_members is None
     costs,issues,signature,traces=converted(team,start,end,refs,override,include_traces=product_view,nonzero_only=product_view,account_uuid=selected_account,include_unassigned=show_unassigned)
     daily=[]
     for row in sheet['groups']['employee_date']:

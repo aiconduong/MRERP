@@ -1,0 +1,44 @@
+import { test, expect, type Page } from '@playwright/test'
+
+// ADR-0092: a split Team is offered as one choice per Ads unit; an Ads Facebook employee sees only its unit.
+const teams = [
+  { uuid: 'trend', code: 'TREND_ADS', name: 'Trend Ads', units: ['FB', 'GG'], market: 'PH' },
+  { uuid: 'edu', code: 'EDU', name: 'EDU', units: [], market: 'PH' },
+  { uuid: 'test', code: 'TREND_TEST', name: 'Trend Test', units: [], market: 'PH' },
+]
+const employees = [
+  { uuid: 'fb1', name: 'Ads FB', code: 'FB1', team_uuid: 'trend', job_title: 'Ads Facebook', rank: 'staff' },
+  { uuid: 'gg1', name: 'Ads GG', code: 'GG1', team_uuid: 'trend', job_title: 'Ads Google', rank: 'staff' },
+  { uuid: 'edu1', name: 'Ads EDU', code: 'EDU1', team_uuid: 'edu', job_title: 'Ads Facebook', rank: 'staff' },
+]
+
+async function mock(page: Page, extra: Record<string, unknown> = {}) {
+  const queries: string[] = []
+  await page.route('**/api/v1/crm/**', route => {
+    const u = new URL(route.request().url()); queries.push(u.pathname + u.search)
+    if (u.pathname.endsWith('/context/')) return route.fulfill({ json: { role: 'leader', employee_uuid: 'lead', team_uuid: 'trend', team_read_access: true, teams, employees, performance_employees: employees, ...extra } })
+    if (u.pathname.includes('/review/')) return route.fulfill({ json: { count: 0, pending_count: 0, can_manage_mapping: false, results: [] } })
+    if (u.pathname.endsWith('/version/')) return route.fulfill({ json: { version: '1' } })
+    return route.fulfill({ json: { count: 0, review_count: 0, results: [], version: '1', sales: {} } })
+  })
+  return queries
+}
+
+test('Leader picks a unit of the split Team; orders and people follow it', async ({ page }) => {
+  const queries = await mock(page)
+  await page.goto('/e2e/fixtures/order-toolbar-qa.html?team=trend&from=2026-11-09&to=2026-11-09')
+  const picker = page.getByRole('combobox', { name: 'Team', exact: true })
+  await expect(picker.locator('option')).toHaveText(['Tất cả Team', 'FB Trend Ads', 'GG Trend Ads', 'Trend Ads · Cả Team', 'EDU'])
+  await picker.selectOption('trend:GG')
+  await expect.poll(() => queries.some(q => q.includes('/orders/?') && q.includes('team=trend%3AGG'))).toBe(true)
+  await page.getByRole('button', { name: /Bộ lọc/ }).click()
+  await expect(page.getByRole('combobox', { name: 'Nhân sự', exact: true }).locator('option')).toHaveText(['Tất cả nhân sự', 'Ads GG · GG1'])
+})
+
+test('Ads Facebook employee sees only its unit', async ({ page }) => {
+  await mock(page, { role: 'ads', employee_uuid: 'fb1', unit_scope: { trend: 'FB' }, teams: teams.slice(0, 1) })
+  await page.goto('/e2e/fixtures/order-toolbar-qa.html?team=trend&from=2026-11-09&to=2026-11-09')
+  const picker = page.getByRole('combobox', { name: 'Team', exact: true })
+  await expect(picker.locator('option')).toHaveText(['FB Trend Ads'])
+  await expect(picker).toHaveValue('trend')
+})

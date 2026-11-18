@@ -87,6 +87,9 @@ def queryset(kind, ctx, params):
         from .history_access import visible, validate
         validate(ctx, params)
         qs = visible(qs, ctx)
+    if kind == 'orders':
+        from .ads_units import unit_filter
+        qs = unit_filter(qs, ctx, params)  # ADR-0092
     return filtered(qs, params, kind, allow_customer_search=ctx.get('can_read_contacts', ctx['role'] != 'ads'))
 
 
@@ -172,7 +175,7 @@ class RecordsView(APIView):
             from .combo_pricing import sales_summary
             from .webcake_review import scoped as webcake_scoped, review_attention
             from .review_filters import review_filters
-            review_count = (review_filters(scope(CompanyOrderSource.objects.filter(state='pending'),request.auth),request.query_params).count()+review_filters(webcake_scoped(request.auth).filter(review_attention()),request.query_params,day_field='source_day').count()) if request.auth['role'] in {'ceo', 'leader', 'accountant'} else 0
+            review_count = (review_filters(scope(CompanyOrderSource.objects.filter(state='pending'),request.auth),request.query_params,ctx=request.auth).count()+review_filters(webcake_scoped(request.auth).filter(review_attention()),request.query_params,day_field='source_day',ctx=request.auth).count()) if request.auth['role'] in {'ceo', 'leader', 'accountant'} else 0
             extra = {'sales': sales_summary(qs), 'groups':groups,'review_count':review_count}
         return Response({"count": count, **extra, "page": page, "page_size": size, "results": [payload(o, request.auth) for o in qs.order_by(order, "pk")[(page - 1) * size:page * size]]})
 

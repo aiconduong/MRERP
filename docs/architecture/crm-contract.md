@@ -616,3 +616,11 @@ Người dùng xác nhận 17/11/2026: tỷ giá luôn theo ô CEO/kế toán đ
 - Bộ đọc riêng `google-ads-reader` (mTLS): `GET /v1/gteam-…/status|accounts|costs?account=&from=&to=` (tối đa 31 ngày, chỉ tài khoản dưới MCC của nguồn) và `POST /configuration/status|challenge|rotate|restore|remove` ở cổng cấu hình riêng. Chỉ `googleAds:search` với GAQL cố định; khóa lưu trong bộ đọc, giữ một bản trước. Lưu khóa chỉ khi service account có vai trò `READ_ONLY` trên MCC.
 - CRM: `GET/POST google/configuration/?team` (`challenge`, `rotate` với `envelope` + `source`, `restore`, `remove`); `GET google/sources/`; `POST google/accounts/refresh/`; `GET/POST google/preview/` (`team, account, from, to`). Đọc: như màn Cấu hình kết nối (ADR-0090). Ghi và đọc thử mới: CEO, Admin hoặc Leader của Team.
 - Bảng `GoogleAdsConnection`, `GoogleAdsAccount`, `GoogleAdsCampaignDay` (migration 0044), tách khỏi bảng Facebook. Bản xem thử không vào CPQC, báo cáo hay xếp hạng (`counts_in_cpqc: false`).
+
+## Khối Ads trong Team — ADR-0092
+
+- **Ngữ cảnh:** mỗi Team có `units` (`['FB','GG']` hoặc rỗng); có thêm `unit_scope` `{team_uuid: 'FB'|'GG'}` cho Ads Facebook/Google của Team được chia.
+- **Tham số `unit`** (hoặc `team=<uuid>:FB`, middleware `TeamUnitMiddleware` tách ra) ở: `campaigns/report`, `campaigns/cost-details`, `reports/` (CPQC), `reports/products*`, `orders`, `exports/orders`, `webcake/review*`, `company-orders/review`.
+- **Phạm vi khối:** khối = nhân sự cùng Team có chức danh Ads Facebook (FB) hoặc Ads Google (GG), trừ Leader/Manager/CEO.
+- **Khi xem theo khối:** không có nhân sự lịch sử, không có "Chưa phân bổ".
+- **Kiểm tra:** khối không thuộc Team → 400; khác khối được giao → 403; không gửi `unit` → bị buộc vào khối được giao.

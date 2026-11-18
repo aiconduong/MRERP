@@ -38,6 +38,8 @@ class Team(TimeStampedModel):
     code = models.CharField(max_length=24, unique=True)
     name = models.CharField(max_length=120)
     is_active = models.BooleanField(default=True)
+    # ADR-0092: the Team's Ads staff are shown in CRM as two units, Facebook and Google, by job title.
+    ads_unit_split = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["name"]

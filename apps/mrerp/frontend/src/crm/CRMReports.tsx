@@ -7,8 +7,8 @@ import { money, dateLabel, type Report, type CRMContext, type EmployeeMetrics } 
 import { sampleSalesContext, sampleSalesReport } from './sampleSalesReport'
 import { CRMProductCosts } from './CRMProductCosts'
 import { CRMAdsLedger } from './CRMAdsLedger'
-import { MarketReport, ReportMarket, ReportMarketTeam, currentMarket } from './MarketReport'
-import { marketTeams } from './report-markets'
+import { MarketReport, ReportMarket, ReportMarketTeam, currentMarket, marketBlocks } from './MarketReport'
+import { inUnit, teamChoices, teamOf, unitOf } from './team-units'
 import { ReportMonthSide } from './ReportMonthSide'
 import { rankSales } from './sales-ranking'
 import { cpqcRatio } from './cpqc-ratio'
@@ -39,14 +39,14 @@ export function CRMReports({ report, context, search, loading, error, onApply, o
   const [density, setDensity] = useState('compact')
   const sort = 'revenue' as const
   const sample = import.meta.env.DEV && params.get('sample') === '1'
-  const sideTeam = params.get('team') || '', sideMonth = (params.get('from') || '').slice(0, 7)
+  const sideTeam = teamOf(params.get('team') || ''), sideMonth = (params.get('from') || '').slice(0, 7)
   // Stable element so the memoized ledger does not re-render on every parent render.
   const side = useMemo(() => !sample && sideTeam && /^\d{4}-\d{2}$/.test(sideMonth)
     ? <ReportMonthSide key={`${sideTeam}/${sideMonth}`} team={sideTeam} month={sideMonth} onFxSaved={onRetry}/> : undefined,
   [sample, sideTeam, sideMonth])
   const market = currentMarket(context, params)
   // ADR-0087: a market with no Team picked shows all its Teams; otherwise a Team is still required.
-  const marketView = !sample && !params.get('team') && !!params.get('market') && marketTeams(context, params.get('market')!).length > 1
+  const marketView = !sample && !params.get('team') && !!params.get('market') && marketBlocks(context, params.get('market')!).length > 1
   const waitingForTeam = !sample && params.get('report_source') === 'facebook_sheet' && !params.get('team') && !marketView
   const result = useRef<HTMLElement>(null), fullscreenButton = useRef<HTMLButtonElement>(null)
   const scroll = useRef({ top: 0, left: 0 })
@@ -81,7 +81,7 @@ export function CRMReports({ report, context, search, loading, error, onApply, o
   const refs = useMemo(() => sample ? sampleSalesContext(context) : ['sheet', 'facebook_sheet'].includes(reportSource) ? { ...context, employees: context.performance_employees ?? context.employees } : context, [sample, context, reportSource])
   const activeParams = params
   const visibleReport = sample ? sampleSalesReport(context, Object.fromEntries(keys.map(k => [k, params.get(k) || '']))) : report
-  const people = refs.employees.filter(e => (sample || (isAdsTitle(e.job_title) && !['leader', 'manager', 'ceo'].includes(e.rank ?? ''))) && (!draft.team || e.team_uuid === draft.team))
+  const people = refs.employees.filter(e => (sample || (isAdsTitle(e.job_title) && !['leader', 'manager', 'ceo'].includes(e.rank ?? ''))) && (!draft.team || (e.team_uuid === teamOf(draft.team) && inUnit(e, unitOf(refs, draft.team)))))
   const sourceRows = visibleReport?.groups[dailyView ? 'employee_uuid' : group] ?? []
   const rows = group === 'date' ? sourceRows : rankSales(sourceRows, undefined, 'revenue'), pages = Math.max(1, Math.ceil(rows.length / size)), current = Math.min(page, pages)
   const m = visibleReport?.metrics ?? {}, activeTeam = refs.teams.find(t => t.uuid === activeParams.get('team'))
@@ -116,7 +116,7 @@ export function CRMReports({ report, context, search, loading, error, onApply, o
         <label>Mật độ<select value={density} onChange={e => setDensity(e.target.value)}><option value="compact">Gọn</option><option value="comfortable">Thoáng</option></select></label>
         <label>Từ ngày<input type="date" min={historyBounds(context).min} max={historyBounds(context).max} value={draft.from} onChange={e => field('from', e.target.value)}/></label>
         <label>Đến ngày<input type="date" min={historyBounds(context).min} max={historyBounds(context).max} value={draft.to} onChange={e => field('to', e.target.value)}/></label>
-        {!dailyView && <><label>Team<select value={draft.team} onChange={e => field('team', e.target.value)}><option value="">Tất cả Team được xem</option>{refs.teams.map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</select></label>
+        {!dailyView && <><label>Team<select value={draft.team} onChange={e => field('team', e.target.value)}><option value="">Tất cả Team được xem</option>{teamChoices(refs).map(c => <option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
         <label>Nhân sự<select value={draft.employee} onChange={e => field('employee', e.target.value)}><option value="">Tất cả nhân sự được xem</option>{people.map(e => <option key={e.uuid} value={e.uuid}>{e.name} · {e.code}</option>)}{draft.employee && !people.some(e => e.uuid === draft.employee) && <option value={draft.employee}>{refs.employees.find(e => e.uuid === draft.employee)?.name ?? 'Nhân sự đã chọn'}</option>}</select></label></>}
         {!['sheet', 'facebook_sheet'].includes(params.get('report_source') || '') && <details><summary>Lọc thêm đơn hàng</summary><label>Nguồn dữ liệu<input value={draft.source} onChange={e => field('source', e.target.value)} placeholder="Webcake, POS, Google Sheet…"/></label><label>Giao hàng<select value={draft.status} onChange={e => field('status', e.target.value)}><option value="">Tất cả trạng thái</option>{['Chưa giao', 'Đang giao', 'Giao thành công', 'Giao thất bại', 'Hoàn hàng', 'Đã hủy'].map(s => <option key={s}>{s}</option>)}</select></label></details>}
         <div className="crm-sales-filter-actions"><button className="crm-primary" type="submit">Áp dụng</button><button type="button" onClick={() => apply({ from: '', to: '', team: '', employee: '', source: '', status: '', account: '', market: '' })}>Xóa lọc</button></div>
@@ -135,11 +135,11 @@ export function CRMReports({ report, context, search, loading, error, onApply, o
       }
     }}>
       <div className="crm-sales-frame">
-      {dailyView && onToggleFocus && compactTools && createPortal(<><ReportMarket context={refs} market={market} onChange={code => { const own = marketTeams(refs, code); apply({ ...draft, market: code, team: own.length === 1 ? own[0].uuid : '', employee: '', account: '' }) }}/><ReportMarketTeam context={refs} market={market} team={params.get('team') || ''} onChange={value => apply({ ...draft, market, team: value, employee: '', account: '' })}/><ReportPeriod min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} month={(params.get('from') || '').slice(0, 7)} onChange={value => apply({ ...draft, ...monthPeriod(value) })}/>{!marketView && <select className="report-quick-employee" aria-label="Nhân sự" value={params.get('employee') || ''} onChange={e => apply({ ...draft, employee: e.target.value })}><option value="">Tất cả nhân sự</option>{people.map(e => <option key={e.uuid} value={e.uuid}>{e.code} · {e.name}</option>)}</select>}<ReportFocus focused={focused} onClick={onToggleFocus}/></>, compactTools)}
+      {dailyView && onToggleFocus && compactTools && createPortal(<><ReportMarket context={refs} market={market} onChange={code => { const own = marketBlocks(refs, code); apply({ ...draft, market: code, team: own.length === 1 ? own[0].value : '', employee: '', account: '' }) }}/><ReportMarketTeam context={refs} market={market} team={params.get('team') || ''} onChange={value => apply({ ...draft, market, team: value, employee: '', account: '' })}/><ReportPeriod min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} month={(params.get('from') || '').slice(0, 7)} onChange={value => apply({ ...draft, ...monthPeriod(value) })}/>{!marketView && <select className="report-quick-employee" aria-label="Nhân sự" value={params.get('employee') || ''} onChange={e => apply({ ...draft, employee: e.target.value })}><option value="">Tất cả nhân sự</option>{people.map(e => <option key={e.uuid} value={e.uuid}>{e.code} · {e.name}</option>)}</select>}<ReportFocus focused={focused} onClick={onToggleFocus}/></>, compactTools)}
       {dailyView && !onToggleFocus && <div className="ads-primary-toolbar">
         <label>Xem theo<select aria-label="Xem theo" value={group} onChange={e => changeView(e.target.value)}><option value="employee_day">Nhân sự</option><option value="product_day">Sản phẩm</option></select></label>
         <label>Kỳ báo cáo<input type="month" min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} value={(params.get('from') || '').slice(0, 7)} onChange={e => { if (e.target.value) apply({ ...draft, ...monthPeriod(e.target.value) }) }}/></label>
-        <label>Team<select value={params.get('team') || ''} onChange={e => apply({ ...draft, team: e.target.value, employee: '', account: '' })}><option value="">Chọn một Team</option>{refs.teams.map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</select></label>
+        <label>Team<select value={params.get('team') || ''} onChange={e => apply({ ...draft, team: e.target.value, employee: '', account: '' })}><option value="">Chọn một Team</option>{teamChoices(refs).map(c => <option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
         <label className="ads-employee-filter">Nhân sự<select value={params.get('employee') || ''} onChange={e => apply({ ...draft, employee: e.target.value })}><option value="">Tất cả nhân sự</option>{people.map(e => <option key={e.uuid} value={e.uuid}>{e.name} · {e.code}</option>)}</select></label>
 
         {params.get('report_source') === 'facebook_sheet' && <label>Tên TK chạy<select aria-label="Tên TK chạy" value={params.get('account') || ''} onChange={e => apply({ ...draft, account: e.target.value })}><option value="">Tất cả tài khoản</option>{visibleReport?.accounts?.map(a => <option key={a.uuid} value={a.uuid}>{a.name}</option>)}{params.get('account') && !visibleReport?.accounts?.some(a => a.uuid === params.get('account')) && <option value={params.get('account')!}>Tài khoản đã chọn</option>}</select></label>}

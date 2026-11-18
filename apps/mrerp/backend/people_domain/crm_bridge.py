@@ -23,6 +23,21 @@ def local_gate():
         raise NotFound()
 
 
+UNITS = ('FB', 'GG')
+
+
+def unit_scope(actor):
+    """``{team_uuid: unit}`` when the actor may see only one Ads unit of a split Team (ADR-0092).
+
+    Leaders, Test and anyone without an Ads Facebook/Google title see every unit of their Team."""
+    from .job_titles import ADS_FACEBOOK, ADS_GOOGLE
+    team = actor.team if actor.team_id else None
+    if not team or not team.ads_unit_split or actor.rank in {'leader', 'manager', 'ceo'}:
+        return {}
+    unit = {ADS_FACEBOOK: 'FB', ADS_GOOGLE: 'GG'}.get(actor.job_title)
+    return {str(team.pk): unit} if unit else {}
+
+
 def team_market(markets):
     """``{'market': code, 'markets': [codes]}``; market is empty unless every member with a market agrees."""
     codes = sorted(markets)
@@ -68,7 +83,9 @@ def crm_context(user):
     for e in employees:
         if e.market:
             team_markets.setdefault(str(e.team_id), set()).add(e.market)
-    shape = lambda t: {"uuid": str(t.pk), "code": t.code, "name": t.name, **team_market(team_markets.get(str(t.pk), set()))}
+    # ADR-0092: a split Team is shown as two Ads units; staff with an Ads Facebook/Google title see only their unit.
+    shape = lambda t: {"uuid": str(t.pk), "code": t.code, "name": t.name, "units": list(UNITS) if t.ads_unit_split else [],
+                       **team_market(team_markets.get(str(t.pk), set()))}
     if role == "ads" and not expanded:
         employees = employees.filter(pk=actor.pk)
     # Presentation preference only; never extend the authorized team queryset.
@@ -77,6 +94,7 @@ def crm_context(user):
     default_team = teams.filter(code__iexact='EDU').first() if prefer_edu else home
     return {
         "employee_uuid": str(actor.pk), "display_name": actor.display_name, "role": role,
+        "unit_scope": unit_scope(actor),
         "mkt_sales_gross": user.is_superuser is True,
         "team_uuid": str(actor.team_id) if actor.team_id else None,
         "default_team_uuid": str(default_team.pk) if default_team else None,

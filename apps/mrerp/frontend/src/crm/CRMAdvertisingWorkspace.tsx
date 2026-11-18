@@ -9,6 +9,7 @@ import { ReportFacebookReset } from './ReportFacebookReset'
 import { CpqcSettings } from './CpqcSettings'
 import { monthPeriod, salesSearch } from './sales-period'
 import { withDefaultCRMTeam } from './team-selection'
+import { inUnit, teamChoices, teamOf, unitOf } from './team-units'
 import './crm-report-table.css'
 import './crm-performance.css'
 import './crm-advertising.css'
@@ -39,11 +40,12 @@ export function CRMAdvertisingWorkspace({ context }: { context: CRMContext }) {
   const [actions, setActions] = useState<HTMLDivElement | null>(null), [productTools, setProductTools] = useState<HTMLSpanElement | null>(null)
   const frame = useRef<HTMLElement>(null)
   const params = new URLSearchParams(search)
-  const team = params.get('team') || '', from = params.get('from') || '', to = params.get('to') || ''
-  const reportScope = `${team}/${from}/${to}`, initialPending = settledScope !== reportScope
+  // ADR-0092: `teamValue` may carry an Ads unit (`<team>:FB`) for reads; panels that write get the Team itself.
+  const teamValue = params.get('team') || '', team = teamOf(teamValue), unit = unitOf(context, teamValue), from = params.get('from') || '', to = params.get('to') || ''
+  const reportScope = `${teamValue}/${from}/${to}`, initialPending = settledScope !== reportScope
   const report = result?.search === search && result.context === context ? result.report : null
   const canSync = context.role === 'ceo' || context.role === 'leader'
-  const people = (context.performance_employees ?? context.employees).filter(person => person.team_uuid === team && isAdsTitle(person.job_title) && !['leader', 'manager', 'ceo'].includes(person.rank ?? ''))
+  const people = (context.performance_employees ?? context.employees).filter(person => person.team_uuid === team && inUnit(person, unit) && isAdsTitle(person.job_title) && !['leader', 'manager', 'ceo'].includes(person.rank ?? ''))
   const refresh = useCallback(() => setRevision(value => value + 1), [])
   useEffect(() => {
     const pop = () => { setSearch(advertisingSearch(window.location.search, context)); setDataOpen(false) }
@@ -111,7 +113,7 @@ export function CRMAdvertisingWorkspace({ context }: { context: CRMContext }) {
       <div className="ads-primary-toolbar ads-compact-toolbar">
         <h1 className="sr-only">Quảng cáo</h1>
         <label className="ads-filter"><span className="sr-only">Kỳ báo cáo</span><input aria-label="Kỳ báo cáo" type="month" min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} value={from.slice(0, 7)} onChange={e => { if (e.target.value) apply(monthPeriod(e.target.value)) }}/></label>
-        <label className="ads-filter"><span className="sr-only">Team</span><select aria-label="Team" value={team} onChange={e => apply({ team: e.target.value })}><option value="">Chọn một Team</option>{context.teams.map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</select></label>
+        <label className="ads-filter"><span className="sr-only">Team</span><select aria-label="Team" value={teamValue} onChange={e => apply({ team: e.target.value })}><option value="">Chọn một Team</option>{teamChoices(context).map(c => <option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
         <label className="ads-filter ads-employee-filter"><span className="sr-only">Nhân sự</span><select aria-label="Nhân sự" value={params.get('employee') || ''} onChange={e => apply({ employee: e.target.value })}><option value="">Tất cả nhân sự</option>{people.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}{params.get('employee') && !people.some(p => p.uuid === params.get('employee')) && <option value={params.get('employee')!}>Nhân sự đã chọn</option>}</select></label>
         <label className="ads-filter"><span className="sr-only">Tài khoản chạy</span><select aria-label="Tài khoản chạy" value={params.get('account') || ''} onChange={e => apply({ account: e.target.value })}><option value="">Tất cả tài khoản</option>{report?.accounts?.map(a => <option key={a.uuid} value={a.uuid}>{a.name}</option>)}{params.get('account') && !report?.accounts?.some(a => a.uuid === params.get('account')) && <option value={params.get('account')!}>Tài khoản đã chọn</option>}</select></label>
         <span className="ads-product-tools" ref={setProductTools}/>

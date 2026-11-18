@@ -212,7 +212,7 @@ class WebcakeReviewView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
         from .review_filters import review_filters
-        qs = review_filters(scoped(request.auth), request.query_params, day_field='source_day').exclude(state='accepted')
+        qs = review_filters(scoped(request.auth), request.query_params, day_field='source_day', ctx=request.auth).exclude(state='accepted')
         # Blocked receipts remain excluded from revenue but belong in the review
         # queue. No historical state migration or automatic acceptance is needed.
         attention = review_attention()

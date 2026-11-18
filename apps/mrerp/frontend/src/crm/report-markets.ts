@@ -11,7 +11,7 @@ export type Market = typeof MARKETS[number]
 export const marketTeams = (context: CRMContext, code: string) => context.teams.filter(t => t.market === code)
 /** Markets that have at least one Team this viewer may read, in a fixed order. */
 export const availableMarkets = (context: CRMContext) => MARKETS.filter(m => marketTeams(context, m.code).length)
-export const teamMarket = (context: CRMContext, team: string) => context.teams.find(t => t.uuid === team)?.market || ''
+export const teamMarket = (context: CRMContext, team: string) => context.teams.find(t => t.uuid === team.split(':')[0])?.market || ''
 export const mixedTeams = (context: CRMContext) => context.teams.filter(t => (t.markets?.length ?? 0) > 1)
 
 type Cell = { count?: number | string | null; value?: string | number | null; ad_cost?: string | number | null }

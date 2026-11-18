@@ -1,9 +1,10 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
+// The SAN code itself is hidden from CRM since 18/11/2026 (ADR-0092); a neutral code keeps the scenario.
 
 // ADR-0087: accountants pick a market, then a Team; a market's "Tất cả Team" sums its Teams.
 const teams = [
   { uuid: 'edu', code: 'EDU', name: 'EDU', market: 'PH', markets: ['PH'] },
-  { uuid: 'san', code: 'SAN', name: 'Sàn', market: 'PH', markets: ['PH'] },
+  { uuid: 'san', code: 'BETA', name: 'Sàn', market: 'PH', markets: ['PH'] },
   { uuid: 'thai', code: 'THAI', name: 'Thái Lan', market: 'TH', markets: ['TH'] },
   { uuid: 'my', code: 'MY', name: 'Malaysia', market: 'MY', markets: ['MY'] },
 ]

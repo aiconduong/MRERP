@@ -75,7 +75,7 @@ class WebcakeReviewGroupsView(APIView):
     def get(self,request):
         from .review_filters import review_filters
         from .models import WebcakeConnectedPage
-        qs=review_filters(writable(request.auth),request.query_params,day_field='source_day').filter(state='pending',reason__in=['ads_mismatch','suspected_duplicate'])
+        qs=review_filters(writable(request.auth),request.query_params,day_field='source_day',ctx=request.auth).filter(state='pending',reason__in=['ads_mismatch','suspected_duplicate'])
         groups={}
         pages={str(p.pk):p.name for p in WebcakeConnectedPage.objects.filter(page_id__in=qs.values('page_id'))}
         from .webcake_review import newest_pks
@@ -164,7 +164,7 @@ class WebcakeReviewHistoryView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self,request):
         from .review_filters import review_filters
-        qs=review_filters(writable(request.auth),request.query_params,day_field='source_day')
+        qs=review_filters(writable(request.auth),request.query_params,day_field='source_day',ctx=request.auth)
         search=request.query_params.get('search','').strip()
         if search: qs=qs.filter(display_id__icontains=search.lstrip('#'))
         audits=Audit.objects.filter(object_uuid__in=qs.values('pk'),action='webcake.review').order_by('-created_at')[:200]

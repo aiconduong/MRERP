@@ -553,6 +553,10 @@ class CampaignReportView(CampaignView):
             raise PermissionDenied()
         if query.get('unassigned') == '1' and ctx['role'] != 'ceo':
             raise PermissionDenied()
+        from .ads_units import unit_people
+        unit_members = unit_people(ctx, team, query.get('unit'))  # ADR-0092
+        if unit_members is not None and query.get('unassigned') == '1':
+            raise ValidationError('Chi phí chưa phân bổ chỉ xem theo cả Team.')
         try:
             page = int(query.get('page', 1))
             if page < 1:
@@ -574,6 +578,8 @@ class CampaignReportView(CampaignView):
                 rows = rows.filter(employee_uuid=ctx['employee_uuid'])
             if employee:
                 rows = rows.filter(employee_uuid=employee)
+            if unit_members is not None:
+                rows = rows.filter(employee_uuid__in=unit_members)
             if query.get('unassigned') == '1':
                 rows = rows.filter(employee_uuid__isnull=True)
             if query.get('search'):

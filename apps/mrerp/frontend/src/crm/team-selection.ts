@@ -32,5 +32,6 @@ export function crmNavigationContext(context: CRMContext): CRMContext {
 export function crmTeamOptions<T extends { code: string }>(teams: T[]): T[] {
   // Legacy TREND memberships stay in ERP until HR provides the split.
   // Only the two replacement Teams are offered for new CRM navigation.
-  return teams.filter(team => !['BACKOFFICE', 'TREND'].includes(team.code.trim().toUpperCase()))
+  // Trend Test and Sàn stay in ERP but are not used in CRM (user, 18/11/2026).
+  return teams.filter(team => !['BACKOFFICE', 'TREND', 'TREND_TEST', 'SAN'].includes(team.code.trim().toUpperCase()))
 }

@@ -244,7 +244,7 @@ class CompanyReviewView(APIView):
         from .history_access import visible
         qs=visible(scope(CompanyOrderSource.objects.filter(state='pending'),request.auth),request.auth).order_by('-date','-uuid')
         from .review_filters import review_filters
-        qs=review_filters(qs,request.query_params)
+        qs=review_filters(qs,request.query_params,ctx=request.auth)
         try:
             page=int(request.query_params.get('page',1))
             if page<1: raise ValueError()

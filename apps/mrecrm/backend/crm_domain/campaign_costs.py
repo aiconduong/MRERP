@@ -34,6 +34,10 @@ class CostDetailsView(CampaignView):
         refs = [e for e in ctx.get('performance_employees', ctx['employees']) if e['team_uuid'] == team]
         if (ctx['role'] == 'ads' and not ctx.get('team_read_access')):
             refs = [e for e in refs if e['uuid'] == ctx['employee_uuid']]
+        from .ads_units import unit_people
+        unit_members = unit_people(ctx, team, q.get('unit'))  # ADR-0092
+        if unit_members is not None:
+            refs = [e for e in refs if str(e['uuid']) in unit_members]
         people = {e['uuid']: e for e in refs}
         employee = identifier(q['employee']) if q.get('employee') else None
         if employee and employee not in people:
@@ -43,6 +47,8 @@ class CostDetailsView(CampaignView):
             raise ValidationError('Bộ lọc nhân sự không hợp lệ.')
         if unassigned == '1' and ctx['role'] != 'ceo':
             raise PermissionDenied()
+        if unassigned == '1' and unit_members is not None:
+            raise ValidationError('Chi phí chưa phân bổ chỉ xem theo cả Team.')
         current = CampaignDay.objects.filter(
             reset__account__connection__team_uuid=team,
             reset__status='complete', reset__campaigncoverage__date=F('date'),

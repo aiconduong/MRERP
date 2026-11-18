@@ -34,7 +34,8 @@ parsed = urlsplit(MRERP_CONTEXT_URL)
 if parsed.scheme not in {"http", "https"} or parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path != "/api/v1/integrations/crm/context/":
     raise ImproperlyConfigured("Set a fixed MRERP context URL without credentials or query.")
 INSTALLED_APPS = ["django.contrib.contenttypes", "rest_framework", "drf_spectacular", "crm_domain"]
-MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "django.middleware.common.CommonMiddleware"]
+MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "django.middleware.common.CommonMiddleware",
+              "crm_domain.ads_units.TeamUnitMiddleware"]  # ADR-0092
 ROOT_URLCONF = "crm_config.urls"
 WSGI_APPLICATION = "crm_config.wsgi.application"
 if os.getenv("CRM_DB_ENGINE", "postgres") == "sqlite":

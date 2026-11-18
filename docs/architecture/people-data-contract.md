@@ -181,3 +181,9 @@ GET employees nhận employment_status=official hoặc probation, lọc trước
 ## Quyền sửa hồ sơ nhân sự — 18/11/2026
 
 **Đã chốt** theo [ADR-0084](../decisions/0084-monthly-fx-day-five-and-target-notice.md): Admin, HCNS và CEO thấy và sửa mọi nhân sự (HCNS thêm `promote_any_employee`, `manage_membership`, `view_company_directory`). Leader chỉ thấy và sửa nhân sự thuộc Team mình lead, giới hạn ở `display_name`, `rank` (Staff ↔ Trưởng nhóm), `job_title`, `market`. Payload có `can_edit` theo từng nhân sự.
+
+## Cờ chia khối Ads — ADR-0092
+
+- `Team.ads_unit_split` (boolean, mặc định tắt): khi bật, CRM hiển thị đội Ads của Team thành hai khối Facebook / Google theo chức danh.
+- Migration 0014 bật cho Trend Ads và Thái Lan.
+- ERP gửi `teams[].units` và `unit_scope` trong ngữ cảnh CRM. Cơ cấu Team không đổi.
