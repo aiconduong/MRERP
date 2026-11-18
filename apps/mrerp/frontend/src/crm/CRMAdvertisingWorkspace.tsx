@@ -1,3 +1,4 @@
+import { isAdsTitle } from '../components/PlatformIcons'
 import { historyBounds, limitHistory } from './history-access'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { request } from '../api'
@@ -35,15 +36,14 @@ export function CRMAdvertisingWorkspace({ context }: { context: CRMContext }) {
   const [settledScope, setSettledScope] = useState('')
   const [revision, setRevision] = useState(0), [freshness, setFreshness] = useState<Freshness | null>(null)
   const [freshnessError, setFreshnessError] = useState(false), [dataOpen, setDataOpen] = useState(false)
-  const [actions, setActions] = useState<HTMLDivElement | null>(null)
-  const [fullscreen, setFullscreen] = useState(false)
+  const [actions, setActions] = useState<HTMLDivElement | null>(null), [productTools, setProductTools] = useState<HTMLSpanElement | null>(null)
   const frame = useRef<HTMLElement>(null)
   const params = new URLSearchParams(search)
   const team = params.get('team') || '', from = params.get('from') || '', to = params.get('to') || ''
   const reportScope = `${team}/${from}/${to}`, initialPending = settledScope !== reportScope
   const report = result?.search === search && result.context === context ? result.report : null
   const canSync = context.role === 'ceo' || context.role === 'leader'
-  const people = (context.performance_employees ?? context.employees).filter(person => person.team_uuid === team && person.job_title === 'Nhân sự chạy Ads' && !['leader', 'manager', 'ceo'].includes(person.rank ?? ''))
+  const people = (context.performance_employees ?? context.employees).filter(person => person.team_uuid === team && isAdsTitle(person.job_title) && !['leader', 'manager', 'ceo'].includes(person.rank ?? ''))
   const refresh = useCallback(() => setRevision(value => value + 1), [])
   useEffect(() => {
     const pop = () => { setSearch(advertisingSearch(window.location.search, context)); setDataOpen(false) }
@@ -52,11 +52,6 @@ export function CRMAdvertisingWorkspace({ context }: { context: CRMContext }) {
   }, [context])
   useEffect(() => { window.history.replaceState(null, '', `/crm/ads${search}`) }, [search])
   useEffect(() => { setDataOpen(false) }, [team, context])
-  useEffect(() => {
-    const changed = () => setFullscreen(document.fullscreenElement === frame.current)
-    document.addEventListener('fullscreenchange', changed)
-    return () => document.removeEventListener('fullscreenchange', changed)
-  }, [])
   useEffect(() => {
     setError('')
     if (!team) { setLoading(false); return }
@@ -98,6 +93,8 @@ export function CRMAdvertisingWorkspace({ context }: { context: CRMContext }) {
     document.addEventListener('visibilitychange', poll)
     return () => { active = false; clearInterval(timer); window.removeEventListener('focus', poll); document.removeEventListener('visibilitychange', poll) }
   }, [search, context, team, refresh])
+  // Shown only inside "Chi tiết đồng bộ" (user request 18/11/2026), not in the working bar.
+  const lastUpdated = freshness ? <small className="crm-sales-source ads-last-updated" role="status" title="Thời điểm hoàn tất lượt đồng bộ Facebook gần nhất của Team, theo giờ Việt Nam. Không xác nhận mọi tài khoản trong kỳ đều đã cập nhật mới.">Cập nhật gần nhất: {freshness.published_at ? new Date(freshness.published_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: '2-digit' }) : 'Chưa có'}</small> : freshnessError ? <small className="crm-sales-source" role="status">Chưa kiểm tra được cập nhật</small> : null
   function apply(values: Record<string, string>) {
     const next = new URLSearchParams(search)
     if ('team' in values) { next.delete('employee'); next.delete('account') }
@@ -106,33 +103,25 @@ export function CRMAdvertisingWorkspace({ context }: { context: CRMContext }) {
     window.history.pushState(null, '', `/crm/ads${normalized}`)
     setSearch(normalized)
   }
-  async function toggleFullscreen() {
-    try { if (document.fullscreenElement) await document.exitFullscreen(); else await frame.current?.requestFullscreen() }
-    catch { setError('Không mở được toàn màn hình trên trình duyệt này.') }
-  }
   return <section className="crm-report-workspace crm-advertising" aria-label="Chi phí quảng cáo theo sản phẩm">
-    <div className="report-tools-bar"><div className="sheet-source-tools">
-      <h1 className="advertising-title">Quảng cáo</h1>
-      <div className="report-collection-actions" ref={setActions}/>
-      <button disabled={!team || loading} onClick={refresh}>{loading ? 'Đang tải…' : 'Làm mới bảng'}</button>
-    </div></div>
-    {freshness && <p className="crm-sales-source" role="status" title="Thời điểm hoàn tất lượt đồng bộ Facebook gần nhất của Team, theo giờ Việt Nam. Không xác nhận mọi tài khoản trong kỳ đều đã cập nhật mới; xem Chi tiết đồng bộ để kiểm tra.">{freshness.enabled ? 'Đồng bộ tự động đang bật' : 'Tự động đang tắt'} · Lượt hoàn tất gần nhất: {freshness.published_at ? new Date(freshness.published_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Chưa có'}{freshness.state === 'collecting' ? ' · Đang lấy dữ liệu' : ['error', 'blocked'].includes(freshness.state) ? ' · Nguồn cần kiểm tra' : ''}</p>}
-    {freshnessError && <p className="crm-sales-source" role="status">Chưa kiểm tra được cập nhật · Sẽ tự thử lại</p>}
-    {canSync && <SelectiveSyncPanel key={team} team={team} from={from} to={to} actionsTarget={actions} onRefresh={refresh} loading={loading} deferPolling={initialPending} onData={() => setDataOpen(true)}/>}
+    {canSync && <SelectiveSyncPanel key={team} lastUpdated={lastUpdated} team={team} from={from} to={to} actionsTarget={actions} onRefresh={refresh} loading={loading} deferPolling={initialPending} onData={() => setDataOpen(true)}/>}
     {context.role === 'ads' && <ReportFacebookReset key={`${team}/${from}/${to}`} team={team} from={from} to={to} open={dataOpen} deferPolling={initialPending && !dataOpen} onComplete={refresh} actionsTarget={actions} onOpen={() => setDataOpen(true)}/>}
     {dataOpen && <section className="report-data-panel" aria-label="Cấu hình chi phí"><header><strong>Cấu hình chi phí</strong><button onClick={() => setDataOpen(false)}>Đóng</button></header>{context.role === 'ceo' ? <CpqcSettings key={`${team}/${from}/${to}`} team={team} from={from} to={to} onSaved={refresh}/> : <p>Quy tắc chi phí do CEO quản lý. Lịch và tiến độ nằm trong Chi tiết đồng bộ.</p>}</section>}
     <section ref={frame} className="crm-sales-frame crm-advertising-frame" aria-label="Bảng chi phí sản phẩm">
-      <div className="ads-primary-toolbar">
-        <label>Kỳ báo cáo<input type="month" min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} value={from.slice(0, 7)} onChange={e => { if (e.target.value) apply(monthPeriod(e.target.value)) }}/></label>
-        <label>Team<select value={team} onChange={e => apply({ team: e.target.value })}><option value="">Chọn một Team</option>{context.teams.map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</select></label>
-        <label className="ads-employee-filter">Nhân sự<select value={params.get('employee') || ''} onChange={e => apply({ employee: e.target.value })}><option value="">Tất cả nhân sự</option>{people.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}{params.get('employee') && !people.some(p => p.uuid === params.get('employee')) && <option value={params.get('employee')!}>Nhân sự đã chọn</option>}</select></label>
-        <label>Tài khoản chạy<select value={params.get('account') || ''} onChange={e => apply({ account: e.target.value })}><option value="">Tất cả tài khoản</option>{report?.accounts?.map(a => <option key={a.uuid} value={a.uuid}>{a.name}</option>)}{params.get('account') && !report?.accounts?.some(a => a.uuid === params.get('account')) && <option value={params.get('account')!}>Tài khoản đã chọn</option>}</select></label>
-        {document.fullscreenEnabled && <button className="ads-fullscreen-button" aria-pressed={fullscreen} onClick={() => void toggleFullscreen()}>{fullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}</button>}
+      <div className="ads-primary-toolbar ads-compact-toolbar">
+        <h1 className="sr-only">Quảng cáo</h1>
+        <label className="ads-filter"><span className="sr-only">Kỳ báo cáo</span><input aria-label="Kỳ báo cáo" type="month" min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} value={from.slice(0, 7)} onChange={e => { if (e.target.value) apply(monthPeriod(e.target.value)) }}/></label>
+        <label className="ads-filter"><span className="sr-only">Team</span><select aria-label="Team" value={team} onChange={e => apply({ team: e.target.value })}><option value="">Chọn một Team</option>{context.teams.map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</select></label>
+        <label className="ads-filter ads-employee-filter"><span className="sr-only">Nhân sự</span><select aria-label="Nhân sự" value={params.get('employee') || ''} onChange={e => apply({ employee: e.target.value })}><option value="">Tất cả nhân sự</option>{people.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}{params.get('employee') && !people.some(p => p.uuid === params.get('employee')) && <option value={params.get('employee')!}>Nhân sự đã chọn</option>}</select></label>
+        <label className="ads-filter"><span className="sr-only">Tài khoản chạy</span><select aria-label="Tài khoản chạy" value={params.get('account') || ''} onChange={e => apply({ account: e.target.value })}><option value="">Tất cả tài khoản</option>{report?.accounts?.map(a => <option key={a.uuid} value={a.uuid}>{a.name}</option>)}{params.get('account') && !report?.accounts?.some(a => a.uuid === params.get('account')) && <option value={params.get('account')!}>Tài khoản đã chọn</option>}</select></label>
+        <span className="ads-product-tools" ref={setProductTools}/>
+        <div className="report-collection-actions" ref={setActions}/>
+        <button disabled={!team || loading} onClick={refresh}>{loading ? 'Đang tải…' : 'Làm mới bảng'}</button>
       </div>
       {error && !report ? <div className="crm-error" role="alert"><p>{error}</p><button onClick={refresh}>Thử lại</button></div> : !team ? <div className="empty" role="status"><h2>Chọn Team để xem chi phí</h2><p>Chọn Team và kỳ báo cáo ở phía trên.</p></div> : <>
         {loading && <p className="advertising-refresh-status" role="status">{report ? 'Đang cập nhật · Đang hiển thị bản đã tải trước đó.' : 'Đang tải chi phí…'}</p>}
         {error && report && <div className="advertising-refresh-error" role="alert">{error} <button onClick={refresh}>Thử lại</button></div>}
-        {report?.product_costs ? <CRMProductCosts key={search} data={report.product_costs} density="compact" accountFilter={false}/> : report && !loading && <div className="empty" role="status"><h2>Chưa có chi phí chi tiết</h2><p>Nguồn đã công bố chưa có chi tiết sản phẩm trong kỳ này.</p></div>}
+        {report?.product_costs ? <CRMProductCosts key={search} data={report.product_costs} density="compact" accountFilter={false} toolsTarget={productTools}/> : report && !loading && <div className="empty" role="status"><h2>Chưa có chi phí chi tiết</h2><p>Nguồn đã công bố chưa có chi tiết sản phẩm trong kỳ này.</p></div>}
       </>}
     </section>
   </section>

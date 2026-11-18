@@ -1,7 +1,12 @@
 from rest_framework.exceptions import PermissionDenied
 
-from .capabilities import VIEW_COMPANY_DIRECTORY, VIEW_HR_DETAIL
-from .models import Employee
+from django.db.models import Q
+
+from .capabilities import CHANGE_EMPLOYEE, VIEW_COMPANY_DIRECTORY, VIEW_HR_DETAIL
+from .models import Employee, TeamLeadership
+
+# User-confirmed 18/11/2026 (ADR-0084): a Leader edits only these fields of their own Team members.
+LEADER_EDIT_FIELDS = {'display_name', 'job_title', 'market', 'rank'}
 
 
 def get_actor_employee(user) -> Employee:
@@ -22,8 +27,12 @@ def get_actor_employee(user) -> Employee:
 def visible_employee_queryset(user):
     actor = get_actor_employee(user)
     queryset = Employee.objects.select_related("identity_user", "department", "team")
-    if user.has_perm(VIEW_HR_DETAIL) or user.has_perm(VIEW_COMPANY_DIRECTORY):
-        return queryset
+    if user.is_superuser or user.has_perm(VIEW_HR_DETAIL):
+        return queryset  # Admin, HCNS (HR) and CEO see everyone.
+    if user.has_perm(VIEW_COMPANY_DIRECTORY):
+        # Leader sees only the Teams they lead (ADR-0084), plus themself.
+        led = TeamLeadership.objects.filter(leader=actor).values('team_id')
+        return queryset.filter(Q(team_id__in=led) | Q(pk=actor.pk))
     if actor.team_id:
         return queryset.filter(team_id=actor.team_id)
     return queryset.filter(pk=actor.pk)
@@ -31,3 +40,16 @@ def visible_employee_queryset(user):
 
 def can_view_hr_detail(user) -> bool:
     return user.has_perm(VIEW_HR_DETAIL)
+
+
+def is_full_editor(user) -> bool:
+    """Admin (superuser), HCNS (HR) and CEO edit every employee and every field."""
+    return bool(user.is_superuser or user.has_perm(CHANGE_EMPLOYEE))
+
+
+def can_edit_employee(user, employee) -> bool:
+    if is_full_editor(user):
+        return True
+    actor = getattr(user, 'employee_profile', None)
+    return bool(actor and employee.team_id and employee.pk != actor.pk
+                and TeamLeadership.objects.filter(team_id=employee.team_id, leader=actor).exists())

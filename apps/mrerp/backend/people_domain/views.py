@@ -24,7 +24,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
 from django.conf import settings
-from .access import can_view_hr_detail, get_actor_employee, visible_employee_queryset
+from .access import LEADER_EDIT_FIELDS, can_edit_employee, can_view_hr_detail, get_actor_employee, is_full_editor, visible_employee_queryset
 from .capabilities import (
     ADD_EMPLOYEE,
     CHANGE_EMPLOYMENT_STATUS,
@@ -157,8 +157,12 @@ class EmployeeViewSet(viewsets.GenericViewSet):
         responses={200: EmployeeHRSerializer, 400: ApiErrorSerializer, 403: ApiErrorSerializer, 404: ApiErrorSerializer},
     )
     def partial_update(self, request, pk=None):
-        require_capability(request.user, CHANGE_EMPLOYEE)
-        employee = get_object_or_404(Employee, pk=pk)
+        employee = get_object_or_404(visible_employee_queryset(request.user), pk=pk)
+        if not can_edit_employee(request.user, employee):
+            raise PermissionDenied("Bạn không có quyền sửa hồ sơ nhân sự này.")
+        full = is_full_editor(request.user)
+        if not full and set(request.data) - LEADER_EDIT_FIELDS - {"expected_version"}:
+            raise PermissionDenied("Leader chỉ sửa họ tên, vị trí, thị trường và cấp bậc của nhân sự trong Team mình.")
         serializer = EmployeeUpdateSerializer(employee, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         if "expected_version" not in serializer.validated_data:
@@ -168,7 +172,8 @@ class EmployeeViewSet(viewsets.GenericViewSet):
             employee=employee,
             validated_data=dict(serializer.validated_data),
         )
-        return Response(EmployeeHRSerializer(updated, context={'request': request}).data)
+        result = EmployeeHRSerializer if can_view_hr_detail(request.user) else EmployeeLeaderSerializer
+        return Response(result(updated, context={'request': request}).data)
 
     @extend_schema(request=EmployeeSelfUpdateSerializer, responses={200: EmployeeSelfSerializer, 400: ApiErrorSerializer, 403: ApiErrorSerializer})
     @action(detail=False, methods=["get", "patch"])

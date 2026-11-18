@@ -1,10 +1,13 @@
 import os
 
+# ERP positions (ADR-0084): platform-specific Ads titles plus the legacy label until HR re-assigns.
+ADS_TITLES = {'Ads Facebook', 'Ads Shopee', 'Ads Google', 'Ads TikTok', 'Nhân sự chạy Ads'}
+
 
 def ads_employee_ids(ctx):
     """ERP-owned position, never inferred from CRM permissions or source spend."""
     return {str(e['uuid']) for e in ctx.get('performance_employees', ctx.get('employees', []))
-            if e.get('job_title') == 'Nhân sự chạy Ads'
+            if e.get('job_title') in ADS_TITLES
             and e.get('rank') not in {'leader', 'manager', 'ceo'}}
 
 

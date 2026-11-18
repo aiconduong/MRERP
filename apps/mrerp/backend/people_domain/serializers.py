@@ -24,10 +24,21 @@ class TeamSerializer(serializers.ModelSerializer):
 class EmployeeBasicSerializer(serializers.ModelSerializer):
     team_name = serializers.CharField(source="team.name", read_only=True)
     job_title_options = serializers.SerializerMethodField()
+    market_options = serializers.SerializerMethodField()
+    can_edit = serializers.SerializerMethodField()
 
     def get_job_title_options(self, employee) -> list[str]:
         from .job_titles import job_title_options
         return job_title_options(employee)
+
+    def get_can_edit(self, employee) -> bool:
+        from .access import can_edit_employee
+        request = self.context.get('request')
+        return bool(request and request.user.is_authenticated and can_edit_employee(request.user, employee))
+
+    def get_market_options(self, employee) -> list[str]:
+        from .markets import market_options
+        return market_options(employee)
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -42,7 +53,7 @@ class EmployeeBasicSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Employee
-        fields = ["uuid", "employee_code", "display_name", "job_title", "job_title_options", "team", "team_name"]
+        fields = ["uuid", "employee_code", "display_name", "job_title", "job_title_options", "market", "market_options", "can_edit", "team", "team_name"]
 
 
 class EmployeeLeaderSerializer(EmployeeBasicSerializer):
@@ -201,7 +212,7 @@ class EmployeeUpdateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Employee
-        fields = ["joined_on", "attendance_code", "employee_code", "display_name", "national_id", "date_of_birth", "address", "job_title", "expected_version"]
+        fields = ["joined_on", "attendance_code", "employee_code", "display_name", "national_id", "date_of_birth", "address", "job_title", "market", "rank", "expected_version"]
         extra_kwargs = {"employee_code": {"required": False}}
 
     def validate_employee_code(self, value):

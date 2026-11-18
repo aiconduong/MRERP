@@ -368,6 +368,8 @@ Theo [ADR-0069](../decisions/0069-native-identity-vps-crm-access.md), context th
 
 Theo [ADR-0071](../decisions/0071-sales-exchange-rate-control.md), GET/PUT `/api/v1/crm/reports/sales-fx/` dùng Team/tháng. PUT: `team, month, rate, version`; CEO/Kế toán trong write scope. GET cho người có CRM đọc đúng Team. Mặc định 398; lưu audit, optimistic version, publication và fingerprint. Không đổi tiền nguyên tệ hay CPQC.
 
+**Cập nhật 18/11/2026 ([ADR-0084](../decisions/0084-monthly-fx-day-five-and-target-notice.md)):** CEO/Kế toán chỉ sửa ngày 05 (giờ Việt Nam) cho tháng hiện tại; quản trị hệ thống sửa bất kỳ lúc nào. GET trả thêm `can_edit`. Thêm GET/PUT `/api/v1/crm/reports/sales-target/` (`team, month, target, ads_percent, version`): target VND và %ADS chỉ để hiển thị; Leader trong write scope, CEO, quản trị hệ thống được sửa.
+
 ## Reload nhân sự/ngày — 09/11/2026
 
 Đã chốt theo yêu cầu trực tiếp: Reload chỉ lấy tài khoản đã từng có campaign của Employee UUID trong snapshot đã công bố, giao với tài khoản hiện được cấp/khả dụng của Team. Đúng một ngày trong tháng hiện tại. Không tự quét toàn Team kể cả mode legacy missing; chưa biết nguồn trả trạng thái rõ ràng, không gọi Meta. Lịch nền hiện có tiếp tục phát hiện tài khoản mới; không mở lại tháng cũ.
@@ -572,6 +574,10 @@ Frontend bỏ cột tỷ giá, hiển thị CP Ads kèm currency và Tài khoả
 ## Lịch sử ba tháng và hàng chờ theo ngày — 14/11/2026
 
 Đã chốt theo [ADR-0079](../decisions/0079-crm-history-window-review-days.md). Context bổ sung history_window {unrestricted, min, max, current_month, timezone}. Permission kiểm kỳ ở API trước cache; kỳ ngoài quyền trả 403 history_period_forbidden, chi tiết ngoài kỳ trả 404, danh sách không chọn ngày tự giới hạn. Cache có cửa sổ động. Review groups trả thêm day_totals {ngày: {orders, groups}} sau lọc trước phân trang; sort source_day giảm dần, ngày thiếu cuối. Không đổi token/group_key và batch transaction. Màn Đơn hàng chia hàng chờ theo lý do từ 18/11 (ADR-0086, mục dưới); day_totals còn dùng cho màn nhóm độc lập.
+
+## Tỷ giá doanh số dùng tiếp sang tháng mới — 17/11/2026
+
+Người dùng xác nhận 17/11/2026: tỷ giá luôn theo ô CEO/kế toán đã đặt. Tháng chưa có ô riêng dùng tỷ giá của tháng gần nhất trước đó của cùng Team; `GET reports/sales-fx/` trả thêm `carried_from` (tháng nguồn hoặc null) và `version: 0` cho tháng chưa có ô riêng. Lưu tỷ giá cho tháng đó tạo ô riêng, không đổi tháng trước. Không áp ngược về trước; Team chưa từng đặt vẫn dùng mặc định. Cache/freshness đã chứa toàn bộ ô tỷ giá của Team nên đổi tháng trước làm mới tháng đang dùng tiếp.
 
 ## Hàng chờ theo lý do và địa chỉ khách — ADR-0086
 

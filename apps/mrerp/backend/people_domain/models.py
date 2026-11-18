@@ -75,6 +75,8 @@ class Employee(TimeStampedModel):
     joined_on = models.DateField(null=True, blank=True)
     address = models.TextField(blank=True)
     job_title = models.CharField(max_length=120, blank=True)
+    # Market code (PH/TH/MY); see markets.py. Empty for CEO and BackOffice.
+    market = models.CharField(max_length=8, blank=True, default='')
     department = models.ForeignKey(
         Department,
         on_delete=models.PROTECT,
