@@ -174,8 +174,10 @@ PACER = RequestPacer(os.getenv('FACEBOOK_PACER_STATE', '/run/meta/reader-pacing.
 
 
 class MetaClient:
-    def __init__(self, deadline=None, version=None, token=None):
+    def __init__(self, deadline=None, version=None, token=None, pacer=None):
         self.token = token_value() if token is None else token
+        # The shared budget by default; a token check before saving a new token brings its own (ADR-0088).
+        self._pacer = pacer
         if not self.token:
             raise MetaError("not_configured")
         self.version = version or settings.FACEBOOK_API_VERSION
@@ -185,6 +187,11 @@ class MetaClient:
         self._read_verified = False
         self.metrics = {'pacing_seconds':0.0, 'http_seconds':0.0, 'retry_seconds':0.0,
                         'requests':0, 'permission_requests':0, 'max_interval_seconds':0}
+
+    @property
+    def pacer(self):
+        # Looked up at call time, so the shared budget stays one object for every client.
+        return self._pacer or PACER
 
     def verify_read_only(self):
         granted = set()
@@ -217,9 +224,9 @@ class MetaClient:
         url = f"https://graph.facebook.com/{self.version}/{path}?{urlencode(params)}"
         for attempt in range(3):
             wait_started = time.monotonic()
-            PACER.wait(self.deadline)
+            self.pacer.wait(self.deadline)
             self.metrics['pacing_seconds'] += time.monotonic()-wait_started
-            self.metrics['max_interval_seconds'] = max(self.metrics['max_interval_seconds'], PACER.interval) if isinstance(PACER.interval,(int,float)) else 0
+            self.metrics['max_interval_seconds'] = max(self.metrics['max_interval_seconds'], self.pacer.interval) if isinstance(self.pacer.interval,(int,float)) else 0
             check_period(getattr(self,'period_params',params),getattr(self,'account_timezone',None))
             self.metrics['requests'] += 1
             self.metrics['permission_requests'] += int(path == 'me/permissions')
@@ -231,7 +238,7 @@ class MetaClient:
             try:
                 req = Request(url, headers={"Authorization": f"Bearer {self.token}", "Accept": "application/json"}, method="GET")
                 with build_opener(ProxyHandler({}), NoRedirect).open(req, timeout=min(30, remaining)) as response:
-                    PACER.observe(response.headers)
+                    self.pacer.observe(response.headers)
                     raw = response.read(8 * 1024 * 1024 + 1)
                 if len(raw) > 8 * 1024 * 1024:
                     raise MetaError("invalid_data")
@@ -241,7 +248,7 @@ class MetaClient:
                 check_period(getattr(self,'period_params',params),getattr(self,'account_timezone',None))
                 return result
             except HTTPError as exc:
-                PACER.observe(exc.headers)
+                self.pacer.observe(exc.headers)
                 try:
                     data = json.loads(exc.read(65536)).get("error", {})
                 except (ValueError, AttributeError):
@@ -280,7 +287,7 @@ class MetaClient:
                         pass
                     # Numeric diagnostics only: never log URL, response body, token or account.
                     print(json.dumps({'event':'meta_rate_limit','upstream_code':code if isinstance(code,int) else None,'retry_seconds':max(60,delay) if math.isfinite(delay) else 120}),flush=True)
-                    PACER.defer(max(60, delay))
+                    self.pacer.defer(max(60, delay))
                     raise MetaError(reason, max(60, delay)) from None
             except (URLError, TimeoutError, OSError) as exc:
                 # Fixed diagnostic categories only; never stringify upstream errors.

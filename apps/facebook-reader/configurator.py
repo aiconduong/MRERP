@@ -13,7 +13,7 @@ from uuid import UUID
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from meta import MetaError, SOURCE_PATTERN, token_path, token_value
+from meta import MetaError, RequestPacer, SOURCE_PATTERN, token_path, token_value
 
 
 def unpack(value, maximum):
@@ -103,7 +103,7 @@ class Configuration:
             if not previous:
                 raise MetaError('not_configured')
             self.rotated[actor] = time.monotonic()
-            client = self.client(token=previous, deadline=time.monotonic()+25)
+            client = self.client(token=previous, deadline=time.monotonic()+25, pacer=RequestPacer())
             client.verify_read_only()
             available, listing = account_listing(client, previous)
             if not available or not set(accounts).issubset(available):
@@ -173,7 +173,9 @@ class Configuration:
             except Exception:
                 raise MetaError('invalid_data') from None
             self.rotated[actor] = time.monotonic()
-            client = self.client(token=token, deadline=time.monotonic()+25)
+            # A token being checked is not the token the cost reads use: its two or three
+            # requests must not wait behind a running CPQC slot (they timed out on 18/11).
+            client = self.client(token=token, deadline=time.monotonic()+25, pacer=RequestPacer())
             client.verify_read_only()
             available, listing = account_listing(client, token)
             # A new Team source has no prior grant to keep, but must read at least one account.

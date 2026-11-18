@@ -17,7 +17,8 @@ from meta import MetaError
 class Fake:
     error = None
     accounts = ['act_123']
-    def __init__(self, **kwargs): pass
+    created = []
+    def __init__(self, **kwargs): Fake.created.append(kwargs)
     def verify_read_only(self):
         if self.error: raise MetaError(self.error)
     def pages(self, path, params):
@@ -135,5 +136,17 @@ class ConfigTests(unittest.TestCase):
         self.config.remove(self.actor,'team-0123456789ab')
         self.assertFalse(team.exists());self.assertFalse(Path(str(team)+'.previous').exists())
         self.assertTrue(self.path.exists())
+
+    def test_token_check_does_not_queue_behind_cost_reads(self):
+        # 18/11: a rotation during a CPQC slot timed out waiting for the shared request budget.
+        import meta
+        Fake.created=[]
+        self.config.rotate(self.actor,self.envelope(),['act_123'])
+        self.config.rotated={}
+        self.config.restore(self.actor,['act_123'])
+        pacers=[c.get('pacer') for c in Fake.created]
+        self.assertEqual(len(pacers),2)
+        self.assertTrue(all(isinstance(p,meta.RequestPacer) and p is not meta.PACER for p in pacers))
+        self.assertIsNot(pacers[0],pacers[1])
 
 if __name__=='__main__':unittest.main()

@@ -41,3 +41,4 @@ Người dùng chốt: mỗi Team có nguồn riêng, nên màn CPQC · Nguồn 
 - Team đã có token riêng mà bấm "Đổi token" thì thay token riêng đó, và token cũ được giữ làm "token trước".
 - Bỏ nút "Dùng token riêng cho Team" và "Xóa token riêng". Sau lần đổi đầu tiên, "Quay lại token trước" đưa Team về lại token chung (`previous.kind = shared`), dùng chung đường xử lý `back_to_shared` với thao tác xoá token riêng cũ. Lúc đó các tài khoản token chung đọc được sẽ được tính lại.
 - Bỏ dòng nhắc "… tài khoản không tính được CPQC …" dưới bảng tài khoản (bảng đã ghi trạng thái từng tài khoản) và dòng chữ cuối menu trái của CRM.
+- Bước kiểm tra token khi lưu hoặc quay lại dùng bộ giãn nhịp riêng (`MetaClient(pacer=RequestPacer())`), không xếp hàng sau các request đọc chi phí. Ngày 18/11, một lượt lưu token trùng lúc lấy CPQC đã quá hạn 25 giây và bị huỷ.
