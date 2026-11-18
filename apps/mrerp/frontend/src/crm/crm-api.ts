@@ -9,8 +9,8 @@ export type CRMContext = {
   default_team_uuid?: string | null
   employee_uuid: string; display_name: string; role: 'ceo' | 'leader' | 'accountant' | 'ads' | 'viewer'; team_read_access?: boolean; can_read_contacts?: boolean; team_uuid: string | null
   write_teams?: { uuid: string; code: string; name: string }[]
-  teams: { uuid: string; code: string; name: string }[]
-  employees: { uuid: string; code: string; name: string; team_uuid: string; job_title?: string; rank?: string }[]
+  teams: { uuid: string; code: string; name: string; market?: string; markets?: string[] }[]
+  employees: { uuid: string; code: string; name: string; team_uuid: string; job_title?: string; market?: string; rank?: string }[]
   report_employees?: { uuid: string; code: string; name: string; team_uuid: string; job_title?: string; rank?: string }[]
   performance_employees?: { uuid: string; code: string; name: string; team_uuid: string; job_title?: string; rank?: string }[]
 }

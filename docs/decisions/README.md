@@ -168,6 +168,7 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 
 - [ADR-0078 — Giảm request và thời gian chờ khi thu thập CPQC](0078-cpqc-request-budget.md) — Option B Accepted và đã triển khai VPS 13/11 (slot 37–38 request, 4–5,5 phút); Option C Proposed.
 
+- [ADR-0087 — Báo cáo chi phí chọn Thị trường rồi Team](0087-cost-report-by-market.md) — Accepted 18/11 (hướng giao diện, chưa hiện thực).
 - [ADR-0086 — "Cần kiểm tra" chia theo lý do, có địa chỉ khách, một thanh làm việc cho Đơn hàng](0086-review-by-reason-and-address.md) — Accepted 18/11.
 - [ADR-0088 — Giữ một bản token trước và quay lại từ giao diện](0088-keep-previous-token-and-restore.md) — Accepted 18/11.
 - [ADR-0085 — Tự động xử lý "Cần kiểm tra" của đơn Webcake](0085-auto-resolve-order-review.md) — Accepted 18/11.

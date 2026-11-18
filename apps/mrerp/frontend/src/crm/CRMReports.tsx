@@ -1,20 +1,22 @@
 import { isAdsTitle } from '../components/PlatformIcons'
 import { historyBounds } from './history-access'
 import { createPortal } from 'react-dom'
-import { ReportFocus, ReportPeriod, ReportTeam } from './ReportQuickControls'
+import { ReportFocus, ReportPeriod } from './ReportQuickControls'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { money, dateLabel, type Report, type CRMContext, type EmployeeMetrics } from './crm-api'
 import { sampleSalesContext, sampleSalesReport } from './sampleSalesReport'
 import { CRMProductCosts } from './CRMProductCosts'
 import { CRMAdsLedger } from './CRMAdsLedger'
+import { MarketReport, ReportMarket, ReportMarketTeam, currentMarket } from './MarketReport'
+import { marketTeams } from './report-markets'
 import { ReportMonthSide } from './ReportMonthSide'
 import { rankSales } from './sales-ranking'
 import { cpqcRatio } from './cpqc-ratio'
 import { monthPeriod } from './sales-period'
 import './crm-report-table.css'
 
-type Filters = { from: string; to: string; team: string; employee: string; source: string; status: string; account: string }
-const keys = ['from', 'to', 'team', 'employee', 'source', 'status', 'account'] as const
+type Filters = { from: string; to: string; team: string; employee: string; source: string; status: string; account: string; market: string }
+const keys = ['from', 'to', 'team', 'employee', 'source', 'status', 'account', 'market'] as const
 const StableLedger = memo(CRMAdsLedger)
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 function salesRatio(cost: string | number | null | undefined, value: string | number | null | undefined, sheet = false) {
@@ -42,7 +44,10 @@ export function CRMReports({ report, context, search, loading, error, onApply, o
   const side = useMemo(() => !sample && sideTeam && /^\d{4}-\d{2}$/.test(sideMonth)
     ? <ReportMonthSide key={`${sideTeam}/${sideMonth}`} team={sideTeam} month={sideMonth} onFxSaved={onRetry}/> : undefined,
   [sample, sideTeam, sideMonth])
-  const waitingForTeam = !sample && params.get('report_source') === 'facebook_sheet' && !params.get('team')
+  const market = currentMarket(context, params)
+  // ADR-0087: a market with no Team picked shows all its Teams; otherwise a Team is still required.
+  const marketView = !sample && !params.get('team') && !!params.get('market') && marketTeams(context, params.get('market')!).length > 1
+  const waitingForTeam = !sample && params.get('report_source') === 'facebook_sheet' && !params.get('team') && !marketView
   const result = useRef<HTMLElement>(null), fullscreenButton = useRef<HTMLButtonElement>(null)
   const scroll = useRef({ top: 0, left: 0 })
   // Scope changes clear data, but retain the user's viewport in the next table.
@@ -130,7 +135,7 @@ export function CRMReports({ report, context, search, loading, error, onApply, o
       }
     }}>
       <div className="crm-sales-frame">
-      {dailyView && onToggleFocus && compactTools && createPortal(<><ReportTeam context={refs} team={params.get('team') || ''} onChange={value => apply({ ...draft, team: value, employee: '', account: '' })}/><ReportPeriod min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} month={(params.get('from') || '').slice(0, 7)} onChange={value => apply({ ...draft, ...monthPeriod(value) })}/><select className="report-quick-employee" aria-label="Nhân sự" value={params.get('employee') || ''} onChange={e => apply({ ...draft, employee: e.target.value })}><option value="">Tất cả nhân sự</option>{people.map(e => <option key={e.uuid} value={e.uuid}>{e.code} · {e.name}</option>)}</select><ReportFocus focused={focused} onClick={onToggleFocus}/></>, compactTools)}
+      {dailyView && onToggleFocus && compactTools && createPortal(<><ReportMarket context={refs} market={market} onChange={code => { const own = marketTeams(refs, code); apply({ ...draft, market: code, team: own.length === 1 ? own[0].uuid : '', employee: '', account: '' }) }}/><ReportMarketTeam context={refs} market={market} team={params.get('team') || ''} onChange={value => apply({ ...draft, market, team: value, employee: '', account: '' })}/><ReportPeriod min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} month={(params.get('from') || '').slice(0, 7)} onChange={value => apply({ ...draft, ...monthPeriod(value) })}/>{!marketView && <select className="report-quick-employee" aria-label="Nhân sự" value={params.get('employee') || ''} onChange={e => apply({ ...draft, employee: e.target.value })}><option value="">Tất cả nhân sự</option>{people.map(e => <option key={e.uuid} value={e.uuid}>{e.code} · {e.name}</option>)}</select>}<ReportFocus focused={focused} onClick={onToggleFocus}/></>, compactTools)}
       {dailyView && !onToggleFocus && <div className="ads-primary-toolbar">
         <label>Xem theo<select aria-label="Xem theo" value={group} onChange={e => changeView(e.target.value)}><option value="employee_day">Nhân sự</option><option value="product_day">Sản phẩm</option></select></label>
         <label>Kỳ báo cáo<input type="month" min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} value={(params.get('from') || '').slice(0, 7)} onChange={e => { if (e.target.value) apply({ ...draft, ...monthPeriod(e.target.value) }) }}/></label>
@@ -148,6 +153,7 @@ export function CRMReports({ report, context, search, loading, error, onApply, o
       {params.get('report_source') === 'facebook_sheet' && params.get('account') && !productView && <p className="crm-sales-source">CPQC theo tài khoản đã chọn · Doanh số và số đơn theo nhân sự từ Sheet đã xác nhận.</p>}
       {sample && <p className="crm-sales-sample-note" role="status">Dữ liệu minh họa · {refs.employees.length} nhân sự · Số liệu giả, không lưu vào CRM</p>}
       {!sample && loading && visibleReport && <small className="report-refresh-status" role="status">Đang cập nhật…</small>}
+      {marketView && <MarketReport context={refs} market={params.get('market')!} from={params.get('from') || ''} to={params.get('to') || ''} refresh={0} onTeam={team => apply({ ...draft, market: params.get('market')!, team, employee: '', account: '' })}/>}
       {waitingForTeam && !loading && !error && !visibleReport && <div className="empty" role="status"><h3>Chọn Team để xem báo cáo</h3><p>Báo cáo chi phí cần một Team cụ thể để đối chiếu CPQC Facebook với số liệu Sheet.</p></div>}
       {!sample && error && <div className={`crm-error${visibleReport ? ' report-refresh-error' : ''}`} role="alert"><p>{visibleReport && 'Chưa cập nhật được. Đang giữ bảng trước đó. '}{error}</p><button onClick={onRetry}>Thử lại</button></div>}
       {!sample && loading && !visibleReport ? <div className="empty" role="status">Đang tải báo cáo…</div> : visibleReport && <>

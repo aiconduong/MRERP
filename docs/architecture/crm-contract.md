@@ -598,3 +598,9 @@ Người dùng xác nhận 17/11/2026: tỷ giá luôn theo ô CEO/kế toán đ
 
 - `GET /api/v1/crm/facebook/configuration/?team=` trả thêm `previous {fingerprint, saved_at}` và `can_restore`, chỉ cho người có quyền đổi token của nguồn đó. Không bao giờ trả token.
 - `POST /api/v1/crm/facebook/configuration/` `{team, action: 'restore'}`: quyền giống đổi token; reader hoán đổi token đang dùng với token trước; CRM `adopt_revision` (huỷ lượt đang đọc), đồng bộ tài khoản nếu là token riêng, audit `facebook_source_restored`. Reader từ chối thì trả 409 và không đổi gì.
+
+## Báo cáo theo thị trường — ADR-0087
+
+- Context CRM (từ ERP `crm_bridge`) thêm `employees[].market`, `performance_employees[].market`. `teams[]`, `write_teams[]`, `webcake_teams[]` thêm `market` (mã chung hoặc rỗng) và `markets` (danh sách mã). Mã: `PH`, `TH`, `MY`. Không thêm PII; phạm vi Team giữ nguyên.
+- Không thêm API báo cáo. Màn Tất cả Team gọi `GET reports/?report_source=facebook_sheet&team=…&from=…&to=…` cho từng Team của thị trường rồi cộng ở giao diện. Tổng = tổng các Team; ô `null` của một Team bỏ khỏi tổng.
+- URL giao diện: `market=` cùng `team=` rỗng là Tất cả Team của thị trường.

@@ -201,7 +201,8 @@ export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
       {importing && <CRMImport kind="performance" onClose={() => setImporting(false)} onCommitted={changed}/>}
     </> : <CRMReports compactTools={compactTools} focused={focused} onToggleFocus={() => setFocused(v => !v)} report={sales} context={context} search={search} loading={loading} error={error} onRetry={changed} onEmployee={openEmployee} onApply={values => {
       const next = new URLSearchParams({ tab: 'sales', report_source: 'facebook_sheet' })
-      for (const [key, value] of Object.entries(values)) if (value) next.set(key, value)
+      // An explicit empty Team ("Tất cả Team" of a market, ADR-0087) must not fall back to the default Team.
+      for (const [key, value] of Object.entries(values)) if (value || (key === 'team' && values.market)) next.set(key, value)
       const normalized = reportSearch(`?${next}`, context)
       window.history.pushState(null, '', `/crm/reports${normalized}`); setSearch(normalized)
     }}/>}

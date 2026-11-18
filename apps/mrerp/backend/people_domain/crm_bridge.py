@@ -23,6 +23,12 @@ def local_gate():
         raise NotFound()
 
 
+def team_market(markets):
+    """``{'market': code, 'markets': [codes]}``; market is empty unless every member with a market agrees."""
+    codes = sorted(markets)
+    return {"market": codes[0] if len(codes) == 1 else "", "markets": codes}
+
+
 def crm_context(user):
     local_gate()
     actor = get_actor_employee(user)
@@ -56,7 +62,13 @@ def crm_context(user):
         write_teams = write_teams.filter(pk__in=teams.values('pk'))
     team_ids = list(teams.values_list("pk", flat=True))
     employees = Employee.objects.filter(team_id__in=team_ids, employment_status__in=["probation", "official"]).select_related('identity_user')
-    performance_employees = [{"uuid": str(e.pk), "code": e.employee_code, "name": e.display_name, "job_title": e.job_title, "rank": e.rank, "team_uuid": str(e.team_id)} for e in employees]
+    performance_employees = [{"uuid": str(e.pk), "code": e.employee_code, "name": e.display_name, "job_title": e.job_title, "market": e.market, "rank": e.rank, "team_uuid": str(e.team_id)} for e in employees]
+    # ADR-0087: a Team's market is the market its members share; mixed Teams are flagged, never guessed.
+    team_markets = {}
+    for e in employees:
+        if e.market:
+            team_markets.setdefault(str(e.team_id), set()).add(e.market)
+    shape = lambda t: {"uuid": str(t.pk), "code": t.code, "name": t.name, **team_market(team_markets.get(str(t.pk), set()))}
     if role == "ads" and not expanded:
         employees = employees.filter(pk=actor.pk)
     # Presentation preference only; never extend the authorized team queryset.
@@ -72,10 +84,10 @@ def crm_context(user):
         "team_read_access": expanded,
         "scope_version": 2 if expanded else 1,
         "can_read_contacts": expanded or role != 'ads',
-        "write_teams": [{"uuid": str(t.pk), "code": t.code, "name": t.name} for t in write_teams],
-        "webcake_teams": [{"uuid": str(t.pk), "code": t.code, "name": t.name} for t in teams if str(t.pk) not in getattr(settings, "CRM_COMPANY_READ_TEAM_UUIDS", ())],
-        "teams": [{"uuid": str(t.pk), "code": t.code, "name": t.name} for t in teams],
-        "employees": [{"uuid": str(e.pk), "code": e.employee_code, "name": e.display_name, "job_title": e.job_title, "rank": e.rank, "team_uuid": str(e.team_id), "webcake_eligible": bool(e.identity_user_id and e.identity_user.is_active)} for e in employees],
+        "write_teams": [shape(t) for t in write_teams],
+        "webcake_teams": [shape(t) for t in teams if str(t.pk) not in getattr(settings, "CRM_COMPANY_READ_TEAM_UUIDS", ())],
+        "teams": [shape(t) for t in teams],
+        "employees": [{"uuid": str(e.pk), "code": e.employee_code, "name": e.display_name, "job_title": e.job_title, "market": e.market, "rank": e.rank, "team_uuid": str(e.team_id), "webcake_eligible": bool(e.identity_user_id and e.identity_user.is_active)} for e in employees],
         "performance_employees": performance_employees,
     }
 

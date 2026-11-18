@@ -537,3 +537,14 @@ Người dùng chốt: trùng SĐT + sản phẩm + ngày thì chỉ nhận đơ
 - Nếu chưa có, dòng đặt sớm nhất trong file được nhận, các dòng sau bị loại.
 - Xem trước ghi "Bị loại" kèm lý do. Không còn đưa vào Cần kiểm tra.
 - Dòng đã chờ từ trước được xử lý một lần bằng `auto_resolve_company_orders` (xem trước bằng `--dry-run`).
+
+## Báo cáo chi phí theo thị trường — 18/11/2026 (ADR-0087)
+
+Đã chốt theo [ADR-0087](../decisions/0087-cost-report-by-market.md); người dùng duyệt mockup ngày 18/11/2026.
+- Tổng hợp MKT có nút **Philippines · Thái Lan · Malaysia** trước ô Team. Mỗi nút ghi số Team và tiền tệ. Chỉ hiện khi người xem đọc được từ hai thị trường trở lên; Leader một Team không thấy.
+- Thị trường của Team suy từ thị trường của nhân sự trong Team (ERP). Team có nhân sự nhiều thị trường bị cảnh báo và chưa xếp vào thị trường nào.
+- **Tất cả Team:**
+  - Khối Tổng thị trường cùng mỗi Team một khối 4 chỉ số theo ngày, xếp theo doanh số.
+  - Doanh số mỗi Team đã quy VND theo tỷ giá tháng của Team.
+  - Bấm tên Team để xem từng nhân sự.
+- Thị trường chỉ có một Team thì mở thẳng Team đó. Chưa có lựa chọn "Tất cả thị trường".
