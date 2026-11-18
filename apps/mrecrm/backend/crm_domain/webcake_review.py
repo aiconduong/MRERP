@@ -20,6 +20,14 @@ from .webcake_customer import customer_data, customer_issue
 
 SOURCE_TZ = ZoneInfo('Asia/Ho_Chi_Minh')
 
+# ADR-0085: orders the system drops by itself (not recorded, no revenue); they never wait in review.
+AUTO_EXCLUDED = {
+    'duplicate_auto_excluded': 'Tự loại: trùng đơn',
+    'no_product_auto_excluded': 'Tự loại: không chọn sản phẩm',
+    'invalid_phone_auto_excluded': 'Tự loại: SĐT sai',
+    'phone_blacklisted': 'Tự loại: SĐT trong blacklist',
+}
+
 
 def order_moment(inserted_at, fallback):
     """Customer order time; Webcake sends both naive local and UTC strings."""
@@ -77,13 +85,31 @@ def gate(row):
         row.state, row.reason = 'excluded', 'phone_blacklisted'; return False
     if row.review_decision == 'exclude':
         row.state, row.reason = 'excluded', 'duplicate_rejected'; return False
-    from .webcake_duplicates import matching_orders
-    if row.review_decision != 'keep' and matching_orders(row):
-        row.reason = 'suspected_duplicate'
-        # Each pending member is evaluated under this same lock; never overwrite
-        # another member's conflict or permission failure with a weaker reason.
+    if later_duplicate(row):
+        row.state, row.reason, row.next_attempt_at = 'excluded', 'duplicate_auto_excluded', None
         return False
     return True
+
+
+def later_duplicate(row):
+    """ADR-0085: a repeat of an earlier or accepted order (same phone, product, day) is dropped.
+
+    Caller holds the group lock. A reviewer's earlier "keep" decision is still honoured."""
+    from .webcake_duplicates import matching_orders, first_in_group
+    if row.review_decision == 'keep':
+        return False
+    matches = matching_orders(row)
+    return bool(matches) and not first_in_group(row, matches)
+
+
+def blacklisted(row):
+    """Blacklist answer for orders held for another reason; None when the file is unreadable."""
+    try:
+        version, blocked = check(row.normalized_phone)
+    except BlacklistUnavailable:
+        return None
+    row.blacklist_version = version
+    return blocked
 
 
 def project(report, ctx, product, location=''):
@@ -110,7 +136,8 @@ def scoped(ctx):
 
 
 def review_attention():
-    return Q(state='pending') | Q(state='excluded', reason='phone_blacklisted')
+    # ADR-0085: blacklisted and other auto-dropped orders are done; only pending ones need people.
+    return Q(state='pending')
 
 
 def review_diagnosis(row, customer):
@@ -152,6 +179,20 @@ def review_diagnosis(row, customer):
     return '', ''
 
 
+def assignment(row, ctx, cache=None):
+    """ADR-0085: who the reviewer may record an unidentified-Ads order for; form-code owner first."""
+    from .webcake_order_attribution import ASSIGNABLE, references
+    if row.state != 'pending' or row.reason not in ASSIGNABLE or not row.attribution or not row.team_uuid:
+        return {'assignable': False}
+    cache = {} if cache is None else cache
+    if row.team_uuid not in cache:
+        cache[row.team_uuid] = {str(e['uuid']): e.get('name', '') for e in references(ctx, row.team_uuid)}
+    people = cache[row.team_uuid]
+    suggested = str((row.attribution.get('radio') or {}).get('uuid') or '')
+    return {'assignable': bool(people), 'suggested_employee_uuid': suggested if suggested in people else None,
+            'employees': [{'uuid': uuid, 'name': name} for uuid, name in sorted(people.items(), key=lambda p: p[1])]}
+
+
 class WebcakeVersionView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
@@ -188,6 +229,7 @@ class WebcakeReviewView(APIView):
         connections={str(p.page_id):str(p.connection_id) for p in WebcakeConnectedPage.objects.all()}
         ordered = newest_pks(qs)[(page-1)*50:page*50]
         by_pk = {r.pk: r for r in qs.filter(pk__in=ordered)}
+        people_by_team = {}
         for r in (by_pk[pk] for pk in ordered):
             customer = customer_data(r.payload)
             reason_label, reason_detail = review_diagnosis(r, customer)
@@ -202,6 +244,7 @@ class WebcakeReviewView(APIView):
                 'total_price':r.payload.get('total_price'),'shipping_fee':r.payload.get('shipping_fee'),
                 'normalized':r.normalized,
                 'team_uuid':str(r.team_uuid) if r.team_uuid else None,
+                **assignment(r, request.auth, people_by_team),
                 'history':list(Audit.objects.filter(object_uuid=r.pk,action='webcake.review').order_by('-created_at').values('action','created_at','reason','after')[:20])})
         return Response({'count':qs.count(),'pending_count':pending_count,'results':rows,
                          'can_manage_mapping':request.auth.get('role') in {'ceo','accountant'}})
@@ -217,7 +260,7 @@ class WebcakeReviewDetailView(APIView):
         b=request.data
         if type(b.get('version')) is not int or b['version']!=row.review_version: raise Conflict()
         if row.state=='accepted': raise ValidationError('Đơn đã được ghi nhận; không thay đổi lịch sử.')
-        if b.get('action') not in {'keep','exclude','retry','confirm_price'} or not isinstance(b.get('reason'),str) or not b['reason'].strip() or len(b['reason'])>1000:
+        if b.get('action') not in {'keep','exclude','retry','confirm_price','assign_employee'} or not isinstance(b.get('reason'),str) or not b['reason'].strip() or len(b['reason'])>1000:
             raise ValidationError('Chọn thao tác và nhập lý do (tối đa 1.000 ký tự).')
         if b['action']=='keep':
             if row.attribution.get('flags'):
@@ -227,6 +270,16 @@ class WebcakeReviewDetailView(APIView):
             except BlacklistUnavailable: raise ValidationError('Chưa đọc được blacklist.') from None
             if blocked: raise ValidationError('SĐT đang bị chặn; không thể giữ đơn riêng.')
         before={'state':row.state,'reason':row.reason,'version':row.review_version}
+        if b['action']=='assign_employee':
+            # ADR-0085: the reviewer names the employee of an order whose Ads could not be identified.
+            from .webcake_order_attribution import ASSIGNABLE, evidence_hash, references
+            from .webcake_review_groups import writable
+            if not writable(request.auth).filter(pk=row.pk).exists(): raise PermissionDenied('Đơn ngoài phạm vi xử lý.')
+            if row.state!='pending' or row.reason not in ASSIGNABLE or not row.attribution:
+                raise ValidationError('Chỉ chọn nhân sự cho đơn chưa nhận diện được Ads.')
+            if b.get('employee_uuid') not in {str(e['uuid']) for e in references(request.auth,row.team_uuid)}:
+                raise ValidationError('Chọn nhân sự đủ điều kiện trong Team của đơn.')
+            row.attribution_decision={'employee_uuid':b['employee_uuid'],'evidence_hash':evidence_hash(row.attribution),'manual':True}
         if b['action']=='confirm_price':
             if request.auth.get('role') not in {'ceo','accountant'}: raise PermissionDenied('Chỉ CEO/Kế toán xác nhận giá.')
             from .webcake_form_mapping import money
@@ -245,5 +298,6 @@ class WebcakeReviewDetailView(APIView):
         row.review_version+=1;row.save()
         Audit.objects.create(actor_uuid=request.auth['employee_uuid'],action='webcake.review',kind='webcake',object_uuid=row.pk,
             before=before,after={'decision':b['action'],'version':row.review_version,
-                               'manual_override':row.normalized.get('manual_override')},reason=b['reason'].strip())
+                               'manual_override':row.normalized.get('manual_override'),
+                               'employee_uuid':b.get('employee_uuid') if b['action']=='assign_employee' else None},reason=b['reason'].strip())
         return Response({'received':True,'state':row.state,'version':row.review_version})

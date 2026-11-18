@@ -481,6 +481,23 @@ Người dùng yêu cầu sửa bộ ghép sản phẩm, hợp nhất biến th�
 - Mã lý do API, trạng thái đơn, quyền xử lý và doanh số giữ nguyên. Việc đọc thông báo không tự duyệt hoặc xử lý lại đơn. Nhãn dài xuống dòng trong cột lý do.
 
 
+## Tự động xử lý Cần kiểm tra — 18/11/2026 (ADR-0085)
+
+Người dùng chốt ngày 18/11/2026. Cập nhật này thay thế phần duyệt tay đơn nghi trùng và việc đưa đơn blacklist vào hàng chờ ở các mục trên.
+
+**Tự loại** (không ghi nhận, không cộng doanh số, ghi lịch sử "Tự loại"):
+- Trùng khách hoặc trùng SĐT (cùng SĐT + sản phẩm + ngày): giữ đơn đến trước, loại các đơn sau.
+- Không chọn sản phẩm nào.
+- SĐT thiếu, sai định dạng hoặc ngoài 6–20 chữ số.
+- SĐT trong blacklist.
+
+**Còn chờ người xử lý:**
+- Chưa nhận diện được Ads, tài khoản quảng cáo chưa cấp quyền, mã Ads trên form chưa khớp nhân sự. Các đơn này có thêm ô **Ghi nhận cho** để chọn thẳng nhân sự; sau khi chọn, hệ thống tự ghi nhận và cộng doanh số.
+- Lệch nhân sự Ads vẫn duyệt theo nhóm.
+- Có sản phẩm nhưng chưa mapping, thiếu họ tên, lỗi tiền tệ / giá / ERP giữ như cũ.
+
+Đơn đang chờ từ trước được xử lý một lần bằng `auto_resolve_review` (xem trước bằng `--dry-run`). Giữ nguyên thiết kế giao diện. Đơn file Excel công ty không đổi.
+
 ## Lịch sử ba tháng và hàng chờ theo ngày — 14/11/2026
 
 Đã chốt theo [ADR-0079](../decisions/0079-crm-history-window-review-days.md). Phạm vi xem CRM: Staff và Leader Team chỉ xem tháng hiện tại và hai tháng trước, theo giờ Việt Nam. CEO, Backoffice theo UUID cấu hình ERP và vai trò Kế toán không giới hạn lịch sử trong phạm vi Team đã được cấp. Không xóa dữ liệu hoặc đổi đồng bộ. Cần kiểm tra chia ngày đặt đơn mới nhất trước; giữ hai nhãn và duyệt nhóm.

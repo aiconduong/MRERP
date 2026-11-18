@@ -505,6 +505,27 @@ API báo cáo bổ sung `sales_reconciled`, `sales_confirmed_zero`, `cost_window
 - `GET /api/v1/crm/webcake/review/groups/`: áp write scope CEO/Kế toán/Leader; lọc Team/nhân sự/ngày trước nhóm, tìm trong nhóm, lọc `label=ads_mismatch|suspected_duplicate`, phân trang 20 nhóm. Trả UUID, version và token bằng chứng từng receipt; hai căn cứ, các đơn đối chiếu và tổng tiền nguồn phía UI. Không trả token hoặc payload tùy ý. Đơn ngoài Team được che thông tin.
 - `POST /api/v1/crm/webcake/review/batch/`: `request_id` UUID, `group_key`, `rows[{uuid,version,token}]` (1–500), `action=keep|exclude`, `employee_uuid` khi giữ đơn lệch, `reason`. Scope + toàn bộ phiên bản kiểm tra trong transaction; lỗi bất kỳ không áp một phần. 409 nếu stale/khác nhóm hoặc request_id dùng lại cho nội dung khác; retry cùng actor/nội dung trả kết quả cũ. Trả queued không đồng nghĩa đã cộng tiền: worker còn kiểm ERP, blacklist, giá, bằng chứng Ads và chống trùng trước publish.
 - `GET /api/v1/crm/webcake/review/history/`: tối đa 200 thao tác được phép xem, hỗ trợ tìm mã đơn và cùng bộ lọc kỳ/Team.
+
+## Tự động xử lý Cần kiểm tra — ADR-0085
+
+- **Worker tự loại**, chuyển `excluded`, không công bố:
+  - `duplicate_auto_excluded`: đơn trùng đến sau; đơn đầu theo `received_at`, hoà thì so UUID, dưới khoá nhóm.
+  - `no_product_auto_excluded`: `book_selection_missing`.
+  - `invalid_phone_auto_excluded`: SĐT không qua `normalize_phone`.
+  - `phone_blacklisted`.
+  - Mỗi lần ghi `Audit webcake_webhook.decision` (`auto=true`) và `webcake.review` (`decision=auto_exclude`, `reason_code`).
+  - `suspected_duplicate` không còn được tạo cho đơn Webcake mới.
+- **Hàng chờ:** `review_attention()` chỉ còn `state=pending`; `pending_count` và `orders.review_count` theo cùng phạm vi.
+- **`GET webcake/review/`:** mỗi dòng trả thêm `assignable`, `employees[{uuid,name}]`, `suggested_employee_uuid` (chủ mã Ads trên form) cho các lý do `ASSIGNABLE`:
+  - `ads_lookup_invalid_data`, `ads_lookup_permission`.
+  - `ads_identity_unverified`, `ads_account_outside_team`, `unknown_ads`, `missing_ads_code`.
+  - `radio_identity_unverified`, `invalid_ads_code`, `conflicting_ads_code`, `unknown_or_ambiguous_ads_code`.
+- **`POST webcake/review/{uuid}/`** với `action=assign_employee`:
+  - Body `{version, reason, employee_uuid}`.
+  - Write scope Team (`writable`), đơn `pending` có lý do `ASSIGNABLE`, nhân sự thuộc `references(ctx, team)`.
+  - Lưu `attribution_decision={employee_uuid, evidence_hash, manual:true}` và xếp xử lý lại ngay.
+  - `policy_for` dùng quyết định này khi bằng chứng Ads còn cùng hash. Lỗi Facebook tạm thời không được chọn.
+- **`manage.py auto_resolve_review [--dry-run]`:** áp luật cho đơn `pending` đã lưu, theo `received_at`, cùng thứ tự khoá với worker. Không gọi Facebook / ERP; chạy lại không đổi gì.
 - Endpoint review cũ giữ tương thích; `exclude_grouped=1` chỉ bỏ các nhóm mới khỏi danh sách bổ sung dữ liệu, không thay pending_count.
 - Migration 0039 thêm binding attribution_key mặc định rỗng, Inbox attribution/decision, cache Ads và batch idempotency. Không backfill, không viết lại tiền/nhân sự cũ. Lịch sử mới nhập đi cùng worker đối chiếu; deferred publication chỉ cho persisted history run đã quét đủ, đúng nguồn/page/kỳ.
 

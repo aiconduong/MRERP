@@ -32,6 +32,17 @@ def book_product(row):
     return ''
 
 
+def first_in_group(row, matches):
+    """ADR-0085: of repeated orders, the earliest received one is the order; later ones are not recorded.
+
+    An already accepted repeat always wins. Ties on arrival time fall back to the receipt UUID,
+    so every member of a group reaches the same answer under the group lock."""
+    if any(m.state == 'accepted' for m in matches):
+        return False
+    me = (row.received_at, str(row.pk))
+    return all(me < (m.received_at, str(m.pk)) for m in matches)
+
+
 def matching_orders(row):
     from .models import WebcakeWebhookInbox
     others = WebcakeWebhookInbox.objects.filter(organization_id=row.organization_id).exclude(pk=row.pk).exclude(state='excluded')

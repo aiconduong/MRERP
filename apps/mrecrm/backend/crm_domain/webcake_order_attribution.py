@@ -155,6 +155,15 @@ def evaluate(row, c, ctx):
     return evidence
 
 
+# ADR-0085: held Ads reasons a reviewer may settle by choosing the employee directly.
+# Temporary Facebook errors (network, timeout, rate limit, token) keep retrying by themselves.
+ASSIGNABLE = frozenset({
+    'ads_lookup_invalid_data', 'ads_lookup_permission',
+    'ads_identity_unverified', 'ads_account_outside_team', 'unknown_ads', 'missing_ads_code',
+    'radio_identity_unverified', 'invalid_ads_code', 'conflicting_ads_code', 'unknown_or_ambiguous_ads_code',
+})
+
+
 def evidence_hash(evidence):
     from .webcake_webhook import digest
     return digest({k:v for k,v in evidence.items() if k not in {'flags','checked_at'}})
@@ -162,10 +171,14 @@ def evidence_hash(evidence):
 
 def policy_for(row, c, ctx, evidence):
     """Return an ephemeral per-order policy only after a verified decision."""
-    if evidence.get('error'): return None
     decision=row.attribution_decision
     chosen=(evidence.get('ads') or evidence.get('radio') or {}).get('uuid')
-    if evidence.get('flags'):
+    if evidence.get('error'):
+        # Only a reviewer's choice made on this same evidence settles an unidentified order.
+        if (evidence['error'] not in ASSIGNABLE or not decision.get('manual')
+                or decision.get('evidence_hash') != evidence_hash(evidence)): return None
+        chosen=decision.get('employee_uuid')
+    elif evidence.get('flags'):
         if decision.get('evidence_hash') != evidence_hash(evidence): return None
         chosen=decision.get('employee_uuid')
         if chosen not in {(evidence.get('ads') or {}).get('uuid'),(evidence.get('radio') or {}).get('uuid')}: return None

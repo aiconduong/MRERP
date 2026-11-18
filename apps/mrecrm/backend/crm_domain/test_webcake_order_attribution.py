@@ -99,19 +99,72 @@ class AttributionTests(TestCase):
         self.assertEqual(self.post_batch(b).status_code,409)
         self.assertEqual(WebcakeWebhookInbox.objects.filter(attribution_decision={}).count(),2)
 
-    def test_both_flags_exclude_without_employee(self):
-        self.receipt(101,'BBB',phone='0900000001');self.receipt(102,'BBB',phone='0900000001');self.process()
-        g=self.groups()[0];self.assertEqual(set(g['flags']),{'ads_mismatch','suspected_duplicate'})
-        self.assertEqual(self.post_batch(self.batch(g,'exclude')).status_code,200)
-        self.process();self.assertEqual(Order.objects.count(),0)
-        self.assertEqual(WebcakeWebhookInbox.objects.filter(state='excluded').count(),2)
-
-    def test_both_flags_keep_requires_employee_and_one_confirmation(self):
-        self.receipt(101,'BBB',phone='0900000001');self.receipt(102,'BBB',phone='0900000001');self.process()
-        g=self.groups()[0]
+    def test_mismatch_repeat_is_dropped_and_first_waits_for_the_employee(self):
+        # ADR-0085: a repeat is dropped whoever ran the ad; the first order still needs the person.
+        self.receipt(101,'BBB',phone='0900000001');self.receipt(102,'BBB',phone='0900000001')
+        for _ in range(3):self.process()  # one uncached Ads lookup per worker pass
+        repeat=WebcakeWebhookInbox.objects.get(display_id='102')
+        self.assertEqual((repeat.state,repeat.reason),('excluded','duplicate_auto_excluded'))
+        g=self.groups()[0];self.assertEqual(g['flags'],['ads_mismatch']);self.assertEqual(len(g['rows']),1)
         self.assertEqual(self.post_batch(self.batch(g)).status_code,400)
         self.assertEqual(self.post_batch(self.batch(g,employee=self.ctx['employees'][0]['uuid'])).status_code,200)
-        self.process();self.assertEqual(Order.objects.count(),2)
+        self.process();self.assertEqual(Order.objects.count(),1)
+
+    def assign(self,row,employee,**extra):
+        row.refresh_from_db()
+        body={'version':row.review_version,'action':'assign_employee','employee_uuid':employee,'reason':'Đã hỏi người chạy',**extra}
+        return self.client.post(f'/api/v1/crm/webcake/review/{row.pk}/',body,format='json')
+
+    def unidentified(self,display=301,error='invalid_data',**kw):
+        row=self.receipt(display,**kw)
+        with patch('crm_domain.webcake_order_attribution.lookup',side_effect=MetaError(error)):self.process()
+        row.refresh_from_db();return row
+
+    def test_unidentified_ads_order_is_recorded_for_the_chosen_employee(self):
+        row=self.unidentified()
+        self.assertEqual((row.state,row.reason),('pending','ads_lookup_invalid_data'))
+        listed=next(r for r in self.client.get('/api/v1/crm/webcake/review/').data['results'] if r['uuid']==str(row.pk))
+        self.assertTrue(listed['assignable'])
+        self.assertEqual(listed['suggested_employee_uuid'],self.ctx['employees'][0]['uuid'])
+        self.assertEqual({p['uuid'] for p in listed['employees']},{e['uuid'] for e in self.ctx['employees']})
+        chosen=self.ctx['employees'][1]['uuid']
+        self.assertEqual(self.assign(row,chosen).status_code,200)
+        with patch('crm_domain.webcake_order_attribution.lookup',side_effect=MetaError('invalid_data')):self.process()
+        row.refresh_from_db();self.assertEqual(row.state,'accepted')
+        report=WebcakeReportOrder.objects.get(state='accepted')
+        self.assertEqual(str(report.binding.employee_uuid),chosen)
+        self.assertEqual(str(Order.objects.get().employee_uuid),chosen)
+
+    def test_assign_employee_is_refused_outside_its_cases(self):
+        row=self.unidentified()
+        self.assertEqual(self.assign(row,str(uuid4())).status_code,400)  # not an employee of the Team
+        self.assertEqual(self.assign(row,self.ctx['employees'][0]['uuid'],version=999).status_code,409)
+        transient=self.unidentified(302,'network')  # temporary errors retry by themselves
+        self.assertEqual(transient.reason,'ads_lookup_network')
+        self.assertEqual(self.assign(transient,self.ctx['employees'][0]['uuid']).status_code,400)
+        self.ctx['write_teams']=[]  # Leader without write access to this Team
+        self.ctx['role']='leader'
+        self.assertIn(self.assign(row,self.ctx['employees'][0]['uuid']).status_code,{403,404})
+        self.ctx['role']='ads'
+        self.assertEqual(self.assign(row,self.ctx['employees'][0]['uuid']).status_code,403)
+        row.refresh_from_db();self.assertEqual(row.attribution_decision,{})
+
+    def test_choice_is_dropped_when_the_ads_evidence_changes(self):
+        row=self.unidentified()
+        self.assertEqual(self.assign(row,self.ctx['employees'][1]['uuid']).status_code,200)
+        self.evidence['campaign_name']='AAA-VIT-Product'  # access granted meanwhile: the ad names AAA
+        self.process()
+        row.refresh_from_db();self.assertEqual(row.state,'accepted')
+        self.assertEqual(str(WebcakeReportOrder.objects.get().binding.employee_uuid),self.ctx['employees'][0]['uuid'])
+
+    def test_unidentified_repeat_and_blacklisted_orders_are_dropped(self):
+        self.receipt(311,phone='0900000009');self.process()
+        repeat=self.unidentified(312,phone='0900000009')
+        self.assertEqual((repeat.state,repeat.reason),('excluded','duplicate_auto_excluded'))
+        with patch('crm_domain.webcake_review.check',return_value=(1,True)):
+            blocked=self.unidentified(313,phone='0900000010')
+        self.assertEqual((blocked.state,blocked.reason),('excluded','phone_blacklisted'))
+        self.assertEqual(WebcakeReportOrder.objects.filter(state='accepted').count(),1)
 
     def test_lookup_outage_is_not_radio_fallback(self):
         self.receipt(101)

@@ -19,7 +19,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from .models import Audit, WriteLock, WebcakeWebhookInbox, WebcakeSourceOrder, WebcakeReportOrder
 from .webcake_blacklist import lock, normalize_phone
-from .webcake_review import identity, gate, project
+from .webcake_review import identity, gate, project, later_duplicate, blacklisted, AUTO_EXCLUDED
 from .webcake_customer import customer_data, customer_issue
 
 
@@ -184,6 +184,7 @@ def process_one(pk, config):
         permission_error = 'permission_denied' if isinstance(exc,ValueError) or getattr(exc,'code',None) in (401,403) or str(exc)=='permission_denied' else 'erp_unavailable'
         ctx = None
     evidence = None
+    ads_error = None
     if receipt.attribution and ctx:
         from .webcake_order_attribution import evaluate
         evidence = evaluate(receipt,c,ctx)
@@ -216,11 +217,10 @@ def process_one(pk, config):
                 row.next_attempt_at=retry_at(row.attempts);row.save();return
             from .webcake_order_attribution import policy_for
             row.attribution=evidence
-            if evidence.get('error'):
-                # Ads lookups that keep failing (no account access, unknown owner) re-query
-                # Meta at most hourly; an operator retry in review still runs at once.
-                row.reason=evidence['error'];row.next_attempt_at=retry_at(row.attempts,cap=3600);row.save();return
             resolved=policy_for(row,c,ctx,evidence)
+            # ADR-0085: an unidentified order still goes through the drop rules (phone,
+            # product, blacklist, repeat) before it waits for a reviewer to choose the employee.
+            ads_error=None if resolved else evidence.get('error')
             if resolved:
                 c=resolved
                 current_identity=identity(c,row.payload)
@@ -244,12 +244,22 @@ def process_one(pk, config):
             row.normalized = normalized
             row.product = normalized['product']
             if not row.product: row.duplicate_group = ''
+        if customer_phone_invalid(row.payload):
+            auto_exclude(row, c, 'invalid_phone_auto_excluded'); return
         issue = customer_issue(row.payload)
         if issue:
             row.reason=issue;row.save();return
         if d.get('is_draft') is True or 'draft' in str(d.get('status','')).lower():
             row.state='excluded';row.reason='draft_form';row.save();return
-        if normalized and normalized.get('reason') in {'unsupported_currency','currency_unverified','currency_conflict','team_mapping_unavailable','book_selection_missing'}:
+        if normalized and normalized.get('reason') == 'book_selection_missing':
+            auto_exclude(row, c, 'no_product_auto_excluded'); return
+        if ads_error:
+            if row.normalized_phone and blacklisted(row):
+                auto_exclude(row, c, 'phone_blacklisted'); return
+            if row.duplicate_group and later_duplicate(row):
+                auto_exclude(row, c, 'duplicate_auto_excluded'); return
+            hold_unidentified(row, ads_error); return
+        if normalized and normalized.get('reason') in {'unsupported_currency','currency_unverified','currency_conflict','team_mapping_unavailable'}:
             row.reason=normalized['reason']
             if row.reason == 'team_mapping_unavailable':
                 row.next_attempt_at=retry_at(row.attempts)
@@ -284,16 +294,19 @@ def process_one(pk, config):
             row.state='accepted';row.reason=booked.reason;row.employee_uuid=booked.binding.employee_uuid
             row.review_version+=1;row.save();return
         if row.attribution and not booked:
-            from .webcake_duplicates import matching_orders
-            duplicate=bool(matching_orders(row)) and row.review_decision!='keep'
-            if duplicate: row.attribution['flags'].append('suspected_duplicate')
-            if not resolved or duplicate:
-                row.reason='ads_mismatch' if not resolved else 'suspected_duplicate'
+            # ADR-0085: a repeat is dropped whoever ran the ad; a blacklisted phone is never kept waiting.
+            if row.duplicate_group and later_duplicate(row):
+                auto_exclude(row, c, 'duplicate_auto_excluded'); return
+            if not resolved:
+                if blacklisted(row):
+                    auto_exclude(row, c, 'phone_blacklisted'); return
+                row.reason='ads_mismatch'
                 row.review_version+=1;row.save();return
         if not booked and not gate(row):
             row.review_version+=1;row.processed_at=timezone.now();row.save()
             Audit.objects.create(actor_uuid=c['actor_uuid'],action='webcake_webhook.decision',kind='webcake',object_uuid=row.pk,
                 before={},after={'state':row.state,'reason':row.reason,'blacklist_version':row.blacklist_version})
+            if row.state=='excluded' and row.reason in AUTO_EXCLUDED: review_note(row, c)
             return
         if source and (source.source_created_at!=created or source.amount!=amount):
             row.reason='content_conflict';row.save();return
@@ -333,6 +346,38 @@ def process_one(pk, config):
         row.review_version+=1;row.processed_at=timezone.now();row.save()
         Audit.objects.create(actor_uuid=c['actor_uuid'],action='webcake_webhook.processed',kind='webcake_webhook',object_uuid=row.uuid,
             before={},after={'state':row.state,'reason':row.reason,'source_id':str(source.source_id),'trace_id':row.last_trace_id})
+
+
+def customer_phone_invalid(payload):
+    """Missing or malformed customer phone (format, too few or too many digits)."""
+    from .webcake_blacklist import normalize_phone
+    try:
+        normalize_phone(customer_data(payload)['phone_number'])
+    except ValueError:
+        return True
+    return False
+
+
+def hold_unidentified(row, error):
+    # Ads lookups that keep failing (no account access, unknown owner) re-query Meta at
+    # most hourly; a reviewer can choose the employee or retry at once from review.
+    row.reason=error;row.next_attempt_at=retry_at(row.attempts,cap=3600);row.save()
+
+
+def review_note(row, c):
+    """History entry of an automatic drop, shown with reviewer decisions (ADR-0085)."""
+    Audit.objects.create(actor_uuid=c['actor_uuid'],action='webcake.review',kind='webcake',object_uuid=row.pk,
+        before={},after={'decision':'auto_exclude','reason_code':row.reason,'auto':True,'version':row.review_version},
+        reason=AUTO_EXCLUDED[row.reason])
+
+
+def auto_exclude(row, c, reason):
+    """ADR-0085: not recorded and no revenue; the receipt and its evidence stay for audit."""
+    row.state,row.reason,row.next_attempt_at='excluded',reason,None
+    row.review_version+=1;row.processed_at=timezone.now();row.save()
+    Audit.objects.create(actor_uuid=c['actor_uuid'],action='webcake_webhook.decision',kind='webcake',object_uuid=row.pk,
+        before={},after={'state':row.state,'reason':row.reason,'auto':True,'blacklist_version':row.blacklist_version})
+    review_note(row, c)
 
 
 def retry_at(attempts, cap=900):

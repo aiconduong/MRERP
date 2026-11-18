@@ -105,7 +105,7 @@ class DynamicPageTests(TestCase):
         self.send(location=f'https://www.webcake.me/preview/{uuid4()}/')
         self.process()
         self.assertEqual(Order.objects.count(), 1)
-        self.assertTrue(WebcakeWebhookInbox.objects.filter(reason='suspected_duplicate').exists())
+        self.assertTrue(WebcakeWebhookInbox.objects.filter(state='excluded', reason='duplicate_auto_excluded').exists())
 
     def test_invalid_employee_cannot_publish(self):
         self.send(); self.ctx['employees'] = []; self.process()

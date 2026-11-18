@@ -179,7 +179,7 @@ class HistoryTests(TestCase):
         run=self.commit(self.scan());before=list(WebcakeReportOrder.objects.values())
         other={**self.raw,'id':str(uuid4()),'display_id':72}
         again=self.commit(self.scan([other]))
-        self.assertEqual(again.results[0]['reason'],'suspected_duplicate')
+        self.assertEqual(again.results[0]['reason'],'duplicate_auto_excluded')  # ADR-0085
         self.assertEqual(before,list(WebcakeReportOrder.objects.values()));self.assertEqual(Order.objects.count(),1)
 
     def test_radio3_discovers_known_employee_page_only_on_commit(self):

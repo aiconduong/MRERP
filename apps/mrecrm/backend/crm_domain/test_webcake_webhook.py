@@ -120,12 +120,15 @@ class WebhookTests(TestCase):
         self.assertEqual(sum(WebcakeReportOrder.objects.values_list('amount',flat=True)),360000)
         self.assertEqual(WebcakeWebhookInbox.objects.get(page_id=page).receive_count,3)
 
-    def test_two_new_submissions_same_phone_require_review(self):
+    def test_two_new_submissions_same_phone_keep_first_drop_repeat(self):
+        # ADR-0085: the first order is recorded, the repeat is dropped without review.
         self.send();self.send(display_id=2);self.process()
-        self.assertEqual(WebcakeReportOrder.objects.filter(state='accepted').count(),0)
-        self.assertEqual(WebcakeWebhookInbox.objects.filter(reason='suspected_duplicate').count(),2)
+        self.assertEqual(WebcakeReportOrder.objects.filter(state='accepted').count(),1)
+        first,repeat=WebcakeWebhookInbox.objects.order_by('received_at','pk')
+        self.assertEqual(first.state,'accepted')
+        self.assertEqual((repeat.state,repeat.reason),('excluded','duplicate_auto_excluded'))
         self.send();self.send(display_id='2');self.process()
-        self.assertEqual(WebcakeReportOrder.objects.count(),0)
+        self.assertEqual(WebcakeReportOrder.objects.count(),1)
 
     def test_permission_failure_and_transient_retry(self):
         from .webcake_webhook import process_pending
@@ -255,7 +258,7 @@ class ConcurrentWebhookTests(TransactionTestCase):
         self.assertEqual(sorted(statuses),[200,200,200,202])
         self.assertEqual(WebcakeWebhookInbox.objects.get().receive_count,4)
 
-    def test_parallel_pending_group_and_keep_replay(self):
+    def test_parallel_repeat_records_only_the_first_and_replay(self):
         if connection.vendor!='postgresql': self.skipTest('PostgreSQL row-lock test')
         from .webcake_webhook import process_one
         for n in (10,11):
@@ -267,10 +270,12 @@ class ConcurrentWebhookTests(TransactionTestCase):
             finally:close_old_connections()
         with patch('crm_domain.webcake_sync.authorize',return_value=self.ctx):
             with ThreadPoolExecutor(max_workers=2) as pool:list(pool.map(process,list(WebcakeWebhookInbox.objects.values_list('pk',flat=True))))
-        self.assertEqual(WebcakeReportOrder.objects.count(),0)
-        self.assertEqual(WebcakeWebhookInbox.objects.filter(reason='suspected_duplicate').count(),2)
-        first=WebcakeWebhookInbox.objects.first();first.review_decision='keep';first.next_attempt_at=timezone.now();first.save()
+        # ADR-0085: whichever runs first, the earliest received order is recorded and the repeat dropped.
+        first,repeat=WebcakeWebhookInbox.objects.order_by('received_at','pk')
+        self.assertEqual(first.state,'accepted')
+        self.assertEqual((repeat.state,repeat.reason),('excluded','duplicate_auto_excluded'))
+        first.next_attempt_at=timezone.now();first.save()
         with patch('crm_domain.webcake_sync.authorize',return_value=self.ctx):
-            with ThreadPoolExecutor(max_workers=2) as pool:list(pool.map(process,[first.pk,first.pk]))
+            with ThreadPoolExecutor(max_workers=2) as pool:list(pool.map(process,[first.pk,first.pk,repeat.pk]))
         self.assertEqual(WebcakeReportOrder.objects.filter(state='accepted').count(),1)
         self.assertEqual(WebcakeReportOrder.objects.get().amount,10000)

@@ -201,7 +201,7 @@ class BookFlowTests(TestCase):
         self.send(); self.process()
         self.payload['fields']['radio']['choice']='Buy Combo 2 Books = 1199 PHP + Freeship'
         self.send(display_id=26); self.process()
-        self.assertEqual(WebcakeWebhookInbox.objects.get(display_id='26').reason,'suspected_duplicate')
+        self.assertEqual(WebcakeWebhookInbox.objects.get(display_id='26').reason,'duplicate_auto_excluded')
         with patch('crm_domain.webcake_review.check',return_value=(2,True)):
             self.send(display_id=27,phone_number='0900000002');self.process()
         self.assertEqual(WebcakeWebhookInbox.objects.get(display_id='27').reason,'phone_blacklisted')
@@ -217,13 +217,15 @@ class BookFlowTests(TestCase):
         self.assertEqual(row.state,'accepted')
         self.assertEqual((WebcakeReportOrder.objects.get().amount,Order.objects.count()),(Decimal('1199'),1))
 
-    def test_pending_generic_group_keeps_all_members_for_review(self):
+    def test_generic_group_records_first_and_drops_repeats(self):
+        # ADR-0085: the earliest order of the group is recorded, the repeats are dropped.
         self.payload['fields']['radio']['choice']='Buy Combo 2 Books = 1199 PHP + Freeship'
         self.payload['fields']['radio']['radio_input_2']='QA SALAD'
         self.send(display_id=26);self.send(display_id=27);self.send(display_id=28)
         self.process()
-        self.assertEqual(WebcakeWebhookInbox.objects.filter(reason='suspected_duplicate').count(),3)
-        self.assertFalse(Order.objects.exists())
+        self.assertEqual(WebcakeWebhookInbox.objects.get(display_id='26').state,'accepted')
+        self.assertEqual(WebcakeWebhookInbox.objects.filter(reason='duplicate_auto_excluded').count(),2)
+        self.assertEqual(Order.objects.count(),1)
 
     def test_named_and_unnamed_pending_orders_are_not_order_dependent(self):
         self.payload['fields']['radio']['radio_input_2']='QA SALAD'
@@ -239,10 +241,14 @@ class BookFlowTests(TestCase):
             self.assertEqual(len(rows), 2)
             self.assertTrue(all(r.normalized.get('version') == 'webcake-books-php-v1' for r in rows))
             with patch('crm_domain.webcake_sync.authorize', return_value=self.ctx):
-                for row in rows:
+                # Processing order does not matter: the earliest received order is the one recorded.
+                for row in reversed(rows):
                     process_one(row.pk, self.c)
-            self.assertEqual(WebcakeWebhookInbox.objects.filter(normalized_phone=phone, reason='suspected_duplicate').count(), 2)
-        self.assertFalse(Order.objects.exists())
+            first, repeat = WebcakeWebhookInbox.objects.filter(normalized_phone=phone).order_by('received_at', 'pk')
+            self.assertEqual(str(first.display_id), str(100+offset*2))
+            self.assertEqual(first.state, 'accepted')
+            self.assertEqual((repeat.state, repeat.reason), ('excluded', 'duplicate_auto_excluded'))
+        self.assertEqual(Order.objects.count(), 2)
 
     def test_same_phone_different_products_are_accepted_and_replay_is_unchanged(self):
         from uuid import uuid4
@@ -268,14 +274,14 @@ class BookFlowTests(TestCase):
         self.assertEqual(list(WebcakeReportOrder.objects.order_by('amount').values('id','amount','currency','order_id')),reports)
         self.assertEqual(Order.objects.count(),2)
 
-    def test_same_product_different_combo_or_page_still_requires_review(self):
+    def test_same_product_different_combo_or_page_is_dropped_as_repeat(self):
         from uuid import uuid4
         self.payload['fields']['radio']['radio_input_2']=' QA SALAD '
         self.send();self.process()
         self.send(display_id=27,location=f'https://www.webcake.me/preview/{uuid4()}/',fields={'radio':{
             'choice':'Buy Combo 2 Books = 1199 PHP + Free shipping','radio_input_2':'qa   salad'}})
         self.process()
-        self.assertEqual(WebcakeWebhookInbox.objects.get(display_id='27').reason,'suspected_duplicate')
+        self.assertEqual(WebcakeWebhookInbox.objects.get(display_id='27').reason,'duplicate_auto_excluded')
         self.assertEqual(Order.objects.count(),1)
 
     def test_unnamed_combo_does_not_prove_same_product(self):
@@ -296,7 +302,7 @@ class BookFlowTests(TestCase):
         self.send();self.process()
         self.send(location=f'https://www.webcake.me/preview/{uuid4()}/');self.process()
         self.assertEqual(WebcakeReportOrder.objects.count(),1)
-        self.assertEqual(WebcakeWebhookInbox.objects.filter(reason='suspected_duplicate').count(),1)
+        self.assertEqual(WebcakeWebhookInbox.objects.filter(reason='duplicate_auto_excluded').count(),1)
 
     def test_currency_conflict_never_publishes(self):
         self.send(currency='VND');self.process()
@@ -335,10 +341,11 @@ class ConcurrentBookProductTests(TransactionTestCase):
         ids=list(WebcakeWebhookInbox.objects.values_list('pk',flat=True))
         with patch('crm_domain.webcake_sync.authorize',return_value=self.ctx):
             with ThreadPoolExecutor(max_workers=4) as pool:list(pool.map(process,ids))
-        self.assertEqual(set(WebcakeWebhookInbox.objects.filter(state='accepted').values_list('display_id',flat=True)),{'71','72'})
-        self.assertEqual(set(WebcakeWebhookInbox.objects.filter(reason='suspected_duplicate').values_list('display_id',flat=True)),{'73','74'})
+        # ADR-0085: of the two QA C orders the earlier one is recorded, the repeat dropped.
+        self.assertEqual(set(WebcakeWebhookInbox.objects.filter(state='accepted').values_list('display_id',flat=True)),{'71','72','73'})
+        self.assertEqual(set(WebcakeWebhookInbox.objects.filter(reason='duplicate_auto_excluded').values_list('display_id',flat=True)),{'74'})
         WebcakeWebhookInbox.objects.filter(state='accepted').update(next_attempt_at=timezone.now())
         with patch('crm_domain.webcake_sync.authorize',return_value=self.ctx):
             with ThreadPoolExecutor(max_workers=4) as pool:list(pool.map(process,ids+ids))
-        self.assertEqual(Order.objects.count(),2)
-        self.assertEqual(WebcakeReportOrder.objects.count(),2)
+        self.assertEqual(Order.objects.count(),3)
+        self.assertEqual(WebcakeReportOrder.objects.count(),3)

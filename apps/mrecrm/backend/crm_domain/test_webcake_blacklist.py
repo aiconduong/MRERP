@@ -104,13 +104,15 @@ class BlacklistTests(WebhookTests):
         self.send(display_id=4); self.process()
         blocked = WebcakeWebhookInbox.objects.get(display_id='4')
         self.assertEqual((blocked.state,blocked.reason),('excluded','phone_blacklisted'))
+        # ADR-0085: a blacklisted order is done; it is shown in history, not left waiting.
         queue = self.client.get('/api/v1/crm/webcake/review/')
-        self.assertEqual(queue.data['pending_count'],1)
-        self.assertEqual(queue.data['results'][0]['uuid'],str(blocked.pk))
-        self.assertEqual(self.client.get('/api/v1/crm/orders/').data['review_count'],1)
+        self.assertEqual(queue.data['pending_count'],0)
+        self.assertEqual(self.client.get('/api/v1/crm/orders/').data['review_count'],0)
         self.assertEqual(self.client.get('/api/v1/crm/webcake/review/',{'state':'excluded'}).data['count'],0)
+        history = self.client.get('/api/v1/crm/webcake/review/history/').data['results']
+        self.assertEqual([(h['uuid'],h['after']['decision']) for h in history],[(str(blocked.pk),'auto_exclude')])
         self.auth('leader', teams=[])
-        self.assertEqual(self.client.get('/api/v1/crm/webcake/review/').data['pending_count'],0)
+        self.assertEqual(self.client.get('/api/v1/crm/webcake/review/history/').data['results'],[])
         self.auth()
         for _ in range(2):
             self.send(); self.send(display_id=4); self.process()
@@ -178,29 +180,25 @@ class BlacklistTests(WebhookTests):
         self.assertEqual(self.client.post(url,data,format='json').status_code,409)
         self.assertEqual(self.client.post(url,{**data,'version':2,'blocked':False},format='json').status_code,200)
 
-    def test_cross_page_duplicate_keep_rechecks_blacklist(self):
+    def test_cross_page_repeat_is_dropped_and_not_reopened(self):
+        # ADR-0085: a repeat on another page of the same Team is dropped by itself.
         page=str(uuid4())
         self.c['report_webhook']['additional_pages']=[{'location':f'https://example.com/preview/{page}/',
             'report_binding':{**self.c['report_webhook']['report_binding'],'page_id':page}}]
         self.send();self.process()
         self.send(display_id=4,location=f'https://example.com/preview/{page}/');self.process()
         row=WebcakeWebhookInbox.objects.get(display_id='4')
-        self.assertEqual(row.reason,'suspected_duplicate')
-        ctx=self.auth('leader')
+        self.assertEqual((row.state,row.reason),('excluded','duplicate_auto_excluded'))
         url=f'/api/v1/crm/webcake/review/{row.pk}/'
         body={'action':'keep','version':row.review_version,'reason':'Separate purchase verified'}
         self.auth('leader',teams=[])
         self.assertEqual(self.client.post(url,body,format='json').status_code,404)
         self.auth('ads');self.assertEqual(self.client.get('/api/v1/crm/webcake/review/').status_code,403)
-        manager=self.auth('ceo');update(manager,1,['0900000001'],True,'QA')
         self.auth('leader');self.assertEqual(self.client.post(url,body,format='json').status_code,400)
-        update(manager,2,['0900000001'],False,'QA unblock')
-        self.assertEqual(self.client.post(url,body,format='json').status_code,200)
-        self.assertEqual(self.client.post(url,body,format='json').status_code,409)
         self.process()
-        self.assertEqual(WebcakeReportOrder.objects.filter(state='accepted').count(),2)
+        self.assertEqual(WebcakeReportOrder.objects.filter(state='accepted').count(),1)
         self.send(display_id=4,location=f'https://example.com/preview/{page}/');self.process()
-        self.assertEqual(Order.objects.count(),2)
+        self.assertEqual(Order.objects.count(),1)
 
     def test_missing_price_counts_one_without_zero_revenue(self):
         self.send(total_price=None);self.process()

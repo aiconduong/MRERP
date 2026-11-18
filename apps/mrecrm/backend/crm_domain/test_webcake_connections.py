@@ -78,7 +78,7 @@ class MultiAccountWebhookTests(TestCase):
         self.send(); self.process()
         self.send(1, 1, total_price=350000); self.process()
         self.assertEqual(WebcakeWebhookInbox.objects.get(page_id=self.pages[1]['report_binding']['page_id']).reason,
-            'suspected_duplicate')
+            'duplicate_auto_excluded')  # ADR-0085: the repeat is dropped
         self.assertEqual(WebcakeReportOrder.objects.count(), 1)
         self.assertEqual(WebcakeReportOrder.objects.get().amount, 10000)
 

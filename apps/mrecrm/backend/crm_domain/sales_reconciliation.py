@@ -126,7 +126,8 @@ def reconcile(run, ctx):
             cell['issues'].append('order_not_received'); continue
         if receipt.employee_uuid is None or str(receipt.employee_uuid)!=uid or receipt.source_day!=d:
             cell['issues'].append('owner_or_day_mismatch'); continue
-        if receipt.state == 'excluded' and receipt.reason in {'duplicate_rejected','draft_form','phone_blacklisted'}:
+        if receipt.state == 'excluded' and receipt.reason in {'duplicate_rejected','draft_form','phone_blacklisted',
+                'duplicate_auto_excluded','no_product_auto_excluded','invalid_phone_auto_excluded'}:
             if WebcakeReportOrder.objects.filter(source__organization_id=run.organization_id,
                 source__details__page_id=r['page_id'],source__display_id=r['display_id'],state='accepted').exists():
                 cell['issues'].append('excluded_already_published')
