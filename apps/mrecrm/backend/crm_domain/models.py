@@ -684,6 +684,9 @@ class GoogleAdsConnection(models.Model):
     identity = models.CharField(max_length=160, blank=True)
     version = models.PositiveIntegerField(default=1)
     updated_at = models.DateTimeField(auto_now=True)
+    # ADR-0096 (user 19/11/2026): the GG unit's own rate, VND per unit of the accounts' currency. Every Team
+    # starts at 400; the Leader changes it or not. Unrelated to the FB unit and to any other Team.
+    rate = models.DecimalField(max_digits=18, decimal_places=6, default=400)
 
 
 class GoogleAdsAccount(models.Model):

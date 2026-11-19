@@ -104,9 +104,10 @@ class ReportFreshnessView(APIView):
             basis.append(list(ProductReference.objects.filter(team_uuid=team).order_by('uuid').values_list('uuid','name','aliases','version')))
         from .sales_reconciliation import version as reconciliation_version
         basis.append(reconciliation_version(team, period))
-        from .models import GoogleAdsSync
+        from .models import GoogleAdsConnection, GoogleAdsSync
         basis.append(list(GoogleAdsSync.objects.filter(account__connection__team_uuid=team, state='ok', date_from__lte=period[-1],
                                                        date_to__gte=period[0]).order_by('pk').values_list('pk', 'finished_at')))
+        basis.append(list(GoogleAdsConnection.objects.filter(team_uuid=team).values_list('rate', flat=True)))
         version = hashlib.sha256(json.dumps(basis, default=str).encode()).hexdigest()
         latest = coverage.aggregate(date=Max('date'))['date']
         # A latest day is complete only when every scoped account has coverage.

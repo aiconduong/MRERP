@@ -54,7 +54,7 @@ export const unitOf = (context: CRMContext, value: string) => value.split(':')[1
 export const inUnit = (person: Person, unit: string) => unit !== 'GG' || (person.job_title === UNIT_TITLE.GG && !['leader', 'manager', 'ceo'].includes(person.rank ?? ''))
 
 /** ADR-0096: the GG unit's costs come from the Team's Google Ads reads, not yet in Team totals or rankings. */
-export const GOOGLE_PENDING = 'Khối GG: chi phí lấy từ Google Ads của Team, đọc cùng giờ với Facebook; chưa cộng vào tổng Team và xếp hạng. Team chưa có khóa Google thì khối này trống (cấu hình trong Cấu hình kết nối).'
+export const GOOGLE_PENDING = 'Khối GG: chi phí Google Ads của Team × tỷ giá khối GG của Team (mặc định 400, Leader sửa trong Cấu hình kết nối → Google Ads); chưa cộng vào tổng Team và xếp hạng.'
 
 export const choiceLabel = (context: CRMContext, value: string) =>
   teamChoices(context).find(c => c.value === value)?.label ?? context.teams.find(t => t.uuid === teamOf(value))?.name

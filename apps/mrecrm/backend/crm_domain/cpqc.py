@@ -223,8 +223,7 @@ def converted(team, start, end, refs, override=None, include_traces=True, nonzer
         policy=next((p for p in reversed(policies) if p.date_from<=day<=p.date_to),None)
         if not policy:
             issues.add('Chưa xác nhận quy tắc CPQC cho một số ngày.');continue
-        # ADR-0096: Google accounts (10-digit customer ids) share the policy but belong to the GG unit.
-        configs = [c for c in policy.rules['accounts'] if not c['account_id'].isdigit() and (not account_uuid or c['account_id'] in account_map)]
+        configs = [c for c in policy.rules['accounts'] if not account_uuid or c['account_id'] in account_map]
         sums={str(e['uuid']):Decimal(0) for e in refs};valid_sources=0;complete=policy.inventory_complete
         if include_unassigned:
             sums[UNASSIGNED] = Decimal(0)
@@ -480,9 +479,7 @@ class PolicyView(APIView):
         team=allowed_team(request.auth,request.query_params.get('team'))
         accounts=CampaignAccount.objects.filter(connection__team_uuid=team,available=True).order_by('name')
         history=CpqcPolicy.objects.filter(team_uuid=team,committed_at__isnull=False).order_by('-committed_at')[:30]
-        from .google_cost import team_accounts
-        google=[{'account_id':g.customer_id,'name':g.name,'currency':g.currency,'timezone':g.timezone,'platform':'google'} for g in team_accounts(team)]
-        return Response({'accounts':[{'account_id':a.account_id,'name':a.name,'currency':a.currency,'timezone':a.timezone,'platform':'facebook'} for a in accounts]+google, 'history':[{'uuid':str(p.pk),'from':str(p.date_from),'to':str(p.date_to),'rules':p.rules,'evidence':p.evidence,'committed_at':p.committed_at} for p in history]})
+        return Response({'accounts':[{'account_id':a.account_id,'name':a.name,'currency':a.currency,'timezone':a.timezone} for a in accounts], 'history':[{'uuid':str(p.pk),'from':str(p.date_from),'to':str(p.date_to),'rules':p.rules,'evidence':p.evidence,'committed_at':p.committed_at} for p in history]})
 
     @extend_schema(request=OpenApiTypes.OBJECT,responses=OpenApiTypes.OBJECT)
     def post(self,request):
@@ -498,11 +495,7 @@ class PolicyView(APIView):
             WriteLock.objects.select_for_update().get(pk=1)
             list(CampaignConnection.objects.select_for_update().filter(team_uuid=team))
             accounts,covers,_,signature=sources(team,period[0],period[-1])
-            # ADR-0096: the Team's Google accounts take a rate in the same policy (GG unit only).
-            from types import SimpleNamespace
-            from .google_cost import team_accounts
-            google=[SimpleNamespace(account_id=g.customer_id,currency=g.currency) for g in team_accounts(team)]
-            rules=rules_input(data.get('rules',{}),list(accounts)+google)
+            rules=rules_input(data.get('rules',{}),accounts)
             if rules['mode']=='selected':
                 known=set(CampaignDay.objects.filter(reset_id__in=[c.reset_id for c in covers],date__range=(period[0],period[-1])).values_list('reset__account__account_id','campaign_id'))
                 if any(tuple(key.split('/')) not in known for key in rules['campaigns']):

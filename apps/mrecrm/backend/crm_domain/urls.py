@@ -3,7 +3,7 @@ from .webcake_teams import WebcakeTeamConfigurationView, WebcakePageAllocationVi
 from .webcake_sync import WebcakeSyncResultView
 from .webcake_api_configurations import WebcakeCreateConfigurationView
 from .sales_fx import SalesExchangeRateView
-from .google_ads import GoogleConfigurationView, GoogleSourcesView, GoogleAccountsRefreshView, GooglePreviewView
+from .google_ads import GoogleConfigurationView, GoogleSourcesView, GoogleAccountsRefreshView, GooglePreviewView, GoogleRateView
 from .sales_target import SalesTargetView
 from .revenue_trace import RevenueTraceView
 from .webcake_blacklist import BlacklistView
@@ -47,6 +47,7 @@ urlpatterns = [
     path("google/sources/", GoogleSourcesView.as_view()),
     path("google/accounts/refresh/", GoogleAccountsRefreshView.as_view()),
     path("google/preview/", GooglePreviewView.as_view()),
+    path("google/rate/", GoogleRateView.as_view()),
     path("reports/sales-target/", SalesTargetView.as_view()),
     path("webcake/connections/", WebcakeConnectionsView.as_view()),
     path("webcake/setup/", WebcakeSetupView.as_view()),

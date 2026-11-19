@@ -24,13 +24,14 @@ async function mock(page: Page, role: string, posts: string[]) {
     if (p.endsWith('/facebook/configuration/')) return route.fulfill({ json: { can_configure: false } })
     if (p.endsWith('/google/sources/')) return route.fulfill({ json: { teams: configured ? [{ team: 'edu', configured: true }] : [] } })
     if (p.endsWith('/google/configuration/') && req.method() === 'GET') return route.fulfill({ json: configured
-      ? { configured: true, can_configure: role !== 'ads', can_restore: false, mcc: '1234567890', identity: 'crm-reader@mre.iam.gserviceaccount.com', fingerprint: 'abcd1234', previous: null, accounts, sync: { last_ok_at: '2026-11-19T02:00:00Z', last_error: 'rate_limit', last_error_at: '2026-11-19T03:00:00Z' } }
+      ? { configured: true, can_configure: role !== 'ads', can_restore: false, mcc: '1234567890', identity: 'crm-reader@mre.iam.gserviceaccount.com', fingerprint: 'abcd1234', previous: null, accounts, sync: { last_ok_at: '2026-11-19T02:00:00Z', last_error: 'rate_limit', last_error_at: '2026-11-19T03:00:00Z' }, rate: '400' }
       : { configured: false, can_configure: role !== 'ads', can_restore: false, mcc: null, identity: null, fingerprint: null, previous: null, accounts: [] } })
     if (p.endsWith('/google/configuration/')) {
       const body = JSON.parse(req.postData() || '{}')
       if (body.action === 'challenge') return route.fulfill({ json: { nonce: 'n'.repeat(43), revision: '', public_key: spki, expires_in: 300, actor: 'qa', source: 'gteam-0123456789ab' } })
       if (body.action === 'rotate') { configured = true; return route.fulfill({ json: { configured: true, mcc: '1234567890', fingerprint: 'abcd1234', accounts } }) }
     }
+    if (p.endsWith('/google/rate/')) return route.fulfill({ json: { rate: JSON.parse(req.postData() || '{}').rate } })
     if (p.endsWith('/google/preview/')) return route.fulfill({ json: { account: { customer_id: '2222222222', name: 'PH Search 01', currency: 'PHP' }, from: '2026-11-12', to: '2026-11-18', fetched_at: '2026-11-18T03:00:00Z', total: '13.50', counts_in_cpqc: false,
       campaigns: [{ campaign_id: '9', name: 'LINHTX-VIT-SERUM', status: 'ENABLED', total: '12.50', days: { '2026-11-17': '12.50' } }, { campaign_id: '8', name: 'TEST-ABC', status: 'PAUSED', total: '1.00', days: { '2026-11-18': '1.00' } }] } })
     return route.fulfill({ json: { count: 0, results: [], version: '1' } })
@@ -69,6 +70,13 @@ test('Leader saves MCC + JSON key encrypted, sees accounts and reads a preview t
   // ADR-0096: scheduled reads feed the GG unit; the panel says when it last read and why the last slot failed.
   await expect(panel.getByRole('status', { name: 'Lịch đọc Google Ads' })).toContainText('khối GG')
   await expect(panel.getByRole('status', { name: 'Lịch đọc Google Ads' })).toContainText('Google đang giới hạn lượt gọi')
+  // User 19/11/2026: each Team's GG unit has its own rate, 400 by default; the Leader changes it here.
+  const rates = panel.getByRole('group', { name: 'Tỷ giá khối GG' })
+  await expect(rates).toContainText('Đang dùng 400')
+  await rates.getByLabel('Tỷ giá khối GG (VND / USD)').fill('401')
+  await rates.getByRole('button', { name: 'Lưu tỷ giá' }).click()
+  await expect(rates).toContainText('Đang dùng 401')
+  expect(posts.some(p => p.includes('/google/rate/') && p.includes('"rate":"401"'))).toBe(true)
   await panel.getByRole('button', { name: 'Đọc thử' }).click()
   const preview = page.getByRole('region', { name: 'Xem thử chi phí Google Ads' })
   await expect(preview).toContainText('dùng cho khối GG')

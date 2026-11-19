@@ -107,11 +107,12 @@ def cached_report(method=None, *, ttl=15, employee_overlays=True, max_bytes=512 
                 .order_by('pk').values_list('pk', 'name', 'available', 'currency', 'timezone',
                                            'connection__revision', 'connection__source_revision'))
             # ADR-0096: the GG unit reads Google Ads reads; a new successful read must bypass the cache.
-            from .models import GoogleAdsSync
+            from .models import GoogleAdsConnection, GoogleAdsSync
             google_reads = GoogleAdsSync.objects.filter(account__connection__team_uuid__in=teams, state='ok')
             if coverage_filter:
                 google_reads = google_reads.filter(date_from__lte=end, date_to__gte=start)
             scope['google'] = list(google_reads.order_by('pk').values_list('pk', 'finished_at'))
+            scope['google_rates'] = list(GoogleAdsConnection.objects.filter(team_uuid__in=teams).order_by('pk').values_list('pk', 'rate'))
             if request.query_params.get('report_source') == 'facebook_sheet' or '/reports/products/' in getattr(request, 'path', ''):
                 from .campaigns import allowed_team
                 from .sheet_metrics import dates

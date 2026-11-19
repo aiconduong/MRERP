@@ -6,8 +6,9 @@ unchanged. Rules mirror Facebook:
   included); no unique owner -> "Chưa phân bổ";
 - `vit_only` keeps only `CODE - VIT - …` campaigns; a `selected` policy lists Facebook campaigns only,
   so Google spend is left out and the report says so;
-- amount = cost_micros / 1e6 × the account's confirmed rate in the Team's CPQC policy (account_id =
-  the 10-digit customer id); no rate or another currency -> the day is incomplete, never guessed;
+- amount = cost_micros / 1e6 × the Team's own GG rate (GoogleAdsConnection.rate, default 400, set by the
+  Leader or CEO). It never comes from the FB unit or from another Team (user 19/11/2026);
+- the campaign mode comes from the Team's own CPQC rule; without one, VIT only (the accounting default);
 - a day counts as observed only when an `ok` read covered it; otherwise its cost is missing, not 0.
 """
 import hashlib
@@ -17,7 +18,7 @@ from decimal import Decimal, localcontext
 from django.db.models import Q
 
 from .cpqc import UNASSIGNED, is_vit, policy_for
-from .models import CpqcPolicy, GoogleAdsAccount, GoogleAdsCampaignDay, GoogleAdsSync
+from .models import CpqcPolicy, GoogleAdsAccount, GoogleAdsCampaignDay, GoogleAdsConnection, GoogleAdsSync
 from .sheet_metrics import dates
 
 MICROS = Decimal(1_000_000)
@@ -63,8 +64,10 @@ def converted(ctx, team, start, end, refs, include_traces=True, nonzero_only=Fal
     accounts = team_accounts(team)
     if account_uuid:
         accounts = [a for a in accounts if str(a.pk) == account_uuid]
-    by_customer = {a.customer_id: a for a in accounts}
     policies = team_policies(team, start, end)
+    connection = GoogleAdsConnection.objects.filter(team_uuid=team).first()
+    rate = format(connection.rate.normalize(), 'f') if connection else None
+    configs = {a.customer_id: {'currency': a.currency, 'rate': rate} for a in accounts} if rate else {}
     covered = {}
     for account_id, first, last in GoogleAdsSync.objects.filter(account__in=accounts, state='ok', date_from__lte=end,
                                                                  date_to__gte=start).values_list('account_id', 'date_from', 'date_to'):
@@ -79,23 +82,20 @@ def converted(ctx, team, start, end, refs, include_traces=True, nonzero_only=Fal
     result, issues, traces = {}, set(), {}
     for day in dates(str(start), str(end)):
         policy = policy_for(policies, day)
+        mode = policy.rules['mode'] if policy else 'vit_only'
         sums = {str(e['uuid']): Decimal(0) for e in refs}
         if include_unassigned:
             sums[UNASSIGNED] = Decimal(0)
         day_trace = {key: [] for key in sums}
-        if not policy:
-            issues.add('Chưa xác nhận quy tắc CPQC cho một số ngày.')
-            continue
-        configs = {c['account_id']: c for c in policy.rules['accounts'] if c['account_id'] in by_customer}
-        missing_rate = [a for a in accounts if a.customer_id not in configs or configs[a.customer_id]['currency'] != a.currency]
+        missing_rate = [a for a in accounts if a.customer_id not in configs]
         unobserved = [a for a in accounts if a.pk not in covered.get(day, set())]
         if missing_rate:
-            issues.add('Chưa có tỷ giá cho tài khoản Google trong Cài đặt CPQC; chi phí các tài khoản đó chưa tính.')
+            issues.add('Team chưa có kết nối Google Ads; khối GG chưa có tỷ giá.')
         if unobserved:
             issues.add('Chưa có lượt đọc Google thành công cho một số ngày; số liệu khối GG còn thiếu.')
-        if policy.rules['mode'] == 'selected':
+        if mode == 'selected':
             issues.add('Quy tắc CPQC đang chọn campaign Facebook; chi phí Google chưa được tính.')
-        complete = bool(accounts) and not missing_rate and not unobserved and policy.rules['mode'] != 'selected'
+        complete = bool(accounts) and not missing_rate and not unobserved and mode != 'selected'
         observed = False
         for row in rows.get(day, []):
             account = row.account
@@ -103,9 +103,9 @@ def converted(ctx, team, start, end, refs, include_traces=True, nonzero_only=Fal
             if account.pk not in covered.get(day, set()) or not config or config['currency'] != row.currency:
                 continue
             observed = True
-            if policy.rules['mode'] == 'selected':
+            if mode == 'selected':
                 continue
-            if policy.rules['mode'] == 'vit_only' and not is_vit(row.name):
+            if mode == 'vit_only' and not is_vit(row.name):
                 continue
             person = owner(row.name)
             eid = str(person['uuid']) if person else UNASSIGNED
@@ -128,7 +128,7 @@ def converted(ctx, team, start, end, refs, include_traces=True, nonzero_only=Fal
         for eid, amount in sums.items():
             result[(eid, str(day))] = {'ad_cost': format(amount, 'f') if observed and (amount != 0 or complete) else None,
                                        'cost_complete': complete, 'cost_sources_complete': complete, 'cost_window_complete': complete,
-                                       'policy_uuid': str(policy.pk), 'snapshots': []}
+                                       'policy_uuid': str(policy.pk) if policy else None, 'snapshots': []}
             traces[(eid, str(day))] = day_trace[eid]
     if not accounts:
         issues.add('Team chưa có tài khoản Google Ads đọc được.')

@@ -160,7 +160,8 @@ class GoogleConfigurationView(APIView):
                          'mcc': connection.mcc_id if configured else None, 'identity': connection.identity if configured else None,
                          'fingerprint': connection.source_revision[:8] if configured else None, 'previous': previous,
                          'accounts': accounts_payload(connection) if configured else [],
-                         'sync': sync_payload(connection) if configured else None},
+                         'sync': sync_payload(connection) if configured else None,
+                         'rate': format(connection.rate.normalize(), 'f') if connection else '400'},
                         headers={'Cache-Control': 'private, no-store'})
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
@@ -278,6 +279,32 @@ def period(start_value, end_value):
     if not 0 <= (end - start).days <= 30 or end > today:
         raise ValidationError('Kỳ đọc thử tối đa 31 ngày và không vượt hôm nay.')
     return start, end
+
+
+class GoogleRateView(APIView):
+    """ADR-0096: the GG unit's rate of one Team (VND per account currency). CEO or that Team's Leader."""
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        data = request.data if isinstance(request.data, dict) else {}
+        if set(data) != {'team', 'rate'}:
+            raise ValidationError('Dữ liệu không hợp lệ.')
+        team = scope(request, data['team'], write=True)
+        try:
+            rate = Decimal(str(data['rate']).replace(',', '.').strip())
+            if not rate.is_finite() or not 0 < rate < Decimal('1e9') or rate.as_tuple().exponent < -6:
+                raise ValueError()
+        except (ValueError, ArithmeticError):
+            raise ValidationError('Tỷ giá phải là số dương.') from None
+        with transaction.atomic():
+            connection = GoogleAdsConnection.objects.select_for_update().filter(team_uuid=team).first()
+            if not connection:
+                raise ValidationError('Team chưa có khóa Google Ads.')
+            before = format(connection.rate.normalize(), 'f')
+            connection.rate = rate
+            connection.save(update_fields=['rate', 'updated_at'])
+            Audit.objects.create(actor_uuid=request.auth['employee_uuid'], action='google_rate_changed', kind='google',
+                                 object_uuid=connection.pk, before={'rate': before}, after={'rate': format(rate.normalize(), 'f')})
+        return Response({'rate': format(rate.normalize(), 'f')})
 
 
 class GooglePreviewView(APIView):

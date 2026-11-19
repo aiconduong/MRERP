@@ -39,11 +39,10 @@ ADR-0091 giai đoạn 1 cho Team lưu khóa MCC + JSON và bấm "Đọc thử".
 ### Tính CPQC khối GG
 - Khi báo cáo CPQC chọn khối GG, `cpqc._report_cpqc` đọc `google_cost.converted` thay cho `CampaignDay`, cùng định dạng kết quả.
 - **Gán nhân sự** bằng mã đầu tên campaign, cùng quy tắc Facebook (`campaigns.recognizable` cùng mã cũ từ `source_references`). Việc gán làm lúc dựng báo cáo. Không xác định được đúng một người thì đưa vào "Chưa phân bổ".
-- **Lọc** theo chính sách CPQC của Team:
-  - `vit_only` giữ campaign `CODE - VIT - …`;
-  - `selected` hiện chỉ liệt kê campaign Facebook, nên chi phí Google chưa tính và báo cáo ghi rõ điều đó.
-- **Tỷ giá:** tài khoản Google (10 chữ số `customer_id`) có mục tỷ giá riêng trong cùng `CpqcPolicy`. CEO nhập ở Cài đặt CPQC như tài khoản Facebook. Phần tính Facebook bỏ qua các mục này.
-- **Thiếu không thành 0:** ngày chưa có lượt đọc `ok`, hoặc tài khoản chưa có tỷ giá, thì ô chi phí trống và báo cáo kèm lý do.
+- **Lọc:** `vit_only` giữ campaign `CODE - VIT - …`; `selected` hiện chỉ liệt kê campaign Facebook, nên chi phí Google chưa tính và báo cáo ghi rõ điều đó.
+- **Tỷ giá:** mỗi Team có **tỷ giá khối GG riêng** (`GoogleAdsConnection.rate`, migration 0047), **mặc định 400**. CEO hoặc Leader của Team sửa trong Cấu hình kết nối → Google Ads (`POST google/rate/`, ghi Audit `google_rate_changed`); không sửa thì giữ 400. Tỷ giá này không lấy từ khối FB, không lấy từ Team khác và không nằm trong `CpqcPolicy` (người dùng 19/11/2026: "Team nào thì tự lấy tỉ giá của team đó … 2 team đéo liên quan, EDU càng đéo liên quan").
+- **Chế độ lọc:** theo quy tắc CPQC của chính Team; Team chưa có quy tắc thì mặc định chỉ tính VIT (giống Sheet kế toán).
+- **Thiếu không thành 0:** ngày chưa có lượt đọc `ok` thì ô chi phí trống và báo cáo kèm lý do.
 - **Sản phẩm** lấy từ phần thứ ba khi tách theo `" - "`, sau đó mới thử quy tắc Facebook. Nhờ vậy "ANTI-RUST …" không bị cắt.
 
 ### Phạm vi

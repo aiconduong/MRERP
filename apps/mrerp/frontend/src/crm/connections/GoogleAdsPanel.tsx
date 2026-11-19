@@ -8,7 +8,7 @@ const SYNC_ERRORS: Record<string, string> = { permission: 'service account chưa
   not_approved: 'project Google Cloud chưa được cấp mức Explorer', rate_limit: 'Google đang giới hạn lượt gọi', token: 'khóa không đăng nhập được Google', network: 'chưa kết nối được bộ đọc Google' }
 type Config = { configured: boolean; can_configure: boolean; can_restore: boolean; mcc: string | null; identity: string | null; fingerprint: string | null
   previous: { fingerprint: string; mcc: string | null; saved_at: string | null } | null; accounts: Account[]
-  sync?: { last_ok_at: string | null; last_error: string | null; last_error_at: string | null } | null }
+  sync?: { last_ok_at: string | null; last_error: string | null; last_error_at: string | null } | null; rate?: string }
 type Challenge = { nonce: string; revision: string; public_key: string; actor: string; source: string }
 type Campaign = { campaign_id: string; name: string; status: string; total: string; days: Record<string, string> }
 type Preview = { account: { customer_id: string; name: string; currency: string }; from: string; to: string; fetched_at: string | null; campaigns: Campaign[]; total: string }
@@ -35,6 +35,7 @@ export function GoogleAdsPanel({ team, onChanged }: { team: string; onChanged?: 
   const today = useMemo(() => new Date(), [])
   const [account, setAccount] = useState(''), [from, setFrom] = useState(iso(new Date(today.getTime() - 6 * 864e5))), [to, setTo] = useState(iso(today))
   const [preview, setPreview] = useState<Preview | null>(null), [previewError, setPreviewError] = useState('')
+  const [rate, setRate] = useState(''), [rateNote, setRateNote] = useState('')
   const load = useCallback(() => {
     setError('')
     request<Config>(`${url}?${new URLSearchParams({ team })}`).then(setConfig).catch(e => setError(message(e)))
@@ -63,6 +64,13 @@ export function GoogleAdsPanel({ team, onChanged }: { team: string; onChanged?: 
       setEditing(false); setFile(null); setMcc(''); setNotice('Đã lưu khóa. Service account có vai trò Chỉ đọc trên MCC.'); load(); onChanged?.()
     } catch (e) { setFormError(message(e)) }
     finally { setBusy(false) }
+  }
+  async function saveRate() {
+    setBusy(true); setRateNote('')
+    try {
+      const saved = await request<{ rate: string }>('/api/v1/crm/google/rate/', { method: 'POST', body: JSON.stringify({ team, rate: rate.trim() }) })
+      setConfig(c => c && { ...c, rate: saved.rate }); setRate(''); setRateNote(`Đã lưu tỷ giá ${saved.rate}.`); onChanged?.()
+    } catch (e) { setRateNote(message(e)) } finally { setBusy(false) }
   }
   async function act(action: 'restore' | 'remove') {
     setBusy(true); setError(''); setNotice('')
@@ -118,6 +126,14 @@ export function GoogleAdsPanel({ team, onChanged }: { team: string; onChanged?: 
     </dl>
     <div className="table-wrap"><table className="cx-table"><caption className="sr-only">Tài khoản Google Ads dưới MCC</caption><thead><tr><th>Tài khoản</th><th>Mã</th><th>Tiền tệ</th><th className="cx-hide-sm">Múi giờ</th><th>Trạng thái</th></tr></thead>
       <tbody>{config.accounts.map(a => <tr key={a.customer_id}><td>{a.name || '—'}{a.manager && <small> · MCC</small>}</td><td>{formatCustomer(a.customer_id)}</td><td>{a.currency}</td><td className="cx-hide-sm">{a.timezone}</td><td><span className={`cx-state ${!a.available ? 'off' : a.status === 'ENABLED' ? 'ok' : 'off'}`}>{!a.available ? 'Không còn trong MCC' : a.status === 'ENABLED' ? 'Đang hoạt động' : a.status || '—'}</span></td></tr>)}</tbody></table></div>
+    <div className="cx-fields" role="group" aria-label="Tỷ giá khối GG">
+      {config.can_configure
+        ? <><label>Tỷ giá khối GG (VND / USD)<input inputMode="decimal" placeholder={config.rate ?? '400'} value={rate} onChange={e => { setRate(e.target.value); setRateNote('') }}/></label>
+          <div className="cx-actions"><button disabled={busy || !rate.trim()} onClick={() => void saveRate()}>Lưu tỷ giá</button></div></>
+        : <p className="cx-muted">Tỷ giá khối GG: <b>{config.rate ?? '400'}</b> VND / USD</p>}
+      <p className="cx-muted">Đang dùng <b>{config.rate ?? '400'}</b>. Chỉ áp dụng cho khối GG của Team này; mặc định 400.</p>
+      {rateNote && <p role="status">{rateNote}</p>}
+    </div>
     <p className="cx-muted" role="status" aria-label="Lịch đọc Google Ads">CRM tự đọc chi phí cùng giờ với Facebook và tính vào <b>khối GG</b> của Team (chưa cộng vào tổng Team và xếp hạng).{' '}
       {config.sync?.last_ok_at ? `Lần đọc gần nhất: ${new Date(config.sync.last_ok_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}.` : 'Chưa có lượt đọc theo lịch.'}
       {config.sync?.last_error && <b className="cx-sync-error"> Lượt gần nhất lỗi: {SYNC_ERRORS[config.sync.last_error] ?? 'không đọc được Google'}; khung giờ sau sẽ thử lại.</b>}</p>
