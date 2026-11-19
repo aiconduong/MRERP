@@ -20,7 +20,8 @@ test('One default policy, no implicit permission or reset of explicit selection'
   expect(backoffice.team_uuid).toBe('backoffice')
   expect(base.teams).toHaveLength(3)
   const split=[...teams,{uuid:'old-trend',code:'TREND',name:'Trend'},{uuid:'trend-test',code:'TREND_TEST',name:'Trend Test'}]
-  expect(crmTeamOptions(split).map(t=>t.code)).toEqual(['EDU','TREND_ADS','TREND_TEST'])
+  // ADR-0092: Trend Test and Sàn stay in ERP but are hidden from CRM.
+  expect(crmTeamOptions([...split,{uuid:'san',code:'SAN',name:'Sàn'}]).map(t=>t.code)).toEqual(['EDU','TREND_ADS'])
   expect(split).toHaveLength(5)
 })
 
