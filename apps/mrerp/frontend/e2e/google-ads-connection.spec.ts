@@ -61,6 +61,9 @@ test('Leader saves MCC + JSON key encrypted, sees accounts and reads a preview t
   expect(rotate).not.toContain('service_account')
   expect(rotate).not.toContain('crm-reader@')
   await expect(panel).toContainText('123-456-7890')
+  await panel.getByRole('button', { name: 'Đổi khóa' }).click()
+  await expect(panel.getByRole('status').filter({ hasText: 'Đã lưu khóa' })).toHaveCount(0)  // no stale success next to a new attempt
+  await panel.getByRole('button', { name: 'Hủy' }).click()
   await expect(panel.getByRole('row').filter({ hasText: 'PH Search 01' })).toContainText('222-222-2222')
   await expect(page.getByRole('group', { name: 'Nguồn CPQC' }).getByRole('button', { name: /Google Ads/ })).toContainText('Đang xem thử')
   await panel.getByRole('button', { name: 'Đọc thử' }).click()

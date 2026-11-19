@@ -41,7 +41,7 @@ export function GoogleAdsPanel({ team, onChanged }: { team: string; onChanged?: 
   useEffect(() => { if (!account && readable[0]) setAccount(readable[0].customer_id) }, [readable, account])
 
   async function save() {
-    setFormError('')
+    setFormError(''); setNotice('')
     const digits = mcc.replace(/\D/g, '')
     if (digits.length !== 10) return setFormError('Mã MCC gồm 10 chữ số, ví dụ 123-456-7890.')
     if (!file) return setFormError('Chọn file khóa JSON của service account.')
@@ -62,7 +62,7 @@ export function GoogleAdsPanel({ team, onChanged }: { team: string; onChanged?: 
     finally { setBusy(false) }
   }
   async function act(action: 'restore' | 'remove') {
-    setBusy(true); setError('')
+    setBusy(true); setError(''); setNotice('')
     try {
       await request(url, { method: 'POST', body: JSON.stringify({ team, action }) })
       setConfirm(''); setNotice(action === 'restore' ? 'Đã quay lại khóa trước.' : 'Đã xóa khóa Google Ads của Team.'); load(); onChanged?.()
@@ -103,7 +103,7 @@ export function GoogleAdsPanel({ team, onChanged }: { team: string; onChanged?: 
   return <div className="cx-google">
     {notice && <p role="status" className="cx-callout ok">{notice}</p>}
     {error && <p role="alert" className="crm-error">{error}</p>}
-    {config.can_configure && <div className="cx-actions"><button onClick={() => { setEditing(v => !v); setConfirm('') }}>Đổi khóa</button>{config.can_restore && <button onClick={() => setConfirm('restore')}>Quay lại khóa trước</button>}<button onClick={() => void refresh()} disabled={busy}>Làm mới tài khoản</button><button onClick={() => setConfirm('remove')}>Xóa khóa</button></div>}
+    {config.can_configure && <div className="cx-actions"><button onClick={() => { setEditing(v => !v); setConfirm(''); setNotice('') }}>Đổi khóa</button>{config.can_restore && <button onClick={() => { setConfirm('restore'); setNotice('') }}>Quay lại khóa trước</button>}<button onClick={() => void refresh()} disabled={busy}>Làm mới tài khoản</button><button onClick={() => { setConfirm('remove'); setNotice('') }}>Xóa khóa</button></div>}
     {confirm && <div className="cx-callout warn" role="group" aria-label="Xác nhận thao tác khóa"><span>{confirm === 'restore' ? `Quay lại khóa trước (mã ${config.previous?.fingerprint}, MCC ${formatCustomer(config.previous?.mcc)})? Khóa đang dùng được giữ lại để có thể đổi lại.` : 'Xóa khóa Google Ads của Team? Bản xem thử đã đọc vẫn được giữ.'}</span><div className="cx-actions"><button className="crm-primary" disabled={busy} onClick={() => void act(confirm)}>Xác nhận</button><button disabled={busy} onClick={() => setConfirm('')}>Hủy</button></div></div>}
     {editing && form}
     <dl className="cx-kv">
