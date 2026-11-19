@@ -47,8 +47,14 @@ export function unitInUrl(context: CRMContext) {
 
 export const unitOf = (context: CRMContext, value: string) => value.split(':')[1] || context.unit_scope?.[teamOf(value)] || ''
 
-/** Whether a person belongs to the selected unit (no unit: the whole Team). */
-export const inUnit = (person: Person, unit: string) => !unit || (person.job_title === UNIT_TITLE[unit] && !['leader', 'manager', 'ceo'].includes(person.rank ?? ''))
+/**
+ * People offered in a unit's person filter (ADR-0094). FB is the Team's whole Facebook source, so
+ * everyone; GG keeps the Ads Google people (Google costs are not in CRM yet).
+ */
+export const inUnit = (person: Person, unit: string) => unit !== 'GG' || (person.job_title === UNIT_TITLE.GG && !['leader', 'manager', 'ceo'].includes(person.rank ?? ''))
+
+/** ADR-0094: the GG unit has no cost source until Google Ads costs are synchronised (ADR-0091 phase 2). */
+export const GOOGLE_PENDING = 'Chưa có nguồn Google. Chi phí của khối GG sẽ hiện khi CRM đồng bộ chi phí từ MCC Google của Team.'
 
 export const choiceLabel = (context: CRMContext, value: string) =>
   teamChoices(context).find(c => c.value === value)?.label ?? context.teams.find(t => t.uuid === teamOf(value))?.name

@@ -9,7 +9,7 @@ import { ReportFacebookReset } from './ReportFacebookReset'
 import { CpqcSettings } from './CpqcSettings'
 import { monthPeriod, salesSearch } from './sales-period'
 import { withDefaultCRMTeam } from './team-selection'
-import { inUnit, teamChoices, teamOf, unitOf } from './team-units'
+import { GOOGLE_PENDING, inUnit, teamChoices, teamOf, unitOf } from './team-units'
 import './crm-report-table.css'
 import './crm-performance.css'
 import './crm-advertising.css'
@@ -109,6 +109,7 @@ export function CRMAdvertisingWorkspace({ context }: { context: CRMContext }) {
     {canSync && <SelectiveSyncPanel key={team} lastUpdated={lastUpdated} team={team} from={from} to={to} actionsTarget={actions} onRefresh={refresh} loading={loading} deferPolling={initialPending} onData={() => setDataOpen(true)}/>}
     {context.role === 'ads' && <ReportFacebookReset key={`${team}/${from}/${to}`} team={team} from={from} to={to} open={dataOpen} deferPolling={initialPending && !dataOpen} onComplete={refresh} actionsTarget={actions} onOpen={() => setDataOpen(true)}/>}
     {dataOpen && <section className="report-data-panel" aria-label="Cấu hình chi phí"><header><strong>Cấu hình chi phí</strong><button onClick={() => setDataOpen(false)}>Đóng</button></header>{context.role === 'ceo' ? <CpqcSettings key={`${team}/${from}/${to}`} team={team} from={from} to={to} onSaved={refresh}/> : <p>Quy tắc chi phí do CEO quản lý. Lịch và tiến độ nằm trong Chi tiết đồng bộ.</p>}</section>}
+    {unit === 'GG' && <p className="crm-sales-sample-note" role="status">{GOOGLE_PENDING}</p>}
     <section ref={frame} className="crm-sales-frame crm-advertising-frame" aria-label="Bảng chi phí sản phẩm">
       <div className="ads-primary-toolbar ads-compact-toolbar">
         <h1 className="sr-only">Quảng cáo</h1>

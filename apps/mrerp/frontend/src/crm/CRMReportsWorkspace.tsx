@@ -17,7 +17,7 @@ import { currentMonth, performanceFields } from './performance-utils'
 import { salesSearch } from './sales-period'
 import './crm-performance.css'
 import { Chevron } from './ReportQuickControls'
-import { inUnit, teamOf, unitOf } from './team-units'
+import { GOOGLE_PENDING, inUnit, teamOf, unitOf } from './team-units'
 
 function reportSearch(search: string, context: CRMContext) {
   const params = new URLSearchParams(salesSearch(search))
@@ -197,6 +197,7 @@ export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
       </section>
     </div></details>}
     </div>
+    {unit === 'GG' && <p className="crm-sales-sample-note" role="status">{GOOGLE_PENDING}</p>}
     {tab === 'products' ? <ProductReportWorkspace inlineNavigation compactTools={compactTools} focused={focused} onToggleFocus={() => setFocused(v => !v)} context={context} search={search} onChange={q => { window.history.pushState(null, '', `/crm/reports?${q}`); setSearch(`?${q}`) }}/> : tab === 'performance' ? <>
       <div className="crm-performance-heading"><div><h2>Hiệu suất của Team</h2><p>Tổng kết tháng do Leader/CEO xác nhận.</p></div><div className="report-tools-bar"><button onClick={changed} disabled={loading || !team} aria-label="Làm mới" aria-busy={loading}>{loading ? 'Đang làm mới…' : 'Làm mới'}</button>{canWrite && <button className="crm-primary" onClick={() => setImporting(true)}>Nhập tổng kết Excel</button>}</div></div>
       <section className="filters" aria-label="Bộ lọc hiệu suất"><label>Tháng hiệu suất<input type="month" min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} value={month} onChange={e => change('month', e.target.value)}/></label><label>Team xếp hạng<select value={team} onChange={e => change('team', e.target.value)} disabled={context.teams.length <= 1}><option value="">Chọn một Team</option>{context.teams.map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</select></label><label>Xếp hạng theo<select value={metric} onChange={e => change('metric', e.target.value)}><option value="personal_sales">Doanh số cá nhân</option><option value="clearance_sales">Doanh số xả tồn</option><option value="clearance_profit">Lợi nhuận gộp xả tồn</option><option value="completion">% hoàn thành xả tồn</option></select></label></section>

@@ -621,6 +621,8 @@ Người dùng xác nhận 17/11/2026: tỷ giá luôn theo ô CEO/kế toán đ
 
 - **Ngữ cảnh:** mỗi Team có `units` (`['FB','GG']` hoặc rỗng); có thêm `unit_scope` `{team_uuid: 'FB'|'GG'}` cho Ads Facebook/Google của Team được chia.
 - **Tham số `unit`** (hoặc `team=<uuid>:FB`, middleware `TeamUnitMiddleware` tách ra) ở: `campaigns/report`, `campaigns/cost-details`, `reports/` (CPQC), `reports/products*`, `orders`, `exports/orders`, `webcake/review*`, `company-orders/review`.
-- **Phạm vi khối:** khối = nhân sự cùng Team có chức danh Ads Facebook (FB) hoặc Ads Google (GG), trừ Leader/Manager/CEO.
-- **Khi xem theo khối:** không có nhân sự lịch sử, không có "Chưa phân bổ".
+- **Phạm vi khối (ADR-0094, thay cách cũ theo chức danh):** Team → nền tảng → người.
+  - Chi phí: FB = toàn bộ nguồn Facebook của Team (gồm "Chưa phân bổ", nhân sự lịch sử); GG = nguồn Google, hiện trống tới giai đoạn 2 ADR-0091.
+  - Đơn: cột `platform` (`WebcakeWebhookInbox.platform`, `WebcakeSourceOrder.platform`; đơn sổ qua `webcake_report__source__platform`) từ `fbclid` / `gclid|gbraid|wbraid` của link Ladipage; trống thì theo chức danh (Ads Google → GG, còn lại → FB).
+  - Người thấy khối nào vẫn theo chức danh (`unit_scope`).
 - **Kiểm tra:** khối không thuộc Team → 400; khác khối được giao → 403; không gửi `unit` → bị buộc vào khối được giao.

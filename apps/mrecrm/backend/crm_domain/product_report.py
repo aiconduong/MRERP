@@ -50,10 +50,8 @@ def parameters(params, ctx):
     if employee and employee not in {e['uuid'] for e in ctx.get('performance_employees', ctx['employees'])
                                    if e['team_uuid'] == team} & ads_employee_ids(ctx):
         raise PermissionDenied('Nhân sự Ads ngoài phạm vi Team.')
-    from .ads_units import unit_people
-    members = unit_people(ctx, team, params.get('unit'))  # ADR-0092: validates the unit early
-    if employee and members is not None and employee not in members:
-        raise PermissionDenied('Nhân sự ngoài khối Ads đang xem.')
+    from .ads_units import selected_unit
+    selected_unit(ctx, team, params.get('unit'))  # ADR-0092/0094: validates the unit early
     return team, period, employee
 
 

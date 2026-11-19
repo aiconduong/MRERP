@@ -286,7 +286,7 @@ def _report_cpqc(params,ctx,override=None):
     period=dates(params.get('from'),params.get('to'));start,end=period[0],period[-1]
     # Sheet CHI PHÍ details are never used by the CPQC report (it builds its own product costs).
     sheet=report_sheet(params,ctx,False)
-    # ADR-0092: an Ads unit is the Team's employees with that title; no historical or unassigned rows.
+    # ADR-0094: FB = the Team's whole Facebook source (None: no narrowing); GG = no Google cost source yet (empty).
     from .ads_units import unit_people
     unit_members=unit_people(ctx,team,params.get('unit'))
     # A changed roster must not remove already published costs from a Team.

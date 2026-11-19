@@ -118,6 +118,8 @@ def _receive(request, config):
         if row is None:
             row = WebcakeWebhookInbox(organization_id=c['organization_id'],page_id=c['report_binding']['page_id'],display_id=display,
                 payload=payload,payload_hash=fingerprint,config_hash=binding_hash(c),next_attempt_at=now,**ident)
+            from .ads_platform import platform_of
+            row.platform = platform_of(payload.get('location'))  # ADR-0094
             from .webcake_order_attribution import enabled
             if dynamic and enabled(): row.attribution={'version':1}
             if c.get('form_mapping'):
@@ -332,6 +334,9 @@ def process_one(pk, config):
         if c.get('dynamic_page') and d.get('page_name'):
             source.page_name = str(d['page_name'])[:200]
         if d.get('shipping_fee') is not None: details['shipping_fee']=d['shipping_fee']
+        if not source.platform:
+            from .ads_platform import platform_of
+            source.platform = row.platform or platform_of(d.get('location'))  # ADR-0094
         source.details=details;source.last_seen_at=timezone.now();source.save()
         history_run=None
         if row.attribution.get('history_run'):

@@ -35,20 +35,19 @@ class CostDetailsView(CampaignView):
         if (ctx['role'] == 'ads' and not ctx.get('team_read_access')):
             refs = [e for e in refs if e['uuid'] == ctx['employee_uuid']]
         from .ads_units import unit_people
-        unit_members = unit_people(ctx, team, q.get('unit'))  # ADR-0092
-        if unit_members is not None:
-            refs = [e for e in refs if str(e['uuid']) in unit_members]
+        # ADR-0094: FB is the Team's whole Facebook source; GG (no Google cost source yet) is empty.
+        unit_members = unit_people(ctx, team, q.get('unit'))
         people = {e['uuid']: e for e in refs}
         employee = identifier(q['employee']) if q.get('employee') else None
         if employee and employee not in people:
             raise PermissionDenied()
+        if unit_members is not None:
+            people, refs = {}, []
         unassigned = q.get('unassigned', '0')
         if unassigned not in ('0', '1'):
             raise ValidationError('Bộ lọc nhân sự không hợp lệ.')
         if unassigned == '1' and ctx['role'] != 'ceo':
             raise PermissionDenied()
-        if unassigned == '1' and unit_members is not None:
-            raise ValidationError('Chi phí chưa phân bổ chỉ xem theo cả Team.')
         current = CampaignDay.objects.filter(
             reset__account__connection__team_uuid=team,
             reset__status='complete', reset__campaigncoverage__date=F('date'),
@@ -57,6 +56,8 @@ class CostDetailsView(CampaignView):
             current = current.filter(employee_uuid__isnull=True)
         else:
             current = current.filter(team_uuid=team, employee_uuid__in=people)
+        if unit_members is not None:
+            current = current.none()
         account_query = historical_accounts(team)
         if (ctx['role'] == 'ads' and not ctx.get('team_read_access')) or unassigned == '1':
             permitted = Q(pk__in=current.values('reset__account_id'))

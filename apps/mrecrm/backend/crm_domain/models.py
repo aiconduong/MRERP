@@ -496,6 +496,8 @@ class WebcakeSourceOrder(models.Model):
     currency = models.CharField(max_length=8, blank=True)
     known_test = models.BooleanField(default=False)
     details = models.JSONField(default=dict)
+    # ADR-0094: 'facebook' / 'google' / '' read once from the Ladipage link; units filter on it.
+    platform = models.CharField(max_length=10, blank=True, default='', db_default='', db_index=True)
     last_seen_at = models.DateTimeField()
 
     class Meta:
@@ -544,6 +546,7 @@ class WebcakeWebhookInbox(models.Model):
     normalized_phone = models.CharField(max_length=30, blank=True)
     product = models.CharField(max_length=200, blank=True)
     source_day = models.DateField(null=True)
+    platform = models.CharField(max_length=10, blank=True, default='', db_default='', db_index=True)  # ADR-0094
     team_uuid = models.UUIDField(null=True, db_index=True)
     employee_uuid = models.UUIDField(null=True)
     blacklist_version = models.PositiveIntegerField(null=True)

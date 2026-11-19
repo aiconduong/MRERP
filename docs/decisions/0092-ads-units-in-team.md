@@ -9,7 +9,7 @@
 - Related source of truth: [CRM contract](../architecture/crm-contract.md), [People data contract](../architecture/people-data-contract.md), [Yêu cầu CRM](../product/crm-requirements.md)
 - Related open decision: `Không có`
 - Supersedes: `Không có` (bổ sung [ADR-0087](0087-cost-report-by-market.md))
-- Superseded by: `Không có`
+- Superseded by: [ADR-0094](0094-ads-units-by-platform.md) cho cách xếp số vào khối (sơ đồ khối và quyền xem vẫn giữ)
 - Status rationale: Sơ đồ Team trong ERP giữ nguyên ("đừng có suy diễn"). Đội Ads trong một Team thì chia nhỏ thành khối theo nền tảng quảng cáo.
 
 ## Decision

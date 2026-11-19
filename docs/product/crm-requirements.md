@@ -559,6 +559,7 @@ Người dùng chốt: trùng SĐT + sản phẩm + ngày thì chỉ nhận đơ
 **Cách chia:**
 - Sơ đồ Team trên ERP giữ nguyên; Trend Ads, Thái Lan và Malaysia chia khối, theo chức danh Ads Facebook / Ads Google.
 - Ô chọn chỉ liệt kê khối, không có lựa chọn "Cả Team"; xem cả Team bằng "Tất cả Team" của thị trường.
+- Từ 19/11/2026 (ADR-0094) số xếp theo Team → nền tảng → người: chi phí Facebook của Team vào khối FB, chi phí Google vào khối GG; đơn theo dấu click Facebook/Google trên link Ladipage, không rõ thì theo chức danh. Khối GG hiện "Chưa có nguồn Google" tới khi đồng bộ chi phí Google.
 - Khối hiện ở Quảng cáo, Quản lý đơn hàng (cả Cần kiểm tra), Báo cáo chi phí, Tổng hợp MKT / sản phẩm.
 
 **Quyền xem:**

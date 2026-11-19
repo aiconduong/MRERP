@@ -1,14 +1,23 @@
-"""ADR-0092: Ads units inside a Team (Facebook / Google), from the ERP context.
+"""ADR-0092/ADR-0094: Ads units inside a Team (Facebook / Google), from the ERP context.
 
 ERP marks a Team as split (`teams[].units == ['FB', 'GG']`) and sends `unit_scope`
-({team_uuid: unit}) for an Ads Facebook/Google employee of a split Team. A unit is the
-Team's employees with that job title; it never widens what the Team scope allows.
+({team_uuid: unit}) for an Ads Facebook/Google employee of a split Team: who sees which unit
+comes from the HR job title. What a unit contains follows Team -> platform -> person (ADR-0094):
+- costs: the Team's own source of that platform (Facebook token -> FB). Google costs are not in
+  CRM reports yet (ADR-0091 phase 2), so GG has no cost rows;
+- orders: the platform stored on the order (fbclid / gclid of the Ladipage link); an order of
+  unknown platform follows its Ads person's title (Ads Google -> GG, anyone else -> FB).
+A unit never widens what the Team scope allows.
 """
 from django.db.models import Q
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 UNIT_TITLES = {'FB': {'Ads Facebook'}, 'GG': {'Ads Google'}}
 NOT_STAFF = {'leader', 'manager', 'ceo'}
+# Units whose cost source CRM reads today. Google joins with ADR-0091 phase 2.
+COST_SOURCES = {'FB'}
+# Where each order-like model keeps its platform ('facebook' / 'google' / '').
+PLATFORM_FIELD = {'Order': 'webcake_report__source__platform', 'WebcakeWebhookInbox': 'platform'}
 
 
 def team_units(ctx, team):
@@ -32,13 +41,28 @@ def selected_unit(ctx, team, unit=None):
 
 
 def unit_people(ctx, team, unit=None):
-    """Employee UUIDs of the selected unit, or None for the whole Team."""
+    """Cost reports: which people's costs a unit shows. None = no narrowing (whole Team, or FB: the
+    Team's whole Facebook source, unassigned rows included); an empty set = a platform whose costs
+    CRM does not read yet (GG)."""
     unit = selected_unit(ctx, team, unit)
-    if not unit:
+    if not unit or unit in COST_SOURCES:
         return None
+    return set()
+
+
+def title_people(ctx, team, unit):
+    """Employee UUIDs of a Team holding the unit's Ads job title (the fallback for orders)."""
     titles = UNIT_TITLES[unit]
     return {str(e['uuid']) for e in ctx.get('performance_employees', ctx.get('employees', []))
             if str(e.get('team_uuid')) == str(team) and e.get('job_title') in titles and e.get('rank') not in NOT_STAFF}
+
+
+def order_unit(ctx, team, unit, model, field='employee_uuid'):
+    """Q of the orders of `team` that belong to `unit`: platform first, then the person's title."""
+    path = PLATFORM_FIELD.get(model.__name__)
+    by_title = Q(**{field + '__in': title_people(ctx, team, 'GG')})
+    google = (Q(**{path: 'google'}) | (~Q(**{path + '__in': ['google', 'facebook']}) & by_title)) if path else by_title
+    return Q(team_uuid=team) & (google if unit == 'GG' else ~google)
 
 
 def unit_filter(qs, ctx, params, field='employee_uuid'):
@@ -46,13 +70,13 @@ def unit_filter(qs, ctx, params, field='employee_uuid'):
     in their split Team even when no Team is selected; other Teams are untouched."""
     team = params.get('team')
     if team:
-        members = unit_people(ctx, team, params.get('unit'))
-        return qs if members is None else qs.filter(**{field + '__in': members})
+        unit = selected_unit(ctx, team, params.get('unit'))
+        return qs.filter(order_unit(ctx, team, unit, qs.model, field)) if unit else qs
     if params.get('unit'):
         raise ValidationError('Chọn Team trước khi chọn khối Ads.')
     for scoped_team, unit in (ctx.get('unit_scope') or {}).items():
-        members = unit_people(ctx, scoped_team, unit)
-        qs = qs.exclude(Q(team_uuid=scoped_team) & ~Q(**{field + '__in': members}))
+        if unit in team_units(ctx, scoped_team):
+            qs = qs.exclude(Q(team_uuid=scoped_team) & ~order_unit(ctx, scoped_team, unit, qs.model, field))
     return qs
 
 
