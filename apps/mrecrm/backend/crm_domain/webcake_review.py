@@ -16,7 +16,7 @@ from .models import Audit, WebcakeWebhookInbox, WebcakeReportOrder, Order, Order
 from .services import Conflict
 from .webcake_blacklist import check, normalize_phone, BlacklistUnavailable, lock
 from .webcake_customer import customer_data, customer_issue
-from .webcake_address import customer_address
+from .webcake_address import address_text, customer_address
 
 
 SOURCE_TZ = ZoneInfo('Asia/Ho_Chi_Minh')
@@ -113,6 +113,13 @@ def blacklisted(row):
     return blocked
 
 
+def inbox_address(source):
+    """The address the customer typed, read from the webhook evidence like the review screen does ('' if none)."""
+    payload = WebcakeWebhookInbox.objects.filter(organization_id=source.organization_id, display_id=source.display_id) \
+        .order_by('-last_received_at').values_list('payload', flat=True).first()
+    return address_text(payload) if payload else ''
+
+
 def project(report, ctx, product, location=''):
     """Create one ordinary Order, not a second revenue counter."""
     if report.state != 'accepted' or report.order_id: return
@@ -120,7 +127,7 @@ def project(report, ctx, product, location=''):
     person = next((p for p in ctx.get('employees', []) if p['uuid'] == str(binding.employee_uuid)), {})
     team = next((t for t in ctx.get('teams', []) if t['uuid'] == str(binding.team_uuid)), {})
     d = source.details
-    order = Order.objects.create(code=f'WC-{source.source_id}', team_uuid=binding.team_uuid, team_name=team.get('name',''),
+    order = Order.objects.create(customer_address=inbox_address(source), code=f'WC-{source.source_id}', team_uuid=binding.team_uuid, team_name=team.get('name',''),
         employee_uuid=binding.employee_uuid, employee_name=person.get('name', binding.employee_code), date=report.date,
         source='Webcake', customer_name=str(d.get('full_name') or '')[:160], customer_phone=str(d.get('phone_number') or '')[:40],
         processing='Đã tiếp nhận', delivery='Chưa có dữ liệu giao hàng', payment='Chưa có dữ liệu', value=report.amount if report.currency=='VND' else None)

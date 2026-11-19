@@ -66,3 +66,44 @@
 .crm-app .ow-topline+.ow-filters,.crm-app .ow-filters{margin-bottom:12px}
 @media(max-width:1100px){.crm-app .ow-topline{flex-wrap:wrap;gap:4px}.crm-app .ow-topline .ow-tabs{flex:1 0 100%;overflow-x:auto}.crm-app .ow-quick{flex:1 1 100%;flex-wrap:wrap;justify-content:flex-start;padding:4px 0}.crm-app .ow-search{flex:1 1 220px;min-width:0}}
 @media(max-width:650px){.crm-app .ow-search{flex:1 1 100%;order:5}.crm-app .ow-quick>select{max-width:140px}.crm-app .ow-quick .ow-menu>div{right:0}}
+
+/* Đã ghi nhận as a ledger (same visual system as Báo cáo chi phí): one compact bar, then the table owns the screen. */
+.crm-app .ow-topline{min-height:40px;margin-bottom:8px}
+.crm-app .ow-topline .ow-tabs{align-self:center;display:inline-flex;gap:2px;padding:2px;background:var(--mineral);border-radius:6px}
+.crm-app .ow-topline .ow-tabs button{min-height:28px;height:28px;padding:0 10px;border:0;border-radius:4px;font-size:12px;color:var(--muted);gap:6px;white-space:nowrap}
+.crm-app .ow-topline .ow-tabs button:hover{color:var(--ink)}
+.crm-app .ow-topline .ow-tabs button[aria-pressed=true]{background:var(--paper,#fff);color:var(--ink);font-weight:700;box-shadow:0 1px 2px #0002}
+.crm-app .ow-topline .ow-tabs button:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.crm-app .ow-topline .ow-tabs b{margin:0;padding:1px 5px;font-size:10px;line-height:16px;border-radius:8px;background:#0000000f;font-variant-numeric:tabular-nums}
+.crm-app .ow-topline .ow-tabs b.ow-hot{background:var(--ink);color:var(--yellow)}
+
+.crm-app .ow-table{--ow-row:44px;height:calc(100dvh - var(--ow-chrome,196px));min-height:320px;max-height:none;overflow:auto;border:1px solid var(--line);border-radius:0;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:var(--muted) var(--mineral);isolation:isolate}
+.crm-app .ow-table table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0;font-size:12px;font-variant-numeric:tabular-nums}
+.crm-app .ow-table th,.crm-app .ow-table td{min-width:0;max-width:none;padding:6px 10px;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--paper,#fff);text-align:left;vertical-align:top;line-height:1.35;overflow-wrap:normal}
+.crm-app .ow-table th:last-child,.crm-app .ow-table td:last-child{border-right:0}
+.crm-app .ow-table thead th{position:sticky;top:0;z-index:3;height:36px;vertical-align:middle;background:#171714;color:#fff;font-size:11px;font-weight:600;white-space:nowrap}
+.crm-app .ow-table td:first-child,.crm-app .ow-table td:nth-child(2){min-width:0;max-width:none}
+.crm-app .ow-table .ow-when{position:sticky;left:0;z-index:2;width:92px;min-width:92px;white-space:nowrap;box-shadow:1px 0 0 var(--line)}
+.crm-app .ow-table thead .ow-when{z-index:4}
+.crm-app .ow-table td.ow-when b{display:block;font-weight:600}
+.crm-app .ow-table small{display:block;margin-top:2px;font-size:11px;color:var(--muted);white-space:nowrap}
+.crm-app .ow-table i{font-style:normal;color:var(--muted)}
+.crm-app .ow-table td{min-width:110px}
+.crm-app .ow-table .ow-wide,.crm-app .ow-table td:has(.ow-clamp){width:220px;min-width:180px;max-width:260px}
+.crm-app .ow-table .ow-clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.crm-app .ow-table .ow-phone,.crm-app .ow-table td.number,.crm-app .ow-table th.number{white-space:nowrap}
+.crm-app .ow-table td.number,.crm-app .ow-table th.number{text-align:right}
+.crm-app .ow-table .ow-status{display:inline-block;padding:2px 6px;border-radius:3px;background:var(--mineral);font-size:11px;white-space:nowrap}
+.crm-app .ow-table td:last-child{width:240px;min-width:200px;max-width:280px}
+.crm-app .ow-table .order-link{display:block;padding:0;border:0;background:none;font-size:12px;font-weight:600;text-align:left;white-space:normal;color:var(--ink);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;cursor:pointer}
+.crm-app .ow-table .order-link:hover{text-decoration-color:currentColor}
+.crm-app .ow-table .order-link:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.crm-app .ow-table .ow-landing{display:block;max-width:260px;margin-top:2px;font-size:11px;color:var(--muted);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crm-app .ow-table .ow-landing:hover{color:var(--ink);text-decoration:underline}
+.crm-app .ow-table tbody tr{cursor:pointer}
+.crm-app .ow-table tbody tr:hover>td{background:#fff9e0}
+.crm-app .ow-footer{padding:6px 0;font-size:11px}
+.crm-app .ow-footer button{min-height:28px;padding:2px 10px;font-size:11px}
+.crm-app .ow-table td.ow-name{width:150px;min-width:130px;max-width:170px}
+@media(max-width:1100px){.crm-app .ow-table{--ow-chrome:236px}}
+@media(max-width:650px){.crm-app .ow-table{--ow-chrome:380px;min-height:300px}.crm-app .ow-topline .ow-tabs{overflow-x:auto;max-width:100%}}

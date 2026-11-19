@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test'
 test('Orders workspace: detail, filters, review, import and responsive layout',async({page})=>{
  let kept=false,imported=false
- const row={uuid:'1',version:1,code:'WC-QA',date:'2026-10-01',team_name:'EDU',employee_name:'Nhân sự QA',customer_name:'Khách QA',marketing:{campaign_name:'Campaign QA',landing_url:'https://example.test/book'},source:'Webcake file',delivery:'Chưa có dữ liệu giao hàng',value:null,lines:[{code:'L1',product:'Sách QA',quantity:null,unit_price:null}]}
+ const row={uuid:'1',version:1,code:'WC-QA',date:'2026-10-01',team_name:'EDU',employee_name:'Nhân sự QA',customer_name:'Khách QA',customer_address:'12 Rizal St, Santa Rosa, Laguna',marketing:{campaign_name:'Campaign QA',landing_url:'https://example.test/book'},source:'Webcake file',delivery:'Chưa có dữ liệu giao hàng',value:null,lines:[{code:'L1',product:'Sách QA',quantity:null,unit_price:null}]}
  await page.route('**/api/v1/crm/**',async route=>{
  const p=new URL(route.request().url()).pathname
  if(p.endsWith('/context/'))return route.fulfill({json:{role:'ceo',teams:[{uuid:'t',code:'EDU',name:'EDU'}],employees:[]}})
@@ -19,7 +19,17 @@ test('Orders workspace: detail, filters, review, import and responsive layout',a
  await page.goto('/e2e/fixtures/order-toolbar-qa.html')
  await expect(page.getByRole('button',{name:'Đã ghi nhận 50'})).toBeVisible()
  await expect(page.getByRole('button',{name:'Khách QA',exact:true})).toHaveCount(0)
- await expect(page.getByRole('link',{name:'https://example.test/book ↗'})).toHaveAttribute('href','https://example.test/book')
+ await expect(page.getByRole('link',{name:'example.test/book'})).toHaveAttribute('href','https://example.test/book')
+ // Ledger layout: date first, campaign last, address shown, no internal WC- code, table owns the screen.
+ const heads=await page.getByRole('region',{name:'Danh sách đơn hàng'}).getByRole('columnheader').allInnerTexts()
+ expect(heads[0]).toBe('Ngày / Thời gian');expect(heads.at(-1)).toBe('Campaign / Landing page')
+ await expect(page.getByRole('region',{name:'Danh sách đơn hàng'})).toContainText('12 Rizal St, Santa Rosa, Laguna')
+ await expect(page.getByRole('region',{name:'Danh sách đơn hàng'})).not.toContainText('WC-QA')
+ expect(await page.getByRole('region',{name:'Danh sách đơn hàng'}).evaluate(e=>e.getBoundingClientRect().height/innerHeight)).toBeGreaterThan(.6)
+ await page.getByRole('cell',{name:'Khách QA'}).click()
+ await expect(page.getByRole('dialog').getByRole('heading',{name:'Khách QA'})).toBeVisible()
+ await page.keyboard.press('Escape')
+ await expect(page.getByRole('button',{name:'Campaign QA',exact:true})).toBeFocused()
  await page.getByRole('button',{name:'Campaign QA',exact:true}).click()
  await expect(page.getByRole('dialog').getByRole('heading',{name:'Khách QA'})).toBeVisible()
  await page.keyboard.press('Escape')

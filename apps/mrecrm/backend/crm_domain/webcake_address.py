@@ -41,3 +41,9 @@ def customer_address(payload):
     if not line and not names:
         return None
     return {'line': line, 'area': ', '.join(names)}
+
+
+def address_text(payload):
+    """One line for ``Order.customer_address``: street, then Barangay, City, Province; '' when Webcake sent none."""
+    address = customer_address(payload)
+    return ', '.join(part for part in (address['line'], address['area']) if part)[:500] if address else ''
