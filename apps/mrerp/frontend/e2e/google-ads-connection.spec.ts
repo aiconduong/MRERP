@@ -24,7 +24,7 @@ async function mock(page: Page, role: string, posts: string[]) {
     if (p.endsWith('/facebook/configuration/')) return route.fulfill({ json: { can_configure: false } })
     if (p.endsWith('/google/sources/')) return route.fulfill({ json: { teams: configured ? [{ team: 'edu', configured: true }] : [] } })
     if (p.endsWith('/google/configuration/') && req.method() === 'GET') return route.fulfill({ json: configured
-      ? { configured: true, can_configure: role !== 'ads', can_restore: false, mcc: '1234567890', identity: 'crm-reader@mre.iam.gserviceaccount.com', fingerprint: 'abcd1234', previous: null, accounts }
+      ? { configured: true, can_configure: role !== 'ads', can_restore: false, mcc: '1234567890', identity: 'crm-reader@mre.iam.gserviceaccount.com', fingerprint: 'abcd1234', previous: null, accounts, sync: { last_ok_at: '2026-11-19T02:00:00Z', last_error: 'rate_limit', last_error_at: '2026-11-19T03:00:00Z' } }
       : { configured: false, can_configure: role !== 'ads', can_restore: false, mcc: null, identity: null, fingerprint: null, previous: null, accounts: [] } })
     if (p.endsWith('/google/configuration/')) {
       const body = JSON.parse(req.postData() || '{}')
@@ -65,10 +65,13 @@ test('Leader saves MCC + JSON key encrypted, sees accounts and reads a preview t
   await expect(panel.getByRole('status').filter({ hasText: 'Đã lưu khóa' })).toHaveCount(0)  // no stale success next to a new attempt
   await panel.getByRole('button', { name: 'Hủy' }).click()
   await expect(panel.getByRole('row').filter({ hasText: 'PH Search 01' })).toContainText('222-222-2222')
-  await expect(page.getByRole('group', { name: 'Nguồn CPQC' }).getByRole('button', { name: /Google Ads/ })).toContainText('Đang xem thử')
+  await expect(page.getByRole('group', { name: 'Nguồn CPQC' }).getByRole('button', { name: /Google Ads/ })).toContainText('Đã kết nối')
+  // ADR-0096: scheduled reads feed the GG unit; the panel says when it last read and why the last slot failed.
+  await expect(panel.getByRole('status', { name: 'Lịch đọc Google Ads' })).toContainText('khối GG')
+  await expect(panel.getByRole('status', { name: 'Lịch đọc Google Ads' })).toContainText('Google đang giới hạn lượt gọi')
   await panel.getByRole('button', { name: 'Đọc thử' }).click()
   const preview = page.getByRole('region', { name: 'Xem thử chi phí Google Ads' })
-  await expect(preview).toContainText('Chưa tính vào CPQC')
+  await expect(preview).toContainText('dùng cho khối GG')
   await expect(preview.getByRole('row').filter({ hasText: 'LINHTX-VIT-SERUM' })).toContainText('12.50')
   await expect(preview).toContainText('Tổng 13.50 PHP')
   expect(errors).toEqual([])

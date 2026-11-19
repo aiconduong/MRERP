@@ -107,7 +107,7 @@ class UnitOrdersTests(TestCase):
 
 
 class UnitReportTests(TestCase):
-    def test_cpqc_fb_is_the_whole_facebook_source_and_gg_waits_for_google(self):
+    def test_cpqc_fb_reads_the_facebook_source_and_gg_reads_google(self):
         ctx, team, other, fb, gg, test, lead = split_context()
         period = ['2026-11-01']
 
@@ -121,17 +121,25 @@ class UnitReportTests(TestCase):
         def converted(team_, start, end, refs, *a, **k):
             captured['refs'] = {r['uuid'] for r in refs}; captured['unassigned'] = k.get('include_unassigned')
             return {}, [], 'sig', {}
-        from . import cpqc
-        with patch.object(cpqc, 'report_sheet', sheet), patch.object(cpqc, 'converted', converted), \
+
+        def google_converted(ctx_, team_, start, end, refs, *a, **k):  # ADR-0096: GG reads Google Ads, not CampaignDay
+            captured['google'] = {r['uuid'] for r in refs}; captured['unassigned'] = k.get('include_unassigned')
+            return {}, [], 'gsig', {}
+        from . import cpqc, google_cost
+        with patch.object(cpqc, 'report_sheet', sheet), patch.object(cpqc, 'converted', converted),                 patch.object(google_cost, 'converted', google_converted), patch.object(google_cost, 'team_accounts', return_value=[]), \
                 patch.object(cpqc, 'report_accounts', return_value=([], None)), \
                 patch('crm_domain.webcake_reporting.apply_report_sales', side_effect=lambda r, *a, **k: r), \
                 patch('crm_domain.sheet_history.apply', side_effect=lambda r, *a, **k: r):
             query = {'team': team, 'from': '2026-11-01', 'to': '2026-11-01'}
             google = cpqc._report_cpqc({**query, 'unit': 'GG'}, ctx)
-            self.assertEqual(captured, {'refs': set(), 'unassigned': False})
-            self.assertEqual(google['groups']['employee_uuid'], [])
+            self.assertNotIn('refs', captured)  # the Facebook conversion is not used for GG
+            self.assertEqual(captured['google'], {fb, gg, test, lead})  # owners come from campaign codes, like FB
+            self.assertTrue(captured['unassigned'])  # the Google source keeps its unassigned costs
+            self.assertEqual(google['cost_source'], 'google')
+            self.assertEqual(google['metrics']['count'], 2)
             facebook = cpqc._report_cpqc({**query, 'unit': 'FB'}, ctx)
             self.assertTrue(captured['unassigned'])  # the Facebook source keeps its unassigned costs
+            self.assertEqual(facebook['cost_source'], 'facebook')
             self.assertEqual(facebook['metrics']['count'], 2)
             whole = cpqc._report_cpqc(query, ctx)
             self.assertEqual(whole['metrics']['count'], 2)

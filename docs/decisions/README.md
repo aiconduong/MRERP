@@ -169,6 +169,7 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0078 — Giảm request và thời gian chờ khi thu thập CPQC](0078-cpqc-request-budget.md) — Option B Accepted và đã triển khai VPS 13/11 (slot 37–38 request, 4–5,5 phút); Option C Proposed.
 
 - [ADR-0095 — Admin "xem như" người khác, chỉ xem](0095-admin-read-only-view-as.md) — Accepted 19/11.
+- [ADR-0096 — Tự đọc chi phí Google Ads và tính vào khối GG](0096-google-ads-cost-sync.md) — Accepted 19/11 (giai đoạn 2 của ADR-0091; chưa cộng vào tổng Team và xếp hạng).
 - [ADR-0093 — Yêu cầu chính thức và luồng phê duyệt trên ERP](0093-official-request-approval.md) — Accepted 19/11 (đã hiện thực; WhatsApp chờ OD-30, kho ASSETCONTROL chờ OD-32).
 - [ADR-0091 — Đọc Google Ads qua MCC của từng Team, bắt đầu bằng màn xem thử](0091-google-ads-reader-per-team-mcc.md) — Accepted 18/11 (giai đoạn 1: xem thử).
 - [ADR-0090 — Giao diện mới cho Cấu hình kết nối và quyền vào màn](0090-connection-settings-redesign.md) — Accepted 18/11.

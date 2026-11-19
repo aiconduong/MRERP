@@ -66,7 +66,10 @@ class ReportFreshnessView(APIView):
     def get(self, request):
         team = allowed_team(request.auth, request.query_params.get('team'))
         period = dates(request.query_params.get('from'), request.query_params.get('to'))
-        accounts, selected = report_accounts(request.auth, team, request.query_params.get('account'))
+        # ADR-0096: in the GG unit the account filter names a Google account, not a Facebook one.
+        from .ads_units import selected_unit
+        google = selected_unit(request.auth, team, request.query_params.get('unit')) == 'GG'
+        accounts, selected = report_accounts(request.auth, team, None if google else request.query_params.get('account'))
         ids = [a.pk for a in accounts if not selected or str(a.pk) == selected]
         coverage = CampaignCoverage.objects.filter(account_id__in=ids, date__in=period)
         rows = list(coverage.order_by('account_id', 'date').values_list('account_id', 'date', 'reset_id'))
@@ -101,6 +104,9 @@ class ReportFreshnessView(APIView):
             basis.append(list(ProductReference.objects.filter(team_uuid=team).order_by('uuid').values_list('uuid','name','aliases','version')))
         from .sales_reconciliation import version as reconciliation_version
         basis.append(reconciliation_version(team, period))
+        from .models import GoogleAdsSync
+        basis.append(list(GoogleAdsSync.objects.filter(account__connection__team_uuid=team, state='ok', date_from__lte=period[-1],
+                                                       date_to__gte=period[0]).order_by('pk').values_list('pk', 'finished_at')))
         version = hashlib.sha256(json.dumps(basis, default=str).encode()).hexdigest()
         latest = coverage.aggregate(date=Max('date'))['date']
         # A latest day is complete only when every scoped account has coverage.

@@ -42,7 +42,7 @@ test('Google unit says it has no cost source yet', async ({ page }) => {
   await page.route('**/api/v1/auth/session/', route => route.fulfill({ json: { authenticated: true, auth_method: 'native', employee_uuid: 'lead', display_name: 'QA', capabilities: [] } }))
   await page.route('**/api/v1/crm/reports/**', route => route.fulfill({ json: { source: 'facebook_sheet', groups: { employee_uuid: [], employee_date: [], date: [] }, metrics: { count: 0, value: '0', ad_cost: '0' }, accounts: [] } }))
   await page.goto('/crm/ads?team=trend%3AGG&from=2026-11-01&to=2026-11-30')
-  await expect(page.getByRole('status').filter({ hasText: 'Chưa có nguồn Google' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Khối GG: chi phí lấy từ Google Ads' })).toBeVisible()
 })
 
 test('Ads Facebook employee sees only its unit', async ({ page }) => {

@@ -4,8 +4,11 @@ import { request } from '../../api'
 /** ADR-0091: one Google Ads source per Team (MCC + service-account key). Phase 1: preview only, not CPQC. */
 const url = '/api/v1/crm/google/configuration/'
 type Account = { customer_id: string; name: string; currency: string; timezone: string; manager: boolean; status: string; available: boolean }
+const SYNC_ERRORS: Record<string, string> = { permission: 'service account chưa có quyền trên MCC', not_read_only: 'service account không phải vai trò Chỉ đọc',
+  not_approved: 'project Google Cloud chưa được cấp mức Explorer', rate_limit: 'Google đang giới hạn lượt gọi', token: 'khóa không đăng nhập được Google', network: 'chưa kết nối được bộ đọc Google' }
 type Config = { configured: boolean; can_configure: boolean; can_restore: boolean; mcc: string | null; identity: string | null; fingerprint: string | null
-  previous: { fingerprint: string; mcc: string | null; saved_at: string | null } | null; accounts: Account[] }
+  previous: { fingerprint: string; mcc: string | null; saved_at: string | null } | null; accounts: Account[]
+  sync?: { last_ok_at: string | null; last_error: string | null; last_error_at: string | null } | null }
 type Challenge = { nonce: string; revision: string; public_key: string; actor: string; source: string }
 type Campaign = { campaign_id: string; name: string; status: string; total: string; days: Record<string, string> }
 type Preview = { account: { customer_id: string; name: string; currency: string }; from: string; to: string; fetched_at: string | null; campaigns: Campaign[]; total: string }
@@ -115,9 +118,12 @@ export function GoogleAdsPanel({ team, onChanged }: { team: string; onChanged?: 
     </dl>
     <div className="table-wrap"><table className="cx-table"><caption className="sr-only">Tài khoản Google Ads dưới MCC</caption><thead><tr><th>Tài khoản</th><th>Mã</th><th>Tiền tệ</th><th className="cx-hide-sm">Múi giờ</th><th>Trạng thái</th></tr></thead>
       <tbody>{config.accounts.map(a => <tr key={a.customer_id}><td>{a.name || '—'}{a.manager && <small> · MCC</small>}</td><td>{formatCustomer(a.customer_id)}</td><td>{a.currency}</td><td className="cx-hide-sm">{a.timezone}</td><td><span className={`cx-state ${!a.available ? 'off' : a.status === 'ENABLED' ? 'ok' : 'off'}`}>{!a.available ? 'Không còn trong MCC' : a.status === 'ENABLED' ? 'Đang hoạt động' : a.status || '—'}</span></td></tr>)}</tbody></table></div>
+    <p className="cx-muted" role="status" aria-label="Lịch đọc Google Ads">CRM tự đọc chi phí cùng giờ với Facebook và tính vào <b>khối GG</b> của Team (chưa cộng vào tổng Team và xếp hạng).{' '}
+      {config.sync?.last_ok_at ? `Lần đọc gần nhất: ${new Date(config.sync.last_ok_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}.` : 'Chưa có lượt đọc theo lịch.'}
+      {config.sync?.last_error && <b className="cx-sync-error"> Lượt gần nhất lỗi: {SYNC_ERRORS[config.sync.last_error] ?? 'không đọc được Google'}; khung giờ sau sẽ thử lại.</b>}</p>
     <section className="cx-preview" aria-label="Xem thử chi phí Google Ads">
       <h3>Xem thử chi phí theo campaign</h3>
-      <p className="cx-muted">Chỉ để xem tên campaign và chi phí. <b>Chưa tính vào CPQC, báo cáo hay xếp hạng.</b></p>
+      <p className="cx-muted">Đọc ngay một kỳ tối đa 31 ngày để đối chiếu tên campaign và chi phí. Kết quả cũng được dùng cho khối GG.</p>
       <div className="cx-fields">
         <label>Tài khoản<select value={account} onChange={e => setAccount(e.target.value)}>{readable.map(a => <option key={a.customer_id} value={a.customer_id}>{a.name} · {formatCustomer(a.customer_id)}</option>)}</select></label>
         <label>Từ ngày<input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)}/></label>

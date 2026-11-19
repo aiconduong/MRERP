@@ -11,7 +11,7 @@
 - Related open decision: [OD-29](open-decisions.md). ADR này giải quyết phần Google Ads của OD-29. TikTok và Shopee vẫn Chưa quyết định.
 - Supersedes: `Không có`
 - Superseded by: `Không có`
-- Status rationale: Người dùng duyệt ngày 18/11/2026 ("Duyệt, bắt đầu"). Giai đoạn 1 (xem thử) được hiện thực; giai đoạn 2 cần ADR riêng.
+- Status rationale: Người dùng duyệt ngày 18/11/2026 ("Duyệt, bắt đầu"). Giai đoạn 1 (xem thử) được hiện thực; giai đoạn 2 (đọc theo lịch, tính vào khối GG) là [ADR-0096](0096-google-ads-cost-sync.md).
 
 ## Bối cảnh
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { request } from '../api'
 import { sheetMoney, type ReportMetrics } from './crm-api'
 
-type Account = { account_id: string; name: string; currency: string; timezone: string }
+type Account = { account_id: string; name: string; currency: string; timezone: string; platform?: 'facebook' | 'google' }
 type Preview = { uuid: string; before: ReportMetrics; after: ReportMetrics; sheet: ReportMetrics; issues: string[]; people: ({ name: string; employee_code: string; sheet_ad_cost: string | null; difference: string | null } & ReportMetrics)[] }
 const base = '/api/v1/crm/cpqc/policies/'
 export function CpqcSettings({ team, from, to, onSaved }: { team: string; from: string; to: string; onSaved: () => void }) {
@@ -42,8 +42,8 @@ export function CpqcSettings({ team, from, to, onSaved }: { team: string; from: 
       <p>Áp dụng cho Team và kỳ đang chọn: <strong>{from} – {to}</strong>. Chỉ quy đổi chi phí Facebook; số đơn và doanh số giữ nguồn Sheet.</p>
       {!team ? <p>Chọn Team trước.</p> : <>
         <fieldset disabled={busy}><legend>Nguồn và căn cứ tính</legend>
-          {accounts.length === 0 && <p>Chưa có tài khoản Facebook được cấp cho Team. Cấp nguồn trong Campaign Facebook trước.</p>}
-          {accounts.map(a => <div key={a.account_id} className="cpqc-account"><label><input type="checkbox" checked={a.account_id in rates} onChange={e => { const next = { ...rates }; if (e.target.checked) next[a.account_id] = a.currency === 'VND' ? '1' : ''; else delete next[a.account_id]; setRates(next); edited() }}/>{a.name} · {a.account_id} · {a.currency} · {a.timezone}</label>{a.account_id in rates && <label>Tỷ giá VND / {a.currency}<input aria-label={`Tỷ giá ${a.name}`} inputMode="decimal" value={rates[a.account_id]} onChange={e => { setRates({ ...rates, [a.account_id]: e.target.value }); edited() }} placeholder="Theo Sheet đã xác nhận"/></label>}</div>)}
+          {accounts.length === 0 && <p>Chưa có tài khoản Facebook hoặc Google Ads được cấp cho Team. Cấp nguồn trong Cấu hình kết nối trước.</p>}
+          {accounts.map(a => <div key={a.account_id} className="cpqc-account"><label><input type="checkbox" checked={a.account_id in rates} onChange={e => { const next = { ...rates }; if (e.target.checked) next[a.account_id] = a.currency === 'VND' ? '1' : ''; else delete next[a.account_id]; setRates(next); edited() }}/>{a.platform === 'google' && <b>Google Ads · </b>}{a.name} · {a.account_id} · {a.currency} · {a.timezone}</label>{a.account_id in rates && <label>Tỷ giá VND / {a.currency}<input aria-label={`Tỷ giá ${a.name}`} inputMode="decimal" value={rates[a.account_id]} onChange={e => { setRates({ ...rates, [a.account_id]: e.target.value }); edited() }} placeholder="Theo Sheet đã xác nhận"/></label>}</div>)}
           <label>Campaign được tính<select value={mode} onChange={e => { setMode(e.target.value); edited() }}><option value="">Chọn quy tắc đã đối chiếu</option><option value="all_recognized">Tất cả campaign đã nhận diện nhân sự</option><option value="selected">Danh sách campaign đã đối chiếu với Sheet</option></select></label>
           {mode === 'selected' && <label>Khóa campaign hợp lệ, mỗi dòng một khóa<textarea value={campaigns} onChange={e => { setCampaigns(e.target.value); edited() }} placeholder="act_123/456"/></label>}
           <label>Căn cứ tỷ giá, điều kiện lọc và nguồn Sheet<textarea value={evidence} maxLength={2000} onChange={e => { setEvidence(e.target.value); edited() }} placeholder="Ghi trang/ô Sheet, kỳ áp dụng, người xác nhận; không nhập token."/></label>

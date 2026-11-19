@@ -3,8 +3,8 @@
 ERP marks a Team as split (`teams[].units == ['FB', 'GG']`) and sends `unit_scope`
 ({team_uuid: unit}) for an Ads Facebook/Google employee of a split Team: who sees which unit
 comes from the HR job title. What a unit contains follows Team -> platform -> person (ADR-0094):
-- costs: the Team's own source of that platform (Facebook token -> FB). Google costs are not in
-  CRM reports yet (ADR-0091 phase 2), so GG has no cost rows;
+- costs: the Team's own source of that platform (Facebook token -> FB). Google costs are not in the
+  campaign screens, but the CPQC report reads the GG unit from the Team's Google Ads reads (ADR-0096);
 - orders: the platform stored on the order (fbclid / gclid of the Ladipage link); an order of
   unknown platform follows its Ads person's title (Ads Google -> GG, anyone else -> FB).
 A unit never widens what the Team scope allows.
@@ -14,7 +14,8 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 UNIT_TITLES = {'FB': {'Ads Facebook'}, 'GG': {'Ads Google'}}
 NOT_STAFF = {'leader', 'manager', 'ceo'}
-# Units whose cost source CRM reads today. Google joins with ADR-0091 phase 2.
+# Units whose cost source the campaign screens read (Facebook tables). The CPQC report reads the GG unit
+# from Google Ads (ADR-0096, cpqc._report_cpqc); campaign lists stay Facebook only.
 COST_SOURCES = {'FB'}
 # Where each order-like model keeps its platform ('facebook' / 'google' / '').
 PLATFORM_FIELD = {'Order': 'webcake_report__source__platform', 'WebcakeWebhookInbox': 'platform'}

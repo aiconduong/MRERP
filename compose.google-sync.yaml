@@ -1,0 +1,29 @@
+# ADR-0096: scheduled Google Ads cost reads. Its own small service on the CRM image, so the Facebook
+# worker (crm-worker) is never changed. Reaches only the CRM database and google-ads-reader (mTLS);
+# it holds no Google key. Apply after compose.google-ads.yaml.
+services:
+  google-sync-worker:
+    extends:
+      file: compose.webcake-test.yaml
+      service: webcake-webhook-worker
+    image: ${CRM_VPS_IMAGE:?Set versioned CRM image}
+    profiles: [google-sync]
+    command: [python, manage.py, google_sync, --loop]
+    user: "${VPS_CONFIG_UID:-1001}:${VPS_CONFIG_GID:-1001}"
+    networks: [crm-data, reader-private]
+    cpus: 0.2
+    mem_limit: 192m
+    restart: unless-stopped
+    environment:
+      CRM_ENV: production
+      CRM_REDIS_URL: redis://crm-redis:6379/0
+      CRM_REPORT_CACHE_ENABLED: "true"
+      CRM_REPORT_CACHE_URL: redis://report-cache:6379/0
+      CRM_ALLOWED_HOSTS: ${PUBLIC_DOMAIN},crm-backend,localhost,127.0.0.1
+      MRERP_CONTEXT_URL: http://backend:8000/api/v1/integrations/crm/context/
+    volumes:
+      - ./config-private/crm-session/client:/run/crm-session:ro
+      - ./.secrets/google-reader-tls/client:/run/google-reader-client:ro
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}

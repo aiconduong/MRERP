@@ -673,8 +673,8 @@ class ProductReference(models.Model):
         constraints = [models.UniqueConstraint(fields=['team_uuid', 'name_key'], name='product_reference_team_key')]
 
 
-# ADR-0091: Google Ads, read through each Team's MCC by the isolated google-ads-reader. Phase 1 is
-# a preview only: nothing here feeds CPQC, reports or rankings. Facebook tables stay untouched.
+# ADR-0091: Google Ads, read through each Team's MCC by the isolated google-ads-reader. ADR-0096 (phase 2):
+# scheduled reads feed the GG unit of CPQC reports only (not Team totals or rankings). Facebook tables stay untouched.
 class GoogleAdsConnection(models.Model):
     uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     team_uuid = models.UUIDField(unique=True)
@@ -715,3 +715,24 @@ class GoogleAdsCampaignDay(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['account', 'campaign_id', 'date'], name='google_campaign_day')]
+
+
+class GoogleAdsSync(models.Model):
+    """ADR-0096: one read of one Google account over a date range (scheduled slot or manual preview).
+    A successful read replaces that account's days in the range; a failed one changes no cost row, so
+    missing data never becomes zero. Reports treat a day as observed only when an `ok` read covered it."""
+    account = models.ForeignKey(GoogleAdsAccount, on_delete=models.PROTECT, related_name='syncs')
+    kind = models.CharField(max_length=10)  # schedule | preview
+    slot = models.DateTimeField(null=True, blank=True)
+    date_from = models.DateField()
+    date_to = models.DateField()
+    state = models.CharField(max_length=10)  # ok | error
+    error_code = models.CharField(max_length=32, blank=True)
+    operations = models.PositiveIntegerField(default=0)
+    rows = models.PositiveIntegerField(default=0)
+    started_at = models.DateTimeField()
+    finished_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['account', 'slot'], condition=models.Q(kind='schedule'), name='google_sync_once_per_slot')]
+        indexes = [models.Index(fields=['account', 'state', 'date_to'], name='google_sync_cover')]

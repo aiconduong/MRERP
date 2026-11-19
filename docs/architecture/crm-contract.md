@@ -619,14 +619,14 @@ Người dùng xác nhận 17/11/2026: tỷ giá luôn theo ô CEO/kế toán đ
 
 - Bộ đọc riêng `google-ads-reader` (mTLS): `GET /v1/gteam-…/status|accounts|costs?account=&from=&to=` (tối đa 31 ngày, chỉ tài khoản dưới MCC của nguồn) và `POST /configuration/status|challenge|rotate|restore|remove` ở cổng cấu hình riêng. Chỉ `googleAds:search` với GAQL cố định; khóa lưu trong bộ đọc, giữ một bản trước. Lưu khóa chỉ khi service account có vai trò `READ_ONLY` trên MCC.
 - CRM: `GET/POST google/configuration/?team` (`challenge`, `rotate` với `envelope` + `source`, `restore`, `remove`); `GET google/sources/`; `POST google/accounts/refresh/`; `GET/POST google/preview/` (`team, account, from, to`). Đọc: như màn Cấu hình kết nối (ADR-0090). Ghi và đọc thử mới: CEO, Admin hoặc Leader của Team.
-- Bảng `GoogleAdsConnection`, `GoogleAdsAccount`, `GoogleAdsCampaignDay` (migration 0044), tách khỏi bảng Facebook. Bản xem thử không vào CPQC, báo cáo hay xếp hạng (`counts_in_cpqc: false`).
+- Bảng `GoogleAdsConnection`, `GoogleAdsAccount`, `GoogleAdsCampaignDay` (migration 0044), tách khỏi bảng Facebook. Bản xem thử không vào CPQC, báo cáo hay xếp hạng (`counts_in_cpqc: false`). ADR-0096: bảng `GoogleAdsSync` (migration 0046) ghi mỗi lượt đọc; service `google-sync-worker` (`manage.py google_sync --loop`, image CRM, `compose.google-sync.yaml`) đọc ở 13 khung giờ của Facebook; báo cáo CPQC khối GG đọc `google_cost.converted` (gán theo mã đầu tên campaign, tỷ giá theo `customer_id` trong `CpqcPolicy`, thiếu lượt đọc hoặc tỷ giá thì để trống). `google/configuration/` trả thêm `sync` (lần đọc gần nhất, lỗi gần nhất).
 
 ## Khối Ads trong Team — ADR-0092
 
 - **Ngữ cảnh:** mỗi Team có `units` (`['FB','GG']` hoặc rỗng); có thêm `unit_scope` `{team_uuid: 'FB'|'GG'}` cho Ads Facebook/Google của Team được chia.
 - **Tham số `unit`** (hoặc `team=<uuid>:FB`, middleware `TeamUnitMiddleware` tách ra) ở: `campaigns/report`, `campaigns/cost-details`, `reports/` (CPQC), `reports/products*`, `orders`, `exports/orders`, `webcake/review*`, `company-orders/review`.
 - **Phạm vi khối (ADR-0094, thay cách cũ theo chức danh):** Team → nền tảng → người.
-  - Chi phí: FB = toàn bộ nguồn Facebook của Team (gồm "Chưa phân bổ", nhân sự lịch sử); GG = nguồn Google, hiện trống tới giai đoạn 2 ADR-0091.
+  - Chi phí: FB = toàn bộ nguồn Facebook của Team (gồm "Chưa phân bổ", nhân sự lịch sử); GG = nguồn Google của Team (ADR-0096), chưa cộng vào tổng Team, Tổng hợp MKT và xếp hạng.
   - Đơn: cột `platform` (`WebcakeWebhookInbox.platform`, `WebcakeSourceOrder.platform`; đơn sổ qua `webcake_report__source__platform`) từ `fbclid` / `gclid|gbraid|wbraid` của link Ladipage; trống thì theo chức danh (Ads Google → GG, còn lại → FB).
   - Người thấy khối nào vẫn theo chức danh (`unit_scope`).
 - **Kiểm tra:** khối không thuộc Team → 400; khác khối được giao → 403; không gửi `unit` → bị buộc vào khối được giao.

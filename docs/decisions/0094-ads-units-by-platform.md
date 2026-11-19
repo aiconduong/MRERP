@@ -11,6 +11,7 @@
 - Related open decision: `Không có`
 - Supersedes: phần "khối = người có chức danh" của [ADR-0092](0092-ads-units-in-team.md). Phần sơ đồ khối và quyền xem theo chức danh vẫn giữ.
 - Superseded by: `Không có`
+- Cập nhật 19/11/2026: khối GG đã có chi phí Google theo [ADR-0096](0096-google-ads-cost-sync.md).
 - Status rationale: Khối theo chức danh làm chi phí Facebook của một người chức danh Google rơi vào khối GG, và chi phí không rõ người bị mất khỏi khối.
 
 ## Decision

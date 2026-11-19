@@ -223,7 +223,8 @@ def converted(team, start, end, refs, override=None, include_traces=True, nonzer
         policy=next((p for p in reversed(policies) if p.date_from<=day<=p.date_to),None)
         if not policy:
             issues.add('Chưa xác nhận quy tắc CPQC cho một số ngày.');continue
-        configs = [c for c in policy.rules['accounts'] if not account_uuid or c['account_id'] in account_map]
+        # ADR-0096: Google accounts (10-digit customer ids) share the policy but belong to the GG unit.
+        configs = [c for c in policy.rules['accounts'] if not c['account_id'].isdigit() and (not account_uuid or c['account_id'] in account_map)]
         sums={str(e['uuid']):Decimal(0) for e in refs};valid_sources=0;complete=policy.inventory_complete
         if include_unassigned:
             sums[UNASSIGNED] = Decimal(0)
@@ -282,16 +283,25 @@ def report_cpqc(params,ctx,override=None):
 
 def _report_cpqc(params,ctx,override=None):
     team=allowed_team(ctx,params.get('team'))
-    accounts, selected_account = report_accounts(ctx, team, params.get('account'))
+    from .ads_units import selected_unit, unit_people
+    # ADR-0096: the GG unit reads the Team's Google Ads costs; the whole Team and FB stay Facebook only.
+    google = selected_unit(ctx, team, params.get('unit')) == 'GG'
+    if google:
+        from . import google_cost
+        accounts = google_cost.team_accounts(team)
+        selected_account = identifier(params['account']) if params.get('account') else None
+        if selected_account and selected_account not in {str(a.pk) for a in accounts}:
+            raise PermissionDenied('Tài khoản quảng cáo ngoài phạm vi được xem.')
+    else:
+        accounts, selected_account = report_accounts(ctx, team, params.get('account'))
     period=dates(params.get('from'),params.get('to'));start,end=period[0],period[-1]
     # Sheet CHI PHÍ details are never used by the CPQC report (it builds its own product costs).
     sheet=report_sheet(params,ctx,False)
-    # ADR-0094: FB = the Team's whole Facebook source (None: no narrowing); GG = no Google cost source yet (empty).
-    from .ads_units import unit_people
-    unit_members=unit_people(ctx,team,params.get('unit'))
+    # ADR-0094: FB = the Team's whole Facebook source (None: no narrowing); ADR-0096: GG = the Team's whole Google source.
+    unit_members=None if google else unit_people(ctx,team,params.get('unit'))
     # A changed roster must not remove already published costs from a Team.
     # Retain the recorded identity; never reassign money to today's employee.
-    if (ctx.get('team_read_access') or ctx['role'] in {'ceo','leader','rewards_reader'}) and not params.get('employee') and unit_members is None:
+    if (ctx.get('team_read_access') or ctx['role'] in {'ceo','leader','rewards_reader'}) and not params.get('employee') and unit_members is None and not google:
         present = {p['employee_uuid'] for p in sheet['groups']['employee_uuid']}
         # Same rows as joining the coverage table, but as EXISTS limited to the period:
         # the join made Postgres re-scan each day's snapshots per coverage row (~3-4 s).
@@ -320,7 +330,19 @@ def _report_cpqc(params,ctx,override=None):
     # Product costs need spending traces, not the zero-spend campaign inventory.
     # Coverage still determines confirmed zero versus missing data independently.
     show_unassigned = (ctx.get('team_read_access') or ctx['role'] in {'ceo', 'leader', 'rewards_reader'}) and not params.get('employee') and unit_members is None
-    costs,issues,signature,traces=converted(team,start,end,refs,override,include_traces=product_view,nonzero_only=product_view,account_uuid=selected_account,include_unassigned=show_unassigned)
+    if google:
+        costs,issues,signature,traces=google_cost.converted(ctx,team,start,end,refs,include_traces=product_view,nonzero_only=product_view,account_uuid=selected_account,include_unassigned=show_unassigned)
+        # Owners found by campaign code but missing from the Sheet roster still get their row.
+        present = {p['employee_uuid'] for p in sheet['groups']['employee_uuid']}
+        named = {str(e['uuid']): e for e in ctx.get('performance_employees', ctx['employees'])}
+        spenders = {eid for (eid, _), data in costs.items() if eid != UNASSIGNED and Decimal(data.get('ad_cost') or '0') != 0}
+        for eid in sorted(spenders - present):
+            person = {'key':f'{team}/{eid}','employee_uuid':eid,'team_uuid':team,
+                      'name':named.get(eid, {}).get('name') or 'Nhân sự trong lịch sử','employee_code':named.get(eid, {}).get('code', '')}
+            sheet['groups']['employee_uuid'].append(person)
+            sheet['groups']['employee_date'].extend({**person,'date':str(day),'value':None,'count':None,'ad_cost':None} for day in period)
+    else:
+        costs,issues,signature,traces=converted(team,start,end,refs,override,include_traces=product_view,nonzero_only=product_view,account_uuid=selected_account,include_unassigned=show_unassigned)
     daily=[]
     for row in sheet['groups']['employee_date']:
         data=costs.get((row['employee_uuid'],row['date']),{'ad_cost':None,'cost_complete':False})
@@ -340,11 +362,14 @@ def _report_cpqc(params,ctx,override=None):
                           'ad_cost':data.get('ad_cost'), 'cost_complete':False, 'ratio_applicable':False})
     result=summarize_report(daily,people,period,{team:True},'facebook_sheet')
     result['issues']=issues;result['source_signature']=signature
-    result['accounts']=[{'uuid':str(a.pk),'account_id':a.account_id,'name':a.name} for a in accounts]
+    account_ids = {str(a.pk): (a.customer_id if google else a.account_id) for a in accounts}
+    result['accounts']=[{'uuid':str(a.pk),'account_id':account_ids[str(a.pk)],'name':a.name} for a in accounts]
     result['selected_account']=selected_account
     if show_unassigned:
         result['unassigned_ad_cost'] = format(sum((Decimal(r.get('ad_cost') or '0') for r in unassigned),Decimal(0)),'f')
-    result['definitions']='CPQC Facebook = chi phí campaign hợp lệ × tỷ giá đã xác nhận; số đơn/doanh số từ Sheet. Không cộng CPQC Sheet. Phạm vi Facebook, chưa gồm nguồn quảng cáo khác.'
+    result['definitions']=('CPQC Google (khối GG) = chi phí campaign Google hợp lệ × tỷ giá đã xác nhận cho từng tài khoản; gán nhân sự theo mã đầu tên campaign. Chưa cộng vào tổng Team và xếp hạng.'
+                           if google else 'CPQC Facebook = chi phí campaign hợp lệ × tỷ giá đã xác nhận; số đơn/doanh số từ Sheet. Không cộng CPQC Sheet. Phạm vi Facebook, chưa gồm nguồn quảng cáo khác.')
+    result['cost_source'] = 'google' if google else 'facebook'
     if product_view:
         visible_ids = {p['employee_uuid'] for p in people if p['employee_uuid']}
         # Product labels are campaign-derived: Ads may inspect only their own labels.
@@ -352,7 +377,7 @@ def _report_cpqc(params,ctx,override=None):
             if params.get('employee') and params['employee'] != ctx['employee_uuid']:
                 raise PermissionDenied('Chỉ xem sản phẩm của chính mình.')
             visible_ids &= {ctx['employee_uuid']}
-        result['product_costs'] = product_costs(period, costs, traces, visible_ids, team, {a.account_id: a.name for a in accounts})
+        result['product_costs'] = product_costs(period, costs, traces, visible_ids, team, {account_ids[str(a.pk)]: a.name for a in accounts})
         if show_unassigned:
             result['product_costs']['unassigned_ad_cost'] = result['unassigned_ad_cost']
         names = {p['employee_uuid']: p for p in people}
@@ -391,10 +416,15 @@ def product_costs(period, costs, traces, visible_ids, team=None, account_names=N
         if eid not in visible_ids:
             continue
         for row in rows:
-            if row['name'] not in resolved_names:
-                resolved_names[row['name']] = resolve_campaign(row['name'], catalog)
-            reference = resolved_names[row['name']]
-            product = reference['name'] if catalog else campaign_product(row['name'])
+            google = row.get('platform') == 'google'
+            if (google, row['name']) not in resolved_names:
+                if google:
+                    from .google_cost import product_reference
+                    resolved_names[(google, row['name'])] = product_reference(row['name'], catalog)
+                else:
+                    resolved_names[(google, row['name'])] = resolve_campaign(row['name'], catalog)
+            reference = resolved_names[(google, row['name'])]
+            product = reference['name'] if catalog or google else campaign_product(row['name'])
             references[product] = reference['product_uuid']
             key = (product, day)
             with localcontext() as ctx:
@@ -450,7 +480,9 @@ class PolicyView(APIView):
         team=allowed_team(request.auth,request.query_params.get('team'))
         accounts=CampaignAccount.objects.filter(connection__team_uuid=team,available=True).order_by('name')
         history=CpqcPolicy.objects.filter(team_uuid=team,committed_at__isnull=False).order_by('-committed_at')[:30]
-        return Response({'accounts':[{'account_id':a.account_id,'name':a.name,'currency':a.currency,'timezone':a.timezone} for a in accounts], 'history':[{'uuid':str(p.pk),'from':str(p.date_from),'to':str(p.date_to),'rules':p.rules,'evidence':p.evidence,'committed_at':p.committed_at} for p in history]})
+        from .google_cost import team_accounts
+        google=[{'account_id':g.customer_id,'name':g.name,'currency':g.currency,'timezone':g.timezone,'platform':'google'} for g in team_accounts(team)]
+        return Response({'accounts':[{'account_id':a.account_id,'name':a.name,'currency':a.currency,'timezone':a.timezone,'platform':'facebook'} for a in accounts]+google, 'history':[{'uuid':str(p.pk),'from':str(p.date_from),'to':str(p.date_to),'rules':p.rules,'evidence':p.evidence,'committed_at':p.committed_at} for p in history]})
 
     @extend_schema(request=OpenApiTypes.OBJECT,responses=OpenApiTypes.OBJECT)
     def post(self,request):
@@ -466,7 +498,11 @@ class PolicyView(APIView):
             WriteLock.objects.select_for_update().get(pk=1)
             list(CampaignConnection.objects.select_for_update().filter(team_uuid=team))
             accounts,covers,_,signature=sources(team,period[0],period[-1])
-            rules=rules_input(data.get('rules',{}),accounts)
+            # ADR-0096: the Team's Google accounts take a rate in the same policy (GG unit only).
+            from types import SimpleNamespace
+            from .google_cost import team_accounts
+            google=[SimpleNamespace(account_id=g.customer_id,currency=g.currency) for g in team_accounts(team)]
+            rules=rules_input(data.get('rules',{}),list(accounts)+google)
             if rules['mode']=='selected':
                 known=set(CampaignDay.objects.filter(reset_id__in=[c.reset_id for c in covers],date__range=(period[0],period[-1])).values_list('reset__account__account_id','campaign_id'))
                 if any(tuple(key.split('/')) not in known for key in rules['campaigns']):

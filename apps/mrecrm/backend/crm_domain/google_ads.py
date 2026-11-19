@@ -25,7 +25,7 @@ from rest_framework.views import APIView
 
 from .campaign_source import _manager
 from .campaigns import allowed_team
-from .models import Audit, GoogleAdsAccount, GoogleAdsCampaignDay, GoogleAdsConnection, WriteLock
+from .models import Audit, GoogleAdsAccount, GoogleAdsCampaignDay, GoogleAdsConnection, GoogleAdsSync, WriteLock
 from .reader_client import NoRedirect
 from .webcake_manage import require_connections
 
@@ -126,6 +126,18 @@ def accounts_payload(connection):
             for a in connection.accounts.order_by('manager', 'name')]
 
 
+def sync_payload(connection):
+    """Last scheduled read of the Team's accounts (ADR-0096): when CRM last got Google costs, and the last error."""
+    if not connection:
+        return None
+    syncs = GoogleAdsSync.objects.filter(account__connection=connection, kind='schedule')
+    ok = syncs.filter(state='ok').order_by('-finished_at').first()
+    last = syncs.order_by('-finished_at').first()
+    return {'last_ok_at': ok.finished_at.isoformat() if ok else None,
+            'last_error': last.error_code if last and last.state == 'error' else None,
+            'last_error_at': last.finished_at.isoformat() if last and last.state == 'error' else None}
+
+
 class GoogleConfigurationView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
@@ -147,7 +159,8 @@ class GoogleConfigurationView(APIView):
         return Response({'configured': configured, 'can_configure': can_configure, 'can_restore': bool(previous),
                          'mcc': connection.mcc_id if configured else None, 'identity': connection.identity if configured else None,
                          'fingerprint': connection.source_revision[:8] if configured else None, 'previous': previous,
-                         'accounts': accounts_payload(connection) if configured else []},
+                         'accounts': accounts_payload(connection) if configured else [],
+                         'sync': sync_payload(connection) if configured else None},
                         headers={'Cache-Control': 'private, no-store'})
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
@@ -253,7 +266,7 @@ def preview_payload(account, start, end):
     fetched = days.order_by('-fetched_at').values_list('fetched_at', flat=True).first()
     return {'account': {'customer_id': account.customer_id, 'name': account.name, 'currency': account.currency, 'timezone': account.timezone},
             'from': start.isoformat(), 'to': end.isoformat(), 'fetched_at': fetched.isoformat() if fetched else None,
-            'campaigns': rows, 'total': money(sum(d.cost_micros for d in days)), 'counts_in_cpqc': False}
+            'campaigns': rows, 'total': money(sum(d.cost_micros for d in days)), 'counts_in_cpqc': False, 'counts_in_gg_unit': True}
 
 
 def period(start_value, end_value):
@@ -291,21 +304,45 @@ class GooglePreviewView(APIView):
         team = scope(request, data['team'], write=True)  # each read spends the Team's Google quota
         start, end = period(data['from'], data['to'])
         account = self.account(request, team, data['account'])
-        connection = account.connection
-        if not connection.source_revision:
+        if not account.connection.source_revision:
             raise ValidationError('Team chưa có khóa Google Ads.')
+        read_costs(account, start, end, 'preview')
+        return Response(preview_payload(account, start, end))
+
+
+def read_costs(account, start, end, kind, record=None):
+    """Read one account's campaign costs and replace its days in [start, end] (ADR-0096).
+
+    Every attempt is recorded as a GoogleAdsSync. A failed read deletes nothing: earlier rows stay and
+    the days are simply not covered by an `ok` read, so a report shows them as missing, never as zero."""
+    connection = account.connection
+    started = timezone.now()
+
+    def finish(**values):
+        if record is not None:  # a scheduled slot reserved its row before reading
+            GoogleAdsSync.objects.filter(pk=record.pk).update(**values)
+            record.refresh_from_db()
+            return record
+        return GoogleAdsSync.objects.create(account=account, kind=kind, date_from=start, date_to=end, started_at=started, **values)
+    try:
         result = read(connection.source_id, 'costs', account=account.customer_id, **{'from': start.isoformat(), 'to': end.isoformat()},
                       revision=connection.source_revision)
-        rows, now = result.get('data'), timezone.now()
+        rows = result.get('data')
         if not isinstance(rows, list):
             raise ReaderError('invalid_data')
-        currency = str((result.get('account') or {}).get('currency') or account.currency)[:8]
-        with transaction.atomic():
-            GoogleAdsCampaignDay.objects.filter(account=account, date__range=(start, end)).delete()
-            GoogleAdsCampaignDay.objects.bulk_create([GoogleAdsCampaignDay(
-                account=account, campaign_id=str(r['campaign_id'])[:20], name=str(r.get('name', ''))[:255], status=str(r.get('status', ''))[:32],
-                date=date.fromisoformat(r['date']), cost_micros=int(r['cost_micros']), currency=currency,
-                source_revision=connection.source_revision, fetched_at=now)
-                for r in rows if isinstance(r, dict) and start.isoformat() <= str(r.get('date', '')) <= end.isoformat()
-                and re.fullmatch(r'\d{1,18}', str(r.get('cost_micros', '')))])
-        return Response(preview_payload(account, start, end))
+    except ReaderError as error:
+        finish(state='error', error_code=error.code, finished_at=timezone.now())
+        raise
+    now = timezone.now()
+    currency = str((result.get('account') or {}).get('currency') or account.currency)[:8]
+    kept = [GoogleAdsCampaignDay(
+        account=account, campaign_id=str(r['campaign_id'])[:20], name=str(r.get('name', ''))[:255], status=str(r.get('status', ''))[:32],
+        date=date.fromisoformat(r['date']), cost_micros=int(r['cost_micros']), currency=currency,
+        source_revision=connection.source_revision, fetched_at=now)
+        for r in rows if isinstance(r, dict) and start.isoformat() <= str(r.get('date', '')) <= end.isoformat()
+        and re.fullmatch(r'\d{1,18}', str(r.get('cost_micros', '')))]
+    operations = result.get('operations') if isinstance(result.get('operations'), int) else 0
+    with transaction.atomic():
+        GoogleAdsCampaignDay.objects.filter(account=account, date__range=(start, end)).delete()
+        GoogleAdsCampaignDay.objects.bulk_create(kept)
+        return finish(state='ok', error_code='', operations=max(0, operations), rows=len(kept), finished_at=now)
