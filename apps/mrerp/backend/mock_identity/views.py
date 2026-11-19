@@ -81,6 +81,9 @@ class SessionView(APIView):
     @extend_schema(responses=SessionResponseSerializer)
     def get(self, request):
         payload = actor_payload(request.user) if request.user.is_authenticated else {"authenticated": False}
+        if request.user.is_authenticated:
+            from identity_domain.view_as import view_as_payload
+            payload.update(view_as_payload(request))
         payload["csrf_token"] = get_token(request)
         payload['csrf_cookie_name'] = settings.CSRF_COOKIE_NAME
         payload['auth_method'] = settings.IDENTITY_MODE

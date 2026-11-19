@@ -1005,6 +1005,57 @@ paths:
               schema:
                 $ref: '#/components/schemas/SessionResponse'
           description: ''
+  /api/v1/auth/view-as/:
+    post:
+      operationId: api_v1_auth_view_as_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ViewAsRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ViewAsRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ViewAsRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+        '400':
+          description: No response body
+        '403':
+          description: No response body
+    delete:
+      operationId: api_v1_auth_view_as_destroy
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/auth/view-as/options/:
+    get:
+      operationId: api_v1_auth_view_as_options_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ViewAsOption'
+          description: ''
   /api/v1/dashboard/:
     get:
       operationId: api_v1_dashboard_retrieve
@@ -10069,11 +10120,13 @@ components:
     Positions:
       type: object
       properties:
-        treasurer:
-          type: string
-          format: uuid
-          nullable: true
-        assistant:
+        treasurers:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 2
+        payment_accountant:
           type: string
           format: uuid
           nullable: true
@@ -10081,23 +10134,22 @@ components:
           type: string
           format: uuid
           nullable: true
-        accountants:
+        assistants:
           type: array
           items:
             type: string
             format: uuid
       required:
-      - assistant
       - chief_accountant
-      - treasurer
+      - payment_accountant
     PositionsView:
       type: object
       properties:
-        treasurer:
-          allOf:
-          - $ref: '#/components/schemas/Person'
-          nullable: true
-        assistant:
+        treasurers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Person'
+        payment_accountant:
           allOf:
           - $ref: '#/components/schemas/Person'
           nullable: true
@@ -10105,7 +10157,7 @@ components:
           allOf:
           - $ref: '#/components/schemas/Person'
           nullable: true
-        accountants:
+        assistants:
           type: array
           items:
             $ref: '#/components/schemas/Person'
@@ -10117,18 +10169,23 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Person'
+        accountant_candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/Person'
         delegation:
           type: object
           additionalProperties: {}
           nullable: true
       required:
-      - accountants
-      - assistant
+      - accountant_candidates
+      - assistants
       - candidates
       - ceo
       - chief_accountant
       - delegation
-      - treasurer
+      - payment_accountant
+      - treasurers
     Post:
       type: object
       properties:
@@ -11077,6 +11134,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DebugPersona'
+        can_view_as:
+          type: boolean
+        view_as:
+          type: object
+          additionalProperties: {}
+          nullable: true
       required:
       - authenticated
     Share:
@@ -11600,12 +11663,40 @@ components:
       enum:
       - direct
       - assistant
+      - ceo_assistant
       - delegation
       type: string
       description: |-
         * `direct` - Trực tiếp
-        * `assistant` - Trợ lý duyệt thay
+        * `assistant` - Kế toán thanh toán duyệt thay Thủ quỹ
+        * `ceo_assistant` - Trợ lý duyệt thay CEO
         * `delegation` - Theo uỷ quyền của CEO
+    ViewAsOption:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        team:
+          type: string
+          nullable: true
+      required:
+      - code
+      - name
+      - team
+      - uuid
+    ViewAsRequest:
+      type: object
+      properties:
+        employee_uuid:
+          type: string
+          format: uuid
+      required:
+      - employee_uuid
   securitySchemes:
     CRMAutomationSignature:
       type: http

@@ -12,6 +12,9 @@ export type Session = {
   product_entitlements?: string[]
   csrf_token?: string
   mock_identity?: boolean
+  // ADR-0095: Admin read-only view-as.
+  can_view_as?: boolean
+  view_as?: { real_username: string; real_name: string; real_code: string | null } | null
   debug_personas?: Array<{ username: string; label: string }>
   must_change_password?: boolean
 }
@@ -530,7 +533,7 @@ export type ApprovalStatus = 'in_review' | 'rejected' | 'approved' | 'cancelled'
 export type ApprovalPerson = { uuid: string; code: string; name: string }
 export type ApprovalResourceType = { uuid: string; code: string; name: string; is_active: boolean; sort: number }
 export type ApprovalFile = { uuid: string; name: string; size: number; content_type: string; round: number; download_url: string; preview_url: string | null }
-export type ApprovalDecision = { round: number; step: number; step_label: string; action: 'approve' | 'reject' | 'skip' | 'resubmit' | 'cancel'; via: 'direct' | 'assistant' | 'delegation'; delegation_day: string | null; actor: ApprovalPerson | null; note: string; created_at: string }
+export type ApprovalDecision = { round: number; step: number; step_label: string; action: 'approve' | 'reject' | 'skip' | 'resubmit' | 'cancel'; via: 'direct' | 'assistant' | 'ceo_assistant' | 'delegation'; delegation_day: string | null; actor: ApprovalPerson | null; note: string; created_at: string }
 export type ApprovalRequest = {
   uuid: string; code: string; title: string; kind: ApprovalKind; kind_label: string; group: ApprovalGroup | null; group_label: string | null
   resource_type: ApprovalResourceType | null; quantity: number | null; amount: number | null; due_date: string | null; level: ApprovalLevel | null
@@ -550,6 +553,6 @@ export type ApprovalArchive = {
   calendar: { key: number; count: number; tone: 'ok' | 'open' | 'bad' }[]; results: ApprovalRequest[]; truncated: boolean
 }
 export type ApprovalPositions = {
-  treasurer: ApprovalPerson | null; assistant: ApprovalPerson | null; chief_accountant: ApprovalPerson | null; accountants: ApprovalPerson[]
-  ceo: ApprovalPerson[]; candidates: ApprovalPerson[]; delegation: { day: string; delegate: ApprovalPerson } | null
+  treasurers: ApprovalPerson[]; payment_accountant: ApprovalPerson | null; chief_accountant: ApprovalPerson | null; assistants: ApprovalPerson[]
+  ceo: ApprovalPerson[]; candidates: ApprovalPerson[]; accountant_candidates: ApprovalPerson[]; delegation: { day: string; delegate: ApprovalPerson } | null
 }

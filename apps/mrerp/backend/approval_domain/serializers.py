@@ -203,19 +203,20 @@ class FormOptionsSerializer(serializers.Serializer):
 
 
 class PositionsSerializer(serializers.Serializer):
-    treasurer = serializers.UUIDField(allow_null=True)
-    assistant = serializers.UUIDField(allow_null=True)
+    treasurers = serializers.ListField(child=serializers.UUIDField(), required=False, max_length=2)
+    payment_accountant = serializers.UUIDField(allow_null=True)
     chief_accountant = serializers.UUIDField(allow_null=True)
-    accountants = serializers.ListField(child=serializers.UUIDField(), required=False)
+    assistants = serializers.ListField(child=serializers.UUIDField(), required=False)
 
 
 class PositionsViewSerializer(serializers.Serializer):
-    treasurer = PersonSerializer(allow_null=True)
-    assistant = PersonSerializer(allow_null=True)
+    treasurers = PersonSerializer(many=True)
+    payment_accountant = PersonSerializer(allow_null=True)
     chief_accountant = PersonSerializer(allow_null=True)
-    accountants = PersonSerializer(many=True)
+    assistants = PersonSerializer(many=True)
     ceo = PersonSerializer(many=True)
     candidates = PersonSerializer(many=True)
+    accountant_candidates = PersonSerializer(many=True)
     delegation = serializers.DictField(allow_null=True)
 
 
@@ -238,10 +239,12 @@ def positions_view(user):
         holders[item.position].append(person(item.employee))
     delegation = access.delegation_today()
     candidates = access._usable(Employee.objects.all()).order_by("employee_code")
+    from people_domain.job_titles import ACCOUNTANT
     return {
-        "treasurer": (holders["treasurer"] or [None])[0], "assistant": (holders["assistant"] or [None])[0],
-        "chief_accountant": (holders["chief_accountant"] or [None])[0], "accountants": holders["accountant"],
+        "treasurers": holders["treasurer"], "payment_accountant": (holders["payment_accountant"] or [None])[0],
+        "chief_accountant": (holders["chief_accountant"] or [None])[0], "assistants": holders["ceo_assistant"],
         "ceo": [person(e) for e in Employee.objects.filter(pk__in=access.ceo_ids())],
         "candidates": [person(e) for e in candidates],
+        "accountant_candidates": [person(e) for e in candidates.filter(job_title=ACCOUNTANT)],
         "delegation": {"day": delegation.day, "delegate": person(delegation.delegate)} if delegation else None,
     }

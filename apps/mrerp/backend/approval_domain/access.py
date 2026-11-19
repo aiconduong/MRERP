@@ -41,10 +41,14 @@ def role_holders(request, step):
     if step == 0:
         return leader_ids(request.requester_team_id)
     if step == 1:
-        return position_holders(P.TREASURER) + position_holders(P.ASSISTANT)
+        return position_holders(P.TREASURER) + position_holders(P.PAYMENT_ACCOUNTANT)
     if step == 2:
-        return ceo_ids()
+        return ceo_ids() + position_holders(P.CEO_ASSISTANT)
     return position_holders(P.CHIEF_ACCOUNTANT)
+
+
+def is_ceo_or_admin(employee):
+    return employee.rank == Employee.Rank.CEO or bool(employee.identity_user_id and employee.identity_user.is_superuser)
 
 
 def step_actor_ids(request, step=None):
@@ -54,13 +58,14 @@ def step_actor_ids(request, step=None):
     if step == 0:
         ids = leader_ids(request.requester_team_id)
     elif step == 1:
-        treasurer, assistant = position_holders(P.TREASURER), position_holders(P.ASSISTANT)
-        # A treasurer holding today's CEO delegation leaves the treasurer step to the assistant.
-        if delegation and delegation.delegate_id in treasurer:
-            treasurer = []
-        ids = treasurer + assistant
+        treasurers, payment = position_holders(P.TREASURER), position_holders(P.PAYMENT_ACCOUNTANT)
+        # A treasurer holding today's CEO delegation leaves the treasurer step to the other treasurer or the payment accountant.
+        if delegation:
+            treasurers = [pk for pk in treasurers if pk != delegation.delegate_id]
+        ids = treasurers + payment
     elif step == 2:
-        ids = ceo_ids()
+        # The CEO, any Trợ lý (always), and today's delegate.
+        ids = ceo_ids() + position_holders(P.CEO_ASSISTANT)
         if delegation and delegation.delegate_id not in ids:
             delegate = _usable(Employee.objects.filter(pk=delegation.delegate_id)).first()
             if delegate:
@@ -78,8 +83,10 @@ def step_actor_ids(request, step=None):
 
 
 def via_for(request, actor_id, step):
-    if step == 1 and actor_id in position_holders(P.ASSISTANT) and actor_id not in position_holders(P.TREASURER):
+    if step == 1 and actor_id in position_holders(P.PAYMENT_ACCOUNTANT) and actor_id not in position_holders(P.TREASURER):
         return RequestDecision.Via.ASSISTANT, None
+    if step == 2 and actor_id not in ceo_ids() and actor_id in position_holders(P.CEO_ASSISTANT):
+        return RequestDecision.Via.CEO_ASSISTANT, None
     if step == 2 and actor_id not in ceo_ids():
         delegation = delegation_today()
         if delegation and delegation.delegate_id == actor_id:
@@ -102,11 +109,11 @@ def can_decide(user, request):
 
 
 def is_finance(user, actor=None):
-    """Lưu trữ: Thủ quỹ, Trợ lý, Kế toán trưởng, Kế toán, CEO and Admin (superuser)."""
+    """Lưu trữ: Thủ quỹ, Kế toán thanh toán, Kế toán trưởng, CEO and Admin (superuser)."""
     actor = actor or get_actor_employee(user)
     if user.is_superuser or actor.rank == Employee.Rank.CEO:
         return True
-    return ApprovalPosition.objects.filter(employee=actor).exists()
+    return ApprovalPosition.objects.filter(employee=actor, position__in=[P.TREASURER, P.PAYMENT_ACCOUNTANT, P.CHIEF_ACCOUNTANT]).exists()
 
 
 def can_manage_settings(user):
@@ -127,8 +134,10 @@ def visible_queryset(user):
     led = TeamLeadership.objects.filter(leader=actor, team__is_active=True).values("team_id")
     scope = Q(requester=actor) | Q(requester_team_id__in=led) | Q(decisions__actor=actor)
     positions = set(ApprovalPosition.objects.filter(employee=actor).values_list("position", flat=True))
-    if positions & {P.TREASURER, P.ASSISTANT}:
+    if positions & {P.TREASURER, P.PAYMENT_ACCOUNTANT}:
         scope |= Q(furthest_step__gte=1)
+    if P.CEO_ASSISTANT in positions:
+        scope |= Q(furthest_step__gte=2)
     if P.CHIEF_ACCOUNTANT in positions:
         scope |= Q(furthest_step__gte=3)
     return qs.filter(scope).distinct()
@@ -140,5 +149,5 @@ def archive_queryset(user):
 
     actor = get_actor_employee(user)
     if not is_finance(user, actor):
-        raise PermissionDenied("Chỉ Thủ quỹ, Kế toán, Kế toán trưởng, CEO và Admin được xem Lưu trữ.")
+        raise PermissionDenied("Chỉ Thủ quỹ, Kế toán thanh toán, Kế toán trưởng, CEO và Admin được xem Lưu trữ.")
     return OfficialRequest.objects.select_related("requester", "requester_team", "resource_type")

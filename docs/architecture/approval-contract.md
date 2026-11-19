@@ -45,15 +45,16 @@ Lỗi theo định dạng chung `{code, detail, correlation_id, errors?}`:
 
 | Hành động | Được phép |
 |---|---|
-| Tạo | Nhân sự có tài khoản đang hoạt động và đang thử việc hoặc chính thức |
+| Tạo | Bất kỳ ai có tài khoản đang hoạt động và đang thử việc hoặc chính thức, kể cả CEO và Admin. Yêu cầu của CEO/Admin bỏ bước Leader và bước CEO; không có Team thì bỏ bước Leader |
 | Quyết bước Leader | Leader (`TeamLeadership`) của Team người tạo, trừ chính người tạo |
-| Quyết bước Thủ quỹ | Thủ quỹ hoặc Trợ lý. Khi Thủ quỹ đang nhận uỷ quyền CEO trong ngày, chỉ Trợ lý |
-| Quyết bước CEO | Employee `rank=ceo`, hoặc người đang nhận uỷ quyền còn hiệu lực ngày hôm nay |
+| Quyết bước Thủ quỹ | Một trong tối đa 2 Thủ quỹ, hoặc Kế toán thanh toán. Thủ quỹ đang nhận uỷ quyền CEO thì không quyết bước này |
+| Quyết bước CEO | Employee `rank=ceo`, Trợ lý (`ceo_assistant`, ghi `via=ceo_assistant`), hoặc người đang nhận uỷ quyền còn hiệu lực ngày hôm nay |
 | Quyết bước cuối | Kế toán trưởng |
 | Luật chung | Không duyệt yêu cầu của mình; không duyệt hai bước khác nhau của cùng yêu cầu; một quyết định cho mỗi người, mỗi bước, mỗi lần trình (ràng buộc unique trong DB) |
 | Trình lại, huỷ | Chỉ người tạo |
 | Xem danh sách và chi tiết | Người tạo; Leader của Team người tạo; người đã từng quyết; Thủ quỹ và Trợ lý khi yêu cầu đã tới bước 2; Kế toán trưởng khi đã tới bước 4; CEO; superuser; người đang duyệt được (ví dụ người nhận uỷ quyền) |
-| Lưu trữ, zip, xem chi tiết và tệp toàn công ty | Thủ quỹ, Trợ lý, Kế toán trưởng, Kế toán, CEO, superuser |
+| Lưu trữ, zip, xem chi tiết và tệp toàn công ty | Thủ quỹ, Kế toán thanh toán, Kế toán trưởng, CEO, superuser |
+| Gán vị trí Kế toán thanh toán và Kế toán trưởng | Chỉ nhận Employee có `job_title="Kế toán"` (400 nếu sai) |
 | Cài đặt vị trí, loại tài nguyên | Quyền `approval_domain.manage_approval_settings` (nhóm People CEO) và superuser |
 | Uỷ quyền | Chỉ Employee `rank=ceo` |
 

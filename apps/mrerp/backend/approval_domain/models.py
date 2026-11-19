@@ -16,11 +16,15 @@ class ApprovalPosition(TimeStampedModel):
 
     class Position(models.TextChoices):
         TREASURER = "treasurer", "Thủ quỹ"
-        ASSISTANT = "assistant", "Trợ lý · Kế toán thanh toán"
+        PAYMENT_ACCOUNTANT = "payment_accountant", "Kế toán thanh toán"
         CHIEF_ACCOUNTANT = "chief_accountant", "Kế toán trưởng"
-        ACCOUNTANT = "accountant", "Kế toán"
+        CEO_ASSISTANT = "ceo_assistant", "Trợ lý"
 
-    SINGLE = (Position.TREASURER, Position.ASSISTANT, Position.CHIEF_ACCOUNTANT)
+    # User-confirmed 19/11/2026: up to two treasurers; one payment accountant; one chief accountant; any number of assistants.
+    SINGLE = (Position.PAYMENT_ACCOUNTANT, Position.CHIEF_ACCOUNTANT)
+    MAX_TREASURERS = 2
+    # Both accounting positions require the ERP job title "Kế toán".
+    ACCOUNTING = (Position.PAYMENT_ACCOUNTANT, Position.CHIEF_ACCOUNTANT)
 
     uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     position = models.CharField(max_length=24, choices=Position.choices)
@@ -30,7 +34,7 @@ class ApprovalPosition(TimeStampedModel):
         ordering = ["position", "created_at"]
         constraints = [
             models.UniqueConstraint(fields=["position", "employee"], name="approval_position_unique_holder"),
-            models.UniqueConstraint(fields=["position"], condition=~Q(position="accountant"), name="approval_position_single_holder"),
+            models.UniqueConstraint(fields=["position"], condition=Q(position__in=["payment_accountant", "chief_accountant"]), name="approval_position_single_holder"),
         ]
 
 
@@ -177,7 +181,8 @@ class RequestDecision(models.Model):
 
     class Via(models.TextChoices):
         DIRECT = "direct", "Trực tiếp"
-        ASSISTANT = "assistant", "Trợ lý duyệt thay"
+        ASSISTANT = "assistant", "Kế toán thanh toán duyệt thay Thủ quỹ"
+        CEO_ASSISTANT = "ceo_assistant", "Trợ lý duyệt thay CEO"
         DELEGATION = "delegation", "Theo uỷ quyền của CEO"
 
     uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -185,7 +190,7 @@ class RequestDecision(models.Model):
     round = models.PositiveSmallIntegerField()
     step = models.PositiveSmallIntegerField()
     action = models.CharField(max_length=12, choices=Action.choices)
-    via = models.CharField(max_length=12, choices=Via.choices, default=Via.DIRECT)
+    via = models.CharField(max_length=16, choices=Via.choices, default=Via.DIRECT)
     delegation_day = models.DateField(null=True, blank=True)
     actor = models.ForeignKey(Employee, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     actor_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+")

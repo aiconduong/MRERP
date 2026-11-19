@@ -36,3 +36,5 @@ class SessionResponseSerializer(serializers.Serializer):
     csrf_token = serializers.CharField(required=False)
     mock_identity = serializers.BooleanField(required=False)
     debug_personas = DebugPersonaSerializer(many=True, required=False)
+    can_view_as = serializers.BooleanField(required=False)
+    view_as = serializers.DictField(required=False, allow_null=True)

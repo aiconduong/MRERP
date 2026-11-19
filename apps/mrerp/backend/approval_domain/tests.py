@@ -44,22 +44,23 @@ class Base(APITestCase):
         call_command("seed_demo", password="Test-Only-1234!", verbosity=0)
         staff_group = Group.objects.get(name="People Staff")
 
-        def make(username, code, team=None):
+        def make(username, code, team=None, job_title=""):
             user = U.objects.create_user(username=username, password="x")
             user.groups.set([staff_group])
-            Employee.objects.create(identity_user=user, employee_code=code, display_name=code, team=team, employment_status="official")
+            Employee.objects.create(identity_user=user, employee_code=code, display_name=code, team=team, employment_status="official", job_title=job_title)
             return user
 
         alpha = Team.objects.get(code="ALPHA")
         cls.tq = make("tq.demo", "TQ01")
-        cls.tl = make("tl.demo", "TL01")
-        cls.ktt = make("ktt.demo", "KTT01")
-        cls.kt = make("kt.demo", "KT01")
+        cls.tl = make("tl.demo", "TL01", job_title="Kế toán")      # Kế toán thanh toán
+        cls.ktt = make("ktt.demo", "KTT01", job_title="Kế toán")   # Kế toán trưởng
+        cls.kt = make("kt.demo", "KT01")                            # Trợ lý (duyệt thay CEO)
+        cls.tq2 = make("tq2.demo", "TQ02")
         cls.ngoc = make("ngoc.demo", "NG01", alpha)
         cls.admin = make("admin.demo", "MRE0")
         cls.admin.is_superuser = True
         cls.admin.save()
-        for user, position in [(cls.tq, "treasurer"), (cls.tl, "assistant"), (cls.ktt, "chief_accountant"), (cls.kt, "accountant")]:
+        for user, position in [(cls.tq, "treasurer"), (cls.tl, "payment_accountant"), (cls.ktt, "chief_accountant"), (cls.kt, "ceo_assistant")]:
             ApprovalPosition.objects.create(position=position, employee=user.employee_profile)
 
     def setUp(self):
@@ -194,15 +195,52 @@ class FlowTests(Base):
     def test_skips_and_route_errors(self):
         leader = self.create("leader")
         self.assertEqual((leader.status_code, leader.data["current_step"]), (201, 1), leader.data)
-        accountant = self.create("kt")
-        self.assertEqual((accountant.status_code, accountant.data["current_step"]), (201, 1), accountant.data)
+        no_team = self.create("kt")  # anyone may create; no Team skips the Leader step
+        self.assertEqual((no_team.status_code, no_team.data["current_step"]), (201, 1), no_team.data)
         beta = self.create("other")  # Team BETA has no Leader.
         self.assertEqual(beta.status_code, 400)
         self.assertIn("route", beta.data["errors"])
-        nobody = self.create("tq")  # no Team and not a 'Kế toán' position holder
-        self.assertEqual(nobody.status_code, 400)
-        ceo = self.create("ceo")  # the CEO step is skipped for the CEO's own request; no Team → blocked at Leader
-        self.assertEqual(ceo.status_code, 400)
+
+    def test_ceo_and_admin_requests_skip_leader_and_ceo(self):
+        for who in ("ceo", "admin"):
+            uuid = self.create(who).data["uuid"]
+            self.assertEqual(self.decide("tq", uuid).data["current_step"], 3, who)  # step 2 (CEO) skipped
+            skipped = set(RequestDecision.objects.filter(request_id=uuid, action="skip").values_list("step", flat=True))
+            self.assertEqual(skipped, {0, 2})
+
+    def test_assistant_approves_the_ceo_step_and_is_named(self):
+        uuid = self.create().data["uuid"]
+        self.decide("leader", uuid)
+        self.decide("tq", uuid)
+        r = self.decide("kt", uuid)  # Trợ lý, no delegation needed
+        self.assertEqual(r.data["current_step"], 3)
+        d = RequestDecision.objects.get(request_id=uuid, step=2)
+        self.assertEqual((d.via, d.actor.employee_code), ("ceo_assistant", "KT01"))
+        self.assertEqual(self.decide("ceo", uuid).status_code, 403)  # the CEO step is already decided
+
+    def test_two_treasurers_either_can_check(self):
+        self.as_("ceo")
+        body = {"treasurers": [str(self.u("tq").employee_profile.pk), str(self.u("tq2").employee_profile.pk)],
+                "payment_accountant": str(self.u("tl").employee_profile.pk), "chief_accountant": str(self.u("ktt").employee_profile.pk), "assistants": []}
+        self.assertEqual(self.client.put(f"{BASE}/settings/positions/", body, format="json").status_code, 200)
+        uuid = self.create().data["uuid"]
+        self.decide("leader", uuid)
+        self.assertEqual(self.decide("tq2", uuid).data["current_step"], 2)
+        body["treasurers"].append(str(self.u("ngoc").employee_profile.pk))
+        self.as_("ceo")
+        self.assertEqual(self.client.put(f"{BASE}/settings/positions/", body, format="json").status_code, 400)
+
+    def test_accounting_positions_require_the_accountant_job_title(self):
+        self.as_("ceo")
+        body = {"treasurers": [str(self.u("tq").employee_profile.pk)], "payment_accountant": str(self.u("ngoc").employee_profile.pk),
+                "chief_accountant": str(self.u("ktt").employee_profile.pk), "assistants": []}
+        r = self.client.put(f"{BASE}/settings/positions/", body, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("payment_accountant", r.data["errors"])
+        body["payment_accountant"], body["chief_accountant"] = str(self.u("tl").employee_profile.pk), str(self.u("ngoc").employee_profile.pk)
+        self.assertIn("chief_accountant", self.client.put(f"{BASE}/settings/positions/", body, format="json").data["errors"])
+        candidates = {p["code"] for p in self.client.get(f"{BASE}/settings/positions/").data["accountant_candidates"]}
+        self.assertEqual(candidates, {"TL01", "KTT01"})
 
     def test_treasurer_creator_is_checked_by_the_assistant(self):
         alpha = Team.objects.get(code="ALPHA")
@@ -255,7 +293,7 @@ class AuthorizationTests(Base):
 
     def test_archive_only_for_finance_group(self):
         self.create()
-        for who, expected in [("staff", 403), ("leader", 403), ("tq", 200), ("tl", 200), ("ktt", 200), ("kt", 200), ("ceo", 200), ("admin", 200)]:
+        for who, expected in [("staff", 403), ("leader", 403), ("kt", 403), ("tq", 200), ("tl", 200), ("ktt", 200), ("ceo", 200), ("admin", 200)]:
             self.as_(who)
             self.assertEqual(self.client.get(f"{BASE}/archive/").status_code, expected, who)
             z = self.client.get(f"{BASE}/archive/zip/")
@@ -283,14 +321,14 @@ class AuthorizationTests(Base):
         self.assertEqual(self.client.get(f"{BASE}/archive/", {"year": today.year, "month": 13}).status_code, 400)
 
     def test_settings_ceo_and_admin_only_delegation_ceo_only(self):
-        body = {"treasurer": str(self.u("ngoc").employee_profile.pk), "assistant": str(self.u("tl").employee_profile.pk),
-                "chief_accountant": str(self.u("ktt").employee_profile.pk), "accountants": [str(self.u("kt").employee_profile.pk)]}
+        body = {"treasurers": [str(self.u("ngoc").employee_profile.pk)], "payment_accountant": str(self.u("tl").employee_profile.pk),
+                "chief_accountant": str(self.u("ktt").employee_profile.pk), "assistants": [str(self.u("kt").employee_profile.pk)]}
         for who, expected in [("staff", 403), ("tq", 403), ("ceo", 200), ("admin", 200)]:
             self.as_(who)
             self.assertEqual(self.client.put(f"{BASE}/settings/positions/", body, format="json").status_code, expected, who)
         self.assertEqual(ApprovalPosition.objects.get(position="treasurer").employee.employee_code, "NG01")
         self.as_("admin")
-        self.assertEqual(self.client.post(f"{BASE}/settings/delegation/", {"delegate_uuid": body["assistant"]}, format="json").status_code, 403)
+        self.assertEqual(self.client.post(f"{BASE}/settings/delegation/", {"delegate_uuid": body["payment_accountant"]}, format="json").status_code, 403)
         self.assertEqual(self.client.post(f"{BASE}/settings/resource-types/", {"name": "MiniMax"}, format="json").status_code, 201)
         self.as_("staff")
         self.assertEqual(self.client.post(f"{BASE}/settings/resource-types/", {"name": "X"}, format="json").status_code, 403)

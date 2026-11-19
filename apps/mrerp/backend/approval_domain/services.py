@@ -69,11 +69,14 @@ def _log(request, *, step, action, actor=None, user=None, note="", via=RequestDe
 
 def _skip_reason(request, step):
     holders = access.role_holders(request, step)
+    # User-confirmed 19/11/2026: anyone may create; a CEO's or Admin's own request skips the Leader and CEO steps.
+    if step in (0, 2) and access.is_ceo_or_admin(request.requester):
+        return "Yêu cầu của CEO hoặc Admin."
     if step == 0:
         if request.requester_id in holders:
             return "Người tạo là Leader của Team."
-        if not request.requester_team_id and ApprovalPosition.objects.filter(employee_id=request.requester_id, position=ApprovalPosition.Position.ACCOUNTANT).exists():
-            return "Kế toán không thuộc Team, bỏ bước Leader."
+        if not request.requester_team_id:
+            return "Người tạo không thuộc Team nào."
         return None
     if not access.step_actor_ids(request, step) and request.requester_id in holders:
         return "Người tạo giữ vị trí của bước này."
@@ -102,11 +105,9 @@ def _enter(request, user):
 def missing_positions(request):
     """Steps nobody could decide for this creator (shown before sending, enforced on create)."""
     problems = []
-    if not request.requester_team_id and _skip_reason(request, 0) is None:
-        problems.append("Bạn chưa thuộc Team nào nên không có Leader xác nhận.")
-    elif request.requester_team_id and _skip_reason(request, 0) is None and not access.step_actor_ids(request, 0):
+    if _skip_reason(request, 0) is None and not access.step_actor_ids(request, 0):
         problems.append("Team của bạn chưa có Leader.")
-    labels = {1: "Thủ quỹ hoặc Trợ lý", 2: "CEO", 3: "Kế toán trưởng"}
+    labels = {1: "Thủ quỹ hoặc Kế toán thanh toán", 2: "CEO hoặc Trợ lý", 3: "Kế toán trưởng"}
     for step, label in labels.items():
         if not access.step_actor_ids(request, step) and _skip_reason(request, step) is None:
             problems.append(f"Chưa có {label}. Liên hệ CEO hoặc Admin để gán.")
@@ -324,18 +325,27 @@ def cancel(*, user, request, expected_version=None):
 
 
 # ---------- settings ----------
-def set_positions(*, user, treasurer, assistant, chief_accountant, accountants):
+def set_positions(*, user, treasurers, payment_accountant, chief_accountant, assistants):
     if not access.can_manage_settings(user):
         raise PermissionDenied("Chỉ CEO hoặc Admin được đổi người duyệt.")
-    wanted = {ApprovalPosition.Position.TREASURER: [treasurer] if treasurer else [],
-              ApprovalPosition.Position.ASSISTANT: [assistant] if assistant else [],
-              ApprovalPosition.Position.CHIEF_ACCOUNTANT: [chief_accountant] if chief_accountant else [],
-              ApprovalPosition.Position.ACCOUNTANT: list(dict.fromkeys(accountants or []))}
+    Pos = ApprovalPosition.Position
+    treasurers = list(dict.fromkeys(treasurers or []))
+    if len(treasurers) > ApprovalPosition.MAX_TREASURERS:
+        raise ValidationError({"treasurers": "Tối đa 2 Thủ quỹ."})
+    wanted = {Pos.TREASURER: treasurers,
+              Pos.PAYMENT_ACCOUNTANT: [payment_accountant] if payment_accountant else [],
+              Pos.CHIEF_ACCOUNTANT: [chief_accountant] if chief_accountant else [],
+              Pos.CEO_ASSISTANT: list(dict.fromkeys(assistants or []))}
     ids = {pk for values in wanted.values() for pk in values}
     found = {e.pk: e for e in access._usable(Employee.objects.filter(pk__in=ids))}
     missing = [str(pk) for pk in ids if pk not in found]
     if missing:
         raise ValidationError({"employees": "Nhân sự không còn hợp lệ hoặc chưa có tài khoản."})
+    from people_domain.job_titles import ACCOUNTANT
+    for position in ApprovalPosition.ACCOUNTING:
+        for pk in wanted[position]:
+            if found[pk].job_title != ACCOUNTANT:
+                raise ValidationError({position: f"{Pos(position).label} phải có chức danh \"{ACCOUNTANT}\" trong hồ sơ ERP."})
     with transaction.atomic():
         before = {p: list(ApprovalPosition.objects.filter(position=p).values_list("employee__employee_code", flat=True)) for p in wanted}
         ApprovalPosition.objects.all().delete()

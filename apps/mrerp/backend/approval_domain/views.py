@@ -268,7 +268,7 @@ class PositionsView(APIView):
     def put(self, request):
         payload = PositionsSerializer(data=request.data)
         payload.is_valid(raise_exception=True)
-        services.set_positions(user=request.user, **{k: payload.validated_data.get(k) for k in ("treasurer", "assistant", "chief_accountant", "accountants")})
+        services.set_positions(user=request.user, **{k: payload.validated_data.get(k) for k in ("treasurers", "payment_accountant", "chief_accountant", "assistants")})
         return Response(positions_view(request.user))
 
 

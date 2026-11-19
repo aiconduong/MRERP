@@ -24,7 +24,7 @@ export function ApprovalChain({ item }: { item: ApprovalRequestDetail }) {
             const later = current && item.status === 'in_review' && step > item.current_step
             if (!log && !now && !later) return null
             const tone = log ? ({ approve: 'ok', reject: 'bad', skip: 'skip', cancel: 'bad' } as Record<string, string>)[log.action] ?? '' : now ? 'now' : ''
-            const how = log?.via === 'assistant' ? ' · duyệt thay' : log?.via === 'delegation' ? ` · theo uỷ quyền CEO ${log.delegation_day?.slice(8, 10)}/${log.delegation_day?.slice(5, 7)}` : ''
+            const how = log?.via === 'assistant' ? ' · Kế toán thanh toán duyệt thay Thủ quỹ' : log?.via === 'ceo_assistant' ? ' · Trợ lý duyệt thay CEO' : log?.via === 'delegation' ? ` · theo uỷ quyền CEO ${log.delegation_day?.slice(8, 10)}/${log.delegation_day?.slice(5, 7)}` : ''
             return <li key={step}>
               <span className={`rq-mk ${tone}`}>{log?.action === 'approve' ? <AppIcon name="check" size={12}/> : log?.action === 'reject' ? <AppIcon name="close" size={12}/> : log?.action === 'skip' ? '–' : step + 1}</span>
               <div>

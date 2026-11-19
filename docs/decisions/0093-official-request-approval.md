@@ -196,6 +196,13 @@ Về sau, nếu CRM cần biết một khoản chi đã được duyệt (ví d�
 - **Kho ASSETCONTROL:** giai đoạn 1 (danh mục loại tài nguyên trong ERP; ô kho ghi "chưa kết nối"). Giai đoạn 2 chờ OD-32.
 - **Admin** là superuser ERP. Trên VPS, MRE0 đã là superuser (kiểm tra 19/11/2026).
 - **Tệp:** 20 MB mỗi tệp, tối đa 5 tệp mỗi lần trình, dùng bộ kiểm định dạng chung của ERP.
+- **Bổ sung 19/11/2026 chiều (người dùng chốt):**
+  - Thủ quỹ: tối đa **2 người**.
+  - "Trợ lý · Kế toán thanh toán" đổi thành **Kế toán thanh toán**, vẫn duyệt thay Thủ quỹ. Người được chọn phải có chức danh **"Kế toán"** trong hồ sơ ERP; Kế toán trưởng cũng vậy.
+  - Dòng "Kế toán" đổi thành **Trợ lý**: luôn duyệt được bước CEO, không cần uỷ quyền. Đường duyệt ghi rõ tên, mã và "Trợ lý duyệt thay CEO".
+  - **Ai cũng tạo được yêu cầu**, kể cả CEO và Admin. Yêu cầu của CEO hoặc Admin bỏ cả bước Leader lẫn bước CEO; người không có Team thì bỏ bước Leader.
+  - Lưu trữ mở cho Thủ quỹ, Kế toán thanh toán, Kế toán trưởng, CEO và Admin. Trợ lý không xem Lưu trữ, nhưng xem được các yêu cầu đã tới bước CEO.
+  - Migration `approval_domain` 0003 giữ người đã gán: vị trí `assistant` cũ đổi thành `payment_accountant`; vị trí "Kế toán" cũ (chỉ để xem Lưu trữ) được bỏ.
 - Source of truth chi tiết: [yêu cầu](../product/approval-requirements.md), [contract và quyền](../architecture/approval-contract.md), [nghiệm thu](../testing/approval-acceptance.md).
 
 ## Consequences

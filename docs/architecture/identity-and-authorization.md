@@ -141,6 +141,10 @@ Các điểm đã chốt gồm Captain có permission nền như Staff; Leader q
 - Lưu trữ chỉ mở cho nhóm tài chính, CEO và Admin.
 - Ma trận đầy đủ: [approval-contract.md](approval-contract.md).
 
+## Admin "xem như" — 19/11/2026
+
+[ADR-0095](../decisions/0095-admin-read-only-view-as.md): superuser ERP xem được ERP như một nhân sự khác để kiểm tra quyền. Chỉ xem: máy chủ chặn mọi lệnh ghi và các cầu nối sang CRM. Tự hết sau 60 phút, có audit `identity.view_as.*`, và băng cảnh báo luôn hiện.
+
 ## Identity production ERP–CRM — 09/11/2026
 
 **Đã chốt** theo [ADR-0069](../decisions/0069-native-identity-vps-crm-access.md): native Django Identity trong deployable ERP; cùng origin ERP/CRM, phiên server-side 8 giờ/idle30 phút, CSRF và throttle. Từ 18/11/2026 không còn bắt đổi mật khẩu khi đăng nhập lần đầu ([ADR-0089](../decisions/0089-no-forced-password-change.md)); nhân sự tự đổi trong Hồ sơ khi muốn. Thay yêu cầu IdP bên ngoài cho ERP–CRM; Keycloak chỉ pilot riêng. Bridge ký Ed25519, TTL30 giây, ràng buộc phương thức/đường dẫn/cookie/CSRF/body và nonce dùng một lần. Không đọc DB chéo. Tiến độ kỹ thuật xem [readiness](../operations/vps-production-readiness.md).

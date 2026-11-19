@@ -12,14 +12,15 @@ Mọi Team gửi đề nghị chi tiền, phê duyệt thanh toán, trình ký v
 
 | Vai | Làm được |
 |---|---|
-| Nhân sự, Leader, Kế toán | Tạo yêu cầu; trình lại hoặc huỷ yêu cầu của mình |
+| Bất kỳ ai đăng nhập ERP, kể cả CEO và Admin | Tạo yêu cầu; trình lại hoặc huỷ yêu cầu của mình |
 | Leader của Team người tạo | Xác nhận bước 1 (cố định, không đổi được) |
-| Thủ quỹ | Kiểm tra bước 2, đồng ý xuất tiền |
-| Trợ lý (Kế toán thanh toán) | Duyệt thay bước Thủ quỹ |
-| CEO | Đồng ý bước 3; uỷ quyền trong ngày cho người khác duyệt thay (mặc định Thủ quỹ) |
-| Kế toán trưởng | Duyệt cuối bước 4 |
-| CEO và Admin (superuser ERP) | Chọn Thủ quỹ, Trợ lý, Kế toán trưởng, Kế toán; sửa danh mục loại tài nguyên |
-| Thủ quỹ, Trợ lý, Kế toán trưởng, Kế toán, CEO, Admin | Xem Lưu trữ |
+| Thủ quỹ (tối đa 2 người) | Kiểm tra bước 2, đồng ý xuất tiền |
+| Kế toán thanh toán (phải có chức danh "Kế toán") | Duyệt thay bước Thủ quỹ |
+| CEO | Đồng ý bước 3; uỷ quyền trong ngày cho người khác duyệt thay |
+| Trợ lý | Luôn duyệt được bước CEO; đường duyệt ghi rõ tên người duyệt |
+| Kế toán trưởng (phải có chức danh "Kế toán") | Duyệt cuối bước 4 |
+| CEO và Admin (superuser ERP) | Chọn Thủ quỹ, Kế toán thanh toán, Kế toán trưởng, Trợ lý; sửa danh mục loại tài nguyên |
+| Thủ quỹ, Kế toán thanh toán, Kế toán trưởng, CEO, Admin | Xem Lưu trữ |
 
 Mỗi người gắn với một tài khoản đăng nhập ERP. Mọi thao tác được ghi theo tài khoản đó.
 
@@ -41,9 +42,9 @@ Ghi chú:
 ## 4. Luồng
 
 1. Người tạo gửi yêu cầu. ERP báo cả luồng: "yêu cầu mới" kèm ngày cần.
-2. **Leader xác nhận.** Bỏ qua khi người tạo là Leader của Team đó, hoặc là Kế toán không thuộc Team.
-3. **Thủ quỹ kiểm tra**, hoặc Trợ lý duyệt thay.
-4. **CEO đồng ý**, hoặc người đang nhận uỷ quyền của CEO trong ngày.
+2. **Leader xác nhận.** Bỏ qua khi người tạo là Leader của Team đó, không thuộc Team nào, hoặc là CEO/Admin.
+3. **Thủ quỹ kiểm tra** (một trong hai Thủ quỹ), hoặc Kế toán thanh toán duyệt thay.
+4. **CEO đồng ý**, hoặc Trợ lý, hoặc người đang nhận uỷ quyền của CEO trong ngày. Bỏ qua khi người tạo là CEO/Admin.
 5. **Kế toán trưởng duyệt cuối.**
 
 Luật chung:
@@ -52,7 +53,7 @@ Luật chung:
 - **Từ chối không kết thúc yêu cầu.** Người tạo có hai cách xử lý:
   - bổ sung rồi trình lại: tạo lần trình mới, yêu cầu về đúng người đã từ chối, các bước đã đồng ý giữ nguyên;
   - tự bấm "Huỷ yêu cầu".
-- Không ai duyệt yêu cầu do chính mình tạo, và không ai duyệt hai bước của cùng một yêu cầu. Vì vậy khi Thủ quỹ đang nhận uỷ quyền của CEO, bước Thủ quỹ hôm đó do Trợ lý duyệt.
+- Không ai duyệt yêu cầu do chính mình tạo, và không ai duyệt hai bước của cùng một yêu cầu. Vì vậy khi một Thủ quỹ đang nhận uỷ quyền của CEO, bước Thủ quỹ hôm đó do Thủ quỹ còn lại hoặc Kế toán thanh toán duyệt.
 - Nếu người tạo là người duy nhất giữ vị trí của một bước, bước đó được ghi "bỏ qua".
 - Khi một vị trí cần cho luồng đang trống, người tạo không gửi được và ERP báo rõ vị trí còn thiếu.
 

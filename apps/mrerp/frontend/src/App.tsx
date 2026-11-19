@@ -13,6 +13,7 @@ import { FeedWorkspace } from './feed/FeedWorkspace'
 import { TaskWorkspace } from './tasks/TaskWorkspace'
 import { AppIcon } from './components/AppIcon'
 import { GlobalNotifications } from './components/GlobalNotifications'
+import { ViewAsBanner, ViewAsControl } from './components/ViewAsControl'
 import { SettingsMenu, type Theme } from './components/SettingsMenu'
 import { showProjectProgress } from './projectStatus'
 import { SettingsWorkspace } from './settings/SettingsWorkspace'
@@ -50,7 +51,8 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
 
   if (isCRM) return <CRMApp session={session} theme={theme} onThemeChange={onThemeChange} onLogout={onLogout} />
 
-  return <div className={`app-shell app-shell--${isCRM ? 'crm' : tab}`} aria-busy={switchingPersona}>
+  return <div className={`app-shell app-shell--${isCRM ? 'crm' : tab} ${session.view_as ? 'app-shell--view-as' : ''}`} aria-busy={switchingPersona}>
+    <ViewAsBanner session={session}/>
     <header className="product-bar" inert={switchingPersona}>
       <button className="product-brand" aria-label="Về Tổng quan MRERP" onClick={() => isCRM ? window.location.assign('/') : setTab('dashboard')}>
         <img src="/brand/mr-ecom-logo.png" alt="" />
@@ -72,6 +74,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
       <details className="product-mobile-switcher"><summary>{isCRM ? 'MRECRM' : 'MRERP'}</summary><nav aria-label="Chuyển sản phẩm"><a href="/" aria-current={isCRM ? undefined : 'page'}>MRERP</a><a href="https://trello.mrecomapp.click/mrekanban/" target="_blank" rel="noopener noreferrer">MREKANBAN</a>{session.product_entitlements?.includes('assetcontrol') && <a href="https://www.mrecomapp.click/" target="_blank" rel="noopener noreferrer">ASSETCONTROL</a>}<a href="/crm" target={isCRM ? undefined : '_blank'} rel="noopener noreferrer" aria-current={isCRM ? 'page' : undefined}>MRECRM</a></nav></details>
       <div className="product-bar__actions">
         {session.mock_identity && (session.debug_personas?.length ?? 0) > 0 && <label className="debug-role-switcher debug-role-switcher--dark"><span><i className="live-dot" />Vai trò</span><select aria-label="Xem theo vai trò debug" value={session.username} disabled={switchingPersona} onChange={(event) => switchPersona(event.target.value)}>{session.debug_personas?.map((persona) => <option key={persona.username} value={persona.username}>{persona.label}</option>)}</select></label>}
+        <ViewAsControl session={session}/>
         {!isCRM && <GlobalNotifications key={session.employee_uuid} refreshKey={tab} onNavigate={(target,uuid) => {setTab(target);if(target==='leave'&&uuid)setLeaveTarget({uuid,revision:Date.now()});if(target==='requests'&&uuid)setRequestTarget({uuid,revision:Date.now()})}} />}
         <SettingsMenu theme={theme} onThemeChange={onThemeChange} onOpenSettings={() => isCRM ? window.location.assign('/?workspace=settings') : setTab('settings')} onLogout={onLogout} />
         <button className="product-user" aria-label={`Mở hồ sơ của ${session.display_name}`} onClick={() => isCRM ? window.location.assign('/?workspace=profile') : setTab('profile')}>

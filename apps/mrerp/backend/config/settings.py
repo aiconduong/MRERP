@@ -119,6 +119,8 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     'identity_domain.service_signatures.ServiceSignatureMiddleware',
     'identity_domain.native.NativeSessionMiddleware',
+    # ADR-0095: Admin read-only view-as; after the native session check so the Admin's own session is validated first.
+    'identity_domain.view_as.ViewAsMiddleware',
     'identity_domain.sessions.IdentityMiddleware',
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
