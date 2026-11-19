@@ -35,7 +35,8 @@ CLIENT_DIR = Path('/run/google-reader-client')
 MESSAGES = {
     'not_configured': 'Team chưa có khóa Google Ads.',
     'token': 'Khóa service account không đăng nhập được Google. Kiểm tra lại file JSON.',
-    'permission': 'Service account chưa có quyền trên MCC, hoặc MCC không có tài khoản quảng cáo nào.',
+    'permission': ('File JSON hợp lệ nhưng email service account chưa được thêm vào MCC này. Kiểm tra lại mã MCC, '
+                   'rồi thêm email vào Google Ads → Quản trị → Quyền truy cập và bảo mật với vai trò Chỉ đọc.'),
     'not_read_only': 'Service account phải có vai trò Chỉ đọc trên MCC. Đổi vai trò trong Google Ads rồi thử lại.',
     'not_approved': 'Google Cloud project chưa được cấp quyền đọc tài khoản thật (cần mức Explorer trở lên).',
     'rate_limit': 'Google đang giới hạn số lần gọi. Thử lại sau ít phút.',

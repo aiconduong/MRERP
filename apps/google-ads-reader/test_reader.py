@@ -147,6 +147,15 @@ class ReaderTests(unittest.TestCase):
             server.dispatch(f'/v1/{SOURCE}/status')
         self.assertEqual(caught.exception.code, 'not_approved')
 
+    def test_service_account_not_added_to_mcc_is_an_access_problem_not_a_bad_key(self):
+        # Real Google reply when the key signs in but its email was never added to the MCC.
+        store()
+        self.google.fail[gads.Q_ACCESS] = (401, {}, json.dumps({'error': {'code': 401, 'status': 'UNAUTHENTICATED', 'details': [{'errors': [{'errorCode': {'authenticationError': 'NOT_ADS_USER'}}]}]}}).encode())
+        with self.assertRaises(gads.GoogleError) as caught:
+            server.dispatch(f'/v1/{SOURCE}/status')
+        self.assertEqual(caught.exception.code, 'permission')
+        self.assertEqual(gads.classify(401, {'error': {'status': 'UNAUTHENTICATED'}}), 'token')  # a truly bad credential stays 'token'
+
     def test_rotate_keeps_previous_and_restore_swaps(self):
         config = server.Configuration()
         first = config.rotate(ACTOR, envelope(config, json.dumps(KEY)), SOURCE)

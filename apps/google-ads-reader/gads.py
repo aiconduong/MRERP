@@ -304,6 +304,10 @@ def classify(status, data):
         return 'rate_limit'
     if 'CLOUD_PROJECT_NOT_APPROVED' in blob or 'DEVELOPER_TOKEN' in blob:
         return 'not_approved'
+    # The key signed in, but this service account is not a user of any Ads account: it was not added to
+    # the MCC (or the MCC id is wrong). Google sends it as 401, but it is an access problem, not a bad key.
+    if 'NOT_ADS_USER' in blob:
+        return 'permission'
     if status == 401:
         return 'token'
     if status == 403 or 'PERMISSION_DENIED' in blob or 'USER_PERMISSION_DENIED' in blob:
