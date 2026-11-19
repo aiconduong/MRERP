@@ -9,6 +9,8 @@ test('Team catalog, shared API reuse, unassigned page allocation and observed AP
  const writes:string[]=[]
  await page.route('**/api/v1/crm/webcake/manage/**',async route=>{
   const req=route.request(),u=new URL(req.url())
+  // Reading the API detail is a POST but writes nothing.
+  if(req.method()==='POST'&&u.pathname.endsWith('/configuration/'))return route.fulfill({json:{...configs[0],endpoint:'https://crm.example/webcake/receive',header:{Authorization:'Bearer qa'},content_type:'application/json',fields:[{source:'phone',target:'phone'}]}})
   if(req.method()==='POST'){
    writes.push(u.pathname);const body=req.postDataJSON()
    if(u.pathname.endsWith('/team-configuration/')){expect(body).toEqual({team_uuid:'edu'});return route.fulfill({json:{id:'team:qa',team_uuid:'edu',created:false}})}
@@ -30,11 +32,22 @@ test('Team catalog, shared API reuse, unassigned page allocation and observed AP
  await page.getByRole('button',{name:'Cấu hình API',exact:true}).click()
  await page.getByRole('button',{name:'Thêm cấu hình',exact:true}).click()
  await page.getByRole('button',{name:'Dùng cấu hình hiện có',exact:true}).click()
- await expect(page.getByLabel('API đang có')).toHaveValue('team:qa')
+ // ADR-0090 follow-up (19/11): the Team's API opens loaded, with the steps to attach a page; no Team/API picker.
+ await expect(page.getByRole('region',{name:'Thông tin API'})).toContainText('API URL')
+ await expect(page.getByText('Gắn page trên Webcake')).toBeVisible()
+ await expect(page.getByLabel('API đang có')).toHaveCount(0)
  await page.getByRole('button',{name:'Đóng',exact:true}).click()
  await page.getByRole('button',{name:'Team',exact:true}).click()
  await page.getByRole('row').filter({hasText:'EDU'}).getByRole('button',{name:'Xem page'}).click()
  await expect(page.getByRole('button',{name:'Phân bổ',exact:true})).toBeVisible()
+ // Team view: two buttons. "Kiểm tra page" asks only for the page URL; the Team is the one selected.
+ const webcake=page.getByRole('region',{name:'Webcake',exact:true})
+ await expect(webcake.getByRole('button',{name:'Thêm API'})).toHaveCount(0)
+ await expect(webcake.getByRole('button',{name:'Gắn page mới'})).toHaveCount(0)
+ await webcake.getByRole('button',{name:'Kiểm tra page',exact:true}).click()
+ await expect(page.getByLabel('URL page')).toBeVisible()
+ await expect(page.getByLabel('Team',{exact:true})).toHaveCount(0)
+ await page.getByRole('button',{name:'Đóng',exact:true}).click()
  for(const width of [1360,390]){await page.setViewportSize({width,height:900});await page.screenshot({path:`.impeccable/review/webcake-teams-${width}.png`,fullPage:true});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy()}
  await page.getByLabel('API lần gửi gần nhất',{exact:true}).selectOption('team:qa')
  await expect(page.getByText('Page mới',{exact:true})).toBeHidden()

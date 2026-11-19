@@ -33,3 +33,11 @@
 - Kế toán mất quyền xem danh sách page và cấu hình Webcake. Số liệu báo cáo không đổi.
 - Thêm nền tảng mới chỉ cần thêm một ô và một khung chi tiết; khung chung không đổi.
 - **Rollback:** đặt lại image frontend và CRM backend cũ. Không có migration.
+
+## Cập nhật 19/11/2026
+
+Người dùng chọn **hai nút** cho ô Webcake, sau khi xem mockup ba cách (`prototype/webcake-buttons/`), thay cho ba nút cũ "Thêm API", "Cấu hình API", "Gắn page mới":
+- **Cấu hình API**: dùng Team đang chọn. Team chưa có API thì tạo; có rồi thì mở sẵn URL, header, mapping và các bước gắn page trên Webcake. Chỉ CEO/Leader của Team thấy nút này.
+- **Kiểm tra page**: chỉ hỏi URL page để xem page đã gửi đơn về chưa.
+
+Lý do: lấy API chỉ làm một lần cho mỗi Team, còn kiểm tra page làm mỗi khi có page mới. Màn "Tất cả Team" giữ nút "Gắn page mới" có chọn Team. Trend Test và Sàn không hiện ở màn này vì danh sách Team của CRM đã bỏ hai Team này ([ADR-0092](0092-ads-units-in-team.md)).
