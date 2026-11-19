@@ -1,6 +1,7 @@
 import type {ComboPricing,SalesGroup} from './ComboPrice'
 import { request } from '../api'
 import { crmNavigationContext } from './team-selection'
+import { unitInUrl } from './team-units'
 
 export type Kind = 'orders' | 'costs' | 'settlements' | 'performance'
 export type CRMContext = {
@@ -55,7 +56,7 @@ export type PerformanceRow = {
 export type PerformanceReport = { month: string; team_uuid: string; metric: string; results: PerformanceRow[]; computed_totals: Record<string, string | number | null>; unassigned: EmployeeMetrics | null; definitions: string }
 const base = '/api/v1/crm/'
 export const crm = {
-  context: async () => crmNavigationContext(await request<CRMContext>(`${base}context/`)),
+  context: async () => unitInUrl(crmNavigationContext(await request<CRMContext>(`${base}context/`))),
   records: (kind: Kind, query: string) => request<{ count: number; review_count?:number; sales?:Record<string,SalesGroup[]>; groups?:Record<string,Record<string,string|number>[]>; page: number; page_size: number; results: CRMRecord[] }>(`${base}${kind}/?${query}`),
   detail: (kind: Kind, id: string) => request<CRMRecord>(`${base}${kind}/${id}/`),
   reports: (query: string) => request<Report>(`${base}reports/?${query}`),

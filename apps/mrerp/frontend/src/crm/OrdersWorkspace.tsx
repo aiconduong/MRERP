@@ -1,6 +1,6 @@
 import { historyBounds, limitHistory } from './history-access'
 import { defaultCRMTeam } from './team-selection'
-import { inUnit, teamChoices, teamOf, unitOf } from './team-units'
+import { defaultChoice, inUnit, teamChoices, teamOf, unitOf } from './team-units'
 import { ProductHistoryNotice } from './ProductReportWorkspace'
 import {request} from '../api'
 import {PhoneBlacklist} from './WebcakeControls'
@@ -14,7 +14,7 @@ import {UnifiedOrderReview} from './UnifiedOrderReview'
 import './orders-workspace.css'
 const defaults={search:'',team:'',employee:'',from:'',to:'',source:'',product:'',report_product:'',status:'',ordering:'-date'}
 export function OrdersWorkspace({context}:{context:CRMContext}){
- const [filters,setFilters]=useState(()=>{const q=limitHistory(new URLSearchParams(location.search),context);const team=q.has('employee')?'':defaultCRMTeam(context);return Object.fromEntries(Object.entries(defaults).map(([k,v])=>[k,q.get(k)??(k==='team'?team:v)])) as typeof defaults}),[expanded,setExpanded]=useState(false),[tab,setTab]=useState('accepted'),[page,setPage]=useState(1),[revision,setRevision]=useState(0)
+ const [filters,setFilters]=useState(()=>{const q=limitHistory(new URLSearchParams(location.search),context);const team=q.has('employee')?'':defaultCRMTeam(context);return Object.fromEntries(Object.entries(defaults).map(([k,v])=>[k,k==='team'?defaultChoice(context,q.get(k)??team):q.get(k)??v])) as typeof defaults}),[expanded,setExpanded]=useState(false),[tab,setTab]=useState('accepted'),[page,setPage]=useState(1),[revision,setRevision]=useState(0)
  const [reviewPending,setReviewPending]=useState(0)
  const [sales,setSales]=useState<Record<string,SalesGroup[]>>({})
  const [rows,setRows]=useState<CRMRecord[]>([]),[count,setCount]=useState(0),[pending,setPending]=useState(0),[group,setGroup]=useState('employee_day')

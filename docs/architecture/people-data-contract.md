@@ -185,5 +185,5 @@ GET employees nhận employment_status=official hoặc probation, lọc trước
 ## Cờ chia khối Ads — ADR-0092
 
 - `Team.ads_unit_split` (boolean, mặc định tắt): khi bật, CRM hiển thị đội Ads của Team thành hai khối Facebook / Google theo chức danh.
-- Migration 0014 bật cho Trend Ads và Thái Lan.
+- Migration 0014 bật cho Trend Ads, Thái Lan và Malaysia.
 - ERP gửi `teams[].units` và `unit_scope` trong ngữ cảnh CRM. Cơ cấu Team không đổi.

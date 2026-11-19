@@ -552,12 +552,13 @@ Người dùng chốt: trùng SĐT + sản phẩm + ngày thì chỉ nhận đơ
 ## Khối Ads trong Team — 18/11/2026 (ADR-0092)
 
 **Sơ đồ khối:**
-- Philippines: FB Trend, GG Trend, FB EDU.
-- Thái Lan: FB, GG.
-- Malaysia: FB-GG.
+- Philippines: EDU, Trend GG, Trend FB.
+- Thái Lan: Thái Lan GG, Thái Lan FB.
+- Malaysia: Malaysia GG, Malaysia FB (người dùng sửa ngày 19/11/2026; trước đó để chung).
 
 **Cách chia:**
-- Sơ đồ Team trên ERP giữ nguyên; chỉ Trend Ads và Thái Lan chia khối, theo chức danh Ads Facebook / Ads Google.
+- Sơ đồ Team trên ERP giữ nguyên; Trend Ads, Thái Lan và Malaysia chia khối, theo chức danh Ads Facebook / Ads Google.
+- Ô chọn chỉ liệt kê khối, không có lựa chọn "Cả Team"; xem cả Team bằng "Tất cả Team" của thị trường.
 - Khối hiện ở Quảng cáo, Quản lý đơn hàng (cả Cần kiểm tra), Báo cáo chi phí, Tổng hợp MKT / sản phẩm.
 
 **Quyền xem:**
