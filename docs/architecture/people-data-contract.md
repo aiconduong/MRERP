@@ -187,3 +187,7 @@ GET employees nhận employment_status=official hoặc probation, lọc trước
 - `Team.ads_unit_split` (boolean, mặc định tắt): khi bật, CRM hiển thị đội Ads của Team thành hai khối Facebook / Google theo chức danh.
 - Migration 0014 bật cho Trend Ads, Thái Lan và Malaysia.
 - ERP gửi `teams[].units` và `unit_scope` trong ngữ cảnh CRM. Cơ cấu Team không đổi.
+
+## Đặt lại mật khẩu — ADR-0099
+
+- "Đặt lại mật khẩu" đặt mật khẩu về `EMPLOYEE_RESET_PASSWORD` (mặc định `matkhaucuatoi`, biến môi trường `MRERP_RESET_PASSWORD`; rỗng = ngẫu nhiên). Cấp tài khoản mới vẫn ngẫu nhiên. Không buộc đổi mật khẩu (ADR-0089).

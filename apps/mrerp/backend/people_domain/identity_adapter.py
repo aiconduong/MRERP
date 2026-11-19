@@ -30,6 +30,11 @@ def temporary_password() -> str:
     return f"Mre!{secrets.token_urlsafe(14)}"
 
 
+def reset_password_value() -> str:
+    """ADR-0099: every HR password reset sets the same password chosen by the user."""
+    return settings.EMPLOYEE_RESET_PASSWORD or temporary_password()
+
+
 def validate_new_password(password: str, user=None):
     try:
         validate_password(password, user=user)
@@ -57,7 +62,7 @@ def reset_password(*, employee) -> str:
     require_mock_adapter()
     if not employee.identity_user_id:
         raise ValidationError({"account": "Employee chưa có tài khoản."})
-    password = temporary_password()
+    password = reset_password_value()
     employee.identity_user.set_password(password)
     employee.identity_user.save(update_fields=["password"])
     state, _ = EmployeeAccountState.objects.get_or_create(employee=employee)

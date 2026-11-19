@@ -32,7 +32,7 @@ def conflict_response(function):
 
 @conflict_response
 def operate(*, actor, employee, action, username='', expected_operation=None, operation_id=None):
-    from people_domain.identity_adapter import temporary_password
+    from people_domain.identity_adapter import reset_password_value, temporary_password
     from people_domain.account_services import can_reset_password
     from rest_framework.exceptions import PermissionDenied
     active = {Employee.EmploymentStatus.PROBATION, Employee.EmploymentStatus.OFFICIAL}
@@ -107,7 +107,7 @@ def operate(*, actor, employee, action, username='', expected_operation=None, op
                 link.save(update_fields=['subject'])
             path = user_path(link.subject)
             if action in {'provision','reset'}:
-                password = temporary_password()
+                password = reset_password_value() if action == 'reset' else temporary_password()  # ADR-0099
                 # ADR-0089: the password is not temporary; nobody is forced to change it at first login.
                 admin(path+'/reset-password', {'type':'password','value':password,'temporary':False}, 'PUT')
                 EmployeeAccountState.objects.update_or_create(employee=target, defaults={'must_change_password':False})

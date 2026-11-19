@@ -23,6 +23,8 @@ DEBUG = APP_ENV != "production"
 # Company-confirmed workweek, 03/10/2026; imported HR attendance is never recalculated.
 MRERP_WORK_WEEKDAYS = (0, 1, 2, 3, 4, 5)
 MOCK_IDENTITY_ENABLED = os.getenv("MRERP_MOCK_IDENTITY", "true").lower() == "true"
+# ADR-0099 (user, 19/11/2026): "Đặt lại mật khẩu" in HR sets this shared password. New accounts stay random.
+EMPLOYEE_RESET_PASSWORD = os.getenv("MRERP_RESET_PASSWORD", "matkhaucuatoi")
 IDENTITY_MODE = os.getenv('MRERP_IDENTITY_MODE', 'mock')
 if IDENTITY_MODE not in {'mock', 'oidc', 'native'} or (IDENTITY_MODE != 'mock' and MOCK_IDENTITY_ENABLED):
     raise ImproperlyConfigured('OIDC and Mock Identity cannot be enabled together.')
