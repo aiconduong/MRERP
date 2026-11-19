@@ -141,8 +141,11 @@ def detail(ctx, team):
         businesses = {a['business']['id']: a['business'] for a in accounts if a.get('business')}
         source.update(identity=snap['identity'], app=snap['app'], permissions=snap['permissions'],
                       businesses=sorted(businesses.values(), key=lambda b: b['name']))
+    # ADR-0097: readable accounts this month's CPQC rule still leaves out (no single rate to reuse).
+    from .cpqc_auto import current_policy, outside
+    pending = [a.name for a in outside(connection, current_policy(team))] if connection.source_revision else []
     return {'team': team, 'source': source, 'accounts': accounts, 'health': health(connection, accounts, snap),
-            'can_refresh': manager and bool(connection.source_revision)}
+            'policy_pending': pending, 'can_refresh': manager and bool(connection.source_revision)}
 
 
 class CampaignSourceView(CampaignView):

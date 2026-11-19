@@ -9,7 +9,7 @@ type Identity = Pair & { kind?: 'system_user' | 'user' | null }
 type Account = { account_id: string; name: string; currency: string; access: 'readable' | 'inactive' | 'missing_permission' | 'unknown'; account_status: string | null; business: Pair | null; last_fetched_at: string | null; error_code: string; error: string; cpqc: 'counting' | 'blocked'; shared_with: string[] }
 type Source = { fingerprint: string; checked_at: string | null; configured: boolean; kind?: 'shared' | 'own'; shared_teams?: number; identity?: Identity; app?: Pair; permissions?: string[]; businesses?: Pair[] }
 type Health = { status: 'ok' | 'partial' | 'token_error' | 'not_configured' | 'new_token' | 'unknown'; schedule_enabled: boolean; last_success_at: string | null; last_fetched_at: string | null; next_run_at: string | null; error_code: string; error: string; missing_permission: number; accounts: number }
-export type CpqcSource = { team: string; source: Source | null; accounts: Account[]; can_refresh: boolean; health?: Health }
+export type CpqcSource = { team: string; source: Source | null; accounts: Account[]; can_refresh: boolean; health?: Health; policy_pending?: string[] }
 const url = '/api/v1/crm/campaigns/source/'
 const configUrl = '/api/v1/crm/facebook/configuration/'
 // Never trust the shape: a missing or foreign response must not break the screen.
@@ -89,6 +89,8 @@ export function CpqcSourcePanel({ team }: { team: string }) {
       <span>Lấy số: <strong>{time(health.last_fetched_at)}</strong></span>
       <span>{health.schedule_enabled ? <>Lượt tới: <strong>{time(health.next_run_at)}</strong></> : <strong>Lịch CPQC đang tắt</strong>}</span>
       {health.missing_permission > 0 && <span>{health.missing_permission}/{health.accounts} tài khoản thiếu quyền</span>}
+      {/* ADR-0097: new accounts join the month's rule at its rate; these could not (no rule or no single rate). */}
+      {!!data.policy_pending?.length && <span className="cpqc-tag warn" title={data.policy_pending.join(', ')}>{data.policy_pending.length} tài khoản chưa vào quy tắc CPQC</span>}
       {health.error && <small className="crm-error">{health.error}</small>}
     </div>}
     {data && !src?.configured && <p className="wc-empty">Chưa có nguồn CPQC.</p>}

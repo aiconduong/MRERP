@@ -630,3 +630,9 @@ Người dùng xác nhận 17/11/2026: tỷ giá luôn theo ô CEO/kế toán đ
   - Đơn: cột `platform` (`WebcakeWebhookInbox.platform`, `WebcakeSourceOrder.platform`; đơn sổ qua `webcake_report__source__platform`) từ `fbclid` / `gclid|gbraid|wbraid` của link Ladipage; trống thì theo chức danh (Ads Google → GG, còn lại → FB).
   - Người thấy khối nào vẫn theo chức danh (`unit_scope`).
 - **Kiểm tra:** khối không thuộc Team → 400; khác khối được giao → 403; không gửi `unit` → bị buộc vào khối được giao.
+
+## Quy tắc CPQC theo tài khoản mới — ADR-0097
+
+- Khi nguồn riêng của Team cập nhật danh sách tài khoản (đổi token, kiểm tra quyền, lượt đọc thấy tài khoản mới), tài khoản Facebook đang đọc được mà quy tắc của tháng chưa có được thêm vào một phiên bản quy tắc mới đã áp (`cpqc_auto.extend_policy`): cùng kỳ, cùng chế độ, tỷ giá là tỷ giá duy nhất đang có trong quy tắc cho cùng loại tiền (VND = 1). Mục Google giữ nguyên, không bỏ tài khoản nào.
+- Không có hoặc có nhiều tỷ giá cho loại tiền đó thì không thêm; `campaigns/source/?team=` trả `policy_pending` (tên tài khoản) để khung nguồn báo.
+- Không áp dụng cho nguồn `legacy`, Team chưa có quy tắc tháng hiện tại, hay tháng đã qua. Audit `cpqc.policy.auto_extend`.

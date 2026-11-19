@@ -568,3 +568,8 @@ Người dùng chốt: trùng SĐT + sản phẩm + ngày thì chỉ nhận đơ
 - Ads Facebook / Google chỉ xem khối của mình.
 
 Trend Test và Sàn ẩn khỏi CRM, vẫn giữ trên ERP.
+
+## Quy tắc CPQC theo tài khoản mới — 19/11/2026 (ADR-0097)
+
+- Đổi token hoặc token được cấp thêm tài khoản thì tài khoản Facebook mới tự vào quy tắc CPQC của tháng, dùng đúng tỷ giá Leader/CEO đã điền trên CRM cho loại tiền đó. Không đoán tỷ giá: thiếu hoặc nhiều tỷ giá thì khung nguồn báo "N tài khoản chưa vào quy tắc CPQC".
+- Google có bảng riêng cho CPQC và doanh số, không cộng lẫn với Facebook.

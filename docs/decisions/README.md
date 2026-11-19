@@ -177,6 +177,7 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0086 — "Cần kiểm tra" chia theo lý do, có địa chỉ khách, một thanh làm việc cho Đơn hàng](0086-review-by-reason-and-address.md) — Accepted 18/11.
 - [ADR-0092 — Khối Ads (Facebook / Google) trong Team trên CRM](0092-ads-units-in-team.md) — Accepted 18/11; cách xếp số thay bởi ADR-0094.
 - [ADR-0094 — Khối Ads xếp theo Team → nền tảng → người chạy](0094-ads-units-by-platform.md) — Accepted 19/11 (khối GG chờ giai đoạn 2 Google Ads).
+- [ADR-0097 — Tài khoản Facebook mới của nguồn Team tự vào quy tắc CPQC của tháng](0097-cpqc-rule-follows-new-accounts.md) — Accepted 19/11.
 - [ADR-0088 — Giữ một bản token trước và quay lại từ giao diện](0088-keep-previous-token-and-restore.md) — Accepted 18/11.
 - [ADR-0085 — Tự động xử lý "Cần kiểm tra" của đơn Webcake](0085-auto-resolve-order-review.md) — Accepted 18/11.
 - [ADR-0083 — Tài khoản quảng cáo không chạy chỉ được đọc một lần mỗi ngày](0083-idle-accounts-daily-read-only.md) — Accepted 17/11.

@@ -77,6 +77,9 @@ def mirror(connection, rows, actor, *, mark_missing=True):
     if added or removed or kept:
         Audit.objects.create(actor_uuid=actor, action='campaign.source_accounts', kind='campaign',
                              object_uuid=connection.pk, before={}, after=result)
+    # ADR-0097: accounts the token now reads join this month's CPQC rule at its own rate.
+    from .cpqc_auto import extend_policy
+    extend_policy(connection, actor)
     return result
 
 
@@ -96,4 +99,6 @@ def add_listed_accounts(connection_id, revision, rows):
             if actor:
                 Audit.objects.create(actor_uuid=actor, action='campaign.source_accounts', kind='campaign',
                                      object_uuid=connection.pk, before={}, after={'added': len(fresh), 'removed': 0, 'kept': 0})
+                from .cpqc_auto import extend_policy
+                extend_policy(connection, actor)  # ADR-0097
         return len(fresh)
