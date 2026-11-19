@@ -236,7 +236,7 @@ Theo xác nhận người dùng: Ngô Thế Anh là Leader EDU, không tham gia 
 ### Bảo toàn CPQC — 03/11/2026
 Theo [ADR-0060](../decisions/0060-cpqc-report-integrity.md): tổng Team giữ chi phí chưa nhận diện dưới dòng Chưa phân bổ; không gán người hoặc cấp hạng. Dữ liệu đã công bố không mất do tài khoản unavailable hoặc nhân sự đổi danh mục. Tỷ lệ/hạng chỉ tính khi cùng phạm vi dữ liệu và đủ căn cứ; doanh số 0 không có tỷ lệ. Freshness theo nguồn SheetDay đang dùng.
 
-Theo [ADR-0061](../decisions/0061-selective-cpqc-five-slots.md), CPQC Facebook có lịch chọn lọc 02/06/09/13/15/17/20 giờ Việt Nam; công bố phần đủ trang và đối chiếu, giữ số cũ của nguồn chưa xong. Chi tiết đồng bộ mở ngăn gọn gồm nguồn/đối chiếu/thời gian/lịch. Không đổi bảng Thống kê, doanh số hoặc quyền CRM. Mỗi lượt lưu bằng chứng, nghiệm thu hiệu năng sau ba ngày/15 mốc thật.
+Theo [ADR-0061](../decisions/0061-selective-cpqc-five-slots.md), CPQC Facebook có lịch chọn lọc 03:00/07:30/08:00/09:00/10:00/11:00/13:30/14:00/15:00/16:00/17:00/20:00/23:50 giờ Việt Nam (cập nhật 19/11/2026); công bố phần đủ trang và đối chiếu, giữ số cũ của nguồn chưa xong. Chi tiết đồng bộ mở ngăn gọn gồm nguồn/đối chiếu/thời gian/lịch. Không đổi bảng Thống kê, doanh số hoặc quyền CRM. Mỗi lượt lưu bằng chứng, nghiệm thu hiệu năng sau ba ngày/15 mốc thật.
 
 **Đã chốt 03/11/2026:** Thống kê mặc định xếp nhân sự theo doanh số giảm dần, thiếu doanh số ở cuối; không phụ thuộc CPQC có đủ hay không. Phương, Dung, Đức thuộc Test nên loại khỏi các dòng Ads theo cấu hình UUID, giữ CPQC trong tổng Team và giữ nguồn/mapping Test. Công thức xếp hạng Ads hiện hành không đổi trong thay đổi thứ tự bảng Thống kê này.
 

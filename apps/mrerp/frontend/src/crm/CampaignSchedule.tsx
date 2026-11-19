@@ -33,7 +33,7 @@ export function CampaignSchedule({ team }: { team: string }) {
       {saved && <>
         <div className="report-tools-bar">
           <label><input type="checkbox" checked={enabled} disabled={busy} onChange={e => setEnabled(e.target.checked)}/> Bật lịch</label>
-          <label>Chu kỳ<select value={mode} disabled={busy} onChange={e => setMode(e.target.value as typeof mode)}><option value="selective">02 · 06 · 09 · 13 · 15 · 17 · 20h</option><option value="interval">Mỗi 30 phút</option><option value="daily">Hằng ngày</option></select></label>
+          <label>Chu kỳ<select value={mode} disabled={busy} onChange={e => setMode(e.target.value as typeof mode)}><option value="selective">03 · 07:30 · 08 · 09 · 10 · 11 · 13:30 · 14 · 15 · 16 · 17 · 20 · 23:50</option><option value="interval">Mỗi 30 phút</option><option value="daily">Hằng ngày</option></select></label>
           {mode === 'daily' && <label>Giờ Việt Nam <input type="time" value={time} disabled={busy} onChange={e => setTime(e.target.value)} required/></label>}
           <button className="crm-primary" disabled={busy || !time} onClick={save}>{busy ? 'Đang lưu…' : 'Lưu lịch'}</button>
         </div>

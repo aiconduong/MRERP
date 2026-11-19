@@ -81,11 +81,14 @@ class SelectiveTests(TestCase):
         batch.refresh_from_db()
         self.assertEqual((batch.status, batch.error_code), ('blocked', 'token'))
 
-    def test_seven_slots_and_month_boundary(self):
+    def test_thirteen_slots_and_month_boundary(self):
         now=datetime(2026,10,31,8,tzinfo=LOCAL)
-        for hour,expected in [(0,2),(2,6),(6,9),(9,13),(13,15),(15,17),(17,20)]:
-            self.assertEqual(next_slot(now.replace(hour=hour)).hour,expected)
-        self.assertEqual(next_slot(now.replace(hour=20)),datetime(2026,11,1,2,tzinfo=LOCAL))
+        for (h,m),expected in [((0,0),(3,0)),((3,0),(7,30)),((7,29),(7,30)),((7,30),(8,0)),((8,0),(9,0)),((9,0),(10,0)),
+                               ((10,0),(11,0)),((11,0),(13,30)),((13,0),(13,30)),((13,30),(14,0)),((14,0),(15,0)),
+                               ((15,0),(16,0)),((16,0),(17,0)),((17,0),(20,0)),((20,0),(23,50)),((23,49),(23,50))]:
+            got=next_slot(now.replace(hour=h,minute=m))
+            self.assertEqual((got.hour,got.minute),expected,(h,m))
+        self.assertEqual(next_slot(now.replace(hour=23,minute=50)),datetime(2026,11,1,3,tzinfo=LOCAL))
 
     def test_timing_accounts_for_overlapping_workers(self):
         start=timezone.now();end=start+timedelta(seconds=100)
@@ -119,13 +122,14 @@ class SelectiveTests(TestCase):
 
     def test_slot_periods_and_no_replay_storm(self):
         row=self.schedule()
-        for hour in (2,6,9,13,15,17,20):
-            now=datetime(2026,11,3,hour,tzinfo=LOCAL)
+        for hour,minute in ((3,0),(7,30),(8,0),(9,0),(10,0),(11,0),(13,30),(14,0),(15,0),(16,0),(17,0),(20,0),(23,50)):
+            now=datetime(2026,11,3,hour,minute,tzinfo=LOCAL)
             row.next_run_at=now-timedelta(days=3)
             with patch('crm_domain.campaign_collection.dispatch'):
                 batch=build_batch(row,self.ctx,now)
             self.assertEqual(batch.date_to,now.date())
-            self.assertEqual(batch.date_from,now.date()-timedelta(days=hour in (2,20)))
+            self.assertEqual(batch.date_from,now.date()-timedelta(days=hour in (3,20)))
+            self.assertEqual(batch.telemetry['slot'],f'{hour:02}:{minute:02}')
             self.assertGreater(row.next_run_at,now)
             batch.status='complete';batch.save()
 
@@ -147,11 +151,11 @@ class SelectiveTests(TestCase):
             row.collection.save(update_fields=['status'])
             tick(row, self.ctx, now)
         self.assertEqual(row.collection.telemetry['slot'], '15:00')
-        self.assertEqual(row.next_run_at.hour, 17)
+        self.assertEqual(row.next_run_at.hour, 16)  # 16:00 slot added 19/11/2026
         self.assertEqual(CampaignCollection.objects.count(), 2)
 
     def test_rotation_all_covered_by_last_slot(self):
-        row=self.schedule();now=datetime(2026,11,3,20,tzinfo=LOCAL)
+        row=self.schedule();now=datetime(2026,11,3,23,50,tzinfo=LOCAL)
         for n in range(10):CampaignAccount.objects.create(connection=self.connection,account_id=f'act_{200+n}',currency='USD',timezone='Asia/Ho_Chi_Minh')
         with patch('crm_domain.selective_sync.inventory',return_value={a.pk:'rotation' for a in CampaignAccount.objects.all()}):
             row.next_run_at=now
@@ -270,3 +274,15 @@ class SelectiveTests(TestCase):
         self.assertEqual(publish_ready(old,self.ctx).status_code,200)
         self.assertEqual(CampaignCoverage.objects.get().reset_id,new.pk)
         self.assertTrue(CampaignDay.objects.filter(reset=old).exists())
+
+
+class SlotWindowTests(TestCase):
+    def test_retry_window_follows_each_slot(self):
+        from .selective_sync import in_slot_window, current_slot
+        from datetime import time
+        day = datetime(2026, 11, 30, tzinfo=LOCAL)
+        for (h, m), ok in [((7, 45), True), ((8, 29), True), ((12, 0), False), ((13, 20), False), ((13, 40), True),
+                           ((23, 55), True), ((22, 0), False), ((2, 0), False)]:
+            self.assertEqual(in_slot_window(day.replace(hour=h, minute=m)), ok, (h, m))
+        self.assertIsNone(current_slot(day.replace(hour=2, minute=59)))
+        self.assertEqual(current_slot(day.replace(hour=23, minute=51)), time(23, 50))

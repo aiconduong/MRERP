@@ -8,7 +8,7 @@ Quyết định: [ADR-0072](../decisions/0072-facebook-sync-vps-single-owner.md)
 - Reader dùng image có tag riêng qua `FACEBOOK_READER_VPS_IMAGE`; worker và beat ghim riêng bằng `FACEBOOK_CRM_VPS_IMAGE`. Khi chuyển ban đầu dùng image CRM của API; deploy API khác không tự thay collector đang chạy. Khi nâng worker, đối chiếu code/schema Facebook với API và cho tác vụ đang chạy dừng an toàn. Không deploy mã local chưa kiểm chứng vào image đang chạy.
 - Runner `ops/vps/facebook_celery.py` chỉ cho beat phát hai lịch Facebook. Worker concurrency 1; giới hạn RAM worker 384MiB, beat 128MiB, reader 256MiB.
 - Reader không có public port, chạy UID65532, filesystem chỉ đọc, drop capabilities; token chỉ mount vào reader. CRM API/worker dùng chứng thư client và mạng internal. Private source/TLS không đưa vào Git.
-- Lịch selective chạy vào 02:00, 06:00, 09:00, 13:00, 15:00, 17:00, 20:00 theo Asia/Ho_Chi_Minh; chỉ lấy tháng hiện tại. Nhánh rà soát/checkpoint dùng logic có sẵn, không đổi tốc độ gọi Meta hay công thức CPQC.
+- Lịch selective chạy vào 03:00, 07:30, 08:00, 09:00, 10:00, 11:00, 13:30, 14:00, 15:00, 16:00, 17:00, 20:00, 23:50 theo Asia/Ho_Chi_Minh; chỉ lấy tháng hiện tại. Nhánh rà soát/checkpoint dùng logic có sẵn, không đổi tốc độ gọi Meta hay công thức CPQC.
 
 ## Một nơi chạy
 

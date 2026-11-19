@@ -67,6 +67,24 @@ class CampaignSourceTests(TestCase):
         rows = {a['account_id']: a for a in self.client.get(URL, {'team': self.team}).json()['accounts']}
         self.assertEqual((rows['act_115']['access'], rows['act_115']['cpqc'], rows['act_115']['error_code']), ('missing_permission', 'blocked', 'permission'))
 
+    def test_previous_token_failures_and_run_errors_are_not_shown_after_a_token_change(self):
+        from .models import CampaignCollection, CampaignSchedule
+        old = 'b' * 64
+        CampaignReset.objects.create(account=self.missing, revision=1, actor_uuid=self.me, date_from=self.day, date_to=self.day,
+                                     status='failed', error_code='account_permission', finished_at=timezone.now(),
+                                     source_revision=old, currency='USD', timezone='UTC')
+        batch = CampaignCollection.objects.create(connection=self.connection, actor_uuid=self.me, date_from=self.day, date_to=self.day,
+                                                  revision=1, source_revision=old, status='partial')
+        CampaignSchedule.objects.create(connection=self.connection, actor_uuid=self.me, enabled=True, collection=batch,
+                                        error_code='account_permission', state='partial')
+        data = self.client.get(URL, {'team': self.team}).json()
+        rows = {a['account_id']: a for a in data['accounts']}
+        self.assertEqual((rows['act_115']['access'], rows['act_115']['error_code']), ('unknown', ''))
+        self.assertEqual((data['health']['status'], data['health']['error'], data['health']['missing_permission']), ('new_token', '', 0))
+        # Once a run uses the current token, its errors count again.
+        batch.source_revision = REV; batch.save(update_fields=['source_revision'])
+        self.assertEqual(self.client.get(URL, {'team': self.team}).json()['health']['error_code'], 'account_permission')
+
     def test_later_success_clears_old_failure(self):
         old = timezone.now() - timedelta(hours=2)
         CampaignReset.objects.create(account=self.missing, revision=1, actor_uuid=self.me, date_from=self.day, date_to=self.day,

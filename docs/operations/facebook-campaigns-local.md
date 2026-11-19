@@ -19,7 +19,7 @@ Backup private trước migration; giữ nguyên Sheet/AdCost/debug/pilot. Rollb
 
 ## Lịch chọn lọc bảy mốc
 
-Theo [ADR-0061](../decisions/0061-selective-cpqc-five-slots.md), Thống kê → Chi tiết đồng bộ → Lịch chạy có 02/06/09/13/15/17/20 giờ Việt Nam. EDU bật trước, không thay lịch Team khác. Lịch chạy không cần trình duyệt, nhưng Docker/worker/Beat phải hoạt động. Panel nguồn phân biệt đã kiểm tra hôm nay với bản mới ở mốc gần nhất. Đối chiếu tiền kiểm tra kỳ đang xem từ snapshot; lấy đầy đủ kỳ này là tác vụ đọc nguồn, vẫn tuân thủ hạn mức.
+Theo [ADR-0061](../decisions/0061-selective-cpqc-five-slots.md), Thống kê → Chi tiết đồng bộ → Lịch chạy có 03:00/07:30/08:00/09:00/10:00/11:00/13:30/14:00/15:00/16:00/17:00/20:00/23:50 giờ Việt Nam (cập nhật 19/11/2026). EDU bật trước, không thay lịch Team khác. Lịch chạy không cần trình duyệt, nhưng Docker/worker/Beat phải hoạt động. Panel nguồn phân biệt đã kiểm tra hôm nay với bản mới ở mốc gần nhất. Đối chiếu tiền kiểm tra kỳ đang xem từ snapshot; lấy đầy đủ kỳ này là tác vụ đọc nguồn, vẫn tuân thủ hạn mức.
 
 Mỗi lượt hoàn tất lưu telemetry và kết quả đối chiếu. Thời gian nguồn gồm giao tiếp reader; số request là CRM gọi reader, chưa phải tổng request Meta nội bộ. Chưa đủ ba ngày/15 mốc không kết luận nhanh hơn. Đợt dừng/lỗi không được tính như hoàn tất. Lượt legacy đang chạy nhường tại ranh giới tài khoản an toàn; giữ ready payload ở trạng thái held, chạy lượt ưu tiên rồi tiếp tục. Không hủy checkpoint hoặc cho snapshot cũ ghi đè coverage mới hơn. Lượt người dùng đã tạm dừng không tự tiếp tục.
 

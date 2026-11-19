@@ -211,7 +211,9 @@ class MetaClient:
         fixed_identity = bool(re.fullmatch(r'\d{1,40}',path)) and params in ({'fields':'id,account_id,campaign_id'},{'fields':'id,account_id,name'},{'fields':'id,account_id,campaign_id,campaign{id,account_id,name}'})
         # Token identity for the connection screen: only id and name, never other fields.
         source_identity = path in {'me', 'app'} and params == {'fields': 'id,name'}
-        if not fixed_identity and not source_identity and not re.fullmatch(r"me/(permissions|adaccounts)|act_\d+(/insights|/campaigns)?", path):
+        # Whether the token identity is a System User of a Business Manager: ids only.
+        system_users = bool(re.fullmatch(r'\d{1,40}/system_users', path)) and set(params) <= {'fields', 'limit', 'after'} and params.get('fields') == 'id'
+        if not fixed_identity and not source_identity and not system_users and not re.fullmatch(r"me/(permissions|adaccounts)|act_\d+(/insights|/campaigns)?", path):
             raise MetaError("invalid_data")
         allowed = {'fields', 'limit', 'after'}
         if path.endswith('/insights'):

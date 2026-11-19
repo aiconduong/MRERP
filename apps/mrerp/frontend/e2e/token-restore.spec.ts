@@ -34,7 +34,7 @@ test('Manager switches back to the previous token after confirming', async ({ pa
   await panel.getByRole('button', { name: 'Quay lại token trước' }).click()
   const confirm = panel.getByRole('group', { name: 'Xác nhận quay lại token trước' })
   await panel.screenshot({ path: '../../../tmp/token-restore/panel.png' })
-  await expect(confirm).toContainText('Token đang dùng được giữ lại làm token trước')
+  await expect(confirm).toContainText('Chi phí đã lấy giữ nguyên')
   await confirm.getByRole('button', { name: 'Xác nhận quay lại' }).click()
   await expect(panel.getByRole('status').filter({ hasText: 'Đã quay lại token trước' })).toBeVisible()
   expect(state.posts).toEqual([{ team: 'edu', action: 'restore' }])

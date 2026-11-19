@@ -575,6 +575,10 @@ Frontend bỏ cột tỷ giá, hiển thị CP Ads kèm currency và Tài khoả
 
 Đã chốt theo [ADR-0079](../decisions/0079-crm-history-window-review-days.md). Context bổ sung history_window {unrestricted, min, max, current_month, timezone}. Permission kiểm kỳ ở API trước cache; kỳ ngoài quyền trả 403 history_period_forbidden, chi tiết ngoài kỳ trả 404, danh sách không chọn ngày tự giới hạn. Cache có cửa sổ động. Review groups trả thêm day_totals {ngày: {orders, groups}} sau lọc trước phân trang; sort source_day giảm dần, ngày thiếu cuối. Không đổi token/group_key và batch transaction. Màn Đơn hàng chia hàng chờ theo lý do từ 18/11 (ADR-0086, mục dưới); day_totals còn dùng cho màn nhóm độc lập.
 
+## Mười ba khung lấy CPQC — 19/11/2026
+
+Người dùng chốt 17/11/2026 chín khung, rồi 19/11/2026 thêm 08:00, 10:00, 14:00, 16:00 và đổi 13:00 thành 13:30. Lịch chọn lọc chạy 03:00, 07:30, 08:00, 09:00, 10:00, 11:00, 13:30, 14:00, 15:00, 16:00, 17:00, 20:00, 23:50 giờ Việt Nam, thay 7 khung của ADR-0061. Khung 03:00 và 20:00 lấy lại cả hôm qua; 23:50 chỉ lấy hôm nay để kịp xong trước khóa tháng lúc 00:00. Phần lớn tài khoản dùng UTC+8 nên ngày của chúng kết thúc 23:00 giờ Việt Nam. Mỗi lượt lấy lại trong một giờ sau khung vẫn giữ tên khung đó.
+
 ## Tỷ giá doanh số dùng tiếp sang tháng mới — 17/11/2026
 
 Người dùng xác nhận 17/11/2026: tỷ giá luôn theo ô CEO/kế toán đã đặt. Tháng chưa có ô riêng dùng tỷ giá của tháng gần nhất trước đó của cùng Team; `GET reports/sales-fx/` trả thêm `carried_from` (tháng nguồn hoặc null) và `version: 0` cho tháng chưa có ô riêng. Lưu tỷ giá cho tháng đó tạo ô riêng, không đổi tháng trước. Không áp ngược về trước; Team chưa từng đặt vẫn dùng mặc định. Cache/freshness đã chứa toàn bộ ô tỷ giá của Team nên đổi tháng trước làm mới tháng đang dùng tiếp.

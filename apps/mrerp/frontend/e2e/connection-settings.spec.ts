@@ -18,7 +18,7 @@ const source = {
   accounts: [
     { account_id: 'act_2500020573817652', name: 'MR - EDU 110', currency: 'USD', access: 'unknown', account_status: null, business: null, last_fetched_at: '2026-11-14T02:04:00Z', error_code: '', error: '', cpqc: 'counting', shared_with: [] },
     { account_id: 'act_1831646914848749', name: 'MR - EDU 115', currency: 'USD', access: 'missing_permission', account_status: null, business: null, last_fetched_at: null, error_code: 'permission', error: 'Nguồn không có quyền đọc tài khoản này.', cpqc: 'blocked', shared_with: [] }]}
-const refreshed = { ...source, source: { fingerprint: 'a1b2c3d4', checked_at: '2026-11-14T04:00:00Z', configured: true, kind: 'shared', shared_teams: 3, identity: { id: '122129416923024771', name: 'EDU' }, app: { id: '1287450093312214', name: 'MRE CRM Reader' }, permissions: ['ads_read'], businesses: [{ id: '1029384756', name: 'MR ECOM BM' }] },
+const refreshed = { ...source, source: { fingerprint: 'a1b2c3d4', checked_at: '2026-11-14T04:00:00Z', configured: true, kind: 'shared', shared_teams: 3, identity: { id: '122129416923024771', name: 'EDU', kind: 'system_user' }, app: { id: '1287450093312214', name: 'MRE CRM Reader' }, permissions: ['ads_read', 'public_profile', 'ads_management'], businesses: [{ id: '1029384756', name: 'MR ECOM BM' }] },
   accounts: [{ ...source.accounts[0], access: 'readable', business: { id: '1029384756', name: 'MR ECOM BM' }, shared_with: ['Trend'] }, source.accounts[1]] }
 
 type Perms = { can_configure: boolean; can_create?: boolean; source?: 'shared' | 'own'; shared_teams?: number }
@@ -81,12 +81,16 @@ test('team list shows CPQC source; team shows API tree and source panel', async 
   await expect(page.getByRole('button', { name: 'Gắn page mới' })).toHaveCount(0)
   // A never-checked source is read once automatically for a manager; the token is never shown.
   const panel = page.locator('section.cpqc-source')
-  await expect(panel).toContainText('EDU · ID 122129416923024771')
+  await expect(panel).toContainText('EDU · System User · ID 122129416923024771')
   await expect(panel).toContainText('MR ECOM BM · ID 1029384756')
   await expect(panel).toContainText('MRE CRM Reader · App ID 1287450093312214')
-  await expect(panel.locator('code.cpqc-secret')).toHaveText('••••••••••••••••')
+  await expect(panel.locator('code.cpqc-secret')).toHaveText('••••••••')
   await panel.getByRole('button', { name: 'Hiện' }).click()
-  await expect(panel.locator('code.cpqc-secret')).toHaveText('•••• mã nhận diện a1b2c3d4')
+  await expect(panel.locator('code.cpqc-secret')).toHaveText('a1b2c3d4')
+  await expect(panel).toContainText('Mã phiên bản token')
+  await expect(panel).toContainText('System User')
+  await expect(panel.getByRole('note').filter({ hasText: 'ngoài ads_read' })).toContainText('ads_management')
+  await expect(panel.locator('.cpqc-kv .cpqc-tag.warn')).toHaveText(['ads_management'])
   await expect(panel.locator('.cpqc-health')).toContainText('Thiếu quyền một số tài khoản')
   await expect(panel.locator('.cpqc-health')).toContainText('1/2 tài khoản thiếu quyền')
   await expect(panel.locator('table.cpqc-accounts tbody tr td:first-child strong')).toHaveText(['MR - EDU 110', 'MR - EDU 115'])
@@ -96,7 +100,7 @@ test('team list shows CPQC source; team shows API tree and source panel', async 
   expect(refreshes()).toEqual([{ method: 'POST', path: '/api/v1/crm/campaigns/source/', body: { team: 'edu', action: 'refresh' } }])
   await panel.getByRole('button', { name: 'Kiểm tra quyền' }).click()
   await expect.poll(() => refreshes().length).toBe(2)
-  await expect(panel.locator('.cpqc-note').first()).toContainText('Bạn chỉ xem được nguồn')
+  await expect(panel.locator('.cpqc-note').first()).toContainText('Chỉ xem')
 
   // Token buttons only for whom the server allows them; the shared source is labelled.
   await expect(panel).toContainText('Token chung · 3 Team')
@@ -161,7 +165,7 @@ test('Leader switches back after the first token change; the Team reads with the
   await expect(panel).toContainText('Token riêng của Team')
   await expect(panel.getByRole('button', { name: 'Xóa token riêng' })).toHaveCount(0)
   await panel.getByRole('button', { name: 'Quay lại token trước' }).click()
-  await expect(panel.getByRole('group', { name: 'Xác nhận quay lại token trước' })).toContainText('bấm lần nữa là đổi lại')
+  await expect(panel.getByRole('group', { name: 'Xác nhận quay lại token trước' })).toContainText('Chi phí đã lấy giữ nguyên')
   await panel.getByRole('button', { name: 'Xác nhận quay lại' }).click()
   await expect(panel).toContainText('Đã quay lại token trước')
   await expect(panel).toContainText('Token chung · 3 Team')

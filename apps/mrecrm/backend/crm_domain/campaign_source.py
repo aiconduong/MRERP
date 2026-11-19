@@ -54,18 +54,24 @@ TOKEN_ERRORS = {'token', 'permission', 'not_configured', 'revision'}
 def health(connection, accounts, snap):
     """ADR-0080: one readable status for the Team's source, from data CRM already has."""
     from .models import CampaignSchedule
-    schedule = CampaignSchedule.objects.filter(connection=connection).first()
+    schedule = CampaignSchedule.objects.select_related('collection').filter(connection=connection).first()
     missing = sum(a['access'] == 'missing_permission' for a in accounts)
-    error = schedule.error_code if schedule else ''
+    # The last CPQC run may still belong to the token used before the latest "Đổi token":
+    # its errors say nothing about the new token (19/11/2026).
+    last = schedule.collection if schedule else None
+    stale = bool(last and last.source_revision and last.source_revision != connection.source_revision)
+    error = schedule.error_code if schedule and not stale else ''
     if not connection.source_revision:
         status = 'not_configured'
     elif error in TOKEN_ERRORS:
         status = 'token_error'
     elif missing:
         status = 'partial'
-    elif schedule and schedule.last_success_at and schedule.last_success_at >= timezone.now() - timedelta(hours=26):
-        status = 'ok'
     elif snap is not None:
+        status = 'ok'
+    elif stale:
+        status = 'new_token'
+    elif schedule and schedule.last_success_at and schedule.last_success_at >= timezone.now() - timedelta(hours=26):
         status = 'ok'
     else:
         status = 'unknown'
@@ -90,6 +96,8 @@ def _account_rows(ctx, team, connection, snap):
     recent = timezone.now() - timedelta(days=3)
     failures = {}
     for f in CampaignReset.objects.filter(account_id__in=ids, status='failed', finished_at__gte=recent).order_by('finished_at'):
+        if f.source_revision and f.source_revision != connection.source_revision:
+            continue  # read with the previous token: says nothing about the current one
         failures[f.account_id] = (f.error_code, f.finished_at)
     names = {t['uuid']: t.get('name') or t.get('code') for t in ctx['teams']}
     shared = {}

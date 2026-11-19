@@ -8,7 +8,23 @@ from django.utils import timezone
 from .models import (CampaignCollection, CampaignCollectionItem, CampaignCoverage, CampaignDay)
 
 LOCAL = ZoneInfo('Asia/Ho_Chi_Minh')
-HOURS = (2, 6, 9, 13, 15, 17, 20)
+# User-confirmed 17/11/2026: nine Vietnam-time slots; 19/11/2026: add 08:00, 10:00, 14:00, 16:00 and
+# move 13:00 to 13:30. 23:50 is the last word on a day before the month lock (most accounts are UTC+8,
+# their day ends at 23:00 VN).
+SLOTS = (time(3), time(7, 30), time(8), time(9), time(10), time(11), time(13, 30), time(14), time(15), time(16),
+         time(17), time(20), time(23, 50))
+# Yesterday is refreshed at the first slot and at 20:00; 23:50 stays short (today only).
+REFRESH_YESTERDAY = (time(3), time(20))
+
+
+def current_slot(now):
+    """Latest slot already started today (Vietnam time), or None before the first one."""
+    clock = now.astimezone(LOCAL).time().replace(tzinfo=None)
+    return max((s for s in SLOTS if s <= clock), default=None)
+
+
+def label(slot):
+    return slot.strftime('%H:%M')
 
 
 @transaction.atomic
@@ -33,11 +49,11 @@ def audit_quiet_until(now):
 
 def next_slot(now):
     local = now.astimezone(LOCAL)
-    for hour in HOURS:
-        candidate = datetime.combine(local.date(), time(hour), LOCAL)
+    for slot in SLOTS:
+        candidate = datetime.combine(local.date(), slot, LOCAL)
         if candidate > now:
             return candidate
-    return datetime.combine(local.date()+timedelta(days=1), time(HOURS[0]), LOCAL)
+    return datetime.combine(local.date()+timedelta(days=1), SLOTS[0], LOCAL)
 
 
 def inventory(accounts, today):
@@ -59,8 +75,9 @@ def build_batch(row, ctx, now, *, force_full=False):
     if not accounts:
         raise ValueError('No scoped accounts')
     today = now.astimezone(LOCAL).date()
-    hour = max((h for h in HOURS if h<=now.astimezone(LOCAL).hour),default=HOURS[0])
-    slot = HOURS.index(hour)
+    started = current_slot(now)
+    hour = started or SLOTS[0]
+    slot = SLOTS.index(hour)
     reasons = inventory(accounts,today)
     due = force_full or not row.next_run_at or row.next_run_at <= now
     chosen = []
@@ -84,13 +101,13 @@ def build_batch(row, ctx, now, *, force_full=False):
         # Slots already missed today are folded into this sweep; no replay storm.
         for i,a in enumerate(accounts):
             retry_start = retry_starts.get(a.pk)
-            if force_full or retry_start is not None or reasons[a.pk]!='rotation' or i % len(HOURS) <= slot:
+            if force_full or retry_start is not None or reasons[a.pk]!='rotation' or i % len(SLOTS) <= slot:
                 # Skip a rotation account already checked today, but refresh priority at every slot.
                 checked = CampaignCoverage.objects.filter(account=a,date=today,reset__fetched_at__gte=datetime.combine(today,time(),LOCAL)).exists()
                 if reasons[a.pk]=='rotation' and checked and not force_full and retry_start is None:
                     continue
                 end = min(today,now.astimezone(ZoneInfo(a.timezone)).date())
-                start = min(end,today-timedelta(days=1)) if force_full or hour in (HOURS[0],HOURS[-1]) or reasons[a.pk]=='rotation' else end
+                start = min(end,today-timedelta(days=1)) if force_full or hour in REFRESH_YESTERDAY or reasons[a.pk]=='rotation' else end
                 if retry_start is not None:
                     start = min(start, retry_start)
                 reason = 'retry_account' if retry_start is not None else reasons[a.pk]
@@ -108,7 +125,7 @@ def build_batch(row, ctx, now, *, force_full=False):
             periods.append((cursor,end,'history_audit'));cursor=end+timedelta(days=1)
         for start,end,kind in periods:
             threshold = datetime.combine(today,time(),LOCAL) if kind=='daily_audit' else now-timedelta(days=7)
-            slot_started = datetime.combine(today, time(hour if now.astimezone(LOCAL).hour >= HOURS[0] else 0), LOCAL)
+            slot_started = datetime.combine(today, started or time(0), LOCAL)
             deferred = set(failed.filter(
                 job__finished_at__gte=slot_started, date_from__lte=end, date_to__gte=start,
             ).values_list('account_id', flat=True))
@@ -133,7 +150,7 @@ def build_batch(row, ctx, now, *, force_full=False):
     batch=CampaignCollection.objects.create(connection=row.connection,actor_uuid=row.actor_uuid,
         revision=row.connection.revision,source_revision=row.connection.source_revision,
         date_from=min(v[1] for v in chosen),date_to=max(v[2] for v in chosen),selective=True,
-        telemetry={'kind':kind,'slot':f'{hour:02}:00','total_accounts':len(accounts),'priority_expected':sum(v[3]==0 for v in chosen)})
+        telemetry={'kind':kind,'slot':label(hour),'total_accounts':len(accounts),'priority_expected':sum(v[3]==0 for v in chosen)})
     CampaignCollectionItem.objects.bulk_create([CampaignCollectionItem(collection=batch,account=a,date_from=start,date_to=end,priority=priority,evidence={'reason':reason}) for a,start,end,priority,reason in chosen])
     row.collection=batch;row.collection_kind=kind;row.last_run_at=now;row.state='collecting';row.error_code=''
     if due:row.next_run_at=next_slot(now)
@@ -196,11 +213,18 @@ def reconcile_and_publish(batch, ctx):
     batch.save(update_fields=['telemetry'])
 
 
+def in_slot_window(when):
+    """A retry inside the hour after a slot keeps its time (same as before, per slot)."""
+    local = when.astimezone(LOCAL)
+    return any(datetime.combine(local.date(), s, LOCAL) <= local < datetime.combine(local.date(), s, LOCAL)+timedelta(hours=1)
+               for s in SLOTS)
+
+
 def tick(row,ctx,now):
     from .campaign_collection import OPEN, dispatch, isolated_failure
     from .campaigns import accounts_in_scope
     batch=row.collection
-    if row.next_run_at and row.next_run_at > now and row.next_run_at.astimezone(LOCAL).hour not in HOURS:
+    if row.next_run_at and row.next_run_at > now and not in_slot_window(row.next_run_at):
         row.next_run_at = next_slot(now)
         row.save(update_fields=['next_run_at'])
     # An employee refresh can resume a manual collection after replacing the
@@ -323,8 +347,7 @@ def outside_processing_seconds(created_at, completed_at, intervals):
 def status_data(row,ctx):
     from .campaigns import accounts_in_scope
     now=timezone.now();today=now.astimezone(LOCAL).date();midnight=datetime.combine(today,time(),LOCAL)
-    slot_hour=max((h for h in HOURS if h<=now.astimezone(LOCAL).hour),default=0)
-    freshness_threshold=datetime.combine(today,time(slot_hour),LOCAL)
+    freshness_threshold=datetime.combine(today,current_slot(now) or time(0),LOCAL)
     accounts=list(accounts_in_scope(ctx,str(row.connection.team_uuid)).order_by('name'))
     reasons=inventory(accounts,today);data=[]
     covers=list(CampaignCoverage.objects.filter(account__in=accounts,date__range=(today-timedelta(days=1),today)).select_related('reset').defer('reset__payload','reset__resolved'))
@@ -354,7 +377,7 @@ def status_data(row,ctx):
             'collection_seconds':round(fetch_seconds,3),'publication_seconds':publication_seconds,
             'other_elapsed_seconds':outside,'phase_timing_complete':timing_complete,
             'rows':sum(i.evidence.get('rows',0) for i in jobs),'reader_requests':sum(i.evidence.get('reader_requests',0) for i in jobs),'pages':sum(i.evidence.get('pages',0) for i in jobs),**b.telemetry})
-    return {'slots':[f'{hour:02}:00' for hour in HOURS],'accounts':data,'checked':sum(d['checked_today'] for d in data),
+    return {'slots':[label(s) for s in SLOTS],'accounts':data,'checked':sum(d['checked_today'] for d in data),
         'fresh_count':sum(d['fresh'] for d in data),
         'expected':len(data),'yesterday_checked':sum(d['yesterday_checked'] for d in data),
         'priority_expected':sum(d['priority'] for d in data),'priority_checked':sum(d['priority'] and d['fresh'] for d in data),
