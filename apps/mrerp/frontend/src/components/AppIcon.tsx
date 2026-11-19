@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-type IconName = 'folder' | 'edit' | 'home' | 'progress' | 'profile' | 'people' | 'leave' | 'admin' | 'feed' | 'tasks' | 'bell' | 'check' | 'paperclip' | 'comment' | 'share' | 'trash' | 'plus' | 'calendar' | 'goal' | 'close' | 'lock' | 'settings' | 'sun' | 'moon' | 'logout' | 'recruitment' | 'documents' | 'rewards' | 'external'
+type IconName = 'folder' | 'edit' | 'home' | 'progress' | 'profile' | 'people' | 'leave' | 'admin' | 'feed' | 'tasks' | 'bell' | 'check' | 'paperclip' | 'comment' | 'share' | 'trash' | 'plus' | 'calendar' | 'goal' | 'close' | 'lock' | 'settings' | 'sun' | 'moon' | 'logout' | 'recruitment' | 'documents' | 'rewards' | 'external' | 'requests' | 'archive' | 'upload' | 'download' | 'zoom' | 'chevronLeft' | 'chevronRight' | 'coins' | 'receipt' | 'signature' | 'more' | 'returned' | 'plug'
 
 const paths: Record<IconName, ReactNode> = {
   folder: <path d="M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Z"/>,
@@ -32,6 +32,19 @@ const paths: Record<IconName, ReactNode> = {
   documents: <><path d="M6 2h8l4 4v16H6z"/><path d="M14 2v5h5M9 12h6M9 16h6"/></>,
   rewards: <path d="m12 2 3 6.1 6.7 1-4.9 4.7 1.2 6.7-6-3.2-6 3.2 1.2-6.7-4.9-4.7 6.7-1Z"/>,
   external: <><path d="M14 5h5v5"/><path d="m19 5-8 8"/><path d="M18 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></>,
+  requests: <><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="m10 14 2 2 4-4"/><path d="M4 7v14h11"/></>,
+  archive: <><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></>,
+  upload: <><path d="M12 16V4m-5 5 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></>,
+  download: <><path d="M12 4v12m-5-5 5 5 5-5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></>,
+  zoom: <><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6m-3-3h6"/></>,
+  chevronLeft: <path d="m15 6-6 6 6 6"/>,
+  chevronRight: <path d="m9 6 6 6-6 6"/>,
+  coins: <><ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v4c0 1.7 2.7 3 6 3s6-1.3 6-3V7"/><path d="M9 14v3c0 1.7 2.7 3 6 3s6-1.3 6-3v-4c0-1.6-2.3-2.8-5.4-3"/></>,
+  receipt: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></>,
+  signature: <><path d="M3 17c3-1 4-9 7-9s-1 8 2 8 3-4 5-4 2 2 4 2"/><path d="M3 21h18"/></>,
+  more: <><circle cx="12" cy="12" r="9"/><path d="M8 12h.01M12 12h.01M16 12h.01"/></>,
+  returned: <><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></>,
+  plug: <><path d="M9 2v6m6-6v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></>,
 }
 
 export function AppIcon({ name, size = 18 }: { name: IconName; size?: number }) {

@@ -84,6 +84,10 @@ Phần Sao & Đổi thưởng ADR-0020 phải đạt [acceptance Phase 3](testin
 
 Identity pilot local bổ sung [acceptance riêng](testing/identity-pilot-acceptance.md) theo [ADR-0030](decisions/0030-keycloak-local-pilot.md). Kết quả test local không thay nghiệm thu hoặc readiness production.
 
+## Yêu cầu chính thức — 19/11/2026
+
+Đã hiện thực theo [ADR-0093](decisions/0093-official-request-approval.md): mục "Yêu cầu" trong menu ERP, form theo loại, luồng Leader → Thủ quỹ → CEO → Kế toán trưởng, mỗi người quyết một lần, từ chối thì trình lại hoặc huỷ, nhắc mỗi 2 giờ làm việc, Lưu trữ cho nhóm tài chính. Tiêu chí: [approval-acceptance.md](testing/approval-acceptance.md). WhatsApp (OD-30) và kho ASSETCONTROL (OD-32) để giai đoạn sau.
+
 ## MRECRM local — 07/10/2026
 
 Phạm vi mới theo [ADR-0029](decisions/0029-crm-local-orders-ads-cod.md): đơn hàng, chi phí/báo cáo và đối soát COD qua XLSX. Backend/database/quyền riêng, cầu nối phiên chỉ local. Đã hiện thực, chờ nghiệm thu nghiệp vụ; không nâng trạng thái production. Nguồn chuẩn: [yêu cầu](product/crm-requirements.md), [contract](architecture/crm-contract.md), [acceptance](testing/crm-acceptance.md), [vận hành](operations/crm-local.md).

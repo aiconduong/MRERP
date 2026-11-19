@@ -91,3 +91,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 01/10/2026:** [ADR-0019](docs/decisions/0019-attendance-excel-import.md) cho phép nhập kết quả chấm công Excel HR. Kết nối máy và payroll vẫn ngoài phạm vi.
 
 **Cập nhật được duyệt 02/10/2026:** [ADR-0020](docs/decisions/0020-stars-redemption-and-recognition.md) mở catalog/đổi thưởng, hạn mức sao Team và ghi nhận trong Đánh giá nhân sự; thay giới hạn reward chưa chốt ở baseline trên. Ngân sách tiền mặt tổng CEO còn hoãn.
+
+**Cập nhật được duyệt 19/11/2026:** [ADR-0093](docs/decisions/0093-official-request-approval.md) thêm module Yêu cầu chính thức (`approval_domain`) trong MRERP Core: luồng duyệt chi tiền và trình ký, vị trí phê duyệt, Lưu trữ. Không gửi WhatsApp thật (OD-30) và chưa đọc ASSETCONTROL (OD-32).

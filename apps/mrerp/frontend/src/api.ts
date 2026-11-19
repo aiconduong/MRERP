@@ -1,4 +1,4 @@
-import type { AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask } from './types'
+import type { ApprovalArchive, ApprovalFormOptions, ApprovalPositions, ApprovalRequest, ApprovalRequestDetail, ApprovalResourceType, AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask } from './types'
 
 let csrfCookieName = import.meta.env.VITE_CSRF_COOKIE_NAME || 'csrftoken'
 function csrfToken() {
@@ -251,4 +251,20 @@ export const api = {
     request<StarLedgerEntry>('/api/v1/rewards/stars/grant/', { method: 'POST', body: JSON.stringify(payload) }),
   myStarBalance: () => request<StarBalance>('/api/v1/rewards/stars/me/'),
   leaderboard: (period: 'month' | 'quarter' | 'year') => request<LeaderboardRow[]>(`/api/v1/rewards/leaderboard/?period=${period}`),
+  // ADR-0093 Yêu cầu chính thức
+  approvalOptions: () => request<ApprovalFormOptions>('/api/v1/approvals/form-options/'),
+  approvalRequests: (scope: 'todo' | 'mine' | 'all') => requestAll<ApprovalRequest>(`/api/v1/approvals/requests/?scope=${scope}`),
+  approvalRequest: (uuid: string) => request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/`),
+  createApproval: (form: FormData) => request<ApprovalRequestDetail>('/api/v1/approvals/requests/', { method: 'POST', body: form }),
+  decideApproval: (uuid: string, decision: 'approve' | 'reject', note: string, expected_version: number) => request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/decide/`, { method: 'POST', body: JSON.stringify({ decision, note, expected_version }) }),
+  resubmitApproval: (uuid: string, form: FormData) => request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/resubmit/`, { method: 'POST', body: form }),
+  cancelApproval: (uuid: string, expected_version: number) => request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/cancel/`, { method: 'POST', body: JSON.stringify({ expected_version }) }),
+  approvalArchive: (params: URLSearchParams) => request<ApprovalArchive>(`/api/v1/approvals/archive/?${params}`),
+  approvalPositions: () => request<ApprovalPositions>('/api/v1/approvals/settings/positions/'),
+  saveApprovalPositions: (body: { treasurer: string | null; assistant: string | null; chief_accountant: string | null; accountants: string[] }) => request<ApprovalPositions>('/api/v1/approvals/settings/positions/', { method: 'PUT', body: JSON.stringify(body) }),
+  approvalResourceTypes: () => request<ApprovalResourceType[]>('/api/v1/approvals/settings/resource-types/'),
+  addApprovalResourceType: (name: string) => request<ApprovalResourceType>('/api/v1/approvals/settings/resource-types/', { method: 'POST', body: JSON.stringify({ name }) }),
+  toggleApprovalResourceType: (uuid: string, is_active: boolean) => request<ApprovalResourceType>(`/api/v1/approvals/settings/resource-types/${uuid}/`, { method: 'PATCH', body: JSON.stringify({ is_active }) }),
+  delegateApproval: (delegate_uuid: string) => request<{ delegation: ApprovalPositions['delegation'] }>('/api/v1/approvals/settings/delegation/', { method: 'POST', body: JSON.stringify({ delegate_uuid }) }),
+  revokeApprovalDelegation: () => request<void>('/api/v1/approvals/settings/delegation/', { method: 'DELETE' }),
 }

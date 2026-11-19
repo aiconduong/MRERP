@@ -27,6 +27,10 @@ Tài liệu này chuẩn hóa cách dùng từ trong repository. Nó không thay
 
 Tên product chuẩn trong tài liệu là **MRERP Core**, **MRECRM**, **ASSETCONTROL** và **MREKANBAN**. Tên thư mục/domain triển khai chỉ được chốt qua source of truth hoặc ADR tương ứng.
 
+## Yêu cầu chính thức
+
+**OfficialRequest (Yêu cầu chính thức):** đề nghị chi tiền, phê duyệt thanh toán, trình ký hoặc yêu cầu khác, đi qua Leader → Thủ quỹ → CEO → Kế toán trưởng; thuộc `approval_domain`. **Lần trình:** mỗi lần gửi hoặc gửi lại sau khi bị từ chối. **Vị trí phê duyệt:** Thủ quỹ, Trợ lý (Kế toán thanh toán), Kế toán trưởng, Kế toán do CEO hoặc Admin gán. Không phải role Kế toán của CRM, cũng không phải chức danh. **Uỷ quyền CEO:** CEO cho một người duyệt bước CEO trong một ngày.
+
 ## Đánh giá nhân sự
 
 **PerformanceReview:** phiếu đánh giá một Employee trong một tháng; thuộc performance_domain. **PerformanceKPI:** chỉ tiêu có trọng số và mức hoàn thành do Leader nhập. **PerformanceReviewRevision:** snapshot bất biến khi chốt hoặc mở lại, không phải nguồn Employee/Task mới.

@@ -17,6 +17,7 @@ Tài liệu này là source of truth duy nhất cho product sở hữu từng mi
 | Customer, Order, Product, Channel, FFM | MRECRM | MRERP nhận aggregate được phép | **Đã chốt** |
 | Resource, Grant, Vault, asset audit | ASSETCONTROL | MRERP chỉ nhận metadata/notification không chứa secret | **Đã chốt** |
 | Tài nguyên và phiên vận hành thực tế trong MKTLogin | MKTLogin | ASSETCONTROL giữ external ID/link, trạng thái và metadata tối thiểu theo contract; MRERP không nhận secret/session | Ownership và mục tiêu liên kết **Đã chốt qua ADR-0014**; contract **Chưa quyết định** |
+| Yêu cầu chính thức, quyết định duyệt, tệp bằng chứng, vị trí phê duyệt, uỷ quyền CEO | MRERP Approval | Thông báo ERP cho người trong luồng; CRM nếu cần chỉ tham chiếu mã yêu cầu qua API có contract | **Đã chốt qua ADR-0093** |
 | Tài liệu nội bộ | MRERP Documents + storage được chọn | Product khác nhận link/quyền phù hợp | Ownership **Đã chốt**; storage **Chưa quyết định** |
 
 ## 2. Quy tắc bắt buộc

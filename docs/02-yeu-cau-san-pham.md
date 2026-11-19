@@ -82,6 +82,10 @@ Tiếp theo: [03 — Thiết kế kỹ thuật](03-thiet-ke-ky-thuat.md).
 
 Nhập bảng chấm công Excel được **Đã chốt** riêng qua [yêu cầu Leave/Attendance](product/leave-attendance-requirements.md#6-nhập-bảng-công-hr-từ-excel); chưa kết nối thiết bị.
 
+## Yêu cầu chính thức — 19/11/2026
+
+Đã hiện thực theo [ADR-0093](decisions/0093-official-request-approval.md): mục "Yêu cầu" trong menu ERP, form theo loại, luồng Leader → Thủ quỹ → CEO → Kế toán trưởng, mỗi người quyết một lần, từ chối thì trình lại hoặc huỷ, nhắc mỗi 2 giờ làm việc, Lưu trữ cho nhóm tài chính. Nguồn chuẩn: [yêu cầu](product/approval-requirements.md), [contract](architecture/approval-contract.md). WhatsApp (OD-30) và kho ASSETCONTROL (OD-32) để giai đoạn sau.
+
 ## MRECRM local — 07/10/2026
 
 Phạm vi mới theo [ADR-0029](decisions/0029-crm-local-orders-ads-cod.md): đơn hàng, chi phí/báo cáo và đối soát COD qua XLSX. Backend/database/quyền riêng, cầu nối phiên chỉ local. Đã hiện thực, chờ nghiệm thu nghiệp vụ; không nâng trạng thái production. Nguồn chuẩn: [yêu cầu](product/crm-requirements.md), [contract](architecture/crm-contract.md), [acceptance](testing/crm-acceptance.md), [vận hành](operations/crm-local.md).

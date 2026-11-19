@@ -16,6 +16,7 @@ class Notification(models.Model):
         PERFORMANCE = "performance", "Đánh giá nhân sự"
         DOCUMENT = "document", "Tài liệu"
         RECOGNITION = "recognition", "Ghi nhận"
+        APPROVAL = "approval", "Yêu cầu"
 
     uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     recipient = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name="notifications")

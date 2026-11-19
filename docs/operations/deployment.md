@@ -62,10 +62,10 @@ MRERP backend/web
 ├─ Redis broker
 ├─ Celery worker
 ├─ Celery Beat
-└─ persistent media volume (Feed, Task, Documents, Recruitment)
+└─ persistent media volume (Feed, Task, Documents, Recruitment, Approval)
 ```
 
-Redis/Celery phục vụ recurring Task, deadline notification và retention purge; không dùng result backend. Redis lỗi không được làm hỏng request CRUD Feed/Task. Media volume phải vào backup; binary chỉ tải qua API có ACL. Object storage production vẫn **Chưa quyết định** theo OD-14.
+Redis/Celery phục vụ recurring Task, deadline notification, nhắc duyệt Yêu cầu (mỗi 5 phút) và retention purge; không dùng result backend. Redis lỗi không được làm hỏng request CRUD Feed/Task. Media volume phải vào backup; binary chỉ tải qua API có ACL. Object storage production vẫn **Chưa quyết định** theo OD-14.
 
 ## 3. Khả năng tách CRM
 

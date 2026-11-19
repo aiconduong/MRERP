@@ -91,6 +91,12 @@ Trước khi commit thay đổi tài liệu:
 - Kiểm tra prototype không bị dùng làm bằng chứng production.
 - Chạy `python scripts/check_docs.py` và `git diff --check`.
 
+## Yêu cầu chính thức 19/11/2026
+
+- [Yêu cầu Approval](product/approval-requirements.md): source of truth nghiệp vụ (form theo loại, luồng 4 bước, hạn và nhắc, Lưu trữ).
+- [Contract và quyền](architecture/approval-contract.md): dữ liệu, API và ma trận quyền.
+- [Nghiệm thu](testing/approval-acceptance.md): test tự động và các bước nghiệm thu thủ công.
+
 ## HR mở rộng 01/10/2026
 
 - [Yêu cầu Tuyển dụng/KPI](product/hr-expansion-requirements.md): source of truth nghiệp vụ.

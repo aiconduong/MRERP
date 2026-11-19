@@ -31,8 +31,15 @@ Mọi mục trong phần **Đang mở** có trạng thái **Chưa quyết địn
 | OD-27 | Contract ASSETCONTROL–MKTLogin: resource mapping, API authentication, permission, sync/reconciliation, failure handling và rollback | Product boundary, data ownership, integration, security, operations, testing |
 | OD-28 | Policy bàn giao máy công ty và xử lý thu hồi: actor, quyền Windows/remote, bằng chứng, tài nguyên dùng chung, ngoại lệ và tiêu chí hoàn tất | Integration, authorization, operations, testing |
 | OD-29 | Tích hợp chi phí quảng cáo Google Ads, TikTok Ads và Shopee Ads: thứ tự, chủ sở hữu credential, Reader cô lập, kiểm soát chỉ đọc, xoay vòng token và quy tắc chuyển đổi | CRM requirements, Facebook Reader contract, integration, security, operations |
+| OD-30 | Kênh WhatsApp (bắt buộc) cho thông báo và nhắc Yêu cầu chính thức: tài khoản WhatsApp Business/nhà cung cấp, số gửi, mẫu tin Meta duyệt, chi phí, nơi lưu số điện thoại và token | Approval requirements, integration, security, privacy, operations |
+| OD-32 | Đọc kho tài nguyên theo Team từ ASSETCONTROL cho Yêu cầu chính thức: API chỉ đọc phía ASSETCONTROL, xác thực service ERP→ASSETCONTROL, ghép mã loại tài nguyên, tần suất ảnh chụp, hiển thị khi cũ hoặc lỗi | Approval requirements, ecosystem integration, security, operations |
 
 ## Chi tiết các nhóm cần duyệt sớm
+
+**OD-30 và OD-32 Chưa quyết định** (mở ngày 18–19/11/2026 cùng [ADR-0093](0093-official-request-approval.md)):
+- OD-30: ngày 19/11 người dùng yêu cầu WhatsApp phải báo ngay khi gửi và nhắc mỗi 2 tiếng, nhưng chưa biết công ty có WhatsApp Business API hay chưa. Trước khi chốt kênh, ERP chỉ gửi thông báo trong ERP. Không gửi số điện thoại hay nội dung yêu cầu ra ngoài khi chưa chọn nhà cung cấp.
+- OD-31 **đã đóng ngày 19/11/2026** qua ADR-0093: thứ 2 đến thứ 7, 08:00–12:00 và 13:30–17:30, bỏ ngày lễ trong lịch nghỉ của ERP. Việc duyệt thay cũng đã chốt: Trợ lý thay Thủ quỹ, CEO uỷ quyền trong ngày, không ai duyệt liền hai bước.
+- OD-32: người dùng chọn làm 2 giai đoạn ngày 19/11. Giai đoạn 1 chỉ có danh mục loại tài nguyên trong ERP. Giai đoạn 2 cần ASSETCONTROL mở API chỉ đọc số lượng theo Team và loại, cùng cách xác thực service riêng cho ERP→ASSETCONTROL; [ADR-0069](0069-native-identity-vps-crm-access.md) mới chốt cho ERP–CRM. Model Resource thật của ASSETCONTROL chưa được audit. Ràng buộc đã có: không đọc database chéo, không gửi secret, ERP không gọi ASSETCONTROL đồng bộ khi tải trang mà dùng ảnh chụp có thời điểm cập nhật.
 
 ### Identity và khẩn cấp
 

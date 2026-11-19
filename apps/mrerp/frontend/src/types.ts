@@ -169,11 +169,11 @@ export type AttendanceRow = {
 
 export type DashboardNotification = {
   uuid: string
-  kind: 'feed' | 'task' | 'goal' | 'leave' | 'account' | 'recruitment' | 'performance' | 'document' | 'recognition'
+  kind: 'feed' | 'task' | 'goal' | 'leave' | 'account' | 'recruitment' | 'performance' | 'document' | 'recognition' | 'approval'
   kind_label: string
   title: string
   body: string
-  target_type: 'post' | 'task' | 'goal' | 'leave' | 'profile' | 'recruitment' | 'document' | 'recognition' | 'performance'
+  target_type: 'post' | 'task' | 'goal' | 'leave' | 'profile' | 'recruitment' | 'document' | 'recognition' | 'performance' | 'approval'
   target_uuid: string | null
   is_read: boolean
   read_at: string | null
@@ -520,4 +520,36 @@ export type LeaderboardRow = {
   employee_code: string
   team_name: string | null
   stars: number
+}
+
+// ADR-0093 Yêu cầu chính thức
+export type ApprovalKind = 'payment_request' | 'payment_approval' | 'signature' | 'other'
+export type ApprovalGroup = 'need' | 'device' | 'resource'
+export type ApprovalLevel = 'high' | 'medium' | 'low'
+export type ApprovalStatus = 'in_review' | 'rejected' | 'approved' | 'cancelled'
+export type ApprovalPerson = { uuid: string; code: string; name: string }
+export type ApprovalResourceType = { uuid: string; code: string; name: string; is_active: boolean; sort: number }
+export type ApprovalFile = { uuid: string; name: string; size: number; content_type: string; round: number; download_url: string; preview_url: string | null }
+export type ApprovalDecision = { round: number; step: number; step_label: string; action: 'approve' | 'reject' | 'skip' | 'resubmit' | 'cancel'; via: 'direct' | 'assistant' | 'delegation'; delegation_day: string | null; actor: ApprovalPerson | null; note: string; created_at: string }
+export type ApprovalRequest = {
+  uuid: string; code: string; title: string; kind: ApprovalKind; kind_label: string; group: ApprovalGroup | null; group_label: string | null
+  resource_type: ApprovalResourceType | null; quantity: number | null; amount: number | null; due_date: string | null; level: ApprovalLevel | null
+  content: string; requester: ApprovalPerson; team_name: string | null; status: ApprovalStatus; status_label: string; current_step: number
+  step_label: string; round: number; rejected_step: number | null; sent_at: string; closed_at: string | null; version: number; file_count: number
+}
+export type ApprovalRequestDetail = ApprovalRequest & {
+  files: ApprovalFile[]; decisions: ApprovalDecision[]; actors: ApprovalPerson[]; can_decide: boolean; can_resubmit: boolean; can_cancel: boolean
+  my_decision: ApprovalDecision | null; blocked_by_other_step: boolean; sla_used_minutes: number; sla_limit_minutes: number; next_reminder_at: string | null
+}
+export type ApprovalFormOptions = {
+  resource_types: ApprovalResourceType[]; route: { step: number; label: string; people: ApprovalPerson[]; skipped: boolean }[]; missing: string[]
+  team_name: string | null; stock_connected: boolean; can_view_archive: boolean; can_manage_settings: boolean; can_delegate: boolean; todo_count: number; sees_others: boolean
+}
+export type ApprovalArchive = {
+  summary: { by_kind: { kind: ApprovalKind; label: string; count: number; amount: number | null }[]; by_group: { group: ApprovalGroup; label: string; count: number; amount: number | null }[]; resources: { code: string; name: string; quantity: number }[]; years: number[] }
+  calendar: { key: number; count: number; tone: 'ok' | 'open' | 'bad' }[]; results: ApprovalRequest[]; truncated: boolean
+}
+export type ApprovalPositions = {
+  treasurer: ApprovalPerson | null; assistant: ApprovalPerson | null; chief_accountant: ApprovalPerson | null; accountants: ApprovalPerson[]
+  ceo: ApprovalPerson[]; candidates: ApprovalPerson[]; delegation: { day: string; delegate: ApprovalPerson } | null
 }

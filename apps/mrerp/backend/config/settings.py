@@ -105,6 +105,7 @@ INSTALLED_APPS = [
     "performance_domain.apps.PerformanceDomainConfig",
     "documents_domain.apps.DocumentsDomainConfig",
     "rewards_domain.apps.RewardsDomainConfig",
+    "approval_domain.apps.ApprovalDomainConfig",
     "mock_identity.apps.MockIdentityConfig",
     'identity_domain.apps.IdentityDomainConfig',
 ]
@@ -192,6 +193,8 @@ CELERY_BEAT_SCHEDULE = {
         "task": "documents_domain.purge_expired_documents",
         "schedule": 86400.0,
     },
+    # ADR-0093: 2-working-hour reminders; deduplicated, so a 5-minute beat is safe.
+    "approval-reminders": {"task": "approval_domain.emit_reminders", "schedule": 300.0},
     "attendance-source-retention-daily": {
         "task": "leave_domain.purge_expired_sources",
         "schedule": 86400.0,
@@ -227,6 +230,8 @@ SPECTACULAR_SETTINGS = {
         "TaskAttachmentKindEnum": "task_domain.models.TASK_ATTACHMENT_KIND_CHOICES",
         "GoalScopeEnum": "task_domain.models.GOAL_SCOPE_CHOICES",
         "DocumentScopeEnum": "documents_domain.models.DOCUMENT_SCOPE_CHOICES",
+        "OfficialRequestKindEnum": "approval_domain.models.OFFICIAL_REQUEST_KIND_CHOICES",
+        "OfficialRequestStatusEnum": "approval_domain.models.OFFICIAL_REQUEST_STATUS_CHOICES",
     },
 }
 

@@ -131,6 +131,16 @@ Các điểm đã chốt gồm Captain có permission nền như Staff; Leader q
 
 [ADR-0030](../decisions/0030-keycloak-local-pilot.md) chốt Keycloak local riêng, giữ mock/debug riêng. [Contract pilot](identity-pilot-contract.md) mở rộng baseline; production topology và SSO ngoài pilot chưa chốt.
 
+## Yêu cầu chính thức — 19/11/2026
+
+[ADR-0093](../decisions/0093-official-request-approval.md) thêm **vị trí phê duyệt** (Thủ quỹ, Trợ lý, Kế toán trưởng, Kế toán), gắn với tài khoản ERP. Vị trí này độc lập với gói quyền Nhân sự/Leader/HR/CEO và với role Kế toán của CRM.
+
+- Gán vị trí: quyền `approval_domain.manage_approval_settings` (nhóm People CEO) và superuser (Admin).
+- Uỷ quyền: chỉ Employee `rank=ceo` được uỷ quyền bước CEO cho một người, trong một ngày.
+- Không ai tự duyệt yêu cầu của mình; không ai duyệt hai bước của cùng yêu cầu; một quyết định cho mỗi người, mỗi bước, mỗi lần trình.
+- Lưu trữ chỉ mở cho nhóm tài chính, CEO và Admin.
+- Ma trận đầy đủ: [approval-contract.md](approval-contract.md).
+
 ## Identity production ERP–CRM — 09/11/2026
 
 **Đã chốt** theo [ADR-0069](../decisions/0069-native-identity-vps-crm-access.md): native Django Identity trong deployable ERP; cùng origin ERP/CRM, phiên server-side 8 giờ/idle30 phút, CSRF và throttle. Từ 18/11/2026 không còn bắt đổi mật khẩu khi đăng nhập lần đầu ([ADR-0089](../decisions/0089-no-forced-password-change.md)); nhân sự tự đổi trong Hồ sơ khi muốn. Thay yêu cầu IdP bên ngoài cho ERP–CRM; Keycloak chỉ pilot riêng. Bridge ký Ed25519, TTL30 giây, ràng buộc phương thức/đường dẫn/cookie/CSRF/body và nonce dùng một lần. Không đọc DB chéo. Tiến độ kỹ thuật xem [readiness](../operations/vps-production-readiness.md).

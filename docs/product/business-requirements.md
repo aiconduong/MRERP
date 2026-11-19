@@ -126,7 +126,7 @@ Liên kết phải có định danh ổn định, trạng thái kiểm chứng �
 
 - Công thức lương.
 - Chính sách chấm công và phép ngoài baseline tạm thời tại [Yêu cầu Leave/Attendance](leave-attendance-requirements.md).
-- Quy trình/phạm vi phê duyệt chi tiết.
+- Quy trình/phạm vi phê duyệt chi tiết ngoài [Yêu cầu chính thức](approval-requirements.md) (ADR-0093).
 - Policy đổi thưởng ngoài ADR-0020, gồm ngân sách tiền mặt tổng của CEO.
 - Field matrix CRM.
 - Ranh giới Captain/Leader/Manager ngoài policy Task Phase 1.

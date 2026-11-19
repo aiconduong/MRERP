@@ -110,6 +110,7 @@ GROUP_PERMISSIONS = {
         "view_rewards", "recognize_scoped", "recognize_company", "grant_stars_scoped",
         "grant_stars_company", "moderate_recognition",
         "access_assetcontrol",
+        "manage_approval_settings",
     ],
 }
 
@@ -133,7 +134,7 @@ class Command(BaseCommand):
                 codename__in=codenames,
                 content_type__app_label__in=[
                     "people_domain", "leave_domain", "feed_domain", "task_domain",
-                    "performance_domain", "preferences_domain", "recruitment_domain", "documents_domain", "rewards_domain",
+                    "performance_domain", "preferences_domain", "recruitment_domain", "documents_domain", "rewards_domain", "approval_domain",
                 ],
             )
             group.permissions.set(permissions)

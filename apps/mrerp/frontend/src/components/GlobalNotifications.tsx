@@ -3,12 +3,13 @@ import { api } from '../api'
 import type { DashboardNotification } from '../types'
 import { AppIcon } from './AppIcon'
 
-type Destination = 'profile' | 'feed' | 'tasks' | 'leave' | 'recruitment' | 'documents' | 'rewards' | 'performance'
+type Destination = 'profile' | 'feed' | 'tasks' | 'leave' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests'
 
 function destinationFor(notification: DashboardNotification): Destination {
   if (notification.target_type === 'post') return 'feed'
   if (notification.target_type === 'task' || notification.target_type === 'goal') return 'tasks'
   if (notification.target_type === 'leave') return 'leave'
+  if (notification.target_type === 'approval') return 'requests'
   if (notification.target_type === 'recruitment') return 'recruitment'
   if (notification.target_type === 'document') return 'documents'
   if (notification.target_type === 'performance') return 'performance'
@@ -113,7 +114,7 @@ export function GlobalNotifications({ refreshKey, onNavigate }: { refreshKey: st
     {open && <section id="global-notification-panel" className="chrome-popover notification-popover" role="dialog" aria-label="Thông báo của tôi">
       <header><div><strong>Thông báo</strong><span>{unreadCount ? `${unreadCount} chưa đọc` : 'Đã đọc hết'}</span></div>{unreadCount > 0 && <button className="text-button" onClick={readAll}>Đọc tất cả</button>}</header>
       {error && <div className="chrome-popover__error" role="status">{error}</div>}
-      {loading ? <div className="chrome-popover__empty">Đang tải thông báo…</div> : notifications.length === 0 ? <div className="chrome-popover__empty"><AppIcon name="bell" /><strong>Chưa có thông báo mới</strong><span>Task, đơn nghỉ và tương tác liên quan sẽ xuất hiện tại đây.</span></div> : <div className="global-notification-list">{notifications.slice(0, 10).map((item) => <button key={item.uuid} className={item.is_read ? '' : 'unread'} onClick={() => openNotification(item)}><span className="notification-item__icon"><AppIcon name={item.kind === 'task' ? 'tasks' : item.kind === 'goal' ? 'goal' : item.kind === 'leave' ? 'leave' : item.kind === 'account' ? 'profile' : item.kind === 'recruitment' ? 'recruitment' : item.kind === 'document' ? 'documents' : item.kind === 'recognition' ? 'rewards' : 'feed'} /></span><span><small>{item.kind_label} · {when(item.created_at)}</small><strong>{item.title}</strong>{item.body && <em>{item.body}</em>}</span>{!item.is_read && <i aria-label="Chưa đọc" />}</button>)}</div>}
+      {loading ? <div className="chrome-popover__empty">Đang tải thông báo…</div> : notifications.length === 0 ? <div className="chrome-popover__empty"><AppIcon name="bell" /><strong>Chưa có thông báo mới</strong><span>Task, đơn nghỉ và tương tác liên quan sẽ xuất hiện tại đây.</span></div> : <div className="global-notification-list">{notifications.slice(0, 10).map((item) => <button key={item.uuid} className={item.is_read ? '' : 'unread'} onClick={() => openNotification(item)}><span className="notification-item__icon"><AppIcon name={item.kind === 'task' ? 'tasks' : item.kind === 'goal' ? 'goal' : item.kind === 'leave' ? 'leave' : item.kind === 'account' ? 'profile' : item.kind === 'recruitment' ? 'recruitment' : item.kind === 'document' ? 'documents' : item.kind === 'recognition' ? 'rewards' : item.kind === 'approval' ? 'requests' : 'feed'} /></span><span><small>{item.kind_label} · {when(item.created_at)}</small><strong>{item.title}</strong>{item.body && <em>{item.body}</em>}</span>{!item.is_read && <i aria-label="Chưa đọc" />}</button>)}</div>}
       <footer><button onClick={() => { setOpen(false); onNavigate('profile') }}>Mở hồ sơ của tôi</button></footer>
     </section>}
   </div>

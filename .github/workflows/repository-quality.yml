@@ -92,6 +92,7 @@ jobs:
         run: |
           python apps/mrerp/backend/manage.py makemigrations --check --dry-run
           python apps/mrerp/backend/manage.py migrate --noinput
+          python apps/mrerp/backend/manage.py migrate approval_domain zero --noinput
           python apps/mrerp/backend/manage.py migrate task_domain zero --noinput
           python apps/mrerp/backend/manage.py migrate feed_domain zero --noinput
           python apps/mrerp/backend/manage.py migrate dashboard_domain zero --noinput
@@ -104,7 +105,7 @@ jobs:
           celery -A config --workdir apps/mrerp/backend report
 
       - name: Run backend tests
-        run: python apps/mrerp/backend/manage.py test people_domain mock_identity identity_domain leave_domain dashboard_domain feed_domain task_domain preferences_domain recruitment_domain performance_domain documents_domain rewards_domain
+        run: python apps/mrerp/backend/manage.py test people_domain mock_identity identity_domain leave_domain dashboard_domain feed_domain task_domain preferences_domain recruitment_domain performance_domain documents_domain rewards_domain approval_domain
 
   frontend:
     name: Frontend lint and build

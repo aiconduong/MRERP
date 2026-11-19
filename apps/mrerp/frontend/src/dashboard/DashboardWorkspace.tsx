@@ -3,7 +3,7 @@ import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
 import type { DashboardData, DashboardNotification } from '../types'
 
-type Destination = 'profile' | 'feed' | 'tasks' | 'leave' | 'recruitment' | 'documents' | 'rewards'
+type Destination = 'profile' | 'feed' | 'tasks' | 'leave' | 'recruitment' | 'documents' | 'rewards' | 'requests'
 
 function when(value: string) {
   return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
@@ -13,6 +13,7 @@ function targetFor(notification: DashboardNotification): Destination {
   if (notification.target_type === 'post') return 'feed'
   if (notification.target_type === 'task' || notification.target_type === 'goal') return 'tasks'
   if (notification.target_type === 'leave') return 'leave'
+  if (notification.target_type === 'approval') return 'requests'
   if (notification.target_type === 'recruitment') return 'recruitment'
   if (notification.target_type === 'document') return 'documents'
   if (notification.target_type === 'recognition') return 'rewards'
@@ -89,7 +90,7 @@ export function DashboardWorkspace({ onNavigate }: { onNavigate: (target: Destin
         {data.private.warnings.map((warning) => <button key={warning.id} className="personal-warning" onClick={() => onNavigate(warning.target)}><AppIcon name="admin"/><span><strong>{warning.title}</strong><small>{warning.body}</small></span></button>)}
         <div className="notification-list">
           {data.private.notifications.length === 0 ? <div className="empty-inline"><strong>Bạn đã xử lý hết</strong><span>Task, đơn nghỉ và tương tác liên quan sẽ xuất hiện tại đây.</span></div> : data.private.notifications.map((item) => <button key={item.uuid} className={`notification-item ${item.is_read ? '' : 'notification-item--unread'}`} onClick={() => openNotification(item)}>
-            <span className="notification-item__icon"><AppIcon name={item.kind === 'task' ? 'tasks' : item.kind === 'goal' ? 'goal' : item.kind === 'leave' ? 'leave' : item.kind === 'account' ? 'profile' : 'feed'} /></span>
+            <span className="notification-item__icon"><AppIcon name={item.kind === 'task' ? 'tasks' : item.kind === 'goal' ? 'goal' : item.kind === 'leave' ? 'leave' : item.kind === 'account' ? 'profile' : item.kind === 'approval' ? 'requests' : 'feed'} /></span>
             <span><span className="notification-item__meta">{item.kind_label} · {when(item.created_at)}</span><strong>{item.title}</strong>{item.body && <small>{item.body}</small>}</span>{!item.is_read && <><span className="visually-hidden">Chưa đọc</span><i aria-hidden="true" /></>}
           </button>)}
         </div>
