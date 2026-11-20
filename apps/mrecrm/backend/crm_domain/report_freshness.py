@@ -107,7 +107,8 @@ class ReportFreshnessView(APIView):
         from .models import GoogleAdsConnection, GoogleAdsSync
         basis.append(list(GoogleAdsSync.objects.filter(account__connection__team_uuid=team, state='ok', date_from__lte=period[-1],
                                                        date_to__gte=period[0]).order_by('pk').values_list('pk', 'finished_at')))
-        basis.append(list(GoogleAdsConnection.objects.filter(team_uuid=team).values_list('rate', flat=True)))
+        from .models import SalesExchangeRate
+        basis.append(list(SalesExchangeRate.objects.filter(team_uuid=team).order_by('pk').values_list('pk', 'version', 'rate')))
         version = hashlib.sha256(json.dumps(basis, default=str).encode()).hexdigest()
         latest = coverage.aggregate(date=Max('date'))['date']
         # A latest day is complete only when every scoped account has coverage.

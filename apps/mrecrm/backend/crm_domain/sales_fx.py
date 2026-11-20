@@ -41,12 +41,15 @@ class SalesExchangeRateView(APIView):
         month = data.get('month', '')
         if not isinstance(month, str) or not re.fullmatch(r'[1-9]\d{3}-(0[1-9]|1[0-2])', month):
             raise ValidationError('Tháng không hợp lệ.')
-        return team, month
+        # User 20/11/2026: Trend GG and Trend FB each have their own box.
+        from .ads_units import selected_unit
+        unit = selected_unit(request.auth, team, data.get('unit'))
+        return team, month, unit
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
-        team, month = self.scope(request, request.query_params)
-        return Response({**rate_config(team, month), 'can_edit': can_edit_fx(request.auth, month)},
+        team, month, unit = self.scope(request, request.query_params)
+        return Response({**rate_config(team, month, unit), 'can_edit': can_edit_fx(request.auth, month)},
                         headers={'Cache-Control': 'private, no-store'})
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
@@ -55,9 +58,9 @@ class SalesExchangeRateView(APIView):
         if request.auth['role'] not in {'ceo', 'accountant'} and not system_admin(request.auth):
             raise PermissionDenied()
         data = request.data
-        if not isinstance(data, dict) or set(data) != {'team', 'month', 'rate', 'version'}:
+        if not isinstance(data, dict) or not {'team', 'month', 'rate', 'version'} <= set(data) <= {'team', 'month', 'rate', 'version', 'unit'}:
             raise ValidationError('Dữ liệu không hợp lệ.')
-        team, month = self.scope(request, data)
+        team, month, unit = self.scope(request, data)
         if not can_edit_fx(request.auth, month):
             raise PermissionDenied('Tỷ giá chỉ sửa được vào ngày 05 của tháng đó.')
         rate = money(data['rate'])
@@ -68,16 +71,16 @@ class SalesExchangeRateView(APIView):
         with transaction.atomic():
             WriteLock.objects.get_or_create(pk=1)
             WriteLock.objects.select_for_update().get(pk=1)
-            before = rate_config(team, month)
+            before = rate_config(team, month, unit)
             if data['version'] != before['version']:
                 raise RateConflict()
             if rate == money(before['rate']) and before['version']:
                 return Response({**before, 'can_edit': True})
-            row, _ = SalesExchangeRate.objects.get_or_create(team_uuid=team, month=month)
+            row, _ = SalesExchangeRate.objects.get_or_create(team_uuid=team, unit=unit, month=month)
             row.rate, row.version = rate, row.version + 1
             row.save()
-            after = rate_config(team, month)
+            after = rate_config(team, month, unit)
             Audit.objects.create(actor_uuid=request.auth['employee_uuid'], action='sales_fx.update',
                 kind='sales_fx', object_uuid=team, before=before, after=after)
-            record_publication('sales_fx', f'{team}:{month}:{row.version}', month+'-01', month+'-01')
+            record_publication('sales_fx', f'{team}:{unit}:{month}:{row.version}', month+'-01', month+'-01')
         return Response({**after, 'can_edit': True})

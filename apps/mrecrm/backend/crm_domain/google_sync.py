@@ -40,6 +40,9 @@ def window(account, now, slot):
 def due_accounts(slot):
     return (GoogleAdsAccount.objects.filter(manager=False, available=True)
             .exclude(connection__source_revision='')
+            # ADR-0096 (several MCCs): only through a live MCC that still grants read-only access.
+            .exclude(mcc__removed_at__isnull=False)
+            .exclude(mcc__state__in=['permission', 'not_read_only'])
             .exclude(syncs__kind='schedule', syncs__slot=slot)
             .select_related('connection').order_by('connection__team_uuid', 'customer_id'))
 

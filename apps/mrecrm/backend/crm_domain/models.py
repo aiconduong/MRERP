@@ -4,13 +4,15 @@ from django.db import models
 
 class SalesExchangeRate(models.Model):
     team_uuid = models.UUIDField()
+    # User 20/11/2026: a split Team's FB and GG units each keep their own PhP/VND box ('' = the whole Team).
+    unit = models.CharField(max_length=4, blank=True, default='', db_default='')
     month = models.CharField(max_length=7)
     rate = models.DecimalField(max_digits=12, decimal_places=4, default=398)
     version = models.PositiveIntegerField(default=0)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=['team_uuid', 'month'], name='sales_fx_team_month')]
+        constraints = [models.UniqueConstraint(fields=['team_uuid', 'unit', 'month'], name='sales_fx_team_unit_month')]
 
 
 class SalesMonthTarget(models.Model):
@@ -689,9 +691,24 @@ class GoogleAdsConnection(models.Model):
     rate = models.DecimalField(max_digits=18, decimal_places=6, default=400)
 
 
+class GoogleAdsMcc(models.Model):
+    """ADR-0096 (user 20/11/2026, direction A): a Team reads several MCCs with its one key. An MCC belongs to at
+    most one Team (unique), so no cost is counted twice; a removed MCC keeps its row (and its read history)."""
+    uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    connection = models.ForeignKey(GoogleAdsConnection, on_delete=models.PROTECT, related_name='mccs')
+    mcc_id = models.CharField(max_length=10, unique=True)
+    name = models.CharField(max_length=80, blank=True)
+    state = models.CharField(max_length=16, default='ok')  # ok | permission | not_read_only | error
+    checked_at = models.DateTimeField(null=True, blank=True)
+    added_at = models.DateTimeField(auto_now_add=True)
+    removed_at = models.DateTimeField(null=True, blank=True)
+
+
 class GoogleAdsAccount(models.Model):
     uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     connection = models.ForeignKey(GoogleAdsConnection, on_delete=models.PROTECT, related_name='accounts')
+    # The MCC this account is read through; an account seen under two MCCs stays one row (no double cost).
+    mcc = models.ForeignKey(GoogleAdsMcc, null=True, blank=True, on_delete=models.SET_NULL, related_name='accounts')
     customer_id = models.CharField(max_length=10)
     name = models.CharField(max_length=255, blank=True)
     currency = models.CharField(max_length=8, blank=True)

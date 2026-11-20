@@ -31,7 +31,7 @@ ACTOR = '11111111-1111-4111-8111-111111111111'
 
 class FakeGoogle:
     def __init__(self, role='READ_ONLY'):
-        self.role, self.calls, self.fail = role, [], {}
+        self.role, self.calls, self.fail, self.logins = role, [], {}, []
 
     def __call__(self, method, url, headers, body, timeout):
         self.calls.append((method, url, headers, body))
@@ -39,20 +39,29 @@ class FakeGoogle:
             assert b'assertion=' in body and method == 'POST'
             return 200, {}, json.dumps({'access_token': 'ya29.fake', 'expires_in': 3600}).encode()
         assert url.startswith(gads.API_HOST + '/' + gads.API_VERSION + '/customers/') and url.endswith('/googleAds:search')
-        assert headers['login-customer-id'] == '1234567890' and headers['Authorization'] == 'Bearer ya29.fake'
+        login = headers['login-customer-id']
+        assert login in {'1234567890', '5555555555', '7777777777'} and headers['Authorization'] == 'Bearer ya29.fake'
+        self.logins.append(login)
         query = json.loads(body)['query']
         if 'mutate' in url.lower():
             raise AssertionError('mutate')
         if query in self.fail:
             return self.fail[query]
         if 'customer_user_access' in query:
+            if login == '7777777777':  # an MCC that never added the service account's email
+                return 200, {}, json.dumps({'results': [{'customerUserAccess': {'emailAddress': 'someone@else.com', 'accessRole': 'ADMIN'}}]}).encode()
             return 200, {}, json.dumps({'results': [{'customerUserAccess': {'emailAddress': EMAIL, 'accessRole': self.role}}]}).encode()
+        if 'FROM customer_client' in query and login == '5555555555':
+            return 200, {}, json.dumps({'results': [
+                {'customerClient': {'id': '5555555555', 'descriptiveName': 'MCC Two', 'currencyCode': 'USD', 'timeZone': 'Asia/Manila', 'manager': True, 'status': 'ENABLED', 'level': 0}},
+                {'customerClient': {'id': '3333333333', 'descriptiveName': 'THUONGPH B1', 'currencyCode': 'USD', 'timeZone': 'Asia/Manila', 'manager': False, 'status': 'ENABLED', 'level': 1}}]}).encode()
         if 'FROM customer_client' in query:
             return 200, {}, json.dumps({'results': [
                 {'customerClient': {'id': '1234567890', 'descriptiveName': 'MCC Team', 'currencyCode': 'PHP', 'timeZone': 'Asia/Manila', 'manager': True, 'status': 'ENABLED', 'level': 0}},
                 {'customerClient': {'id': '2222222222', 'descriptiveName': 'PH Search 01', 'currencyCode': 'PHP', 'timeZone': 'Asia/Manila', 'manager': False, 'status': 'ENABLED', 'level': 1}}]}).encode()
         if query.startswith('SELECT customer.id'):
-            return 200, {}, json.dumps({'results': [{'customer': {'id': '2222222222', 'descriptiveName': 'PH Search 01', 'currencyCode': 'PHP', 'timeZone': 'Asia/Manila'}}]}).encode()
+            customer = url.split('/customers/')[1].split('/')[0]
+            return 200, {}, json.dumps({'results': [{'customer': {'id': customer, 'descriptiveName': 'PH Search 01', 'currencyCode': 'PHP', 'timeZone': 'Asia/Manila'}}]}).encode()
         if 'FROM campaign' in query:
             if 'pageToken' not in json.loads(body):
                 return 200, {}, json.dumps({'results': [{'campaign': {'id': '9', 'name': 'LINHTX-VIT-SERUM', 'status': 'ENABLED'}, 'segments': {'date': '2026-11-01'}, 'metrics': {'costMicros': '12500000'}}], 'nextPageToken': 'p2'}).encode()
@@ -155,6 +164,27 @@ class ReaderTests(unittest.TestCase):
             server.dispatch(f'/v1/{SOURCE}/status')
         self.assertEqual(caught.exception.code, 'permission')
         self.assertEqual(gads.classify(401, {'error': {'status': 'UNAUTHENTICATED'}}), 'token')  # a truly bad credential stays 'token'
+
+    def test_one_key_reads_any_mcc_that_granted_it_read_only(self):
+        # ADR-0096: several MCCs per Team share the one key; the MCC comes with each read.
+        store()
+        status = server.dispatch(f'/v1/{SOURCE}/status?mcc=5555555555')
+        self.assertEqual((status['mcc'], status['identity']), ('5555555555', EMAIL))
+        accounts = server.dispatch(f'/v1/{SOURCE}/accounts?mcc=5555555555')['data']
+        self.assertEqual([a['customer_id'] for a in accounts if not a['manager']], ['3333333333'])
+        self.google.logins.clear()
+        server.dispatch(f'/v1/{SOURCE}/costs?mcc=5555555555&account=3333333333&from=2026-11-01&to=2026-11-02')
+        self.assertEqual(set(self.google.logins), {'5555555555'})
+        with self.assertRaises(gads.GoogleError) as caught:  # an account of the first MCC is not under the second
+            server.dispatch(f'/v1/{SOURCE}/costs?mcc=5555555555&account=2222222222&from=2026-11-01&to=2026-11-02')
+        self.assertEqual(caught.exception.code, 'permission')
+        with self.assertRaises(gads.GoogleError) as caught:  # an MCC that never added the email
+            server.dispatch(f'/v1/{SOURCE}/status?mcc=7777777777')
+        self.assertEqual(caught.exception.code, 'permission')
+        self.assertEqual(server.dispatch(f'/v1/{SOURCE}/status')['mcc'], '1234567890')  # no mcc: the one saved with the key
+        for bad in ['mcc=12345', 'mcc=abcdefghij']:
+            with self.assertRaises(gads.GoogleError):
+                server.dispatch(f'/v1/{SOURCE}/status?{bad}')
 
     def test_rotate_keeps_previous_and_restore_swaps(self):
         config = server.Configuration()

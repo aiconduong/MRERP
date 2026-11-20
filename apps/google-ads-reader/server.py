@@ -29,8 +29,8 @@ SLOTS = threading.BoundedSemaphore(2)
 TRANSPORT = {'send': https_transport}  # replaced by fakes in tests only
 
 
-def client_for(record, seconds):
-    return GoogleAdsClient(record, time.monotonic() + seconds, TRANSPORT['send'])
+def client_for(record, seconds, mcc=None):
+    return GoogleAdsClient(record, time.monotonic() + seconds, TRANSPORT['send'], mcc=mcc)
 
 
 # ---------------- Data API ----------------
@@ -49,11 +49,13 @@ def parse_target(target):
     if len(query) != len(pairs):
         raise GoogleError('invalid_data')
     source, kind = match[1], match[2]
-    allowed = {'revision'} | ({'account', 'from', 'to'} if kind == 'costs' else set())
+    allowed = {'revision', 'mcc'} | ({'account', 'from', 'to'} if kind == 'costs' else set())
     if set(query) - allowed or ('revision' in query and not re.fullmatch(r'[a-f0-9]{64}', query['revision'])):
         raise GoogleError('invalid_data')
+    if 'mcc' in query and not CUSTOMER.fullmatch(query['mcc']):
+        raise GoogleError('invalid_data')
     if kind == 'costs':
-        if set(query) - {'revision'} != {'account', 'from', 'to'} or not CUSTOMER.fullmatch(query['account']):
+        if set(query) - {'revision', 'mcc'} != {'account', 'from', 'to'} or not CUSTOMER.fullmatch(query['account']):
             raise GoogleError('invalid_data')
         try:
             start, end = date.fromisoformat(query['from']), date.fromisoformat(query['to'])
@@ -73,7 +75,7 @@ def dispatch(target):
     current = revision(record)
     if query.get('revision') and not hmac.compare_digest(query['revision'], current):
         raise GoogleError('revision')
-    client = client_for(record, 120)
+    client = client_for(record, 120, query.get('mcc'))  # the MCC asked for, else the one saved with the key
     if kind == 'status':
         client.verify_read_only()
         result = {'configured': True, 'identity': client.email, 'mcc': client.mcc}

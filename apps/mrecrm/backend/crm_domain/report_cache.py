@@ -112,7 +112,8 @@ def cached_report(method=None, *, ttl=15, employee_overlays=True, max_bytes=512 
             if coverage_filter:
                 google_reads = google_reads.filter(date_from__lte=end, date_to__gte=start)
             scope['google'] = list(google_reads.order_by('pk').values_list('pk', 'finished_at'))
-            scope['google_rates'] = list(GoogleAdsConnection.objects.filter(team_uuid__in=teams).order_by('pk').values_list('pk', 'rate'))
+            from .models import SalesExchangeRate
+            scope['sales_fx_units'] = list(SalesExchangeRate.objects.filter(team_uuid__in=teams).order_by('pk').values_list('pk', 'version', 'rate'))
             if request.query_params.get('report_source') == 'facebook_sheet' or '/reports/products/' in getattr(request, 'path', ''):
                 from .campaigns import allowed_team
                 from .sheet_metrics import dates

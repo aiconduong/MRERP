@@ -78,3 +78,13 @@
 .cx-preview h3{margin:0!important;font-size:15px}
 .cx-preview p{margin:0}
 @media(max-width:700px){.cx-hide-sm{display:none}}
+
+/* ADR-0096 direction A: one key, several MCC cards. */
+.cx-mccs{display:grid;gap:10px;margin:16px 0}
+.cx-mccs h3{margin:0;font-size:15px}
+.cx-mcc-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));align-items:start;gap:10px}
+.cx-mcc{display:grid;gap:8px;padding:12px;border:1px solid var(--cx-line);border-radius:8px;background:var(--cx-paper);min-width:0}
+.cx-mcc-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cx-mcc-head code{font-variant-numeric:tabular-nums}
+.cx-mcc .cx-callout{margin:0}
+.cx-mcc .cx-muted{margin:0}

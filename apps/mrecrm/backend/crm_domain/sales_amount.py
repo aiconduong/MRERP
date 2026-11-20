@@ -31,16 +31,19 @@ def webcake_shipping(details):
     return money(details.get('shipping_fee'))
 
 
-def rate_config(team, month):
+def rate_config(team, month, unit=''):
     from .models import SalesExchangeRate
-    row = SalesExchangeRate.objects.filter(team_uuid=team, month=month).first()
+    rows = SalesExchangeRate.objects.filter(team_uuid=team, unit=unit or '')
+    row = rows.filter(month=month).first()
     # User-confirmed 17/11/2026: the rate follows the box the CEO/accountant last set;
     # a new month keeps the latest earlier month's rate until someone changes it.
-    carried = None if row else (SalesExchangeRate.objects.filter(team_uuid=team, month__lt=month)
-                                .order_by('-month').first())
+    carried = None if row else rows.filter(month__lt=month).order_by('-month').first()
+    if unit and not row and not carried:
+        # User 20/11/2026: a unit (FB / GG) has its own box; until it is first set it shows the Team's.
+        return {**rate_config(team, month), 'version': 0, 'unit': unit}
     source = row or carried
     return {**FX, 'rate': str(source.rate) if source else FX['rate'],
-            'version': row.version if row else 0, 'month': month,
+            'version': row.version if row else 0, 'month': month, 'unit': unit or '',
             'carried_from': carried.month if carried else None,
             'checked_on': source.updated_at.date().isoformat() if source else FX['checked_on']}
 

@@ -284,7 +284,8 @@ def _report_cpqc(params,ctx,override=None):
     team=allowed_team(ctx,params.get('team'))
     from .ads_units import selected_unit, unit_people
     # ADR-0096: the GG unit reads the Team's Google Ads costs; the whole Team and FB stay Facebook only.
-    google = selected_unit(ctx, team, params.get('unit')) == 'GG'
+    unit = selected_unit(ctx, team, params.get('unit'))
+    google = unit == 'GG'
     if google:
         from . import google_cost
         accounts = google_cost.team_accounts(team)
@@ -342,6 +343,15 @@ def _report_cpqc(params,ctx,override=None):
             sheet['groups']['employee_date'].extend({**person,'date':str(day),'value':None,'count':None,'ad_cost':None} for day in period)
     else:
         costs,issues,signature,traces=converted(team,start,end,refs,override,include_traces=product_view,nonzero_only=product_view,account_uuid=selected_account,include_unassigned=show_unassigned)
+    if unit:
+        # User 19/11/2026 (third reminder): GG people go to the GG table, FB people to the FB table; a split
+        # Team's two tables never list each other's staff. Someone with cost in this unit always stays.
+        from .ads_units import title_people
+        google_staff = title_people(ctx, team, 'GG')
+        spenders = {eid for (eid, _), data in costs.items() if eid != UNASSIGNED and Decimal(data.get('ad_cost') or '0') != 0}
+        keep = (lambda eid: eid in google_staff or eid in spenders) if google else (lambda eid: eid not in google_staff or eid in spenders)
+        for key in ('employee_uuid', 'employee_date'):
+            sheet['groups'][key] = [r for r in sheet['groups'][key] if keep(str(r.get('employee_uuid')))]
     daily=[]
     for row in sheet['groups']['employee_date']:
         data=costs.get((row['employee_uuid'],row['date']),{'ad_cost':None,'cost_complete':False})
@@ -371,6 +381,8 @@ def _report_cpqc(params,ctx,override=None):
     result['cost_source'] = 'google' if google else 'facebook'
     if product_view:
         visible_ids = {p['employee_uuid'] for p in people if p['employee_uuid']}
+        if google and show_unassigned:
+            visible_ids.add(UNASSIGNED)  # ADR-0096: unrecognised Google campaigns stay visible as "Chưa phân bổ"
         # Product labels are campaign-derived: Ads may inspect only their own labels.
         if (ctx['role'] == 'ads' and not ctx.get('team_read_access')):
             if params.get('employee') and params['employee'] != ctx['employee_uuid']:
@@ -380,10 +392,20 @@ def _report_cpqc(params,ctx,override=None):
         if show_unassigned:
             result['product_costs']['unassigned_ad_cost'] = result['unassigned_ad_cost']
         names = {p['employee_uuid']: p for p in people}
+        names[UNASSIGNED] = {'employee_code': '', 'name': 'Chưa phân bổ'}
+        unknown = set()
         for row in result['product_costs']['details']:
+            if row['employee_uuid'] == UNASSIGNED and 'unrecognized_code' in row:
+                # A campaign of someone not (yet) in ERP, or a name that breaks the CODE - … rule.
+                code = row['unrecognized_code']
+                unknown |= {code} if code else set()
+                row['employee_code'], row['employee_name'] = '', f'Chưa nhận diện · {code}' if code else 'Chưa nhận diện · tên sai quy tắc'
+                continue
             person = names[row['employee_uuid']]
             row['employee_code'] = person['employee_code']
             row['employee_name'] = person['name']
+        if google:
+            result['product_costs']['unrecognized_codes'] = sorted(unknown)
     from .webcake_reporting import apply_report_sales
     result = apply_report_sales(result, params, ctx, period, team)
     from .sheet_history import apply as apply_history
@@ -431,7 +453,8 @@ def product_costs(period, costs, traces, visible_ids, team=None, account_names=N
                 amounts[key] = amounts.get(key, Decimal(0)) + Decimal(row['amount'])
                 # Preserve different source currencies/rates rather than invent a blended rate.
                 if Decimal(row['amount']) != 0:
-                    detail_key = (day, product, eid, row['currency'], row['rate'], row['account_id'])
+                    # ADR-0096: unrecognised Google rows keep the code their campaign name starts with.
+                    detail_key = (day, product, eid, row['currency'], row['rate'], row['account_id']) + ((row['unknown_code'],) if 'unknown_code' in row else ())
                     amount, spend = details.get(detail_key, (Decimal(0), Decimal(0)))
                     details[detail_key] = (amount + Decimal(row['amount']), spend + Decimal(row['spend']))
     days = []
@@ -463,11 +486,12 @@ def product_costs(period, costs, traces, visible_ids, team=None, account_names=N
         ctx.prec = 50
         known = [Decimal(d['ad_cost']) for d in days if d['ad_cost'] is not None]
         total = format(sum(known, Decimal(0)), 'f') if known else None
-    detail_rows = [{'date': day, 'product': product, 'product_uuid': references.get(product), 'employee_uuid': eid,
-                    'currency': currency, 'rate': rate, 'ad_cost': format(amount, 'f'), 'note': 'AGENCY',
-                    'ads_spend': format(spend, 'f'), 'account_name': (account_names or {}).get(account_id, ''),
-                    'source_row': hashlib.sha256(json.dumps([day, product, eid, currency, rate, account_id]).encode()).hexdigest()[:24]}
-                   for (day, product, eid, currency, rate, account_id), (amount, spend) in sorted(details.items())]
+    detail_rows = [{'date': key[0], 'product': key[1], 'product_uuid': references.get(key[1]), 'employee_uuid': key[2],
+                    'currency': key[3], 'rate': key[4], 'ad_cost': format(amount, 'f'), 'note': 'AGENCY',
+                    'ads_spend': format(spend, 'f'), 'account_name': (account_names or {}).get(key[5], ''),
+                    **({'unrecognized_code': key[6]} if len(key) > 6 else {}),
+                    'source_row': hashlib.sha256(json.dumps(list(key)).encode()).hexdigest()[:24]}
+                   for key, (amount, spend) in sorted(details.items())]
     return {'rows': rows, 'days': days, 'ad_cost': total, 'details': detail_rows,
             'complete': bool(days) and all(d['complete'] for d in days)}
 

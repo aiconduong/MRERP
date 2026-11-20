@@ -136,11 +136,14 @@ class UnitReportTests(TestCase):
             self.assertEqual(captured['google'], {fb, gg, test, lead})  # owners come from campaign codes, like FB
             self.assertTrue(captured['unassigned'])  # the Google source keeps its unassigned costs
             self.assertEqual(google['cost_source'], 'google')
-            self.assertEqual(google['metrics']['count'], 2)
+            # User 19/11/2026: the GG table lists GG staff only, the FB table never lists GG staff.
+            self.assertEqual([p['employee_uuid'] for p in google['groups']['employee_uuid']], [gg])
+            self.assertEqual(google['metrics']['count'], 1)
             facebook = cpqc._report_cpqc({**query, 'unit': 'FB'}, ctx)
             self.assertTrue(captured['unassigned'])  # the Facebook source keeps its unassigned costs
             self.assertEqual(facebook['cost_source'], 'facebook')
-            self.assertEqual(facebook['metrics']['count'], 2)
+            self.assertEqual([p['employee_uuid'] for p in facebook['groups']['employee_uuid']], [fb])
+            self.assertEqual(facebook['metrics']['count'], 1)
             whole = cpqc._report_cpqc(query, ctx)
             self.assertEqual(whole['metrics']['count'], 2)
 

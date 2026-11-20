@@ -42,7 +42,19 @@ test('Google unit says it has no cost source yet', async ({ page }) => {
   await page.route('**/api/v1/auth/session/', route => route.fulfill({ json: { authenticated: true, auth_method: 'native', employee_uuid: 'lead', display_name: 'QA', capabilities: [] } }))
   await page.route('**/api/v1/crm/reports/**', route => route.fulfill({ json: { source: 'facebook_sheet', groups: { employee_uuid: [], employee_date: [], date: [] }, metrics: { count: 0, value: '0', ad_cost: '0' }, accounts: [] } }))
   await page.goto('/crm/ads?team=trend%3AGG&from=2026-11-01&to=2026-11-30')
-  await expect(page.getByRole('status').filter({ hasText: 'Khối GG: chi phí Google Ads của Team' })).toBeVisible()
+  await expect(page.getByText('Khối GG:')).toHaveCount(0)  // user 19/11/2026: no explanatory banner on the GG unit
+})
+
+test('GG unit names Google campaigns whose code is not in ERP yet', async ({ page }) => {
+  await mock(page)
+  await page.route('**/api/v1/auth/session/', route => route.fulfill({ json: { authenticated: true, auth_method: 'native', employee_uuid: 'lead', display_name: 'QA', capabilities: [] } }))
+  const detail = { date: '2026-11-19', product: 'ANTI-RUST PAINT', product_uuid: null, employee_uuid: '__unassigned__', employee_code: '', employee_name: 'Chưa nhận diện · DONGNT',
+    currency: 'USD', rate: '400', ad_cost: '3167.57', note: 'AGENCY', ads_spend: '7.92', account_name: 'MRE COM - TULT - PHI - B1', source_row: 'r1', unrecognized_code: 'DONGNT' }
+  await page.route('**/api/v1/crm/reports/**', route => route.fulfill({ json: { source: 'facebook_sheet', cost_source: 'google', groups: { employee_uuid: [], employee_date: [], date: [] }, metrics: { count: 0, value: '0', ad_cost: '3167.57' }, accounts: [],
+    product_costs: { details: [detail], rows: [], days: [], ad_cost: '3167.57', complete: false, unrecognized_codes: ['DONGNT'] } } }))
+  await page.goto('/crm/ads?team=trend%3AGG&from=2026-11-01&to=2026-11-30')
+  await expect(page.getByRole('status').filter({ hasText: 'Mã DONGNT chưa có trong ERP' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: /Chưa nhận diện · DONGNT/ })).toBeVisible()
 })
 
 test('Ads Facebook employee sees only its unit', async ({ page }) => {

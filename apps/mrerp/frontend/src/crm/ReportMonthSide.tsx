@@ -16,7 +16,7 @@ const percent = (v: string | null) => v == null ? '—' : `${Number(v).toLocaleS
 const errorText = (e: unknown, fallback: string) => e instanceof Error && e.message ? e.message : fallback
 
 /** Display-only month notice beside the MKT ledger: target, ADS % and the PHP → VND rate. */
-export function ReportMonthSide({ team, month, onFxSaved }: { team: string; month: string; onFxSaved: () => void }) {
+export function ReportMonthSide({ team, unit = '', month, onFxSaved }: { team: string; unit?: string; month: string; onFxSaved: () => void }) {
   const [fx, setFx] = useState<Fx | null>(null), [target, setTarget] = useState<Target | null>(null)
   const [editing, setEditing] = useState<'' | 'target' | 'fx'>('')
   const [form, setForm] = useState({ target: '', ads: '', rate: '' })
@@ -24,10 +24,11 @@ export function ReportMonthSide({ team, month, onFxSaved }: { team: string; mont
   useEffect(() => {
     let active = true
     const q = `team=${encodeURIComponent(team)}&month=${encodeURIComponent(month)}`
-    request<Fx>(`/api/v1/crm/reports/sales-fx/?${q}`).then(r => { if (active) setFx(r) }).catch(() => undefined)
+    // User 20/11/2026: a split Team's FB and GG units each have their own PhP/VND box.
+    request<Fx>(`/api/v1/crm/reports/sales-fx/?${q}${unit ? `&unit=${unit}` : ''}`).then(r => { if (active) setFx(r) }).catch(() => undefined)
     request<Target>(`/api/v1/crm/reports/sales-target/?${q}`).then(r => { if (active) setTarget(r) }).catch(() => undefined)
     return () => { active = false }
-  }, [team, month])
+  }, [team, unit, month])
   function open(kind: 'target' | 'fx') {
     setError('')
     setForm({ target: target?.target ? String(Number(target.target) / 1e9) : '', ads: target?.ads_percent ?? '', rate: fx ? String(Number(fx.rate)) : '' })
@@ -44,7 +45,7 @@ export function ReportMonthSide({ team, month, onFxSaved }: { team: string; mont
       } else {
         const rate = form.rate.replace(',', '.')
         if (!rate.trim() || !Number.isFinite(Number(rate)) || Number(rate) <= 0) throw new Error('Tỷ giá phải lớn hơn 0.')
-        setFx(await request<Fx>('/api/v1/crm/reports/sales-fx/', { method: 'PUT', body: JSON.stringify({ team, month, rate, version: fx?.version ?? 0 }) }))
+        setFx(await request<Fx>('/api/v1/crm/reports/sales-fx/', { method: 'PUT', body: JSON.stringify({ team, month, rate, version: fx?.version ?? 0, ...(unit ? { unit } : {}) }) }))
         onFxSaved()
       }
       setEditing('')
@@ -64,7 +65,7 @@ export function ReportMonthSide({ team, month, onFxSaved }: { team: string; mont
           <p>Chỉ là dòng thông báo, không ảnh hưởng số liệu báo cáo.</p>
         </> : <>
           <label>PHP → VND<input inputMode="decimal" value={form.rate} onChange={e => setForm({ ...form, rate: e.target.value })} autoFocus required/></label>
-          <p>Áp dụng cho toàn bộ tháng {month.slice(5)}/{month.slice(0, 4)}, kể cả các ngày đã qua. Các tháng khác không đổi.</p>
+          <p>Áp dụng cho toàn bộ tháng {month.slice(5)}/{month.slice(0, 4)}, kể cả các ngày đã qua. Các tháng khác không đổi.{unit === 'GG' ? ' Chỉ khối GG: doanh số và chi phí Google nhân theo tỷ giá này.' : unit ? ` Chỉ khối ${unit}.` : ''}</p>
         </>}
         {error && <p role="alert" className="crm-error">{error}</p>}
         <div className="month-side-actions"><button type="button" onClick={() => setEditing('')} disabled={busy}>Hủy</button><button className="crm-primary" disabled={busy}>{busy ? 'Đang lưu…' : 'Áp dụng'}</button></div>

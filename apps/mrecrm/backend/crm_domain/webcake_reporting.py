@@ -188,7 +188,9 @@ def apply_report_sales(base, params, ctx, period, team):
     if not bindings:
         return base
     from .request_memo import remember
-    rates = {month: dict(remember(('sales-rate', str(team), month), lambda month=month: rate_config(team, month)))
+    from .ads_units import selected_unit
+    unit = selected_unit(ctx, team, params.get('unit'))  # user 20/11/2026: each unit's own PhP/VND box
+    rates = {month: dict(remember(('sales-rate', str(team), unit, month), lambda month=month: rate_config(team, month, unit)))
              for month in {str(d)[:7] for d in period}}
     fx = rates[str(period[0])[:7]]
     by_person={}

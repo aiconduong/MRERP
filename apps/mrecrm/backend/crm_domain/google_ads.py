@@ -19,13 +19,13 @@ from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
-from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .campaign_source import _manager
 from .campaigns import allowed_team
-from .models import Audit, GoogleAdsAccount, GoogleAdsCampaignDay, GoogleAdsConnection, GoogleAdsSync, WriteLock
+from .models import Audit, GoogleAdsAccount, GoogleAdsCampaignDay, GoogleAdsConnection, GoogleAdsMcc, GoogleAdsSync, WriteLock
 from .reader_client import NoRedirect
 from .webcake_manage import require_connections
 
@@ -94,8 +94,11 @@ def read(source, operation, **query):
     return result
 
 
-def mirror(connection, rows):
-    """Accounts follow the MCC listing; rows are never deleted (preview history keeps its account)."""
+def mirror(connection, rows, mcc=None):
+    """Accounts follow each MCC's listing; rows are never deleted (read history keeps its account).
+
+    ADR-0096 (several MCCs): an account already read through another live MCC stays one row on that MCC, so
+    its cost is never counted twice; only this MCC's accounts that left its listing become unavailable."""
     if not isinstance(rows, list):
         return
     seen = set()
@@ -103,11 +106,59 @@ def mirror(connection, rows):
         if not isinstance(row, dict) or not CUSTOMER.fullmatch(str(row.get('customer_id', ''))):
             continue
         seen.add(row['customer_id'])
-        GoogleAdsAccount.objects.update_or_create(connection=connection, customer_id=row['customer_id'], defaults={
-            'name': str(row.get('name', ''))[:255], 'currency': str(row.get('currency', ''))[:8],
-            'timezone': str(row.get('timezone', ''))[:80], 'manager': row.get('manager') is True,
-            'status': str(row.get('status', ''))[:32], 'available': True})
-    GoogleAdsAccount.objects.filter(connection=connection).exclude(customer_id__in=seen).update(available=False)
+        values = {'name': str(row.get('name', ''))[:255], 'currency': str(row.get('currency', ''))[:8],
+                  'timezone': str(row.get('timezone', ''))[:80], 'manager': row.get('manager') is True,
+                  'status': str(row.get('status', ''))[:32], 'available': True}
+        account = GoogleAdsAccount.objects.filter(connection=connection, customer_id=row['customer_id']).select_related('mcc').first()
+        if account is None:
+            GoogleAdsAccount.objects.create(connection=connection, customer_id=row['customer_id'], mcc=mcc, **values)
+            continue
+        owner = account.mcc
+        if mcc is not None and owner is not None and owner.pk != mcc.pk and owner.removed_at is None \
+                and owner.state not in DEAD_STATES:
+            continue  # read through its other MCC: one row, no double cost
+        if mcc is not None:
+            account.mcc = mcc
+        for key, value in values.items():
+            setattr(account, key, value)
+        account.save()
+    stale = GoogleAdsAccount.objects.filter(connection=connection).exclude(customer_id__in=seen)
+    (stale.filter(mcc=mcc) if mcc is not None else stale).update(available=False)
+
+
+DEAD_STATES = {'permission', 'not_read_only'}
+
+
+def check_mcc(row):
+    """Ask the reader, with the Team's one key, whether this MCC is still read-only and which accounts it has."""
+    connection = row.connection
+    try:
+        read(connection.source_id, 'status', revision=connection.source_revision, mcc=row.mcc_id)
+        rows, code = read(connection.source_id, 'accounts', revision=connection.source_revision, mcc=row.mcc_id).get('data'), ''
+    except ReaderError as error:
+        rows, code = None, error.code
+    with transaction.atomic():
+        row.state = 'ok' if rows is not None else (code if code in DEAD_STATES else 'error')
+        row.checked_at = timezone.now()
+        row.save(update_fields=['state', 'checked_at'])
+        if rows is not None:
+            mirror(connection, rows, row)
+        elif row.state in DEAD_STATES:
+            row.accounts.update(available=False)
+    return code
+
+
+def mccs_payload(connection):
+    if not connection:
+        return []
+    out = []
+    for row in connection.mccs.filter(removed_at__isnull=True).order_by('added_at'):
+        last = GoogleAdsSync.objects.filter(account__mcc=row, state='ok').order_by('-finished_at').values_list('finished_at', flat=True).first()
+        out.append({'id': str(row.pk), 'mcc': row.mcc_id, 'name': row.name, 'state': row.state,
+                    'checked_at': row.checked_at.isoformat() if row.checked_at else None,
+                    'accounts': row.accounts.filter(available=True, manager=False).count(),
+                    'last_ok_at': last.isoformat() if last else None})
+    return out
 
 
 def scope(request, team_value, write=False):
@@ -122,8 +173,8 @@ def accounts_payload(connection):
     if not connection:
         return []
     return [{'customer_id': a.customer_id, 'name': a.name, 'currency': a.currency, 'timezone': a.timezone,
-             'manager': a.manager, 'status': a.status, 'available': a.available}
-            for a in connection.accounts.order_by('manager', 'name')]
+             'manager': a.manager, 'status': a.status, 'available': a.available, 'mcc': a.mcc.mcc_id if a.mcc else None}
+            for a in connection.accounts.select_related('mcc').order_by('manager', 'name')]
 
 
 def sync_payload(connection):
@@ -161,7 +212,8 @@ class GoogleConfigurationView(APIView):
                          'fingerprint': connection.source_revision[:8] if configured else None, 'previous': previous,
                          'accounts': accounts_payload(connection) if configured else [],
                          'sync': sync_payload(connection) if configured else None,
-                         'rate': format(connection.rate.normalize(), 'f') if connection else '400'},
+                         'mccs': mccs_payload(connection) if configured else [],
+                         },
                         headers={'Cache-Control': 'private, no-store'})
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
@@ -212,13 +264,24 @@ class GoogleConfigurationView(APIView):
             connection.version += 1 if connection.pk else 0
             connection.save()
             if configured:
-                mirror(connection, result.get('accounts'))
+                # The MCC sent with the key becomes (or stays) one of the Team's MCC cards.
+                primary = GoogleAdsMcc.objects.select_for_update().filter(mcc_id=connection.mcc_id).first()
+                if primary is None or primary.removed_at is not None or primary.connection_id == connection.pk:
+                    primary = primary or GoogleAdsMcc(mcc_id=connection.mcc_id, connection=connection)
+                    primary.connection, primary.removed_at, primary.state, primary.checked_at = connection, None, 'ok', timezone.now()
+                    primary.save()
+                    mirror(connection, result.get('accounts'), primary)
             else:
                 connection.accounts.update(available=False)
             Audit.objects.create(actor_uuid=actor, action=event, kind='google', object_uuid=connection.pk,
                                  before=before, after={'revision': connection.source_revision[:8], 'mcc': connection.mcc_id})
+        if configured and action in {'rotate', 'restore'}:
+            # A new key keeps the Team's other MCCs: each is checked again with it (no new file needed to add MCCs).
+            for row in connection.mccs.filter(removed_at__isnull=True).exclude(mcc_id=connection.mcc_id):
+                check_mcc(row)
         return Response({'configured': bool(configured), 'mcc': connection.mcc_id or None, 'identity': connection.identity or None,
-                         'fingerprint': connection.source_revision[:8] or None, 'accounts': accounts_payload(connection) if configured else []})
+                         'fingerprint': connection.source_revision[:8] or None, 'accounts': accounts_payload(connection) if configured else [],
+                         'mccs': mccs_payload(connection) if configured else []})
 
 
 class GoogleSourcesView(APIView):
@@ -243,10 +306,15 @@ class GoogleAccountsRefreshView(APIView):
         connection = GoogleAdsConnection.objects.filter(team_uuid=team).exclude(source_revision='').first()
         if not connection:
             raise ValidationError('Team chưa có khóa Google Ads.')
-        result = read(connection.source_id, 'accounts', revision=connection.source_revision)
-        with transaction.atomic():
-            mirror(connection, result.get('data'))
-        return Response({'accounts': accounts_payload(connection)})
+        rows = connection.mccs.filter(removed_at__isnull=True)
+        if rows.exists():
+            for row in rows:
+                check_mcc(row)
+        else:
+            result = read(connection.source_id, 'accounts', revision=connection.source_revision)
+            with transaction.atomic():
+                mirror(connection, result.get('data'))
+        return Response({'accounts': accounts_payload(connection), 'mccs': mccs_payload(connection)})
 
 
 def money(micros):
@@ -281,30 +349,74 @@ def period(start_value, end_value):
     return start, end
 
 
-class GoogleRateView(APIView):
-    """ADR-0096: the GG unit's rate of one Team (VND per account currency). CEO or that Team's Leader."""
+class GoogleMccsView(APIView):
+    """ADR-0096 (direction A): add an MCC to the Team's one key. The reader must find the key READ_ONLY on it."""
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         data = request.data if isinstance(request.data, dict) else {}
-        if set(data) != {'team', 'rate'}:
+        if not {'team', 'mcc'} <= set(data) <= {'team', 'mcc', 'name'}:
             raise ValidationError('Dữ liệu không hợp lệ.')
         team = scope(request, data['team'], write=True)
-        try:
-            rate = Decimal(str(data['rate']).replace(',', '.').strip())
-            if not rate.is_finite() or not 0 < rate < Decimal('1e9') or rate.as_tuple().exponent < -6:
-                raise ValueError()
-        except (ValueError, ArithmeticError):
-            raise ValidationError('Tỷ giá phải là số dương.') from None
+        mcc = re.sub(r'[\s-]', '', str(data['mcc']))
+        if not CUSTOMER.fullmatch(mcc):
+            raise ValidationError('Mã MCC gồm 10 chữ số, ví dụ 123-456-7890.')
+        name = ' '.join(str(data.get('name') or '').split())[:80]
+        connection = GoogleAdsConnection.objects.filter(team_uuid=team).exclude(source_revision='').first()
+        if not connection:
+            raise ValidationError('Team chưa có khóa Google Ads. Lưu khóa trước, rồi thêm MCC.')
+        taken = GoogleAdsMcc.objects.filter(mcc_id=mcc, removed_at__isnull=True).select_related('connection').first()
+        if taken:
+            if taken.connection_id == connection.pk:
+                raise ValidationError('MCC này đã có trong Team.')
+            other = next((t.get('name') for t in request.auth.get('teams', []) if str(t.get('uuid')) == str(taken.connection.team_uuid)), None)
+            raise ValidationError(f'MCC này đang gắn cho Team {other}.' if other else 'MCC này đang gắn cho một Team khác.')
+        # The reader checks READ_ONLY with the Team's key; on any refusal nothing is added.
+        read(connection.source_id, 'status', revision=connection.source_revision, mcc=mcc)
+        rows = read(connection.source_id, 'accounts', revision=connection.source_revision, mcc=mcc).get('data')
         with transaction.atomic():
-            connection = GoogleAdsConnection.objects.select_for_update().filter(team_uuid=team).first()
-            if not connection:
-                raise ValidationError('Team chưa có khóa Google Ads.')
-            before = format(connection.rate.normalize(), 'f')
-            connection.rate = rate
-            connection.save(update_fields=['rate', 'updated_at'])
-            Audit.objects.create(actor_uuid=request.auth['employee_uuid'], action='google_rate_changed', kind='google',
-                                 object_uuid=connection.pk, before={'rate': before}, after={'rate': format(rate.normalize(), 'f')})
-        return Response({'rate': format(rate.normalize(), 'f')})
+            existing = GoogleAdsMcc.objects.select_for_update().filter(mcc_id=mcc).first()
+            if existing and existing.removed_at is None and existing.connection_id != connection.pk:
+                raise ValidationError('MCC này đang gắn cho một Team khác.')  # added meanwhile by another Team
+            row = existing or GoogleAdsMcc(mcc_id=mcc)
+            row.connection, row.name, row.state, row.checked_at, row.removed_at = connection, name, 'ok', timezone.now(), None
+            row.save()
+            mirror(connection, rows, row)
+            Audit.objects.create(actor_uuid=request.auth['employee_uuid'], action='google_mcc_added', kind='google',
+                                 object_uuid=connection.pk, before={}, after={'mcc': mcc, 'name': name})
+        return Response({'mccs': mccs_payload(connection), 'accounts': accounts_payload(connection)}, status=201)
+
+
+class GoogleMccView(APIView):
+    """Check one MCC again, or remove it (its read costs stay in reports; new reads stop)."""
+    def row(self, request, uuid):
+        row = GoogleAdsMcc.objects.select_related('connection').filter(pk=uuid, removed_at__isnull=True).first()
+        if not row:
+            raise NotFound('Không tìm thấy MCC.')
+        scope(request, str(row.connection.team_uuid), write=True)
+        return row
+
+    @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
+    def post(self, request, uuid):
+        row = self.row(request, uuid)
+        if not row.connection.source_revision:
+            raise ValidationError('Team chưa có khóa Google Ads.')
+        code = check_mcc(row)
+        return Response({'state': row.state, 'error': MESSAGES.get(code) if code else None,
+                         'mccs': mccs_payload(row.connection), 'accounts': accounts_payload(row.connection)})
+
+    @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
+    def delete(self, request, uuid):
+        row = self.row(request, uuid)
+        connection = row.connection
+        with transaction.atomic():
+            if not connection.mccs.filter(removed_at__isnull=True).exclude(pk=row.pk).exists():
+                raise ValidationError('Không gỡ được MCC cuối cùng. Muốn ngừng hẳn, dùng "Xóa khóa".')
+            row.removed_at = timezone.now()
+            row.save(update_fields=['removed_at'])
+            row.accounts.update(available=False)
+            Audit.objects.create(actor_uuid=request.auth['employee_uuid'], action='google_mcc_removed', kind='google',
+                                 object_uuid=connection.pk, before={'mcc': row.mcc_id, 'name': row.name}, after={})
+        return Response({'mccs': mccs_payload(connection), 'accounts': accounts_payload(connection)})
 
 
 class GooglePreviewView(APIView):
@@ -352,8 +464,9 @@ def read_costs(account, start, end, kind, record=None):
             return record
         return GoogleAdsSync.objects.create(account=account, kind=kind, date_from=start, date_to=end, started_at=started, **values)
     try:
+        through = {'mcc': account.mcc.mcc_id} if account.mcc_id else {}  # ADR-0096: read via the account's own MCC
         result = read(connection.source_id, 'costs', account=account.customer_id, **{'from': start.isoformat(), 'to': end.isoformat()},
-                      revision=connection.source_revision)
+                      revision=connection.source_revision, **through)
         rows = result.get('data')
         if not isinstance(rows, list):
             raise ReaderError('invalid_data')

@@ -13,6 +13,8 @@ const accounts = [{ customer_id: '1234567890', name: 'MCC EDU', currency: 'PHP',
 
 async function mock(page: Page, role: string, posts: string[]) {
   let configured = false
+  // ADR-0096 direction A: the Team's one key reads several MCCs.
+  let mccs = [{ id: 'm1', mcc: '1234567890', name: 'MCC TULT', state: 'ok', checked_at: null, accounts: 1, last_ok_at: '2026-11-19T09:00:00Z' }]
   await page.route('**/api/**', async route => {
     const req = route.request(), u = new URL(req.url()), p = u.pathname
     if (req.method() === 'POST') posts.push(p + ' ' + (req.postData() ?? ''))
@@ -24,13 +26,20 @@ async function mock(page: Page, role: string, posts: string[]) {
     if (p.endsWith('/facebook/configuration/')) return route.fulfill({ json: { can_configure: false } })
     if (p.endsWith('/google/sources/')) return route.fulfill({ json: { teams: configured ? [{ team: 'edu', configured: true }] : [] } })
     if (p.endsWith('/google/configuration/') && req.method() === 'GET') return route.fulfill({ json: configured
-      ? { configured: true, can_configure: role !== 'ads', can_restore: false, mcc: '1234567890', identity: 'crm-reader@mre.iam.gserviceaccount.com', fingerprint: 'abcd1234', previous: null, accounts, sync: { last_ok_at: '2026-11-19T02:00:00Z', last_error: 'rate_limit', last_error_at: '2026-11-19T03:00:00Z' }, rate: '400' }
+      ? { configured: true, can_configure: role !== 'ads', can_restore: false, mcc: '1234567890', identity: 'crm-reader@mre.iam.gserviceaccount.com', fingerprint: 'abcd1234', previous: null, accounts, mccs, sync: { last_ok_at: '2026-11-19T02:00:00Z', last_error: 'rate_limit', last_error_at: '2026-11-19T03:00:00Z' }, rate: '400' }
       : { configured: false, can_configure: role !== 'ads', can_restore: false, mcc: null, identity: null, fingerprint: null, previous: null, accounts: [] } })
     if (p.endsWith('/google/configuration/')) {
       const body = JSON.parse(req.postData() || '{}')
       if (body.action === 'challenge') return route.fulfill({ json: { nonce: 'n'.repeat(43), revision: '', public_key: spki, expires_in: 300, actor: 'qa', source: 'gteam-0123456789ab' } })
       if (body.action === 'rotate') { configured = true; return route.fulfill({ json: { configured: true, mcc: '1234567890', fingerprint: 'abcd1234', accounts } }) }
     }
+    if (p.endsWith('/google/mccs/')) {
+      const body = JSON.parse(req.postData() || '{}')
+      if (body.mcc === '7777777777') return route.fulfill({ status: 409, json: { detail: 'File JSON hợp lệ nhưng email service account chưa được thêm vào MCC này.', code: 'permission' } })
+      mccs = [...mccs, { id: 'm2', mcc: body.mcc, name: body.name, state: 'ok', checked_at: null, accounts: 1, last_ok_at: null }]
+      return route.fulfill({ status: 201, json: { mccs, accounts } })
+    }
+    if (p.endsWith('/google/mccs/m2/') && req.method() === 'DELETE') { mccs = mccs.filter(m => m.id !== 'm2'); return route.fulfill({ json: { mccs, accounts } }) }
     if (p.endsWith('/google/rate/')) return route.fulfill({ json: { rate: JSON.parse(req.postData() || '{}').rate } })
     if (p.endsWith('/google/preview/')) return route.fulfill({ json: { account: { customer_id: '2222222222', name: 'PH Search 01', currency: 'PHP' }, from: '2026-11-12', to: '2026-11-18', fetched_at: '2026-11-18T03:00:00Z', total: '13.50', counts_in_cpqc: false,
       campaigns: [{ campaign_id: '9', name: 'LINHTX-VIT-SERUM', status: 'ENABLED', total: '12.50', days: { '2026-11-17': '12.50' } }, { campaign_id: '8', name: 'TEST-ABC', status: 'PAUSED', total: '1.00', days: { '2026-11-18': '1.00' } }] } })
@@ -67,21 +76,27 @@ test('Leader saves MCC + JSON key encrypted, sees accounts and reads a preview t
   await panel.getByRole('button', { name: 'Hủy' }).click()
   await expect(panel.getByRole('row').filter({ hasText: 'PH Search 01' })).toContainText('222-222-2222')
   await expect(page.getByRole('group', { name: 'Nguồn CPQC' }).getByRole('button', { name: /Google Ads/ })).toContainText('Đã kết nối')
-  // ADR-0096: scheduled reads feed the GG unit; the panel says when it last read and why the last slot failed.
-  await expect(panel.getByRole('status', { name: 'Lịch đọc Google Ads' })).toContainText('khối GG')
-  await expect(panel.getByRole('status', { name: 'Lịch đọc Google Ads' })).toContainText('Google đang giới hạn lượt gọi')
-  // User 19/11/2026: each Team's GG unit has its own rate, 400 by default; the Leader changes it here.
-  const rates = panel.getByRole('group', { name: 'Tỷ giá khối GG' })
-  await expect(rates).toContainText('Đang dùng 400')
-  await rates.getByLabel('Tỷ giá khối GG (VND / USD)').fill('401')
-  await rates.getByRole('button', { name: 'Lưu tỷ giá' }).click()
-  await expect(rates).toContainText('Đang dùng 401')
-  expect(posts.some(p => p.includes('/google/rate/') && p.includes('"rate":"401"'))).toBe(true)
-  await panel.getByRole('button', { name: 'Đọc thử' }).click()
-  const preview = page.getByRole('region', { name: 'Xem thử chi phí Google Ads' })
-  await expect(preview).toContainText('dùng cho khối GG')
-  await expect(preview.getByRole('row').filter({ hasText: 'LINHTX-VIT-SERUM' })).toContainText('12.50')
-  await expect(preview).toContainText('Tổng 13.50 PHP')
+  // User 20/11/2026 (direction A): add MCCs to the one key; a refused MCC is not added; removing asks first.
+  const cards = panel.getByRole('region', { name: 'MCC của Team' })
+  await expect(cards.getByRole('listitem', { name: 'MCC 123-456-7890' })).toContainText('Chỉ đọc · đang đọc')
+  const add = cards.getByRole('group', { name: 'Thêm MCC' })
+  await add.getByLabel('Mã MCC').fill('777-777-7777')
+  await add.getByRole('button', { name: 'Kiểm tra và thêm' }).click()
+  await expect(cards.getByRole('alert')).toContainText('chưa được thêm vào MCC')
+  await expect(cards.getByRole('listitem')).toHaveCount(1)
+  await add.getByLabel('Mã MCC').fill('555-555-5555')
+  await add.getByLabel('Tên gợi nhớ (không bắt buộc)').fill('MCC THUONGPH')
+  await add.getByRole('button', { name: 'Kiểm tra và thêm' }).click()
+  await expect(cards.getByRole('listitem', { name: 'MCC 555-555-5555' })).toContainText('MCC THUONGPH')
+  expect(posts.some(p => p.includes('/google/mccs/') && p.includes('"mcc":"5555555555"'))).toBe(true)
+  await cards.getByRole('listitem', { name: 'MCC 555-555-5555' }).getByRole('button', { name: 'Gỡ MCC' }).click()
+  await cards.getByRole('group', { name: 'Xác nhận gỡ MCC' }).getByRole('button', { name: 'Gỡ MCC' }).click()
+  await expect(cards.getByRole('listitem')).toHaveCount(1)
+  await expect(panel.getByRole('columnheader', { name: 'MCC', exact: true })).toBeVisible()
+  // User 20/11/2026: the GG rate lives in the cost report settings; this panel has no rate, schedule note or preview.
+  await expect(panel.getByRole('group', { name: 'Tỷ giá khối GG' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Xem thử chi phí Google Ads' })).toHaveCount(0)
+  await expect(panel).not.toContainText('CRM tự đọc chi phí')
   expect(errors).toEqual([])
 })
 

@@ -40,7 +40,7 @@ ADR-0091 giai đoạn 1 cho Team lưu khóa MCC + JSON và bấm "Đọc thử".
 - Khi báo cáo CPQC chọn khối GG, `cpqc._report_cpqc` đọc `google_cost.converted` thay cho `CampaignDay`, cùng định dạng kết quả.
 - **Gán nhân sự** bằng mã đầu tên campaign, cùng quy tắc Facebook (`campaigns.recognizable` cùng mã cũ từ `source_references`). Việc gán làm lúc dựng báo cáo. Không xác định được đúng một người thì đưa vào "Chưa phân bổ".
 - **Lọc:** `vit_only` giữ campaign `CODE - VIT - …`; `selected` hiện chỉ liệt kê campaign Facebook, nên chi phí Google chưa tính và báo cáo ghi rõ điều đó.
-- **Tỷ giá:** mỗi Team có **tỷ giá khối GG riêng** (`GoogleAdsConnection.rate`, migration 0047), **mặc định 400**. CEO hoặc Leader của Team sửa trong Cấu hình kết nối → Google Ads (`POST google/rate/`, ghi Audit `google_rate_changed`); không sửa thì giữ 400. Tỷ giá này không lấy từ khối FB, không lấy từ Team khác và không nằm trong `CpqcPolicy` (người dùng 19/11/2026: "Team nào thì tự lấy tỉ giá của team đó … 2 team đéo liên quan, EDU càng đéo liên quan").
+- **Tỷ giá:** chi phí Google của khối GG nhân với **ô PhP/VND của khối GG** ở góc trái bảng Tổng hợp MKT (người dùng 20/11/2026: "nếu ấn lưu thì từ đây sẽ áp dụng tỉ giá mới luôn"). Ô này riêng cho từng khối (`SalesExchangeRate.unit`, migration 0049): Trend GG và Trend FB không ảnh hưởng nhau; khối chưa từng sửa dùng số chung của Team (mặc định 398). Người dùng chọn dùng ô PhP/VND dù tài khoản Google báo tiền USD. Sửa ô theo quyền sẵn có (Admin mọi lúc; CEO, Kế toán ngày 5). Bản `GoogleAdsConnection.rate` và API `google/rate/` không còn dùng.
 - **Chế độ lọc:** theo quy tắc CPQC của chính Team; Team chưa có quy tắc thì mặc định chỉ tính VIT (giống Sheet kế toán).
 - **Thiếu không thành 0:** ngày chưa có lượt đọc `ok` thì ô chi phí trống và báo cáo kèm lý do.
 - **Sản phẩm** lấy từ phần thứ ba khi tách theo `" - "`, sau đó mới thử quy tắc Facebook. Nhờ vậy "ANTI-RUST …" không bị cắt.
@@ -50,6 +50,14 @@ ADR-0091 giai đoạn 1 cho Team lưu khóa MCC + JSON và bấm "Đọc thử".
 - Không chọn khối, hoặc chọn khối FB, thì kết quả giữ nguyên như trước (chỉ Facebook). Tổng hợp MKT, Tổng hợp sản phẩm và Bảng xếp hạng không đổi.
 - Danh sách campaign và màn Campaign vẫn chỉ đọc bảng Facebook.
 - Cache báo cáo và `reports/freshness` thêm vân tay `GoogleAdsSync`, để báo cáo tự làm mới sau mỗi lượt đọc.
+
+### Nhiều MCC cho một Team (cập nhật 20/11/2026)
+Người dùng chọn Hướng A (qua T1, mockup "A · Nhiều MCC cho một Team"): mỗi Team giữ **một** khóa JSON và gắn **nhiều MCC**.
+- Bộ đọc nhận tham số `mcc` ở `status|accounts|costs` (không có thì dùng MCC lưu kèm khóa). Google chỉ cho service account đọc MCC đã thêm email của nó, nên bộ đọc không cần lưu danh sách MCC.
+- CRM giữ danh sách trong bảng `GoogleAdsMcc` (migration 0048; MCC cũ của mỗi Team tự thành thẻ đầu tiên). `mcc_id` là duy nhất toàn hệ thống: một MCC không gắn được cho 2 Team.
+- Thêm MCC (`POST google/mccs/`) chỉ được khi bộ đọc thấy khóa có vai trò READ_ONLY trên MCC đó. `POST google/mccs/<id>/` kiểm lại; `DELETE` gỡ MCC (giữ chi phí đã đọc, ngừng đọc mới, không gỡ được MCC cuối).
+- `GoogleAdsAccount.mcc` là MCC dùng để đọc tài khoản. Tài khoản nằm ở 2 MCC vẫn là 1 dòng, chi phí không cộng trùng. Đồng bộ tài khoản theo từng MCC.
+- Đổi khóa giữ danh sách MCC và kiểm lại từng MCC bằng khóa mới.
 
 ## Hệ quả
 

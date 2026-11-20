@@ -6,8 +6,8 @@ unchanged. Rules mirror Facebook:
   included); no unique owner -> "Chưa phân bổ";
 - `vit_only` keeps only `CODE - VIT - …` campaigns; a `selected` policy lists Facebook campaigns only,
   so Google spend is left out and the report says so;
-- amount = cost_micros / 1e6 × the Team's own GG rate (GoogleAdsConnection.rate, default 400, set by the
-  Leader or CEO). It never comes from the FB unit or from another Team (user 19/11/2026);
+- amount = cost_micros / 1e6 × the GG unit's PhP/VND box of that month (the corner of the MKT summary,
+  user 20/11/2026). It never comes from the FB unit or from another Team;
 - the campaign mode comes from the Team's own CPQC rule; without one, VIT only (the accounting default);
 - a day counts as observed only when an `ok` read covered it; otherwise its cost is missing, not 0.
 """
@@ -35,6 +35,14 @@ def team_policies(team, start, end):
     policies = list(committed.filter(date_from__lte=end, date_to__gte=start).order_by('committed_at', 'uuid'))
     previous = committed.filter(date_to__lt=start).order_by('-date_to', '-committed_at', '-uuid').first()
     return ([previous] if previous else []) + policies
+
+
+def unknown_code(name):
+    """The code a campaign name starts with ('DONGNT - VIT - …' -> 'DONGNT'); '' when the name breaks the rule."""
+    import re
+    parts = [p.strip() for p in str(name or '').split('-')]
+    code = parts[0].upper() if parts else ''
+    return code if len(parts) >= 2 and re.fullmatch(r'[A-Z0-9_]{2,20}', code) else ''
 
 
 def owners(ctx, team):
@@ -65,9 +73,8 @@ def converted(ctx, team, start, end, refs, include_traces=True, nonzero_only=Fal
     if account_uuid:
         accounts = [a for a in accounts if str(a.pk) == account_uuid]
     policies = team_policies(team, start, end)
-    connection = GoogleAdsConnection.objects.filter(team_uuid=team).first()
-    rate = format(connection.rate.normalize(), 'f') if connection else None
-    configs = {a.customer_id: {'currency': a.currency, 'rate': rate} for a in accounts} if rate else {}
+    from .sales_amount import rate_config
+    month_rates = {m: rate_config(team, m, 'GG')['rate'] for m in {str(d)[:7] for d in dates(str(start), str(end))}}
     covered = {}
     for account_id, first, last in GoogleAdsSync.objects.filter(account__in=accounts, state='ok', date_from__lte=end,
                                                                  date_to__gte=start).values_list('account_id', 'date_from', 'date_to'):
@@ -83,6 +90,7 @@ def converted(ctx, team, start, end, refs, include_traces=True, nonzero_only=Fal
     for day in dates(str(start), str(end)):
         policy = policy_for(policies, day)
         mode = policy.rules['mode'] if policy else 'vit_only'
+        configs = {a.customer_id: {'currency': a.currency, 'rate': month_rates[str(day)[:7]]} for a in accounts}
         sums = {str(e['uuid']): Decimal(0) for e in refs}
         if include_unassigned:
             sums[UNASSIGNED] = Decimal(0)
@@ -118,12 +126,13 @@ def converted(ctx, team, start, end, refs, include_traces=True, nonzero_only=Fal
                 spend = Decimal(row.cost_micros) / MICROS
                 amount = spend * Decimal(config['rate'])
                 sums[eid] += amount
-            if include_traces and eid != UNASSIGNED:
+            if include_traces:  # unassigned rows too: the GG table shows them as "Chưa phân bổ"
                 day_trace[eid].append({'account_id': account.customer_id, 'campaign_id': row.campaign_id, 'name': row.name,
                                        'spend': format(spend, 'f'), 'currency': row.currency, 'rate': config['rate'],
                                        'amount': format(amount, 'f'), 'snapshot': '', 'platform': 'google',
                                        'fetched_at': row.fetched_at.isoformat(), 'basis': 'code_prefix',
-                                       'website_leads': None, 'leads_available': False, 'cpa': None, 'lead_query': None})
+                                       'website_leads': None, 'leads_available': False, 'cpa': None, 'lead_query': None,
+                                       **({'unknown_code': unknown_code(row.name)} if eid == UNASSIGNED else {})})
         observed = observed or any(a.pk in covered.get(day, set()) and a.customer_id in configs for a in accounts)
         for eid, amount in sums.items():
             result[(eid, str(day))] = {'ad_cost': format(amount, 'f') if observed and (amount != 0 or complete) else None,

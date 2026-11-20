@@ -39,11 +39,11 @@ export function CRMReports({ report, context, search, loading, error, onApply, o
   const [density, setDensity] = useState('compact')
   const sort = 'revenue' as const
   const sample = import.meta.env.DEV && params.get('sample') === '1'
-  const sideTeam = teamOf(params.get('team') || ''), sideMonth = (params.get('from') || '').slice(0, 7)
+  const sideTeam = teamOf(params.get('team') || ''), sideUnit = unitOf(context, params.get('team') || ''), sideMonth = (params.get('from') || '').slice(0, 7)
   // Stable element so the memoized ledger does not re-render on every parent render.
   const side = useMemo(() => !sample && sideTeam && /^\d{4}-\d{2}$/.test(sideMonth)
-    ? <ReportMonthSide key={`${sideTeam}/${sideMonth}`} team={sideTeam} month={sideMonth} onFxSaved={onRetry}/> : undefined,
-  [sample, sideTeam, sideMonth])
+    ? <ReportMonthSide key={`${sideTeam}/${sideUnit}/${sideMonth}`} team={sideTeam} unit={sideUnit} month={sideMonth} onFxSaved={onRetry}/> : undefined,
+  [sample, sideTeam, sideUnit, sideMonth])
   const market = currentMarket(context, params)
   // ADR-0087: a market with no Team picked shows all its Teams; otherwise a Team is still required.
   const marketView = !sample && !params.get('team') && !!params.get('market') && marketBlocks(context, params.get('market')!).length > 1

@@ -60,3 +60,32 @@ test('Server-allowed accountant applies the month rate', async ({ page, context 
   await expect(page.locator('.ads-aggregate .month-side-fx b')).toHaveText('405')
   expect(puts).toEqual([{ path: 'fx', body: { team: 't1', month: '2026-11', rate: '405', version: 1 } }])
 })
+
+test('Split Team: the GG unit has its own PhP/VND box, which also rates its Google cost', async ({ page, context }) => {
+  // User 20/11/2026: Trend GG and Trend FB each keep their own box; saving it applies from now on.
+  const gets: string[] = [], puts: Record<string, unknown>[] = []
+  let fx = { rate: '398.0000', version: 0, can_edit: true }
+  await context.route('**/api/**', async route => {
+    const url = new URL(route.request().url()), method = route.request().method()
+    if (url.pathname.endsWith('/auth/session/')) return route.fulfill({ json: { authenticated: true, username: 'qa', capabilities: [], product_entitlements: [] } })
+    if (url.pathname.endsWith('/crm/context/')) return route.fulfill({ json: { role: 'ceo', mkt_sales_gross: true, employee_uuid: 'p0', default_team_uuid: 't1', team_uuid: 't1',
+      teams: [{ uuid: 't1', code: 'TREND_ADS', name: 'Trend Ads', units: ['FB', 'GG'] }], employees: people } })
+    if (url.pathname.endsWith('/crm/reports/')) return route.fulfill({ json: report })
+    if (url.pathname.endsWith('/reports/sales-fx/')) {
+      if (method === 'PUT') { const body = route.request().postDataJSON(); puts.push(body); fx = { rate: String(body.rate), version: 1, can_edit: true } }
+      else gets.push(url.search)
+      return route.fulfill({ json: fx })
+    }
+    if (url.pathname.endsWith('/reports/sales-target/')) return route.fulfill({ json: { target: null, ads_percent: null, version: 0, can_edit: false } })
+    return route.fulfill({ status: 403, json: { detail: 'Outside test fixture' } })
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/crm/reports?tab=sales&team=t1%3AGG&from=2026-11-01&to=2026-11-30')
+  await expect(page.locator('.ads-aggregate .month-side-fx b')).toHaveText('398')
+  expect(gets.some(q => q.includes('unit=GG'))).toBe(true)
+  await page.getByRole('button', { name: 'Sửa tỷ giá' }).click()
+  await expect(page.getByText('Chỉ khối GG: doanh số và chi phí Google nhân theo tỷ giá này.')).toBeVisible()
+  await page.getByLabel('PHP → VND').fill('400'); await page.getByRole('button', { name: 'Áp dụng' }).click()
+  await expect(page.locator('.ads-aggregate .month-side-fx b')).toHaveText('400')
+  expect(puts).toEqual([{ team: 't1', month: '2026-11', rate: '400', version: 0, unit: 'GG' }])
+})

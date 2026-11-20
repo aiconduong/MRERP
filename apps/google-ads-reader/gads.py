@@ -143,8 +143,11 @@ def b64url(data):
 
 
 class GoogleAdsClient:
-    def __init__(self, record, deadline, transport=https_transport):
+    def __init__(self, record, deadline, transport=https_transport, mcc=None):
         self.record, self.deadline, self.transport = record, deadline, transport
+        # ADR-0096 (several MCCs per Team): one key, any MCC that granted it access. Google itself only lets
+        # the service account read MCCs that added its email, so the MCC asked for is not a trust boundary.
+        self._mcc = mcc
         self._token = None
         self.operations = 0
 
@@ -154,7 +157,7 @@ class GoogleAdsClient:
 
     @property
     def mcc(self):
-        return self.record['mcc']
+        return self._mcc or self.record['mcc']
 
     def _remaining(self):
         left = self.deadline - time.monotonic()
