@@ -2,7 +2,7 @@ import {useState} from 'react'
 import {request} from '../api'
 export type ComboPricing={amount?:string|null;currency?:string|null;shipping?:string|null;source?:string;version?:number;source_amount?:number|null;source_shipping?:number|null;warnings?:string[];difference?:string|null}
 export type SalesGroup={date?:string;employee_uuid?:string|null;key:string;name:string;count:number;priced_count:number;currencies:Record<string,string>}
-export function nativeMoney(amount:string|null|undefined,currency?:string|null){return amount==null?'Chưa có':`${new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2}).format(Number(amount))} ${currency||''}`}
+export function nativeMoney(amount:string|null|undefined,currency?:string|null){return amount==null?'Chưa có':`${new Intl.NumberFormat('vi-VN',{maximumFractionDigits:currency==='VND'?0:2}).format(Number(amount))} ${currency||''}`}
 export function PriceEditor({price,url,version,onSaved,onClose}:{price?:ComboPricing;url:string;version:number;onSaved:(value:unknown)=>void;onClose:()=>void}){
  const [amount,setAmount]=useState(price?.amount??''),[currency,setCurrency]=useState(price?.currency||'PHP'),[shipping,setShipping]=useState(price?.shipping??''),[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
  async function save(){setBusy(true);setError('');try{onSaved(await request(url,{method:'POST',body:JSON.stringify({version,amount,currency,shipping:shipping===''?null:shipping,reason:reason.trim()})}))}catch(e){setError(e instanceof Error?e.message:'Không lưu được giá.');setBusy(false)}}

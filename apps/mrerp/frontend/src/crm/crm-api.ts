@@ -73,14 +73,11 @@ export function money(v: string | number | null | undefined) {
   const raw = String(v)
   if (!/^-?\d+(\.\d+)?$/.test(raw)) return 'Chưa có dữ liệu'
   const [whole, decimals = ''] = raw.replace(/^-/, '').split('.')
-  const fraction = decimals.slice(0, 2).replace(/0+$/, '')
-  return `${raw.startsWith('-') ? '−' : ''}${new Intl.NumberFormat('vi-VN').format(BigInt(whole))}${fraction ? `,${fraction}` : ''} ₫`
+  // User 20/11/2026: VND shows whole đồng across the system; ,5 and above round up (display only).
+  const rounded = BigInt(whole) + (Number(decimals[0] || '0') >= 5 ? 1n : 0n)
+  return `${raw.startsWith('-') && rounded ? '−' : ''}${new Intl.NumberFormat('vi-VN').format(rounded)} ₫`
 }
 export const dateLabel = (v: string | null) => v ? new Date(v.length === 10 ? `${v}T12:00:00` : v).toLocaleDateString('vi-VN') : '—'
-export function sheetMoney(v: string | number | null | undefined) {
-  if (v == null || !/^-?\d+(\.\d+)?$/.test(String(v))) return 'Chưa có dữ liệu'
-  const raw = String(v), [whole, fraction = ''] = raw.replace(/^-/, '').split('.')
-  const rounded = BigInt(whole) * 100n + BigInt(fraction.slice(0, 2).padEnd(2, '0')) + (Number(fraction[2] || '0') >= 5 ? 1n : 0n)
-  return money(`${raw.startsWith('-') && rounded ? '-' : ''}${rounded / 100n}.${String(rounded % 100n).padStart(2, '0')}`)
-}
+// Same whole-đồng rounding as money(); rounding once avoids 0,495 → 0,50 → 1.
+export const sheetMoney = (v: string | number | null | undefined) => money(v)
 export const titles: Record<Kind, string> = { orders: 'Đơn hàng', costs: 'Chi phí quảng cáo', settlements: 'Đối soát COD', performance: 'Tổng kết hiệu suất tháng' }

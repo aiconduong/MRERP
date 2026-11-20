@@ -12,7 +12,7 @@ export type Group={key:string;page_id:string;page_name:string;date:string;flags:
 type Draft={selected:string[];employee:string;action:string;reason:string;note:string;page:number}
 export type GroupPage={results:Group[];count:number;order_count:number;day_totals?:Record<string,{orders:number;groups:number}>}
 export const groupLabels:Record<string,string>={ads_mismatch:'Lệch nhân sự Ads',suspected_duplicate:'Nghi trùng đơn'}
-const money=(n:unknown,c='')=>n===null||n===undefined||n===''?'—':`${Number(n).toLocaleString('vi-VN',{maximumFractionDigits:2})} ${c}`
+const money=(n:unknown,c='')=>n===null||n===undefined||n===''?'—':`${Number(n).toLocaleString('vi-VN',{maximumFractionDigits:c==='VND'?0:2})} ${c}`
 /** Webcake sends naive local (+07) and UTC strings; both become one instant. */
 export function sourceInstant(s?:string|null){if(!s)return null;const d=new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s)?s:s.replace(' ','T')+'+07:00');return Number.isNaN(d.getTime())?null:d}
 const time=(s?:string)=>sourceInstant(s)?.toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})||'—'
