@@ -51,6 +51,13 @@ class GoogleTraceTests(TestCase):
         self.assertIsNotNone(data['source_status']['last_fetched_at'])
         self.assertFalse(data['can_refresh'])
 
+    def test_closed_accounts_are_not_counted_unless_read(self):
+        conn = self.account.connection
+        GoogleAdsAccount.objects.create(connection=conn, customer_id='3333333333', name='Đã đóng', currency='USD', status='CANCELED')
+        GoogleAdsAccount.objects.create(connection=conn, customer_id='4444444444', name='Chưa đọc', currency='USD', status='ENABLED')
+        status = self.trace(unit='GG').data['source_status']
+        self.assertEqual((status['published'], status['expected']), (1, 2))  # the closed one is left out
+
     def test_google_account_filter_and_outside_account(self):
         self.assertEqual(self.trace(unit='GG', account=str(self.account.pk)).data['count'], 1)
         self.assertEqual(self.trace(unit='GG', account=str(uuid4())).status_code, 403)

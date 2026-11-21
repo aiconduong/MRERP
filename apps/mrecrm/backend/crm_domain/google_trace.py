@@ -11,6 +11,7 @@ from rest_framework.exceptions import PermissionDenied
 from . import google_cost
 from .models import GoogleAdsSync
 
+CLOSED = 'CANCELED'
 NO_REFRESH = 'Khối GG đọc Google Ads theo lịch, chưa lấy lại tay được.'
 
 
@@ -24,8 +25,11 @@ def trace(ctx, team, eid, day, refs, account=None, page=1):
     chosen = [a for a in accounts if not account or str(a.pk) == account]
     ok = GoogleAdsSync.objects.filter(account__in=chosen, state='ok', date_from__lte=day, date_to__gte=day)
     latest = ok.aggregate(m=Max('finished_at'))['m']
-    status = {'scope': 'team_google_accounts', 'expected': len(chosen),
-              'published': ok.values('account').distinct().count(),
+    read = set(ok.values_list('account_id', flat=True))
+    # User 21/11/2026: closed (CANCELED) accounts are not counted unless they were still read that day.
+    counted = [a for a in chosen if a.pk in read or a.status != CLOSED]
+    status = {'scope': 'team_google_accounts', 'expected': len(counted),
+              'published': len(read & {a.pk for a in counted}),
               'last_fetched_at': latest.isoformat() if latest else None}
     return {'can_refresh': False, 'refresh_unavailable_reason': NO_REFRESH, 'source': 'google', 'source_status': status,
             'date': str(day), 'employee_uuid': eid, 'calculation': result.get((eid, str(day))),

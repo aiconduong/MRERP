@@ -169,7 +169,7 @@ Nguồn facebook_sheet nhận account (CampaignAccount UUID tùy chọn). Server
 
 GET /api/v1/crm/cpqc/trace/ giữ contract cũ và thêm mỗi row: website_leads (decimal string hoặc null), leads_available (boolean), cpa (decimal string hoặc null), lead_query (object căn cứ attribution). Reader Insights nhận lựa chọn cố định metric=website_lead, không nhận fields/URL tùy ý; chỉ nhánh này lấy actions và trả website_leads. Kết quả cũ không suy thành 0. CampaignReset giữ lead_query độc lập payload tạm; CampaignDay.website_leads nullable. Token/quyền/phân trang/phạm vi trace không thay đổi.
 
-GET /api/v1/crm/cpqc/trace/ nhận thêm `unit` (ADR-0096, người dùng 21/11/2026): ô của khối GG (`unit=GG`, hoặc người Ads Google bị buộc vào khối GG) trả các campaign Google CRM đã lưu (`source: google`), cùng số và tỷ giá với bảng khối GG; giữ cả người đã nghỉ; bộ lọc `account` là tài khoản Google của Team; `source_status` đếm tài khoản Google có lượt đọc thành công ngày đó; không có Reload tay. Khối FB và cả Team giữ nguồn Facebook.
+GET /api/v1/crm/cpqc/trace/ nhận thêm `unit` (ADR-0096, người dùng 21/11/2026): ô của khối GG (`unit=GG`, hoặc người Ads Google bị buộc vào khối GG) trả các campaign Google CRM đã lưu (`source: google`), cùng số và tỷ giá với bảng khối GG; giữ cả người đã nghỉ; bộ lọc `account` là tài khoản Google của Team; `source_status` đếm tài khoản Google có lượt đọc thành công ngày đó trên số tài khoản chưa đóng (tài khoản CANCELED chỉ được đếm khi vẫn đọc được ngày đó); không có Reload tay. Khối FB và cả Team giữ nguồn Facebook.
 
 ### Điều chỉnh thử nghiệm 16/10/2026: CompleteRegistration
 
