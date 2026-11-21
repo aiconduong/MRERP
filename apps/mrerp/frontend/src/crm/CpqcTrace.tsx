@@ -17,6 +17,11 @@ function sourceTime(value: string | null | undefined) {
   if (!value) return 'Chưa có'
   return new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric', hourCycle: 'h23' }).format(new Date(value))
 }
+// ADR-0096: the report URL carries the Ads unit (`team=<uuid>:GG`); a GG cell's detail is Google spend.
+function urlUnit() {
+  if (typeof window === 'undefined') return ''
+  return (new URLSearchParams(window.location.search).get('team') || '').split(':')[1] || ''
+}
 export function CpqcTrace({ cell, onClose }: { cell: CpqcCell; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [page, setPage] = useState(1), [data, setData] = useState<(Trace & { can_refresh?: boolean; refresh_unavailable_reason?: string; source_status?: SourceStatus | null }) | null>(null), [error, setError] = useState('')
@@ -74,7 +79,7 @@ export function CpqcTrace({ cell, onClose }: { cell: CpqcCell; onClose: () => vo
     if (lastTraceKey.current !== key) setData(null)
     lastTraceKey.current = key
     setError('')
-    request<Trace>(`/api/v1/crm/cpqc/trace/?${new URLSearchParams({ team: cell.team, employee: cell.employee, date: cell.date, ...(cell.account ? {account: cell.account} : {}), page: String(page) })}`, { signal: controller.signal }).then(setData).catch(e => { if (!controller.signal.aborted) setError(e.message) })
+    request<Trace>(`/api/v1/crm/cpqc/trace/?${new URLSearchParams({ team: cell.team, employee: cell.employee, date: cell.date, ...(cell.account ? {account: cell.account} : {}), ...(urlUnit() ? {unit: urlUnit()} : {}), page: String(page) })}`, { signal: controller.signal }).then(setData).catch(e => { if (!controller.signal.aborted) setError(e.message) })
     return () => controller.abort()
   }, [cell, page, revision])
   const currencies = data?.currencies ?? [...new Set(data?.rows.map(r => r.currency) ?? [])]

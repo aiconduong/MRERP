@@ -567,10 +567,21 @@ class TraceView(APIView):
         ctx=request.auth
         if ctx['role']=='accountant' and not ctx.get('team_read_access'):raise PermissionDenied()
         team=allowed_team(ctx,request.query_params.get('team'));eid=identifier(request.query_params.get('employee'))
-        readable_accounts, selected_account = report_accounts(ctx, team, request.query_params.get('account'))
         refs=[e for e in ctx.get('performance_employees',ctx['employees']) if e['team_uuid']==team]
+        from .ads_units import selected_unit
+        # ADR-0096: a GG unit cell is Google spend; its detail lists the stored Google campaigns.
+        google=selected_unit(ctx,team,request.query_params.get('unit'))=='GG'
+        if google:  # people who left keep the Google costs of the days they ran, as in the GG table
+            refs=refs+[e for e in ctx.get('former_employees',[]) if e.get('team_uuid')==team and e['uuid'] not in {r['uuid'] for r in refs}]
         if eid not in {e['uuid'] for e in refs} or ((ctx['role']=='ads' and not ctx.get('team_read_access')) and eid!=ctx['employee_uuid']):raise PermissionDenied()
         day=request.query_params.get('date');period=dates(day,day)
+        if google:
+            from .google_trace import trace
+            try: page=int(request.query_params.get('page','1')); assert page>0
+            except (ValueError,AssertionError):raise ValidationError('Trang không hợp lệ.') from None
+            account=identifier(request.query_params['account']) if request.query_params.get('account') else None
+            return Response(trace(ctx,team,eid,period[0],refs,account,page))
+        readable_accounts, selected_account = report_accounts(ctx, team, request.query_params.get('account'))
         from .sheet_history import POLICY as HISTORY_POLICY
         from .models import SheetDay
         if SheetDay.objects.filter(team_uuid=team,date=day,batch__result__history_policy=HISTORY_POLICY).exists():
