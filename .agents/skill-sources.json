@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "adapted_on": "2026-11-23",
+  "canonical_root": ".agents/skills",
+  "bridge_root": ".claude/skills",
+  "skills": [
+    {
+      "name": "design-taste-frontend",
+      "repository": "https://github.com/Leonxlnx/taste-skill",
+      "commit": "ccbc156",
+      "license": "MIT",
+      "imported_from": "KNJSC .agents/skills (C:/KNJSC/KNJSC/.claude/skills/skills.rar)",
+      "adaptation": "Giữ nội dung gốc; thêm phạm vi MRERP (chỉ trang công khai) và DESIGN.md đứng trên."
+    },
+    {
+      "name": "high-end-visual-design",
+      "repository": "https://github.com/Leonxlnx/taste-skill",
+      "commit": "ccbc156",
+      "license": "MIT",
+      "imported_from": "KNJSC .agents/skills (C:/KNJSC/KNJSC/.claude/skills/skills.rar)",
+      "adaptation": "Giữ nội dung gốc; thêm phạm vi MRERP (chỉ trang công khai) và DESIGN.md đứng trên."
+    },
+    {
+      "name": "impeccable",
+      "repository": "https://github.com/pbakaus/impeccable",
+      "commit": "version 4.1.1 (bản MRERP, không ghi commit)",
+      "license": "Apache-2.0",
+      "imported_from": "MRERP .agents/skills",
+      "adaptation": "Bản impeccable 4.1.1 có sẵn trong MRERP; giữ nguyên, chỉ thêm LICENSE/NOTICE từ upstream."
+    },
+    {
+      "name": "performance-testing-skill",
+      "repository": "https://github.com/jovd83/performance-testing-skill",
+      "commit": "35272974c392ce092bc9dc6cc95e759b250fe28e",
+      "source_url": "https://github.com/jovd83/performance-testing-skill/blob/35272974c392ce092bc9dc6cc95e759b250fe28e/SKILL.md",
+      "license": "MIT",
+      "imported_from": "KNJSC .agents/skills (C:/KNJSC/KNJSC/.claude/skills/skills.rar)",
+      "adaptation": "Viết lại cho MRERP: môi trường QA cô lập, script load có sẵn, cấm tải lên VPS khi chưa được phép."
+    },
+    {
+      "name": "test-driven-development",
+      "repository": "https://github.com/obra/superpowers",
+      "commit": "b36e0829c6d0140e93cfef2ca599b1b07d4a7797",
+      "source_url": "https://github.com/obra/superpowers/blob/b36e0829c6d0140e93cfef2ca599b1b07d4a7797/skills/test-driven-development/SKILL.md",
+      "license": "MIT",
+      "imported_from": "KNJSC .agents/skills (C:/KNJSC/KNJSC/.claude/skills/skills.rar)",
+      "adaptation": "Viết lại cho MRERP: Django/Playwright, test endpoint nhạy cảm theo AGENTS.md §7."
+    },
+    {
+      "name": "verification-before-completion",
+      "repository": "https://github.com/obra/superpowers",
+      "commit": "b36e0829c6d0140e93cfef2ca599b1b07d4a7797",
+      "source_url": "https://github.com/obra/superpowers/blob/b36e0829c6d0140e93cfef2ca599b1b07d4a7797/skills/verification-before-completion/SKILL.md",
+      "license": "MIT",
+      "imported_from": "KNJSC .agents/skills (C:/KNJSC/KNJSC/.claude/skills/skills.rar)",
+      "adaptation": "Viết lại cho MRERP: bảng bằng chứng theo loại thay đổi, check_docs, git diff --check, preview."
+    },
+    {
+      "name": "web-perf",
+      "repository": "https://github.com/cloudflare/skills",
+      "commit": "b052c32bab7dd493513260228a36c88294f343f1",
+      "source_url": "https://github.com/cloudflare/skills/blob/b052c32bab7dd493513260228a36c88294f343f1/skills/web-perf/SKILL.md",
+      "license": "Apache-2.0",
+      "imported_from": "KNJSC .agents/skills (C:/KNJSC/KNJSC/.claude/skills/skills.rar)",
+      "adaptation": "Viết lại cho MRERP: Browser pane, bảng báo cáo CRM, ghi bằng chứng docs/testing."
+    }
+  ]
+}

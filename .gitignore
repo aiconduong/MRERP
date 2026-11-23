@@ -107,7 +107,7 @@ backups/
 *.code-workspace
 
 # Local AI/design tooling and generated visual review artifacts
-.agents/
+# .agents/skills is tracked: shared skill sources (see scripts/sync_skills.py).
 .codex/
 .impeccable/
 .github/hooks/
