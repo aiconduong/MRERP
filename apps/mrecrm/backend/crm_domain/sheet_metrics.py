@@ -371,7 +371,17 @@ def report_sheet(params, ctx, details=True):
     # ERP supplies the current roster even before any Sheet publication exists.
     # Historical rows stay on their recorded Team; never reassign their amounts.
     daily_keys = {(p["key"], p["date"]) for p in daily}
+    # User 26/11/2026: someone who joined after the period is not listed in it (an empty row in older months).
+    # A wrong join day never hides money: a person with Sheet rows or Webcake sales in the period stays.
+    late = {e["uuid"] for e in refs if e.get("joined_on") and e["joined_on"] > period[-1].isoformat()}
+    if late:
+        from .models import WebcakeReportOrder
+        late -= {p["employee_uuid"] for p in people.values()}
+        late -= {str(u) for u in WebcakeReportOrder.objects.filter(binding__employee_uuid__in=late, date__range=(period[0], period[-1]))
+                 .values_list("binding__employee_uuid", flat=True)}
     for e in refs:
+        if e["uuid"] in late:
+            continue
         e = identities[e['uuid']]
         team_id = e["team_uuid"]
         if team_id not in teams or (employee and e["uuid"] != employee):

@@ -17,7 +17,7 @@ test('HR bàn giao login, giữ lịch sử cũ và tạo hồ sơ Staff riêng'
   await page.getByRole('button', { name: 'Tạo tài khoản + Employee' }).click()
   const drawer = page.getByRole('dialog', { name: 'Hồ sơ nhân sự' })
   await drawer.getByLabel('Họ và tên', { exact: true }).fill('Người cũ QA')
-  await drawer.getByLabel('Ngày gia nhập', { exact: true }).fill('2026-01-01')
+  await drawer.getByLabel(/^Ngày vào làm/).fill('2026-01-01')
   await drawer.getByRole('button', { name: 'Lưu hồ sơ chi tiết' }).click()
   await expect(drawer.getByRole('heading', { name: 'Người cũ QA', exact: true })).toBeVisible()
   await drawer.getByLabel('Ghi chú thay đổi employment').fill('Kết thúc công việc QA')

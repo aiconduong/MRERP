@@ -77,7 +77,9 @@ def crm_context(user):
         write_teams = write_teams.filter(pk__in=teams.values('pk'))
     team_ids = list(teams.values_list("pk", flat=True))
     employees = Employee.objects.filter(team_id__in=team_ids, employment_status__in=["probation", "official"]).select_related('identity_user')
-    performance_employees = [{"uuid": str(e.pk), "code": e.employee_code, "name": e.display_name, "job_title": e.job_title, "market": e.market, "rank": e.rank, "team_uuid": str(e.team_id)} for e in employees]
+    # User 26/11/2026: the join day lets CRM reports leave a new person out of months before they joined.
+    performance_employees = [{"uuid": str(e.pk), "code": e.employee_code, "name": e.display_name, "job_title": e.job_title, "market": e.market, "rank": e.rank, "team_uuid": str(e.team_id),
+                              "joined_on": e.joined_on.isoformat() if e.joined_on else None} for e in employees]
     # ADR-0087: a Team's market is the market its members share; mixed Teams are flagged, never guessed.
     team_markets = {}
     for e in employees:

@@ -29,7 +29,7 @@ class CRMBridgeTests(TestCase):
         self.assertNotIn('address', str(r.data))
         self.assertIn('performance_employees', r.data)
         self.assertTrue(all(e['team_uuid'] == str(self.staff.team_id) for e in r.data['performance_employees']))
-        self.assertTrue(all(set(e) == {'uuid', 'code', 'name', 'team_uuid', 'job_title', 'market', 'rank'} for e in r.data['performance_employees']))
+        self.assertTrue(all(set(e) == {'uuid', 'code', 'name', 'team_uuid', 'job_title', 'market', 'rank', 'joined_on'} for e in r.data['performance_employees']))
 
     def test_ceo_grants_without_changing_erp_groups_and_stale_conflicts(self):
         self.login(self.ceo)
