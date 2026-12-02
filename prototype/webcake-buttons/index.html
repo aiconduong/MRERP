@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nút Webcake — hiện tại và hai phương án</title>
+<style>
+:root{--ink:#1c1c19;--ink-2:#55554e;--ink-3:#8a897f;--line:#e6e4dc;--line-2:#d6d3c8;--paper:#fff;--canvas:#f5f4ef;--sunk:#faf9f6;--accent:#1f5fae;--accent-bg:#eaf2fc;--yellow:#ffc400;--ok:#2c6a12;--ok-bg:#e9f4df;--warn:#7a4b00;--warn-bg:#fcf1d8;--danger:#a32d2d;--r:10px}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--canvas)}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.bar{display:flex;align-items:center;gap:12px;padding:0 20px;height:52px;background:#171714;color:#fff}
+.bar b{font-size:15px}.bar span{color:#bdbcb3}
+.note{margin:0;padding:7px 20px;font-size:12px;color:#5d4800;background:#fff8dc;border-bottom:1px solid #eee0a8}
+.wrap{max-width:1560px;margin:0 auto;padding:20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.tag.now{background:#efede6;color:var(--ink-2)}
+.field{display:grid;gap:4px;font-size:12px;font-weight:500;color:var(--ink-2);margin:0 0 10px}
+.field select,.field input{font:inherit;font-size:14px;color:var(--ink);padding:8px 10px;border:1px solid var(--line-2);border-radius:7px;background:#fff;font-weight:400}
+.btn.ghost-primary{background:var(--yellow);border-color:var(--yellow);font-weight:600}
+@media(max-width:1200px){.wrap{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.col h2{margin:0 0 4px;font-size:17px}
+.col>p{margin:0 0 12px;color:var(--ink-2);font-size:13px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--accent-bg);color:var(--accent);margin-left:6px;vertical-align:2px}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.head{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.logo{width:36px;height:36px;flex:none}
+.head .tx{flex:1;min-width:160px}
+.head h3{margin:0;font-size:18px;line-height:1.2}
+.head small{display:block;color:var(--ink-3);font-size:12px;margin-top:2px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn{border:1px solid var(--line-2);background:var(--paper);border-radius:7px;padding:8px 14px;font-size:14px;white-space:nowrap}
+.btn:hover{background:var(--sunk)}
+.btn.primary{background:var(--yellow);border-color:var(--yellow);font-weight:600}
+.btn[aria-expanded=true]{box-shadow:0 0 0 2px var(--accent)}
+.body{padding:14px 16px}
+.callout{margin:0 0 12px;padding:10px 12px;border-radius:7px;font-size:13px;background:var(--warn-bg);color:#5d3a00}
+.table{width:100%;border-collapse:collapse;font-size:13px}
+.table th,.table td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line)}
+.table th{background:var(--sunk);font-weight:500;color:var(--ink-2)}
+.group td{background:var(--sunk);font-weight:600;font-size:12px}
+.chip{font-size:12px;padding:1px 7px;border-radius:5px;background:var(--warn-bg);color:var(--warn)}
+.overlay{position:relative;margin-top:14px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--paper);box-shadow:0 8px 24px rgba(0,0,0,.08)}
+.overlay header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+.overlay header strong{font-size:15px}
+.overlay .close{border:0;background:none;font-size:20px;line-height:1;color:var(--ink-3)}
+.sec{padding:14px 16px;border-bottom:1px solid var(--line)}
+.sec:last-child{border-bottom:0}
+.sec h4{margin:0 0 8px;font-size:14px;display:flex;align-items:center;gap:8px}
+.n{width:22px;height:22px;border-radius:50%;background:var(--accent-bg);color:var(--accent);font-size:12px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.state{font-size:12px;font-weight:500;padding:1px 8px;border-radius:999px;background:var(--ok-bg);color:var(--ok)}
+.kv{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:6px 8px;align-items:center}
+.kv span{font-size:12px;color:var(--ink-2)}
+.code{font-family:ui-monospace,Consolas,monospace;font-size:12px;background:var(--sunk);border:1px solid var(--line);border-radius:6px;padding:6px 8px;overflow-wrap:anywhere}
+.mini{display:flex;gap:6px}
+.mini .btn{padding:5px 10px;font-size:12px}
+ol{margin:0;padding-left:20px;font-size:13px;color:var(--ink-2)}
+li{margin:4px 0}
+.row{display:flex;gap:8px}
+.row input{flex:1;min-width:0;font:inherit;padding:8px 10px;border:1px solid var(--line-2);border-radius:7px}
+.err{color:var(--danger);font-size:13px;margin:6px 0 0}
+.res{margin:8px 0 0;padding:8px 10px;border-radius:7px;font-size:13px;background:var(--ok-bg);color:var(--ok)}
+.hint{font-size:12px;color:var(--ink-3);margin:8px 0 0}
+.verdict{grid-column:1/-1;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.verdict h2{margin:0 0 8px;font-size:16px}
+.verdict table{width:100%;border-collapse:collapse;font-size:13px}
+.verdict th,.verdict td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+.verdict th{background:var(--sunk);font-weight:500}
+@media(max-width:900px){.wrap{grid-template-columns:1fr;padding:12px 16px}.bar{padding:0 16px}.note{padding:7px 16px}}
+</style>
+</head>
+<body>
+<header class="bar"><b>MRECRM</b><span>Cấu hình kết nối · EDU · Doanh số</span></header>
+<p class="note">Mockup, dữ liệu giả. Bấm các nút trong mỗi phương án để xem khung hiện ra.</p>
+<main class="wrap">
+  <section class="col" id="opt0">
+    <h2>Hiện tại: ba nút <span class="tag now">Đang chạy</span></h2>
+    <p>Ba nút mở ba khung khác nhau; khung "Cấu hình API" và "Gắn page mới" lặp lại phần chọn API.</p>
+  </section>
+  <section class="col" id="opt1">
+    <h2>Phương án 1: một nút <span class="tag">Khuyến nghị</span></h2>
+    <p>Một khung gom cả ba việc: lấy API, gắn page, kiểm tra page.</p>
+  </section>
+  <section class="col" id="opt2">
+    <h2>Phương án 2: hai nút</h2>
+    <p>Lấy API (làm một lần cho Team) tách khỏi kiểm tra page (mỗi khi gắn page mới).</p>
+  </section>
+  <section class="verdict" aria-label="So sánh">
+    <h2>So sánh nhanh</h2>
+    <table>
+      <thead><tr><th></th><th>Hiện tại: ba nút</th><th>Phương án 1: một nút</th><th>Phương án 2: hai nút</th></tr></thead>
+      <tbody>
+        <tr><th>Số nút</th><td>3 — "Thêm API", "Cấu hình API", "Gắn page mới"</td><td>1 — không phải chọn</td><td>2 — phải biết việc mình cần nằm ở nút nào</td></tr>
+        <tr><th>Lần đầu kết nối Team</th><td>"Thêm API" → đóng → "Cấu hình API" → chọn API → "Lấy cấu hình API" → sao chép → "Gắn page mới" → kiểm tra</td><td>Mở một lần là có đủ: API hiện sẵn, bước gắn page, kiểm tra</td><td>Bấm "Cấu hình API" (API hiện sẵn), xong bấm "Kiểm tra page"</td></tr>
+        <tr><th>Gắn thêm một page</th><td>"Gắn page mới" → nhập URL → chọn lại API → kiểm tra</td><td>Mở khung, cuộn xuống ô kiểm tra</td><td>Bấm thẳng "Kiểm tra page", khung ngắn</td></tr>
+        <tr><th>Phải chọn Team, chọn API</th><td>Có, trong từng khung (dù đang đứng ở Team đó)</td><td>Không — đang ở Team nào thì dùng API của Team đó</td><td>Không</td></tr>
+        <tr><th>Độ dài khung</th><td>Ngắn nhưng phải mở nhiều khung</td><td>Dài hơn (3 phần)</td><td>Mỗi khung ngắn</td></tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+<script>
+const LOGO = '<svg class="logo" viewBox="0 0 24 24" role="img" aria-label="Webcake"><rect width="24" height="24" rx="6" fill="#2D6CDF"/><path d="M5 8l2.4 8.5L10 10.2l2 6.3 2-6.3 2.6 6.3L19 8" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+const API = () => `<div class="sec"><h4><span class="n">1</span>API của Team EDU <span class="state">Đã có</span></h4>
+  <div class="kv">
+    <span>URL</span><div class="code">https://crm.example/api/v1/crm/webcake/receive/edu</div><div class="mini"><button class="btn" data-copy="URL">Sao chép</button></div>
+    <span>Header</span><div class="code" data-secret>Authorization: Bearer ••••••••••••</div><div class="mini"><button class="btn" data-toggle>Hiện</button><button class="btn" data-copy="header">Sao chép</button></div>
+    <span>Mapping</span><div class="code">name, phone, address, product, quantity, ads_code</div><div class="mini"><button class="btn" data-copy="mapping">Sao chép</button></div>
+  </div>
+  <p class="hint">Team chưa có API thì nút này tự tạo; có rồi thì dùng lại. Mỗi Team một API.</p></div>`
+const STEPS = n => `<div class="sec"><h4><span class="n">${n}</span>Gắn page trên Webcake</h4>
+  <ol><li>Page → Kết nối → Hoàn thành form → Tất cả form.</li><li>Chọn API của Team EDU rồi lưu.</li><li>CRM tự nhận page khi có đơn gửi về. Thiếu mã Ads thì page chờ phân bổ nhân sự.</li></ol></div>`
+const CHECK = n => `<div class="sec"><h4><span class="n">${n}</span>Kiểm tra page</h4>
+  <div class="row"><input aria-label="URL page" placeholder="https://page-cua-ban.com/…" data-url><button class="btn primary" data-check>Kiểm tra</button></div>
+  <p class="err" data-err hidden></p><p class="res" data-res hidden></p></div>`
+
+// Current screen (as deployed): three drawers, each repeating the Team and API choice.
+const TEAM = '<label class="field">Team<select><option>EDU</option><option>Malaysia</option><option>Sàn</option><option>Thái Lan</option><option>Trend Ads</option></select></label>'
+const PICK = '<label class="field">API đang có<select><option>CRM - EDU</option><option>CRM - EDU · Cá nhân cũ (Linh QA)</option></select></label><button class="btn" data-load>Lấy cấu hình API</button><div data-loaded></div>'
+const OLD = {
+  create: { title: 'Cấu hình API Team', body: () => `<div class="sec">${TEAM}<p class="hint" style="margin:0 0 10px">Mỗi Team dùng một API chung. Có sẵn thì dùng lại.</p><button class="btn ghost-primary" data-reuse>Dùng cấu hình hiện có</button><p class="res" data-res hidden></p></div>` },
+  apiold: { title: 'Cấu hình API', body: () => `<div class="sec">${TEAM}${PICK}</div>` },
+  attach: { title: 'Kết nối page', body: () => `<div class="sec">${TEAM}<label class="field">URL page<input type="url" placeholder="https://…" data-url></label>${PICK}</div>
+    <div class="sec"><h4>Trên Webcake</h4><ol><li>Page → Kết nối → Hoàn thành form → Tất cả form.</li><li>Chọn API của Team rồi lưu.</li></ol><p class="hint">CRM tự nhận page khi có dữ liệu gửi về. Mã Ads dùng phân bổ doanh số; thiếu mã thì chờ phân bổ.</p>
+    <div style="margin-top:10px"><button class="btn ghost-primary" data-check>Kiểm tra kết nối</button></div><p class="err" data-err hidden></p><p class="res" data-res hidden></p></div>` },
+}
+const LOADED = `<div class="kv" style="margin-top:10px">
+    <span>URL</span><div class="code">https://crm.example/api/v1/crm/webcake/receive/edu</div><div class="mini"><button class="btn" data-copy="URL">Sao chép URL</button></div>
+    <span>Header</span><div class="code" data-secret>Authorization: Bearer ••••••••••••</div><div class="mini"><button class="btn" data-toggle>Hiện</button><button class="btn" data-copy="header">Sao chép header</button></div>
+    <span>Mapping</span><div class="code">name, phone, address, product, quantity, ads_code</div><div class="mini"><button class="btn" data-copy="mapping">Sao chép mapping</button></div></div>`
+
+function panel(opt) {
+  if (opt === 0) return panelWith('<button class="btn" data-open="create" aria-expanded="false">Thêm API</button><button class="btn" data-open="apiold" aria-expanded="false">Cấu hình API</button><button class="btn primary" data-open="attach" aria-expanded="false">Gắn page mới</button>')
+  const actions = opt === 1
+    ? '<button class="btn primary" data-open="all" aria-expanded="false">Kết nối Webcake</button>'
+    : '<button class="btn" data-open="api" aria-expanded="false">Cấu hình API</button><button class="btn primary" data-open="check" aria-expanded="false">Kiểm tra page</button>'
+  return panelWith(actions)
+}
+function panelWith(actions) {
+  return `<div class="panel">
+    <div class="head">${LOGO}<div class="tx"><h3>Webcake</h3><small>150 page · 88 chưa phân bổ · đơn gần nhất 10:42 18/11</small></div><div class="actions">${actions}</div></div>
+    <div class="body">
+      <p class="callout">88 page chưa phân bổ nhân sự. Đơn từ các page này chưa vào doanh số của ai.</p>
+      <div data-overlay></div>
+      <table class="table"><thead><tr><th>Page</th><th>Nhân sự</th><th>Đơn gần nhất</th></tr></thead><tbody>
+        <tr class="group"><td colspan="3">CRM - EDU · 12 nhân sự · 150 page</td></tr>
+        <tr><td>Feng Shui Home</td><td>Linh QA</td><td>10:42 18/11</td></tr>
+        <tr><td>Collagen Plus</td><td><span class="chip">Chưa phân bổ</span></td><td>09:58 18/11</td></tr>
+        <tr><td>Serum Glow</td><td>Trần Bình</td><td>08:20 18/11</td></tr>
+      </tbody></table>
+    </div></div>`
+}
+const titles = { all: 'Kết nối Webcake', api: 'Cấu hình API', check: 'Kiểm tra page' }
+function overlay(kind) {
+  if (OLD[kind]) return `<div class="overlay" role="dialog" aria-label="${OLD[kind].title}"><header><strong>${OLD[kind].title}</strong><button class="close" aria-label="Đóng" data-close>×</button></header>${OLD[kind].body()}</div>`
+  const body = kind === 'all' ? API() + STEPS(2) + CHECK(3) : kind === 'api' ? API() + STEPS(2) : CHECK(1)
+  return `<div class="overlay" role="dialog" aria-label="${titles[kind]}"><header><strong>${titles[kind]}</strong><button class="close" aria-label="Đóng" data-close>×</button></header>${body}</div>`
+}
+
+for (const opt of [0, 1, 2]) {
+  const col = document.getElementById('opt' + opt)
+  col.insertAdjacentHTML('beforeend', panel(opt))
+  col.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return
+    const slot = col.querySelector('[data-overlay]')
+    if (b.dataset.open) {
+      const same = b.getAttribute('aria-expanded') === 'true'
+      col.querySelectorAll('[data-open]').forEach(x => x.setAttribute('aria-expanded', 'false'))
+      slot.innerHTML = same ? '' : overlay(b.dataset.open)
+      if (!same) { b.setAttribute('aria-expanded', 'true'); slot.querySelector('[data-url]')?.focus() }
+    } else if ('close' in b.dataset) {
+      slot.innerHTML = ''; col.querySelectorAll('[data-open]').forEach(x => x.setAttribute('aria-expanded', 'false'))
+    } else if ('load' in b.dataset) {
+      b.closest('.sec').querySelector('[data-loaded]').innerHTML = LOADED
+    } else if ('reuse' in b.dataset) {
+      const res = b.closest('.sec').querySelector('[data-res]'); res.textContent = 'Team đã có API "CRM - EDU". Đóng khung này rồi bấm "Cấu hình API" để lấy URL và header.'; res.hidden = false
+    } else if ('toggle' in b.dataset) {
+      const code = b.closest('.kv').querySelector('[data-secret]'), shown = b.textContent === 'Ẩn'
+      code.textContent = shown ? 'Authorization: Bearer ••••••••••••' : 'Authorization: Bearer qa_fake_key_123'
+      b.textContent = shown ? 'Hiện' : 'Ẩn'
+    } else if (b.dataset.copy) {
+      const old = b.textContent; b.textContent = 'Đã chép'; setTimeout(() => { b.textContent = old }, 1200)
+    } else if ('check' in b.dataset) {
+      const sec = b.closest('.sec'), url = b.closest('.overlay').querySelector('[data-url]').value.trim()
+      const err = sec.querySelector('[data-err]'), res = sec.querySelector('[data-res]')
+      res.hidden = true
+      if (!/^https:\/\/[^\s/]+\.[^\s]+/.test(url)) { err.textContent = 'Nhập URL page bắt đầu bằng https://'; err.hidden = false; return }
+      err.hidden = true; res.textContent = 'Đã nhận đơn từ page này lúc 10:42 hôm nay. Page thuộc Linh QA.'; res.hidden = false
+    }
+  })
+  col.addEventListener('input', e => { if (e.target.matches('[data-url]')) e.target.closest('.overlay').querySelectorAll('[data-err]').forEach(x => { x.hidden = true }) })
+}
+</script>
+</body>
+</html>

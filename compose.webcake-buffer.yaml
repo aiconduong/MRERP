@@ -1,0 +1,34 @@
+# ADR-0103: hold Webcake webhooks while crm-backend restarts. Use after compose.webcake-test.yaml.
+# The gateway (config/webcake-test/default.conf) sends the receive path here instead of to crm-backend.
+services:
+  webcake-buffer:
+    image: ${WEBCAKE_BUFFER_IMAGE:-mrerp-webcake-buffer:local}
+    restart: unless-stopped
+    environment:
+      BUFFER_UPSTREAM_HOST: crm-backend
+      BUFFER_UPSTREAM_PORT: "8000"
+      BUFFER_SPOOL: /spool
+      BUFFER_REJECTED: /rejected  # ADR-0105: refusal summaries (no customer data) for crm-backend
+    networks: [crm-bridge]
+    volumes:
+      - webcake_buffer_spool:/spool
+      - webcake_buffer_rejected:/rejected
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 64m
+    pids_limit: 32
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  crm-backend:
+    volumes:
+      - webcake_buffer_rejected:/run/webcake-buffer-rejected
+  webcake-test-gateway:
+    depends_on: !override [webcake-buffer]
+volumes:
+  webcake_buffer_spool:
+  webcake_buffer_rejected:

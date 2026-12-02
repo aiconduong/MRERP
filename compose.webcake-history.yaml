@@ -3,6 +3,10 @@ services:
   crm-backend:
     volumes:
       - ./config-private/webcake-history:/run/webcake-history:ro
+      # ADR-0107: read keys typed on "Cấu hình chung"; only the backend writes them.
+      - ./config-private/webcake-sweep-keys:/run/webcake-sweep-keys:rw
+      # ADR-0111: Pancake POS account keys typed in "Khóa POS"; only the backend writes them.
+      - ./config-private/pos-keys:/run/pos-keys:rw
   webcake-history-worker:
     extends:
       file: compose.webcake-test.yaml
@@ -25,6 +29,8 @@ services:
     volumes:
       - ./config-private/crm-session/client:/run/crm-session:ro
       - ./config-private/webcake-history:/run/webcake-history:ro
+      - ./config-private/webcake-sweep-keys:/run/webcake-sweep-keys:ro
+      - ./config-private/pos-keys:/run/pos-keys:ro
     logging:
       driver: json-file
       options: {max-size: "10m", max-file: "3"}
