@@ -300,6 +300,7 @@ class AttributionConcurrencyTests(TransactionTestCase):
     groups=AttributionTests.groups
     batch=AttributionTests.batch
     held=AttributionTests.held
+    cache_ad=AttributionTests.cache_ad
 
     def test_two_simultaneous_approvals_one_wins(self):
         from concurrent.futures import ThreadPoolExecutor

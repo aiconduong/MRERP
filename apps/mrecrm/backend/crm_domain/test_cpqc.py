@@ -383,7 +383,7 @@ class CpqcConcurrencyTests(TransactionTestCase):
                         response=client.get('/api/v1/crm/reports/',{'report_source':'facebook_sheet','team':team,'from':'2026-10-01','to':'2026-10-31'})
                         assert response.status_code==200
                         money=response.data['metrics']['ad_cost']
-                        assert money is None or Decimal(money)==50
+                        assert money is None or Decimal(money)==50, f'reader saw ad_cost={money!r} for {response.data["metrics"]}'
                     return 'reader'
                 finally:connections.close_all()
             with ThreadPoolExecutor(max_workers=6) as pool:results=list(pool.map(run,range(6)))
