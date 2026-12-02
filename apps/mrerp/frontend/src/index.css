@@ -1,8 +1,8 @@
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
 
-:root { font-family: 'DM Sans', sans-serif; color: #17221d; background: #f2f4ef; font-synthesis: none; text-rendering: optimizeLegibility; }
+:root { font-family:var(--font); color: #1b1c1f; background: #fcfcfd; font-synthesis: none; text-rendering: optimizeLegibility; }
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; min-height: 100vh; }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
-::selection { background: #ffc400; color: #090909; }
+::selection { background: var(--sel-bg); color: #1b1c1f; }

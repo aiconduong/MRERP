@@ -4,19 +4,22 @@
 .crm-app .month-side-block b{font-size:15px;font-weight:800;white-space:nowrap}
 .crm-app .month-side-target{background:#3b6d11;color:#fff}
 .crm-app .month-side-ads{background:#eaf3de;color:#27500a}
-.crm-app .month-side-fx{background:#ffe9a8;color:#5a3b00;box-shadow:inset 0 0 0 1px #e0a92c}
+.crm-app .month-side-four{grid-template-rows:repeat(4,1fr);gap:2px}
+.crm-app .month-side-four .month-side-block b{font-size:13px}
+.crm-app .month-side-usd{background:#dbe9fb;color:#173a6b;box-shadow:inset 0 0 0 1px #378add}
+.crm-app .month-side-fx{background:#f4f4f6;color:#5a3b00;box-shadow:inset 0 0 0 1px #e0a92c}
 .crm-app .month-side-edit{position:absolute;top:1px;right:2px;padding:0 2px;min-height:0;border:0;background:transparent;color:inherit;font-size:11px;line-height:1;cursor:pointer}
 .crm-app .month-side-form{display:grid;gap:12px;padding:16px;min-width:min(320px,80vw)}
 .crm-app .month-side-form label{display:grid;gap:4px;font-size:13px}
 .crm-app .month-side-form p{margin:0;font-size:12px;color:var(--muted)}
 .crm-app .month-side-actions{display:flex;justify-content:flex-end;gap:8px}
-.crm-app .ads-ledger .ads-side{position:sticky;left:0;z-index:2;padding:0 4px;text-align:center;vertical-align:top;background:var(--paper)}
-.crm-app .ads-ledger thead .ads-side{z-index:7;background:#171714;color:#fff;font-size:12px;vertical-align:middle;text-align:left;padding:0 8px}
-.crm-app .ads-ledger .ads-aggregate .ads-side{top:44px;z-index:6;background:#fff1bf}
-[data-theme=dark] .crm-app .ads-ledger .ads-aggregate .ads-side{background:#fff1bf!important}
-.crm-app .ads-ledger .ads-person-group .ads-side-person{vertical-align:middle}
-.crm-app .ads-ledger .ads-side-person{padding:4px}
-.crm-app .ads-side-box{display:flex;align-items:center;gap:4px;height:calc(4 * var(--ads-row) - 9px)}
-.crm-app .ads-side-index{flex:none;min-width:16px;font-size:15px;font-weight:700;text-align:right;color:var(--ink)}
-.crm-app .ads-side-box .platform-icons{flex:1;align-self:stretch;min-width:0;flex-direction:column;justify-content:center;gap:4px!important}
-.crm-app .ads-side-box .platform-icons svg{flex:1;width:100%;height:100%;min-height:0}
+.crm-app .ads-ledger .ledger-side{position:sticky;left:0;z-index:2;padding:0 4px;text-align:center;vertical-align:top;background:var(--paper)}
+.crm-app .ads-ledger thead .ledger-side{z-index:7;background:var(--head-bg);color:var(--muted);font-size:12px;vertical-align:middle;text-align:left;padding:0 8px}
+.crm-app .ads-ledger .ads-aggregate .ledger-side{top:44px;z-index:6;background:#f4f4f6}
+[data-theme=dark] .crm-app .ads-ledger .ads-aggregate .ledger-side{background:#f4f4f6!important}
+.crm-app .ads-ledger .ads-person-group .ledger-side-person{vertical-align:middle}
+.crm-app .ads-ledger .ledger-side-person{padding:4px}
+.crm-app .ledger-side-box{display:flex;align-items:center;gap:4px;height:calc(4 * var(--ads-row) - 9px)}
+.crm-app .ledger-side-index{flex:none;min-width:16px;font-size:15px;font-weight:700;text-align:right;color:var(--ink)}
+.crm-app .ledger-side-box .platform-icons{flex:1;align-self:stretch;min-width:0;flex-direction:column;justify-content:center;gap:4px!important}
+.crm-app .ledger-side-box .platform-icons svg{flex:1;width:100%;height:100%;min-height:0}

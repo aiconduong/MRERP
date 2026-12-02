@@ -35,27 +35,20 @@ export function Login({ onLogin, session }: { onLogin: (session: Session) => voi
     }
   }
 
-  return <main className="login-shell">
-    <section className="login-story">
-      <img className="login-brand-logo" src="/brand/mr-ecom-logo.png" alt="MR ECOM" />
-      <p className="eyebrow">MRERP WORKSPACE</p>
-      <h1>Một nơi để đội ngũ<br />làm việc rõ ràng hơn.</h1>
-      <p className="lead">{(oidc || session?.auth_method === 'native') ? 'Theo dõi công việc, gửi đơn nghỉ và xem thông tin nhân sự trong không gian làm việc của công ty.' : 'Tổng quan, Bảng tin, Nhân sự và Công việc được nối xuyên giao diện, API, dữ liệu, quyền và audit. Mock Identity chỉ hoạt động trong môi trường phát triển.'}</p>
-      <div className="trust-row">{oidc ? <><span>Tài khoản công ty</span><span>Thông tin đúng quyền</span><span>Hỗ trợ từ HR</span></> : <><span>Session cookie</span><span>Server authorization</span><span>Audit trail</span></>}</div>
-    </section>
+  // UI overhaul phase 1 (user approved 02/12/2026): one plain sign-in form; no marketing panel.
+  return <main className="login-shell clean-login">
     <section className="login-card-wrap">
+      <div className="clean-login-brand"><img src="/brand/mr-ecom-logo.png" alt="" /><strong>MR ECOM</strong></div>
       {oidc ? <section className="login-card" aria-label="Đăng nhập tài khoản công ty">
-        <div className="login-card__top"><span className="live-dot" /> MRERP · PILOT LOCAL</div>
-        <h2>Chào mừng trở lại</h2>
-        <p>Sử dụng tài khoản do công ty cấp để vào không gian làm việc.</p>
+        <h2>Đăng nhập</h2>
+        <p>Dùng tài khoản do công ty cấp.</p>
         {oidcError && <div className="alert alert--error" role="alert">{oidcError}</div>}
         <a className="primary-button" href={`/api/v1/auth/oidc/start/?next=${encodeURIComponent(errorCode ? '/' : window.location.pathname + window.location.search + window.location.hash)}`}>Đăng nhập bằng tài khoản công ty</a>
         <small>Chưa có tài khoản hoặc quên mật khẩu? Liên hệ HR hoặc Leader của bạn.</small>
       </section> : <form className="login-card" onSubmit={submit}>
-        <div className="login-card__top"><span className="live-dot" /> {session?.auth_method === 'native' ? 'MRERP' : 'DEVELOPMENT IDENTITY'}</div>
-        <h2>Chào mừng trở lại</h2>
-        <p>Đăng nhập bằng mã nhân sự và mật khẩu đã được cấp.</p>
-        <label>Tài khoản<input name="username" placeholder="Nhập mã nhân sự" value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} required /></label>
+        <h2>Đăng nhập</h2>
+        <p>Dùng mã nhân sự và mật khẩu công ty.</p>
+        <label>Tài khoản<input name="username" placeholder="Mã nhân sự, ví dụ MRE001" value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} required /></label>
         <label htmlFor="login-password">Mật khẩu</label>
         <div className="login-password-field">
           <input id="login-password" ref={passwordInput} name="password" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" autoCapitalize="none" spellCheck={false} required />

@@ -3,7 +3,7 @@
 .workspace:has(.unified-attendance)>.topbar h1{font-size:32px;text-transform:none}
 .workspace:has(.unified-attendance)>.topbar .topbar-context{display:none}
 .unified-heading{display:flex;justify-content:space-between;align-items:center;gap:24px;margin:0 0 24px}
-.unified-heading h2{margin:0;font:700 38px/1.1 'Barlow Condensed',sans-serif}
+.unified-heading h2{margin:0;font:700 38px/1.1 var(--font)}
 .unified-heading p{margin:10px 0 0;font-size:14px}
 .unified-period-toolbar{display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:24px;margin-bottom:24px}
 .unified-period-toolbar label{flex:0 1 190px;min-width:150px}
@@ -12,9 +12,9 @@
 .unified-team-context{display:grid;gap:8px;min-width:150px;align-self:stretch;align-content:center}
 .unified-team-context span{font-weight:600}
 .unified-team-context strong{font-weight:500}
-.unified-publication-title{font:700 25px/1.2 'Barlow Condensed',sans-serif;margin:0 0 12px}
+.unified-publication-title{font:700 25px/1.2 var(--font);margin:0 0 12px}
 .unified-empty{padding:40px 24px;background:var(--mineral);text-align:center;border:1px solid var(--line)}
-.unified-empty h3{font:700 28px/1.2 'Barlow Condensed',sans-serif;margin:0 0 12px}
+.unified-empty h3{font:700 28px/1.2 var(--font);margin:0 0 12px}
 .unified-empty p{margin:8px 0;line-height:1.6}
 .unified-heading-actions{display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap}
 .unified-attendance label{display:flex;flex-direction:column;gap:8px;font-weight:600}
@@ -33,7 +33,7 @@
 .unified-month-grid small{display:block;font-size:11px;font-weight:400;color:var(--muted);margin-top:5px}
 .unified-month-grid thead th{background:var(--mineral);height:38px;font-weight:600}
 .unified-month-grid .sunday{background:var(--mineral)}
-.unified-month-grid .half-day{background:#fff1bd;color:#332600}
+.unified-month-grid .half-day{background:#f4f4f6;color:#332600}
 .unified-month-grid .total{font-weight:700;min-width:55px}
 .unified-month-grid tr>*:last-child{position:sticky;right:0;background:var(--paper);z-index:1;border-left:1px solid var(--line)}
 .unified-month-grid thead tr>*:last-child{background:var(--mineral)}
@@ -45,7 +45,7 @@
 .unified-footnote{text-align:right;margin:20px 0}
 .unified-match{min-width:180px!important;max-width:240px;text-align:left!important;padding:8px!important}
 .unified-match select{width:100%;font-size:12px}
-.unified-month-grid .unmatched>*{background:#fff6d6;color:#332600}
+.unified-month-grid .unmatched>*{background:#f4f4f6;color:#332600}
 .unified-upload{width:440px;max-width:100%;display:grid;gap:20px}
 .unified-file{border:1px dashed var(--line);background:var(--mineral);padding:26px 20px;text-align:center;align-items:center;border-radius:6px}
 .unified-file-target{position:relative;align-items:center;cursor:pointer;min-height:130px;justify-content:center}

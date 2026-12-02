@@ -8,7 +8,7 @@
 .actual-attendance input:not([type=checkbox]), .actual-attendance select { min-height: 42px; min-width: 0; max-width: 100%; border: 1px solid var(--line); border-radius: 5px; padding: 8px 12px; background: var(--paper); color: inherit; font: inherit; }
 .actual-import { padding: 20px 0; border-block: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 24px; }
 .actual-import p { margin: 6px 0 0; font-size: 13px; }
-.actual-upload { position: relative; overflow: hidden; padding: 12px 20px; background: #ffc400; color: #090909; border-radius: 5px; cursor: pointer; flex-shrink: 0; }
+.actual-upload { position: relative; overflow: hidden; padding: 12px 20px; background: var(--sel-bg); color: #1b1c1f; border-radius: 5px; cursor: pointer; flex-shrink: 0; }
 .actual-upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
 .actual-upload:focus-within { outline: 2px solid currentColor; outline-offset: 3px; }
 .actual-preview { margin: 24px 0; padding: 24px; border: 1px solid var(--line); border-radius: 6px; }
@@ -25,19 +25,19 @@
 .actual-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px; }
 .actual-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; margin: 24px 0 16px; }
 .actual-filters span { margin-left: auto; padding-bottom: 10px; font-size: 12px; }
-.actual-grid { max-width: 100%; overflow-x: auto; border: 1px solid var(--line); scrollbar-color: #686863 #f5f5f1; }
+.actual-grid { max-width: 100%; overflow-x: auto; border: 1px solid var(--line); scrollbar-color: #475467 #f4f4f6; }
 .actual-grid table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
 .actual-grid th, .actual-grid td { padding: 8px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); text-align: center; min-width: 52px; }
-.actual-grid thead th { background: var(--mineral, #f5f5f1); font-weight: 600; }
+.actual-grid thead th { background: var(--mineral, #f4f4f6); font-weight: 600; }
 .actual-grid th:first-child { position: sticky; left: 0; z-index: 1; background: var(--paper); text-align: left; width: 190px; min-width: 190px; max-width: 190px; overflow-wrap: anywhere; }
 .actual-grid .actual-total { font-weight: 700; min-width: 90px; }
 .actual-grid td button { display: block; position: relative; min-width: 36px; min-height: 38px; width: 100%; background: transparent; color: inherit; border: 0; border-radius: 3px; cursor: pointer; font: inherit; }
-.actual-grid td button:hover, .actual-grid td button.selected { background: #ffc400; color: #090909; }
-.actual-attendance :focus-visible { outline: 2px solid #816100; outline-offset: 2px; }
+.actual-grid td button:hover, .actual-grid td button.selected { background: var(--sel-bg); color: #1b1c1f; }
+.actual-attendance :focus-visible { outline: 2px solid #45474d; outline-offset: 2px; }
 .actual-attendance button:disabled, .actual-attendance select:disabled { opacity: .6; cursor: not-allowed; }
 .actual-flag { position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: #a83b32; }
 .actual-note { font-size: 12px; max-width: 85ch; }
-.actual-empty { padding: 40px 24px; text-align: center; background: var(--mineral, #f5f5f1); }
+.actual-empty { padding: 40px 24px; text-align: center; background: var(--mineral, #f4f4f6); }
 .actual-detail { padding: 24px; margin-top: 24px; border: 1px solid var(--line); border-radius: 6px; }
 .actual-detail .actual-heading { margin-bottom: 12px; }
 .actual-detail dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
@@ -66,8 +66,8 @@
 .actual-preview-grid .actual-person-match { min-width:175px; max-width:220px; text-align:left; }
 .actual-person-match select { width:100%; font-size:12px; }
 .actual-person-match small { display:block; line-height:1.5; }
-.actual-preview-grid .actual-unmatched td { background:#fff6d6; color:#332600; }
-.actual-preview-grid .actual-unmatched th { background:#fff6d6; color:#332600; }
+.actual-preview-grid .actual-unmatched td { background:#f4f4f6; color:#332600; }
+.actual-preview-grid .actual-unmatched th { background:#f4f4f6; color:#332600; }
 .actual-actions > span { margin-right:auto; align-self:center; font-size:13px; }
 .actual-heading h2 { font-size:38px; }
 @media(max-width:700px) {

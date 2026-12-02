@@ -112,6 +112,8 @@ components:
 
 # Design System: MRERP — The Yellow Thread
 
+> **Cập nhật được duyệt 02/12/2026 ([ADR-0123](docs/decisions/0123-report-new-view-and-clean-theme.md), đang thay dần):** hướng mới là giao diện sáng kiểu phần mềm doanh nghiệp — chữ IBM Plex Sans, màu nhấn xanh `#2563eb`, nền có ánh xanh xám rất nhạt, menu bên trong mờ rộng 216 px và thu gọn được thành dải biểu tượng 56 px, thanh trên 48 px, bo góc 5 px, **vàng MR ECOM chỉ còn ở logo**. Trong bảng chỉ %CPQC và nhãn tình trạng có màu (xanh lá, cam, đỏ). Mockup đã duyệt: `output/mockups/ui-v2.html`. Token và shell ở `apps/mrerp/frontend/src/theme/clean.css` (nạp cuối); CSS module được chuyển bằng `scripts/clean-theme-codemod.py`. Phần "Yellow Thread" bên dưới chỉ còn là lịch sử; khi mâu thuẫn, theo `clean.css` và mockup.
+
 ## Overview
 
 **Creative North Star: "The Yellow Thread"**

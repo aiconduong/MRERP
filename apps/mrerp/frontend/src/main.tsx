@@ -11,3 +11,5 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 )
 import './hr-demo.css'
+// UI overhaul phase 1 (02/12/2026): the light theme loads last so it wins over module styles.
+import './theme/clean.css'

@@ -6,7 +6,7 @@
 .staff-leave-gateway button.selected{border-color:var(--thread);color:var(--ink)}
 .staff-leave-gateway .app-icon{width:28px;height:28px}
 .staff-board-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px}
-.staff-board-heading h2{font:800 36px/1.1 'Barlow Condensed',sans-serif;margin:0}
+.staff-board-heading h2{font:800 36px/1.1 var(--font);margin:0}
 .staff-board-heading p{font-size:15px;color:var(--muted);margin:10px 0 0}
 .staff-board-controls{display:flex;gap:12px;align-items:center;min-width:0}
 .staff-board-controls>input{width:185px}

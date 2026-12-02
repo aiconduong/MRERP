@@ -3,7 +3,7 @@
 .crm-reports-compact .product-bar{height:40px;min-height:40px;padding:0 12px;gap:12px;flex:none}
 .crm-reports-compact .product-bar .brand img{width:26px;height:26px}.crm-reports-compact .product-bar .brand strong{font-size:13px}
 .crm-reports-compact .product-bar .erp-return{padding:4px 8px;font-size:10px}.crm-reports-compact .crm-user{font-size:11px}.crm-reports-compact .crm-user small{display:none}
-.crm-reports-compact .report-header-title{font:600 13px/1.2 'DM Sans',sans-serif;color:#fff}
+.crm-reports-compact .report-header-title{font:600 13px/1.2 var(--font);color:#fff}
 .crm-reports-compact .report-nav-toggle{display:flex;align-items:center;padding:4px;background:transparent;color:#fff;border:1px solid #555;border-radius:4px}
 .report-nav-toggle svg,.report-nav-close svg{width:18px;height:18px}
 .crm-reports-compact .crm-local-note{font-size:10px;padding:2px 12px;flex:none}
@@ -20,7 +20,7 @@
 .crm-app .crm-report-topline{display:flex;align-items:center;gap:12px;min-height:44px;flex:none;position:relative;z-index:12}
 .crm-app .crm-report-topline .crm-report-tabs{display:flex;align-self:stretch;gap:22px;margin:0;border:0;flex-shrink:0}
 .crm-app .crm-report-topline .crm-report-tabs a{display:flex;align-items:center;padding:0;font-size:12px;border-radius:0;border-bottom:3px solid transparent;white-space:nowrap}
-.crm-app .crm-report-topline .crm-report-tabs a[aria-current=page]{border-bottom-color:var(--yellow,#ffc400)}
+.crm-app .crm-report-topline .crm-report-tabs a[aria-current=page]{border-bottom-color:var(--yellow,var(--thread))}
 .crm-app .report-quick-controls{display:flex;align-items:center;gap:8px;justify-content:flex-end;margin-left:auto;min-width:0}
 .crm-app .report-quick-controls select,.crm-app .report-quick-controls button{height:30px;min-height:30px;font-size:11px;padding:4px 7px;width:auto;background:transparent;border:1px solid transparent;border-radius:4px}
 .crm-app .report-quick-controls select{max-width:160px}.crm-app .report-quick-team{font-weight:700}
@@ -32,7 +32,7 @@
 .crm-app .report-period-year{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.crm-app .report-period-year strong{font-size:14px}
 .crm-app .report-period-months{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 .crm-app .report-period-months button{width:100%;background:var(--mineral);height:36px}
-.crm-app .report-period-months button[aria-pressed=true]{background:var(--yellow,#ffc400);color:#171714;font-weight:700}
+.crm-app .report-period-months button[aria-pressed=true]{background:var(--yellow,var(--thread));color:#1b1c1f;font-weight:700}
 .crm-app .report-period-picker>small{display:block;font-size:11px;color:var(--muted);margin-top:12px}
 .crm-app .report-sync-menu{flex:none}.crm-app .report-sync-menu>summary{list-style:none;display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;font-size:11px;padding:8px 4px}
 .crm-app .report-sync-content{position:absolute;right:0;top:43px;width:min(720px,calc(100vw - 16px));max-height:calc(100dvh - 104px);overflow:auto;padding:16px;background:var(--paper);box-shadow:0 10px 32px #0003;border-radius:6px;z-index:25}
@@ -60,7 +60,7 @@
 .crm-app .report-compact .product-employee-label{font-size:10px;color:var(--muted);flex:none}
 .crm-app .report-compact .product-ads-tabs{display:flex;flex:1;min-width:0;overflow-x:auto;gap:3px;border:0;scrollbar-width:none}
 .crm-app .report-compact .product-ads-tabs button{height:26px;min-height:26px;padding:3px 10px;font-size:11px;border:1px solid transparent;border-radius:3px;flex:none}
-.crm-app .report-compact .product-ads-tabs button[aria-pressed=true]{background:#fff0b3;color:#171714;border-color:#e2cb76}
+.crm-app .report-compact .product-ads-tabs button[aria-pressed=true]{background:#f4f4f6;color:#1b1c1f;border-color:#e2cb76}
 .crm-app .report-compact .product-employee-scroll{padding:4px;border:0;background:transparent;flex:none;height:26px;min-height:26px}
 .crm-app .report-compact .product-employee-scroll svg{width:14px;height:14px}
 .crm-app .report-compact .product-report-state{min-height:0;flex:none;font-size:10px;gap:6px;line-height:16px}
@@ -99,7 +99,12 @@
 .crm-app .crm-report-topline .crm-report-tabs{flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;gap:0;scrollbar-width:thin;scrollbar-color:#85857a var(--mineral)}
 .crm-app .crm-report-topline .crm-report-tabs a{flex:none;padding:0 12px;min-height:40px;border-bottom-width:3px}
 .crm-app .crm-report-topline .crm-report-tabs a:hover{background:var(--mineral)}
-.crm-app .crm-report-topline .crm-report-tabs a[aria-current=page]{background:#fff0b3;color:var(--ink)}
+.crm-app .crm-report-topline .crm-report-tabs a[aria-current=page]{background:#f4f4f6;color:var(--ink)}
 .crm-app .crm-report-topline .crm-report-tabs .report-ads-tab{font-weight:500;border-left:1px solid var(--line)}
 .crm-app .crm-report-topline .report-quick-controls{flex:none}
 @media(max-width:1100px){.crm-app .crm-report-topline .crm-report-tabs{flex:1 0 100%;height:44px}.crm-app .crm-report-topline .report-quick-controls{flex:1}}
+/* Collapsible CRM menu on every screen (remembered per browser) */
+.crm-app:not(.crm-reports-compact) .report-nav-close{display:flex;align-items:center;gap:8px;font-size:11px;margin-bottom:12px;background:transparent;border:1px solid var(--line);border-radius:6px;padding:4px 8px;cursor:pointer}
+.crm-app.crm-nav-collapsed .shell{grid-template-columns:minmax(0,1fr)}
+.crm-app.crm-nav-collapsed .shell>.sidebar{display:none}
+.crm-app.crm-nav-collapsed .report-nav-toggle{display:flex;align-items:center;padding:4px;background:transparent;color:#fff;border:1px solid #555;border-radius:4px;cursor:pointer}

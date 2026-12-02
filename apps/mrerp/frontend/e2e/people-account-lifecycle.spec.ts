@@ -41,7 +41,7 @@ test('HR cấp account và quản lý employment; CEO xem access bundle', async 
 
   await drawer.getByRole('button', { name: 'Đóng hồ sơ' }).click()
   await page.getByLabel('Xem theo vai trò debug').selectOption('ceo.demo')
-  await page.getByRole('button', { name: 'Admin Panel', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Admin Panel' })).toBeVisible()
+  await page.getByRole('button', { name: 'Quản trị', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Quản trị' })).toBeVisible()
   await expect(page.getByText(employeeCode, { exact: true }).last()).toBeVisible()
 })

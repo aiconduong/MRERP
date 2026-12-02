@@ -18,7 +18,7 @@
 .leave-time-picker__days>button:hover{background:var(--mineral)}
 .leave-time-picker__days>button[aria-current=date]{text-decoration:underline;text-underline-offset:4px}
 .leave-time-picker__days>button.is-selected{background:var(--mineral);font-weight:700}
-.leave-time-picker__days>button.is-endpoint{background:var(--thread);color:var(--carbon)}
+.leave-time-picker__days>button.is-endpoint{background:var(--sel-bg);color:var(--carbon)}
 .leave-time-picker__hint{margin:14px 0 16px;font-size:12px;line-height:1.5;color:var(--muted)}
 .leave-time-picker__periods{display:flex;gap:6px}
 .leave-time-picker__periods>button{flex:1;min-height:44px;padding:8px 4px;border:1px solid var(--line);border-radius:5px;background:var(--paper);color:var(--ink);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
@@ -35,7 +35,7 @@
 .leave-time-picker__actions>button{min-height:44px;font-size:13px}
 .leave-time-field button:disabled{opacity:.5;cursor:not-allowed}
 .leave-time-field :is(button,input,select,summary):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-.leave-time-field ::selection{background:var(--thread);color:var(--carbon)}
+.leave-time-field ::selection{background:var(--sel-bg);color:var(--carbon)}
 .leave-form .leave-form__body>label{margin-top:24px;font-size:13px;color:var(--ink)}
 .leave-form .leave-form__body>.form-note{padding:0;background:none;font-size:12px;color:var(--muted);line-height:1.5}
 .leave-form .leave-form__actions{display:flex}

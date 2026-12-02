@@ -1,12 +1,12 @@
 .recruitment-compact { min-width: 0; gap:0; }
 .recruitment-heading .row-actions button { display:inline-flex; align-items:center; justify-content:center; gap:8px; margin:0; min-height:44px; }
 .recruitment-heading { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:16px; }
-.recruitment-heading h1 { margin:0; font:800 36px/1.1 'Barlow Condensed',sans-serif; }
+.recruitment-heading h1 { margin:0; font:800 36px/1.1 var(--font); }
 .recruitment-compact .phase3-tabs { margin-bottom:18px; }
 .recruitment-compact .phase3-tabs button { font-size:14px; padding:14px 8px; }
 .recruitment-subnav { display:flex; gap:8px; margin-bottom:16px; }
 .recruitment-subnav button { padding:10px 14px; background:var(--paper); color:var(--ink); border:1px solid var(--line); border-radius:6px; }
-.recruitment-subnav button.active { background:var(--thread); font-weight:700; }
+.recruitment-subnav button.active { background:var(--sel-bg); font-weight:700; }
 .recruitment-compact .recruitment-toolbar { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:20px; }
 .recruitment-toolbar label { flex:1 1 160px; max-width:280px; font-size:12px; }
 .recruitment-toolbar input,.recruitment-toolbar select { height:44px; font-size:13px; border-radius:6px; background:var(--paper); color:var(--ink); }
@@ -17,13 +17,13 @@
 .recruitment-compact .recruitment-board--outcome,.recruitment-compact .has-detail .recruitment-board--outcome { grid-template-columns:1fr; }
 .recruitment-compact .pipeline-column { border:1px solid var(--line); border-radius:6px; background:var(--mineral); overflow:hidden; }
 .recruitment-compact .pipeline-column>header { height:48px; padding:0 12px; }
-.recruitment-compact .pipeline-column h3 { font:700 19px/1.1 'Barlow Condensed',sans-serif; text-transform:none; letter-spacing:0; }
+.recruitment-compact .pipeline-column h3 { font:700 19px/1.1 var(--font); text-transform:none; letter-spacing:0; }
 .recruitment-compact .pipeline-column>header span { font-size:12px; background:transparent; color:var(--muted); }
 .recruitment-compact .pipeline-column>div { min-height:370px; padding:10px; gap:10px; }
 .recruitment-compact .pipeline-empty { font-size:12px; color:var(--muted); line-height:1.5; }
 .recruitment-compact .candidate-card { padding:14px 12px; border:1px solid var(--line); border-radius:6px; background:var(--paper); text-align:left; display:flex; flex-direction:column; gap:10px; width:100%; color:var(--ink); }
 .recruitment-compact .candidate-card:hover { border-color:var(--muted); }
-.recruitment-compact .candidate-card.selected { background:#fff7d9; border-color:var(--thread); box-shadow:none; }
+.recruitment-compact .candidate-card.selected { background:#f4f4f6; border-color:var(--thread); box-shadow:none; }
 .candidate-card-person { display:flex; align-items:center; gap:10px; min-width:0; }
 .candidate-card-person>span:last-child { min-width:0; }
 .recruitment-compact .candidate-card-person strong { font-size:14px; line-height:1.4; display:block; overflow-wrap:anywhere; }
@@ -47,7 +47,7 @@
 .recruitment-compact details { font-size:13px; }
 .recruitment-compact summary { cursor:pointer; padding:12px 0; }
 .recruitment-compact :is(button,input,select,textarea,summary,a):focus-visible { outline:2px solid var(--ink); outline-offset:3px; }
-.recruitment-compact ::selection { background:var(--thread); color:var(--carbon); }
+.recruitment-compact ::selection { background:var(--sel-bg); color:var(--carbon); }
 @media (max-width:1250px) {
   .recruitment-compact .recruitment-board-layout.has-detail { grid-template-columns:minmax(0,1fr) 330px; gap:14px; }
   .recruitment-compact .has-detail .candidate-card-person { flex-direction:column; align-items:flex-start; }

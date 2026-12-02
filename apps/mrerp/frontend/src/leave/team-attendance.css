@@ -5,7 +5,7 @@
 .leave-workspace:has(.team-attendance) .segmented-tabs{height:48px}
 .leave-workspace:has(.team-attendance) .leave-tabs-row{margin-bottom:20px}
 .team-attendance-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px}
-.team-attendance-heading h2{margin:0;font:700 32px/1.1 'Barlow Condensed',sans-serif}
+.team-attendance-heading h2{margin:0;font:700 32px/1.1 var(--font)}
 .team-attendance-heading p{margin:8px 0 0;font-size:13px;color:var(--muted)}
 .team-attendance .primary-button,.team-attendance .secondary-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;margin:0;min-height:44px;text-decoration:none;font-size:13px}
 .team-attendance-filters{display:flex;gap:16px;flex-wrap:wrap;margin:0 0 22px}
@@ -29,7 +29,7 @@
 .team-attendance-upload footer{grid-column:1/-1;display:flex;justify-content:flex-end;gap:12px;padding:16px 0;border-top:1px solid var(--line)}
 .team-attendance-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:start}
 .team-attendance-information{border:1px solid var(--line);border-radius:6px;padding:22px;background:var(--paper);min-width:0}
-.team-attendance-information h3{font:700 23px/1.2 'Barlow Condensed',sans-serif;margin:0 0 18px}
+.team-attendance-information h3{font:700 23px/1.2 var(--font);margin:0 0 18px}
 .team-attendance-information h3:not(:first-child){margin-top:28px}
 .team-attendance-information dl{display:grid;grid-template-columns:1fr 1fr;gap:18px;font-size:13px}
 .team-attendance-information dt{color:var(--muted)}.team-attendance-information dd{margin:0;text-align:right;overflow-wrap:anywhere}
@@ -38,7 +38,7 @@
 .team-attendance-history{display:grid;gap:8px}.team-attendance-history button{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;border:1px solid var(--line);background:var(--paper);color:var(--ink);padding:12px;border-radius:6px;text-align:left;font-size:13px;min-height:44px}
 .team-attendance-history button.selected{border-color:var(--thread);background:var(--mineral)}
 .team-attendance-document-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
-.team-attendance-document-heading h3{font:700 26px/1.1 'Barlow Condensed',sans-serif;margin:0;overflow-wrap:anywhere}
+.team-attendance-document-heading h3{font:700 26px/1.1 var(--font);margin:0;overflow-wrap:anywhere}
 .team-attendance-document-heading p{font-size:12px;color:var(--muted);margin:8px 0 0}
 .team-board-viewer{min-width:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--paper)}
 .team-board-viewer:fullscreen{overflow:auto;border-radius:0;padding:16px;box-sizing:border-box}
@@ -52,7 +52,7 @@
 .team-board-sheet--formatted{background:#f3f3ef;padding:16px;max-height:620px}
 .team-board-sheet--formatted table{table-layout:fixed;min-width:0;background:#fff;color:#111}
 .team-board-sheet--formatted td{min-width:0;max-width:none;padding:2px 5px;border:1px solid #e2e2df;overflow:hidden}
-.team-board-sheet--formatted th{position:sticky;left:0;min-width:0;padding:2px 5px;background:#f0f0eb;text-align:right;font-size:11px;border-color:#d8d8d2}
+.team-board-sheet--formatted th{position:sticky;left:0;min-width:0;padding:2px 5px;background:#f4f4f6;text-align:right;font-size:11px;border-color:#d8d8d2}
 .team-sheet-pagination{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;padding:12px;border-top:1px solid var(--line);font-size:12px}
 .team-sheet-pagination>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .team-sheet-pagination button{background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:8px;min-height:36px}

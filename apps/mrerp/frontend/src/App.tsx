@@ -47,31 +47,26 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
     }
   }
 
-  const pageTitle = tab === 'performance' ? 'Đánh giá nhân sự' : tab === 'dashboard' ? 'Tổng quan' : tab === 'feed' ? 'Bảng tin' : tab === 'tasks' ? 'Giao việc & Tiến độ' : tab === 'people' ? 'Nhân sự' : tab === 'leave' ? 'Nghỉ & Công' : tab === 'profile' ? 'Hồ sơ của tôi' : tab === 'admin' ? 'Admin Panel' : tab === 'settings' ? 'Cài đặt cá nhân' : tab === 'recruitment' ? 'Tuyển dụng' : tab === 'documents' ? 'Tài liệu' : tab === 'rewards' ? 'Sao & Đổi thưởng' : tab === 'requests' ? 'Yêu cầu' : 'Tiến độ dự án'
+  const pageTitle = tab === 'performance' ? 'Đánh giá nhân sự' : tab === 'dashboard' ? 'Tổng quan' : tab === 'feed' ? 'Bảng tin' : tab === 'tasks' ? 'Giao việc & Tiến độ' : tab === 'people' ? 'Nhân sự' : tab === 'leave' ? 'Nghỉ & Công' : tab === 'profile' ? 'Hồ sơ của tôi' : tab === 'admin' ? 'Quản trị' : tab === 'settings' ? 'Cài đặt cá nhân' : tab === 'recruitment' ? 'Tuyển dụng' : tab === 'documents' ? 'Tài liệu' : tab === 'rewards' ? 'Sao & Đổi thưởng' : tab === 'requests' ? 'Yêu cầu' : 'Tiến độ dự án'
+  // These workspaces draw their own heading; the others get the page title as the bar's <h1>.
+  const titled = !['people', 'performance', 'rewards', 'recruitment', 'documents', 'requests'].includes(tab)
+  const [navOpen, setNavOpen] = useState(false)
+  // User 02/12/2026: the sidebar can fold to an icon rail; a per-viewer convenience kept in this browser only.
+  const [rail, setRail] = useState(() => { try { return window.localStorage.getItem('erp-sidebar-rail') === '1' } catch { return false } })
+  const toggleRail = () => setRail(v => { try { window.localStorage.setItem('erp-sidebar-rail', v ? '0' : '1') } catch { /* this page only */ } return !v })
+  const go = (next: typeof tab) => { setTab(next); setNavOpen(false) }
+  const navButton = (key: typeof tab, icon: Parameters<typeof AppIcon>[0]['name'], label: string) =>
+    <button key={key} className={`nav-link ${tab === key ? 'active' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => go(key)}><AppIcon name={icon}/>{label}</button>
 
   if (isCRM) return <CRMApp session={session} theme={theme} onThemeChange={onThemeChange} onLogout={onLogout} />
 
-  return <div className={`app-shell app-shell--${isCRM ? 'crm' : tab} ${session.view_as ? 'app-shell--view-as' : ''}`} aria-busy={switchingPersona}>
+  return <div className={`app-shell app-shell--${isCRM ? 'crm' : tab} ${session.view_as ? 'app-shell--view-as' : ''} ${rail ? 'clean-rail' : ''}`} aria-busy={switchingPersona}>
     <ViewAsBanner session={session}/>
+    {/* UI overhaul phase 1 (user approved 02/12/2026): a light top bar with the page title and account actions;
+        products and navigation live in the left sidebar (mockup output/mockups/ui-stripe-linear.html). */}
     <header className="product-bar" inert={switchingPersona}>
-      <button className="product-brand" aria-label="Về Tổng quan MRERP" onClick={() => isCRM ? window.location.assign('/') : setTab('dashboard')}>
-        <img src="/brand/mr-ecom-logo.png" alt="" />
-        <strong>MR ECOM</strong>
-      </button>
-      <nav className="product-switcher" aria-label="Hệ sinh thái MR ECOM">
-        <a href="/" className={`product-switcher__item ${isCRM ? '' : 'active'}`} aria-current={isCRM ? undefined : 'page'}>
-          <span className="product-grid-icon" aria-hidden="true"><i /><i /><i /><i /></span>
-          <span className="product-switcher__label">MRERP</span>
-        </a>
-        <a className="product-switcher__item product-switcher__item--external" href="https://trello.mrecomapp.click/mrekanban/" target="_blank" rel="noopener noreferrer" aria-label="Mở MREKANBAN trong tab mới">
-          <span className="product-switcher__label">MREKANBAN</span><span className="product-switcher__short" aria-hidden="true">KB</span><AppIcon name="external" size={14}/>
-        </a>
-        {session.product_entitlements?.includes('assetcontrol') && <a className="product-switcher__item product-switcher__item--external" href="https://www.mrecomapp.click/" target="_blank" rel="noopener noreferrer" aria-label="Mở ASSETCONTROL trong tab mới">
-          <span className="product-switcher__label">ASSETCONTROL</span><span className="product-switcher__short" aria-hidden="true">AC</span><AppIcon name="external" size={14}/>
-        </a>}
-        <a className={`product-switcher__item product-switcher__item--external ${isCRM ? 'active' : ''}`} href="/crm" target={isCRM ? undefined : '_blank'} rel="noopener noreferrer" aria-current={isCRM ? 'page' : undefined} aria-label="MRECRM"><span className="product-switcher__label">MRECRM</span><span className="product-switcher__short" aria-hidden="true">CRM</span>{!isCRM && <AppIcon name="external" size={14}/>}</a>
-      </nav>
-      <details className="product-mobile-switcher"><summary>{isCRM ? 'MRECRM' : 'MRERP'}</summary><nav aria-label="Chuyển sản phẩm"><a href="/" aria-current={isCRM ? undefined : 'page'}>MRERP</a><a href="https://trello.mrecomapp.click/mrekanban/" target="_blank" rel="noopener noreferrer">MREKANBAN</a>{session.product_entitlements?.includes('assetcontrol') && <a href="https://www.mrecomapp.click/" target="_blank" rel="noopener noreferrer">ASSETCONTROL</a>}<a href="/crm" target={isCRM ? undefined : '_blank'} rel="noopener noreferrer" aria-current={isCRM ? 'page' : undefined}>MRECRM</a></nav></details>
+      <button className="clean-menu" aria-label={navOpen ? 'Đóng menu' : 'Mở menu'} aria-expanded={navOpen} aria-controls="erp-sidebar" onClick={() => setNavOpen(v => !v)}><AppIcon name="menu" size={18}/></button>
+      {titled ? <h1 className="clean-title">{pageTitle}</h1> : <strong className="clean-title">{pageTitle}</strong>}
       <div className="product-bar__actions">
         {session.mock_identity && (session.debug_personas?.length ?? 0) > 0 && <label className="debug-role-switcher debug-role-switcher--dark"><span><i className="live-dot" />Vai trò</span><select aria-label="Xem theo vai trò debug" value={session.username} disabled={switchingPersona} onChange={(event) => switchPersona(event.target.value)}>{session.debug_personas?.map((persona) => <option key={persona.username} value={persona.username}>{persona.label}</option>)}</select></label>}
         <ViewAsControl session={session}/>
@@ -83,12 +78,41 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
         </button>
       </div>
     </header>
-    {!isCRM && <aside className="sidebar" inert={switchingPersona}>
-      <nav><button className={`nav-link ${tab === 'dashboard' ? 'active' : ''}`} onClick={() => setTab('dashboard')}><AppIcon name="home"/>Tổng quan</button><button className={`nav-link ${tab === 'feed' ? 'active' : ''}`} onClick={() => setTab('feed')}><AppIcon name="feed"/>Bảng tin</button><button className={`nav-link ${tab === 'tasks' ? 'active' : ''}`} onClick={() => setTab('tasks')}><AppIcon name="tasks"/>Giao việc & Tiến độ</button><button className={`nav-link ${tab === 'profile' ? 'active' : ''}`} onClick={() => isCRM ? window.location.assign('/?workspace=profile') : setTab('profile')}><AppIcon name="profile"/>Hồ sơ của tôi</button><button className={`nav-link ${tab === 'people' ? 'active' : ''}`} onClick={() => setTab('people')}><AppIcon name="people"/>Nhân sự</button><button className={`nav-link ${tab === 'leave' ? 'active' : ''}`} onClick={() => setTab('leave')}><AppIcon name="leave"/>Nghỉ & Công</button><button className={`nav-link ${tab === 'requests' ? 'active' : ''}`} onClick={() => setTab('requests')}><AppIcon name="requests"/>Yêu cầu</button>{session.capabilities?.some(c=>c.startsWith('performance_domain.')) && <button className={`nav-link ${tab === 'performance' ? 'active' : ''}`} onClick={()=>setTab('performance')}><AppIcon name="people"/>Đánh giá nhân sự</button>}{session.capabilities?.includes('recruitment_domain.view_scoped_recruitment') && <button className={`nav-link ${tab === 'recruitment' ? 'active' : ''}`} onClick={() => setTab('recruitment')}><AppIcon name="recruitment"/>Tuyển dụng</button>}{session.capabilities?.includes('documents_domain.view_documents') && <button className={`nav-link ${tab === 'documents' ? 'active' : ''}`} onClick={() => setTab('documents')}><AppIcon name="documents"/>Tài liệu</button>}{session.capabilities?.includes('rewards_domain.view_rewards') && <button className={`nav-link ${tab === 'rewards' ? 'active' : ''}`} onClick={() => setTab('rewards')}><AppIcon name="rewards"/>Sao & Đổi thưởng</button>}{session.capabilities?.includes('people_domain.view_people_admin_panel') && <button className={`nav-link ${tab === 'admin' ? 'active' : ''}`} onClick={() => setTab('admin')}><AppIcon name="admin"/>Admin Panel</button>}{showProjectProgress && <button className={`nav-link ${tab === 'progress' ? 'active' : ''}`} onClick={() => setTab('progress')}><AppIcon name="progress"/>Tiến độ</button>}</nav>
-      <div className="sidebar-foot"><div className="mock-badge"><span className="live-dot" />{session.auth_method === 'native' ? 'Tài khoản công ty' : session.auth_method === 'oidc' ? 'Tài khoản công ty · Pilot' : 'Mock Identity'}</div></div>
+    {!isCRM && <aside id="erp-sidebar" className={`sidebar ${navOpen ? 'clean-open' : ''}`} inert={switchingPersona}>
+      <button className="product-brand" aria-label="Về Tổng quan MRERP" onClick={() => go('dashboard')}>
+        <img src="/brand/mr-ecom-logo.png" alt="" />
+        <strong>MR ECOM</strong>
+      </button>
+      <nav className="product-switcher" aria-label="Hệ sinh thái MR ECOM">
+        <a href="/" className="product-switcher__item active" aria-current="page"><span className="product-switcher__label">MRERP</span></a>
+        <a className="product-switcher__item product-switcher__item--external" href="/crm" target="_blank" rel="noopener noreferrer" aria-label="MRECRM"><span className="product-switcher__label">CRM</span><AppIcon name="external" size={12}/></a>
+        <a className="product-switcher__item product-switcher__item--external" href="https://trello.mrecomapp.click/mrekanban/" target="_blank" rel="noopener noreferrer" aria-label="Mở MREKANBAN trong tab mới"><span className="product-switcher__label">Kanban</span><AppIcon name="external" size={12}/></a>
+        {session.product_entitlements?.includes('assetcontrol') && <a className="product-switcher__item product-switcher__item--external" href="https://www.mrecomapp.click/" target="_blank" rel="noopener noreferrer" aria-label="Mở ASSETCONTROL trong tab mới"><span className="product-switcher__label">Tài sản</span><AppIcon name="external" size={12}/></a>}
+      </nav>
+      <nav aria-label="Chức năng MRERP">
+        <p className="nav-group">Làm việc</p>
+        {navButton('dashboard', 'home', 'Tổng quan')}
+        {navButton('feed', 'feed', 'Bảng tin')}
+        {navButton('tasks', 'tasks', 'Giao việc & Tiến độ')}
+        {navButton('requests', 'requests', 'Yêu cầu')}
+        <p className="nav-group">Nhân sự</p>
+        {navButton('people', 'people', 'Nhân sự')}
+        {navButton('leave', 'leave', 'Nghỉ & Công')}
+        {session.capabilities?.some(c=>c.startsWith('performance_domain.')) && navButton('performance', 'people', 'Đánh giá nhân sự')}
+        {session.capabilities?.includes('recruitment_domain.view_scoped_recruitment') && navButton('recruitment', 'recruitment', 'Tuyển dụng')}
+        {(session.capabilities?.includes('documents_domain.view_documents') || session.capabilities?.includes('rewards_domain.view_rewards') || showProjectProgress) && <p className="nav-group">Công ty</p>}
+        {session.capabilities?.includes('documents_domain.view_documents') && navButton('documents', 'documents', 'Tài liệu')}
+        {session.capabilities?.includes('rewards_domain.view_rewards') && navButton('rewards', 'rewards', 'Sao & Đổi thưởng')}
+        {showProjectProgress && navButton('progress', 'progress', 'Tiến độ')}
+        <p className="nav-group">Cá nhân</p>
+        {navButton('profile', 'profile', 'Hồ sơ của tôi')}
+        {session.capabilities?.includes('people_domain.view_people_admin_panel') && navButton('admin', 'admin', 'Quản trị')}
+      </nav>
+      <button type="button" className="clean-collapse" aria-pressed={rail} aria-label={rail ? 'Mở rộng menu' : 'Thu gọn menu'} title={rail ? 'Mở rộng menu' : 'Thu gọn menu'} onClick={toggleRail}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6M19 5v14"/></svg><span>Thu gọn menu</span></button>
+      {session.auth_method !== 'native' && <div className="sidebar-foot"><div className="mock-badge">{session.auth_method === 'oidc' ? 'Tài khoản công ty · Pilot' : 'Mock Identity'}</div></div>}
     </aside>}
+    {navOpen && <button className="clean-scrim" aria-label="Đóng menu" onClick={() => setNavOpen(false)}/>}
     <main className="workspace" inert={switchingPersona}>
-      {!isCRM && tab !== 'people' && tab !== 'performance' && tab !== 'rewards' && tab !== 'recruitment' && tab !== 'documents' && tab !== 'requests' && <header className="topbar"><div><h1>{pageTitle}</h1><p className="topbar-context">{tab === 'dashboard' ? 'Bắt đầu ngày làm việc tại đây' : tab === 'feed' ? 'Cập nhật nội bộ theo đúng phạm vi' : tab === 'tasks' ? 'Giao việc rõ ràng, theo dõi đến khi hoàn thành' : 'MRERP · Workspace nội bộ'}</p></div></header>}
       {personaError && <div className="alert alert--error persona-error">{personaError}</div>}
       {tab === 'performance' ? <PerformanceWorkspace session={session}/> : tab === 'dashboard' ? <DashboardWorkspace onNavigate={(target) => setTab(target)} /> : tab === 'feed' ? <FeedWorkspace session={session} /> : tab === 'tasks' ? <TaskWorkspace session={session} /> : tab === 'progress' ? <ProjectProgress /> : tab === 'leave' ? <LeaveWorkspace session={session} target={leaveTarget} /> : tab === 'profile' ? <ProfileWorkspace session={session} onProfileUpdated={(employee) => onSwitchSession({ ...session, display_name: employee.display_name })} /> : tab === 'settings' ? <SettingsWorkspace session={session} /> : tab === 'recruitment' ? <RecruitmentWorkspace session={session} /> : tab === 'documents' ? <DocumentsWorkspace session={session} /> : tab === 'rewards' ? <RewardsWorkspace session={session} /> : tab === 'requests' ? <RequestsWorkspace session={session} target={requestTarget} /> : tab === 'admin' ? <AdminWorkspace session={session} /> : <PeopleWorkspace session={session} />}
     </main>

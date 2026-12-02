@@ -76,3 +76,32 @@
 .crm-advertising .ads-compact-toolbar .ads-employee-filter select{max-width:200px}
 .crm-sync-drawer .ads-last-updated{display:block;margin:2px 0 0;padding:0;font-size:12px}
 @media(max-width:700px){.crm-advertising .ads-compact-toolbar .report-collection-actions{margin-left:0}}
+
+/* ADR-0112: typed ad costs (+ Thêm dòng, "Nhập tay" rows, editor) */
+.crm-advertising .manual-cost-add{background:#111;color:#fff;border-color:#111;font-weight:600}
+.crm-advertising .manual-cost-add:disabled{opacity:.5}
+.manual-cost-row>td,.manual-cost-row>th{background:#fffdf2}
+.manual-cost-row[class]{cursor:default}
+.manual-cost-tag{display:inline-block;margin-left:8px;padding:1px 6px;font-size:11px;font-weight:600;background:#f4f4f6;color:#5a4700;border:1px solid #f0d870;vertical-align:1px;white-space:nowrap}
+.product-action-col{width:84px}
+.manual-cost-actions{white-space:nowrap;text-align:right;padding-right:10px}
+.manual-cost-actions button{width:28px;height:28px;min-width:0;padding:0;margin-left:4px;display:inline-flex;align-items:center;justify-content:center;background:#fff;border:1px solid #d6d6cf;cursor:pointer}
+.manual-cost-actions button svg{width:15px;height:15px}
+.manual-cost-actions .manual-cost-delete{color:#a32620}
+.mc-form{padding:20px 22px;display:grid;gap:14px;min-width:min(380px,calc(100vw - 32px))}
+.mc-form label{display:grid;gap:6px;font-size:13px;font-weight:600}
+.mc-form input,.mc-form select{font:inherit;font-weight:400;padding:9px 10px;border:1px solid #cfcfc8;background:#fff;width:100%;box-sizing:border-box;min-width:0}
+.mc-form p{margin:0;font-size:14px;line-height:1.5}
+.mc-row2{display:grid;grid-template-columns:1fr 110px;gap:10px}
+.mc-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;padding-top:6px}
+.mc-actions button{padding:10px 16px}
+.mc-actions .mc-left{margin-right:auto}
+.mc-danger{background:#a32620;border-color:#a32620;color:#fff}
+@media (max-width:600px){.manual-cost-row{cursor:pointer}}
+/* User 28/11/2026: search box on the Quảng cáo bar (filters the loaded rows). */
+.crm-advertising .product-search{position:relative;width:220px;flex:none}
+.crm-advertising .product-search svg{position:absolute;left:9px;top:50%;transform:translateY(-50%);width:14px;height:14px;color:#475467;pointer-events:none}
+.crm-advertising .product-search input{width:100%;box-sizing:border-box;height:32px;min-height:32px;font-size:12px;padding:4px 26px 4px 30px!important}
+.crm-advertising .product-search button{position:absolute;right:3px;top:50%;transform:translateY(-50%);width:24px;height:24px;min-height:0;padding:0!important;border:0!important;background:none;font-size:16px;line-height:1;color:#475467;box-shadow:none}
+.crm-advertising .product-detail-table mark{background:#ffe680;padding:0}
+@media(max-width:700px){.crm-advertising .product-search{width:100%;flex:1 1 100%;order:-1}}

@@ -1,6 +1,6 @@
 .crm-app .fb-source-tabs{display:flex;gap:8px;border-bottom:1px solid var(--line);margin-bottom:20px;flex-wrap:wrap}
 .crm-app .fb-source-tabs button{border:0;border-radius:0;padding:12px 16px;background:transparent}
-.crm-app .fb-source-tabs button[aria-pressed=true]{border-bottom:3px solid #ffc400;font-weight:700}
+.crm-app .fb-source-tabs button[aria-pressed=true]{border-bottom:3px solid var(--thread);font-weight:700}
 .crm-app .facebook-source{min-width:0;max-width:100%}
 .crm-app .fb-source-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .crm-app .fb-source-heading h2,.crm-app .fb-source-heading h3{margin:0}
