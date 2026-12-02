@@ -15,21 +15,27 @@ function detail(overrides: Record<string, unknown> = {}) {
     current_step: 0, step_label: 'Leader xác nhận', round: 1, rejected_step: null, sent_at: '2026-11-19T03:12:00Z', closed_at: null, version: 1, file_count: 1,
     files: [{ uuid: 'f1', name: 'bao-gia.png', size: 68, content_type: 'image/png', round: 1, download_url: '/api/v1/approvals/files/f1/download/', preview_url: '/api/v1/approvals/files/f1/preview/' }],
     decisions: [], actors: [{ uuid: 'l1', code: 'LDR01', name: 'Leader Demo' }], can_decide: false, can_resubmit: false, can_cancel: true,
+    // Fields added by ADR-0100/0104 (purchase and payment flows); the drawer reads all of them.
+    step_labels: ['Leader xác nhận', 'Thủ quỹ kiểm tra', 'CEO đồng ý', 'Kế toán trưởng duyệt cuối'], can_return: false, can_refuse: false, can_add_quote: false, can_pay: false, can_delete: false,
+    category: null, parent: null, payments: [], quotes: [], max_quotes: 3, voucher_no: '',
     my_decision: null, blocked_by_other_step: false, sla_used_minutes: 10, sla_limit_minutes: 480, next_reminder_at: '2026-11-19T05:12:00Z', ...overrides,
   }
 }
+
+const ROUTE = ['Leader xác nhận', 'Thủ quỹ kiểm tra', 'CEO đồng ý', 'Kế toán trưởng duyệt cuối'].map((label, step) => ({ step, key: ['leader', 'cashier', 'ceo', 'final'][step], label, people: [], skipped: false }))
 
 async function setup(page: Page, role: Role) {
   // The fixture requests are dated 19/11/2026 and the archive opens on the current month: pin the clock to that month.
   await page.clock.install({ time: new Date('2026-11-20T09:00:00+07:00') })
   const writes: { path: string; body: unknown }[] = []
-  let item = detail(role === 'leader' ? { can_decide: true, can_cancel: false } : {})
+  let item = detail(role === 'leader' ? { can_decide: true, can_return: true, can_cancel: false } : {})
   await page.route('**/api/**', async route => {
     const req = route.request(), url = new URL(req.url()), p = url.pathname
     if (p === '/api/v1/auth/session/') return route.fulfill({ json: { authenticated: true, username: role, display_name: 'Demo', employee_code: 'DEMO01', employee_uuid: 'me', capabilities: [] } })
     if (p === '/api/v1/approvals/form-options/') return route.fulfill({ json: {
       resource_types: [{ uuid: 't', code: 'chatgpt', name: 'ChatGPT', is_active: true, sort: 60 }, { uuid: 'v', code: 'via', name: 'Via', is_active: true, sort: 20 }],
       route: ['Leader xác nhận', 'Thủ quỹ kiểm tra', 'CEO đồng ý', 'Kế toán trưởng duyệt cuối'].map((label, step) => ({ step, label, people: [], skipped: false })),
+      routes: { purchase: ROUTE, payment: ROUTE, signature: ROUTE }, missing_by_kind: {}, missing_steps_by_kind: {}, categories: [], payable: [], pending_lock: 0, stand_in_people: [],
       missing: [], team_name: 'Alpha', stock_connected: false, can_view_archive: role === 'finance', can_manage_settings: false, can_delegate: false,
       todo_count: role === 'leader' ? 1 : 0, sees_others: role !== 'staff' } })
     if (p === '/api/v1/approvals/requests/' && req.method() === 'POST') { writes.push({ path: p, body: req.postData() }); return route.fulfill({ status: 201, json: item }) }
@@ -65,25 +71,26 @@ test('Nhân sự: chỉ một danh sách, form đổi theo loại, không có L�
   await expect(page.getByRole('tab', { name: 'Yêu cầu của tôi' })).toBeVisible()
   await expect(page.getByRole('tab', { name: 'Lưu trữ' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Tạo yêu cầu' }).click()
-  await page.getByRole('button', { name: 'Phê duyệt thanh toán' }).click()
+  // ADR-0100: a new request is a Duyệt chủ trương, an Đề nghị thanh toán or a Trình ký (the old kinds stay readable only).
+  for (const kind of ['Duyệt chủ trương', 'Đề nghị thanh toán', 'Trình ký']) await expect(page.getByRole('button', { name: kind })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Phê duyệt thanh toán' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Đề nghị thanh toán' }).click()
+  await expect(page.getByText('Ngày cần thanh toán')).toBeVisible()
+  await expect(page.getByText('Ngày cần xử lý')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Trình ký' }).click()
   await expect(page.getByText('Ngày cần thanh toán')).toHaveCount(0)
-  await expect(page.getByText('Mức độ')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Đề nghị chi tiền' }).click()
-  await page.getByRole('button', { name: 'Tài nguyên' }).click()
-  await page.getByRole('button', { name: 'ChatGPT' }).click()
-  await expect(page.getByText('chưa kết nối ASSETCONTROL')).toBeVisible()
+  await expect(page.getByText('Ngày cần xử lý')).toBeVisible()
+  await expect(page.getByText('Mức độ')).toBeVisible()
   await page.getByRole('button', { name: 'Gửi yêu cầu' }).click()
   await expect(page.getByText('Cần ít nhất 1 tệp.')).toBeVisible()
   expect(writes).toHaveLength(0)
-  await page.getByLabel('Số lượng').fill('3')
-  await page.getByLabel('Số tiền').fill('1500000')
-  await page.getByLabel('Ngày cần thanh toán').fill('2030-01-10')
+  await page.getByLabel('Ngày cần xử lý').fill('2030-01-10')
   await page.getByRole('button', { name: 'Quan trọng' }).click()
-  await page.getByLabel('Nội dung').fill('Gia hạn ChatGPT')
-  await page.locator('.rq-drop input[type=file]').setInputFiles({ name: 'bao-gia.png', mimeType: 'image/png', buffer: PNG })
+  await page.getByLabel('Nội dung').fill('Trình hợp đồng thuê văn phòng')
+  await page.locator('.rq-drop input[type=file]').setInputFiles({ name: 'hop-dong.png', mimeType: 'image/png', buffer: PNG })
   await page.getByRole('button', { name: 'Gửi yêu cầu' }).click()
   await expect(page.getByText('YC-0001 đã gửi.')).toBeVisible()
-  expect(String(writes[0].body)).toContain('chatgpt')
+  expect(String(writes[0].body)).toContain('signature')
 })
 
 test('Leader: quyết một lần, từ chối phải có lý do', async ({ page }) => {
