@@ -47,6 +47,20 @@ class ProductResolutionTests(SimpleTestCase):
         c += catalog('OTHER')
         self.assertEqual(resolve_webcake(p,c)['product_uuid'], c[-1]['uuid'])
 
+    def test_buy_one_colon_item_like_the_usb_pages(self):
+        from .product_mapping import purchase_titles
+        c = catalog('SKETCHUP LIBRARY USB') + catalog('PIANO')
+        p = {'fields':{'radio':{'radio_input_1':'Buy 1: Sketchup Library USB = 1299 PHP + 80 PHP Shipping COD • Cash on delivery',
+                              'radio_input_2':'SKETCHUP LIBRARY USB'}}}
+        self.assertEqual(resolve_webcake(p,c)['product_uuid'], c[0]['uuid'])
+        p['fields']['radio'].pop('radio_input_2')
+        self.assertEqual(resolve_webcake(p,c)['product_uuid'], c[0]['uuid'])
+        # The explicit form product still wins; other counts and multi-item labels are not singles.
+        p['fields']['radio']['radio_input_2'] = 'PIANO'
+        self.assertEqual(resolve_webcake(p,c)['product_uuid'], c[1]['uuid'])
+        self.assertEqual(purchase_titles('Buy 10 Books = 999 PHP'), (False, []))
+        self.assertFalse(purchase_titles('Buy 1: ALPHA + BETA = 999 PHP')[0])
+
     def test_combo_primary_requires_verified_explicit_field(self):
         c = catalog('ALPHA') + catalog('BETA') + catalog('OTHER')
         p = {'fields':{'radio_input_1':'Buy COMBO: 1 BOOK: "ALPHA" + 1 BOOK: "BETA" = 1299 PHP, Free shipping',
@@ -81,22 +95,39 @@ class ProductResolutionTests(SimpleTestCase):
         c = catalog('ALPHA-BETA')
         for suffix in ['-EDU 110', '-EDU 110 - ĐH 03', '-1/11 BÀI1 P2', '-EDU95 - TEST 01 - CAMP 03']:
             self.assertEqual(resolve_campaign('NV-VIT-ALPHA-BETA'+suffix,c)['product_uuid'], c[0]['uuid'])
-        self.assertIsNone(resolve_campaign('NV-VIT-ALPHA-BETA-EDU SPECIAL',c)['product_uuid'])
+        # 01/12/2026: like the Sheet rule (product, whatever follows), a catalog name at the start of the body
+        # followed by '-' names the product even when the note is unknown (test_campaign_prefix.py).
+        self.assertEqual(resolve_campaign('NV-VIT-ALPHA-BETA-EDU SPECIAL',c)['source'], 'campaign_catalog_prefix')
+        self.assertIsNone(resolve_campaign('NV-VIT-ALPHA-BETAX-EDU SPECIAL',c)['product_uuid'])
 
     def test_real_campaign_shapes_and_aliases(self):
         c=catalog()
         for tail in [' - Test 22/10 VD6 Scale','-23/10 - Bản sao','-[ADA1F9FE9C94]-23/10-TEST-3 - Bản sao']:
             r=resolve_campaign('LINHTX-VIT-'+c[0]['name']+tail,c)
             self.assertEqual(r['product_uuid'],c[0]['uuid'])
-        self.assertIsNone(resolve_campaign('LINHTX-VIT-'+c[0]['name']+'-unrecognized',c)['product_uuid'])
+        # Sheet rule: the third '-' segment is the product, whatever follows it.
+        self.assertEqual(resolve_campaign('LINHTX-VIT-'+c[0]['name']+'-unrecognized',c)['product_uuid'],c[0]['uuid'])
+        self.assertEqual(resolve_campaign('LINHTX-VIT-'+c[0]['name']+'-unrecognized',c)['source'],'campaign_sheet_segment')
         self.assertEqual(campaign_candidate('LINHTX-VIT-BOOK-2'),'')
         c[0]['aliases']=['JUICE GOLDEN HEALTH']
         self.assertEqual(resolve_campaign('LINHTX-VIT-JUICE GOLDEN HEALTH - Test 22/10',c)['product_uuid'],c[0]['uuid'])
 
+    def test_sheet_segment_like_the_accounting_sheet(self):
+        c=catalog('GREEN KITCHEN FOR HEALING')+catalog('GREEN KITCHEN FOR HEALING-[]')  # junk catalogue row
+        for name in ['VIETEDU-VIT-GREEN KITCHEN FOR HEALING-Edu88-VD4-10/11 - Cắm id',
+                     'DUONGEDU-VIT-GREEN KITCHEN FOR HEALING-11/11 VID1',
+                     'LUYENEDU-VIT-GREEN KITCHEN FOR HEALING-[]-6/11 - Bản sao',
+                     'VIETEDU-VIT-GREEN KITCHEN FOR HEALING-VD3-Edu97-12/11-Cắm id - Pixel nấu ăn',
+                     'VIETEDU-VIT-green kitchen for healing -[AD2C1FC01D61]-Edu88-VD3-7/11']:
+            self.assertEqual(resolve_campaign(name,c)['product_uuid'],c[0]['uuid'],name)
+        self.assertIsNone(resolve_campaign('NV-VIT-NOT IN CATALOGUE-1/11',c)['product_uuid'])
+        self.assertIsNone(resolve_campaign('NV-VIT',c)['product_uuid'])
+
     def test_no_partial_or_fuzzy_matching(self):
         c=catalog('ROLL')
-        for name in ['ROLLS','ROLLING','ROLL-other-suffix']:
+        for name in ['ROLLS','ROLLING','ROLLS-other-suffix']:
             self.assertIsNone(resolve_campaign('LINHTX-VIT-'+name,c)['product_uuid'])
+        self.assertEqual(resolve_campaign('LINHTX-VIT-ROLL-other-suffix',c)['product_uuid'],c[0]['uuid'])
         self.assertIsNone(resolve_campaign('ROLL',c)['product_uuid'])
         c+=catalog('ROLL')
         self.assertEqual(resolve_campaign('LINHTX-VIT-ROLL',c)['reason'],'ambiguous_alias')

@@ -41,8 +41,13 @@ def extend_policy(connection, actor):
     if connection.source_id == 'legacy' or not actor:
         return []
     policy = current_policy(connection.team_uuid)
+    today = timezone.localdate()
     if policy is None:
-        return []
+        # ADR-0108: next month the report carries the latest earlier rule forward; new accounts join it too.
+        policy = (CpqcPolicy.objects.filter(team_uuid=connection.team_uuid, committed_at__isnull=False, date_to__lt=today)
+                  .order_by('-date_to', '-committed_at', '-uuid').first())
+        if policy is None:
+            return []  # no rule: the report's default (VIT campaigns × month rate) already counts every account
     added = []
     for account in outside(connection, policy):
         rate = rate_for(policy, account.currency)
@@ -56,10 +61,14 @@ def extend_policy(connection, actor):
         {'account_id': a.account_id, 'currency': a.currency, 'rate': rate} for a, rate in added]}
     evidence = (policy.evidence.strip() + '\n' + NOTE.format(n=len(added)))[-2000:]
     now = timezone.now()
+    first, last = policy.date_from, policy.date_to
+    if last < today:
+        from .team_month import month_bounds
+        first, last = month_bounds(today)
     extended = CpqcPolicy.objects.create(
-        team_uuid=connection.team_uuid, actor_uuid=actor, date_from=policy.date_from, date_to=policy.date_to,
+        team_uuid=connection.team_uuid, actor_uuid=actor, date_from=first, date_to=last,
         rules=rules, evidence=evidence, inventory_complete=policy.inventory_complete,
-        baseline=sources(str(connection.team_uuid), policy.date_from, policy.date_to)[3],
+        baseline=sources(str(connection.team_uuid), first, last)[3],
         preview={'auto_from': str(policy.pk), 'added': [a.account_id for a, _ in added]}, committed_at=now)
     record_publication('policy', extended.pk, extended.date_from, extended.date_to)
     Audit.objects.create(actor_uuid=actor, action='cpqc.policy.auto_extend', kind='cpqc', object_uuid=extended.pk,

@@ -41,7 +41,7 @@ class CostDetailsTests(TestCase):
         data=self.ledger().data
         self.assertEqual(data['results'][0]['product'],'Chưa xác định sản phẩm')
         self.assertEqual(Decimal(data['totals']['spend']['USD']),Decimal('82.32'))
-        self.assertIsNone(data['totals']['cpqc'])
+        self.assertEqual(Decimal(data['totals']['cpqc']), 0)  # ADR-0108 default: only VIT campaigns count
         self.assertIsNone(data['results'][0]['rate'])
         self.assertFalse(data['coverage']['complete'])
 

@@ -15,6 +15,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit, parse_qs
 from zoneinfo import ZoneInfo
 from django.test import TestCase
+from django.utils import timezone
 from . import cost_group
 from .campaign_collection import step
 from .models import CampaignAccount, CampaignCollection, CampaignCollectionItem, CampaignReset
@@ -97,9 +98,15 @@ class RequestMeasureTests(TestCase):
         self.addCleanup(sys.path.remove, str(READER))
         import server, meta, cost_run
         self.server, self.meta, self.cost_run = server, meta, cost_run
+        # The reader checks the month with its own clock; it runs on the tests' November 2026 clock too.
+        class AppClock(meta.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return timezone.now().astimezone(tz) if tz else timezone.now().replace(tzinfo=None)
+        clock = mock.patch.object(meta, 'datetime', AppClock); clock.start(); self.addCleanup(clock.stop)
         cost_run._RUNS.clear(); cost_group._RUNS.clear()
         self.addCleanup(cost_run._RUNS.clear); self.addCleanup(cost_group._RUNS.clear)
-        today = datetime.now(VN).date()
+        today = timezone.now().astimezone(VN).date()  # the app clock (tests run on a November 2026 clock)
         self.days = [d for d in (today - timedelta(days=1), today) if d.month == today.month]
         self.connection.source_revision = REV; self.connection.save()
         CampaignAccount.objects.exclude(pk=self.account.pk).delete()

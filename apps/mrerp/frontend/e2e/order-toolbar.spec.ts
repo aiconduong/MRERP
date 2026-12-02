@@ -2,12 +2,18 @@ import {test,expect} from '@playwright/test'
 test('Compact order filters preserve filtering, review and export',async({page})=>{
   await page.route('**/api/v1/crm/**',route=>{
     if(route.request().url().includes('/context/')) return route.fulfill({json:{role:'ceo',teams:[{uuid:'t',code:'EDU',name:'EDU'}],employees:[]}})
-    return route.fulfill({json:{count:50,review_count:8,results:[{uuid:'1',code:'WC-QA',date:'2026-10-01',team_name:'EDU',employee_name:'Nhân sự QA',customer_name:'Khách QA',source:'Webcake file',delivery:'Chưa có dữ liệu giao hàng',value:null,lines:[{product:'Sách QA'}]}]}})
+    return route.fulfill({json:{count:50,review_count:8,results:[{uuid:'1',code:'WC-QA',date:'2026-10-01',team_name:'EDU',employee_name:'Nhân sự QA',customer_name:'Khách QA',source:'Webcake file',delivery:'Chưa có dữ liệu giao hàng',value:null,lines:[{product:'Sách QA'}]},{uuid:'2',code:'LP-QA',date:'2026-10-01',team_name:'EDU',employee_name:'Nhân sự QA',customer_name:'Khách LadiPage',source:'Webcake',source_platform:'Ladipage',delivery:'Chưa có dữ liệu giao hàng',value:null,lines:[{product:'Sách QA'}]}]}})
   })
   await page.goto('/e2e/fixtures/order-toolbar-qa.html')
   await expect(page.getByText('50 đơn khách gửi')).toBeVisible()
   await expect(page.getByLabel('Từ ngày',{exact:true})).toHaveCount(0)
-  await expect(page.getByText('Chưa có dữ liệu giao hàng',{exact:true})).toBeVisible()
+  // 28/11 (user): the "Giao hàng" column is now "Nguồn" and shows only Ladipage or Webcake.
+  const list=page.getByRole('region',{name:'Danh sách đơn hàng'})
+  await expect(list.getByRole('columnheader',{name:'Nguồn',exact:true})).toBeVisible()
+  await expect(list.getByRole('columnheader',{name:'Giao hàng',exact:true})).toHaveCount(0)
+  await expect(list.getByRole('row').filter({hasText:'Khách QA'}).getByText('Webcake',{exact:true})).toBeVisible()
+  await expect(list.getByRole('row').filter({hasText:'Khách LadiPage'}).getByText('Ladipage',{exact:true})).toBeVisible()
+  await expect(list.getByText('Chưa có dữ liệu giao hàng',{exact:true})).toHaveCount(0)
   await page.screenshot({path:'test-results/order-toolbar-desktop.png',fullPage:true})
   await page.getByRole('button',{name:'Bộ lọc',exact:true}).click()
   await page.getByRole('combobox',{name:'Giao hàng',exact:true}).selectOption('Chưa có dữ liệu giao hàng')

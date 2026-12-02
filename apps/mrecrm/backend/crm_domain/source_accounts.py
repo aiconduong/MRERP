@@ -80,6 +80,9 @@ def mirror(connection, rows, actor, *, mark_missing=True):
     # ADR-0097: accounts the token now reads join this month's CPQC rule at its own rate.
     from .cpqc_auto import extend_policy
     extend_policy(connection, actor)
+    # ADR-0108: a Team with its own source gets a read schedule without hand setup (no rule needed).
+    from .team_cost_setup import ensure
+    ensure(connection, actor)
     return result
 
 

@@ -69,6 +69,60 @@ class SelectiveTests(TestCase):
         self.assertNotEqual(row.collection_id, batch.pk)
         self.assertEqual(row.collection.items.get(account=self.account).evidence['reason'], 'retry_account')
 
+    def test_internal_error_of_one_account_after_three_tries_does_not_stop_the_team(self):
+        """27/11/2026: one EDU account the reader could not read (internal, its time zone) blocked all 48 accounts."""
+        from .campaign_collection import step
+        now = timezone.now()
+        self.day = now.astimezone(LOCAL).date()
+        row = self.schedule()
+        failed = self.job(status='failed', error_code='internal', finished_at=now)
+        batch = self.batch(failed)
+        batch.items.update(attempts=3)
+        batch.telemetry = {'kind': 'slot'}
+        batch.save(update_fields=['telemetry'])
+        other = CampaignAccount.objects.create(
+            connection=self.connection, account_id='act_456', currency='USD', timezone='Asia/Shanghai')
+        CampaignCollectionItem.objects.create(collection=batch, account=other, date_from=self.day, date_to=self.day)
+        row.collection = batch
+        row.next_run_at = next_slot(now)
+        row.save()
+
+        def collect(job_id):
+            CampaignReset.objects.filter(pk=job_id).update(status='ready', fetched_at=now, payload={'catalog': [], 'spend': {}})
+
+        with patch('crm_domain.campaign_collection.collect_campaigns', side_effect=collect):
+            self.assertTrue(step(batch))
+        tick(row, self.ctx, now)
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, 'partial')
+        self.assertTrue(CampaignCoverage.objects.filter(account=other, date=self.day).exists())
+        self.assertFalse(CampaignCoverage.objects.filter(account=self.account, date=self.day).exists())  # missing, not 0
+
+    def test_batch_blocked_by_an_internal_error_reopens_by_itself(self):
+        """The EDU batch already blocked on prod: the next schedule tick reopens it, no hand resume."""
+        now = timezone.now()
+        self.day = now.astimezone(LOCAL).date()
+        row = self.schedule()
+        failed = self.job(status='failed', error_code='internal', finished_at=now)
+        batch = self.batch(failed)
+        batch.items.update(attempts=3)
+        other = CampaignAccount.objects.create(
+            connection=self.connection, account_id='act_456', currency='USD', timezone='Asia/Shanghai')
+        once = CampaignReset.objects.create(account=other, revision=1, actor_uuid=self.me, date_from=self.day, date_to=self.day,
+                                            currency='USD', timezone='Asia/Shanghai', status='failed', error_code='internal',
+                                            insights_only=True, finished_at=now)
+        CampaignCollectionItem.objects.create(collection=batch, account=other, date_from=self.day, date_to=self.day, job=once, attempts=1)
+        batch.status, batch.error_code, batch.telemetry = 'blocked', 'internal', {'kind': 'slot'}
+        batch.save(update_fields=['status', 'error_code', 'telemetry'])
+        row.collection = batch
+        row.next_run_at = next_slot(now)
+        row.save()
+        with patch('crm_domain.campaign_collection.dispatch') as dispatch, self.captureOnCommitCallbacks(execute=True):
+            tick(row, self.ctx, now)
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, 'collecting')
+        self.assertTrue(dispatch.called)
+
     def test_shared_credential_error_still_blocks_schedule(self):
         from .campaign_collection import step
         job = self.job(status='failed', error_code='token')
@@ -184,7 +238,13 @@ class SelectiveTests(TestCase):
         self.assertFalse(CampaignDay.objects.filter(reset=bad).exists())
 
     def test_missing_policy_even_zero_never_claims_match(self):
+        # ADR-0108: without a rule the default (VIT × month box) is the rule, on both sides of the check.
         job=self.ready(spend='0');batch=self.batch(job);reconcile_and_publish(batch,self.ctx)
+        self.assertEqual(money_check(self.team,self.day,self.day,self.ctx)['status'],'matched')
+        # A currency with no month box is still never claimed as matched.
+        from .models import CampaignAccount, CampaignReset
+        CampaignAccount.objects.filter(pk=self.account.pk).update(currency='THB')
+        CampaignReset.objects.filter(account=self.account).update(currency='THB')
         self.assertEqual(money_check(self.team,self.day,self.day,self.ctx)['status'],'incomplete')
 
     def test_pause_quota_and_scope_do_not_publish(self):

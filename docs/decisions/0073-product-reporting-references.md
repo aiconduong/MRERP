@@ -34,6 +34,8 @@ Người sở hữu duyệt endpoint đọc riêng và đưa giao diện đã du
 
 Tab Ads lấy UUID/vị trí từ context ERP và kiểm lại Team tại server. Tổng Team trả riêng với người được xem Team; người chỉ xem mình không nhận tổng ngoài quyền. Cache và freshness của endpoint mới gồm catalog/version cùng phiên bản nguồn và phạm vi quyền. Không thêm migration, quyền ghi mapping hoặc thao tác sửa đơn. Xem [kiểm thử và triển khai](../testing/product-summary-20261110.md).
 
+**Cập nhật 01/12/2026:** bỏ điều kiện chỉ người có mã Ads mới có tab; mọi nhân sự Ads của Team có tab, xếp theo mã ERP, tên theo mã Ads hoặc tên ngắn (`erp_code`, `tab_label` trong `report_employees`). Xem [crm-requirements](../product/crm-requirements.md).
+
 
 ## Sửa nhận diện sản phẩm và encoding được duyệt — 14/11/2026
 

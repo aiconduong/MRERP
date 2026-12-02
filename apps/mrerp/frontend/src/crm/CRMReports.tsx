@@ -6,7 +6,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'rea
 import { money, dateLabel, type Report, type CRMContext, type EmployeeMetrics } from './crm-api'
 import { sampleSalesContext, sampleSalesReport } from './sampleSalesReport'
 import { CRMProductCosts } from './CRMProductCosts'
-import { CRMAdsLedger } from './CRMAdsLedger'
+import { ReportLedger } from './ReportOverview'
 import { MarketReport, ReportMarket, ReportMarketTeam, currentMarket, marketBlocks } from './MarketReport'
 import { inUnit, teamChoices, teamOf, unitOf } from './team-units'
 import { ReportMonthSide } from './ReportMonthSide'
@@ -17,7 +17,7 @@ import './crm-report-table.css'
 
 type Filters = { from: string; to: string; team: string; employee: string; source: string; status: string; account: string; market: string }
 const keys = ['from', 'to', 'team', 'employee', 'source', 'status', 'account', 'market'] as const
-const StableLedger = memo(CRMAdsLedger)
+const StableLedger = ReportLedger
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 function salesRatio(cost: string | number | null | undefined, value: string | number | null | undefined, sheet = false) {
   return cpqcRatio({ ad_cost: cost, value }, sheet).text

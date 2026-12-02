@@ -424,6 +424,13 @@ def observed_totals(rows):
     return result, coverage
 
 
+def person_refs(rows):
+    """The identity of each person row a report step rebuilds: the five keys every row has, plus, for a GG
+    "Nhân sự mới" row (26/11/2026), its Ads code and start day so the screen can offer the ERP picker."""
+    return [{k: r[k] for k in ('key', 'employee_uuid', 'team_uuid', 'employee_code', 'name')}
+            | {k: r[k] for k in ('new_code', 'new_since', 'fixed_from') if k in r} for r in rows]  # ADR-0118: fixed_from
+
+
 def summarize_report(daily, people, period, teams, source):
     def aggregate(rows):
         values, coverage = observed_totals(rows)

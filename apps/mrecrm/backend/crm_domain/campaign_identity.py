@@ -74,3 +74,36 @@ def repairable_history(history, owner, match):
                      'employee_name': owner['name'], 'employee_code': recognized['code'], 'basis': 'source_code_restored'}
         result.append(entry)
     return result
+
+
+def report_tab_labels(refs, labels):
+    """User 01/12/2026: every Team gets a report tab per Ads person (not only those with a historical alias).
+
+    The tab shows the campaign alias (history, then the Team's Ads code table when it has exactly one code for the
+    person), else the short given name (the full name when two people of the Team share it). Read once per context
+    request; never polled."""
+    from .models import AdsCodeAlias
+    erp_like = re.compile(r'(?:MRE\s*)?\d+', re.I)
+    teams = {str(r.get('team_uuid')) for r in refs if r.get('team_uuid')}
+    table = defaultdict(set)
+    if teams:
+        for team, code, employee in AdsCodeAlias.objects.filter(team_uuid__in=teams).values_list('team_uuid', 'code', 'employee_uuid'):
+            table[(str(team), str(employee))].add(code.strip().upper())
+    short = lambda ref: (ref.get('name') or '').split()[-1] if (ref.get('name') or '').split() else ''
+    shared = defaultdict(int)
+    for ref in refs:
+        shared[(str(ref.get('team_uuid')), short(ref).casefold())] += 1
+    result = {}
+    for ref in refs:
+        alias = (labels.get(ref['uuid'], {}).get('code') or '').strip()
+        codes = table.get((str(ref.get('team_uuid')), str(ref['uuid'])), set())
+        if alias and not erp_like.fullmatch(alias):
+            label = alias
+        elif len(codes) == 1:
+            label = next(iter(codes))
+        elif short(ref) and shared[(str(ref.get('team_uuid')), short(ref).casefold())] == 1:
+            label = short(ref)
+        else:
+            label = ref.get('name') or ref.get('code') or ''
+        result[ref['uuid']] = label
+    return result

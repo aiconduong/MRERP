@@ -94,7 +94,7 @@ class CostDetailsView(CampaignView):
             error.status_code = 409
             raise error
         trace_index = {(eid, day, t['account_id'], t['campaign_id'], t['snapshot']): t
-                       for (eid, day), entries in traces.items() for t in entries}
+                       for (eid, day), entries in traces.items() for t in entries if not t.get('manual')}
         _, covers, _, _ = sources(team, start, end)
         cover_map = {(str(c.account_id), str(c.date)): c for c in covers if c.reset.status == 'complete'}
         # Old full-catalog snapshots contain hundreds of thousands of zero rows.

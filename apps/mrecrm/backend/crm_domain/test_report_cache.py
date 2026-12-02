@@ -163,6 +163,15 @@ class StaleReportTests(ReportCacheTests):
             self.assertNotIn('stale_report', read(None, self.request(actor='two', expanded=False)).data)
         self.assertEqual(self.calls, 4)
 
+    def test_opt_in_stale_only_for_clients_that_ask(self):
+        read = self.stale_reader(stale_ttl=600, stale_opt_in=True)
+        read(None, self.request())
+        with self.fresh_expired(), patch('crm_domain.report_cache.cache.add', return_value=True):
+            self.assertNotIn('stale_report', read(None, self.request()).data)  # e.g. market report, warmer
+            asking = self.request(); asking.headers = {'X-Report-Stale': '1'}
+            self.assertEqual(read(None, asking).data.get('stale_report'), True)
+        self.assertEqual(self.calls, 2)
+
     def test_default_reports_keep_no_stale_fallback(self):
         read = self.stale_reader()
         read(None, self.request())

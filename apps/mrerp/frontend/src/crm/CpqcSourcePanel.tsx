@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { request } from '../api'
 import { FacebookTokenConfiguration, type TokenPermissions } from './FacebookTokenConfiguration'
+import { AddAdAccounts } from './AddAdAccounts'
 
 // ADR-0080: the Team's CPQC source (shared token or the Team's own token). The token itself never reaches the browser;
 // the "token" line shows a prefix of the source revision fingerprint only.
@@ -31,6 +32,7 @@ export function CpqcSourcePanel({ team }: { team: string }) {
   const [busy, setBusy] = useState(false), [shown, setShown] = useState(false), [form, setForm] = useState<'rotate' | 'create' | null>(null)
   const [perms, setPerms] = useState<Perms>({ can_configure: false }), [version, setVersion] = useState(0)
   const [confirmRestore, setConfirmRestore] = useState(false), [notice, setNotice] = useState('')
+  const [adding, setAdding] = useState(false)  // ADR-0113
   const autoChecked = useRef(false)
   useEffect(() => {
     // Keyed by team in the parent: a new Team remounts with fresh state.
@@ -105,12 +107,14 @@ export function CpqcSourcePanel({ team }: { team: string }) {
         <dt>Quyền</dt><dd>{src.permissions?.length ? src.permissions.map(p => <span key={p} className={`cpqc-tag ${p === 'ads_read' ? 'ok' : READ_ONLY.has(p) ? 'gray' : 'warn'}`}>{p}</span>) : '—'}</dd>
         <dt>Kiểm tra lúc</dt><dd>{time(src.checked_at)}</dd>
       </dl>
+      {data.can_refresh && <div className="aa-bar"><button className="aa-add" onClick={() => setAdding(true)}>+ Thêm tài khoản</button></div>}
       <div className="table-wrap"><table className="cpqc-accounts"><thead><tr><th>Tài khoản QC</th><th>ID</th><th>Quyền token</th><th>CPQC cho Team</th><th>Cập nhật</th></tr></thead>
         <tbody>{accounts.map(a => <tr key={a.account_id}><td><strong>{a.name}</strong>{a.business && <small>{a.business.name}</small>}</td><td><code>{a.account_id}</code></td>
           <td><span className={`cpqc-tag ${access[a.access][0]}`}>{access[a.access][1]}</span></td>
           <td><span className={`cpqc-tag ${a.cpqc === 'counting' ? 'ok' : 'err'}`}>{a.cpqc === 'counting' ? 'Đang tính' : 'Không tính được'}</span>{a.shared_with.length > 0 && <span className="cpqc-tag warn">Chung với {a.shared_with.join(', ')}</span>}{a.error && <small>{a.error}</small>}</td>
           <td>{time(a.last_fetched_at)}</td></tr>)}</tbody></table></div>
       {!accounts.length && <p className="wc-empty">Team chưa có tài khoản quảng cáo.</p>}
+      {adding && <AddAdAccounts team={team} onClose={() => setAdding(false)} onAdded={() => setVersion(v => v + 1)}/>}
     </>}
   </section>
 }

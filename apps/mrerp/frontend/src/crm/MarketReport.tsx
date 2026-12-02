@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { request } from '../api'
 import type { CRMContext, Report } from './crm-api'
 import { CRMAdsLedger } from './CRMAdsLedger'
-import { MARKETS, availableMarkets, marketReport, marketTeams, mixedTeams, teamMarket } from './report-markets'
+import { availableMarkets, marketReport, marketTeams, mixedTeams, teamMarket } from './report-markets'
 import './report-markets.css'
 import { inUnit, teamChoices, teamOf } from './team-units'
 
@@ -36,7 +36,7 @@ export const currentMarket = (context: CRMContext, params: URLSearchParams) => p
  * Team is opened alone), summed into one ledger whose rows are Teams. A Team name opens that Team.
  */
 export function MarketReport({ context, market, from, to, refresh, onTeam }: { context: CRMContext; market: string; from: string; to: string; refresh: number; onTeam: (team: string) => void }) {
-  const info = MARKETS.find(m => m.code === market)
+  const info = availableMarkets(context).find(m => m.code === market)
   const blocks = marketBlocks(context, market)
   const people = context.performance_employees ?? context.employees
   const [report, setReport] = useState<Report | null>(null), [error, setError] = useState(''), [loading, setLoading] = useState(true)
@@ -54,7 +54,7 @@ export function MarketReport({ context, market, from, to, refresh, onTeam }: { c
   if (!info) return null
   const mixed = mixedTeams(context)
   return <div className="report-market-view">
-    <p className="crm-sales-source report-market-state"><b>{info.name}</b> · {blocks.length} Team · Doanh số {info.currency} quy VND theo tỷ giá tháng của từng Team · Bấm tên Team để xem từng nhân sự</p>
+    <p className="crm-sales-source report-market-state"><b>{info.name}</b> · {blocks.length} Team · Doanh số {info.currency ? `${info.currency} ` : ''}quy VND theo tỷ giá tháng của từng Team · Bấm tên Team để xem từng nhân sự</p>
     {!!mixed.length && <p className="crm-error report-market-mixed" role="status">{mixed.map(t => t.name).join(', ')} có nhân sự thuộc nhiều thị trường nên chưa xếp vào thị trường nào. Nhờ HR sửa thị trường trong hồ sơ nhân sự.</p>}
     {error && <div className="crm-error" role="alert"><p>{error}</p></div>}
     {loading && !report ? <div className="empty" role="status">Đang tải báo cáo thị trường…</div> : report && <>

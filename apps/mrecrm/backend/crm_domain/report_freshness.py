@@ -6,6 +6,7 @@ from django.db.models import Max, Min, Count, Sum, Q
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from .campaigns import allowed_team
+from .report_microcache import micro_cached
 from .cpqc import report_accounts
 from .sheet_metrics import dates
 from .models import CampaignCoverage, CampaignSchedule, CampaignConnection, CpqcPolicy, SheetDay, WebcakeReportBinding, WebcakeReportOrder
@@ -63,6 +64,7 @@ class WebcakeFreshnessView(APIView):
 
 class ReportFreshnessView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
+    @micro_cached(seconds=10)  # 26/11 load test: 0.55 s per tab click for a check that rarely changes
     def get(self, request):
         team = allowed_team(request.auth, request.query_params.get('team'))
         period = dates(request.query_params.get('from'), request.query_params.get('to'))
@@ -82,10 +84,11 @@ class ReportFreshnessView(APIView):
         sources = SheetDay.objects.filter(team_uuid=team, date__in=period)
         basis = ['cpqc-integrity-v1', RATIO_VERSION, rows, list(sources.order_by('date').values_list('date', 'batch_id')),
                  list(CpqcPolicy.objects.filter(team_uuid=team, committed_at__isnull=False,
-                     date_from__lte=period[-1], date_to__gte=period[0]).order_by('pk').values_list('pk', flat=True)),
+                     date_from__lte=period[-1]).order_by('pk').values_list('pk', flat=True)),
                  list(CampaignConnection.objects.filter(team_uuid=team).values_list('revision', 'source_revision')),
                  [(a.pk, a.currency, a.timezone) for a in accounts],
-                 request.auth.get('performance_employees', request.auth['employees'])]
+                 request.auth.get('performance_employees', request.auth['employees']),
+                 request.auth.get('former_employees', [])]
         from .webcake_reporting import period_bindings
         bindings = period_bindings(team,period)
         employee = request.auth['employee_uuid'] if (request.auth['role'] == 'ads' and not request.auth.get('team_read_access')) else request.query_params.get('employee')
@@ -108,7 +111,15 @@ class ReportFreshnessView(APIView):
         basis.append(list(GoogleAdsSync.objects.filter(account__connection__team_uuid=team, state='ok', date_from__lte=period[-1],
                                                        date_to__gte=period[0]).order_by('pk').values_list('pk', 'finished_at')))
         from .models import SalesExchangeRate
-        basis.append(list(SalesExchangeRate.objects.filter(team_uuid=team).order_by('pk').values_list('pk', 'version', 'rate')))
+        from .models import AdsCodeAlias
+        basis.append(list(SalesExchangeRate.objects.filter(team_uuid=team).order_by('pk').values_list('pk', 'version', 'rate', 'usd_rate', 'rates')))
+        basis.append(list(AdsCodeAlias.objects.order_by('code').values_list('code', 'team_uuid', 'employee_uuid')))
+        from .ads_code_fix import fingerprint as code_fixes
+        basis.append(code_fixes())  # ADR-0118
+        from .report_tabs import fingerprint as tabs_fingerprint
+        basis.append([[str(t), k, v] for t, k, v in tabs_fingerprint()])  # ADR-0122
+        from .manual_ad_cost import fingerprint as manual_fingerprint
+        basis.append(manual_fingerprint([team], period[0], period[-1]))  # ADR-0112
         version = hashlib.sha256(json.dumps(basis, default=str).encode()).hexdigest()
         latest = coverage.aggregate(date=Max('date'))['date']
         # A latest day is complete only when every scoped account has coverage.

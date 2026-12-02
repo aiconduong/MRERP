@@ -163,7 +163,11 @@ def apply(base, sheet, params, team, period):
         return base
     historical = {(r['employee_uuid'], r['date']): r for r in sheet['groups']['employee_date']
                   if r.get('history_policy') == POLICY and r['date'] in covered}
-    daily = deepcopy(base['groups']['employee_date'])
+    # Rows below only get top-level keys set or removed: a shallow copy per row keeps `base`
+    # untouched without a deepcopy of every nested list (~0.14 s on EDU, 23/11/2026).
+    # A row object listed twice keeps the old deepcopy behaviour.
+    rows = base['groups']['employee_date']
+    daily = [dict(r) for r in rows] if len({id(r) for r in rows}) == len(rows) else deepcopy(rows)
     account = next((a['name'] for a in base.get('accounts', []) if a['uuid'] == params.get('account')), None)
     for r in daily:
         if r['date'] not in covered:

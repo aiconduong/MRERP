@@ -3,11 +3,12 @@ import { createPortal } from 'react-dom'
 import { ReportFocus, ReportPeriod, ReportTeam, Chevron } from './ReportQuickControls'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { request } from '../api'
-import { CRMAdsLedger } from './CRMAdsLedger'
+import { ReportLedger } from './ReportOverview'
 import { type CRMContext, type Report, sheetMoney } from './crm-api'
 import { type CpqcCell } from './CpqcTrace'
 import { monthPeriod } from './sales-period'
 import { OrderOverlay } from './OrderOverlay'
+import { UnknownProductDetail } from './UnknownProductDetail'
 import './product-report.css'
 
 type ProductReport = Report & { ads: { uuid: string; code: string; name: string }[]; team_metrics: Report['metrics']; selected_employee: string; team_uuid: string }
@@ -15,8 +16,7 @@ type SourceRow = { date: string; name?: string; employee_uuid?: string; employee
 type Sources = { rows: SourceRow[]; count: number; unassigned_ad_cost?: string | null }
 type Publication = { version: string; published_at?: string | null }
 const base = '/api/v1/crm/reports/products/'
-const StableLedger = memo(CRMAdsLedger)
-const ignoreEmployee = () => {}
+const StableLedger = ReportLedger
 type Loaded = { report: ProductReport; query: string; scope: string; context: CRMContext; revision?: number }
 // In-memory only (never browser storage): show the last table of a scope at
 // once on return, then refresh it. Reused only for the same session context.
@@ -150,6 +150,9 @@ export function ProductReportWorkspace({ context, search, onChange, compactTools
     if (key === 'team') next.delete('employee')
     setCost(null); onChange(next)
   }
+  // "Chưa xác định sản phẩm": open the reconciliation breakdown (other product rows keep their cell links).
+  const [unknownOpen, setUnknownOpen] = useState(false)
+  const openUnknown = useCallback((key: string) => { if (key.endsWith('/unknown')) setUnknownOpen(true) }, [])
   const orders = useCallback((cell: CpqcCell) => {
     if (selectionPending.current) return
     const next = new URLSearchParams({ team, from: cell.date || from, to: cell.date || to, employee: displayedEmployee, report_product: cell.employee, trace: 'orders', return_to: location.pathname + location.search })
@@ -170,14 +173,14 @@ export function ProductReportWorkspace({ context, search, onChange, compactTools
     </>}
     {report && <>
       {!inlineNavigation && <div className="product-employee-strip"><span className="product-employee-label">Nhân sự</span><button className="product-employee-scroll" aria-label="Cuộn nhân sự sang trái" onClick={() => adsTabs.current?.scrollBy({ left: -260, behavior: 'smooth' })}><Chevron left/></button><nav ref={adsTabs} className="product-ads-tabs" aria-label="Mã Ads"><button aria-pressed={!displayedEmployee} aria-busy={switching && busy && !employee} onClick={() => change('employee', '')}>Tất cả</button>{report.ads.map(a => <button key={a.uuid} title={a.name} aria-pressed={displayedEmployee === a.uuid} aria-busy={switching && busy && employee === a.uuid} onClick={() => change('employee', a.uuid)}>{a.code}</button>)}</nav><button className="product-employee-scroll" aria-label="Cuộn nhân sự sang phải" onClick={() => adsTabs.current?.scrollBy({ left: 260, behavior: 'smooth' })}><Chevron right/></button></div>}
-      <div className="product-report-state"><span className="product-team-total">Tổng {context.role === 'ads' && !context.team_read_access ? 'phạm vi được xem' : 'Team'} · {report.team_metrics.count ?? '—'} đơn · Doanh số {sheetMoney(report.team_metrics.value)} · CPQC {sheetMoney(report.team_metrics.ad_cost)}</span></div>
     </>}
     {busy && report && <small className="report-refresh-status" role="status">{switching ? `Đang tải ${report.ads.find(a => a.uuid === employee)?.code || 'Tất cả'}…` : 'Đang cập nhật…'}</small>}
     {error && <div className={`crm-error${report ? ' report-refresh-error' : ''}`} role="alert"><span>{report && <>Chưa cập nhật được, đang giữ bảng trước đó. </>}{error}</span><button onClick={() => setRevision(r => r + 1)}>Thử lại</button></div>}
     {!team && <p className="empty">Chọn Team để xem sản phẩm.</p>}
     {busy && !report && <p className="empty" role="status">Đang tải báo cáo…</p>}
-    {report && <div className="product-report-data" aria-busy={switching && busy} data-pending={switching} inert={switching || undefined}><StableLedger compact={!!onToggleFocus} key={scope} report={report} context={context} from={from} to={to} sample={false} onEmployee={ignoreEmployee} density="compact" groupLabel="Sản phẩm" onOrders={orders} onCost={setCost}/></div>}
+    {report && <div className="product-report-data" aria-busy={switching && busy} data-pending={switching} inert={switching || undefined}><StableLedger compact={!!onToggleFocus} key={scope} report={report} context={context} from={from} to={to} sample={false} onEmployee={openUnknown} density="compact" groupLabel="Sản phẩm" onOrders={orders} onCost={setCost}/></div>}
     {cost && <ProductCostSources cell={cost} query={loaded?.query || query} from={from} to={to} onClose={() => setCost(null)}/>}
+    {unknownOpen && <UnknownProductDetail query={loaded?.query || query} onClose={() => setUnknownOpen(false)} onAssigned={() => setRevision(r => r + 1)}/>}
   </section>
 }
 

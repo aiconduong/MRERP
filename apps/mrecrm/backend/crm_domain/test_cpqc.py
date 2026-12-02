@@ -219,9 +219,10 @@ class CpqcTests(TestCase):
         self.assertEqual(Decimal(self.report().data['metrics']['ad_cost']),Decimal('2160900'))
 
     def test_one_day_total_month_and_no_mixing(self):
-        self.assertIsNone(self.report().data['metrics']['ad_cost'])
+        # ADR-0108: no rule yet -> the Google-like default, VIT campaigns at the Team's USD box (26 250).
+        self.assertEqual(Decimal(self.report().data['metrics']['ad_cost']),Decimal('2160900'))
         p=self.preview();self.assertEqual(p.status_code,201,p.data)
-        self.assertIsNone(self.report().data['metrics']['ad_cost'])
+        self.assertEqual(Decimal(self.report().data['metrics']['ad_cost']),Decimal('2160900'))  # a preview changes nothing
         self.assertEqual(Decimal(p.data['after']['ad_cost']),Decimal('2160900'))
         self.commit(p.data['uuid'])
         d=self.report().data

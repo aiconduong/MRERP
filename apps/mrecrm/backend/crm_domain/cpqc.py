@@ -53,10 +53,42 @@ def coverage_rows(accounts, start, end):
     return covers
 
 
+def default_policies(team, start, end, accounts, committed):
+    """ADR-0108 (user 26/11: every Team the same, no hand setup): until a Team's first committed rule, its Facebook
+    cost follows the same default as Google (google_cost): VIT campaigns only, at the Team's month rate box for each
+    account's currency. One light policy per month; its key carries the rates, so a changed box re-publishes.
+    An account whose currency has no box yet is left out and the report says so (never a guessed rate)."""
+    from types import SimpleNamespace
+    from .sales_amount import rate_config
+    from .team_month import month_bounds
+    first_rule = committed.order_by('date_from').values_list('date_from', flat=True).first()
+    result, day = [], start.replace(day=1)
+    while day <= end:
+        first, last = month_bounds(day)
+        if first_rule is None or first < first_rule:
+            rates = rate_config(team, str(first)[:7], 'FB')['rates']
+            configs = [{'account_id': a.account_id, 'currency': a.currency, 'rate': rates[a.currency]}
+                       for a in accounts if a.account_id.startswith('act_') and rates.get(a.currency)]
+            key = hashlib.sha256(json.dumps(configs, sort_keys=True).encode()).hexdigest()[:16]
+            result.append(SimpleNamespace(pk=f'default:{str(first)[:7]}:{key}', uuid=None, date_from=first, date_to=last,
+                                          committed_at=None, inventory_complete=True, default=True,
+                                          rules={'mode': 'vit_only', 'campaigns': [], 'accounts': configs}))
+        day = last + timedelta(days=1)
+    return result
+
+
 def sources(team, start, end):
     accounts = list(historical_accounts(team).select_related('connection').order_by('account_id'))
     covers = coverage_rows(accounts, start, end)
-    policies = list(CpqcPolicy.objects.filter(team_uuid=team, committed_at__isnull=False, date_from__lte=end, date_to__gte=start).order_by('committed_at','uuid'))
+    committed = CpqcPolicy.objects.filter(team_uuid=team, committed_at__isnull=False)
+    policies = list(committed.filter(date_from__lte=end, date_to__gte=start).order_by('committed_at','uuid'))
+    # Rules are the same every month: the latest earlier policy carries forward
+    # until the CEO commits a new one (no blank CPQC on the 1st of a month).
+    previous = committed.filter(date_to__lt=start).order_by('-date_to','-committed_at','-uuid').first()
+    if previous:
+        policies.insert(0, previous)
+    # Lowest priority, first in the list: only days before the Team's first rule use the default.
+    policies = default_policies(team, start, end, accounts, committed) + policies
     basis = {'accounts': [(str(a.pk), a.account_id,a.currency,a.timezone,a.connection.revision,a.connection.source_revision) for a in accounts], 'coverage': sorted((str(c.account_id),str(c.date),str(c.reset_id)) for c in covers), 'policies':[str(p.pk) for p in policies], 'sheet': sorted((str(d),str(b)) for d,b in SheetDay.objects.filter(team_uuid=team,date__range=(start,end)).values_list('date','batch_id'))}
     from .employee_cpqc import overlays
     basis['employee_coverage'] = sorted((str(c.account_id), str(c.date), str(c.employee_uuid), str(c.reset_id)) for c in overlays(accounts,start,end,covers))
@@ -65,7 +97,7 @@ def sources(team, start, end):
 
 
 def rules_input(data, accounts):
-    if not isinstance(data,dict) or set(data) != {'accounts','mode','campaigns'} or not isinstance(data['mode'],str) or data['mode'] not in {'all_recognized','selected'}:
+    if not isinstance(data,dict) or set(data) != {'accounts','mode','campaigns'} or not isinstance(data['mode'],str) or data['mode'] not in {'all_recognized','selected','vit_only'}:
         raise ValidationError('Chọn rõ quy tắc campaign, không tự suy từ VIT/TEST.')
     known = {a.account_id:a for a in accounts}
     entries = data['accounts']
@@ -87,8 +119,14 @@ def rules_input(data, accounts):
     if not isinstance(ids,list) or len(ids)>10000 or any(not isinstance(v,str) or not re.fullmatch(r'act_\d{1,40}/\d{1,80}',v) or v.split('/')[0] not in seen for v in ids):
         raise ValidationError('Campaign dùng khóa account_id/campaign_id thuộc nguồn đã chọn.')
     if data['mode']=='selected' and not ids:raise ValidationError('Danh sách campaign hợp lệ chưa có.')
-    if data['mode']=='all_recognized' and ids:raise ValidationError('Chế độ toàn bộ không nhận danh sách lọc.')
+    if data['mode'] in {'all_recognized','vit_only'} and ids:raise ValidationError('Chế độ này không nhận danh sách lọc.')
     return {'accounts':normalized,'mode':data['mode'],'campaigns':sorted(set(ids))}
+
+
+def is_vit(name):
+    """Same rule as the accounting Apps Script: the second '-' segment of the campaign name is exactly VIT."""
+    parts = str(name or '').split('-')
+    return len(parts) >= 2 and parts[1].strip().upper() == 'VIT'
 
 
 def report_accounts(ctx, team, value=None):
@@ -107,11 +145,21 @@ def report_accounts(ctx, team, value=None):
     return accounts, selected
 
 
+def policy_for(policies, day):
+    """Committed policy covering the day; otherwise the latest earlier one carries forward."""
+    exact = next((p for p in reversed(policies) if p.date_from <= day <= p.date_to), None)
+    if exact:
+        return exact
+    earlier = [p for p in policies if p.date_to < day and p.committed_at]
+    return max(earlier, key=lambda p: (p.date_to, p.committed_at, str(p.pk)), default=None)
+
+
 def day_sources(accounts, covers, policies, extra, day):
     """Fingerprint only this day's immutable inputs; never today's other publications."""
     covers = [c for c in covers if c.date == day]
     extra = [c for c in extra if c.date == day]
-    policies = [p for p in policies if p.date_from <= day <= p.date_to]
+    chosen = policy_for(policies, day)
+    policies = [p for p in policies if p is chosen or p.date_from <= day <= p.date_to]
     basis = [str(day), [(str(a.pk), a.account_id, a.currency, a.timezone,
                         a.connection.revision, a.connection.source_revision) for a in accounts],
              sorted((str(c.account_id), str(c.reset_id)) for c in covers),
@@ -135,7 +183,43 @@ def _cache_conversion(key, answer):
         pass
 
 
-def converted(team, start, end, refs, override=None, include_traces=True, nonzero_only=False, account_uuid=None, include_unassigned=False, *, _captured=None, _rows=None, _skip_lookup=False):
+def unknown_code(name):
+    from .google_cost import unknown_code as code
+    return code(name)
+
+
+def team_code_owners(team):
+    """The Team's Ads code table (Kết nối Google → Mã Ads) as sorted (code, employee) pairs, read once per request."""
+    from .models import AdsCodeAlias
+    from .request_memo import remember
+    import uuid
+    try:
+        team = str(uuid.UUID(str(team)))
+    except ValueError:
+        return []  # not a Team UUID: no code table
+    def read():
+        table = {code: str(employee) for code, employee in AdsCodeAlias.objects.filter(team_uuid=team).values_list('code', 'employee_uuid')}
+        # ADR-0118: a fixed typo belongs to whoever owns the right code (and to nobody while the right code has none).
+        from .ads_code_fix import fixes
+        table.update({wrong: table[right] for wrong, right in fixes(team).items() if right in table and wrong not in table})
+        return sorted(table.items())
+    return remember(('team-code-owners', team), read)
+
+
+def code_fixes_key(team):
+    """ADR-0118: a fixed typo changes the conversion even when the right code has no person yet."""
+    from .ads_code_fix import fixes
+    return sorted(fixes(team).items())
+
+
+def converted(team, start, end, refs, override=None, include_traces=True, nonzero_only=False, account_uuid=None, include_unassigned=False):
+    # ADR-0112: typed costs are added after the conversion cache, so an add/edit/delete shows at once.
+    from .manual_ad_cost import apply
+    return apply(team, start, end, refs, _converted(team, start, end, refs, override, include_traces, nonzero_only,
+                 account_uuid, include_unassigned), include_traces, account_uuid)
+
+
+def _converted(team, start, end, refs, override=None, include_traces=True, nonzero_only=False, account_uuid=None, include_unassigned=False, *, _captured=None, _rows=None, _skip_lookup=False):
     if _captured is not None:
         accounts,covers,policies,signature = _captured[:4]
     else:
@@ -153,9 +237,9 @@ def converted(team, start, end, refs, override=None, include_traces=True, nonzer
     from django.core.cache import cache
     cache_key = None
     if override is None and getattr(settings, 'CRM_REPORT_CACHE_ENABLED', False):
-        basis = [signature, str(start), str(end), [str(e['uuid']) for e in refs], include_traces, nonzero_only,
-                 account_uuid, include_unassigned]
-        prefix = 'cpqc-day:v4:' if _captured is not None else 'cpqc-conversion:v6:'
+        basis = [signature, str(start), str(end), [(str(e['uuid']), e.get('code') or '') for e in refs], include_traces, nonzero_only,
+                 account_uuid, include_unassigned, team_code_owners(team), code_fixes_key(team)]
+        prefix = 'cpqc-day:v6:' if _captured is not None else 'cpqc-conversion:v8:'
         cache_key = prefix + hashlib.sha256(json.dumps(basis, sort_keys=True, default=str).encode()).hexdigest()
         try:
             cached = None if _skip_lookup else cache.get(cache_key)
@@ -171,10 +255,10 @@ def converted(team, start, end, refs, override=None, include_traces=True, nonzer
         import pickle, zlib
         result, issues, traces = {}, set(), {}
         captured = {day: day_sources(accounts, covers, policies, extra, day) for day in period}
-        # Same per-day keys as before (cpqc-day:v4), fetched in one round trip.
-        keys = {day: 'cpqc-day:v4:' + hashlib.sha256(json.dumps(
-            [captured[day][3], str(day), str(day), [str(e['uuid']) for e in refs], include_traces, nonzero_only,
-             account_uuid, include_unassigned], sort_keys=True, default=str).encode()).hexdigest() for day in period}
+        # Same per-day keys as a single-day call (cpqc-day:v6), fetched in one round trip.
+        keys = {day: 'cpqc-day:v6:' + hashlib.sha256(json.dumps(
+            [captured[day][3], str(day), str(day), [(str(e['uuid']), e.get('code') or '') for e in refs], include_traces, nonzero_only,
+             account_uuid, include_unassigned, team_code_owners(team), code_fixes_key(team)], sort_keys=True, default=str).encode()).hexdigest() for day in period}
         try:
             found = cache.get_many(list(keys.values()))
         except Exception:
@@ -199,7 +283,7 @@ def converted(team, start, end, refs, override=None, include_traces=True, nonzer
                 if row.date in by_day:
                     by_day[row.date].append(row)
         for day in period:
-            values, warnings, _, details = answers.get(day) or converted(team, day, day, refs,
+            values, warnings, _, details = answers.get(day) or _converted(team, day, day, refs,
                 include_traces=include_traces, nonzero_only=nonzero_only,
                 account_uuid=account_uuid, include_unassigned=include_unassigned,
                 _captured=captured[day], _rows=by_day[day], _skip_lookup=True)
@@ -216,18 +300,32 @@ def converted(team, start, end, refs, override=None, include_traces=True, nonzer
         if (not include_traces or nonzero_only) and not row.spend:continue
         raw.setdefault((row.reset.account_id,str(row.date)),[]).append(row)
     account_map={a.account_id:a for a in accounts}
+    owners_of_codes = dict(team_code_owners(team))
+    # User 26/11/2026: a row read before HR created the profile never had a person; when its name starts with the ERP
+    # code HR gave later (MRE…), it belongs to that person now, like Google. A row held for review (its owner changed,
+    # basis review_required) is never re-assigned by name. The Ads code table wins on a clash.
+    erp_owners = {}
+    for e in refs:
+        erp_code = ' '.join(str(e.get('code') or '').upper().split())
+        if erp_code:
+            erp_owners.setdefault(erp_code, set()).add(str(e['uuid']))
+    erp_owners = {c: next(iter(u)) for c, u in erp_owners.items() if len(u) == 1}
     result={};issues=set();traces={}
     # finalized_day(), evaluated once per conversion instead of once per campaign row.
     today = timezone.now().astimezone(ZoneInfo('Asia/Ho_Chi_Minh')).date()
     for day in dates(str(start),str(end)):
-        policy=next((p for p in reversed(policies) if p.date_from<=day<=p.date_to),None)
+        policy=policy_for(policies,day)
         if not policy:
             issues.add('Chưa xác nhận quy tắc CPQC cho một số ngày.');continue
+        if getattr(policy,'default',False):
+            # ADR-0108: name the currencies still waiting for a rate box instead of a silent gap.
+            for currency in sorted({a.currency for a in accounts if a.account_id.startswith('act_')} - {c['currency'] for c in policy.rules['accounts']}):
+                issues.add(f'Có tài khoản Facebook tính tiền bằng {currency} chưa có tỷ giá; chi phí của tài khoản đó chưa được tính. CEO/Kế toán nhập tỷ giá {currency} ở ô tỷ giá tháng.')
         configs = [c for c in policy.rules['accounts'] if not account_uuid or c['account_id'] in account_map]
         sums={str(e['uuid']):Decimal(0) for e in refs};valid_sources=0;complete=policy.inventory_complete
         if include_unassigned:
             sums[UNASSIGNED] = Decimal(0)
-        day_trace={key:[] for key in sums}; snap=[];seen=set(); window_complete=True
+        day_trace={key:[] for key in sums}; snap=[];seen=set(); window_complete=True; new_codes={}
         for config in configs:
             account=account_map.get(config['account_id']);c=cover.get((account.pk,str(day))) if account else None
             if not c or c.reset.status!='complete' or c.reset.currency!=config['currency']:
@@ -242,33 +340,50 @@ def converted(team, start, end, refs, override=None, include_traces=True, nonzer
                 if r.reset.currency != config['currency']:complete=False;continue
                 snap.append(str(r.reset_id))
                 if policy.rules['mode']=='selected' and account.account_id+'/'+r.campaign_id not in policy.rules['campaigns']:continue
-                if r.employee_uuid is None and r.spend:
-                    complete=False
+                # vit_only: like the accounting Sheet, TEST and mis-named campaigns are not CPQC.
+                if policy.rules['mode']=='vit_only' and not is_vit(r.name):continue
                 eid = str(r.employee_uuid)
+                code = ''
                 if r.employee_uuid is None:
-                    if not include_unassigned:continue
-                    eid = UNASSIGNED
+                    # User 26/11/2026: a Facebook campaign the fetch could not name follows the Team's Ads code
+                    # table (same table as Google), so a new person needs no manual step besides mapping the code.
+                    from .ads_code_fix import canonical_code
+                    code = canonical_code(team, unknown_code(r.name))  # ADR-0118
+                    owner = owners_of_codes.get(code) or (erp_owners.get(code) if r.basis != 'review_required' else None)
+                    if owner and owner in sums:
+                        eid = owner
+                    else:
+                        if r.spend:
+                            complete=False
+                        if not include_unassigned:continue
+                        eid = UNASSIGNED
                 elif str(r.team_uuid)!=team or eid not in sums:continue
                 key=(account.account_id,r.campaign_id,str(day))
                 if key in seen:continue
                 seen.add(key)
                 with localcontext() as ctx:
                     ctx.prec=50;amount=r.spend*Decimal(config['rate']);sums[eid]+=amount
+                    if eid == UNASSIGNED and amount:
+                        new_codes[code] = new_codes.get(code, Decimal(0)) + amount
                 # Aggregate only: never expose unknown campaign names through a report.
                 if include_traces and eid != UNASSIGNED:
                     with localcontext() as ctx:
                         ctx.prec = 50
                         cpa = format(r.spend / r.website_leads, 'f') if r.website_leads else None
-                    day_trace[str(r.employee_uuid)].append({'account_id':account.account_id,'campaign_id':r.campaign_id,'name':r.name,'spend':str(r.spend),'currency':r.reset.currency,'rate':config['rate'],'amount':format(amount,'f'),'snapshot':str(r.reset_id),'fetched_at':r.reset.fetched_at.isoformat() if r.reset.fetched_at else None,'basis':r.basis,'website_leads':format(r.website_leads,'f') if r.website_leads is not None else None,'leads_available':r.website_leads is not None,'cpa':cpa,'lead_query':r.reset.lead_query})
+                    day_trace[eid].append({'account_id':account.account_id,'campaign_id':r.campaign_id,'name':r.name,'spend':str(r.spend),'currency':r.reset.currency,'rate':config['rate'],'amount':format(amount,'f'),'snapshot':str(r.reset_id),'fetched_at':r.reset.fetched_at.isoformat() if r.reset.fetched_at else None,'basis':r.basis,'website_leads':format(r.website_leads,'f') if r.website_leads is not None else None,'leads_available':r.website_leads is not None,'cpa':cpa,'lead_query':r.reset.lead_query})
         if set(account_map) != {c['account_id'] for c in configs}:complete=False
         source_complete = bool(configs) and valid_sources == len(configs) and set(account_map) == {c['account_id'] for c in configs}
         if not source_complete:issues.add('CPQC tạm tính từ nguồn đã lấy thành công; còn thiếu tài khoản hoặc ngày. Không phải tổng đầy đủ; chưa dùng để chốt %CPQC hoặc xếp hạng.')
         elif not complete:issues.add('Đã có dữ liệu các tài khoản cấu hình; danh mục nguồn hoặc nhận diện nhân sự chưa được xác nhận đầy đủ.')
         for eid,amount in sums.items():
             observed = valid_sources or any(str(v.employee_uuid)==eid and v.date==day for v in extra)
-            result[(eid,str(day))]={'ad_cost':format(amount,'f') if observed and (amount != 0 or (source_complete and complete)) else None,'cost_complete':complete and source_complete,'cost_sources_complete':source_complete,'policy_uuid':str(policy.pk),'snapshots':sorted(set(snap))}
+            result[(eid,str(day))]={'ad_cost':format(amount,'f') if observed and (amount != 0 or (source_complete and complete)) else None,'cost_complete':complete and source_complete,'cost_sources_complete':source_complete,'policy_uuid':None if getattr(policy,'default',False) else str(policy.pk),'snapshots':sorted(set(snap))}
             result[(eid,str(day))]['cost_window_complete'] = source_complete and window_complete
             traces[(eid,str(day))]=day_trace[eid]
+        # Unassigned cost per Ads code ('' = a name without one), for the "Nhân sự mới" rows. Code prefix and
+        # amount only, never the campaign names; the keys are not people so every per-person reader skips them.
+        for code, amount in new_codes.items():
+            traces[(f'{UNASSIGNED}:{code}', str(day))] = [{'amount': format(amount, 'f')}]
     answer = result, sorted(issues), signature, traces
     _cache_conversion(cache_key, answer)
     return answer
@@ -324,31 +439,46 @@ def _report_cpqc(params,ctx,override=None):
         for key in ('employee_uuid','employee_date'):
             sheet['groups'][key]=[r for r in sheet['groups'][key] if str(r.get('employee_uuid')) in unit_members]
         refs=[e for e in refs if str(e['uuid']) in unit_members]
+    former={str(e['uuid']):e for e in ctx.get('former_employees',[]) if e.get('team_uuid')==team}
+    if google:
+        refs=refs+[e for e in former.values() if e['uuid'] not in {r['uuid'] for r in refs}]
     known={e['uuid'] for e in refs}
     refs += [{'uuid':p['employee_uuid']} for p in sheet['groups']['employee_uuid'] if p['employee_uuid'] not in known]
     product_view = params.get('view') == 'product_day'
     # Product costs need spending traces, not the zero-spend campaign inventory.
     # Coverage still determines confirmed zero versus missing data independently.
     show_unassigned = (ctx.get('team_read_access') or ctx['role'] in {'ceo', 'leader', 'rewards_reader'}) and not params.get('employee') and unit_members is None
+    by_code = {}  # user 26/11/2026: each unmapped Ads code becomes its own "Nhân sự mới" row (GG and FB)
     if google:
-        costs,issues,signature,traces=google_cost.converted(ctx,team,start,end,refs,include_traces=product_view,nonzero_only=product_view,account_uuid=selected_account,include_unassigned=show_unassigned)
-        # Owners found by campaign code but missing from the Sheet roster still get their row.
-        present = {p['employee_uuid'] for p in sheet['groups']['employee_uuid']}
-        named = {str(e['uuid']): e for e in ctx.get('performance_employees', ctx['employees'])}
-        spenders = {eid for (eid, _), data in costs.items() if eid != UNASSIGNED and Decimal(data.get('ad_cost') or '0') != 0}
-        for eid in sorted(spenders - present):
-            person = {'key':f'{team}/{eid}','employee_uuid':eid,'team_uuid':team,
-                      'name':named.get(eid, {}).get('name') or 'Nhân sự trong lịch sử','employee_code':named.get(eid, {}).get('code', '')}
-            sheet['groups']['employee_uuid'].append(person)
-            sheet['groups']['employee_date'].extend({**person,'date':str(day),'value':None,'count':None,'ad_cost':None} for day in period)
+        costs,issues,signature,traces=google_cost.converted(ctx,team,start,end,refs,include_traces=product_view,nonzero_only=product_view,account_uuid=selected_account,include_unassigned=show_unassigned,by_code=by_code)
     else:
         costs,issues,signature,traces=converted(team,start,end,refs,override,include_traces=product_view,nonzero_only=product_view,account_uuid=selected_account,include_unassigned=show_unassigned)
+        for (key, day), rows in (traces.items() if isinstance(traces, dict) else ()):
+            if str(key).startswith(UNASSIGNED + ':') and rows:
+                by_code[(key.split(':', 1)[1], day)] = Decimal(rows[0]['amount'])
+    # Owners found by campaign code (GG), or for FB by the Team's Ads code table (26/11/2026), but missing from the
+    # Sheet roster still get their row. FB adds only code-table owners and only in the whole-Team view, so a person
+    # hidden on purpose (own-row viewers, employee filter) stays hidden.
+    present = {p['employee_uuid'] for p in sheet['groups']['employee_uuid']}
+    named = {str(e['uuid']): e for e in list(ctx.get('performance_employees', ctx['employees'])) + list(former.values())}
+    spenders = {eid for (eid, _), data in costs.items() if eid != UNASSIGNED and Decimal(data.get('ad_cost') or '0') != 0}
+    if not google:
+        # 26/11/2026: also the Team's ERP people named by their MRE code (a late join day hides them from the roster).
+        spenders &= ({owner for _, owner in team_code_owners(team)} | {str(e['uuid']) for e in refs if e.get('code')}) if show_unassigned else set()
+    for eid in sorted(spenders - present):
+        person = {'key':f'{team}/{eid}','employee_uuid':eid,'team_uuid':team,
+                  'name':named.get(eid, {}).get('name') or 'Nhân sự trong lịch sử','employee_code':named.get(eid, {}).get('code', '')}
+        sheet['groups']['employee_uuid'].append(person)
+        sheet['groups']['employee_date'].extend({**person,'date':str(day),'value':None,'count':None,'ad_cost':None} for day in period)
     if unit:
         # User 19/11/2026 (third reminder): GG people go to the GG table, FB people to the FB table; a split
         # Team's two tables never list each other's staff. Someone with cost in this unit always stays.
-        from .ads_units import title_people
+        # User 01/12/2026 (ADR-0094): so does someone with an order of this platform (their sales of the other
+        # platform are counted in the other table, see webcake_reporting.apply_report_sales).
+        from .ads_units import title_people, unit_sellers
         google_staff = title_people(ctx, team, 'GG')
         spenders = {eid for (eid, _), data in costs.items() if eid != UNASSIGNED and Decimal(data.get('ad_cost') or '0') != 0}
+        spenders |= unit_sellers(ctx, team, unit, period)
         keep = (lambda eid: eid in google_staff or eid in spenders) if google else (lambda eid: eid not in google_staff or eid in spenders)
         for key in ('employee_uuid', 'employee_date'):
             sheet['groups'][key] = [r for r in sheet['groups'][key] if keep(str(r.get('employee_uuid')))]
@@ -361,14 +491,64 @@ def _report_cpqc(params,ctx,override=None):
         cell['ratio_applicable'] = daily_ratio_available(cell)
         daily.append(cell)
     people=[{k:p[k] for k in ('key','team_uuid','employee_uuid','name','employee_code')} for p in sheet['groups']['employee_uuid']]
+    for p in people:  # plan approved 20/11/2026: a former person keeps their row, labelled
+        gone = former.get(str(p.get('employee_uuid')))
+        if gone:
+            day = gone.get('left_on')
+            p['name'] = f"{gone.get('name') or p['name']} · đã nghỉ{' ' + day[8:10] + '/' + day[5:7] if day else ''}"
+            p['former'] = True
     unassigned = [costs.get((UNASSIGNED,str(day)),{}) for day in period]
     if show_unassigned and any(Decimal(r.get('ad_cost') or '0') != 0 for r in unassigned):
-        person = {'key':f'{team}/{UNASSIGNED}', 'team_uuid':team, 'employee_uuid':None,
-                  'name':'Chưa phân bổ', 'employee_code':''}
-        people.append(person)
-        for day, data in zip(period, unassigned):
-            daily.append({**person, **data, 'date':str(day), 'count':None, 'value':None,
-                          'ad_cost':data.get('ad_cost'), 'cost_complete':False, 'ratio_applicable':False})
+        rest = {str(day): r.get('ad_cost') for day, r in zip(period, unassigned)}
+        if by_code:
+            # User 26/11/2026: a campaign code nobody is mapped to yet is a new person: one row per code,
+            # with the day it started, so the Leader can pick the ERP person. The rows add up to the old total.
+            # A code that is already someone's ERP or Ads code is not a new person: its campaigns lost their owner
+            # for another reason and stay in "Chưa phân bổ" (never re-assigned by name).
+            known = {' '.join(str(e.get('code') or '').upper().split()) for e in
+                     list(ctx.get('performance_employees', ctx['employees'])) + list(ctx.get('former_employees', []))}
+            known |= {code for code, _ in team_code_owners(team)}
+            codes = sorted({c for c, _ in by_code if c and c not in known}, key=lambda c: (min(d for k, d in by_code if k == c), c))
+            from .ads_code_fix import fixes
+            for code in codes:
+                days = {d: v for (k, d), v in by_code.items() if k == code}
+                from .ads_code_fix import code_person
+                # ADR-0122: the row carries the code's stand-in person, so orders counted under the code land here.
+                person = {'key':f'{team}/{UNASSIGNED}:{code}', 'team_uuid':team, 'employee_uuid':code_person(team, code),
+                          'name':f'Nhân sự mới · {code}', 'employee_code':'', 'new_code':code, 'new_since':min(days),
+                          # ADR-0118: typos fixed to this code (shown with an undo on the row).
+                          'fixed_from':sorted(w for w, r in fixes(team).items() if r == code)}
+                people.append(person)
+                for day in period:
+                    amount = days.get(str(day))
+                    daily.append({**person, 'date':str(day), 'count':None, 'value':None,
+                                  'ad_cost':format(amount,'f') if amount is not None else None,
+                                  'cost_complete':False, 'ratio_applicable':False})
+                    if amount is not None and rest.get(str(day)) is not None:
+                        rest[str(day)] = format(Decimal(rest[str(day)]) - amount, 'f')
+        if any(Decimal(v or '0') != 0 for v in rest.values()):
+            person = {'key':f'{team}/{UNASSIGNED}', 'team_uuid':team, 'employee_uuid':None,
+                      'name':'Chưa phân bổ', 'employee_code':''}
+            people.append(person)
+            for day, data in zip(period, unassigned):
+                daily.append({**person, **data, 'date':str(day), 'count':None, 'value':None,
+                              'ad_cost':rest[str(day)] if Decimal(rest[str(day)] or '0') != 0 else None,
+                              'cost_complete':False, 'ratio_applicable':False})
+    if (ctx.get('team_read_access') or ctx['role'] in {'ceo', 'leader', 'rewards_reader'}) and not params.get('employee'):
+        # ADR-0122 (user 02/12/2026): orders counted under a code nobody holds get the code's "Nhân sự mới" row even
+        # with no cost yet (and in a GG/FB unit table, where the cost rows are not split by code).
+        from .ads_code_fix import unowned_code_sales, fixes as code_fixes
+        have = {p.get('new_code') for p in people if p.get('new_code')}
+        for code, stand_in, since in unowned_code_sales(team, period):
+            if code in have:
+                continue
+            person = {'key':f'{team}/{UNASSIGNED}:{code}', 'team_uuid':team, 'employee_uuid':stand_in,
+                      'name':f'Nhân sự mới · {code}', 'employee_code':'', 'new_code':code, 'new_since':since,
+                      'fixed_from':sorted(w for w, r in code_fixes(team).items() if r == code)}
+            people.append(person)
+            for day in period:
+                daily.append({**person, 'date':str(day), 'count':None, 'value':None, 'ad_cost':None,
+                              'cost_complete':False, 'ratio_applicable':False})
     result=summarize_report(daily,people,period,{team:True},'facebook_sheet')
     result['issues']=issues;result['source_signature']=signature
     account_ids = {str(a.pk): (a.customer_id if google else a.account_id) for a in accounts}
@@ -433,10 +613,20 @@ def product_costs(period, costs, traces, visible_ids, team=None, account_names=N
     details = {}
     references = {}
     resolved_names = {}
+    manual = {}
     for (eid, day), rows in traces.items():
         if eid not in visible_ids:
             continue
         for row in rows:
+            if row.get('manual'):
+                # ADR-0112: a typed row names its product; one detail row per typed row (editable on its own).
+                product = row['product']
+                key = (product, day)
+                with localcontext() as ctx:
+                    ctx.prec = 50
+                    amounts[key] = amounts.get(key, Decimal(0)) + Decimal(row['amount'])
+                manual[(day, product, eid, row['manual_uuid'])] = row
+                continue
             google = row.get('platform') == 'google'
             if (google, row['name']) not in resolved_names:
                 if google:
@@ -492,6 +682,12 @@ def product_costs(period, costs, traces, visible_ids, team=None, account_names=N
                     **({'unrecognized_code': key[6]} if len(key) > 6 else {}),
                     'source_row': hashlib.sha256(json.dumps(list(key)).encode()).hexdigest()[:24]}
                    for key, (amount, spend) in sorted(details.items())]
+    detail_rows += [{'date': day, 'product': product, 'product_uuid': references.get(product), 'employee_uuid': eid,
+                     'currency': r['currency'], 'rate': r['rate'], 'ad_cost': r['amount'], 'note': r['note'],
+                     'ads_spend': r['spend'], 'account_name': r['account_label'], 'manual': True, 'manual_uuid': uuid,
+                     'created_by': r['created_by'], 'version': r['version'], 'source_row': 'manual:' + uuid}
+                    for (day, product, eid, uuid), r in sorted(manual.items())]
+    detail_rows.sort(key=lambda r: (r['date'], r['product'], str(r['employee_uuid'])))
     return {'rows': rows, 'days': days, 'ad_cost': total, 'details': detail_rows,
             'complete': bool(days) and all(d['complete'] for d in days)}
 

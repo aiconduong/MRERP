@@ -17,7 +17,8 @@ class ReportIntegrityTests(TestCase):
 
     def test_unassigned_money_is_retained_without_exposing_campaigns(self):
         self.publish()
-        CampaignDay.objects.update(employee_uuid=None, team_uuid=None)
+        # Unknown ownership = held for review (26/11/2026: a never-owned row named with a current ERP code is that person's).
+        CampaignDay.objects.update(employee_uuid=None, team_uuid=None, basis='review_required')
         source_before = list(CampaignDay.objects.values())
         result = self.report(to='2026-10-01').data
         self.assertEqual(CampaignDay.objects.get().spend, Decimal('82.32'))

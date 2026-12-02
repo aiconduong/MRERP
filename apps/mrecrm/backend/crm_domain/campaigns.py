@@ -190,6 +190,9 @@ class ConnectionsView(CampaignView):
                             raise MetaError('invalid_data')
                         CampaignAccount.objects.update_or_create(connection=connection, account_id=key, defaults={k: v for k, v in data.items() if k != 'account_id'} | {'available': True})
                 CampaignReset.objects.filter(account__connection=connection, status__in=ACTIVE).update(status='failed', error_code='revision', finished_at=timezone.now(), payload={})
+                # ADR-0108: the shared source gets the same read schedule as a Team's own token.
+                from .team_cost_setup import ensure
+                ensure(connection, request.auth['employee_uuid'])
             return Response({'configured': True, 'revision': connection.revision, 'accounts': [account_info(a) for a in accounts_in_scope(request.auth, team)]})
         except MetaError as exc:
             return Response({'detail': str(exc)}, status=400)

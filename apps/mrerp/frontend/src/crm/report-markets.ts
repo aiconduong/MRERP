@@ -6,11 +6,16 @@ export const MARKETS = [
   { code: 'TH', name: 'Thái Lan', currency: 'THB' },
   { code: 'MY', name: 'Malaysia', currency: 'MYR' },
 ] as const
-export type Market = typeof MARKETS[number]
+export type Market = { code: string; name: string; currency: string }
 
 export const marketTeams = (context: CRMContext, code: string) => context.teams.filter(t => t.market === code)
-/** Markets that have at least one Team this viewer may read, in a fixed order. */
-export const availableMarkets = (context: CRMContext) => MARKETS.filter(m => marketTeams(context, m.code).length)
+/** Markets that have at least one Team this viewer may read: the known ones first, then any other market ERP
+ * sends (ADR-0108: a new market needs no code change; it shows under its ERP code until named here). */
+export const availableMarkets = (context: CRMContext): Market[] => {
+  const used = [...new Set(context.teams.map(t => t.market).filter((m): m is string => !!m))]
+  const known: readonly Market[] = MARKETS
+  return [...known.filter(m => used.includes(m.code)), ...used.filter(c => !known.some(m => m.code === c)).sort().map(code => ({ code, name: code, currency: '' }))]
+}
 export const teamMarket = (context: CRMContext, team: string) => context.teams.find(t => t.uuid === team.split(':')[0])?.market || ''
 export const mixedTeams = (context: CRMContext) => context.teams.filter(t => (t.markets?.length ?? 0) > 1)
 

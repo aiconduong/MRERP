@@ -2,7 +2,7 @@
 import re
 import unicodedata
 
-VERSION = 'product-reference-v2'
+VERSION = 'product-reference-v4'
 UNKNOWN = 'Chưa xác định sản phẩm'
 PLACEHOLDERS = {'', 'product', 'undefined', 'null', 'none'}
 
@@ -93,9 +93,19 @@ def campaign_candidate(name):
     return ' '.join(body.split()) if not any(c in body for c in '-[]') else ''
 
 
+def sheet_segment(name):
+    """Accounting Sheet rule (user-confirmed 17/11/2026): the product is the third '-' segment."""
+    parts = str(name or '').split('-')
+    return ' '.join(parts[2].split()) if len(parts) >= 3 else ''
+
+
 def load_catalog(team):
+    """One product report read used to build this index five times (~0.2 s, 26/11/2026). Inside one report read
+    (one database snapshot) it is built once; callers only read it. Outside a report read it is always fresh."""
     from .models import ProductReference
-    return Catalog(ProductReference.objects.filter(team_uuid=team).values('uuid', 'name', 'name_key', 'aliases', 'version'))
+    from .request_memo import remember
+    return remember(('product-catalog', str(team)), lambda: Catalog(
+        ProductReference.objects.filter(team_uuid=team).values('uuid', 'name', 'name_key', 'aliases', 'version')))
 
 
 def result(reason, product=None, source=''):
@@ -120,10 +130,36 @@ def resolve_campaign(name, catalog):
     exact = lookup(body, catalog)
     if exact['reason'] != 'unknown_product':
         return {**exact, 'source': 'campaign_exact'}
+    # Same as the accounting Sheet: NAME-VIT-PRODUCT-anything. Catalogue match only.
+    segment = sheet_segment(name)
+    if segment:
+        sheet = lookup(segment, catalog)
+        if sheet['reason'] == 'matched':
+            return {**sheet, 'source': 'campaign_sheet_segment'}
+    # Prod 01/12/2026 (Trend): product names with hyphens (HEAVY-DUTY …) break the segment rule. A catalog name
+    # at the start of the body, followed by '-' or the end, names the product; the longest name wins.
+    start = catalog_prefix(body, catalog)
+    if start:
+        return {**lookup(start, catalog), 'source': 'campaign_catalog_prefix'}
     candidate = campaign_candidate(name)
     if candidate:
         return {**lookup(candidate, catalog), 'source': 'campaign_suffix'}
     return result('unrecognized_campaign_suffix')
+
+
+def catalog_prefix(body, catalog):
+    """The longest catalog name or alias (as a key) that the campaign body starts with, then '-' or the end."""
+    text = key(repair_encoding(body))
+    names = getattr(catalog, 'prefix_keys', None)
+    if names is None:
+        names = sorted({k for p in catalog for k in (key(p['name']), *(key(a) for a in p.get('aliases', []))) if k},
+                       key=len, reverse=True)
+        if isinstance(catalog, Catalog):
+            catalog.prefix_keys = names
+    for k in names:
+        if text.startswith(k) and (len(text) == len(k) or re.match(r'\s*-', text[len(k):])):
+            return k
+    return ''
 
 
 def webcake_evidence(payload):
@@ -135,13 +171,32 @@ def webcake_evidence(payload):
     return explicit, choices
 
 
-PURCHASE = re.compile(r'^\s*Buy\s+(?:\d+\s+Books?\b|Combo\b)', re.I)
+def product_name_fields(payload):
+    """Distinct `product_name` values of the form (Trend pages), placeholders left out."""
+    from .webcake_form_mapping import selected_fields
+    seen = {}
+    for path, value in selected_fields(payload):
+        if path.endswith('.product_name') and key(value) not in PLACEHOLDERS:
+            seen.setdefault(key(value), (path, ' '.join(value.split())))
+    return list(seen.values())
+
+
+def form_product_names(payload):
+    """The form's own product name (Trend `product_name`) when nothing else names the product: a catalog
+    candidate (user 01/12/2026: "Tự thêm vào danh mục"). Never an offer or combo title."""
+    explicit, choices = webcake_evidence(payload)
+    named = product_name_fields(payload)
+    return [named[0][1]] if not explicit and not choices and len(named) == 1 else []
+
+
+# "Buy 1: X" (non-book items such as a USB) is a single purchase like "Buy 1 Book: X".
+PURCHASE = re.compile(r'^\s*Buy\s+(?:\d+\s+Books?\b|Combo\b|1\s*:)', re.I)
 
 
 def purchase_titles(value):
     """Return (single purchase, explicit titles). Never choose a combo's first book."""
     label = value.split('=', 1)[0].strip()
-    single = re.match(r'^\s*Buy\s+1\s+Book\b\s*:?\s*(.*)$', label, re.I)
+    single = re.match(r'^\s*Buy\s+1(?:\s+Book\b\s*:?|\s*:)\s*(.*)$', label, re.I)
     quoted = [v.strip() for v in re.findall(r'["“]([^"”]+)["”]', label) if v.strip()]
     if single:
         tail = single[1].strip()
@@ -183,8 +238,15 @@ def resolve_webcake(payload, catalog):
         # describe offers/bundles and can use different book titles; they are only
         # a fallback, never an automatically inferred alias or a primary override.
         return {**matches[0], 'source': explicit[0][0]}
+    if not choices:
+        # Prod 01/12/2026: Trend forms name the product in fields.radio.product_name ("Buy 1 Can…" is only the
+        # offer). Read it only here, when no product field and no "Buy …" choice decided the product.
+        named = product_name_fields(payload)
+        if len(named) == 1:
+            return {**lookup(named[0][1], catalog), 'source': named[0][0]}
+        return result('missing_selection' if not named else 'conflicting_product_fields')
     if len(choices) != 1:
-        return result('missing_selection' if not choices else 'multiple_selections')
+        return result('multiple_selections')
     path, _ = choices[0]
     if not single or len(titles) != 1:
         return result('combo_primary_unknown', source=path)

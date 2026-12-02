@@ -2,7 +2,8 @@ import { isAdsTitle } from '../components/PlatformIcons'
 import { historyBounds, limitHistory } from './history-access'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { request } from '../api'
-import { type CRMContext, type Report } from './crm-api'
+import { type CRMContext, type ProductCostDetail, type Report } from './crm-api'
+import { canChangeManual, ManualCostEditor, type ManualOptions } from './ManualCostEditor'
 import { CRMProductCosts } from './CRMProductCosts'
 import { SelectiveSyncPanel } from './SelectiveSyncPanel'
 import { ReportFacebookReset } from './ReportFacebookReset'
@@ -47,6 +48,16 @@ export function CRMAdvertisingWorkspace({ context }: { context: CRMContext }) {
   const canSync = context.role === 'ceo' || context.role === 'leader'
   const people = (context.performance_employees ?? context.employees).filter(person => person.team_uuid === team && inUnit(person, unit) && isAdsTitle(person.job_title) && !['leader', 'manager', 'ceo'].includes(person.rank ?? ''))
   const refresh = useCallback(() => setRevision(value => value + 1), [])
+  // ADR-0112: typed ad costs (Leader/CEO for the Team, Ads staff for themselves). Not in the GG unit.
+  const [manual, setManual] = useState<{ team: string; options: ManualOptions } | null>(null)
+  const [editor, setEditor] = useState<{ row?: ProductCostDetail; remove?: boolean } | null>(null)
+  useEffect(() => {
+    if (!team || unit === 'GG') { setManual(null); return }
+    let live = true
+    request<ManualOptions>(`/api/v1/crm/ads/manual-costs/?team=${encodeURIComponent(team)}`).then(options => { if (live) setManual({ team, options }) }).catch(() => { if (live) setManual(null) })
+    return () => { live = false }
+  }, [team, unit, context])
+  const manualOptions = manual?.team === team ? manual.options : null
   useEffect(() => {
     const pop = () => { setSearch(advertisingSearch(window.location.search, context)); setDataOpen(false) }
     window.addEventListener('popstate', pop)
@@ -108,8 +119,8 @@ export function CRMAdvertisingWorkspace({ context }: { context: CRMContext }) {
   return <section className="crm-report-workspace crm-advertising" aria-label="Chi phí quảng cáo theo sản phẩm">
     {canSync && <SelectiveSyncPanel key={team} lastUpdated={lastUpdated} team={team} from={from} to={to} actionsTarget={actions} onRefresh={refresh} loading={loading} deferPolling={initialPending} onData={() => setDataOpen(true)}/>}
     {context.role === 'ads' && <ReportFacebookReset key={`${team}/${from}/${to}`} team={team} from={from} to={to} open={dataOpen} deferPolling={initialPending && !dataOpen} onComplete={refresh} actionsTarget={actions} onOpen={() => setDataOpen(true)}/>}
-    {dataOpen && <section className="report-data-panel" aria-label="Cấu hình chi phí"><header><strong>Cấu hình chi phí</strong><button onClick={() => setDataOpen(false)}>Đóng</button></header>{context.role === 'ceo' && unit !== 'GG' ? <CpqcSettings key={`${team}/${from}/${to}`} team={team} from={from} to={to} onSaved={refresh}/> : <p>{unit === 'GG' ? 'Tỷ giá khối GG sửa ở ô PhP/VND, góc trái bảng Tổng hợp MKT trong Báo cáo chi phí.' : 'Quy tắc chi phí do CEO quản lý. Lịch và tiến độ nằm trong Chi tiết đồng bộ.'}</p>}</section>}
-    {unit === 'GG' && !!report?.product_costs?.unrecognized_codes?.length && <p className="crm-sales-sample-note" role="status">Mã {report.product_costs.unrecognized_codes.join(', ')} chưa có trong ERP — thêm nhân sự đúng mã để tự gán.</p>}
+    {dataOpen && <section className="report-data-panel" aria-label="Cấu hình chi phí"><header><strong>Cấu hình chi phí</strong><button onClick={() => setDataOpen(false)}>Đóng</button></header>{context.role === 'ceo' && unit !== 'GG' ? <CpqcSettings key={`${team}/${from}/${to}`} team={team} from={from} to={to} onSaved={refresh}/> : <p>{unit === 'GG' ? 'Chi phí Google (USD) đổi theo ô USD/VND, góc trái bảng Tổng hợp MKT trong Báo cáo chi phí. Mã Ads trên tên camp gắn với nhân sự ở Cấu hình kết nối → Google Ads.' : 'Quy tắc chi phí do CEO quản lý. Lịch và tiến độ nằm trong Chi tiết đồng bộ.'}</p>}</section>}
+    {unit === 'GG' && !!report?.product_costs?.unrecognized_codes?.length && <p className="crm-sales-sample-note" role="status">Mã Ads chưa gắn người đang tiêu tiền: <b>{report.product_costs.unrecognized_codes.join(', ')}</b>. Chi phí tạm vào "Chưa nhận diện"; gắn mã thì chi phí cũ tự về đúng người. <a href={`/crm/webcake?team=${encodeURIComponent(team)}&tab=cpqc&source=google`}>Gắn mã</a></p>}
     <section ref={frame} className="crm-sales-frame crm-advertising-frame" aria-label="Bảng chi phí sản phẩm">
       <div className="ads-primary-toolbar ads-compact-toolbar">
         <h1 className="sr-only">Quảng cáo</h1>
@@ -119,13 +130,15 @@ export function CRMAdvertisingWorkspace({ context }: { context: CRMContext }) {
         <label className="ads-filter"><span className="sr-only">Tài khoản chạy</span><select aria-label="Tài khoản chạy" value={params.get('account') || ''} onChange={e => apply({ account: e.target.value })}><option value="">Tất cả tài khoản</option>{report?.accounts?.map(a => <option key={a.uuid} value={a.uuid}>{a.name}</option>)}{params.get('account') && !report?.accounts?.some(a => a.uuid === params.get('account')) && <option value={params.get('account')!}>Tài khoản đã chọn</option>}</select></label>
         <span className="ads-product-tools" ref={setProductTools}/>
         <div className="report-collection-actions" ref={setActions}/>
+        {manualOptions?.can_add && <button className="manual-cost-add" disabled={!report} onClick={() => setEditor({})}>+ Thêm dòng</button>}
         <button disabled={!team || loading} onClick={refresh}>{loading ? 'Đang tải…' : 'Làm mới bảng'}</button>
       </div>
       {error && !report ? <div className="crm-error" role="alert"><p>{error}</p><button onClick={refresh}>Thử lại</button></div> : !team ? <div className="empty" role="status"><h2>Chọn Team để xem chi phí</h2><p>Chọn Team và kỳ báo cáo ở phía trên.</p></div> : <>
         {loading && <p className="advertising-refresh-status" role="status">{report ? 'Đang cập nhật · Đang hiển thị bản đã tải trước đó.' : 'Đang tải chi phí…'}</p>}
         {error && report && <div className="advertising-refresh-error" role="alert">{error} <button onClick={refresh}>Thử lại</button></div>}
-        {report?.product_costs ? <CRMProductCosts key={search} data={report.product_costs} density="compact" accountFilter={false} toolsTarget={productTools}/> : report && !loading && <div className="empty" role="status"><h2>Chưa có chi phí chi tiết</h2><p>Nguồn đã công bố chưa có chi tiết sản phẩm trong kỳ này.</p></div>}
+        {report?.product_costs ? <CRMProductCosts key={search} data={report.product_costs} density="compact" accountFilter={false} toolsTarget={productTools} manual={manualOptions ? { canChange: row => canChangeManual(manualOptions, row, context.employee_uuid), onEdit: row => setEditor({ row }), onDelete: row => setEditor({ row, remove: true }) } : undefined}/> : report && !loading && <div className="empty" role="status"><h2>Chưa có chi phí chi tiết</h2><p>Nguồn đã công bố chưa có chi tiết sản phẩm trong kỳ này.</p></div>}
       </>}
     </section>
+    {editor && manualOptions && <ManualCostEditor key={editor.row?.manual_uuid ?? 'new'} team={team} options={manualOptions} row={editor.row} startDelete={editor.remove} products={(report?.product_costs?.rows ?? []).map(r => r.name)} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); refresh() }}/>}
   </section>
 }

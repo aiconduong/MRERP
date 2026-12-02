@@ -70,6 +70,13 @@ def fetch_context(request, *, rewards=False):
     if not rewards:
         from .history_access import unrestricted
         data['history_unrestricted'] = unrestricted(data)
+        from .ads_units import with_google_units
+        try:
+            with_google_units(data)  # ADR-0108
+        except Exception:  # noqa: BLE001 - a unit list is presentation; never block sign-in on it
+            pass
+        from .erp_ads_codes import sync_quietly
+        sync_quietly(data)  # ADR-0121: Ads codes on ERP profiles fill the Team's code table
     if not rewards and method == 'POST' and data.get('team_read_access'):
         # Broader read access never grants mutation access, including to a
         # Backoffice Leader whose readable Teams exceed managed Teams.
@@ -77,7 +84,7 @@ def fetch_context(request, *, rewards=False):
             raise PermissionDenied('Chỉ có quyền xem dữ liệu CRM.')
         data['teams'] = data.get('write_teams', [])
         ids = {t['uuid'] for t in data['teams']}
-        for key in ('employees', 'performance_employees'):
+        for key in ('employees', 'performance_employees', 'former_employees'):
             data[key] = [e for e in data.get(key, []) if e['team_uuid'] in ids]
         data['team_read_access'] = False
         data['company_scope'] = data.get('company_scope', False) and data['role'] in {'ceo', 'accountant'}

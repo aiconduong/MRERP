@@ -80,25 +80,25 @@ test('Product Ads tabs keep the same table on success and failed selection; no d
   const before = await geometry()
   for (const code of ['LINHTX', 'LUYENEDU', 'Tổng hợp sản phẩm']) {
     state.hold = true
-    await page.getByRole('link', { name: code, exact: true }).click()
+    await page.locator('.report-person-menu').evaluate((d: HTMLDetailsElement) => { d.open = true }); await page.getByRole('link', { name: code, exact: true }).click()
     // A remembered or prefetched tab shows at once (ADR-0081, product-tab-prefetch.spec);
     // otherwise the previous table stays in place. Either way the table never jumps.
     await expect(page.locator('.product-report-data')).toBeVisible()
     expect(await geometry()).toEqual(before)
     await release()
-    await expect(page.getByRole('link', { name: code, exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('.crm-report-tabs a[aria-current=page]')).toHaveText(code)
     await expect(ledger).toHaveAttribute('data-stable', 'yes')
     expect(await geometry()).toEqual(before)
   }
   state.fail = true
-  await page.getByRole('link', { name: 'LINHTX', exact: true }).click()
+  await page.locator('.report-person-menu').evaluate((d: HTMLDetailsElement) => { d.open = true }); await page.getByRole('link', { name: 'LINHTX', exact: true }).click()
   await expect(page.getByRole('alert')).toBeVisible()
   expect(await geometry()).toEqual(before)
   // The link keeps the requested person (Retry loads it); the previous table stays in place.
-  await expect(page.getByRole('link', { name: 'LINHTX', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('.report-ads-tab[aria-current=page]')).toHaveText('LINHTX')
   state.fail = false
   await page.getByRole('button', { name: 'Thử lại', exact: true }).click()
-  await expect(page.getByRole('link', { name: 'LINHTX', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('.report-ads-tab[aria-current=page]')).toHaveText('LINHTX')
   expect(await geometry()).toEqual(before)
   expect(state.documents).toBe(0); expect(state.writes).toBe(0)
 })

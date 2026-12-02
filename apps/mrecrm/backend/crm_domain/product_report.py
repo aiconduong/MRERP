@@ -17,7 +17,8 @@ from .models import WebcakeReportOrder, WebcakeWebhookInbox, ProductReference
 from .report_snapshot import report_snapshot
 from .sales_amount import sales_amount, webcake_shipping, vnd, rate_config
 from .ads_participation import ads_employee_ids
-from .report_cache import cached_report
+from .report_cache import STALE_SECONDS, cached_report
+from .report_microcache import micro_cached
 
 UNKNOWN = 'unknown'
 UNKNOWN_NAME = 'Chưa xác định sản phẩm'
@@ -47,8 +48,9 @@ def parameters(params, ctx):
         if employee and employee != ctx['employee_uuid']:
             raise PermissionDenied('Chỉ xem dữ liệu trong phạm vi được cấp.')
         employee = ctx['employee_uuid']
-    if employee and employee not in {e['uuid'] for e in ctx.get('performance_employees', ctx['employees'])
-                                   if e['team_uuid'] == team} & ads_employee_ids(ctx):
+    from .report_tabs import allowed_targets
+    if employee and employee not in ({e['uuid'] for e in ctx.get('performance_employees', ctx['employees'])
+                                      if e['team_uuid'] == team} & ads_employee_ids(ctx)) | allowed_targets(ctx, team):
         raise PermissionDenied('Nhân sự Ads ngoài phạm vi Team.')
     from .ads_units import selected_unit
     selected_unit(ctx, team, params.get('unit'))  # ADR-0092/0094: validates the unit early
@@ -76,35 +78,64 @@ def product_filter(value, team):
     return load_catalog(team).redirects.get(str(product), str(product))
 
 
-def sales_rows(base, team, period, catalog):
+def unit_orders(base, qs):
+    """User 01/12/2026 (ADR-0094): a GG/FB table's products come from the orders of that platform only, the same
+    orders its sales column counts (webcake_reporting.apply_report_sales)."""
+    unit = base.get('sales_unit')
+    if not unit:
+        return qs
+    from .ads_units import platform_q
+    return qs.filter(platform_q(unit['unit'], unit['google_staff']))
+
+
+def sales_rows(base, team, period, catalog, payloads=False):
     """Only orders actually contributing to MKT; overlapping historical cells stay historical."""
     active = {(r['employee_uuid'], r['date']) for r in base['groups']['employee_date']
               if r.get('sales_origin') == 'webcake'}
     employees = {e for e, _ in active if e}
+    # ADR-0122: orders counted under an Ads code count for whoever holds the code now.
+    from .ads_code_fix import sources_of, target_of
+    sources = sources_of(team, employees)
     # Plain values, not model instances: only what this projection and its callers read
     # (order_ids, product_unknown). Building ~3 Django objects per order was the slow part.
+    # 26/11/2026: the money reads only these three shipping keys (as apply_report_sales does), and an order received
+    # by webhook takes its product from the inbox payload; the whole source JSON is read only for the other orders.
     fields = ('order_id', 'date', 'amount', 'currency', 'binding__employee_uuid', 'binding__page_id',
-              'source__organization_id', 'source__display_id', 'source__page_name', 'source__details')
+              'source__organization_id', 'source__display_id', 'source__page_name', 'source_id',
+              'source__details__normalized__version', 'source__details__normalized__shipping',
+              'source__details__shipping_fee')
     rows = [SimpleNamespace(order_id=v[0], date=v[1], amount=v[2], currency=v[3],
                             binding=SimpleNamespace(employee_uuid=v[4], page_id=v[5]),
-                            source=SimpleNamespace(organization_id=v[6], display_id=v[7], page_name=v[8], details=v[9]))
-            for v in WebcakeReportOrder.objects.filter(state='accepted', binding__reporting_enabled=True,
-                binding__team_uuid=team, binding__employee_uuid__in=employees, date__range=(period[0], period[-1]))
+                            source=SimpleNamespace(organization_id=v[6], display_id=v[7], page_name=v[8], pk=v[9]),
+                            shipping={'normalized': {'version': v[10], 'shipping': v[11]}, 'shipping_fee': v[12]})
+            for v in unit_orders(base, WebcakeReportOrder.objects.filter(state='accepted', binding__reporting_enabled=True,
+                binding__team_uuid=team, binding__employee_uuid__in=sources, date__range=(period[0], period[-1])))
                 .values_list(*fields).iterator(chunk_size=2000)]
     inbox = {(org, str(page), display): payload for org, page, display, payload in
-             WebcakeWebhookInbox.objects.filter(team_uuid=team, employee_uuid__in=employees,
+             WebcakeWebhookInbox.objects.filter(team_uuid=team, employee_uuid__in=sources,
                 source_day__range=(period[0], period[-1])).values_list('organization_id', 'page_id', 'display_id', 'payload')}
+    def inbox_key(row):
+        return row.source.organization_id, str(row.binding.page_id), row.source.display_id
+    needed = [row.source.pk for row in rows
+              if (target_of(team, row.binding.employee_uuid), str(row.date)) in active and inbox_key(row) not in inbox]
+    from .models import WebcakeSourceOrder
+    details = {}
+    for start in range(0, len(needed), 2000):
+        details.update(WebcakeSourceOrder.objects.filter(pk__in=needed[start:start + 2000]).values_list('pk', 'details'))
     from .request_memo import remember
-    rates = {month: remember(('sales-rate', str(team), month), lambda month=month: rate_config(team, month))['rate']
+    rates = {month: remember(('sales-rate', str(team), month), lambda month=month: rate_config(team, month))
              for month in {str(day)[:7] for day in period}}
     for row in rows:
-        eid, day = str(row.binding.employee_uuid), str(row.date)
+        eid, day = target_of(team, row.binding.employee_uuid), str(row.date)
         if (eid, day) not in active:
             continue
-        payload = inbox.get((row.source.organization_id, str(row.binding.page_id), row.source.display_id), row.source.details)
+        key = inbox_key(row)
+        payload = inbox[key] if key in inbox else details[row.source.pk]
         reference = resolve_webcake(payload, catalog)
-        native, complete = sales_amount(row.amount, webcake_shipping(row.source.details))
-        yield row, reference, vnd(native, row.currency, rates[day[:7]]), complete
+        native, complete = sales_amount(row.amount, webcake_shipping(row.shipping))
+        amount = vnd(native, row.currency, rates[day[:7]])
+        # Detail views (unknown-product breakdown) also need the form payload.
+        yield (row, reference, amount, complete, payload) if payloads else (row, reference, amount, complete)
 
 
 def project(base, team, period, catalog):
@@ -212,6 +243,16 @@ def project(base, team, period, catalog):
     return result
 
 
+def only_row(base, employee, team, period):
+    """The Team report narrowed to one person row (sums rebuilt from that row only)."""
+    from .sheet_metrics import summarize_report
+    people = [r for r in base['groups']['employee_uuid'] if str(r.get('employee_uuid')) == employee]
+    daily = [r for r in base['groups']['employee_date'] if str(r.get('employee_uuid')) == employee]
+    from .sheet_metrics import person_refs
+    narrowed = summarize_report([dict(r) for r in daily], person_refs(people), period, {team: True}, base.get('source', 'facebook_sheet'))
+    return {**base, **narrowed, 'product_costs': base.get('product_costs')}
+
+
 def build_report(params, ctx):
     team, period, employee = parameters(params, ctx)
     q = with_unit({'team':team, 'from':str(period[0]), 'to':str(period[-1]), 'view':'product_day'}, params, ctx, team)
@@ -222,7 +263,12 @@ def build_report(params, ctx):
     team_base = team_base_report(q, ctx)
     # Restricted Ads: the "Team" base already is exactly this employee's report.
     same = employee and q.get('employee') == employee
-    base = report_cpqc({**q, 'employee':employee}, ctx) if employee and not same else team_base
+    from .ads_code_fix import code_targets
+    if employee and not same and employee in {t for t, _, owned in code_targets(team).values() if not owned}:
+        # ADR-0122: a code tab whose code nobody holds yet reads the code's own "Nhân sự mới" row of the Team table.
+        base = only_row(team_base, employee, team, period)
+    else:
+        base = report_cpqc({**q, 'employee':employee}, ctx) if employee and not same else team_base
     result = project(base, team, period, load_catalog(team))
     allowed = ads_employee_ids(ctx)
     roster = team_base['groups']['employee_uuid']
@@ -256,7 +302,8 @@ def screen_payload(result):
 
 class ProductReportView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
-    @cached_report(ttl=600, max_bytes=4 * 1024 * 1024, stale_ttl=1800, shared=True)
+    @micro_cached(seconds=10)  # 26/11 load test: tab clicks repeat the same read within seconds
+    @cached_report(ttl=600, max_bytes=4 * 1024 * 1024, stale_ttl=STALE_SECONDS, shared=True)
     def get(self, request):
         return Response(screen_payload(build_report(request.query_params, request.auth)))
 
@@ -302,6 +349,7 @@ class ProductSourcesView(APIView):
             if day in base.get('historical_periods', []):
                 continue
             for entry in entries:
+                if entry.get('manual'): continue  # ADR-0112: typed costs are not campaigns
                 if entry['name'] not in resolved: resolved[entry['name']] = resolve_campaign(entry['name'], catalog)
                 if (resolved[entry['name']]['product_uuid'] or UNKNOWN) == pid:
                     rows.append({**entry,'employee_uuid':eid,'date':day})

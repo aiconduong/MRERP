@@ -151,7 +151,15 @@ def run_schedule(key):
                 row.state = batch.status; row.save(update_fields=['state'])
             return
         try:
-            ctx = automation_context(row.actor_uuid, connection.team_uuid)
+            from .automation_context import team_automation
+            ctx = team_automation(row.actor_uuid, connection.team_uuid, fetch=automation_context)
+            if str(ctx['employee_uuid']) != str(row.actor_uuid):
+                # ADR-0108: the person who set the schedule lost CEO/Leader rights; another one still holds them.
+                Audit.objects.create(actor_uuid=ctx['employee_uuid'], action='campaign.schedule_actor_replaced', kind='campaign',
+                                     object_uuid=connection.pk, before={'actor_uuid': str(row.actor_uuid)},
+                                     after={'actor_uuid': str(ctx['employee_uuid'])})
+                row.actor_uuid = ctx['employee_uuid']
+                row.save(update_fields=['actor_uuid'])
             if row.mode == 'selective':
                 from .selective_sync import tick
                 if tick(row, ctx, now):

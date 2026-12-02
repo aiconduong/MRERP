@@ -38,12 +38,12 @@ test('Ads tabs prefetch one at a time, show instantly, and stop on a click', asy
 
   // A prefetched tab shows its own table at once while its fresh numbers load.
   state.hold = true
-  await page.getByRole('link', { name: 'TRUNGHM', exact: true }).click()
+  await page.locator('.report-person-menu').evaluate((d: HTMLDetailsElement) => { d.open = true }); await page.getByRole('link', { name: 'TRUNGHM', exact: true }).click()
   await expect(page.locator('.ads-ledger')).toContainText('Sách p2')
   await expect(page.locator('.product-report-data')).not.toHaveAttribute('inert', '')
   await expect.poll(() => state.releases.length).toBeGreaterThan(0)
   state.hold = false; state.releases.splice(0).forEach(r => r())
-  await expect(page.getByRole('link', { name: 'TRUNGHM', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('.report-ads-tab[aria-current=page]')).toHaveText('TRUNGHM')
 
   // Everything is already remembered for this data version: no further prefetch.
   const before = state.prefetch.length

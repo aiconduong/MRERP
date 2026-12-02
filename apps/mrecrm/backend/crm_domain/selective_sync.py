@@ -263,9 +263,12 @@ def tick(row,ctx,now):
         if batch.status == 'paused':
             row.state=batch.status;row.save(update_fields=['state']);return True
         # Recover batches left blocked by the previous worker on an account error.
-        if batch.status == 'blocked' and batch.error_code in {'invalid_data', 'account_permission', 'network', 'timeout'}:
+        if batch.status == 'blocked' and batch.error_code in {'invalid_data', 'account_permission', 'network', 'timeout', 'internal'}:
             failed = list(batch.items.filter(job__status='failed').select_related('job'))
-            if failed and all(isolated_failure(batch, item) for item in failed):
+            # 27/11/2026: a non-shared error still under 3 tries is retried (bounded by attempts), not left blocked.
+            from .campaign_collection import FATAL
+            if failed and all(isolated_failure(batch, item) or (item.job.error_code not in FATAL and item.attempts < 3)
+                              for item in failed):
                 batch.status = 'collecting'
                 batch.retry_at = None
                 batch.save(update_fields=['status', 'retry_at'])
@@ -385,7 +388,7 @@ def status_data(row,ctx):
 
 
 def money_check(team, start, end, ctx):
-    from .cpqc import sources, converted
+    from .cpqc import sources, converted, policy_for, is_vit
     accounts,covers,policies,signature=sources(team,start,end)
     from .employee_cpqc import overlays, scoped_rows
     extra=overlays(accounts,start,end,covers)
@@ -395,7 +398,7 @@ def money_check(team, start, end, ctx):
     sums={k:Decimal(0) for k in ('source','assigned','unassigned','excluded')};missing=set()
     for cover in covers:
         account=next(a for a in accounts if a.pk==cover.account_id)
-        policy=next((p for p in reversed(policies) if p.date_from<=cover.date<=p.date_to),None)
+        policy=policy_for(policies,cover.date)
         config=next((c for c in policy.rules['accounts'] if c['account_id']==account.account_id),None) if policy else None
         if not config or config['currency']!=cover.reset.currency:
             missing.add('missing_policy_or_currency')
@@ -403,12 +406,14 @@ def money_check(team, start, end, ctx):
         cover=by_key.get((r.reset_id,r.date))
         if not cover:continue
         account=next(a for a in accounts if a.pk==cover.account_id)
-        policy=next((p for p in reversed(policies) if p.date_from<=r.date<=p.date_to),None)
+        policy=policy_for(policies,r.date)
         config=next((c for c in policy.rules['accounts'] if c['account_id']==account.account_id),None) if policy else None
         if not config or config['currency']!=cover.reset.currency:
             missing.add('missing_policy_or_currency');continue
         amount=r.spend*Decimal(config['rate']);sums['source']+=amount
         if policy.rules['mode']=='selected' and account.account_id+'/'+r.campaign_id not in policy.rules['campaigns']:
+            sums['excluded']+=amount
+        elif policy.rules['mode']=='vit_only' and not is_vit(r.name):
             sums['excluded']+=amount
         elif not r.employee_uuid:sums['unassigned']+=amount
         elif str(r.team_uuid)!=str(team):sums['excluded']+=amount

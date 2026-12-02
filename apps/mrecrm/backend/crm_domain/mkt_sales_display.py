@@ -3,13 +3,37 @@ from copy import deepcopy
 from decimal import Decimal, localcontext
 
 POLICY = 'mkt-all-ninety-v2'
+GROUPS = ('employee_uuid', 'employee_date', 'date', 'team_uuid')
+
+
+def _copy_cells(report):
+    """Copy only the containers project() changes: metrics and the four group lists.
+
+    project() only sets or removes top-level keys of those cells, so a shallow copy of each
+    cell leaves `report` untouched. deepcopy of a whole EDU report took ~0.2 s (23/11/2026).
+    If one cell object appears twice, keep deepcopy so a shared cell is still scaled once."""
+    groups = report.get('groups', {})
+    cells = [report['metrics']] + [c for name in GROUPS for c in groups.get(name, [])]
+    if len({id(c) for c in cells}) != len(cells):
+        return deepcopy(report)
+    result = dict(report)
+    result['metrics'] = dict(report['metrics'])
+    if 'groups' in report:
+        result['groups'] = dict(groups)
+        for name in GROUPS:
+            if name in groups:
+                result['groups'][name] = [dict(c) for c in groups[name]]
+    return result
 
 
 def project(report, ctx):
     # All viewers, including administrators, use the same approved projection.
     # The legacy ERP claim remains compatible but grants no gross exception.
     factor = Decimal('0.9')
-    result = deepcopy(report)
+    if report.get('sales_display'):
+        result = deepcopy(report)
+    else:
+        result = _copy_cells(report)
     previous = result.get('sales_display')
     if previous:
         # Do not silently scale twice or reproject a response from another viewer.

@@ -31,9 +31,11 @@ def isolated_failure(batch, item):
     job = item.job
     # ADR-0080: a 403 on one account (grant removed on Meta) is isolated like
     # malformed data, so the other accounts of the slot still publish.
+    # User 27/11/2026: an unexplained reader error (internal) on one account, after 3 tries, is that account's
+    # problem too (one EDU account's time zone stopped all 48); its day stays missing, never 0.
     return bool(job and job.status == 'failed' and (
         job.error_code in {'invalid_data', 'account_permission'} or
-        (job.error_code in {'network', 'timeout'} and item.attempts >= 3)
+        (job.error_code in {'network', 'timeout', 'internal'} and item.attempts >= 3)
     ))
 
 
@@ -106,7 +108,16 @@ class CollectionsView(CampaignView):
                  or own.filter(status='paused').order_by('-created_at').first()
                  or own.filter(date_from=start, date_to=end).order_by('-created_at').first())
         busy_elsewhere = not manager and CampaignCollection.objects.filter(connection__team_uuid=team, status__in=OPEN).exclude(actor_uuid=request.auth['employee_uuid']).exists()
-        return Response({'collection': info(scoped(request, batch.pk), request.auth['employee_uuid']) if batch else None, 'busy_elsewhere': busy_elsewhere})
+        shown = None
+        if batch:
+            try:
+                shown = info(scoped(request, batch.pk), request.auth['employee_uuid'])
+            except PermissionDenied:
+                # Prod 28/11/2026: a batch listing accounts no longer read (or outside the viewer's scope) made the
+                # whole Quảng cáo page show "Bạn không được cấp quyền". Show nothing from it instead; an open one
+                # still blocks a new run, so say the source is busy. Actions on it stay refused by scoped().
+                busy_elsewhere = busy_elsewhere or batch.status in OPEN
+        return Response({'collection': shown, 'busy_elsewhere': busy_elsewhere})
 
     @extend_schema(request=inline_serializer(name='InsightsCollectionInput', fields={
         'team':serializers.UUIDField(), 'from':serializers.DateField(), 'to':serializers.DateField(),
