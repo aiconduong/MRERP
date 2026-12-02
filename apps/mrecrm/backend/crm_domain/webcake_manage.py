@@ -17,7 +17,7 @@ from .models import (Audit, CampaignRecognition, WebcakeConnectedPage, WebcakeEm
                      WebcakeReportOrder, WebcakeWebhookInbox, WebcakeUnresolvedDelivery,
                      WebcakeApiConfiguration, WebcakePageApiEvidence)
 from .webcake_dynamic import key_digest
-from .webcake_setup import WebcakeSetupView, FIELDS, ZONE, read_secret, runtime, people
+from .webcake_setup import WebcakeSetupView, FIELDS, ZONE, json_template, read_secret, runtime, people
 from .webcake_configuration_state import state
 
 
@@ -216,17 +216,32 @@ def page_rows(ctx, c):
                 for r in WebcakeReportOrder.objects.filter(binding__organization_id=org, binding__page_id__in=ids,
                     state='accepted', source__known_test=False).values('binding__page_id', 'binding__employee_uuid', 'binding__team_uuid')
                     .annotate(last_order_at=Max('source__source_created_at'))}
+    # 28/11 (user: "bỏ nút phân bổ đi -> tự động sắp xếp tên nhân sự luôn"): a Team-key page has no owner; the form
+    # Ads code names the person of each order (ADR-0098), so the page is listed under everyone who has orders on it.
+    people, names = {}, read_people(ctx)
+    restricted = not ctx.get('team_read_access') and ctx.get('role') == 'ads'
+    for r in (WebcakeReportOrder.objects.filter(binding__organization_id=org, binding__page_id__in=ids, state='accepted',
+              source__known_test=False).values('binding__page_id', 'binding__team_uuid', 'binding__employee_uuid')
+              .annotate(orders=Count('pk'), last_order_at=Max('source__source_created_at')).order_by('-orders')):
+        # An Ads account sees only its own orders (read_people), never other people's counts.
+        if r['binding__employee_uuid'] and (not restricted or str(r['binding__employee_uuid']) in names):
+            people.setdefault((str(r['binding__page_id']), str(r['binding__team_uuid'])), []).append(r)
     result = []
     for p in pages:
         owner, team = str(p.connection.employee_uuid) if p.connection.employee_uuid else None, str(p.connection.team_uuid)
         receipt = inbox.get(str(p.pk), {})
-        last = accepted.get((str(p.pk), owner, team))
+        on_page = people.get((str(p.pk), team), [])
+        last = accepted.get((str(p.pk), owner, team)) if owner else max((r['last_order_at'] for r in on_page), default=None)
         state = 'disabled' if not p.connection.enabled else 'attention' if receipt.get('pending') else 'active' if last else 'no_orders' if receipt else 'unverified'
         result.append({'page_id': str(p.pk), 'employee_uuid': owner, 'team_uuid': team,
-                       'employee_name': read_people(ctx).get(owner,{}).get('name','Chưa phân bổ' if owner is None else 'Nhân sự cũ'),
+                       'employee_name': names.get(owner,{}).get('name','Chưa phân bổ' if owner is None else 'Nhân sự cũ'),
                        'name': p.name or 'Page chưa có tên', 'location': clean_location(p.location),
                        'last_received_at': receipt.get('received_at'), 'last_order_at': last,
-                       'pending': receipt.get('pending', 0), 'state': state})
+                       'pending': receipt.get('pending', 0), 'state': state,
+                       'source': (p.config or {}).get('source_platform') or 'webcake',  # ADR-0109
+                       'order_people': [{'uuid': str(r['binding__employee_uuid']),
+                                         'name': names.get(str(r['binding__employee_uuid']), {}).get('name', 'Nhân sự cũ'),
+                                         'orders': r['orders'], 'last_order_at': r['last_order_at']} for r in on_page]})
         seen = observed.get(str(p.pk), [])
         result[-1].update(last_api=seen[0] if seen else None, observed_apis=seen)
     return result
@@ -265,7 +280,7 @@ class WebcakeManageView(WebcakeSetupView):
             own = [p for p in rows if p['employee_uuid'] == key]
             from .webcake_team_mapping import team_policy
             policy = team_policy(e['team_uuid'])
-            if not own and not (e.get('webcake_eligible') and ('webcake_teams' in request.auth or policy and policy.get('profile') == 'books_php_v1')):
+            if not own and not (e.get('webcake_eligible') and ('webcake_teams' in request.auth or policy is None or policy.get('profile') == 'books_php_v1')):
                 continue
             last = [p['last_order_at'] for p in own if p['last_order_at']]
             result.append({'uuid': key, 'name': e.get('name', e.get('code', '')), 'code': e.get('code', ''),
@@ -283,9 +298,11 @@ class WebcakeManageView(WebcakeSetupView):
         writable_teams={t['uuid'] for t in teams(request.auth,True)}
         team_rows=[]
         for t in teams(request.auth):
-            own=[p for p in rows if p['team_uuid']==t['uuid']]
+            # ADR-0109: LadiPage pages have their own tile in Doanh số; Webcake counts stay Webcake only.
+            ladi=sum(p['team_uuid']==t['uuid'] and p['source']=='ladipage' for p in rows)
+            own=[p for p in rows if p['team_uuid']==t['uuid'] and p['source']!='ladipage']
             last=[p['last_order_at'] for p in own if p['last_order_at']]
-            team_rows.append({**t,'pages':len(own),'unassigned':sum(p['employee_uuid'] is None for p in own),
+            team_rows.append({**t,'pages':len(own),'ladipage_pages':ladi,'unassigned':sum(p['employee_uuid'] is None for p in own),
                 'attention':sum(p['state'] in {'attention','disabled'} for p in own),'last_order_at':max(last) if last else None,
                 'can_configure':t['uuid'] in writable_teams,'page_search':' '.join(p['name']+' '+p['location'] for p in own)})
         return Response({'teams':team_rows,'people': result, 'configurations': configs, 'api_filters': list(filters.values()),
@@ -309,6 +326,7 @@ class WebcakeManagePagesView(WebcakeManageView):
         else:
             person=selected_person(request.auth,q.get('employee'))
             rows=[p for p in page_rows(request.auth,c) if p['employee_uuid']==person['uuid']]
+        rows = [p for p in rows if p['source'] != 'ladipage']  # ADR-0109: the LadiPage tile lists its own pages
         needle = q.get('search', '').casefold()
         rows = [p for p in rows if needle in (p['name'] + ' ' + p['location']).casefold()
                 and (not q['attention'] or p['state'] in {'attention', 'disabled'})]
@@ -317,7 +335,13 @@ class WebcakeManagePagesView(WebcakeManageView):
             rows = [p for p in rows if (p['last_api'] is None if api_filter == 'unverified' else p['last_api'] is not None and p['last_api']['id'] == api_filter)]
         size = q['page_size']
         start = (q['page'] - 1) * size
-        return Response({'count': len(rows), 'results': rows[start:start + size]})
+        results = rows[start:start + size]
+        if q.get('team'):  # user 28/11: orders and sales of the day per page, as in the LadiPage table
+            from .page_today import today_by_page
+            today = today_by_page(str(q['team']), [p['page_id'] for p in results])
+            results = [{**p, 'today_orders': today.get(p['page_id'], {}).get('orders', 0),
+                        'today_sales': today.get(p['page_id'], {}).get('sales')} for p in results]
+        return Response({'count': len(rows), 'results': results})
 
 
 class WebcakeCheckView(WebcakeManageView):
@@ -459,4 +483,4 @@ class WebcakeConfigurationView(WebcakeSetupView):
                              object_uuid=object_id, before={}, after={'employee_uuid': employee, 'scope': option['scope']})
         return Response({**option, 'endpoint': url, 'method': 'POST', 'content_type': 'application/json',
                          'header': header, 'ads_code': code if option['scope'] == 'team' else None,
-                         'fields': [{'source': f, 'target': f} for f in FIELDS]})
+                         'fields': [{'source': f, 'target': f} for f in FIELDS], 'json_template': json_template()})

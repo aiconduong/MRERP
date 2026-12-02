@@ -49,6 +49,7 @@ def token(row):
 
 
 def entry(row,ctx):
+    from .review_detail import landing_link
     customer=customer_data(row.payload)
     allowed={str(t['uuid']) for t in ctx.get('teams',[])}
     matches=[]
@@ -67,7 +68,8 @@ def entry(row,ctx):
         'name':customer['full_name'],'phone':customer['phone_number'],'address':customer_address(row.payload),'product':row.product,'combo':row.normalized.get('combo'),
         'created_at':row.payload.get('inserted_at'),'amount':row.normalized.get('amount',row.payload.get('total_price')),
         'shipping':row.normalized.get('shipping',row.payload.get('shipping_fee')),'currency':row.normalized.get('currency',row.payload.get('currency','')),
-        'evidence':row.attribution,'matches':matches}
+        'evidence':row.attribution,'matches':matches,
+        'link':landing_link(row.payload.get('location'))}  # user 01/12/2026: the page the customer ordered on
 
 
 class WebcakeReviewGroupsView(APIView):
@@ -168,6 +170,14 @@ class WebcakeReviewHistoryView(APIView):
         search=request.query_params.get('search','').strip()
         if search: qs=qs.filter(display_id__icontains=search.lstrip('#'))
         audits=Audit.objects.filter(object_uuid__in=qs.values('pk'),action='webcake.review').order_by('-created_at')[:200]
-        displays={str(r.pk):r.display_id for r in qs.filter(pk__in=[a.object_uuid for a in audits])}
-        return Response({'results':[{'uuid':str(a.object_uuid),'display_id':displays.get(str(a.object_uuid)),
-            'created_at':a.created_at,'actor_uuid':str(a.actor_uuid),'reason':a.reason,'after':a.after} for a in audits]})
+        receipts={str(r.pk):r for r in qs.filter(pk__in=[a.object_uuid for a in audits])}
+        # 26/11/2026: an opened row shows the order (customer, page, product, money) and, for a dropped repeat,
+        # the order of the same group that was kept. Reviewers here are CEO/Leader: full phone numbers.
+        from .review_detail import brief, employee_codes, kept_order, receipt_facts
+        codes=employee_codes(request.auth)
+        facts={}
+        for key,r in receipts.items():
+            facts[key]={'order':{**brief(r,codes,full_phone=True),**receipt_facts(r,codes)},'kept':kept_order(r,codes)}
+        return Response({'results':[{'uuid':str(a.object_uuid),'display_id':getattr(receipts.get(str(a.object_uuid)),'display_id',None),
+            'created_at':a.created_at,'actor_uuid':str(a.actor_uuid),'reason':a.reason,'after':a.after,
+            **facts.get(str(a.object_uuid),{'order':None,'kept':None})} for a in audits]})

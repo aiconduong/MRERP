@@ -27,6 +27,8 @@ AUTO_EXCLUDED = {
     'no_product_auto_excluded': 'Tự loại: không chọn sản phẩm',
     'invalid_phone_auto_excluded': 'Tự loại: SĐT sai',
     'phone_blacklisted': 'Tự loại: SĐT trong blacklist',
+    'ads_code_missing_excluded': 'Tự loại: form thiếu mã Ads',
+    'source_status_cancelled': 'Tự loại: Webcake đã huỷ đơn',
 }
 
 
@@ -49,12 +51,19 @@ def newest_pks(qs):
 
 def identity(c, payload):
     payload = customer_data(payload)
-    if c.get('form_mapping'):
+    mapping = c.get('form_mapping')
+    from .currencies import FOREIGN
+    if not mapping and c.get('dynamic_page') and payload.get('currency') in FOREIGN:
+        from .webcake_team_mapping import default_policy  # 25/11 / ADR-0108: same generic reading as processing
+        mapping = default_policy(c.get('team_uuid'), payload.get('currency'))
+    if mapping:
         from .webcake_form_mapping import normalize
-        product = normalize(payload, c['form_mapping']).get('product', '')
+        product = normalize(payload, mapping).get('product', '')
     else:
         product = payload.get('product', '') if c.get('dynamic_page') else c.get('product', '')
-    valid_product = isinstance(product, str) and bool(product.strip()) and product.strip().casefold() not in {'product','undefined','null'} and len(product)<=200
+    # 02/12/2026: a long name (several Thai + English titles) is still a product; only the stored column is cut to
+    # 200 below, the repeat key keeps the whole name (it used to drop names over 200 and hold the order).
+    valid_product = isinstance(product, str) and bool(product.strip()) and product.strip().casefold() not in {'product','undefined','null'}
     try:
         phone = normalize_phone(payload.get('phone_number'))
         created = parse_datetime(payload.get('inserted_at', ''))
@@ -67,7 +76,7 @@ def identity(c, payload):
         return dict(duplicate_group='', normalized_phone=phone, product='', source_day=day,
                     team_uuid=c['team_uuid'], employee_uuid=c['report_binding']['employee_uuid'])
     key = hashlib.sha256(f'{c["organization_id"]}|{phone}|{product.strip().casefold()}|{day}'.encode()).hexdigest()
-    return dict(duplicate_group=key, normalized_phone=phone, product=product.strip(), source_day=day,
+    return dict(duplicate_group=key, normalized_phone=phone, product=product.strip()[:200], source_day=day,
                 team_uuid=c['team_uuid'], employee_uuid=c['report_binding']['employee_uuid'])
 
 
@@ -125,13 +134,16 @@ def project(report, ctx, product, location=''):
     if report.state != 'accepted' or report.order_id: return
     source, binding = report.source, report.binding
     person = next((p for p in ctx.get('employees', []) if p['uuid'] == str(binding.employee_uuid)), {})
+    from .ads_code_fix import CODE_NAME, person_code
+    if person_code(binding.attribution_key):  # ADR-0122: an order counted under an unmapped Ads code
+        person = {'name': CODE_NAME + person_code(binding.attribution_key)}
     team = next((t for t in ctx.get('teams', []) if t['uuid'] == str(binding.team_uuid)), {})
     d = source.details
     order = Order.objects.create(customer_address=inbox_address(source), code=f'WC-{source.source_id}', team_uuid=binding.team_uuid, team_name=team.get('name',''),
         employee_uuid=binding.employee_uuid, employee_name=person.get('name', binding.employee_code), date=report.date,
         source='Webcake', customer_name=str(d.get('full_name') or '')[:160], customer_phone=str(d.get('phone_number') or '')[:40],
         processing='Đã tiếp nhận', delivery='Chưa có dữ liệu giao hàng', payment='Chưa có dữ liệu', value=report.amount if report.currency=='VND' else None)
-    OrderLine.objects.create(order=order, code='webcake', product=product or 'Chưa có mapping sản phẩm', quantity=None, unit_price=None)
+    OrderLine.objects.create(order=order, code='webcake', product=str(product or 'Chưa có mapping sản phẩm')[:200], quantity=None, unit_price=None)
     report.order = order; report.save(update_fields=['order'])
 
 
@@ -172,8 +184,10 @@ def review_diagnosis(row, customer):
     if row.reason == 'book_selection_missing':
         return 'Chưa đọc được gói sách khách chọn', 'Dữ liệu đơn chưa có lựa chọn sách mà CRM nhận diện được. Kiểm tra gói khách chọn và cách Webcake gửi trường này, rồi bấm Kiểm tra lại.'
     diagnoses = {
-        'ads_lookup_invalid_data': ('Chưa đọc được thông tin quảng cáo', 'Mã quảng cáo trong link đặt hàng hoặc dữ liệu Facebook trả về chưa dùng được để đối chiếu nhân sự. Kiểm tra mã quảng cáo, mã chiến dịch và kết nối Facebook, rồi bấm Kiểm tra lại.'),
+        # Meta answers code 100 both for an ad in an account the source cannot read (by far the usual case) and for a deleted ad.
+        'ads_lookup_invalid_data': ('Tài khoản quảng cáo chưa cấp quyền', 'CRM không đọc được quảng cáo của đơn: tài khoản quảng cáo chạy quảng cáo này chưa được cấp quyền cho tài khoản nguồn CPQC (thường gặp nhất), hoặc quảng cáo đã bị xóa. Cấp quyền tài khoản trên Business Manager, gắn tài khoản vào Team trong Cấu hình kết nối, rồi bấm Kiểm tra lại.'),
         'ads_identity_unverified': ('Chưa xác định được người chạy quảng cáo', 'Chiến dịch chưa khớp duy nhất một nhân sự trong Team, hoặc lịch sử chiến dịch ghi nhận người khác. Cần đối chiếu mã Ads và người phụ trách chiến dịch trước khi kiểm tra lại đơn.'),
+        'employee_left_before_order': ('Nhân sự của mã Ads đã nghỉ trước ngày đơn', 'Mã Ads trên form thuộc một người đã nghỉ việc trước ngày khách đặt đơn. Chọn người nhận đơn này; đơn hiện chưa cộng doanh số.'),
         'radio_identity_unverified': ('Mã Ads trên form chưa khớp nhân sự', 'Mã Ads Webcake gửi chưa khớp duy nhất một nhân sự đủ điều kiện trong Team. Kiểm tra mã Ads trên form và mã đã gắn với hồ sơ nhân sự.'),
         'ads_account_outside_team': ('Tài khoản quảng cáo chưa thuộc nguồn của Team', 'Tài khoản quảng cáo của đơn chưa được cấp cho Team này hoặc đã ngừng khả dụng. Người quản lý cần kiểm tra cấu hình nguồn quảng cáo.'),
         'ads_lookup_network': ('Chưa kết nối được Facebook', 'CRM chưa đọc được thông tin quảng cáo do lỗi kết nối. Khi kết nối phục hồi, kiểm tra lại đơn; đơn hiện chưa cộng doanh số.'),
@@ -238,6 +252,9 @@ class WebcakeReviewView(APIView):
         ordered = newest_pks(qs)[(page-1)*50:page*50]
         by_pk = {r.pk: r for r in qs.filter(pk__in=ordered)}
         people_by_team = {}
+        # 26/11/2026: the short facts shown when a row is opened (page, Ads code, click id, form choice).
+        from .review_detail import employee_codes, receipt_facts
+        codes = employee_codes(request.auth)
         for r in (by_pk[pk] for pk in ordered):
             customer = customer_data(r.payload)
             reason_label, reason_detail = review_diagnosis(r, customer)
@@ -252,6 +269,7 @@ class WebcakeReviewView(APIView):
                 'total_price':r.payload.get('total_price'),'shipping_fee':r.payload.get('shipping_fee'),
                 'normalized':r.normalized,
                 'team_uuid':str(r.team_uuid) if r.team_uuid else None,
+                **receipt_facts(r, codes),
                 **assignment(r, request.auth, people_by_team),
                 'history':list(Audit.objects.filter(object_uuid=r.pk,action='webcake.review').order_by('-created_at').values('action','created_at','reason','after')[:20])})
         # Totals per reason over the whole filtered queue, so a reason section never claims only the loaded page.
@@ -295,7 +313,8 @@ class WebcakeReviewDetailView(APIView):
             from .webcake_form_mapping import money
             amount, shipping=money(b.get('amount')),money(b.get('shipping'))
             currency = row.normalized.get('currency')
-            valid_currency = currency == 'VND' or (currency == 'PHP' and row.normalized.get('version') == 'webcake-books-php-v1' and b.get('currency') == 'PHP')
+            from .currencies import FOREIGN  # ADR-0108: any non-VND currency read by the books rule
+            valid_currency = currency == 'VND' or (currency in FOREIGN and row.normalized.get('version') == 'webcake-books-php-v1' and b.get('currency') == currency)
             if amount is None or (b.get('shipping') is not None and shipping is None) or not valid_currency:
                 raise ValidationError('Giá và tiền tệ phải khớp cấu hình đã xác minh.')
             before['normalized']=row.normalized.copy()

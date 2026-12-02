@@ -9,7 +9,8 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlencode
-from urllib.request import Request, build_opener
+from urllib.request import Request
+from .source_guard import build_opener  # ADR-0115: GET only to source hosts
 
 from django.conf import settings
 from django.db import connection, transaction
@@ -49,7 +50,9 @@ def load_config():
 
 
 def authorize(c):
-    ctx = automation_context(c['actor_uuid'], c['team_uuid'])
+    # ADR-0108: the Team's Webcake setup keeps working when the person who created it loses CEO/Leader rights.
+    from .automation_context import team_automation
+    ctx = team_automation(c['actor_uuid'], c['team_uuid'], fetch=automation_context)
     if ctx.get('role') not in {'ceo', 'leader'} or c['team_uuid'] not in {t['uuid'] for t in ctx.get('teams', [])}:
         raise SyncError('permission_denied')
     return ctx
@@ -89,7 +92,9 @@ def source_date(value):
 
 
 def normalize(row, c):
-    if not isinstance(row, dict) or str(row.get('organization_id')) != c['organization_id']:
+    # ADR-0107: a page-by-page read carries the real workspace; rows stay in the CRM namespace.
+    allowed = {c['organization_id'], c.get('webcake_org_id') or c['organization_id']}
+    if not isinstance(row, dict) or str(row.get('organization_id')) not in allowed:
         raise SyncError('source_scope_mismatch')
     try:
         sid = uuid.UUID(row['id'])

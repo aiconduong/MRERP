@@ -44,7 +44,8 @@ def money(value):
     except (InvalidOperation, ValueError, TypeError): return None
 
 
-_TOKEN = re.compile(r'(?<![\w.,])(?P<n>\d+(?:[.,]\d+)*)\s*(?P<u>k|nghìn|ngàn|vnd|vnđ|đồng|đ|php|usd|₱|\$)(?!\w)', re.I)
+# ADR-0108: every currency of currencies.UNITS (RM, MYR, ฿, THB, S$…), not only PHP/USD/VND.
+_TOKEN = re.compile(r'(?<![\w.,])(?P<n>\d+(?:[.,]\d+)*)\s*(?P<u>k|nghìn|ngàn|vnd|vnđ|đồng|đ|php|pesos?|myr|ringgit|rm|thb|baht|sgd|s\$|idr|rp|eur|gbp|usd|₱|฿|€|£|\$)(?!\w)', re.I)
 
 
 def token_amount(match):
@@ -60,28 +61,42 @@ def token_amount(match):
 def parse_combo(value):
     s = text(value)
     # An amount alone or a size label is not a selected purchase.
-    if not re.search(r'(?:\bgiá\b|=)', s, re.I): return None
+    # 'Buy 1 PCS: 550 PHP + …' (EDU food pages, 28/11): a colon right before the amount stands for '='.
+    colon = '=' not in s and re.search(r':\s*(?:[₱$฿]\s*)?\d', s)
+    if not (re.search(r'(?:\bgiá\b|=)', s, re.I) or colon): return None
     # A book title may itself contain numbers/prices. Only parse the price tail.
-    price_text = s.split('=', 1)[1] if '=' in s else s
+    price_text = s.split('=', 1)[1] if '=' in s else s[colon.start() + 1:] if colon else s
     # "₱1,699" / "$12": read a leading currency symbol as the amount's unit.
-    price_text = re.sub(r'(₱|\$)\s*(\d+(?:[.,]\d+)*)(?![\d\w])', r'\2 \1', price_text)
+    price_text = re.sub(r'(?<![A-Za-z])(S\$|RM|Rp|₱|฿|€|£|\$)\s*(\d+(?:[.,]\d+)*)(?![\d\w])', r'\2 \1', price_text)
     # A trailing payment method is not part of the price or shipping label.
     price_text = re.sub(r'\s*[•·|]\s*cash\s+on\s+delivery\.?\s*$', '', price_text, flags=re.I)
+    # A selling note after the price is not a price: '(Only 325 PHP/PC)', '- BEST PRICE', '✅ (275PHP/BAG)'.
+    price_text = re.split(r'\s*\(|\s+-\s+|\s*[✅✔🔥🎁💎🥉]', price_text, maxsplit=1)[0]
     tokens = list(_TOKEN.finditer(price_text))
     if not tokens: return None
     invalid = re.search(r'\b(?:từ|đến|hoặc|cũ|còn|giảm|was|now|or)\b|[-–]\s*\d', s, re.I)
-    currency = {'PHP' if t['u'].lower() in {'php','₱'} else 'USD' if t['u'].lower() in {'usd','$'} else 'VND' for t in tokens}
-    if re.search(r'\bUSD\b|\$',s,re.I): currency.add('USD')
-    if re.search(r'\bPHP\b|₱',s,re.I): currency.add('PHP')
-    free = bool(re.search(r'miễn\s*(?:phí\s*)?ship|free\s*shipping|freeship', s, re.I))
+    from .currencies import FOREIGN, unit_currency
+    currency = {unit_currency(t['u']) for t in tokens}
+    # A currency named anywhere in the choice (also outside the price tail) must agree with the price.
+    if re.search(r'(?<![Ss])\$', s): currency.add('USD')
+    for code in FOREIGN:
+        if re.search(rf'\b{code}\b', s, re.I): currency.add(code)
+    if '₱' in s: currency.add('PHP')
+    if '฿' in s: currency.add('THB')
+    # 'Free Ship COD', 'Free fee ship', 'Free shiping' (EDU food pages, 28/11).
+    free = bool(re.search(r'miễn\s*(?:phí\s*)?ship|free\s*(?:fee\s*)?ship(?:p?ing)?\b|freeship', s, re.I))
     amounts = [token_amount(t) for t in tokens]
-    # Only one merchandise amount, with an optional explicitly labelled ship.
-    ship_token = len(tokens) == 2 and bool(re.fullmatch(r'\s*(?:phí\s*)?(?:ship|shipping)(?:\s+COD)?\s*[).]*\s*', price_text[tokens[1].end():], re.I))
+    # Only one merchandise amount, with an optional explicitly labelled ship ('Shipping Fee', 'fee ship').
+    ship_label = r'\s*(?:phí\s*|fee\s*)?(?:ship|shipping)(?:\s*fee)?(?:\s+COD)?\s*[).]*\s*'
+    ship_token = len(tokens) == 2 and bool(re.fullmatch(ship_label, price_text[tokens[1].end():], re.I))
+    # '= 469 PHP + 80 Shipping COD': the ship amount carries no unit; it is in the price's currency.
+    bare_ship = len(tokens) == 1 and re.fullmatch(r'\s*\+\s*(\d{1,4})' + ship_label, price_text[tokens[0].end():], re.I)
     ambiguous = bool(invalid or len(currency) != 1 or any(n is None for n in amounts)
-        or len(tokens) > 2 or (len(tokens) == 2 and not ship_token) or (free and ship_token))
+        or len(tokens) > 2 or (len(tokens) == 2 and not ship_token)
+        or (free and (ship_token or bare_ship or re.search(r'\d\s*(?:[a-z₱$]{1,3}\s*)?(?:fee\s*)?ship', price_text, re.I))))
     return {'combo':s, 'currency':next(iter(currency)) if len(currency)==1 else '',
         'amount':None if ambiguous else str(amounts[0]),
-        'shipping':None if ambiguous else str(amounts[1]) if ship_token else '0' if free else None,
+        'shipping':None if ambiguous else str(amounts[1]) if ship_token else bare_ship[1] if bare_ship else '0' if free else None,
         'ambiguous':ambiguous}
 
 
@@ -128,7 +143,8 @@ def normalize(payload, policy, _books=False):
     result['currency'] = explicit or combo_currency or policy.get('default_currency','')
     if explicit and combo_currency and explicit != combo_currency:
         result['reason'] = 'currency_conflict'; return result
-    if result['currency'] != ('PHP' if _books else 'VND'):
+    from .currencies import FOREIGN
+    if not (result['currency'] in FOREIGN if _books else result['currency'] == 'VND'):
         result['reason'] = 'unsupported_currency' if result['currency'] else 'currency_unverified'; return result
     # Only confirmed aliases (or a confirmed structured source field) identify
     # a product across pages. Generic nouns and page titles never become keys.

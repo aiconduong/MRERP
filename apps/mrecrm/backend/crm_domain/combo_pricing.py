@@ -72,23 +72,38 @@ from .sales_amount import sales_amount, webcake_shipping
 
 
 def sales_summary(qs):
-    """One accepted order once, separate currency totals; never mutate VND reports."""
+    """One accepted order once, separate currency totals; never mutate VND reports.
+
+    Reads only the columns the totals need. Loading whole orders with their Webcake source `details`
+    and company source `row` JSON made the orders list take ~2 s on a few thousand orders (23/11/2026)."""
+    from django.db.models.fields.json import KeyTransform
+    from .models import OrderLine
     buckets = {k:{} for k in ('total','employee','employee_day','team','date','product')}
-    for o in qs.order_by().select_related('company_source','webcake_report__source').prefetch_related('lines').iterator(chunk_size=500):
-        source = getattr(o, 'company_source', None)
-        p = source.pricing if source else {}
-        if hasattr(o, 'webcake_report'):
-            p = {'amount':o.webcake_report.amount, 'currency':o.webcake_report.currency, 'shipping':webcake_shipping(o.webcake_report.source.details)}
+    ids = qs.order_by().values('pk')
+    products_of = defaultdict(set)
+    for order_id, product in OrderLine.objects.filter(order_id__in=ids).values_list('order_id', 'product').iterator(chunk_size=2000):
+        products_of[order_id].add(product)
+    rows = (qs.model.objects.filter(pk__in=ids).order_by()
+            .annotate(_normalized=KeyTransform('normalized', 'webcake_report__source__details'),
+                      _shipping_fee=KeyTransform('shipping_fee', 'webcake_report__source__details'))
+            .values('pk', 'date', 'employee_uuid', 'employee_name', 'team_uuid', 'team_name', 'company_source__pricing',
+                    'webcake_report__id', 'webcake_report__amount', 'webcake_report__currency', '_normalized', '_shipping_fee'))
+    for o in rows.iterator(chunk_size=2000):
+        p = o['company_source__pricing'] or {}
+        if o['webcake_report__id'] is not None:
+            p = {'amount':o['webcake_report__amount'], 'currency':o['webcake_report__currency'],
+                 'shipping':webcake_shipping({'normalized':o['_normalized'], 'shipping_fee':o['_shipping_fee']})}
         # A multi-product order has no allocation: keep it as one basket.
-        products = sorted({l.product for l in o.lines.all()})
-        dimensions = {'total':('all','Tất cả'), 'employee':(str(o.employee_uuid),o.employee_name or 'Chưa phân công'),
-                      'employee_day':(f'{o.date}:{o.employee_uuid}',o.employee_name or 'Chưa phân công'),
-                      'team':(str(o.team_uuid),o.team_name), 'date':(str(o.date),str(o.date)),
+        products = sorted(products_of.get(o['pk'], ()))
+        day, employee = o['date'], o['employee_uuid']
+        dimensions = {'total':('all','Tất cả'), 'employee':(str(employee),o['employee_name'] or 'Chưa phân công'),
+                      'employee_day':(f'{day}:{employee}',o['employee_name'] or 'Chưa phân công'),
+                      'team':(str(o['team_uuid']),o['team_name']), 'date':(str(day),str(day)),
                       'product':(' / '.join(products),' / '.join(products) or 'Chưa có sản phẩm')}
         for kind,(key,label) in dimensions.items():
             b=buckets[kind].setdefault(key,{'key':key,'name':label,'count':0,'priced_count':0,'currencies':defaultdict(Decimal)})
             if kind == 'employee_day':
-                b.update(date=str(o.date), employee_uuid=str(o.employee_uuid) if o.employee_uuid else None)
+                b.update(date=str(day), employee_uuid=str(employee) if employee else None)
             b['count']+=1
             if p.get('amount') is not None and p.get('currency'):
                 total, complete = sales_amount(p['amount'], p.get('shipping'))

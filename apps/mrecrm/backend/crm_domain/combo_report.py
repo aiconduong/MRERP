@@ -34,10 +34,10 @@ def apply_combo_sales(base, params, ctx):
         cell = totals.setdefault((key, str(source.date)), {'count': 0, 'priced_count': 0, 'value': Decimal(0)})
         cell['count'] += 1
         price = source.pricing
-        if price.get('amount') is not None and price.get('currency') in ('PHP', 'VND'):
+        if price.get('amount') is not None and vnd(Decimal(0), price.get('currency'), rates[str(source.date)[:7]]) is not None:
             native, complete = sales_amount(price['amount'], price.get('shipping'))
             cell['priced_count'] += int(complete)
-            cell['value'] += vnd(native, price['currency'], rates[str(source.date)[:7]]['rate'])
+            cell['value'] += vnd(native, price['currency'], rates[str(source.date)[:7]])
             cell['has_amount'] = True
     existing = {(r['key'], r['date']): r for r in base['groups']['employee_date']}
     daily = []

@@ -45,6 +45,17 @@ class AttributionTests(TestCase):
 
     def post_batch(self,b):return self.client.post('/api/v1/crm/webcake/review/batch/',b,format='json')
 
+    def cache_ad(self):
+        # ADR-0122: an order with a form code never asks Facebook; an ad reading already cached still flags it.
+        from .models import WebcakeAdsIdentity
+        WebcakeAdsIdentity.objects.update_or_create(key='ad:123',defaults={'evidence':self.evidence,'expires_at':timezone.now()+__import__('datetime').timedelta(hours=1)})
+
+    def held(self,*displays,radio='BBB'):
+        # Orders held as "Lệch nhân sự Ads" before ADR-0098 still go through the reviewer flow.
+        self.cache_ad()
+        for d in displays:self.receipt(d,radio)
+        with patch('crm_domain.webcake_order_attribution.policy_for',return_value=None):self.process()
+
     def test_ads_code_from_performance_employees_identifies_eligible_person(self):
         # ERP employees carry the HR code; CPQC's performance_employees carry the Ads
         # code (DUONGEDU for MRE078). Webcake must recognize the same person.
@@ -55,6 +66,28 @@ class AttributionTests(TestCase):
         self.receipt(201,radio='DUO');self.process();self.process()
         self.assertEqual(WebcakeReportOrder.objects.filter(state='accepted').count(),1)
         self.assertEqual(str(WebcakeReportOrder.objects.get().binding.employee_uuid),str(person['uuid']))
+
+    def test_google_ads_code_alias_identifies_eligible_person(self):
+        # 25/11 (user: "Có, nhận luôn"): Trend forms carry codes kept only in the CRM Google Ads code list (TULT).
+        from .models import AdsCodeAlias
+        person=self.ctx['employees'][0]; person['code']='MRE901'
+        team=self.c['report_webhook']['team_uuid']
+        AdsCodeAlias.objects.create(team_uuid=team,code='TUL',employee_uuid=person['uuid'],created_by=uuid4())
+        self.evidence['campaign_name']='TUL-VIT-Product'
+        self.receipt(203,radio='TUL');self.process();self.process()
+        self.assertEqual(WebcakeReportOrder.objects.filter(state='accepted').count(),1)
+        self.assertEqual(str(WebcakeReportOrder.objects.get().binding.employee_uuid),str(person['uuid']))
+
+    def test_google_ads_code_alias_of_other_team_is_not_used_but_a_profile_without_login_is(self):
+        from .models import AdsCodeAlias
+        a,b=self.ctx['employees']; b['webcake_eligible']=False
+        team=self.c['report_webhook']['team_uuid']
+        AdsCodeAlias.objects.create(team_uuid=uuid4(),code='OTH',employee_uuid=a['uuid'],created_by=uuid4())
+        AdsCodeAlias.objects.create(team_uuid=team,code='INE',employee_uuid=b['uuid'],created_by=uuid4())
+        self.receipt(204,radio='OTH',ad=False);self.receipt(205,radio='INE',ad=False);self.process();self.process()
+        # ADR-0114: an ERP profile without a login still takes its orders; another Team's alias never does.
+        self.assertEqual(list(WebcakeReportOrder.objects.filter(state='accepted').values_list('binding__employee_uuid',flat=True)),[__import__('uuid').UUID(b['uuid'])])
+        self.assertNotEqual(WebcakeWebhookInbox.objects.get(display_id='204').state,'accepted')
 
     def test_ads_code_shared_by_two_people_is_not_guessed(self):
         a,b=self.ctx['employees']
@@ -80,50 +113,83 @@ class AttributionTests(TestCase):
         self.assertEqual(list(Order.objects.filter(pk=oldorder[0]['uuid']).values()),oldorder)
         self.assertEqual(Order.objects.exclude(pk=oldorder[0]['uuid']).get().employee_uuid,uuid4().__class__(self.ctx['employees'][1]['uuid']))
 
-    def test_mismatch_group_partial_batch_idempotent(self):
+    def test_mismatch_follows_the_form_code(self):
+        # ADR-0098 (user, 19/11): the form says BBB, the ad belongs to AAA; the order is BBB's, as in the Sheet.
         for i in range(101,106):self.receipt(i,'BBB')
-        self.process();g=self.groups()[0]
+        self.process();self.process()
+        self.assertEqual(Order.objects.count(),5);self.assertEqual(self.groups(),[])
+        self.assertTrue(all(str(v)==self.ctx['employees'][1]['uuid'] for v in Order.objects.values_list('employee_uuid',flat=True)))
+
+    def test_campaign_named_after_a_leader_follows_the_form_code(self):
+        # A Leader does not run Ads: a campaign under their name was made for the person in the form.
+        self.ctx['employees'][0]['rank']='leader'
+        self.receipt(141,'BBB',phone='0940000141');self.process();self.process()
+        self.assertEqual(str(Order.objects.get().employee_uuid),self.ctx['employees'][1]['uuid'])
+        self.assertEqual(Order.objects.count(),1)
+
+    def test_form_without_a_code_is_dropped_and_unknown_code_retries(self):
+        # ADR-0098 (user, 19/11): an empty Ads code is the employee's loss, like the Sheet; nobody gets it,
+        # with or without a readable ad. An unknown code keeps retrying by itself (ERP may add the code).
+        self.receipt(131,'',phone='0930000131');self.receipt(133,'',phone='0930000133',ad=False)
+        self.receipt(132,'ZZZ',phone='0930000132')
+        for _ in range(3):self.process()
+        for display in ('131','133'):
+            row=WebcakeWebhookInbox.objects.get(display_id=display)
+            self.assertEqual((row.state,row.reason),('excluded','ads_code_missing_excluded'))
+        # ADR-0122 (user 02/12/2026): a code nobody holds counts for the Team under the code at once.
+        unknown=WebcakeWebhookInbox.objects.get(display_id='132')
+        self.assertEqual(unknown.state,'accepted',unknown.reason)
+        from .ads_code_fix import code_person
+        report=WebcakeReportOrder.objects.get(state='accepted')
+        self.assertEqual((report.binding.attribution_key,str(report.binding.employee_uuid)),('code:ZZZ',code_person(self.c['report_webhook']['team_uuid'],'ZZZ')))
+        self.assertEqual(Order.objects.get().employee_name,'Nhân sự mới · ZZZ')
+
+    def test_held_mismatch_group_partial_batch_idempotent(self):
+        self.held(*range(101,106));g=self.groups()[0]
         self.assertEqual(len(g['rows']),5);self.assertEqual(g['flags'],['ads_mismatch'])
         b=self.batch(g,employee=self.ctx['employees'][1]['uuid'],rows=g['rows'][:4])
         self.assertEqual(self.post_batch(b).status_code,200)
         self.assertEqual(self.post_batch(b).status_code,200)
         self.process()
         self.assertEqual(Order.objects.count(),4)
-        self.assertEqual(len(self.groups()[0]['rows']),1)
         self.assertTrue(all(str(v)==self.ctx['employees'][1]['uuid'] for v in Order.objects.values_list('employee_uuid',flat=True)))
+        # The fifth stays held until it is checked again; then the form code decides.
+        WebcakeWebhookInbox.objects.filter(state='pending').update(next_attempt_at=timezone.now())
+        self.process()
+        self.assertEqual(Order.objects.count(),5);self.assertEqual(self.groups(),[])
 
     def test_stale_batch_atomic(self):
-        self.receipt(101,'BBB');self.receipt(102,'BBB');self.process()
+        self.held(101,102)
         g=self.groups()[0];b=self.batch(g,employee=self.ctx['employees'][0]['uuid'])
         WebcakeWebhookInbox.objects.filter(display_id='102').update(review_version=200)
         self.assertEqual(self.post_batch(b).status_code,409)
         self.assertEqual(WebcakeWebhookInbox.objects.filter(attribution_decision={}).count(),2)
 
-    def test_mismatch_repeat_is_dropped_and_first_waits_for_the_employee(self):
-        # ADR-0085: a repeat is dropped whoever ran the ad; the first order still needs the person.
+    def test_mismatch_repeat_is_dropped_and_first_is_recorded(self):
+        # ADR-0085: a repeat is dropped whoever ran the ad; ADR-0098: the first follows the form code.
         self.receipt(101,'BBB',phone='0900000001');self.receipt(102,'BBB',phone='0900000001')
         for _ in range(3):self.process()  # one uncached Ads lookup per worker pass
         repeat=WebcakeWebhookInbox.objects.get(display_id='102')
         self.assertEqual((repeat.state,repeat.reason),('excluded','duplicate_auto_excluded'))
-        g=self.groups()[0];self.assertEqual(g['flags'],['ads_mismatch']);self.assertEqual(len(g['rows']),1)
-        self.assertEqual(self.post_batch(self.batch(g)).status_code,400)
-        self.assertEqual(self.post_batch(self.batch(g,employee=self.ctx['employees'][0]['uuid'])).status_code,200)
-        self.process();self.assertEqual(Order.objects.count(),1)
+        self.assertEqual(Order.objects.count(),1)
+        self.assertEqual(str(Order.objects.get().employee_uuid),self.ctx['employees'][1]['uuid'])
 
     def assign(self,row,employee,**extra):
         row.refresh_from_db()
         body={'version':row.review_version,'action':'assign_employee','employee_uuid':employee,'reason':'Đã hỏi người chạy',**extra}
         return self.client.post(f'/api/v1/crm/webcake/review/{row.pk}/',body,format='json')
 
-    def unidentified(self,display=301,error='invalid_data',radio='ZZZ',**kw):
-        # The form code names nobody here, so the form-code fallback does not settle the order.
+    def unidentified(self,display=301,error='invalid_data',radio='DUO',**kw):
+        # ADR-0122: an unknown code now counts under the code, so a held order is a code two people share.
+        a,b=self.ctx['employees']
+        self.ctx['performance_employees']=[{**a,'code':'DUO'},{**b,'code':'DUO'}]
         row=self.receipt(display,radio=radio,**kw)
         with patch('crm_domain.webcake_order_attribution.lookup',side_effect=MetaError(error)):self.process()
         row.refresh_from_db();return row
 
     def test_unidentified_ads_order_is_recorded_for_the_chosen_employee(self):
         row=self.unidentified()
-        self.assertEqual((row.state,row.reason),('pending','ads_lookup_invalid_data'))
+        self.assertEqual((row.state,row.reason),('pending','radio_identity_unverified'))
         listed=next(r for r in self.client.get('/api/v1/crm/webcake/review/').data['results'] if r['uuid']==str(row.pk))
         self.assertTrue(listed['assignable'])
         self.assertIsNone(listed['suggested_employee_uuid'])
@@ -140,9 +206,7 @@ class AttributionTests(TestCase):
         row=self.unidentified()
         self.assertEqual(self.assign(row,str(uuid4())).status_code,400)  # not an employee of the Team
         self.assertEqual(self.assign(row,self.ctx['employees'][0]['uuid'],version=999).status_code,409)
-        transient=self.unidentified(302,'network')  # temporary errors retry by themselves
-        self.assertEqual(transient.reason,'ads_lookup_network')
-        self.assertEqual(self.assign(transient,self.ctx['employees'][0]['uuid']).status_code,400)
+        # ADR-0122: an order with a form code never asks Facebook, so no temporary Facebook hold exists any more.
         self.ctx['write_teams']=[]  # Leader without write access to this Team
         self.ctx['role']='leader'
         self.assertIn(self.assign(row,self.ctx['employees'][0]['uuid']).status_code,{403,404})
@@ -150,15 +214,15 @@ class AttributionTests(TestCase):
         self.assertEqual(self.assign(row,self.ctx['employees'][0]['uuid']).status_code,403)
         row.refresh_from_db();self.assertEqual(row.attribution_decision,{})
 
-    def test_choice_is_dropped_when_the_ads_evidence_changes(self):
+    def test_choice_stands_because_facebook_no_longer_decides(self):
+        # ADR-0122: a change on Facebook's side cannot change the evidence of an order with a form code.
         row=self.unidentified()
         self.assertEqual(self.assign(row,self.ctx['employees'][1]['uuid']).status_code,200)
-        self.evidence['campaign_name']='AAA-VIT-Product'  # access granted meanwhile: the ad now reads AAA
+        self.evidence['campaign_name']='AAA-VIT-Product'
         self.process()
         row.refresh_from_db()
-        # New evidence (ad AAA, form code unknown): the earlier choice no longer applies.
-        self.assertEqual((row.state,row.reason),('pending','radio_identity_unverified'))
-        self.assertFalse(WebcakeReportOrder.objects.exists())
+        self.assertEqual(row.state,'accepted',row.reason)
+        self.assertEqual(str(WebcakeReportOrder.objects.get().binding.employee_uuid),self.ctx['employees'][1]['uuid'])
 
     def test_ungranted_ad_account_is_recorded_by_the_form_code(self):
         # ADR-0085 (18/11): like the Sheet, the form's Ads code decides when the ad cannot be read.
@@ -167,11 +231,11 @@ class AttributionTests(TestCase):
             self.assertEqual(row.state,'accepted',row.reason)
             report=WebcakeReportOrder.objects.get(source__display_id=str(display))
             self.assertEqual(str(report.binding.employee_uuid),self.ctx['employees'][1]['uuid'])
-        # A temporary Facebook error never falls back to the form code.
+        # ADR-0098: even a temporary Facebook error no longer holds an order whose form code is known.
         held=self.unidentified(323,'network',radio='BBB',phone='0910000323')
-        self.assertEqual((held.state,held.reason),('pending','ads_lookup_network'))
-        # A reviewer's earlier choice wins over the form code.
-        row=self.unidentified(324,radio='ZZZ',phone='0910000324')
+        self.assertEqual(held.state,'accepted',held.reason)
+        # A reviewer's choice settles a code two people share.
+        row=self.unidentified(324,phone='0910000324')
         self.assertEqual(self.assign(row,self.ctx['employees'][0]['uuid']).status_code,200)
         with patch('crm_domain.webcake_order_attribution.lookup',side_effect=MetaError('invalid_data')):self.process()
         row.refresh_from_db();self.assertEqual(row.state,'accepted')
@@ -185,21 +249,26 @@ class AttributionTests(TestCase):
         self.assertEqual((blocked.state,blocked.reason),('excluded','phone_blacklisted'))
         self.assertEqual(WebcakeReportOrder.objects.filter(state='accepted').count(),1)
 
-    def test_lookup_outage_is_not_radio_fallback(self):
+    def test_lookup_outage_does_not_hold_a_known_form_code(self):
         self.receipt(101)
         with patch('crm_domain.webcake_order_attribution.lookup',side_effect=MetaError('network')):self.process()
-        row=WebcakeWebhookInbox.objects.get();self.assertEqual(row.reason,'ads_lookup_network');self.assertIsNotNone(row.next_attempt_at)
-        self.assertEqual(Order.objects.count(),0)
+        self.assertEqual(WebcakeWebhookInbox.objects.get().state,'accepted')
+        self.assertEqual(str(Order.objects.get().employee_uuid),self.ctx['employees'][0]['uuid'])
 
-    def test_changed_evidence_invalidates_approval(self):
-        self.receipt(101,'BBB');self.process();g=self.groups()[0]
+    def test_reviewer_choice_needs_the_same_evidence(self):
+        self.held(101);g=self.groups()[0]
         self.assertEqual(self.post_batch(self.batch(g,employee=self.ctx['employees'][1]['uuid'])).status_code,200)
-        self.evidence['campaign_name']='AAA-VIT-Changed name'
-        self.process();self.assertEqual(Order.objects.count(),0)
-        self.assertEqual(WebcakeWebhookInbox.objects.get().reason,'ads_mismatch')
+        self.process()
+        self.assertEqual(str(Order.objects.get().employee_uuid),self.ctx['employees'][1]['uuid'])
+        self.held(102);g=self.groups()[0]
+        self.assertEqual(self.post_batch(self.batch(g,employee=self.ctx['employees'][1]['uuid'])).status_code,200)
+        self.evidence['campaign_name']='AAA-VIT-Changed name'  # evidence changed after the choice
+        self.process()
+        # The stale choice is ignored; the form code (BBB) decides.
+        self.assertEqual(str(Order.objects.get(webcake_report__source__display_id='102').employee_uuid),self.ctx['employees'][1]['uuid'])
 
     def test_scope_read_and_batch_denied(self):
-        self.receipt(101,'BBB');self.process();g=self.groups()[0];b=self.batch(g,employee=self.ctx['employees'][0]['uuid'])
+        self.held(101);g=self.groups()[0];b=self.batch(g,employee=self.ctx['employees'][0]['uuid'])
         ctx={**self.ctx,'teams':[],'write_teams':[]}
         self.client.force_authenticate(user=type('U',(),{'is_authenticated':True})(),token=ctx)
         self.assertEqual(self.groups(),[]);self.assertEqual(self.post_batch(b).status_code,403)
@@ -214,7 +283,7 @@ class AttributionTests(TestCase):
     def test_same_group_100_receipts(self):
         for i in range(1000,1100):self.receipt(i,'BBB')
         for _ in range(5):self.process()
-        groups=self.groups();self.assertEqual(len(groups),1);self.assertEqual(len(groups[0]['rows']),100)
+        self.assertEqual(self.groups(),[]);self.assertEqual(Order.objects.count(),100)
 
 
 from django.test import TransactionTestCase
@@ -230,10 +299,11 @@ class AttributionConcurrencyTests(TransactionTestCase):
     receipt=AttributionTests.receipt
     groups=AttributionTests.groups
     batch=AttributionTests.batch
+    held=AttributionTests.held
 
     def test_two_simultaneous_approvals_one_wins(self):
         from concurrent.futures import ThreadPoolExecutor
-        self.receipt(101,'BBB');self.process();g=self.groups()[0]
+        self.held(101);g=self.groups()[0]
         first=self.batch(g,employee=self.ctx['employees'][0]['uuid'])
         second={**first,'request_id':str(uuid4())}
         def submit(body):

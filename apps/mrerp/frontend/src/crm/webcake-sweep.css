@@ -1,0 +1,31 @@
+/* ADR-0107: "Cấu hình chung" — four rows, nothing else. */
+.sw{max-width:640px;border:1px solid #e6e6ea;border-radius:6px;background:#fff;margin-top:8px}
+[data-theme=dark] .sw{background:transparent}
+.sw-row{display:grid;grid-template-columns:170px minmax(0,1fr);gap:14px;align-items:center;padding:14px 18px;border-bottom:1px solid #e6e6ea}
+.sw-row:last-child{border-bottom:0}
+.sw-row>label,.sw-row>span{font-weight:700;font-size:12px;letter-spacing:.02em}
+.sw-row input:not([type=checkbox]){width:100%;height:38px;border:1px solid #e6e6ea;border-radius:6px;padding:0 12px;background:#fff;font:inherit}
+.sw-key{display:flex;gap:8px}.sw-key input{flex:1}
+.sw-switch{position:relative;display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-weight:500}
+.sw-switch input{position:absolute;left:0;top:0;opacity:0;width:1px;height:1px;margin:0}
+.sw-switch i{width:38px;height:22px;border-radius:999px;background:#e6e6ea;position:relative;display:inline-block;transition:background .15s}
+.sw-switch i::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+.sw-switch input:checked+i{background:#1b1c1f}
+.sw-switch input:checked+i::after{left:19px;background:var(--sel-bg)}
+.sw-switch input:focus-visible+i{outline:2px solid var(--thread);outline-offset:2px}
+.sw-switch input:disabled+i{opacity:.5}
+.sw-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sw-status small{color:#475467}
+.sw-dot{width:9px;height:9px;border-radius:50%;background:#287345;flex:none}
+.sw-dot.off{background:#c9c9c2}.sw-dot.bad{background:#a83b32}.sw-dot.warn{background:#f08a22}.sw-dot.run{background:var(--sel-bg)}
+.sw-saved{color:#287345;margin:6px 0 0;font-size:12px}
+@media(max-width:700px){.sw-row{grid-template-columns:1fr;gap:6px}}
+/* ADR-0119: company Sheet links under "Cấu hình chung" */
+.sw-sheet{display:flex;align-items:center;gap:10px;margin:0 0 6px;flex-wrap:wrap}
+.sw-sheet a{font-weight:600;color:inherit}
+.crm-app .sw .sw-remove{border:0;background:none;color:#475467;padding:2px 6px;margin-left:auto;line-height:1}
+.crm-app .sw .sw-remove:hover{color:#a83b32;background:none}
+.sw-hint{display:block;color:#475467;margin-top:6px}
+/* ADR-0119: the delivery log under "Cấu hình chung" scrolls inside its box on a phone */
+.rv-delivery{min-width:0;max-width:100%}
+.rv-delivery .ur-table{overflow-x:auto;max-width:100%}

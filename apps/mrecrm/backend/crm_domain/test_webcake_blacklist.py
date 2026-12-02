@@ -140,7 +140,7 @@ class BlacklistTests(WebhookTests):
         row = WebcakeWebhookInbox.objects.get()
         self.auth()
         cases = [
-            ('ads_lookup_invalid_data', 'Chưa đọc được thông tin quảng cáo', 'mã chiến dịch'),
+            ('ads_lookup_invalid_data', 'Tài khoản quảng cáo chưa cấp quyền', 'Business Manager'),
             ('ads_identity_unverified', 'Chưa xác định được người chạy quảng cáo', 'lịch sử chiến dịch'),
             ('book_selection_missing', 'Chưa đọc được gói sách khách chọn', 'Webcake gửi trường này'),
             ('ads_lookup_rate_limit', 'Facebook đang giới hạn lượt đọc', 'thời gian giới hạn'),

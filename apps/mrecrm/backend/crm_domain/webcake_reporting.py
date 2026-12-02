@@ -18,7 +18,8 @@ def source_price(source, cfg):
     normalized = source.details.get('normalized')
     if normalized and normalized.get('version') == 'webcake-books-php-v1':
         from .webcake_form_mapping import money
-        return money(normalized.get('amount')) if normalized.get('currency') == 'PHP' else None
+        from .currencies import FOREIGN  # ADR-0108: any non-VND currency the books rule read
+        return money(normalized.get('amount')) if normalized.get('currency') in FOREIGN else None
     if normalized and normalized.get('version') == 'webcake-selected-v1':
         from .webcake_form_mapping import money
         return money(normalized.get('amount')) if normalized.get('currency') == 'VND' else None
@@ -77,7 +78,14 @@ def publish_orders(c, ctx, *, source_ids=None, history_run=None):
     if not cfg:
         return
     uid, team = cfg['employee_uuid'], c['team_uuid']
-    if ctx.get('role') not in {'ceo','leader'} or not any(e['uuid']==uid and e['team_uuid']==team for e in ctx.get('employees',[])):
+    # ADR-0114: someone who left keeps the orders the form code gave them (evaluate() checks the leave day); a page
+    # owner (no attribution_key) must still be a current member.
+    people = ctx.get('employees',[]) + (ctx.get('former_employees',[]) if cfg.get('attribution_key') else [])
+    from .ads_code_fix import code_person, person_code
+    code = person_code(cfg.get('attribution_key'))
+    # ADR-0122: the stand-in person of an unmapped Ads code of this Team (never a free-form UUID).
+    stand_in = bool(code) and uid == code_person(team, code)
+    if ctx.get('role') not in {'ceo','leader'} or not (stand_in or any(e['uuid']==uid and e['team_uuid']==team for e in people)):
         raise ValueError('report_mapping_not_authorized')
     mode = cfg['price_mode']
     if mode not in {'fixed_test','source'} or cfg['currency'] != 'VND':
@@ -154,7 +162,8 @@ def publish_orders(c, ctx, *, source_ids=None, history_run=None):
         if row and row.state == state and row.reason == reason:
             continue
         if row is None:
-            native_currency = 'PHP' if d.get('normalized', {}).get('version') == 'webcake-books-php-v1' and source.currency == 'PHP' else 'VND'
+            from .currencies import FOREIGN
+            native_currency = source.currency if d.get('normalized', {}).get('version') == 'webcake-books-php-v1' and source.currency in FOREIGN else 'VND'
             row=WebcakeReportOrder(source=source,binding=binding,date=day,business_hash=fingerprint,amount=price,currency=native_currency)
         else:
             row.revision+=1
@@ -176,41 +185,58 @@ def apply_report_sales(base, params, ctx, period, team):
     version=webcake_version(ctx,team,period,params.get('employee'))
     bindings=period_bindings(team,period)
     employee = ctx['employee_uuid'] if (ctx['role']=='ads' and not ctx.get('team_read_access')) else params.get('employee')
+    # ADR-0122: an order counted under an Ads code counts for whoever holds the code now (else the code's own row).
+    from .ads_code_fix import sources_of, target_of
     if employee:
-        bindings=bindings.filter(employee_uuid=employee)
+        bindings=bindings.filter(employee_uuid__in=sources_of(team,[employee]))
     bindings=list(bindings)
     if not bindings:
         return base
-    people=[{k:r[k] for k in ('key','employee_uuid','team_uuid','employee_code','name')} for r in base['groups']['employee_uuid']]
+    from .sheet_metrics import person_refs
+    people=person_refs(base['groups']['employee_uuid'])
     daily=base['groups']['employee_date']
     visible={p['employee_uuid'] for p in people}
-    bindings=[b for b in bindings if str(b.employee_uuid) in visible]
+    owner_of={b.pk:target_of(team,b.employee_uuid) for b in bindings}
+    bindings=[b for b in bindings if owner_of[b.pk] in visible]
     if not bindings:
         return base
     from .request_memo import remember
     from .ads_units import selected_unit
     unit = selected_unit(ctx, team, params.get('unit'))  # user 20/11/2026: each unit's own PhP/VND box
+    if unit:  # the product report reads the same orders as this table (product_report.sales_rows)
+        from .ads_units import title_people
+        base['sales_unit'] = {'unit': unit, 'google_staff': sorted(title_people(ctx, team, 'GG'))}
     rates = {month: dict(remember(('sales-rate', str(team), unit, month), lambda month=month: rate_config(team, month, unit)))
              for month in {str(d)[:7] for d in period}}
     fx = rates[str(period[0])[:7]]
     by_person={}
     for b in bindings:
-        by_person.setdefault(str(b.employee_uuid),[]).append(b)
+        by_person.setdefault(owner_of[b.pk],[]).append(b)
     lookup = {}
+    missing_fx = set()  # ADR-0108: an order currency with no rate box yet is reported, never guessed
     orders = WebcakeReportOrder.objects.filter(binding__in=bindings, date__in=period, state='accepted')
-    # Only the two shipping keys webcake_shipping reads, not the whole order form JSON.
-    for row in orders.values('binding__employee_uuid', 'date', 'amount', 'currency',
-                             'source__details__normalized', 'source__details__shipping_fee').iterator(chunk_size=500):
-        key = (str(row['binding__employee_uuid']), str(row['date']))
+    if unit:  # user 01/12/2026 (ADR-0094): each table counts the orders of its own platform, inside this Team
+        from .ads_units import report_order_unit
+        orders = orders.filter(report_order_unit(ctx, team, unit))
+    # Only the keys webcake_shipping reads: normalized.version, normalized.shipping, shipping_fee.
+    # Decoding the whole `normalized` object per order cost ~0.2 s on EDU (23/11/2026). A missing
+    # or non-object `normalized` yields version None, which takes the same shipping_fee branch.
+    for row in orders.values('binding_id', 'date', 'amount', 'currency',
+                             'source__details__normalized__version', 'source__details__normalized__shipping',
+                             'source__details__shipping_fee').iterator(chunk_size=500):
+        key = (owner_of[row['binding_id']], str(row['date']))
         cell = lookup.setdefault(key, {'orders': 0, 'priced': 0, 'sales': None})
         cell['orders'] += 1
-        shipping = webcake_shipping({'normalized': row['source__details__normalized'],
+        shipping = webcake_shipping({'normalized': {'version': row['source__details__normalized__version'],
+                                                    'shipping': row['source__details__normalized__shipping']},
                                      'shipping_fee': row['source__details__shipping_fee']})
         native, complete = sales_amount(row['amount'], shipping)
-        converted = vnd(native, row['currency'], rates[str(row['date'])[:7]]['rate'])
+        converted = vnd(native, row['currency'], rates[str(row['date'])[:7]])  # ADR-0108: any currency's box
         if converted is not None:
             cell['sales'] = (cell['sales'] or Decimal(0)) + converted
             cell['priced'] += int(complete)
+        elif native is not None:
+            missing_fx.add(row['currency'])
     overlaps = []
     for row in daily:
         owners=by_person.get(row['employee_uuid'],[])
@@ -253,4 +279,7 @@ def apply_report_sales(base, params, ctx, period, team):
     result['sales_fx']=dict(fx)
     result['definitions']=('CPQC từ Facebook · Đơn/doanh số Webcake từ ngày chuyển nguồn của nhân sự; các dòng còn lại giữ nguồn hiện có. Chỉ gồm trang đã kết nối. '
         f"Doanh số VND gồm tiền hàng + ship · Tỷ giá 1 PHP = {fx['rate']} VND ({fx['checked_on']}).")
+    if missing_fx:
+        result['issues'] = sorted(set(result.get('issues') or []) | {
+            f'Chưa có tỷ giá {c} → VND cho tháng này; doanh số bằng {c} chưa được tính. CEO/Kế toán nhập ở ô tỷ giá.' for c in missing_fx})
     return result

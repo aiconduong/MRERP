@@ -60,6 +60,28 @@ class BookParserTests(SimpleTestCase):
                 self.assertIsNone(n['amount'])
                 self.assertTrue(n['reason'])
 
+    def test_freely_worded_priced_choice_is_read(self):
+        # ADR-0098: EDU forms seen 18-19/11 that were held as "Thiếu sản phẩm".
+        cases = [
+            ({'radio_input_1': 'Buy 1 <QA DIET> 1 <QA KITCHEN>', 'radio_input_2': 'Combo 2 Books = 1199 PHP + Free Shipping'},
+             ('1199', '0', 'QA DIET | QA KITCHEN')),
+            ({'radio_input_1': 'Buy COMBO 2 ( 1 BOOK: " QA Frozen " + 1 BOOK: " QA Apps" = 1559 PHP, Free shipping', 'radio_input_2': 'QA FROZEN'},
+             ('1559', '0', 'QA APPS | QA FROZEN')),
+            ({'radio_input_1': 'Combo "QA Diet + QA Kitchen" = 1199 PHP + Free Shipping', 'radio_input_2': 'QA DIET'},
+             ('1199', '0', 'QA DIET + QA KITCHEN')),
+        ]
+        for fields, (amount, shipping, product) in cases:
+            with self.subTest(fields=fields):
+                n = normalize({'currency': 'PHP', 'fields': {'radio': fields}}, POLICY)
+                self.assertEqual((n['amount'], n['shipping'], n['product'], n['reason']), (amount, shipping, product, ''))
+        # Two priced choices, an unclear price or another currency still wait.
+        for fields in [{'a': 'Combo 2 Books = 1199 PHP + Free Shipping', 'b': 'Combo 3 Books = 1499 PHP + Free Shipping'},
+                       {'a': 'Combo 2 Books = 1199 PHP or 1299 PHP'}, {'a': 'Combo 2 Books = 129k + 25k ship'},
+                       {'a': 'Combo 2 Books = 1199 PHP'}]:
+            with self.subTest(fields=fields):
+                n = normalize({'currency': 'PHP', 'fields': {'radio': fields}}, POLICY)
+                self.assertTrue(n['reason'])
+
     def test_single_book_and_cod_ship(self):
         n = normalize({'fields':{'radio':{'arbitrary':'Buy 1 Book "QA SALAD" = 699 PHP + 80 PHP Shipping COD'}},
                        'total_price':10000,'shipping_fee':0}, POLICY)
@@ -244,7 +266,7 @@ class BookFlowTests(TestCase):
                 # Processing order does not matter: the earliest received order is the one recorded.
                 for row in reversed(rows):
                     process_one(row.pk, self.c)
-            first, repeat = WebcakeWebhookInbox.objects.filter(normalized_phone=phone).order_by('received_at', 'pk')
+            first, repeat = sorted(WebcakeWebhookInbox.objects.filter(normalized_phone=phone), key=lambda r: (r.received_at, int(r.display_id), str(r.pk)))
             self.assertEqual(str(first.display_id), str(100+offset*2))
             self.assertEqual(first.state, 'accepted')
             self.assertEqual((repeat.state, repeat.reason), ('excluded', 'duplicate_auto_excluded'))
@@ -273,6 +295,16 @@ class BookFlowTests(TestCase):
             self.process()
         self.assertEqual(list(WebcakeReportOrder.objects.order_by('amount').values('id','amount','currency','order_id')),reports)
         self.assertEqual(Order.objects.count(),2)
+
+    def test_fake_phone_is_dropped(self):
+        # ADR-0098: a test/fake number (one repeated digit, or a plain run) never counts, as in the Sheet.
+        for display, phone in ((61, '+639999999999'), (62, '0999999999'), (63, '639123456789')):
+            self.send(display_id=display, phone_number=phone)
+        self.send(display_id=64, phone_number='09171234560')
+        self.process()
+        for display in ('61', '62', '63'):
+            self.assertEqual(WebcakeWebhookInbox.objects.get(display_id=display).reason, 'invalid_phone_auto_excluded')
+        self.assertEqual(WebcakeWebhookInbox.objects.get(display_id='64').state, 'accepted')
 
     def test_same_product_different_combo_or_page_is_dropped_as_repeat(self):
         from uuid import uuid4

@@ -289,3 +289,58 @@ class HistoryTests(TestCase):
         self.assertFalse(history_permits(None,source,self.page.config))
         run=WebcakeHistoryRun.objects.first()
         self.assertFalse(history_permits(run,source,self.page.config))
+
+
+class AutoReconcileTests(HistoryTests):
+    """ADR-0098: the hourly run imports orders whose webhook never came, without anyone pressing a button."""
+    def setUp(self):
+        super().setUp()
+        import os
+        patch.dict(os.environ,{'WEBCAKE_AUTO_RECONCILE':'1'}).start()
+        patch('crm_domain.webcake_reconcile.connections',return_value=[self.hc]).start()
+        patch('crm_domain.webcake_reconcile.team_actor',return_value=self.ctx['employee_uuid']).start()
+        patch('crm_domain.webcake_history.history_config',return_value=self.hc).start()
+        # The hourly run leaves the last five minutes to the webhook.
+        moment=(timezone.now()-timezone.timedelta(minutes=10)).isoformat()
+        self.raw.update(inserted_at=moment,updated_at=moment)
+
+    def cycle(self,rows):
+        from .webcake_reconcile import auto_reconcile
+        with patch('crm_domain.webcake_history.fetch',return_value=(rows,len(rows))):
+            for _ in range(len(rows)+4):
+                if not history.process_history():auto_reconcile()
+
+    def test_missing_order_is_imported_and_the_run_waits_an_hour(self):
+        from .webcake_reconcile import auto_reconcile
+        self.assertTrue(auto_reconcile())
+        self.cycle([self.raw])
+        run=WebcakeHistoryRun.objects.get()
+        self.assertEqual(run.state,'done',run.error_code)
+        self.assertEqual(Order.objects.count(),1)
+        self.assertFalse(auto_reconcile())  # next run only after an hour
+        later=timezone.now()+timezone.timedelta(minutes=61)
+        self.assertTrue(auto_reconcile(now=later))
+        self.assertEqual(WebcakeHistoryRun.objects.count(),2)
+
+    def test_disabled_by_default(self):
+        import os
+        from .webcake_reconcile import auto_reconcile
+        with patch.dict(os.environ,{'WEBCAKE_AUTO_RECONCILE':'0'}):
+            self.assertFalse(auto_reconcile())
+        self.assertFalse(WebcakeHistoryRun.objects.exists())
+
+    def test_cancelled_status_is_reported_and_dropped_only_when_configured(self):
+        import os
+        from .models import Audit
+        from .webcake_reconcile import auto_reconcile
+        auto_reconcile();self.cycle([self.raw])
+        self.assertEqual(Order.objects.count(),1)
+        cancelled={**self.raw,'status':6}
+        auto_reconcile(now=timezone.now()+timezone.timedelta(minutes=61));self.cycle([cancelled])
+        report=Audit.objects.filter(action='webcake_reconcile.import').order_by('-created_at').first()
+        self.assertEqual(report.after['status_review'],[{'display_id':'71','status':6,'dropped':False}])
+        self.assertEqual(Order.objects.count(),1)
+        with patch.dict(os.environ,{'WEBCAKE_RECONCILE_DROP_STATUSES':'6'}):
+            auto_reconcile(now=timezone.now()+timezone.timedelta(minutes=122));self.cycle([cancelled])
+        self.assertEqual(WebcakeReportOrder.objects.get().state,'excluded')
+        self.assertFalse(Order.objects.exists())

@@ -90,7 +90,9 @@ class DynamicPageTests(TestCase):
         self.assertIsNone(WebcakeReportOrder.objects.get().amount)
 
     def test_non_vnd_and_missing_currency_held(self):
-        for currency, reason in [('PHP','unsupported_currency'), ('','currency_unverified')]:
+        # 25/11 (user: "Sửa cả 4"): a PHP order of a Team without price file is read the generic way; an
+        # unreadable one is held as team_mapping_unavailable (retried), never dropped.
+        for currency, reason in [('PHP','team_mapping_unavailable'), ('','currency_unverified')]:
             self.send(currency=currency)
             self.process()
             self.assertEqual(WebcakeWebhookInbox.objects.get().reason, reason)
@@ -99,6 +101,30 @@ class DynamicPageTests(TestCase):
             WebcakeDeliveryEvidence.objects.all().delete()  # QA fixture only; evidence is protected in the application.
             WebcakeWebhookInbox.objects.all().delete()
         self.assertEqual(Order.objects.count(), 0)
+
+    def test_a_second_receipt_without_the_package_is_dropped_but_a_lone_one_waits(self):
+        # User 02/12/2026 ("Loại trùng, giữ 7 đơn"): LadiPage sometimes sends the same submission twice, once with the
+        # package (price, currency) and once with only the Ads code. The bare repeat is dropped as a duplicate,
+        # whichever arrived first; a bare order with no full sibling still waits for review.
+        from django.utils import timezone
+        self.send(display_id=11, currency='', total_price=None); self.process()
+        self.assertEqual(WebcakeWebhookInbox.objects.get(display_id='11').reason, 'currency_unverified')
+        self.send(display_id=12); self.process()
+        self.assertEqual(WebcakeWebhookInbox.objects.get(display_id='12').state, 'accepted')  # the full order counts
+        WebcakeWebhookInbox.objects.filter(display_id='11').update(next_attempt_at=timezone.now())
+        self.process()
+        bare = WebcakeWebhookInbox.objects.get(display_id='11')
+        self.assertEqual((bare.state, bare.reason), ('excluded', 'duplicate_auto_excluded'))
+        self.send(display_id=13, phone_number='0900000013', currency='', total_price=None); self.process()
+        self.assertEqual(WebcakeWebhookInbox.objects.get(display_id='13').reason, 'currency_unverified')
+        # Same phone, full order placed two hours earlier (received by CRM in the same minute, as in a backfill):
+        # another order of that customer, so the bare one still waits.
+        from datetime import timedelta
+        earlier = (timezone.now() - timedelta(hours=2)).isoformat()
+        self.send(display_id=14, phone_number='0900000014', product='Another product', inserted_at=earlier); self.process()
+        self.send(display_id=15, phone_number='0900000014', currency='', total_price=None); self.process()
+        self.assertEqual(WebcakeWebhookInbox.objects.get(display_id='15').reason, 'currency_unverified')
+        self.assertEqual(Order.objects.count(), 2)  # 12 and 14, the two full orders
 
     def test_duplicate_across_pages_preserves_existing_money(self):
         self.send(); self.process()

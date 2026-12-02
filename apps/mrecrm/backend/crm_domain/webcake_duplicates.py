@@ -39,13 +39,20 @@ def first_in_group(row, matches):
     so every member of a group reaches the same answer under the group lock."""
     if any(m.state == 'accepted' for m in matches):
         return False
-    me = (row.received_at, str(row.pk))
-    return all(me < (m.received_at, str(m.pk)) for m in matches)
+    def key(r):
+        # Same arrival instant: the lower Webcake order number came first; the UUID only breaks a true tie.
+        display = int(r.display_id) if str(r.display_id).isdigit() else 0
+        return (r.received_at, display, str(r.pk))
+    me = key(row)
+    return all(me < key(m) for m in matches)
 
 
 def matching_orders(row):
     from .models import WebcakeWebhookInbox
     others = WebcakeWebhookInbox.objects.filter(organization_id=row.organization_id).exclude(pk=row.pk).exclude(state='excluded')
+    # User 02/12/2026: a receipt held with no package (no price, no currency) never makes the full order of the same
+    # submission a repeat; the bare one is dropped instead (webcake_webhook.bare_repeat).
+    others = others.exclude(state='pending', reason='currency_unverified')
     if row.normalized.get('version') != 'webcake-books-php-v1':
         return list(others.filter(duplicate_group=row.duplicate_group))
     product = book_product(row)

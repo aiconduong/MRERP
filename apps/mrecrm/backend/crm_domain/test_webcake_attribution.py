@@ -63,6 +63,9 @@ class AttributionTests(TestCase):
         self.assertEqual(ads_code({'fields':{'radio':{'ads':' qa_a ','radio_input_3':'QA_A'}}}), ('QA_A',None))
         self.assertEqual(ads_code({'fields':{'radio':{'ads':'QA_A'}}}), ('QA_A',None))
         self.assertEqual(ads_code({'fields':{'radio':{'radio_input_3':['QA_A']}}}), ('','invalid_ads_code'))
+        # 25/11: Trend forms name the field "marketer" (radio = {marketer, order_option, product_name}).
+        self.assertEqual(ads_code({'fields':{'radio':{'marketer':' tult ','order_option':'Buy 1','product_name':'X'}}}), ('TULT',None))
+        self.assertEqual(ads_code({'fields':{'radio':{'marketer':'TULT','ads':'OTHER'}}}), ('','conflicting_ads_code'))
     def test_mixed_codes_in_one_page_hold_without_money(self):
         self.legacy_pending()
         row = WebcakeWebhookInbox.objects.get()

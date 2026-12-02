@@ -13,7 +13,8 @@ def ads_code(payload):
     containers = [fields] + ([radio] if isinstance(radio, dict) else [])
     codes = set()
     for container in containers:
-        for key in ('radio_input_3', 'ads'):
+        # 25/11: Trend forms call the Ads code field "marketer".
+        for key in ('radio_input_3', 'ads', 'marketer'):
             value = container.get(key)
             if value in (None, ''):
                 continue
@@ -100,3 +101,29 @@ def recover_unassigned(team, *, apply=False):
                 reason = attach_unassigned(page.pk, owner, ctx, code)
             result[reason or 'resumed'] += len(rows)
     return dict(result)
+
+
+CUSTOMER_KEYS = ('name', 'phone', 'address', 'note', 'email', 'mail', 'comment', 'message', 'discount', 'country',
+                 'province', 'district', 'commune', 'city', 'ward', 'zip', 'bill', 'shipping')
+
+
+def codes_in_any_field(payload, codes):
+    """25/11 (user: "Sửa cả 4"): a new Team may name the Ads code field anything ("marketer", "mkt"...).
+    Return the known codes of the Team that some form field holds EXACTLY (case/spacing ignored).
+    Free text such as "Buy 1 PCS = 599 PHP" never equals a code, so it is never read as one."""
+    fields = payload.get('fields')
+    if not isinstance(fields, dict) or not codes:
+        return set()
+    wanted = {' '.join(str(c).upper().split()) for c in codes if str(c).strip()}
+    found = set()
+    containers = [fields] + [v for v in fields.values() if isinstance(v, dict)]
+    for container in containers:
+        for key, value in container.items():
+            # Never read what the customer typed about themselves (name, phone, address, note...).
+            if any(word in str(key).lower() for word in CUSTOMER_KEYS):
+                continue
+            if isinstance(value, str) and len(value) <= 100:
+                text = ' '.join(value.upper().split())
+                if text in wanted:
+                    found.add(text)
+    return found

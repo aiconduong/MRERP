@@ -21,10 +21,37 @@ from .models import Audit, WriteLock, WebcakeWebhookInbox, WebcakeSourceOrder, W
 from .webcake_blacklist import lock, normalize_phone
 from .webcake_review import identity, gate, project, later_duplicate, blacklisted, AUTO_EXCLUDED
 from .webcake_customer import customer_data, customer_issue
+from .currencies import FOREIGN
+from .combo_price_v1 import CURRENCIES
 
 
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+UNFILLED = re.compile(r'\s*\{\{\s*[\w.]*\s*\}\}\s*')
+
+
+def from_json_template(payload):
+    """Webcake "Trường tùy chỉnh JSON" (user 27/11/2026): a quoted {{x}} arrives as text. Give the values back the
+    types the field list sends, so a JSON-mode order reads exactly like the same order sent the old way."""
+    for key, value in list(payload.items()):
+        if not isinstance(value, str):
+            continue
+        if value == '' and key in {'fields', 'variations'} or UNFILLED.fullmatch(value):
+            payload.pop(key)  # nothing filled in: same as the field list leaving it out
+        elif key in {'fields', 'variations'}:
+            try:
+                parsed = json.loads(value)
+            except ValueError:
+                continue  # left as text: validate_fields refuses it
+            if isinstance(parsed, (dict, list)):
+                payload[key] = parsed
+        elif key == 'is_draft' and value.strip().lower() in {'true', 'false'}:
+            payload[key] = value.strip().lower() == 'true'
+        elif key == 'status' and re.fullmatch(r'-?[0-9]{1,6}', value.strip()):
+            payload[key] = int(value)
+    return payload
 
 
 def binding_hash(c):
@@ -55,11 +82,11 @@ def same_field(key,left,right):
     return left==right
 
 
-def receive(request, config):
+def receive(request, config, data=None):
     try:
-        return _receive(request,config)
+        return _receive(request,config,data)
     except ValidationError as exc:
-        data=request.data if isinstance(request.data,dict) else {}
+        data=data if isinstance(data,dict) else request.data if isinstance(request.data,dict) else {}
         Audit.objects.create(actor_uuid=config['report_webhook']['actor_uuid'],action='webcake_webhook.rejected',kind='webcake_webhook',
             object_uuid=uuid.uuid4(),before={},after={'code':str(exc.detail.get('code','invalid_payload')),
                 'field_types':{k:type(data[k]).__name__ for k in ('display_id','inserted_at','status','total_price','shipping_fee','location') if k in data}})
@@ -67,15 +94,15 @@ def receive(request, config):
 
 
 @transaction.atomic
-def _receive(request, config):
-    data = request.data
+def _receive(request, config, data=None):
+    data = request.data if data is None else data
     if not isinstance(data, dict):
         raise ValidationError({'code': 'invalid_body'})
     fields = {'display_id','inserted_at','location','status','full_name','phone_number','total_price','shipping_fee','currency','is_draft'}
     dynamic = config.get('dynamic_webhook_connections') is True
     if dynamic:
-        fields |= {'page_id', 'page_name', 'product', 'combo', 'variations', 'fields'}
-    payload = {k:v for k,v in data.items() if k in fields}
+        fields |= {'page_id', 'page_name', 'product', 'combo', 'variations', 'fields', 'source_platform'}
+    payload = from_json_template({k:v for k,v in data.items() if k in fields})
     if any(isinstance(v, (dict,list)) or (isinstance(v,str) and len(v)>1500) for k,v in payload.items() if k not in {'variations','fields'}):
         raise ValidationError({'code': 'invalid_field_type'})
     if 'variations' in payload and len(json.dumps(payload['variations'])) > 8000:
@@ -141,10 +168,22 @@ def _receive(request, config):
             enrichment = all(
                 k in {'fields','product','currency','combo'} and row.payload.get(k) in (None,'',k)
                 and payload.get(k) not in (None,'',k) for k in changes)
-            if changes and not enrichment:
+            # ADR-0111 (user 02/12/2026, "Sửa 2 lỗi đơn POS"): POS is where the order lives. A re-read that fills the
+            # package in (first read had only the Ads code) or a sale that changed it (Buy 1 -> Buy 2) is the order,
+            # not a conflict: while no money is counted and no reviewer decided, the newest POS version is used and
+            # the order is checked again (an automatic exclusion of the older version too). Money already counted
+            # still never changes silently. Only CRM's own POS reader sets pos_source; a webhook cannot.
+            pos_update = (bool(changes) and getattr(request, 'pos_source', False) is True
+                          and row.state != 'accepted' and not row.review_decision)
+            if changes and not enrichment and not pos_update:
                 row.reason='content_conflict'; row.next_attempt_at=None
-            elif row.state not in {'accepted','excluded'} and not row.review_decision:
-                if enrichment and changes:
+            elif pos_update or row.state not in {'accepted','excluded'} and not row.review_decision:
+                if pos_update:
+                    Audit.objects.create(actor_uuid=c['actor_uuid'],action='webcake_webhook.pos_updated',kind='webcake',object_uuid=row.pk,
+                        before={'payload_hash':row.payload_hash,'state':row.state,'reason':row.reason},
+                        after={'payload_hash':fingerprint,'fields':sorted(changes)})
+                    row.reason='received'
+                elif enrichment and changes:
                     Audit.objects.create(actor_uuid=c['actor_uuid'],action='webcake_webhook.enriched',kind='webcake',object_uuid=row.pk,
                         before={'payload_hash':row.payload_hash},after={'payload_hash':fingerprint,'fields':changes})
                 row.payload=payload; row.payload_hash=fingerprint
@@ -233,19 +272,41 @@ def process_one(pk, config):
         d=customer_data(row.payload)
         for key,value in current_identity.items(): setattr(row,key,value)
         normalized = None
-        if c.get('form_mapping'):
+        mapping = c.get('form_mapping')
+        if not mapping and c.get('dynamic_page') and d.get('currency') in FOREIGN:
+            # 25/11 (user: "Sửa cả 4"): a Team without a price file reads choices the generic way.
+            # ADR-0108: any non-VND page currency (MYR, THB…), the same rule for every Team.
+            from .webcake_team_mapping import default_policy
+            mapping = default_policy(c.get('team_uuid'), d.get('currency'))
+        if mapping:
             from .webcake_form_mapping import normalize
             previous = row.normalized
-            normalized = normalize(d, c['form_mapping'])
+            normalized = normalize(d, mapping)
+            if mapping.get('default') and normalized.get('reason'):
+                # Generic reading was not sure: hold as "Team chưa có cấu hình giá" and retry; never drop.
+                normalized['reason'] = 'team_mapping_unavailable'
             override = previous.get('manual_override')
             if (override and override.get('payload_hash') == row.payload_hash
                     and override.get('currency', 'VND') == normalized['currency']
                     and override.get('config_hash','') == normalized.get('config_hash','')
-                    and normalized['currency'] in {'VND','PHP'}):
+                    and normalized['currency'] in CURRENCIES):
                 normalized.update(amount=override['amount'],shipping=override['shipping'],price_source='manual',manual_override=override)
+                if normalized.get('reason') in {'team_mapping_unavailable', 'price_needs_confirmation'}:
+                    # ADR-0108: the CEO/accountant's confirmed price releases an order the generic reading held.
+                    from .webcake_form_mapping import selected_fields
+                    chosen = normalized.get('combo') or next((v for p, v in selected_fields(d) if '=' in v), '')
+                    label = re.sub(r'\s+', ' ', str(chosen).split('=', 1)[0]).strip()[:200]
+                    normalized['product'] = normalized.get('product') or label
+                    normalized['reason'] = '' if normalized['product'] else 'missing_product_mapping'
             row.normalized = normalized
-            row.product = normalized['product']
+            # 02/12/2026: Thái Lan orders of several books (Thai + English titles) named more than 200 characters and
+            # every save failed (173 orders stuck at processing_retry). The column keeps 200; normalized keeps all.
+            row.product = str(normalized['product'] or '')[:200]
             if not row.product: row.duplicate_group = ''
+            elif not row.duplicate_group and normalized.get('price_source') == 'manual' and row.normalized_phone and row.source_day:
+                # ADR-0108: the product named by a confirmed price gets the same repeat key identity() would give it.
+                import hashlib
+                row.duplicate_group = hashlib.sha256(f'{c["organization_id"]}|{row.normalized_phone}|{str(normalized["product"]).strip().casefold()}|{row.source_day}'.encode()).hexdigest()
         if customer_phone_invalid(row.payload):
             auto_exclude(row, c, 'invalid_phone_auto_excluded'); return
         issue = customer_issue(row.payload)
@@ -260,14 +321,26 @@ def process_one(pk, config):
                 auto_exclude(row, c, 'phone_blacklisted'); return
             if row.duplicate_group and later_duplicate(row):
                 auto_exclude(row, c, 'duplicate_auto_excluded'); return
+            # ADR-0098 (user, 19/11): the employee left the form's Ads code empty, so nobody gets the
+            # order, exactly as in the Sheet. An unknown code keeps retrying hourly (ERP may add it).
+            if evidence is not None and not evidence.get('radio_code') and not evidence.get('radio'):
+                auto_exclude(row, c, 'ads_code_missing_excluded'); return
             hold_unidentified(row, ads_error); return
+        held_bare = normalized.get('reason') == 'currency_unverified' if normalized else bool(c.get('dynamic_page'))
+        if held_bare and not str(d.get('currency') or '').strip() and bare_repeat(row):
+            # User 02/12/2026: the package-less repeat of a submission (no price, no currency) is not a second order.
+            auto_exclude(row, c, 'duplicate_auto_excluded'); return
         if normalized and normalized.get('reason') in {'unsupported_currency','currency_unverified','currency_conflict','team_mapping_unavailable'}:
             row.reason=normalized['reason']
             if row.reason == 'team_mapping_unavailable':
                 row.next_attempt_at=retry_at(row.attempts)
+            else:
+                # 25/11: once the currency/price setup exists the order flows in by itself.
+                row.next_attempt_at=slow_retry(row.attempts)
             row.save();return
         if not normalized and c.get('dynamic_page') and d.get('currency') != 'VND':
             row.reason='currency_unverified' if not d.get('currency') else 'unsupported_currency'
+            row.next_attempt_at=slow_retry(row.attempts)
             row.save();return
         try:
             created=parse_datetime(d.get('inserted_at',''))
@@ -321,6 +394,8 @@ def process_one(pk, config):
         else:
             details={k:d.get(k) for k in ('full_name','phone_number','inserted_at','status','shipping_fee','currency')}
             details['page_id']=str(row.page_id)
+            if row.payload.get('source_platform'):
+                details['source_platform']=str(row.payload['source_platform'])[:20]  # ADR-0109: LadiPage
             source=WebcakeSourceOrder(organization_id=c['organization_id'],source_id=uuid.uuid5(uuid.NAMESPACE_URL,
                 f"webcake-order:{c['organization_id']}:{row.page_id}:{row.display_id}"),display_id=row.display_id,
                 source_created_at=created,source_updated_at=created,amount=amount,currency=d.get('currency') or '')
@@ -354,13 +429,17 @@ def process_one(pk, config):
 
 
 def customer_phone_invalid(payload):
-    """Missing or malformed customer phone (format, too few or too many digits)."""
+    """Missing or malformed customer phone (format, too few or too many digits), or an obvious fake.
+
+    ADR-0098 (19/11): a number whose last nine digits are one repeated digit (999999999) or a plain
+    run (123456789) is a test/fake entry; the Sheet never counts it either."""
     from .webcake_blacklist import normalize_phone
     try:
-        normalize_phone(customer_data(payload)['phone_number'])
+        number = normalize_phone(customer_data(payload)['phone_number'])
     except ValueError:
         return True
-    return False
+    tail = number[-9:]
+    return len(set(tail)) == 1 or tail in {'123456789', '987654321'}
 
 
 def hold_unidentified(row, error):
@@ -376,6 +455,27 @@ def review_note(row, c):
         reason=AUTO_EXCLUDED[row.reason])
 
 
+def bare_repeat(row, minutes=10):
+    """User 02/12/2026 ("Loại trùng, giữ 7 đơn"): LadiPage sometimes sends one submission twice, once with the package
+    (price and currency) and once with only the Ads code. A receipt with no currency is that bare repeat when the same
+    phone sent a receipt with a currency on the same page within minutes; a bare order alone still waits for review.
+    Minutes count on the customer's submission time (inserted_at), never on CRM's receipt time (a backfill receives
+    orders of different days in the same minute)."""
+    def submitted(payload):
+        when = parse_datetime(str((payload or {}).get('inserted_at') or ''))
+        return when if when is None or timezone.is_aware(when) else when.replace(tzinfo=ZoneInfo('UTC'))
+    mine = submitted(row.payload)
+    if not row.normalized_phone or mine is None:
+        return False
+    near = WebcakeWebhookInbox.objects.filter(team_uuid=row.team_uuid, page_id=row.page_id,
+                                              normalized_phone=row.normalized_phone).exclude(pk=row.pk)
+    for payload in near.values_list('payload', flat=True)[:50]:
+        other = submitted(payload) if isinstance(payload, dict) and str(payload.get('currency') or '').strip() else None
+        if other is not None and abs((other - mine).total_seconds()) <= minutes * 60:
+            return True
+    return False
+
+
 def auto_exclude(row, c, reason):
     """ADR-0085: not recorded and no revenue; the receipt and its evidence stay for audit."""
     row.state,row.reason,row.next_attempt_at='excluded',reason,None
@@ -383,6 +483,12 @@ def auto_exclude(row, c, reason):
     Audit.objects.create(actor_uuid=c['actor_uuid'],action='webcake_webhook.decision',kind='webcake',object_uuid=row.pk,
         before={},after={'state':row.state,'reason':row.reason,'auto':True,'blacklist_version':row.blacklist_version})
     review_note(row, c)
+
+
+def slow_retry(attempts):
+    # 25/11: setup the order waits for (price file, currency rate) may arrive days later. Hourly for two days,
+    # then daily, so a THB/MYR order never spins forever.
+    return timezone.now() + timedelta(hours=1 if attempts < 48 else 24)
 
 
 def retry_at(attempts, cap=900):
@@ -415,17 +521,28 @@ def process_pending(config):
             except Exception:contexts[key]=False
         if contexts[key]:allowed.append(row)
     cache={x.key:x.evidence for x in WebcakeAdsIdentity.objects.filter(expires_at__gt=timezone.now())}
+    # 28/11/2026: a Team without a Facebook ad account in CRM never asks Facebook (has_facebook_source), so its
+    # receipts are ready at once instead of waiting behind lookups that can only fail.
+    from .webcake_order_attribution import has_facebook_source
+    sources={}
+    def readable(row):
+        team=str((policies.get(str(row.page_id)) or {}).get('team_uuid') or '')
+        if team not in sources: sources[team]=has_facebook_source(team)
+        return sources[team]
+    def priority(row):
+        return cached_priority(row,cache) if row.attribution and readable(row) else 0
+    allowed=[row for row in allowed if readable(row)]
     # Drain verified receipts before waiting for another slow metadata batch.
-    ready=[row for row in candidates if not row.attribution or cached_priority(row,cache)==0]
+    ready=[row for row in candidates if priority(row)==0]
     if ready:
         candidates=ready
     else:
         prefetch_ads(allowed)
         cache={x.key:x.evidence for x in WebcakeAdsIdentity.objects.filter(expires_at__gt=timezone.now())}
-    candidates.sort(key=lambda row:cached_priority(row,cache) if row.attribution else 0)
+    candidates.sort(key=priority)
     selected=[];uncached=0
     for row in candidates:
-        if row.attribution and cached_priority(row,cache)==2:
+        if priority(row)==2:
             if uncached:continue
             uncached+=1
         selected.append(row.pk)

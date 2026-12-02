@@ -61,31 +61,39 @@ class WebcakeTeamConfigurationView(WebcakeSetupView):
     @extend_schema(request=TeamConfigurationInput, responses=OpenApiTypes.OBJECT)
     @transaction.atomic
     def post(self, request):
-        from .webcake_dynamic import key_digest
-        from .webcake_api_configurations import secret_record
         data=TeamConfigurationInput(data=request.data); data.is_valid(raise_exception=True)
-        team=str(data.validated_data['team_uuid']); ref=require_team(request.auth,team,True)
-        c,_=runtime(); org=c['report_webhook']['organization_id']
-        lock('webcake-team-api:'+org+':'+team)
-        existing=current_team_option(request.auth,c,team)
-        if existing:
-            return Response({'id':existing['id'],'team_uuid':team,'created':False})
-        # No fake employee, inherited EDU currency, or historical report cutover.
-        seed=type('Seed',(),{'team_uuid':team,'organization_id':org,'policy':{'actor_uuid':request.auth['employee_uuid']}})()
-        anchor=unassigned_owner(seed)
-        existing=WebcakeApiConfiguration.objects.filter(anchor__organization_id=org,anchor__team_uuid=team,scope='team',deleted_at=None).first()
-        if existing:
-            return Response({'id':'api:'+str(existing.pk),'team_uuid':team,'created':False})
-        import uuid
-        token=secrets.token_urlsafe(48)
-        row=WebcakeApiConfiguration.objects.create(anchor=anchor,scope='team',name='CRM - '+ref['name'],
-            key_digest=key_digest(token),request_id=uuid.uuid4(),created_by=request.auth['employee_uuid'],
-            date_from=timezone.now().astimezone(ZONE).date())
-        try: save_secret(secret_record(row),token)
-        except OSError: raise ValidationError('Không lưu được khóa; chưa tạo cấu hình.') from None
-        Audit.objects.create(actor_uuid=request.auth['employee_uuid'],action='webcake.team_api_created',kind='webcake',object_uuid=row.pk,
-            before={},after={'team_uuid':team})
-        return Response({'id':'api:'+str(row.pk),'team_uuid':team,'created':True},status=201)
+        team=str(data.validated_data['team_uuid'])
+        key, created = ensure_team_receiver(request.auth, team)
+        return Response({'id':key,'team_uuid':team,'created':created}, status=201 if created else 200)
+
+
+def ensure_team_receiver(ctx, team):
+    """The Team's own receiving key (Webcake / LadiPage / POS orders). Returns (id, created). Also used when a Leader
+    saves a POS key (01/12/2026: Thái Lan pasted its POS keys before having one, orders could not be written)."""
+    from .webcake_dynamic import key_digest
+    from .webcake_api_configurations import secret_record
+    ref=require_team(ctx,team,True)
+    c,_=runtime(); org=c['report_webhook']['organization_id']
+    lock('webcake-team-api:'+org+':'+team)
+    existing=current_team_option(ctx,c,team)
+    if existing:
+        return existing['id'], False
+    # No fake employee, inherited EDU currency, or historical report cutover.
+    seed=type('Seed',(),{'team_uuid':team,'organization_id':org,'policy':{'actor_uuid':ctx['employee_uuid']}})()
+    anchor=unassigned_owner(seed)
+    existing=WebcakeApiConfiguration.objects.filter(anchor__organization_id=org,anchor__team_uuid=team,scope='team',deleted_at=None).first()
+    if existing:
+        return 'api:'+str(existing.pk), False
+    import uuid
+    token=secrets.token_urlsafe(48)
+    row=WebcakeApiConfiguration.objects.create(anchor=anchor,scope='team',name='CRM - '+ref['name'],
+        key_digest=key_digest(token),request_id=uuid.uuid4(),created_by=ctx['employee_uuid'],
+        date_from=timezone.now().astimezone(ZONE).date())
+    try: save_secret(secret_record(row),token)
+    except OSError: raise ValidationError('Không lưu được khóa; chưa tạo cấu hình.') from None
+    Audit.objects.create(actor_uuid=ctx['employee_uuid'],action='webcake.team_api_created',kind='webcake',object_uuid=row.pk,
+        before={},after={'team_uuid':team})
+    return 'api:'+str(row.pk), True
 
 
 class AllocationInput(serializers.Serializer):

@@ -90,6 +90,32 @@ class ManageTests(TestCase):
         source.known_test = True; source.save()
         self.assertIsNone(self.listing().data['people'][0]['last_order_at'])
 
+    def test_team_key_page_lists_the_people_of_its_orders(self):
+        """28/11 (user: "bỏ nút phân bổ đi -> tự động sắp xếp tên nhân sự luôn"): a Team-key page shows everyone whose
+        form Ads code took orders on it, with their counts; an Ads account without Team read access never sees it."""
+        other = {**self.owner, 'uuid': str(uuid4()), 'code': 'QA_B', 'name': 'QA B'}
+        self.ctx['employees'].append(other)
+        self.link.employee_uuid = None; self.link.save()
+        self.ctx.update(role='ceo', teams=[{'uuid': self.team, 'name': 'QA'}], webcake_teams=[{'uuid': self.team, 'name': 'QA'}])
+        now = timezone.now()
+        for person, count in ((self.owner, 2), (other, 1)):
+            binding = WebcakeReportBinding.objects.create(organization_id=self.link.organization_id, page_id=self.page.pk,
+                employee_uuid=person['uuid'], team_uuid=self.team, employee_code=person['code'], date_from=now.date(), attribution_key='employee:' + person['uuid'],
+                new_orders_from=now, price_mode='source', currency='VND')
+            for _ in range(count):
+                source = WebcakeSourceOrder.objects.create(organization_id=self.link.organization_id, source_id=uuid4(),
+                    source_created_at=now, source_updated_at=now, last_seen_at=now, amount=1000, currency='VND')
+                WebcakeReportOrder.objects.create(source=source, binding=binding, date=now.date(), state='accepted',
+                    reason='received', amount=1000, currency='VND', business_hash=str(uuid4()))
+        from .webcake_manage import page_rows, runtime
+        page = next(p for p in page_rows(self.ctx, runtime()[0]) if p['page_id'] == str(self.page.pk))
+        self.assertIsNone(page['employee_uuid'])
+        self.assertEqual([(x['name'], x['orders']) for x in page['order_people']], [('QA A', 2), ('QA B', 1)])
+        self.assertEqual(page['state'], 'active')
+        self.ctx.update(role='ads', employee_uuid=self.owner['uuid'], team_uuid=self.team, team_read_access=False)
+        # An Ads account without Team read access never gets the Team-key page, so other people's counts never leak.
+        self.assertFalse([p for p in page_rows(self.ctx, runtime()[0]) if p['page_id'] == str(self.page.pk)])
+
     def test_guessing_owner_outside_scope_fails(self):
         self.assertEqual(self.check(employee=str(uuid4())).status_code, 403)
         self.ctx['teams'] = []

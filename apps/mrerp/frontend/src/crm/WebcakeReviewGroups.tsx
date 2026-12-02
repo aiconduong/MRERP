@@ -1,13 +1,14 @@
 import {reviewDay} from './history-access'
-import {Fragment,useEffect,useState} from 'react'
+import {Fragment,useEffect,useState,type ReactNode} from 'react'
 import {request} from '../api'
 import './webcake-review-groups.css'
 import {AddressLine,shortDay} from './review-address'
+import {DetailLines,LandingLink,briefLine,dot,hhmm,money as briefMoney,type Brief} from './review-detail'
 
 type Person={uuid:string;name:string;code:string;campaign_id?:string;ad_id?:string;campaign_name?:string;account_id?:string}
 export type Address={line:string;area:string}
 type Match={uuid?:string;address?:Address|null;display_id?:string;name?:string;phone?:string;created_at?:string;product?:string;combo?:string;amount?:string;shipping?:string;currency?:string;state?:string;restricted?:boolean}
-type Row=Match&{uuid:string;display_id:string;version:number;token:string;evidence:{version?:number;ads?:Person;radio?:Person;radio_code?:string};matches:Match[]}
+type Row=Match&{uuid:string;display_id:string;version:number;token:string;link?:string;evidence:{version?:number;ads?:Person;radio?:Person;radio_code?:string};matches:Match[]}
 export type Group={key:string;page_id:string;page_name:string;date:string;flags:string[];rows:Row[];employees:Person[]}
 type Draft={selected:string[];employee:string;action:string;reason:string;note:string;page:number}
 export type GroupPage={results:Group[];count:number;order_count:number;day_totals?:Record<string,{orders:number;groups:number}>}
@@ -33,7 +34,7 @@ export function GroupItem({g,disabled,onDone,onError,asRow=false,open:shown,onTo
  const flagsView=<span className="wrg-labels">{g.flags.map(f=><span className={`wrg-label ${f}`} key={f}>{groupLabels[f]}</span>)}</span>
  const toggle=<button aria-expanded={open} disabled={busy} onClick={()=>setOpen(!open)}>{open?'Đóng':'Kiểm tra nhóm'}</button>
  const pageRows=g.rows.slice((d.page-1)*10,d.page*10),pageCount=Math.max(1,Math.ceil(g.rows.length/10))
- const evidence=(r:Row)=><>{r.evidence.ads&&<p>Ad {r.evidence.ads.ad_id||'—'} · Campaign {r.evidence.ads.campaign_id||'—'} · TK {r.evidence.ads.account_id||'—'}</p>}{r.matches.map((m,i)=>m.restricted?<p key={i}>Có đơn ngoài phạm vi xem.</p>:<p className="wrg-match" key={m.uuid}><b>#{m.display_id} · {m.state==='accepted'?'Đã ghi nhận':'Đang chờ'}</b> {m.name} · {m.phone} · {time(m.created_at)} · {m.product}{m.combo?' · '+m.combo:''} · {money(m.amount,m.currency)} + ship {money(m.shipping,m.currency)}</p>)}{!r.matches.length&&!r.evidence.ads&&<p>{r.evidence.version?'Không có ID Ads; giữ nhân sự radio.':'Chưa có đối chiếu Ads trong bản ghi này.'}</p>}</>
+ const evidence=(r:Row)=><>{r.link&&<p className="wrg-link">Trang đặt: <LandingLink url={r.link}/></p>}{r.evidence.ads&&<p>Ad {r.evidence.ads.ad_id||'—'} · Campaign {r.evidence.ads.campaign_id||'—'} · TK {r.evidence.ads.account_id||'—'}</p>}{r.matches.map((m,i)=>m.restricted?<p key={i}>Có đơn ngoài phạm vi xem.</p>:<p className="wrg-match" key={m.uuid}><b>#{m.display_id} · {m.state==='accepted'?'Đã ghi nhận':'Đang chờ'}</b> {m.name} · {m.phone} · {time(m.created_at)} · {m.product}{m.combo?' · '+m.combo:''} · {money(m.amount,m.currency)} + ship {money(m.shipping,m.currency)}</p>)}{!r.matches.length&&!r.evidence.ads&&<p>{r.evidence.version?'Không có ID Ads; giữ nhân sự radio.':'Chưa có đối chiếu Ads trong bản ghi này.'}</p>}</>
  const first=g.rows[0],others=[...new Map(g.rows.flatMap(r=>r.matches).filter(m=>!m.restricted&&m.display_id&&!g.rows.some(x=>x.display_id===m.display_id)).map(m=>[m.display_id,m])).values()],accepted=others.filter(m=>m.state==='accepted'),hidden=g.rows.some(r=>r.matches.some(m=>m.restricted))
  const why=<div className="wrg-why" role="note">{duplicate&&<p><i className="rv-mk rv-risk"/><b>Nghi trùng đơn</b><span>{g.rows.length+others.length} đơn cùng số {first?.phone||'—'}, cùng sản phẩm {first?.product||'—'} trong ngày {reviewDay(g.date)}{accepted.length?` · đã có đơn ghi nhận ${accepted.map(m=>'#'+m.display_id).join(', ')}`:''}{others.length>accepted.length?` · đơn khác đang chờ ${others.filter(m=>m.state!=='accepted').map(m=>'#'+m.display_id).join(', ')}`:''}{hidden?' · có đơn ngoài phạm vi xem':''}.</span><small>Giữ là đơn riêng nếu khách mua nhiều lần; Loại trùng nếu khách gửi lại cùng một đơn.</small></p>}{mismatch&&<p><i className="rv-mk rv-risk"/><b>Lệch nhân sự Ads</b><span>Facebook Ads ghi nhận {ads?.code||'chưa rõ'}{ads?.name?` (${ads.name})`:''}, form chọn {radio?.code||first?.evidence.radio_code||'chưa rõ'}{radio?.name?` (${radio.name})`:''}.</span><small>Chọn người được ghi nhận doanh số ở ô Ghi nhận cho.</small></p>}</div>
  const body=open&&<div className="wrg-body wrg-compact">
@@ -48,11 +49,15 @@ export function GroupItem({g,disabled,onDone,onError,asRow=false,open:shown,onTo
  return <article className="wrg-group"><div className="wrg-head"><div><strong>{title}</strong><span>{g.page_name||'Page '+g.page_id} · {g.rows.length} đơn · {totals(g.rows)}</span></div>{flagsView}{toggle}</div>{body}</article>
 }
 
-type HistoryRow={uuid:string;display_id:string;created_at:string;reason:string;after:{batch_id?:string;decision?:string;employee_uuid?:string}}
+type HistoryRow={uuid:string;display_id:string;created_at:string;reason:string;after:{batch_id?:string;decision?:string;employee_uuid?:string};order?:Brief|null;kept?:Brief|null}
+/** 26/11/2026: the opened row. A dropped repeat shows itself and the kept order side by side; else the order. */
+function historyLines(h:HistoryRow):[string,ReactNode][]{const o=h.order;if(!o)return [['Mã',`Webcake #${h.display_id}`]]
+ if(h.kept)return [['Mã',`Webcake #${o.display_id}`],['Bị loại',briefLine(o,true)],['Được giữ',briefLine(h.kept,true)]]
+ return [['Mã',`Webcake #${o.display_id}`],['Khách',dot(o.name,o.phone)],['Đơn',dot(o.choice&&o.choice!==o.product?o.choice:'',o.product||'không chọn sản phẩm',briefMoney(o)||'giá trống')],['Nguồn',dot(o.page_name,o.ads_code,o.click,o.ordered_at&&'đặt '+hhmm(o.ordered_at))],['Trang đặt',o.link&&<LandingLink url={o.link}/>]]}
 export function ReviewHistory({scopeQuery,search,refresh=0}:{scopeQuery:string;search:string;refresh?:number}){
- const [rows,setRows]=useState<HistoryRow[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ const [rows,setRows]=useState<HistoryRow[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[open,setOpen]=useState('')
  useEffect(()=>{let live=true;setBusy(true);setError('');const timer=setTimeout(()=>{request<{results:HistoryRow[]}>(`/api/v1/crm/webcake/review/history/?${scopeQuery}&search=${encodeURIComponent(search)}`).then(r=>{if(live)setRows(r.results)}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Không tải được lịch sử.')}).finally(()=>{if(live)setBusy(false)})},200);return()=>{live=false;clearTimeout(timer)}},[scopeQuery,search,refresh])
- return <div className="wrg-scroll rv-history">{error&&<p className="crm-error" role="alert">{error}</p>}{busy&&<p role="status">Đang tải…</p>}<table><thead><tr><th>Đơn</th><th>Quyết định</th><th>Lý do</th><th>Thời gian</th></tr></thead><tbody>{rows.map((h,i)=><tr key={`${h.uuid}-${i}`}><td>#{h.display_id}</td><td>{h.after.decision==='exclude'?'Loại trùng':h.after.decision==='keep'?'Duyệt ghi nhận':h.after.decision==='auto_exclude'?'Tự loại':h.after.decision==='assign_employee'?'Ghi nhận cho nhân sự':h.after.decision==='confirm_price'?'Xác nhận giá':'Kiểm tra lại'}</td><td className="rv-hreason" title={h.reason}><span>{h.reason}</span><small>{h.after.batch_id?'Lượt '+h.after.batch_id:''}</small></td><td>{time(h.created_at)}</td></tr>)}</tbody></table>{!busy&&!rows.length&&<p>Chưa có lịch sử phù hợp.</p>}<small>Tối đa 200 thao tác gần nhất.</small></div>
+ return <div className="wrg-scroll rv-history">{error&&<p className="crm-error" role="alert">{error}</p>}{busy&&<p role="status">Đang tải…</p>}<table><thead><tr><th>Đơn</th><th>Quyết định</th><th>Lý do</th><th>Thời gian</th></tr></thead><tbody>{rows.map((h,i)=>{const k=`${h.uuid}-${i}`,on=open===k;return <Fragment key={k}><tr className={`rv-row rd-click${on?' rv-open':''}`} aria-expanded={on} onClick={()=>setOpen(on?'':k)}><td>#{h.display_id}</td><td>{h.after.decision==='exclude'?'Loại trùng':h.after.decision==='keep'?'Duyệt ghi nhận':h.after.decision==='auto_exclude'?'Tự loại':h.after.decision==='assign_employee'?'Ghi nhận cho nhân sự':h.after.decision==='confirm_price'?'Xác nhận giá':'Kiểm tra lại'}</td><td className="rv-hreason" title={h.reason}><span>{h.reason}</span><small>{h.after.batch_id?'Lượt '+h.after.batch_id:''}</small></td><td>{time(h.created_at)}</td></tr>{on&&<tr className="rv-expanded"><td colSpan={4} className="rd-cell"><DetailLines lines={historyLines(h)}/></td></tr>}</Fragment>})}</tbody></table>{!busy&&!rows.length&&<p>Chưa có lịch sử phù hợp.</p>}<small>Tối đa 200 thao tác gần nhất.</small></div>
 }
 
 /** Standalone group queue (QA fixtures); the order screen uses the unified timeline. */

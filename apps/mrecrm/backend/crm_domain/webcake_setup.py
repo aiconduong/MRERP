@@ -26,7 +26,16 @@ ZONE = ZoneInfo('Asia/Ho_Chi_Minh')
 # Source -> outgoing field. No page-specific fields or owner values.
 FIELDS = ['display_id', 'inserted_at', 'location', 'status', 'full_name',
           'phone_number', 'total_price', 'shipping_fee', 'page_id', 'page_name',
-          'is_draft', 'fields', 'variations', 'currency']
+          'is_draft', 'fields', 'variations', 'currency', 'product']
+# Webcake "Trường tùy chỉnh JSON" (user 27/11): the body is a template; a quoted {{x}} is sent as text, an unquoted one
+# keeps the value's own type. Objects stay unquoted; the receiver also accepts them as text
+# (webcake_webhook.from_json_template).
+OBJECT_FIELDS = {'fields', 'variations'}
+
+
+def json_template(fields=FIELDS):
+    rows = [f'  "{f}": {{{{{f}}}}}' if f in OBJECT_FIELDS else f'  "{f}": "{{{{{f}}}}}"' for f in fields]
+    return '{\n' + ',\n'.join(rows) + '\n}'
 
 
 def runtime():
@@ -50,8 +59,9 @@ def people(ctx):
             continue
         if ctx['role'] == 'ads' and e['uuid'] != ctx['employee_uuid']:
             continue
+        # ADR-0108: a Team without a price file reads orders with the generic rule, so its people are listed too.
         policy = team_policy(e['team_uuid'])
-        if policy and policy.get('profile') == 'books_php_v1':
+        if policy is None or policy.get('profile') == 'books_php_v1':
             result.append(e)
     return result
 
@@ -169,4 +179,4 @@ class WebcakeSetupView(APIView):
             before={}, after={'employee_uuid':e['uuid']})
         return Response({'connection_id':str(row.pk), 'name':'CRM - '+row.policy.get('report_binding',{}).get('employee_code',e['code']),
             'endpoint':url, 'method':'POST', 'content_type':'application/json', 'header':{'Authorization':'Bearer '+value},
-            'fields':[{'source':f,'target':f} for f in FIELDS], 'date_from':row.policy['report_binding']['date_from']})
+            'fields':[{'source':f,'target':f} for f in FIELDS], 'json_template':json_template(), 'date_from':row.policy['report_binding']['date_from']})

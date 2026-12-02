@@ -57,6 +57,44 @@ def lookup(query):
     return data
 
 
+def cached_ads(query, team, refs):
+    """The ad's person from a reading already cached (never a new Facebook call); None when unknown."""
+    from .campaigns import recognizable
+    key = 'ad:'+query['ad'] if query.get('ad') else 'campaign:'+query['campaign']
+    cached = WebcakeAdsIdentity.objects.filter(pk=key, expires_at__gt=timezone.now()).first()
+    data = cached.evidence if cached else None
+    if not isinstance(data, dict) or data.get('error') or not isinstance(data.get('campaign_name'), str):
+        return None
+    if not CampaignAccount.objects.filter(account_id=data.get('account_id'), connection__team_uuid=team, available=True).exists():
+        return None
+    matches = {e['uuid']: e for e in refs if recognizable(data['campaign_name'], [e])}
+    person = next(iter(matches.values())) if len(matches) == 1 else None
+    return {**data, 'uuid': person['uuid'], 'code': person['code'], 'name': person['name']} if person else None
+
+
+def company_code(ctx, code):
+    """True when the code names someone anywhere in the company (any Team's ERP code or Ads code table)."""
+    code = ' '.join(str(code or '').upper().split())
+    people = list(ctx.get('employees', [])) + list(ctx.get('former_employees', [])) + list(ctx.get('performance_employees', []))
+    if any(' '.join(str(e.get('code') or '').upper().split()) == code for e in people):
+        return True
+    from django.db import connection
+    with connection.cursor() as cursor:  # raw read: the pinned webhook-worker image predates the model
+        cursor.execute('SELECT 1 FROM crm_domain_adscodealias WHERE UPPER(code) = %s LIMIT 1', [code])
+        return cursor.fetchone() is not None
+
+
+# ADR-0122: holds of an order whose form code names nobody of the Team; the order is counted under the code instead.
+CODE_HOLDS = frozenset({'radio_identity_unverified', 'ads_identity_unverified', 'ads_account_outside_team',
+                        'ads_lookup_invalid_data', 'ads_lookup_permission'})
+
+
+def has_facebook_source(team):
+    """28/11/2026: a Team with no Facebook ad account in CRM cannot read its ads (Trend: every lookup was refused and
+    1,300 orders waited). Its form Ads code decides at once (ADR-0098); Facebook is never asked for it."""
+    return bool(team) and CampaignAccount.objects.filter(connection__team_uuid=team, available=True).exists()
+
+
 def prefetch_ads(receipts):
     """One bounded metadata read for repeated Ad IDs; no attribution decisions."""
     wanted=[]
@@ -94,6 +132,9 @@ def prefetch_ads(receipts):
 
 
 def cached_priority(row, cache):
+    # ADR-0122: an order with a form Ads code never waits for Facebook (the code decides), so it is ready at once.
+    code, error = ads_code(row.payload)
+    if code and not error:return 0
     try:query=ids(row.payload)
     except MetaError:return 1
     if not query:return 0
@@ -104,7 +145,12 @@ def cached_priority(row, cache):
 
 def references(ctx, team):
     from .campaign_identity import source_references
-    eligible = [e for e in ctx.get('employees',[]) if str(e.get('team_uuid'))==str(team) and e.get('webcake_eligible') is True]
+    # ADR-0114 (user 28/11): an ERP profile is enough, with or without an ERP login (DONGNT/MRE089 had none); HR may
+    # open the login later. People who left are included with their leave day: evaluate() keeps only their orders up
+    # to that day (ADR-0102 rule for costs). Never another Team's profile.
+    eligible = [e for e in ctx.get('employees',[]) if str(e.get('team_uuid'))==str(team)]
+    current = {str(e['uuid']) for e in eligible}
+    eligible += [e for e in ctx.get('former_employees',[]) if str(e.get('team_uuid'))==str(team) and str(e.get('uuid')) not in current]
     # CPQC recognizes campaigns by the Ads code in performance_employees (e.g.
     # DUONGEDU for MRE078). Add that code only for already eligible people, and
     # never a code that maps to more than one employee.
@@ -113,10 +159,37 @@ def references(ctx, team):
     for p in ctx.get('performance_employees', []):
         code = ' '.join(str(p.get('code') or '').upper().split())
         if code: owners.setdefault(code, set()).add(str(p.get('uuid')))
+    # 25/11 (user: "Có, nhận luôn"): the Team's CRM Google Ads code list (ADR-0096) also names the person,
+    # e.g. Trend forms say TULT. Same rule: only eligible people of this Team, never a shared code.
+    # Raw read: the pinned webhook-worker image (19/11) predates the AdsCodeAlias model; the table exists.
+    from uuid import UUID
+    from django.db import connection
+    with connection.cursor() as cursor:
+        # 32-hex form matches both PostgreSQL uuid and SQLite char(32) storage.
+        cursor.execute('SELECT code, employee_uuid FROM crm_domain_adscodealias WHERE team_uuid = %s', [UUID(str(team)).hex])
+        aliases = cursor.fetchall()
+    for code, uuid in aliases:
+        code = ' '.join(str(code or '').upper().split())
+        if code: owners.setdefault(code, set()).add(str(UUID(str(uuid))))
     known = {(str(e['uuid']), ' '.join(e['code'].upper().split())) for e in eligible}
     extra = [{**by_uuid[uuid], 'code': code} for code, uuids in owners.items() if len(uuids) == 1
              for uuid in uuids if uuid in by_uuid and (uuid, code) not in known]
     return source_references(eligible + extra)
+
+
+def order_day(payload, source_timezone='UTC'):
+    """The order's day in Vietnam time (ERP leave days are Vietnam days), as 'YYYY-MM-DD'."""
+    from zoneinfo import ZoneInfo
+    from django.utils.dateparse import parse_datetime
+    try:
+        moment = parse_datetime(str(payload.get('inserted_at') or ''))
+    except ValueError:
+        return None
+    if not moment:
+        return None
+    if timezone.is_naive(moment):
+        moment = moment.replace(tzinfo=ZoneInfo(source_timezone or 'UTC'))  # same rule as publishing the order
+    return moment.astimezone(ZoneInfo('Asia/Ho_Chi_Minh')).date().isoformat()
 
 
 def evaluate(row, c, ctx):
@@ -125,6 +198,18 @@ def evaluate(row, c, ctx):
     if row.attribution.get('history_run'):evidence['history_run']=row.attribution['history_run']
     refs = references(ctx,c['team_uuid'])
     code, error = ads_code(row.payload)
+    if code and not error:
+        from .ads_code_fix import canonical_code
+        code = canonical_code(c['team_uuid'], code)  # ADR-0118: a typo'd form code reads as the right code
+    if not code and not error:
+        # 25/11: the Ads code may sit in a field name CRM has never seen; accept only an exact Team code.
+        from .webcake_attribution import codes_in_any_field
+        found = codes_in_any_field(row.payload, [e['code'] for e in refs])
+        if len(found) == 1:
+            code = next(iter(found)); evidence['code_field'] = 'other'
+        elif len(found) > 1:
+            # Two codes: a code WAS chosen, so hold for review (never drop as "missing").
+            code, error = '/'.join(sorted(found)), 'conflicting_ads_code'
     evidence['radio_code'] = code or ''
     radio = {e['uuid']:e for e in refs if e['code'].strip().upper()==code}
     if not error and len(radio)==1:
@@ -133,7 +218,14 @@ def evaluate(row, c, ctx):
     try:
         query = ids(row.payload)
         evidence['ids']=query
-        if query:
+        if query and evidence['radio']:
+            # ADR-0098/ADR-0122: the form code already names the person; Facebook never decides or holds the order.
+            # A reading already in the cache still flags an ad of someone else (ads_mismatch).
+            cached = cached_ads(query, c['team_uuid'], refs)
+            if cached: evidence['ads'] = cached
+        elif query and not (code and not error) and has_facebook_source(c['team_uuid']):
+            # ADR-0122: an order with a form code is decided by the code (a person, else the code itself); only a
+            # code-less order still asks Facebook, to suggest a person to the reviewer.
             raw = lookup(query)
             if not CampaignAccount.objects.filter(account_id=raw['account_id'],connection__team_uuid=c['team_uuid'],available=True).exists():
                 evidence['error']='ads_account_outside_team'; return evidence
@@ -149,7 +241,12 @@ def evaluate(row, c, ctx):
     except MetaError as exc:
         evidence['error']='ads_lookup_'+exc.code; return evidence
     if not evidence['radio']:
-        evidence['error']=error or 'radio_identity_unverified'; return evidence
+        evidence['error']=error or ('missing_ads_code' if not code else 'radio_identity_unverified'); return evidence
+    left_on=next(iter(radio.values())).get('left_on') if radio else None
+    day=order_day(row.payload,c.get('source_timezone'))
+    if left_on and day and day > left_on:
+        # ADR-0114: the code's owner had left before this order; a reviewer decides (never their sales after leaving).
+        evidence['error']='employee_left_before_order'; return evidence
     if evidence['ads'] and evidence['ads']['uuid']!=evidence['radio']['uuid']:
         evidence['flags']=['ads_mismatch']
     return evidence
@@ -160,13 +257,8 @@ def evaluate(row, c, ctx):
 ASSIGNABLE = frozenset({
     'ads_lookup_invalid_data', 'ads_lookup_permission',
     'ads_identity_unverified', 'ads_account_outside_team', 'unknown_ads', 'missing_ads_code',
-    'radio_identity_unverified', 'invalid_ads_code', 'conflicting_ads_code', 'unknown_or_ambiguous_ads_code',
+    'radio_identity_unverified', 'employee_left_before_order', 'invalid_ads_code', 'conflicting_ads_code', 'unknown_or_ambiguous_ads_code',
 })
-
-
-# ADR-0085 (18/11): the ad cannot be read because its account is not granted to the CRM source.
-# The form's Ads code then decides when it names exactly one eligible employee (as the Sheet does).
-FORM_CODE_FALLBACK = frozenset({'ads_lookup_invalid_data', 'ads_lookup_permission'})
 
 
 def evidence_hash(evidence):
@@ -177,19 +269,26 @@ def evidence_hash(evidence):
 def policy_for(row, c, ctx, evidence):
     """Return an ephemeral per-order policy only after a verified decision."""
     decision=row.attribution_decision
-    chosen=(evidence.get('ads') or evidence.get('radio') or {}).get('uuid')
-    if evidence.get('error'):
-        # A reviewer's choice made on this same evidence settles an unidentified order first.
-        if (evidence['error'] in ASSIGNABLE and decision.get('manual')
-                and decision.get('evidence_hash') == evidence_hash(evidence)):
-            chosen=decision.get('employee_uuid')
-        elif evidence['error'] in FORM_CODE_FALLBACK and (evidence.get('radio') or {}).get('uuid'):
-            chosen=evidence['radio']['uuid']
-        else: return None
-    elif evidence.get('flags'):
-        if decision.get('evidence_hash') != evidence_hash(evidence): return None
-        chosen=decision.get('employee_uuid')
-        if chosen not in {(evidence.get('ads') or {}).get('uuid'),(evidence.get('radio') or {}).get('uuid')}: return None
+    # ADR-0098 (user, 19/11): the Ads code the employee put on the form decides, like the Sheet, whatever
+    # the ad says and even when Facebook cannot be read. A reviewer's choice on this same evidence still wins.
+    chosen=(evidence.get('radio') or {}).get('uuid')
+    if evidence.get('error')=='employee_left_before_order':chosen=None  # ADR-0114: only a reviewer's choice
+    if decision.get('evidence_hash') == evidence_hash(evidence) and decision.get('employee_uuid'):
+        chosen=decision['employee_uuid']
+    if not chosen:
+        # ADR-0122 (user 02/12/2026): a code that belongs to nobody of the Team still counts for the Team, under the
+        # code ("Nhân sự mới · CODE"); mapping the code to a person later moves it in the reports.
+        from .ads_code_fix import CODE_KEY, code_person, usable_code
+        code = evidence.get('radio_code') or ''
+        # Only a code nobody of the Team holds: a code two people share stays for a reviewer (never guessed).
+        # A code of someone in another Team stays for a reviewer too (a shared POS shop, a moved person).
+        owners = [e for e in references(ctx, c['team_uuid']) if e['code'].strip().upper() == code]
+        if evidence.get('error') in CODE_HOLDS and not evidence.get('radio') and usable_code(code) and not owners                 and not company_code(ctx, code):
+            policy=deepcopy(c)
+            policy['report_binding'].update(employee_uuid=code_person(c['team_uuid'], code), employee_code=code,
+                                            attribution_key=CODE_KEY+code)
+            return policy
+        return None
     people={e['uuid']:e for e in references(ctx,c['team_uuid'])}
     if chosen not in people: return None
     policy=deepcopy(c)

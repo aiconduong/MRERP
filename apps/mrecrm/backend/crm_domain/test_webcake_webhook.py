@@ -46,6 +46,10 @@ class WebhookTests(TestCase):
 
     def test_batch_prefetch_requires_authorized_context(self):
         from .webcake_webhook import process_pending
+        # 28/11/2026: only a Team with a Facebook ad account in CRM asks Facebook at all.
+        from .models import CampaignConnection, CampaignAccount
+        CampaignAccount.objects.create(connection=CampaignConnection.objects.create(team_uuid=self.c['report_webhook']['team_uuid']),
+            account_id='act_9',name='QA',currency='USD',timezone='UTC')
         self.send()
         row=WebcakeWebhookInbox.objects.get()
         row.attribution={'version':1};row.payload['location']+='?ad_id=12';row.save(update_fields=['attribution','payload'])
@@ -60,6 +64,10 @@ class WebhookTests(TestCase):
         from datetime import timedelta
         from .models import WebcakeAdsIdentity
         from .webcake_webhook import process_pending
+        # 28/11/2026: only a Team with a Facebook ad account in CRM asks Facebook at all.
+        from .models import CampaignConnection, CampaignAccount
+        CampaignAccount.objects.create(connection=CampaignConnection.objects.create(team_uuid=self.c['report_webhook']['team_uuid']),
+            account_id='act_9',name='QA',currency='USD',timezone='UTC')
         self.send();self.send(display_id=4)
         rows=list(WebcakeWebhookInbox.objects.order_by('pk'))
         for row,ad in zip(rows,['12','13']):
@@ -124,7 +132,7 @@ class WebhookTests(TestCase):
         # ADR-0085: the first order is recorded, the repeat is dropped without review.
         self.send();self.send(display_id=2);self.process()
         self.assertEqual(WebcakeReportOrder.objects.filter(state='accepted').count(),1)
-        first,repeat=WebcakeWebhookInbox.objects.order_by('received_at','pk')
+        first,repeat=sorted(WebcakeWebhookInbox.objects.all(),key=lambda r:(r.received_at,int(r.display_id),str(r.pk)))
         self.assertEqual(first.state,'accepted')
         self.assertEqual((repeat.state,repeat.reason),('excluded','duplicate_auto_excluded'))
         self.send();self.send(display_id='2');self.process()
@@ -271,7 +279,7 @@ class ConcurrentWebhookTests(TransactionTestCase):
         with patch('crm_domain.webcake_sync.authorize',return_value=self.ctx):
             with ThreadPoolExecutor(max_workers=2) as pool:list(pool.map(process,list(WebcakeWebhookInbox.objects.values_list('pk',flat=True))))
         # ADR-0085: whichever runs first, the earliest received order is recorded and the repeat dropped.
-        first,repeat=WebcakeWebhookInbox.objects.order_by('received_at','pk')
+        first,repeat=sorted(WebcakeWebhookInbox.objects.all(),key=lambda r:(r.received_at,int(r.display_id),str(r.pk)))
         self.assertEqual(first.state,'accepted')
         self.assertEqual((repeat.state,repeat.reason),('excluded','duplicate_auto_excluded'))
         first.next_attempt_at=timezone.now();first.save()

@@ -23,7 +23,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed, PermissionDenied, ValidationError
-from rest_framework.parsers import JSONParser
+from rest_framework.parsers import FormParser, JSONParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .automation_context import automation_context
@@ -188,14 +188,37 @@ class TestWebhookAuth(BaseAuthentication):
 
 class WebcakeTestReceiveView(APIView):
     authentication_classes = [TestWebhookAuth]
-    parser_classes = [JSONParser]
+    # ADR-0109: LadiPage may post form-urlencoded; Webcake posts JSON.
+    parser_classes = [JSONParser, FormParser]
     http_method_names = ['post']
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        # ADR-0105: Webcake does not resend after a 4xx, so keep a summary of every refused delivery.
+        if request.method == 'POST' and 400 <= getattr(response, 'status_code', 0) < 500:
+            from .webcake_rejections import record_backend
+            data = getattr(response, 'data', None)
+            code = ''
+            if isinstance(data, dict):
+                raw = data.get('code', data.get('detail', ''))
+                code = getattr(raw, 'code', '') or (raw[0] if isinstance(raw, list) and raw else raw)
+            record_backend(request, response.status_code, str(code))
+        return super().finalize_response(request, response, *args, **kwargs)
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT, 201: OpenApiTypes.OBJECT})
     def post(self, request):
         if len(request.body) > 16384:
             raise ValidationError({'code': 'body_too_large'})
         c = request.auth
+        from . import ladipage
+        if ladipage.is_ladipage(request.data):
+            # ADR-0109: a LadiPage form delivery on the same URL and Team key becomes a Webcake-shaped order.
+            if not (c.get('report_webhook', {}).get('enabled') and c.get('dynamic_webhook_connections') is True):
+                raise ValidationError({'code': 'ladipage_requires_team_key'})
+            converted, error = ladipage.to_webcake(request.data)
+            if error:
+                raise ValidationError({'code': error})
+            from .webcake_webhook import receive
+            return receive(request, c, converted)
         if c.get('report_webhook', {}).get('enabled'):
             from .webcake_webhook import receive
             return receive(request, c)

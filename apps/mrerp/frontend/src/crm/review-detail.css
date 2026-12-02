@@ -1,0 +1,11 @@
+.rd{font-size:12.5px;line-height:1.65;border-left:3px solid var(--thread);padding:2px 0 2px 12px;min-width:0}
+.rd p{margin:0;display:grid;grid-template-columns:74px minmax(0,1fr);gap:0 8px}
+.rd p>span:first-child{color:#475467}
+.rd p>span:last-child{overflow-wrap:anywhere}
+.rd,.rd *{white-space:normal}
+.rd-cell{white-space:normal;overflow:visible;text-overflow:clip}
+.rv-row.rd-click{cursor:pointer}
+.rd-cell{background:#fffbef;padding:8px 14px 10px 46px!important;text-align:left!important}
+@media(max-width:650px){.rd-cell{padding:10px 12px!important}.rd p{grid-template-columns:64px minmax(0,1fr)}}
+/* User 01/12/2026: the page the customer ordered on, as in "Đã ghi nhận" */
+.crm-app .rd-link{color:var(--ink);text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}

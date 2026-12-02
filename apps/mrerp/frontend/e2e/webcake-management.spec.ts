@@ -5,7 +5,9 @@ test('Team catalog, shared API reuse, unassigned page allocation and observed AP
  const configs=[{id:'team:qa',name:'CRM - EDU',scope:'team',team_uuid:'edu',version:0,can_manage:true,last_seen_pages:1}]
  const seen={id:'team:qa',name:'CRM - EDU',deleted:false,last_received_at:'2026-11-10T09:00:00Z'}
  const pages=[{page_id:'p1',team_uuid:'edu',employee_uuid:'qa',employee_name:'Linh QA',name:'Page đã nhận',location:'https://example.test/a',state:'active',pending:0,last_received_at:seen.last_received_at,last_order_at:seen.last_received_at,last_api:seen,observed_apis:[seen]},
- {page_id:'p2',team_uuid:'edu',employee_uuid:null as string|null,employee_name:'Chưa phân bổ',name:'Page mới',location:'https://example.test/b',state:'attention',pending:1,last_received_at:null,last_order_at:null,last_api:null,observed_apis:[]}]
+ {page_id:'p2',team_uuid:'edu',employee_uuid:null as string|null,employee_name:'Chưa phân bổ',name:'Page mới',location:'https://example.test/b',state:'attention',pending:1,last_received_at:null,last_order_at:null,last_api:null,observed_apis:[],
+  // 28/11: a Team-key page lists the people whose form Ads code took orders on it.
+  order_people:[{uuid:'qa',name:'Linh QA',orders:2,last_order_at:null},{uuid:'minh',name:'Minh QA',orders:1,last_order_at:null}]}]
  const writes:string[]=[]
  await page.route('**/api/v1/crm/webcake/manage/**',async route=>{
   const req=route.request(),u=new URL(req.url())
@@ -39,7 +41,7 @@ test('Team catalog, shared API reuse, unassigned page allocation and observed AP
  await page.getByRole('button',{name:'Đóng',exact:true}).click()
  await page.getByRole('button',{name:'Team',exact:true}).click()
  await page.getByRole('row').filter({hasText:'EDU'}).getByRole('button',{name:'Xem page'}).click()
- await expect(page.getByRole('button',{name:'Phân bổ',exact:true})).toBeVisible()
+ await expect(page.getByRole('button',{name:'Phân bổ',exact:true})).toHaveCount(0)
  // Team view: two buttons. "Kiểm tra page" asks only for the page URL; the Team is the one selected.
  const webcake=page.getByRole('region',{name:'Webcake',exact:true})
  await expect(webcake.getByRole('button',{name:'Thêm API'})).toHaveCount(0)
@@ -52,11 +54,11 @@ test('Team catalog, shared API reuse, unassigned page allocation and observed AP
  await page.getByLabel('API lần gửi gần nhất',{exact:true}).selectOption('team:qa')
  await expect(page.getByText('Page mới',{exact:true})).toBeHidden()
  await page.getByLabel('API lần gửi gần nhất',{exact:true}).selectOption('unverified')
- await page.getByRole('button',{name:'Phân bổ',exact:true}).click()
- await page.getByLabel('Nhân sự phụ trách',{exact:true}).selectOption('qa')
- await page.getByRole('button',{name:'Lưu phân bổ',exact:true}).click()
- await expect(page.getByRole('cell',{name:'Linh QA',exact:true})).toBeVisible()
- expect(writes).toHaveLength(2)
+ // No "Phân bổ": the page sorts itself under each person with orders on it, with their counts.
+ const tree=page.locator('table.wc-tree')
+ await expect(tree.locator('.wc-person-row')).toHaveText([/Linh QA · 1 page/,/Minh QA · 1 page/])
+ await expect(tree.getByRole('cell',{name:'Linh QA · 2 đơn Minh QA · 1 đơn'}).first()).toBeVisible()
+ expect(writes).toHaveLength(1)
 })
 
 test('read-only Team has pages but no configuration creation or allocation',async({page})=>{

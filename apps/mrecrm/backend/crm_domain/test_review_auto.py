@@ -41,7 +41,7 @@ class AutoDropTests(TestCase):
     def test_repeat_arriving_first_in_processing_still_loses_to_the_earlier_order(self):
         from .webcake_webhook import process_one
         self.send(); self.send(display_id=4)
-        first, repeat = WebcakeWebhookInbox.objects.order_by('received_at', 'pk')
+        first, repeat = sorted(WebcakeWebhookInbox.objects.all(), key=lambda r: (r.received_at, int(r.display_id), str(r.pk)))
         with patch('crm_domain.webcake_sync.authorize', return_value=self.ctx):
             process_one(repeat.pk, self.c)
             process_one(first.pk, self.c)

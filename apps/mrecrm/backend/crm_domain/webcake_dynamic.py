@@ -159,6 +159,8 @@ def resolve(config, payload):
         # must come from the new page's delivery, not a previous pilot page.
         binding['page_id'] = str(page_id)
         policy.update(location=location, product='', dynamic_page=True)
+        if payload.get('source_platform') == 'ladipage':
+            policy['source_platform'] = 'ladipage'  # ADR-0109: listed under LadiPage, not Webcake
         page = WebcakeConnectedPage.objects.create(page_id=page_id, connection=connection,
             config=policy, location=location, name=str(payload.get('page_name') or '')[:200])
     else:

@@ -94,10 +94,12 @@ class ReportSalesTests(TestCase):
         order.state='pending';order.save()
         self.assertIsNone(apply_report_sales(deepcopy(base),{},self.ctx,[day],team)['metrics']['value'])
         order.state='accepted';order.save()
-        order.currency='USD';order.save()
+        # ADR-0108: a currency with a rate box (USD) converts; one with no box yet (THB) is not guessed and is reported.
+        order.currency='THB';order.save()
         unknown=apply_report_sales(deepcopy(base),{},self.ctx,[day],team)
         self.assertIsNone(unknown['groups']['employee_date'][0]['value'])
         self.assertTrue(unknown['groups']['employee_date'][0]['sales_partial'])
+        self.assertTrue(any('Chưa có tỷ giá THB' in i for i in unknown['issues']))
 
     def test_daily_ratio_missing_cost_zero_sales_and_source_overlap(self):
         self.run_rows([([self.row],1)])
