@@ -1,0 +1,40 @@
+/* ADR-0122 (mockup "tab-nhan-su-them-tay"): "+ Thêm tab" and its picker, Yellow Thread tokens. */
+.crm-app .rtp{display:flex;align-items:stretch;flex:none}
+.crm-app .rtp-add{display:flex;align-items:center;gap:6px;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:0 2px;font:700 12px/1 inherit;color:var(--ochre,#45474d);white-space:nowrap;cursor:pointer}
+.crm-app .rtp-add svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.crm-app .rtp-add:hover,.crm-app .rtp-add[aria-expanded=true]{color:var(--ink);background:none}
+.crm-app .rtp-scrim{display:none}
+.crm-app .rtp-pop{position:fixed;z-index:60;width:420px;max-width:calc(100vw - 16px);background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:0 18px 44px rgba(17,17,15,.14);display:flex;flex-direction:column;max-height:min(560px,calc(100vh - 120px))}
+.crm-app .rtp-search{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.crm-app .rtp-search svg{width:16px;height:16px;fill:none;stroke:var(--muted);stroke-width:1.8;stroke-linecap:round}
+.crm-app .rtp-search input{flex:1;min-width:0;height:auto;border:0;padding:2px 0;background:none;font:inherit;font-size:13px;outline:0}
+.crm-app .rtp-search kbd{font:600 10px/1 inherit;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:3px 5px}
+.crm-app .rtp-list{overflow:auto;padding:4px 0;flex:1}
+.crm-app .rtp-grp{display:flex;justify-content:space-between;padding:10px 14px 4px;font-size:11px;font-weight:700;color:var(--muted)}
+.crm-app .rtp-opt{display:grid;grid-template-columns:1fr auto;gap:2px 12px;width:100%;text-align:left;border:0;border-radius:0;background:none;padding:8px 14px;cursor:pointer}
+.crm-app .rtp-opt:hover,.crm-app .rtp-opt.on{background:#f4f4f6}
+.crm-app .rtp-opt[aria-disabled=true]{cursor:default;background:none}
+.crm-app .rtp-name{font-weight:700;font-size:13px;color:var(--ink)}
+.crm-app .rtp-opt[aria-disabled=true] .rtp-name{color:var(--muted)}
+.crm-app .rtp-meta{grid-column:1;font-size:11.5px;color:var(--muted)}
+.crm-app .rtp-tag{grid-row:1/3;grid-column:2;align-self:center;font-size:11px;font-weight:700;color:var(--ochre,#45474d)}
+.crm-app .rtp-tag.done{color:#2f6b3a}.crm-app .rtp-tag.warn{color:#a83b32}
+.crm-app .rtp-note{margin:4px 14px 8px;padding:8px 10px;background:var(--mineral,#f4f4f6);font-size:11.5px;color:#4c4c46;border-radius:4px}
+.crm-app .rtp-error{margin:0;padding:8px 14px;color:#a83b32;font-size:12px}
+.crm-app .rtp-foot{border-top:1px solid var(--line);padding:9px 14px;font-size:11.5px;color:var(--muted)}
+/* manual tabs in the report tab row */
+.crm-app .crm-report-tabs .report-manual-tab{display:flex;align-items:stretch;gap:2px;flex:none}
+.crm-app .crm-report-tabs .report-manual-tab a{gap:6px}
+.crm-app .report-manual-tab i{width:6px;height:6px;border-radius:50%;background:var(--ochre,#45474d);flex:none}
+.crm-app .report-manual-tab .rtp-x{display:grid;place-items:center;width:18px;height:18px;padding:0;border:0;border-radius:3px;background:none;color:var(--muted);opacity:0;cursor:pointer}
+.crm-app .report-manual-tab .rtp-x{align-self:center}
+.crm-app .report-manual-tab:hover .rtp-x,.crm-app .report-manual-tab:focus-within .rtp-x,.crm-app .report-manual-tab:has(a[aria-current=page]) .rtp-x{opacity:1}
+.crm-app .report-manual-tab .rtp-x:hover{color:#a83b32;background:#ecece5}
+.crm-app .report-manual-tab .rtp-x svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.crm-app .report-code-note{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0 10px;font-size:12px;color:#4c4c46}
+.crm-app .report-code-note b{color:var(--ink)}
+.crm-app .report-code-note i{width:8px;height:8px;background:var(--ochre,#45474d);display:inline-block}
+@media (max-width:700px){
+  .crm-app .rtp-scrim{display:block;position:fixed;inset:0;z-index:59;background:rgba(9,9,9,.32)}
+  .crm-app .rtp-pop{left:0!important;right:0;top:auto!important;bottom:0;width:auto;max-width:none;border-radius:10px 10px 0 0;max-height:78vh}
+}
