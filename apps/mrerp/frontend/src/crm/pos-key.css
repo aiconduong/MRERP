@@ -1,0 +1,31 @@
+/* ADR-0111: "Khóa POS" dialog and the LadiPage tile additions (mockup output/mockups/ket-noi-pos.html). */
+.pos-dialog { display: grid; gap: 12px; min-width: 0; }
+.pos-kv { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 10px 14px; align-items: center; }
+.pos-kv > span { font-weight: 700; font-size: 12px; color: var(--muted, #475467); }
+.pos-kv > * { min-width: 0; }
+.pos-keyrow { display: flex; gap: 8px; }
+.wc-drawer.pos-dialog .pos-keyrow input { flex: 1; min-width: 0; }
+.pos-radio { display: flex; flex-direction: column; gap: 6px; }
+.wc-drawer.pos-dialog .pos-radio label { display: flex; flex-direction: row; gap: 8px; align-items: center; justify-content: flex-start; text-align: left; font-size: 13px; font-weight: 400; }
+.wc-drawer.pos-dialog .pos-radio input[type="radio"] { width: auto; height: auto; min-height: 0; margin: 0; flex: none; }
+.pos-cap { margin: 8px 0 0; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #475467); }
+.pos-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.pos-link { background: none; border: 0; padding: 0; text-decoration: underline; font-weight: 700; cursor: pointer; }
+.pos-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #a83b32; margin-left: 6px; vertical-align: middle; }
+@media (max-width: 560px) { .pos-kv { grid-template-columns: 1fr; } }
+.wc-drawer.pos-dialog .pos-warn, .lp-table .pos-warn { color: var(--warning-text, #8a5a00); font-weight: 600; }
+.lp-pos td { font-size: 13px; }
+.wc-tree .lp-num { text-align: right; white-space: nowrap; }
+.wc-drawer.pos-dialog .pos-keys { display: grid; gap: 10px; }
+.wc-drawer.pos-dialog .pos-keybox { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line, #e4e2dc); border-radius: 10px; background: var(--card, #fff); }
+.wc-drawer.pos-dialog .pos-keylabel { font-weight: 700; font-size: 12px; color: var(--muted, #475467); }
+.wc-drawer.pos-dialog .pos-add { justify-self: start; }
+.wc-drawer.pos-dialog .pos-nowrap { white-space: nowrap; }
+/* 01/12: the shop table fits the drawer (no side scroll, "Dùng cho" never cut). */
+.wc-drawer.pos-dialog .pos-table { width: 100%; min-width: 0 !important; table-layout: auto; }
+.wc-drawer.pos-dialog .pos-table th, .wc-drawer.pos-dialog .pos-table td { padding-left: 8px; padding-right: 8px; white-space: normal; }
+.wc-drawer.pos-dialog .pos-table select { min-width: 108px; }
+.wc-drawer.pos-dialog .pos-table td:first-child strong { overflow-wrap: anywhere; }
+@media (max-width: 560px) { .wc-drawer.pos-dialog .pos-table th:nth-child(2), .wc-drawer.pos-dialog .pos-table td:nth-child(2), .wc-drawer.pos-dialog .pos-table th:nth-child(3), .wc-drawer.pos-dialog .pos-table td:nth-child(3) { display: none; } }
+@media (max-width: 560px) { .wc-drawer.pos-dialog .pos-table th, .wc-drawer.pos-dialog .pos-table td { padding-left: 6px; padding-right: 6px; } }
+@media (max-width: 560px) { .wc-drawer.pos-dialog .pos-table select { min-width: 100px; max-width: 100px; } .wc-drawer.pos-dialog .pos-table td:last-child { font-size: 12px; } }
