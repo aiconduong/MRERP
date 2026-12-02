@@ -11,7 +11,7 @@ from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from .models import Audit, ImportBatch, SheetDay, WriteLock
-from .sheet_metrics import baseline, dates, summarize_report, writer
+from .sheet_metrics import baseline, dates, person_refs, summarize_report, writer
 from .services import Conflict
 
 POLICY = 'sheet-history-gross-v1'
@@ -189,8 +189,7 @@ def apply(base, sheet, params, team, period):
                 cost_complete=True, cost_sources_complete=True, cost_window_complete=True,
                 ratio_applicable=account is None, ratio_scope='configured_sources',
                 reconciliation_reason=[], reconciliation_run=None, reconciliation_checked_at=h['published_at'])
-    people = [{k: r[k] for k in ('key', 'employee_uuid', 'team_uuid', 'employee_code', 'name')}
-              for r in base['groups']['employee_uuid']]
+    people = person_refs(base['groups']['employee_uuid'])  # keeps new_code / new_since / fixed_from of a "Nhân sự mới" row
     result = {**base, **summarize_report(daily, people, period, {team: True}, base['source'])}
     result['historical_periods'] = sorted(covered)
     result['definitions'] = 'Ngày lịch sử đã xác nhận dùng số Sheet trước hệ số; ngày ngoài phạm vi tiếp tục dùng nguồn đồng bộ.'
