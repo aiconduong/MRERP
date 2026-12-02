@@ -65,13 +65,13 @@ test('team list shows CPQC source; team shows API tree and source panel', async 
   // Tree: API → nhân sự → page, including an API with no pages and the unverified bucket.
   const tree = page.locator('table.wc-tree')
   await expect(tree.locator('.wc-api-row')).toHaveText([/CRM - EDU2 nhân sự|CRM - EDU1 nhân sự · 2 page/, /CRM - EDU \(cũ\)0 nhân sự · 0 page/, /Chưa xác minh API1 nhân sự · 1 page/])
-  await expect(tree.locator('.wc-person-row')).toHaveText([/Linh QA · 2 page/, /Chưa phân bổ nhân sự · 1 page/])
+  await expect(tree.locator('.wc-person-row')).toHaveText([/Linh QA · 2 page/, /Chưa có đơn · chia đơn theo mã Ads · 1 page/])
   await expect(tree.getByText('Chưa có page nào gửi đơn qua API này')).toBeVisible()
   await tree.getByRole('button', { name: 'CRM - EDU', exact: true }).click()
   await expect(tree.getByText('Feng Shui', { exact: true })).toBeHidden()
   await tree.getByRole('button', { name: 'CRM - EDU', exact: true }).click()
   await expect(tree.getByText('Feng Shui', { exact: true })).toBeVisible()
-  await expect(tree.getByRole('button', { name: 'Phân bổ', exact: true })).toBeVisible()
+  await expect(tree.getByRole('button', { name: 'Phân bổ', exact: true })).toHaveCount(0)  // 28/11: pages sort themselves by order
 
   // Sales and CPQC are separate tabs; the CPQC tab hides the page tools.
   await expect(page.locator('section.cpqc-source')).toHaveCount(0)

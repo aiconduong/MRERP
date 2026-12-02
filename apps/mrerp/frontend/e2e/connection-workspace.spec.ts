@@ -12,7 +12,7 @@ async function mock(page: Page, ctx: Record<string, unknown>, calls: string[] = 
     calls.push(p)
     if (p.endsWith('/auth/session/')) return route.fulfill({ json: { authenticated: true, auth_method: 'native', employee_uuid: 'qa', display_name: 'QA', capabilities: [] } })
     if (p.endsWith('/crm/context/')) return route.fulfill({ json: { employee_uuid: 'qa', team_uuid: 'edu', team_read_access: true, teams: teams.map(({ uuid, name, code }) => ({ uuid, name, code })), employees: [], history_window: { min: null, max: null, current_month: '2026-11', unrestricted: true }, ...ctx } })
-    if (p.endsWith('/webcake/manage/pages/')) return route.fulfill({ json: { count: 1, results: [{ page_id: 'p1', team_uuid: 'edu', employee_uuid: null, employee_name: '', name: 'Feng Shui', location: 'https://page.example/shui', state: 'active', pending: 0, last_received_at: null, last_order_at: null, last_api: null, observed_apis: [] }] } })
+    if (p.endsWith('/webcake/manage/pages/')) return route.fulfill({ json: { count: 1, results: [{ page_id: 'p1', team_uuid: 'edu', employee_uuid: null, employee_name: '', name: 'Feng Shui', location: 'https://page.example/shui', state: 'active', pending: 0, last_received_at: null, last_order_at: null, last_api: null, observed_apis: [], today_orders: 4, today_sales: '1914206' }] } })
     if (p.endsWith('/webcake/manage/')) return route.fulfill({ json: { teams, people: [], configurations: [], api_filters: [], unverified_pages: 1 } })
     if (p.endsWith('/campaigns/source/')) return route.fulfill({ json: u.searchParams.get('team')
       ? { team: 'edu', can_refresh: false, source: { fingerprint: 'a1b2c3d4', checked_at: null, configured: true, kind: 'shared', shared_teams: 2, permissions: ['ads_read'], businesses: [] }, accounts: [] }
@@ -35,9 +35,11 @@ for (const width of [1280, 375]) test(`CEO at ${width}px: Team list, two screens
   await expect(nav.getByRole('button', { name: /EDU/ })).toHaveAttribute('aria-current', 'true')
   await expect(page.locator('.cx-head h1')).toHaveText('EDU')
   const sales = page.getByRole('group', { name: 'Nguồn doanh số' })
-  await expect(sales.getByRole('button')).toHaveText([/Webcake.*Đang nhận đơn|Đang nhận đơn.*Webcake/, /Shopee shop/, /TikTok Shop/])
-  await expect(page.getByRole('region', { name: 'Webcake' })).toContainText('1 page chưa phân bổ nhân sự')
+  await expect(sales.getByRole('button')).toHaveText([/Webcake.*Đang nhận đơn|Đang nhận đơn.*Webcake/, /LadiPage/, /Shopee shop/, /TikTok Shop/])  // ADR-0109: LadiPage next to Webcake
   await expect(page.locator('table.wc-tree .wc-page-row')).toContainText('Feng Shui')
+  // User 28/11: orders and sales of the day per Webcake page, as in the LadiPage table.
+  await expect(page.locator('table.wc-tree thead')).toContainText('Doanh số hôm nay')
+  if (width > 760) await expect(page.locator('table.wc-tree .wc-page-row')).toContainText('1.914.206')
   const before = calls.length
   await sales.getByRole('button', { name: /Shopee shop/ }).click()
   await expect(page.getByRole('region', { name: 'Shopee shop' })).toContainText('Sắp có')
