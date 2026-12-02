@@ -16,7 +16,9 @@ test('HR chạy pipeline tuyển dụng và chuyển ứng viên thành Employee
   const position = 'Nhân viên Ads QA' // JD from the E2E fixture; positions come from Documents.
   const candidate = 'Hồ Minh Khoa'
   await login(page, 'hr.demo')
-  await expect(page.getByRole('link', { name: 'Mở ASSETCONTROL trong tab mới' })).toHaveCount(0)
+  await page.getByRole('button', { name: /Chuyển sản phẩm/ }).click()  // 02/12/2026: products are in the switcher menu
+  await expect(page.getByRole('link', { name: 'Tài sản (mở tab mới)' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Tuyển dụng', exact: true }).click()
   await page.getByRole('tab', { name: /Tin tuyển/ }).click(); await page.getByRole('button', {name:'Bản nháp & chờ duyệt'}).click()
   await page.getByRole('button', { name: 'Tạo tin tuyển', exact: true }).click()
@@ -45,9 +47,11 @@ test('Leader phát hành tài liệu Team và Staff trong Team đọc được',
   const marker = Date.now().toString()
   const title = `Hướng dẫn Alpha ${marker}`
   await login(page, 'leader.demo')
-  const assetControlLink = page.getByRole('link', { name: 'Mở ASSETCONTROL trong tab mới' })
+  await page.getByRole('button', { name: /Chuyển sản phẩm/ }).click()  // 02/12/2026: products are in the switcher menu
+  const assetControlLink = page.getByRole('link', { name: 'Tài sản (mở tab mới)' })
   await expect(assetControlLink).toBeVisible()
   await expect(assetControlLink).toHaveAttribute('href', 'https://www.mrecomapp.click/')
+  await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Tài liệu', exact: true }).click()
   const jdFolder = page.getByRole('button', { name: /^JD tuyển dụng\s*\d+ tài liệu$/ })
   await expect(jdFolder).toBeVisible() // The fixture always has the JD folder; enter it to create documents.

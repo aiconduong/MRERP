@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('HR tạo hồ sơ, Leader gán Team và chuyển lên Chính thức', async ({ page }) => {
+test('HR tạo hồ sơ và gán Team, Leader chuyển lên Chính thức', async ({ page }) => {
   const demoPassword = process.env.E2E_DEMO_PASSWORD ?? 'Playwright-Only-1234!'
   const employeeCode = `MRE${Date.now()}`
 
@@ -21,6 +21,10 @@ test('HR tạo hồ sơ, Leader gán Team và chuyển lên Chính thức', asyn
   await drawer.getByLabel('Họ và tên').fill('Vũ Hoài An')
   await drawer.getByRole('button', { name: 'Lưu hồ sơ chi tiết' }).click()
   await expect(drawer.getByRole('heading', { name: 'Vũ Hoài An' })).toBeVisible()
+  // ADR-0084: a Leader sees only the Teams they lead, so HR gives the new profile its Team first.
+  await drawer.getByLabel('Team hiện tại').selectOption({ label: 'Alpha' })
+  await drawer.getByRole('button', { name: 'Cập nhật Team' }).click()
+  await expect(drawer.getByText('Alpha', { exact: true }).first()).toBeVisible()
   await drawer.getByRole('button', { name: 'Đóng hồ sơ' }).click()
 
   await page.getByLabel('Xem theo vai trò debug').selectOption('leader.demo')
@@ -29,9 +33,6 @@ test('HR tạo hồ sơ, Leader gán Team và chuyển lên Chính thức', asyn
   await page.getByLabel('Tìm nhân sự').fill(employeeCode)
   await page.getByRole('button', { name: new RegExp(employeeCode) }).click()
 
-  await drawer.getByLabel('Team hiện tại').selectOption({ label: 'Alpha' })
-  await drawer.getByRole('button', { name: 'Cập nhật Team' }).click()
-  await expect(drawer.getByText('Alpha', { exact: true }).first()).toBeVisible()
   await drawer.getByLabel('Ghi chú xác nhận chính thức').fill('Đạt yêu cầu E2E')
   await drawer.getByRole('button', { name: /Chuyển lên Chính thức/ }).click()
   await expect(drawer.getByText('Chính thức', { exact: true })).toBeVisible()
