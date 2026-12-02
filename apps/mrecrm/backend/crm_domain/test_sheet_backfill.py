@@ -1,15 +1,17 @@
 """ADR-0119 (user 01/12/2026): "các đơn đã nằm trong sheet nhưng CRM không nhận được (lỗi, bị từ chối, chưa gắn
 webhook) đều phải được cộng tự động doanh số và ghi nhận đơn cho nhân sự đó"."""
+import os
+from copy import deepcopy
 from datetime import timedelta
 from unittest.mock import patch
-from uuid import uuid4
 
 from django.test import TestCase
 from django.utils import timezone
 
 from . import sheet_backfill as sb
-from . import test_webcake_sweep as sweep_tests
-from .models import Audit, WebcakeConnectedPage, WebcakeHistoryRun, WebcakeSheetSource, WebcakeWebhookInbox
+from . import test_webcake_teams as fixtures
+from .models import (Audit, WebcakeConnectedPage, WebcakeEmployeeConnection, WebcakeHistoryRun, WebcakeSheetSource,
+                     WebcakeWebhookInbox)
 
 SHEET = '1dSvudM6wxB7I5IcKQElebYa4TQE7De39hWU2JkgBbA8'
 LINK = f'https://docs.google.com/spreadsheets/d/{SHEET}/edit?pli=1&gid=0#gid=0'
@@ -21,12 +23,18 @@ def vn(dt):
 
 
 class SheetBackfillTests(TestCase):
-    """Same Team, Team key and attribution switch as the Webcake "Tự đọc đơn" tests."""
-    S = sweep_tests.SweepTests
-    send, post, setUpBase, fake, order, configure, run_once = S.send, S.post, S.setUpBase, S.fake, S.order, S.configure, S.run_once
+    """A Team with its receiving key and the Ads attribution switch on (the "Tự đọc đơn" tests these borrowed from
+    were removed with that feature on 02/12/2026)."""
+    send, post, setUpBase = fixtures.TeamReceiverTests.send, fixtures.TeamReceiverTests.post, fixtures.TeamReceiverTests.setUpBase
 
     def setUp(self):
-        sweep_tests.SweepTests.setUp(self)
+        fixtures.TeamReceiverTests.setUp(self)
+        self.addCleanup(patch.stopall)
+        patch('crm_domain.webcake_history.context', return_value=self.ctx).start()
+        patch.dict(os.environ, {'WEBCAKE_ADS_ATTRIBUTION_ENABLED': '1'}).start()
+        policy = deepcopy(self.anchor.policy); policy['team_receiver'] = True
+        self.receiver = WebcakeEmployeeConnection.objects.create(key_digest='r' * 64, organization_id=self.anchor.organization_id,
+                                                                 team_uuid=self.team, employee_uuid=None, policy=policy)
         self.sheet_rows = []
         patch('crm_domain.sheet_backfill.read_sheet', side_effect=lambda team, sid, gid: {'title': 'T12 EDU', 'rows': self.sheet_rows}).start()
         patch('crm_domain.sheet_backfill.google_source', return_value=('gteam-0123456789ab', 'crm-reader@x.iam.gserviceaccount.com')).start()
@@ -114,21 +122,6 @@ class SheetBackfillTests(TestCase):
         self.add_sheet(); sb.auto_backfill()
         self.assertFalse(WebcakeWebhookInbox.objects.exists())
 
-    def test_webcake_sweep_later_does_not_count_a_sheet_order_twice(self):
-        at = timezone.now() - timedelta(minutes=45)
-        self.sheet_rows = [self.row(at, phone='0917009002')]
-        self.add_sheet(); sb.auto_backfill()
-        self.assertEqual(WebcakeWebhookInbox.objects.count(), 1)
-        new_page = str(uuid4())
-        order = self.order(new_page, 9002)  # same phone (0917 + 009002), same minute
-        order['inserted_at'] = at.isoformat()
-        self.pages = {new_page: 1}; self.orders = {new_page: [order]}
-        self.configure()
-        run = self.run_once()
-        self.assertEqual(run.state, 'done', run.error_code)
-        self.assertEqual(run.results[0]['reason'], 'existing')
-        self.assertEqual(WebcakeWebhookInbox.objects.count(), 1)
-
     def test_link_is_checked_and_only_leaders_of_the_team_add_it(self):
         bad = self.client.post(self.sheet_url, {'team': self.team, 'link': 'https://example.com/x'}, format='json')
         self.assertEqual(bad.status_code, 400)
@@ -161,3 +154,32 @@ class SheetBackfillTests(TestCase):
         self.assertEqual(src.last_error, 'sheet_permission')
         self.assertIn('Người xem', self.client.get(self.sheet_url, {'team': self.team}).data['sources'][0]['error'])
 
+
+
+    def test_cost_sheet_is_saved_for_comparison_and_never_adds_orders(self):
+        # User 02/12/2026: "cho nhập nhiều sheet như sheet đơn hàng, sheet chi phí"; a cost Sheet is only compared.
+        self.sheet_rows = [['Ngày', 'Mã', 'Chi phí'], ['01/12', 'QA_A', '1.000.000']]
+        r = self.client.post(self.sheet_url, {'team': self.team, 'link': LINK.replace('gid=0', 'gid=7'), 'kind': 'costs'}, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual([(x['kind'], x['kind_label'], x['rows_seen']) for x in r.data['sources']], [('costs', 'Chi phí', 2)])
+        self.assertFalse(sb.auto_backfill())  # never read for orders
+        self.assertFalse(WebcakeWebhookInbox.objects.exists())
+        bad = self.client.post(self.sheet_url, {'team': self.team, 'link': LINK, 'kind': 'other'}, format='json')
+        self.assertEqual(bad.status_code, 400)
+
+    def test_order_and_cost_sheets_side_by_side(self):
+        self.sheet_rows = [self.row(timezone.now() - timedelta(minutes=45))]
+        self.add_sheet()
+        self.client.post(self.sheet_url, {'team': self.team, 'link': LINK.replace('gid=0', 'gid=7'), 'kind': 'costs'}, format='json')
+        kinds = sorted(x['kind'] for x in self.client.get(self.sheet_url, {'team': self.team}).data['sources'])
+        self.assertEqual(kinds, ['costs', 'orders'])
+
+    def test_sheets_api_off_is_named(self):
+        from rest_framework.exceptions import ValidationError
+        with patch('crm_domain.sheet_backfill.read_sheet', side_effect=ValidationError({'code': 'sheet_api_disabled', 'detail': sb.ERRORS['sheet_api_disabled']})):
+            r = self.client.post(self.sheet_url, {'team': self.team, 'link': LINK}, format='json')
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('Sheets API', str(r.data))
+
+    def test_the_removed_screen_key_route_is_gone(self):
+        self.assertEqual(self.client.get(self.base + 'sweep/', {'team': self.team}).status_code, 404)

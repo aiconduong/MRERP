@@ -57,10 +57,7 @@ LABELS={
 }
 
 def history_config(team):
-    # ADR-0107: a Team configured on "Cấu hình chung" reads page by page with its real workspace.
-    from .webcake_sweep import sweep_config
-    configured=sweep_config(team)
-    if configured:return configured
+    # User 02/12/2026: the screen key ("Tự đọc đơn", ADR-0107) was removed; only an operator file can enable reading.
     try:
         root=json.loads(Path(getattr(settings,'WEBCAKE_HISTORY_CONFIG','/run/webcake-history/config.json')).read_text(encoding='utf-8'))
         c=next(x for x in root['connections'] if x.get('team_uuid')==str(team) and x.get('enabled') is True)

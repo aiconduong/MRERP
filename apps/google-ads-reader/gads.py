@@ -61,6 +61,7 @@ MESSAGES = {
     'sheet_permission': ('Chưa đọc được Sheet: chia sẻ Sheet quyền Người xem cho email service account, '
                          'và bật Google Sheets API trong Google Cloud project của khóa.'),
     'sheet_not_found': 'Không tìm thấy Sheet hoặc trang tính (gid) này.',
+    'sheet_api_disabled': 'Google Sheets API chưa bật trong Google Cloud project của khóa.',
 }
 
 
@@ -225,6 +226,12 @@ class GoogleAdsClient:
         if status == 404:
             raise GoogleError('sheet_not_found')
         if status in {401, 403}:
+            # 02/12/2026: a Cloud project with the Sheets API off answers 403 SERVICE_DISABLED; say so, not "share it".
+            err = data.get('error') if isinstance(data, dict) and isinstance(data.get('error'), dict) else {}
+            reasons = {str(d.get('reason')) for d in err.get('details', []) if isinstance(d, dict)}
+            reasons |= {str(e.get('reason')) for e in err.get('errors', []) if isinstance(e, dict)}
+            if reasons & {'SERVICE_DISABLED', 'accessNotConfigured'}:
+                raise GoogleError('sheet_api_disabled')
             raise GoogleError('sheet_permission')
         raise GoogleError(classify(status, data))
 

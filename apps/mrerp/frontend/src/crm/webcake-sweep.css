@@ -29,3 +29,30 @@
 /* ADR-0119: the delivery log under "Cấu hình chung" scrolls inside its box on a phone */
 .rv-delivery{min-width:0;max-width:100%}
 .rv-delivery .ur-table{overflow-x:auto;max-width:100%}
+/* User 02/12/2026: "Sheet" tab — several Sheets (orders / costs) and one Save row. */
+.sh{max-width:880px;padding:14px 18px}
+.sh .table-wrap{border:1px solid #e6e6ea;border-radius:6px;overflow-x:auto}
+.sh-table{width:100%;border-collapse:collapse;font-size:13px}
+.sh-table th{text-align:left;font-size:12px;font-weight:700;padding:9px 12px;border-bottom:1px solid #e6e6ea;white-space:nowrap}
+.sh-table td{padding:9px 12px;border-bottom:1px solid #f0f0f2;vertical-align:middle}
+.sh-table tr:last-child td{border-bottom:0}
+.sh-table a{font-weight:600;color:inherit;overflow-wrap:anywhere}
+.sh-kind{white-space:nowrap;font-weight:600}
+.sh-empty{margin:0 0 4px;color:#475467}
+.sh-add{display:grid;grid-template-columns:170px minmax(0,1fr) auto;gap:8px;margin-top:12px}
+.sh-add select,.sh-add input{height:38px;border:1px solid #e6e6ea;border-radius:6px;padding:0 10px;background:#fff;font:inherit;min-width:0}
+.sh-add button{height:38px;padding:0 18px}
+@media(max-width:700px){.sh{padding:12px}.sh-add{grid-template-columns:1fr}.sh-table th:nth-child(3),.sh-table td:nth-child(3){min-width:180px}}
+/* User 02/12/2026: the Sheet steps sit behind one row that opens and closes. */
+.sh-guide{margin-top:14px;border-top:1px solid #e6e6ea}
+.sh-guide summary{display:flex;align-items:center;gap:8px;padding:12px 2px 4px;cursor:pointer;font-weight:600;font-size:13px;color:#344054;list-style:none}
+.sh-guide summary::-webkit-details-marker{display:none}
+.sh-guide summary::before{content:"";width:7px;height:7px;border-right:1.8px solid currentColor;border-bottom:1.8px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+.sh-guide[open] summary::before{transform:rotate(45deg)}
+.sh-guide summary:hover{color:#101828}
+.sh-guide summary:focus-visible{outline:2px solid var(--focus,#2563eb);outline-offset:2px;border-radius:4px}
+.sh-guide ol{margin:8px 0 6px;padding-left:22px;display:grid;gap:8px;font-size:13px;color:#344054;line-height:1.5}
+.sh-guide p{margin:6px 0 4px;font-size:12.5px;color:#475467;line-height:1.5}
+.sh-guide code{font-size:12px;background:#f2f4f7;padding:1px 5px;border-radius:4px;word-break:break-all}
+.sh-copy{margin-left:6px;height:24px;padding:0 8px;border:1px solid #d0d5dd;border-radius:5px;background:#fff;font-size:12px;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.sh-guide summary::before{transition:none}}

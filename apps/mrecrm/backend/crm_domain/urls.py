@@ -1,5 +1,4 @@
 from .webcake_rejections import WebcakeGapPullView, WebcakeRejectionLogView, WebcakeWorkspaceView
-from .webcake_sweep import WebcakeSweepView
 from .sheet_backfill import SheetSourcesView, SheetSourceView
 from .report_tabs import ReportTabsView, ReportTabView
 from .webcake_history import WebcakeHistoryView
@@ -74,7 +73,6 @@ urlpatterns = [
     path("webcake/manage/rejections/", WebcakeRejectionLogView.as_view()),
     path("webcake/manage/rejections/pull/", WebcakeGapPullView.as_view()),
     path("webcake/manage/workspaces/", WebcakeWorkspaceView.as_view()),
-    path("webcake/manage/sweep/", WebcakeSweepView.as_view()),
     path("webcake/manage/sheets/", SheetSourcesView.as_view()),  # ADR-0119
     path("webcake/manage/sheets/<uuid:uuid>/", SheetSourceView.as_view()),
     path("webcake/manage/ladipage/", WebcakeLadiPageView.as_view()),  # ADR-0109

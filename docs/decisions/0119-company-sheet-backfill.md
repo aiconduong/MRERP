@@ -66,3 +66,14 @@ Ngày 01/12, "Cần kiểm tra" hiện 3 số đơn Webcake "Chưa vào CRM" (#5
   - bật Google Sheets API trong Google Cloud project của khóa nếu chưa bật;
   - Leader dán khóa Webcake có quyền xem đơn rồi bật lại "Tự đọc đơn".
 - **Triển khai:** history worker cần chứng chỉ client và mạng riêng của google-ads-reader để đọc Sheet.
+
+## Cập nhật 02/12/2026: tab "Sheet", nhiều Sheet, Sheet chi phí
+
+Người dùng nói: "phần cấu hình chung không cần thiết nữa, cho nhập nhiều sheet như sheet đơn hàng, sheet chi phí và có nút là lưu".
+
+- Tab "Cấu hình chung" đổi thành **Sheet**. Tab chỉ có bảng Sheet đã lưu (Loại, Sheet, Tình trạng, nút bỏ) và một hàng nhập gồm ô chọn loại, ô dán link và nút **Lưu**.
+- `WebcakeSheetSource.kind` (migration `0063_sheet_kind`):
+  - `orders` (Sheet đơn hàng): giữ nguyên ADR-0119, tự bổ sung đơn.
+  - `costs` (Sheet chi phí): người dùng chọn "Đối chiếu, không cộng". Lúc lưu, CRM chỉ đọc thử để chắc có quyền. Sheet này không bao giờ cộng vào CPQC; CPQC vẫn lấy từ API Facebook/Google. Phần đối chiếu sẽ làm khi đọc được mẫu cột của sheet "12. CHI PHÍ MKT".
+- Khi Google trả `403 SERVICE_DISABLED` (Google Sheets API chưa bật trong Google Cloud project của khóa), CRM báo `sheet_api_disabled` với lời nhắn đúng là "chưa bật API". Trước đây lỗi này bị báo nhầm thành "chưa chia sẻ".
+- Gỡ bỏ cùng đợt: "Tự đọc đơn" (ADR-0107), khóa đọc, nút "Lấy về CRM" và khối "Đơn chưa về CRM / Lượt gửi bị từ chối" trong tab này.

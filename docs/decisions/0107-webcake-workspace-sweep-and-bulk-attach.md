@@ -81,3 +81,12 @@
 - dữ liệu lạ dừng.
 
 `test_new_team_no_code_change.py`: Team chỉ nhập workspace và khóa, không gắn page nào, đơn vẫn vào.
+
+## Cập nhật 02/12/2026: đã gỡ bỏ
+
+Người dùng chọn "Xóa sạch". Lúc đó chỉ EDU từng cài tính năng này, đang tắt, và 7 ngày không thêm đơn nào.
+
+- Đã bỏ màn hình, đường dẫn `webcake/manage/sweep/` và lượt tự đọc trong worker.
+- `history_config` chỉ còn đọc từ file vận hành.
+- Bảng `WebcakeWorkspaceSweep` vẫn giữ nhưng không còn được dùng.
+- Xem ADR-0119, mục cập nhật 02/12.

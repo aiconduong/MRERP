@@ -42,6 +42,8 @@ class FakeGoogle:
             return 200, {}, json.dumps({'access_token': 'ya29.fake', 'expires_in': 3600}).encode()
         if url.startswith(gads.SHEETS_HOST):  # ADR-0119
             assert method == 'GET' and body is None and headers['Authorization'] == 'Bearer ya29.fake'
+            if 'APIOFF' in url:
+                return 403, {}, json.dumps({'error': {'code': 403, 'status': 'PERMISSION_DENIED', 'details': [{'reason': 'SERVICE_DISABLED'}]}}).encode()
             if 'NOSHARE' in url:
                 return 403, {}, b'{"error":{"status":"PERMISSION_DENIED"}}'
             if '/values/' in url:
@@ -276,6 +278,12 @@ class SheetTests(unittest.TestCase):
         with self.assertRaises(gads.GoogleError) as e:
             server.dispatch(f'/v1/{SOURCE}/sheet?id={"NOSHARE" + "x" * 20}&gid=0')
         self.assertEqual(e.exception.code, 'sheet_permission')
+
+    def test_sheets_api_turned_off_says_so_not_share_it(self):
+        # 02/12/2026: the Sheet was shared but the key's Cloud project had the Sheets API off.
+        with self.assertRaises(gads.GoogleError) as e:
+            server.dispatch(f'/v1/{SOURCE}/sheet?id={"APIOFF" + "x" * 20}&gid=0')
+        self.assertEqual(e.exception.code, 'sheet_api_disabled')
 
     def test_sheet_transport_is_get_only(self):
         from unittest.mock import patch

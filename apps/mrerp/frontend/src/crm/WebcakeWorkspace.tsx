@@ -9,8 +9,6 @@ import {SourceLogo} from '../components/PlatformIcons'
 import {ComingSoonPanel,SourcePanel,SourceTiles,type Tile} from './connections/ConnectionTiles'
 import {LadiPagePanel} from './LadiPagePanel'
 import {GoogleAdsPanel} from './connections/GoogleAdsPanel'
-import {WebcakeSweepSettings} from './WebcakeSweepSettings'
-import {WebcakeDeliveryReview} from './WebcakeDeliveryReview'
 import {SheetSourcesSettings} from './SheetSourcesSettings'
 import {missingCount,rejectionsPath,type RejectionLog} from './webcake-rejection-api'
 import './webcake-workspace.css'
@@ -149,9 +147,9 @@ export function WebcakeWorkspace({context}:{context:CRMContext}){
    <header className="wc-heading"><div><h1>Cấu hình kết nối</h1><p>Chọn Team bên trái để xem nguồn doanh số và CPQC.</p></div><div className="wc-actions">{tab==='api'&&data?.teams?.some(t=>t.can_configure)&&<button className="crm-primary" onClick={()=>{reset();setCreator(data.teams.find(t=>t.can_configure)?.uuid??'')}}>Thêm cấu hình</button>}{tab==='teams'&&data?.teams?.some(t=>t.can_configure)&&<button className="crm-primary" onClick={()=>open()}>Gắn page mới</button>}</div></header>
    <div className="wc-tabs" aria-label="Danh sách kết nối"><button aria-pressed={tab==='teams'} onClick={()=>{setTab('teams');setSearch('')}}>Team</button><button aria-pressed={tab==='api'} onClick={()=>{setTab('api');setSearch('')}}>Cấu hình API</button></div>
    {tools}
-  </>:<header className="cx-head"><div><h1>{current?.name??'Team'}</h1><p>{current?.pages??0} page · {current?.unassigned??0} page khóa Team{space&&<> · workspace Webcake: <b>{space}</b></>}</p></div>{team&&<ConnectionSearch team={team} onPick={goTo}/>}{(sources!==null||canLog)&&<div className="cx-switch" role="group" aria-label="Cấu hình Team"><button aria-pressed={!cpqc&&section!=='log'} onClick={()=>pick('sales')}>Doanh số</button>{sources!==null&&<button aria-pressed={!!cpqc} onClick={()=>pick('cpqc')}>CPQC</button>}{canLog&&<button aria-pressed={section==='log'} aria-label="Cấu hình chung" onClick={()=>pick('log')}>Cấu hình<span className="cx-long"> chung</span></button>}</div>}</header>}
+  </>:<header className="cx-head"><div><h1>{current?.name??'Team'}</h1><p>{current?.pages??0} page · {current?.unassigned??0} page khóa Team{space&&<> · workspace Webcake: <b>{space}</b></>}</p></div>{team&&<ConnectionSearch team={team} onPick={goTo}/>}{(sources!==null||canLog)&&<div className="cx-switch" role="group" aria-label="Cấu hình Team"><button aria-pressed={!cpqc&&section!=='log'} onClick={()=>pick('sales')}>Doanh số</button>{sources!==null&&<button aria-pressed={!!cpqc} onClick={()=>pick('cpqc')}>CPQC</button>}{canLog&&<button aria-pressed={section==='log'} aria-label="Sheet" onClick={()=>pick('log')}>Sheet</button>}</div>}</header>}
   {error&&<p role="alert" className="crm-error">{error}</p>}
-  {!data?(!error&&<p role="status">Đang tải kết nối…</p>):team&&canLog&&section==='log'?<><WebcakeSweepSettings key={team} team={team}/><SheetSourcesSettings key={'s'+team} team={team}/><WebcakeDeliveryReview key={'d'+team} team={team}/></>:team?<>
+  {!data?(!error&&<p role="status">Đang tải kết nối…</p>):team&&canLog&&section==='log'?<SheetSourcesSettings key={'s'+team} team={team}/>:team?<>
    <SourceTiles label={cpqc?'Nguồn CPQC':'Nguồn doanh số'} tiles={cpqc?costTiles:salesTiles} selected={pick2} onSelect={choose}/>
    {cpqc?(pick2==='facebook'?<SourcePanel kind="facebook" title="Facebook Ads" subtitle="Qua BM · token chỉ đọc"><CpqcSourcePanel key={team} team={team}/></SourcePanel>:pick2==='google'?<SourcePanel kind="google" title="Google Ads" subtitle="Qua MCC · khóa chỉ đọc · tính vào khối GG"><GoogleAdsPanel key={team} team={team} onChanged={()=>setRevision(v=>v+1)}/></SourcePanel>:<ComingSoonPanel id={pick2}/>)
     :(pick2==='webcake'?webcake:pick2==='ladipage'?<LadiPagePanel key={team} team={team} canConfigure={Boolean(current?.can_configure)} onGetKey={()=>open(team,'api')}/>:<ComingSoonPanel id={pick2}/>)}

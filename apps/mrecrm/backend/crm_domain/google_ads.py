@@ -44,6 +44,7 @@ MESSAGES = {
     'invalid_data': 'Mã MCC hoặc file JSON không hợp lệ.',
     'network': 'Chưa kết nối được bộ đọc Google.',
     'sheet_permission': 'Chưa đọc được Sheet: chia sẻ Sheet quyền Người xem cho email service account.',
+    'sheet_api_disabled': 'Google Sheets API chưa bật trong Google Cloud project của khóa.',
     'sheet_not_found': 'Không tìm thấy Sheet hoặc trang tính này.',
 }
 

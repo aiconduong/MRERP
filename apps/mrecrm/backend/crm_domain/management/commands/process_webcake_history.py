@@ -4,7 +4,6 @@ from django.db import close_old_connections
 from crm_domain.webcake_history import process_history
 from crm_domain.sales_reconciliation import process_reconciliation
 from crm_domain.webcake_reconcile import auto_reconcile
-from crm_domain.webcake_sweep import auto_sweep
 from crm_domain.sheet_backfill import auto_backfill  # ADR-0119: company Sheet fills what Webcake did not send
 
 class Command(BaseCommand):
@@ -14,8 +13,8 @@ class Command(BaseCommand):
         while True:
             close_old_connections()
             if not process_history():
-                # ADR-0107: Teams with "Tự đọc đơn" on; then the older file-based hourly run.
-                if not auto_sweep() and not auto_reconcile() and not auto_backfill():
+                # User 02/12/2026: "Tự đọc đơn" (ADR-0107) removed; the older file-based hourly run stays off by default.
+                if not auto_reconcile() and not auto_backfill():
                     try:
                         from crm_domain.pos_sync import auto_pos
                         auto_pos()  # ADR-0111: LadiPage orders read from Pancake POS

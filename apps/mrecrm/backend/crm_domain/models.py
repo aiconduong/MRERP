@@ -954,6 +954,9 @@ class WebcakeSheetSource(models.Model):
     rows_seen = models.PositiveIntegerField(default=0)
     added_on = models.DateField(null=True, blank=True)
     added_today = models.PositiveIntegerField(default=0)
+    # User 02/12/2026: several Sheets per Team, each "Đơn hàng" (adds orders, ADR-0119) or "Chi phí" (kept for
+    # comparison with the Facebook/Google API cost; never added to CPQC).
+    kind = models.CharField(max_length=16, default='orders', choices=[('orders', 'Đơn hàng'), ('costs', 'Chi phí')])
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['team_uuid', 'spreadsheet_id', 'gid'], name='webcake_sheet_source_unique')]

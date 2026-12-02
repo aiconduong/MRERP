@@ -31,7 +31,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from drf_spectacular.utils import OpenApiParameter, OpenApiTypes, extend_schema
 
-from .models import Audit, GoogleAdsConnection, WebcakeHistoryRun, WebcakeSheetSource, WebcakeWebhookInbox
+from .models import Audit, GoogleAdsConnection, WebcakeEmployeeConnection, WebcakeHistoryRun, WebcakeSheetSource, WebcakeWebhookInbox
 
 ZONE = ZoneInfo('Asia/Ho_Chi_Minh')
 EVERY = timedelta(minutes=10)
@@ -47,12 +47,29 @@ LIMIT = 200  # orders added per Sheet per round
 ERRORS = {
     'no_google_key': 'Chưa có khóa Google (service account) để đọc Sheet.',
     'sheet_permission': 'Chưa đọc được Sheet: chia sẻ Sheet quyền Người xem cho email service account.',
+    # 02/12/2026: Google answers 403 SERVICE_DISABLED when the key's Cloud project has the Sheets API off; it was
+    # shown as a sharing problem although the Sheet was shared.
+    'sheet_api_disabled': 'Google Sheets API chưa bật trong Google Cloud project của khóa: vào Google Cloud → API → Google Sheets API → Enable, rồi lưu lại.',
     'sheet_not_found': 'Không tìm thấy Sheet hoặc trang tính này.',
     'sheet_layout': 'Sheet không đúng mẫu cột (A giờ, B tên, C SĐT, I lựa chọn, J sản phẩm, K mã Ads, M link).',
     'no_team_key': 'Team chưa có kết nối Webcake (khóa Team).',
     'no_actor': 'Team chưa có người chạy tự động cho Webcake.',
     'network': 'Chưa kết nối được bộ đọc Google, CRM sẽ đọc lại sau.',
 }
+
+
+KINDS = {'orders': 'Đơn hàng', 'costs': 'Chi phí'}
+
+
+def namespace(team):
+    """The CRM organization the Team's webhook orders are recorded under (dedup key). Moved from webcake_sweep."""
+    orgs = set(WebcakeEmployeeConnection.objects.filter(team_uuid=team, enabled=True)
+               .values_list('organization_id', flat=True))
+    if len(orgs) == 1:
+        return next(iter(orgs))
+    receivers = set(WebcakeEmployeeConnection.objects.filter(team_uuid=team, enabled=True, employee_uuid__isnull=True)
+                    .values_list('organization_id', flat=True))
+    return next(iter(receivers)) if len(receivers) == 1 else None
 
 
 def parse_link(text):
@@ -167,7 +184,6 @@ def backfill(src, now=None):
     """One read of one Sheet. Returns how many orders were added (sent to the normal processing)."""
     from .webcake_history import context, import_one, payload
     from .webcake_reconcile import team_actor
-    from .webcake_sweep import namespace
     now = now or timezone.now()
     team = str(src.team_uuid)
     ns, actor = namespace(team), team_actor(team) or str(src.created_by)
@@ -215,7 +231,7 @@ def backfill(src, now=None):
 def auto_backfill(now=None):
     """Scheduler step (history worker): each enabled Sheet once every 10 minutes. True when it read one."""
     now = now or timezone.now()
-    src = (WebcakeSheetSource.objects.filter(enabled=True)
+    src = (WebcakeSheetSource.objects.filter(enabled=True, kind='orders')  # a cost Sheet is only compared
            .filter(Q(last_read_at__isnull=True) | Q(last_read_at__lte=now - EVERY)).order_by('last_read_at').first())
     if not src:
         return False
@@ -239,7 +255,7 @@ def payload_of(team):
     rows = WebcakeSheetSource.objects.filter(team_uuid=team).order_by('-created_at')
     today = timezone.now().astimezone(ZONE).date()
     return {'service_account': email, 'sources': [
-        {'uuid': str(s.pk), 'spreadsheet_id': s.spreadsheet_id, 'gid': s.gid, 'title': s.title, 'enabled': s.enabled,
+        {'uuid': str(s.pk), 'kind': s.kind, 'kind_label': KINDS.get(s.kind, s.kind), 'spreadsheet_id': s.spreadsheet_id, 'gid': s.gid, 'title': s.title, 'enabled': s.enabled,
          'last_ok_at': s.last_ok_at, 'last_error': s.last_error, 'error': ERRORS.get(s.last_error, '') if s.last_error else '',
          'rows_seen': s.rows_seen, 'added_today': s.added_today if s.added_on == today else 0,
          'link': f'https://docs.google.com/spreadsheets/d/{s.spreadsheet_id}/edit#gid={s.gid}'} for s in rows]}
@@ -248,6 +264,7 @@ def payload_of(team):
 class SheetInput(serializers.Serializer):
     team = serializers.UUIDField()
     link = serializers.CharField(max_length=500)
+    kind = serializers.ChoiceField(choices=list(KINDS), default='orders')
 
 
 class SheetSourcesView(APIView):
@@ -270,17 +287,20 @@ class SheetSourcesView(APIView):
         team = str(s.validated_data['team'])
         require_team(request.auth, team, True)
         spreadsheet, gid = parse_link(s.validated_data['link'])
-        result = read_sheet(team, spreadsheet, gid)  # proves the share and the template before saving
-        rows = order_rows(result.get('rows') or [])
+        kind = s.validated_data['kind']
+        result = read_sheet(team, spreadsheet, gid)  # proves the share (and, for orders, the template) before saving
+        rows = order_rows(result.get('rows') or []) if kind == 'orders' else [r for r in (result.get('rows') or []) if any(str(c).strip() for c in r)]
         src, created = WebcakeSheetSource.objects.get_or_create(
             team_uuid=team, spreadsheet_id=spreadsheet, gid=gid,
-            defaults={'created_by': request.auth['employee_uuid'], 'title': str(result.get('title') or '')[:200]})
-        src.enabled, src.last_error, src.rows_seen = True, '', len(rows)
+            defaults={'created_by': request.auth['employee_uuid'], 'title': str(result.get('title') or '')[:200], 'kind': kind})
+        src.enabled, src.last_error, src.rows_seen, src.kind = True, '', len(rows), kind
+        if kind == 'costs':
+            src.last_ok_at = timezone.now()  # read once to prove access; compared later, never added to CPQC
         src.title = str(result.get('title') or src.title)[:200]
         src.save()
         Audit.objects.create(actor_uuid=request.auth['employee_uuid'], action='sheet_backfill.source_saved',
                              kind='webcake', object_uuid=src.pk,
-                             after={'team_uuid': team, 'spreadsheet_id': spreadsheet, 'gid': gid, 'created': created})
+                             after={'team_uuid': team, 'spreadsheet_id': spreadsheet, 'gid': gid, 'kind': kind, 'created': created})
         return Response(payload_of(team), status=201 if created else 200, headers={'Cache-Control': 'no-store'})
 
 
