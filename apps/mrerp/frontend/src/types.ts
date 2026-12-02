@@ -48,6 +48,7 @@ export type Employee = {
   job_title_options?: string[]
   market?: string
   market_options?: string[]
+  ads_code?: string
   can_edit?: boolean
   team: string | null
   team_name: string | null
@@ -526,27 +527,39 @@ export type LeaderboardRow = {
 }
 
 // ADR-0093 Yêu cầu chính thức
-export type ApprovalKind = 'payment_request' | 'payment_approval' | 'signature' | 'other'
+export type ApprovalKind = 'purchase' | 'payment' | 'payment_request' | 'payment_approval' | 'signature' | 'other'
 export type ApprovalGroup = 'need' | 'device' | 'resource'
 export type ApprovalLevel = 'high' | 'medium' | 'low'
-export type ApprovalStatus = 'in_review' | 'rejected' | 'approved' | 'cancelled'
+export type ApprovalStatus = 'in_review' | 'rejected' | 'approved' | 'cancelled' | 'refused'
 export type ApprovalPerson = { uuid: string; code: string; name: string }
 export type ApprovalResourceType = { uuid: string; code: string; name: string; is_active: boolean; sort: number }
 export type ApprovalFile = { uuid: string; name: string; size: number; content_type: string; round: number; download_url: string; preview_url: string | null }
-export type ApprovalDecision = { round: number; step: number; step_label: string; action: 'approve' | 'reject' | 'skip' | 'resubmit' | 'cancel'; via: 'direct' | 'assistant' | 'ceo_assistant' | 'delegation'; delegation_day: string | null; actor: ApprovalPerson | null; note: string; created_at: string }
+export type ApprovalDecision = { round: number; step: number; step_label: string; action: 'approve' | 'reject' | 'skip' | 'resubmit' | 'cancel' | 'refuse'; via: 'direct' | 'assistant' | 'ceo_assistant' | 'delegation'; delegation_day: string | null; actor: ApprovalPerson | null; note: string; created_at: string }
 export type ApprovalRequest = {
   uuid: string; code: string; title: string; kind: ApprovalKind; kind_label: string; group: ApprovalGroup | null; group_label: string | null
   resource_type: ApprovalResourceType | null; quantity: number | null; amount: number | null; due_date: string | null; level: ApprovalLevel | null
   content: string; requester: ApprovalPerson; team_name: string | null; status: ApprovalStatus; status_label: string; current_step: number
+  category_name: string | null; parent_code: string | null; step_key: string
   step_label: string; round: number; rejected_step: number | null; sent_at: string; closed_at: string | null; version: number; file_count: number
 }
 export type ApprovalRequestDetail = ApprovalRequest & {
-  files: ApprovalFile[]; decisions: ApprovalDecision[]; actors: ApprovalPerson[]; can_decide: boolean; can_resubmit: boolean; can_cancel: boolean
+  files: ApprovalFile[]; decisions: ApprovalDecision[]; actors: ApprovalPerson[]; can_decide: boolean; can_resubmit: boolean; can_cancel: boolean; can_delete: boolean
   my_decision: ApprovalDecision | null; blocked_by_other_step: boolean; sla_used_minutes: number; sla_limit_minutes: number; next_reminder_at: string | null
+  can_return: boolean; can_refuse: boolean; can_add_quote: boolean; can_pay: boolean; step_labels: string[]; step_actors?: ApprovalPerson[][]; step_skips?: (string | null)[]; step_started_at?: string | null
+  category: ApprovalCategory | null; parent: ApprovalLinked | null; payments: ApprovalLinked[]; quotes: ApprovalQuote[]; max_quotes: number; voucher_no: string
 }
+export type ApprovalCategory = { uuid: string; name: string; buyer: ApprovalPerson | null; is_active: boolean }
+export type ApprovalLinked = { uuid: string; code: string; title: string; amount: number | null; status: ApprovalStatus; status_label: string }
+export type ApprovalQuote = { uuid: string; vendor: string; description: string; price: number; file: ApprovalFile | null; chosen: boolean }
+export type ApprovalRouteStep = { step: number; key: string; label: string; people: ApprovalPerson[]; skipped: boolean }
 export type ApprovalFormOptions = {
-  resource_types: ApprovalResourceType[]; route: { step: number; label: string; people: ApprovalPerson[]; skipped: boolean }[]; missing: string[]
+  resource_types: ApprovalResourceType[]; route: ApprovalRouteStep[]; missing: string[]
+  routes: Record<string, ApprovalRouteStep[]>; missing_by_kind: Record<string, string[]>; categories: ApprovalCategory[]; payable: ApprovalLinked[]; pending_lock: number
   team_name: string | null; stock_connected: boolean; can_view_archive: boolean; can_manage_settings: boolean; can_delegate: boolean; todo_count: number; sees_others: boolean
+  // 27/11: a step nobody can decide gets a picker; anyone working may be picked, never the creator
+  missing_steps_by_kind: Record<string, { key: string; label: string; text: string }[]>; stand_in_people: { uuid: string; code: string; name: string }[]
+  /** User 01/12/2026: Đề nghị thanh toán picks the people of each position of Cài đặt (not the Leader or CEO). */
+  payment_rows?: { row: string; label: string; skipped: boolean; most: number; people: { uuid: string; code: string; name: string }[] }[]
 }
 export type ApprovalArchive = {
   summary: { by_kind: { kind: ApprovalKind; label: string; count: number; amount: number | null }[]; by_group: { group: ApprovalGroup; label: string; count: number; amount: number | null }[]; resources: { code: string; name: string; quantity: number }[]; years: number[] }
@@ -554,5 +567,6 @@ export type ApprovalArchive = {
 }
 export type ApprovalPositions = {
   treasurers: ApprovalPerson[]; payment_accountant: ApprovalPerson | null; chief_accountant: ApprovalPerson | null; assistants: ApprovalPerson[]
+  general_accountant: ApprovalPerson | null; purchase_head: ApprovalPerson | null
   ceo: ApprovalPerson[]; candidates: ApprovalPerson[]; accountant_candidates: ApprovalPerson[]; delegation: { day: string; delegate: ApprovalPerson } | null
 }

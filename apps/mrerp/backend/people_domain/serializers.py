@@ -53,7 +53,7 @@ class EmployeeBasicSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Employee
-        fields = ["uuid", "employee_code", "display_name", "job_title", "job_title_options", "market", "market_options", "can_edit", "team", "team_name"]
+        fields = ["uuid", "employee_code", "display_name", "job_title", "job_title_options", "market", "market_options", "ads_code", "can_edit", "team", "team_name"]
 
 
 class EmployeeLeaderSerializer(EmployeeBasicSerializer):
@@ -212,12 +212,20 @@ class EmployeeUpdateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Employee
-        fields = ["joined_on", "attendance_code", "employee_code", "display_name", "national_id", "date_of_birth", "address", "job_title", "market", "rank", "expected_version"]
+        fields = ["joined_on", "attendance_code", "employee_code", "display_name", "national_id", "date_of_birth", "address", "job_title", "market", "ads_code", "rank", "expected_version"]
         extra_kwargs = {"employee_code": {"required": False}}
 
     def validate_employee_code(self, value):
         from .employee_codes import normalize_employee_code
         return normalize_employee_code(value)
+
+    def validate_ads_code(self, value):
+        import re
+        code = ''.join(value.upper().split())
+        # Same rule as the CRM code table (ADR-0096; \w so ĐAIGG fits): 2-20 letters, digits or _.
+        if code and not re.fullmatch(r'\w{2,20}', code):
+            raise serializers.ValidationError('Mã Ads gồm 2–20 chữ, số hoặc dấu _, ví dụ BHANH.')
+        return code
 
     def validate_national_id(self, value):
         return value or None

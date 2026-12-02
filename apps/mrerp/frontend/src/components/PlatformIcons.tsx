@@ -16,10 +16,12 @@ function Mark({ platform, size }: { platform: AdPlatform; size: number }) {
 }
 
 /** Connection sources (ADR-0090): the four ad platforms plus Webcake for sales. */
-export type SourceKind = AdPlatform | 'webcake'
-export const SOURCE_LABELS: Record<SourceKind, string> = { ...PLATFORM_LABELS, webcake: 'Webcake' }
+export type SourceKind = AdPlatform | 'webcake' | 'ladipage'
+export const SOURCE_LABELS: Record<SourceKind, string> = { ...PLATFORM_LABELS, webcake: 'Webcake', ladipage: 'LadiPage' }
 export function SourceLogo({ kind, size = 36 }: { kind: SourceKind; size?: number }) {
   if (kind === 'webcake') return <svg width={size} height={size} viewBox="0 0 24 24" role="img" aria-label="Webcake"><rect width="24" height="24" rx="6" fill="#2D6CDF"/><path d="M5 8l2.4 8.5L10 10.2l2 6.3 2-6.3 2.6 6.3L19 8" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
+  // ADR-0109: a plain mark for LadiPage landing pages (not the vendor's logo).
+  if (kind === 'ladipage') return <svg width={size} height={size} viewBox="0 0 24 24" role="img" aria-label="LadiPage"><rect width="24" height="24" rx="6" fill="#F26522"/><path d="M8.5 6.5v11h7" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
   return <Mark platform={kind} size={size}/>
 }
 

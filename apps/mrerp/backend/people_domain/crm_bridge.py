@@ -2,6 +2,7 @@
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied, NotFound
@@ -12,7 +13,7 @@ from drf_spectacular.types import OpenApiTypes
 
 from .access import get_actor_employee
 from .capabilities import MANAGE_ACCESS
-from .models import CRMAccessGrant, Employee, Team
+from .models import CRMAccessGrant, Employee, EmploymentTransition, Team
 from .services import audit
 
 
@@ -78,8 +79,21 @@ def crm_context(user):
     team_ids = list(teams.values_list("pk", flat=True))
     employees = Employee.objects.filter(team_id__in=team_ids, employment_status__in=["probation", "official"]).select_related('identity_user')
     # User 26/11/2026: the join day lets CRM reports leave a new person out of months before they joined.
-    performance_employees = [{"uuid": str(e.pk), "code": e.employee_code, "name": e.display_name, "job_title": e.job_title, "market": e.market, "rank": e.rank, "team_uuid": str(e.team_id),
+    # ADR-0121: ads_code is the code on forms and campaign names (BHANH); CRM's code table follows it.
+    performance_employees = [{"uuid": str(e.pk), "code": e.employee_code, "ads_code": e.ads_code, "name": e.display_name, "job_title": e.job_title, "market": e.market, "rank": e.rank, "team_uuid": str(e.team_id),
                               "joined_on": e.joined_on.isoformat() if e.joined_on else None} for e in employees]
+    # Plan approved 20/11/2026: people who left (or are paused) keep the costs of the days they ran. Sent for cost
+    # attribution, and (ADR-0114) for Webcake/LadiPage orders up to the leave day; never for pickers, rankings or
+    # permissions. Codes are never reissued (HR rule).
+    former = Employee.objects.filter(team_id__in=team_ids, employment_status__in=["terminated", "paused"])
+    left = {}
+    for employee_id, status, at in (EmploymentTransition.objects.filter(employee__in=former, to_status__in=["terminated", "paused"])
+                                    .order_by("effective_at").values_list("employee_id", "to_status", "effective_at")):
+        left[(employee_id, status)] = timezone.localdate(at) if timezone.is_aware(at) else at.date()
+    former_employees = [{"uuid": str(e.pk), "code": e.employee_code, "ads_code": e.ads_code, "name": e.display_name, "job_title": e.job_title,
+                         "team_uuid": str(e.team_id), "status": e.employment_status,
+                         "left_on": left[(e.pk, e.employment_status)].isoformat() if (e.pk, e.employment_status) in left else None}
+                        for e in former.order_by("employee_code")]
     # ADR-0087: a Team's market is the market its members share; mixed Teams are flagged, never guessed.
     team_markets = {}
     for e in employees:
@@ -107,8 +121,9 @@ def crm_context(user):
         "write_teams": [shape(t) for t in write_teams],
         "webcake_teams": [shape(t) for t in teams if str(t.pk) not in getattr(settings, "CRM_COMPANY_READ_TEAM_UUIDS", ())],
         "teams": [shape(t) for t in teams],
-        "employees": [{"uuid": str(e.pk), "code": e.employee_code, "name": e.display_name, "job_title": e.job_title, "market": e.market, "rank": e.rank, "team_uuid": str(e.team_id), "webcake_eligible": bool(e.identity_user_id and e.identity_user.is_active)} for e in employees],
+        "employees": [{"uuid": str(e.pk), "code": e.employee_code, "ads_code": e.ads_code, "name": e.display_name, "job_title": e.job_title, "market": e.market, "rank": e.rank, "team_uuid": str(e.team_id), "webcake_eligible": bool(e.identity_user_id and e.identity_user.is_active)} for e in employees],
         "performance_employees": performance_employees,
+        "former_employees": former_employees,
     }
 
 

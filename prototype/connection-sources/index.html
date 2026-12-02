@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cấu hình kết nối — mockup đa nền tảng</title>
+<style>
+:root{
+  --ink:#1c1c19;--ink-2:#55554e;--ink-3:#8a897f;--line:#e6e4dc;--line-2:#d6d3c8;
+  --paper:#fff;--canvas:#f5f4ef;--sunk:#faf9f6;
+  --accent:#1f5fae;--accent-bg:#eaf2fc;
+  --ok:#2c6a12;--ok-bg:#e9f4df;--warn:#7a4b00;--warn-bg:#fcf1d8;--danger:#a32d2d;--danger-bg:#fcebeb;
+  --r:10px;--r-sm:7px
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--canvas)}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+.bar{display:flex;align-items:center;gap:14px;padding:0 20px;height:52px;background:#171714;color:#fff}
+.bar b{font-size:15px;letter-spacing:.2px}
+.bar .crumb{color:#bdbcb3}
+.bar .grow{flex:1}
+.role{display:flex;align-items:center;gap:10px;font-size:13px;color:#d9d8cf}
+.role-switch{display:inline-flex;background:#2b2b27;border:1px solid #45453f;border-radius:999px;padding:3px}
+.role-switch button{border:0;background:none;color:#cfcec5;padding:5px 14px;border-radius:999px;cursor:pointer;font-size:13px}
+.role-switch button[aria-pressed=true]{background:#ffdf63;color:#1c1c19;font-weight:600}
+.note{margin:0;padding:7px 20px;font-size:12px;color:#5d4800;background:#fff8dc;border-bottom:1px solid #eee0a8}
+
+.wrap{display:grid;grid-template-columns:248px minmax(0,1fr);gap:20px;max-width:1240px;margin:0 auto;padding:20px}
+.teams{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;align-self:start}
+.teams h2{margin:0;padding:12px 14px 8px;font-size:12px;font-weight:600;color:var(--ink-3);text-transform:none;letter-spacing:.2px}
+.team{display:flex;align-items:center;gap:10px;width:100%;padding:10px 14px;border:0;border-top:1px solid var(--line);background:none;text-align:left;cursor:pointer}
+.team:hover{background:var(--sunk)}
+.team[aria-current=true]{background:var(--accent-bg);box-shadow:inset 3px 0 0 var(--accent)}
+.team .t{flex:1;min-width:0}
+.team .t strong{display:block;font-size:14px;font-weight:600}
+.team .t small{color:var(--ink-3);font-size:12px}
+.minis{display:flex;gap:3px}
+.mini{width:16px;height:16px;border-radius:4px;display:grid;place-items:center;opacity:.25;filter:grayscale(1)}
+.mini.on{opacity:1;filter:none}
+.mini svg{width:16px;height:16px}
+
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.head h1{margin:0;font-size:20px;font-weight:650;letter-spacing:-.2px}
+.head p{margin:2px 0 0;color:var(--ink-2);font-size:13px}
+.tabs{display:inline-flex;background:#ebe9e2;border-radius:var(--r-sm);padding:3px}
+.tabs button{border:0;background:none;padding:7px 18px;border-radius:5px;cursor:pointer;font-size:14px;color:var(--ink-2)}
+.tabs button[aria-pressed=true]{background:var(--paper);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line-2)}
+
+.platforms{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:10px;margin-bottom:16px}
+.plat{position:relative;display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--line);border-radius:var(--r);background:var(--paper);cursor:pointer;text-align:left}
+.plat:hover{border-color:var(--line-2)}
+.plat[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.plat .top{display:flex;align-items:center;justify-content:space-between}
+.plat .nm{font-weight:600;font-size:14px;line-height:1.25}
+.plat .ds{font-size:12px;color:var(--ink-3);line-height:1.35}
+.logo{width:36px;height:36px;border-radius:9px;display:grid;place-items:center}
+.logo svg{width:22px;height:22px}
+.st{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.st::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.st.ok{background:var(--ok-bg);color:var(--ok)}
+.st.off{background:#efede6;color:var(--ink-3)}
+.st.soon{background:var(--warn-bg);color:var(--warn)}
+
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.panel-h{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.panel-h .tx{flex:1;min-width:0}
+.panel-h h3{margin:0;font-size:15px;font-weight:600}
+.panel-h p{margin:1px 0 0;font-size:12px;color:var(--ink-3)}
+.panel-b{padding:16px}
+.callout{display:flex;gap:10px;padding:10px 12px;border-radius:var(--r-sm);font-size:13px;margin:0 0 14px}
+.callout.warn{background:var(--warn-bg);color:#5d3a00}
+.callout.info{background:var(--sunk);color:var(--ink-2);border:1px solid var(--line)}
+.callout.ok{background:var(--ok-bg);color:var(--ok)}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 16px}
+.kv div{padding:10px 12px;background:var(--sunk);border-radius:var(--r-sm)}
+.kv dt{font-size:12px;color:var(--ink-3)}
+.kv dd{margin:2px 0 0;font-weight:600;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font-weight:500;color:var(--ink-3);font-size:12px;text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+td.num{font-variant-numeric:tabular-nums;text-align:right}
+.chip{display:inline-block;font-size:12px;padding:1px 7px;border-radius:5px;background:#efede6;color:var(--ink-2)}
+.chip.warn{background:var(--warn-bg);color:var(--warn)}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-2);background:var(--paper);border-radius:var(--r-sm);padding:7px 13px;font-size:13px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--sunk)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:#1a5297}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.lock{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-3)}
+.lock svg{width:14px;height:14px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:0 0 12px}
+.field{display:grid;gap:5px;font-size:12px;color:var(--ink-2);font-weight:500}
+.field input,.field select{font:inherit;font-size:14px;color:var(--ink);padding:8px 10px;border:1px solid var(--line-2);border-radius:var(--r-sm);background:#fff;font-weight:400}
+.hint{font-size:12px;color:var(--ink-3);margin:0 0 14px}
+.err{font-size:13px;color:var(--danger);margin:0 0 10px}
+.steps{margin:0 0 14px;padding-left:18px;font-size:13px;color:var(--ink-2)}
+.steps li{margin:3px 0}
+.empty{text-align:center;padding:28px 16px;color:var(--ink-2)}
+.empty .logo{margin:0 auto 10px;width:48px;height:48px;border-radius:12px}
+.empty .logo svg{width:28px;height:28px}
+.empty h4{margin:0 0 4px;font-size:15px;color:var(--ink)}
+.empty p{margin:0 auto 14px;max-width:440px;font-size:13px}
+
+@media(max-width:820px){
+  .bar{flex-wrap:wrap;height:auto;padding:10px 16px;gap:8px}.bar .grow{display:none}.role{width:100%;justify-content:space-between}
+  .note{padding:7px 16px}
+  .wrap{grid-template-columns:1fr;padding:12px 16px;gap:14px}
+  .teams{display:flex;overflow-x:auto}.teams h2{display:none}
+  .team{flex:0 0 auto;width:auto;border-top:0;border-right:1px solid var(--line)}
+  .team[aria-current=true]{box-shadow:inset 0 -3px 0 var(--accent)}
+  .platforms{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tabs{width:100%}.tabs button{flex:1}
+  .hide-sm{display:none}
+}
+</style>
+</head>
+<body>
+<header class="bar">
+  <b>MRECRM</b><span class="crumb">Cấu hình kết nối</span><span class="grow"></span>
+  <div class="role"><span>Xem với vai trò</span>
+    <div class="role-switch" role="group" aria-label="Đổi vai trò xem">
+      <button type="button" data-role="admin" aria-pressed="true">Admin</button>
+      <button type="button" data-role="leader" aria-pressed="false">Leader</button>
+    </div>
+  </div>
+</header>
+<p class="note">Mockup giao diện, dữ liệu giả. Google, TikTok, Shopee chưa hiện thực; cần ADR được duyệt trước khi làm thật.</p>
+<div class="wrap">
+  <nav class="teams" aria-label="Team"><h2 id="teams-title"></h2><div id="teams" style="display:contents"></div></nav>
+  <main id="main"></main>
+</div>
+<script>
+const ICON={
+ webcake:['#2d6cdf','<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l3 12 3-9 3 9 3-9 3 9 3-12"/></svg>'],
+ shopee:['#ee4d2d','<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>'],
+ tiktok:['#111111','<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4v10.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 4c.4 2.6 2.1 4.2 5 4.5"/></svg>'],
+ facebook:['#1877f2','<svg viewBox="0 0 24 24" fill="#fff"><path d="M13.5 21v-7.5h2.6l.4-3h-3V8.6c0-.9.3-1.5 1.6-1.5h1.6V4.4c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.2H7.9v3h2.6V21z"/></svg>'],
+ google:['#ffffff','<svg viewBox="0 0 24 24"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2z"/><path fill="#EA4335" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10c.8-2.3 3-4.1 5.6-4.1z"/></svg>']
+};
+const lockSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+const logo=(k,big)=>{const [bg,svg]=ICON[k];return `<span class="logo" style="background:${bg};${bg==='#ffffff'?'box-shadow:inset 0 0 0 1px var(--line)':''}">${svg}</span>`};
+const mini=(k,on)=>{const [bg,svg]=ICON[k];return `<span class="mini ${on?'on':''}" style="background:${bg};${bg==='#ffffff'?'box-shadow:inset 0 0 0 1px var(--line)':''}">${svg}</span>`};
+
+const TEAMS=[
+ {code:'TREND_ADS',market:'Philippines',people:16,mine:true,webcake:{pages:12,unassigned:1,last:'10:42'},facebook:'shared',google:null},
+ {code:'TREND_TEST',market:'Philippines',people:5,mine:true,webcake:{pages:3,unassigned:0,last:'09:15'},facebook:'own',google:null},
+ {code:'EDU',market:'Philippines',people:9,mine:false,webcake:{pages:8,unassigned:0,last:'10:30'},facebook:'shared',google:'1234567890'},
+ {code:'THAILAND',market:'Thái Lan',people:21,mine:false,webcake:{pages:15,unassigned:2,last:'10:40'},facebook:'shared',google:null},
+ {code:'MALAYSIA',market:'Malaysia',people:2,mine:false,webcake:null,facebook:null,google:null}];
+const SALES=[
+ {k:'webcake',name:'Webcake',desc:'Đơn từ landing page'},
+ {k:'shopee',name:'Shopee shop',desc:'Đơn và doanh thu sàn',soon:true},
+ {k:'tiktok',name:'TikTok Shop',desc:'Đơn và doanh thu sàn',soon:true}];
+const COST=[
+ {k:'facebook',name:'Facebook Ads',desc:'Qua BM · token chỉ đọc'},
+ {k:'google',name:'Google Ads',desc:'Qua MCC · khóa service account'},
+ {k:'tiktok',name:'TikTok Ads',desc:'Qua Business Center',soon:true},
+ {k:'shopee',name:'Shopee Ads',desc:'Chủ shop ủy quyền',soon:true}];
+const S={admin:true,team:'TREND_ADS',tab:'sales',pick:{sales:'webcake',cost:'facebook'},form:'',saved:''};
+const $=s=>document.querySelector(s);
+const fmt=m=>m.replace(/(\d{3})(\d{3})(\d{4})/,'$1-$2-$3');
+const vis=()=>S.admin?TEAMS:TEAMS.filter(t=>t.mine);
+const T=()=>TEAMS.find(t=>t.code===S.team);
+function status(t,k,tab){
+  if(tab==='sales'){if(k!=='webcake')return['soon','Sắp có'];return t.webcake?['ok','Đang nhận đơn']:['off','Chưa kết nối']}
+  if(k==='facebook')return t.facebook?['ok','Đang đọc']:['off','Chưa kết nối'];
+  if(k==='google')return t.google?['ok','Đang đọc']:['off','Chưa kết nối'];
+  return['soon','Sắp có']}
+
+function render(){
+  document.querySelectorAll('[data-role]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.role==='admin')===S.admin)));
+  if(!vis().some(t=>t.code===S.team))S.team=vis()[0].code;
+  $('#teams-title').textContent=S.admin?`Tất cả Team · ${vis().length}`:`Team bạn quản lý · ${vis().length}`;
+  $('#teams').innerHTML=vis().map(t=>`<button class="team" data-team="${t.code}" aria-current="${t.code===S.team}"><span class="t"><strong>${t.code}</strong><small>${t.market} · ${t.people} người</small></span><span class="minis" aria-label="Nguồn đang có">${mini('webcake',!!t.webcake)}${mini('facebook',!!t.facebook)}${mini('google',!!t.google)}</span></button>`).join('');
+  const t=T(),list=S.tab==='sales'?SALES:COST,pick=S.pick[S.tab];
+  $('#main').innerHTML=`
+   <div class="head"><div><h1>${t.code}</h1><p>${t.market} · ${t.people} nhân sự · ${S.admin?'Admin: sửa mọi nguồn của mọi Team':'Leader Team này: thêm và đổi nguồn riêng của Team'}</p></div>
+    <div class="tabs" role="group" aria-label="Loại nguồn"><button data-tab="sales" aria-pressed="${S.tab==='sales'}">Doanh số</button><button data-tab="cost" aria-pressed="${S.tab==='cost'}">CPQC</button></div></div>
+   <div class="platforms" role="group" aria-label="${S.tab==='sales'?'Nguồn doanh số':'Nguồn CPQC'}">${list.map(p=>{const [c,l]=status(t,p.k,S.tab);return `<button class="plat" data-pick="${p.k}" aria-pressed="${p.k===pick}"><span class="top">${logo(p.k)}<span class="st ${c}">${l}</span></span><span><span class="nm">${p.name}</span><br><span class="ds">${p.desc}</span></span></button>`}).join('')}</div>
+   ${S.tab==='sales'?salesPanel(t,pick):costPanel(t,pick)}`;
+}
+function head(k,title,sub,action){return `<div class="panel-h">${logo(k)}<div class="tx"><h3>${title}</h3><p>${sub}</p></div>${action||''}</div>`}
+function soonPanel(k,name,how,steps){return `<section class="panel">${head(k,name,'Chưa hiện thực · bản xem trước','<span class="st soon">Sắp có</span>')}<div class="panel-b"><div class="empty">${logo(k)}<h4>Kết nối bằng nút ủy quyền</h4><p>${how}</p><ol class="steps" style="text-align:left;max-width:440px;margin:0 auto 14px">${steps.map(s=>`<li>${s}</li>`).join('')}</ol><button class="btn" disabled title="Chưa hiện thực">Ủy quyền ${name}</button></div></div></section>`}
+function salesPanel(t,k){
+  if(k==='shopee')return soonPanel('shopee','Shopee shop','Chủ shop đăng nhập Shopee và cho phép app CRM đọc đơn hàng. CRM không giữ mật khẩu shop.',['Bấm Ủy quyền, mở trang Shopee Open Platform','Chủ shop chọn shop và bấm Đồng ý','CRM đọc đơn, doanh thu theo shop và gán vào Team này']);
+  if(k==='tiktok')return soonPanel('tiktok','TikTok Shop','Chủ shop cho phép app CRM đọc đơn hàng từ TikTok Shop.',['Bấm Ủy quyền, mở trang TikTok Shop Partner','Chủ shop chọn shop và đồng ý','CRM đọc đơn, doanh thu và gán vào Team này']);
+  const w=t.webcake;
+  if(!w)return `<section class="panel">${head('webcake','Webcake','Chưa có page nào gửi đơn')}<div class="panel-b"><div class="empty">${logo('webcake')}<h4>Thêm cấu hình API cho ${t.code}</h4><p>Dán API key Webcake của Team, rồi phân bổ từng page cho nhân sự.</p><button class="btn primary">Thêm cấu hình API</button></div></div></section>`;
+  const rows=[['Trend PH – Sữa hạt','Nguyễn Văn An','10:42',184],['Trend PH – Collagen','Trần Thị Bình','10:31',122],['Trend PH – Trà giảm cân','—','09:58',37],['Trend PH – Serum','Lê Văn Cường','08:20',64]];
+  return `<section class="panel">${head('webcake','Webcake',`${w.pages} page · đơn gần nhất ${w.last}`,`<div class="actions"><button class="btn">Lấy đơn lịch sử</button><button class="btn primary">Thêm cấu hình API</button></div>`)}
+   <div class="panel-b">${w.unassigned?`<div class="callout warn">${w.unassigned} page chưa phân bổ nhân sự. Đơn từ page này chưa vào doanh số của ai.</div>`:''}
+   <dl class="kv"><div><dt>Page</dt><dd>${w.pages}</dd></div><div><dt>Chưa phân bổ</dt><dd>${w.unassigned}</dd></div><div><dt>Đơn hôm nay</dt><dd>407</dd></div></dl>
+   <table><thead><tr><th>Page</th><th>Nhân sự</th><th class="hide-sm">Đơn gần nhất</th><th style="text-align:right">Đơn tháng</th><th></th></tr></thead><tbody>
+   ${rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]==='—'?'<span class="chip warn">Chưa phân bổ</span>':r[1]}</td><td class="hide-sm">${r[2]}</td><td class="num">${r[3]}</td><td style="text-align:right">${r[1]==='—'?'<button class="btn">Phân bổ</button>':''}</td></tr>`).join('')}
+   </tbody></table></div></section>`;
+}
+function costPanel(t,k){
+  if(k==='tiktok')return soonPanel('tiktok','TikTok Ads','Business Center cấp quyền cho app CRM chỉ đọc báo cáo quảng cáo.',['Bấm Ủy quyền, mở trang TikTok for Business','Chọn Business Center và tài khoản quảng cáo, chỉ quyền đọc báo cáo','CRM đọc chi phí theo ngày, theo campaign; gán theo mã nhân sự trong tên campaign']);
+  if(k==='shopee')return soonPanel('shopee','Shopee Ads','Chủ shop cho phép app CRM đọc chi phí quảng cáo của shop.',['Bấm Ủy quyền, mở trang Shopee Open Platform','Chủ shop đồng ý quyền đọc quảng cáo','CRM đọc chi phí quảng cáo theo ngày']);
+  if(k==='facebook')return fbPanel(t);
+  return googlePanel(t);
+}
+function fbPanel(t){
+  const shared=t.facebook==='shared',own=t.facebook==='own';
+  const act=shared?(S.admin?'<button class="btn" data-form="fb-shared">Đổi token chung</button><button class="btn primary" data-form="fb-own">Dùng token riêng</button>':'<button class="btn primary" data-form="fb-own">Dùng token riêng</button>'):own?'<button class="btn" data-form="fb-back">Quay lại token chung</button><button class="btn primary" data-form="fb-own">Đổi token</button>':'<button class="btn primary" data-form="fb-own">Thêm token</button>';
+  let body='';
+  if(S.form==='fb-shared')body=form('Đổi token chung',`<div class="callout warn">Token chung đang dùng cho 4 Team: TREND_ADS, EDU, THAILAND, MALAYSIA. Lượt đọc đang chạy của cả 4 Team sẽ bị hủy; số đã công bố giữ nguyên.</div>`,'<label class="field">Token System User mới<input type="password" autocomplete="off" placeholder="Dán token"></label>','Giữ một bản token trước để quay lại nếu cần.');
+  else if(S.form==='fb-own')body=form(`Token riêng cho ${t.code}`,`<div class="callout info">Chỉ ${t.code} chuyển sang token này; Team khác giữ nguyên. Nếu token thấy tài khoản mà Team khác cũng chạy, chi phí của họ vào dòng “Chưa phân bổ” khi tài khoản đó nằm trong quy tắc CPQC của ${t.code}.</div>`,'<label class="field">Token System User<input type="password" autocomplete="off" placeholder="Dán token"></label>','Token được mã hóa trên trình duyệt và chuyển thẳng cho bộ đọc; CRM không lưu token.');
+  else if(S.form==='fb-back')body=form('Quay lại token chung','<div class="callout info">Team quay lại đọc bằng token chung. Token riêng bị xóa khỏi bộ đọc.</div>','','');
+  if(!t.facebook&&!S.form)return `<section class="panel">${head('facebook','Facebook Ads','Chưa có token')}<div class="panel-b"><div class="empty">${logo('facebook')}<h4>Thêm token cho ${t.code}</h4><p>Token System User trong BM, chỉ quyền ads_read.</p><button class="btn primary" data-form="fb-own">Thêm token</button></div></div></section>`;
+  const accts=[['TecDo-FB 01','PHP','Asia/Manila','Đọc được'],['TecDo-FB 02','PHP','Asia/Manila','Đọc được'],['Bluefocus 07','USD','Asia/Ho_Chi_Minh','Đọc được']];
+  return `<section class="panel">${head('facebook','Facebook Ads',shared?'Token chung · dùng cho 4 Team':own?'Token riêng của Team':'Chưa có token',`<div class="actions">${act}</div>`)}
+   ${shared&&!S.admin?`<div class="panel-b" style="padding-bottom:0"><div class="callout info"><span class="lock">${lockSvg}</span>Chỉ Admin hoặc CEO đổi được token chung. Bạn có thể chuyển Team sang token riêng.</div></div>`:''}
+   ${body}
+   <div class="panel-b"><dl class="kv"><div><dt>Danh tính</dt><dd>${shared?'EDU · System user':'TREND_TEST · System user'}</dd></div><div><dt>BM</dt><dd>MR ECOM BM</dd></div><div><dt>Tài khoản đọc được</dt><dd>${shared?133:7}</dd></div><div><dt>Quyền</dt><dd>ads_read</dd></div></dl>
+   <table><thead><tr><th>Tài khoản quảng cáo</th><th>Tiền tệ</th><th class="hide-sm">Múi giờ</th><th>Trạng thái</th></tr></thead><tbody>${accts.map(a=>`<tr><td>${a[0]}</td><td>${a[1]}</td><td class="hide-sm">${a[2]}</td><td><span class="st ok">${a[3]}</span></td></tr>`).join('')}</tbody></table></div></section>`;
+}
+function googlePanel(t){
+  let body='';
+  if(S.form==='google'||(!t.google&&S.form!=='done'))body=`<div class="panel-b" style="border-bottom:1px solid var(--line);background:var(--sunk)">
+     <ol class="steps"><li>Lấy mã MCC đang chứa các tài khoản Google Ads của Team.</li><li>Lấy file khóa JSON của service account công ty; email service account phải có vai trò <b>Chỉ đọc</b> trên MCC.</li></ol>
+     <div class="form"><label class="field">Mã MCC<input id="mcc" inputmode="numeric" placeholder="123-456-7890" value="${t.google?fmt(t.google):''}"></label>
+     <label class="field">File khóa JSON<input id="key" type="file" accept=".json,application/json"></label>
+     ${S.admin?`<label class="field">Phạm vi<select><option>Riêng Team ${t.code}</option><option>Dùng chung cho nhiều Team</option></select></label>`:''}</div>
+     <p class="hint">Khóa được mã hóa ngay trên trình duyệt và chuyển thẳng cho bộ đọc; CRM không lưu khóa.</p>
+     <p class="err" id="err" hidden></p>
+     <div class="actions"><button class="btn primary" id="g-save">Kiểm tra và lưu</button>${t.google?'<button class="btn" data-form="">Hủy</button>':''}</div></div>`;
+  const act=t.google?'<button class="btn" data-form="google">Đổi khóa</button>':'';
+  if(!t.google)return `<section class="panel">${head('google','Google Ads','Chưa kết nối MCC')}${body}</section>`;
+  const accts=[['PH-Search 01','PHP','Asia/Manila'],['PH-PMax 02','PHP','Asia/Manila'],['TH-Search 01','THB','Asia/Bangkok'],['PH-Display 03','PHP','Asia/Manila']];
+  return `<section class="panel">${head('google','Google Ads',`MCC ${fmt(t.google)} · chỉ đọc`,`<div class="actions">${act}</div>`)}${body}
+   <div class="panel-b">${S.saved===t.code?'<div class="callout ok">Đã kết nối. Service account có vai trò Chỉ đọc trên MCC.</div>':''}
+   <dl class="kv"><div><dt>MCC</dt><dd>${fmt(t.google)}</dd></div><div><dt>Danh tính</dt><dd>crm-reader · service account</dd></div><div><dt>Tài khoản dưới MCC</dt><dd>6</dd></div><div><dt>Vai trò</dt><dd>Chỉ đọc</dd></div></dl>
+   <table><thead><tr><th>Tài khoản Google Ads</th><th>Tiền tệ</th><th class="hide-sm">Múi giờ</th><th>Trạng thái</th></tr></thead><tbody>${accts.map(a=>`<tr><td>${a[0]}</td><td>${a[1]}</td><td class="hide-sm">${a[2]}</td><td><span class="st ok">Đọc được</span></td></tr>`).join('')}</tbody></table>
+   <p class="hint" style="margin:12px 0 0">Chi phí gán cho nhân sự theo mã trong tên campaign, như Facebook. CEO chọn tài khoản nào tính vào CPQC của Team trong quy tắc CPQC.</p></div></section>`;
+}
+function form(title,lead,fields,hint){return `<div class="panel-b" style="border-bottom:1px solid var(--line);background:var(--sunk)"><strong style="display:block;margin-bottom:10px">${title}</strong>${lead}${fields?`<div class="form">${fields}</div>`:''}${hint?`<p class="hint">${hint}</p>`:''}<div class="actions"><button class="btn primary" data-form="">Kiểm tra và lưu</button><button class="btn" data-form="">Hủy</button></div></div>`}
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
+  if(d.role){S.admin=d.role==='admin';S.form='';render();return}
+  if(d.team){S.team=d.team;S.form='';S.saved='';render();return}
+  if(d.tab){S.tab=d.tab;S.form='';render();return}
+  if(d.pick){S.pick[S.tab]=d.pick;S.form='';render();return}
+  if('form' in d){S.form=d.form;render();return}
+  if(b.id==='g-save'){
+    const m=$('#mcc').value.replace(/\D/g,''),err=$('#err');
+    const msg=m.length!==10?'Mã MCC gồm 10 chữ số, ví dụ 123-456-7890.':!$('#key').files.length?'Chọn file khóa JSON.':'';
+    if(msg){err.textContent=msg;err.hidden=false;$('#'+(m.length!==10?'mcc':'key')).focus();return}
+    T().google=m;S.form='done';S.saved=T().code;render();
+  }
+});
+document.addEventListener('input',e=>{if(e.target.id==='mcc'){const r=$('#err');if(r)r.hidden=true}});
+document.addEventListener('change',e=>{if(e.target.id==='key'){const r=$('#err');if(r)r.hidden=true}});
+render();
+</script>
+</body>
+</html>

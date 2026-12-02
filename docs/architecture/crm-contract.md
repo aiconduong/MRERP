@@ -333,6 +333,10 @@ Các API dưới đây giữ tương thích cho kết nối cũ; không phải q
 - POST cùng endpoint: action=create hoặc configuration, employee_uuid; create nhận date_from. CEO/Leader được tạo/đọc trong scope; Ads chỉ đọc own. Kiểm phiên/CSRF qua bridge. Khóa theo tổ chức/Employee bảo vệ hai lần cấp đồng thời; thao tác cấp lại trả cấu hình hiện có, không đổi khóa.
 - Response cấu hình: name, endpoint, method, content_type, header, fields và date_from; no-store/private, audit không chứa header. Không đưa endpoint quản trị ra tunnel.
 - CRM context thêm webcake_eligible boolean cho employee references; không chứa hồ sơ HR. Worker kết nối mới kiểm boolean sau fresh automation context.
+- ADR-0114 (28/11/2026): chia đơn theo mã Ads trên form (Webcake/LadiPage) không dùng `webcake_eligible`; nhận mọi hồ sơ đang làm của Team và `former_employees` cho đơn không sau `left_on`. Đơn sau ngày nghỉ giữ lý do `employee_left_before_order`.
+- ADR-0118 (28/11/2026): `POST /api/v1/crm/google/ads-codes/fixes/` `{team, wrong, right}` (CEO/Leader của Team) và `DELETE …/fixes/<uuid>/`; `GET /api/v1/crm/google/ads-codes/` trả thêm `fixes`. Dòng báo cáo "Nhân sự mới" có `fixed_from`. Mã sai được đổi thành mã đúng trước mọi bước nhận diện (GG, FB, đơn form).
+- ADR-0119 (01/12/2026): `GET/POST /api/v1/crm/webcake/manage/sheets/` (`{team, link}`, CEO/Leader của Team; trả `service_account` và danh sách Sheet) và `DELETE …/sheets/<uuid>/`. Worker lịch sử đọc Sheet qua google-ads-reader `GET /v1/<source>/sheet?id=&gid=` (chỉ đọc) và nhập đơn thiếu qua `webcake_history.import_one` (trace `sheet-`, transport `company_sheet`). Đơn đặt hàng có `source_platform: 'Sheet'`. Khoảng trống số đơn có trạng thái `sheet` ("Đã bổ sung từ Sheet"). Lỗi Tự đọc đơn mới: `no_order_access`.
+- 01/12/2026 (người dùng: Cần kiểm tra phải có link nguồn như Đã ghi nhận): mỗi đơn ở `GET /api/v1/crm/webcake/review/`, `…/review/groups/` (từng dòng) và `…/review/history/` (`order`) có thêm `link`: trang khách đặt (Webcake/LadiPage), chỉ http(s); dòng "Trang đặt" khi mở đơn là link bấm được.
 - Cấu hình API gửi fields/variations cùng trường định danh, ngày, tiền và khách đã được đầu nhận kiểm tra. Không dùng User ID Webcake để gán nhân sự. Thiếu Page ID trên custom domain vẫn giữ chờ theo contract định danh hiện hành.
 
 
@@ -577,6 +581,10 @@ Frontend bỏ cột tỷ giá, hiển thị CP Ads kèm currency và Tài khoả
 
 Đã chốt theo [ADR-0079](../decisions/0079-crm-history-window-review-days.md). Context bổ sung history_window {unrestricted, min, max, current_month, timezone}. Permission kiểm kỳ ở API trước cache; kỳ ngoài quyền trả 403 history_period_forbidden, chi tiết ngoài kỳ trả 404, danh sách không chọn ngày tự giới hạn. Cache có cửa sổ động. Review groups trả thêm day_totals {ngày: {orders, groups}} sau lọc trước phân trang; sort source_day giảm dần, ngày thiếu cuối. Không đổi token/group_key và batch transaction. Màn Đơn hàng chia hàng chờ theo lý do từ 18/11 (ADR-0086, mục dưới); day_totals còn dùng cho màn nhóm độc lập.
 
+## Quy tắc CPQC dùng tiếp sang tháng mới — 17/11/2026
+
+Người dùng xác nhận 17/11/2026: quy tắc CPQC các tháng như nhau, mặc định chỉ tính campaign VIT, không tính TEST. Ngày không nằm trong policy đã commit nào dùng policy đã commit gần nhất trước ngày đó (cùng tài khoản, tỷ giá, chế độ). Policy mới của CEO cho kỳ đó luôn thay thế; policy sau không áp ngược về trước. Team chưa từng có policy vẫn báo thiếu quy tắc. Cache/freshness tính cả policy trước kỳ để policy mới làm mới báo cáo. Tài khoản mới gắn vào Team chưa có trong policy cũ vẫn báo thiếu nguồn cho đến khi CEO xác nhận policy mới. Tỷ giá doanh số PHP theo tháng không đổi.
+
 ## Mười ba khung lấy CPQC — 19/11/2026
 
 Người dùng chốt 17/11/2026 chín khung, rồi 19/11/2026 thêm 08:00, 10:00, 14:00, 16:00 và đổi 13:00 thành 13:30. Lịch chọn lọc chạy 03:00, 07:30, 08:00, 09:00, 10:00, 11:00, 13:30, 14:00, 15:00, 16:00, 17:00, 20:00, 23:50 giờ Việt Nam, thay 7 khung của ADR-0061. Khung 03:00 và 20:00 lấy lại cả hôm qua; 23:50 chỉ lấy hôm nay để kịp xong trước khóa tháng lúc 00:00. Phần lớn tài khoản dùng UTC+8 nên ngày của chúng kết thúc 23:00 giờ Việt Nam. Mỗi lượt lấy lại trong một giờ sau khung vẫn giữ tên khung đó.
@@ -584,6 +592,10 @@ Người dùng chốt 17/11/2026 chín khung, rồi 19/11/2026 thêm 08:00, 10:0
 ## Tỷ giá doanh số dùng tiếp sang tháng mới — 17/11/2026
 
 Người dùng xác nhận 17/11/2026: tỷ giá luôn theo ô CEO/kế toán đã đặt. Tháng chưa có ô riêng dùng tỷ giá của tháng gần nhất trước đó của cùng Team; `GET reports/sales-fx/` trả thêm `carried_from` (tháng nguồn hoặc null) và `version: 0` cho tháng chưa có ô riêng. Lưu tỷ giá cho tháng đó tạo ô riêng, không đổi tháng trước. Không áp ngược về trước; Team chưa từng đặt vẫn dùng mặc định. Cache/freshness đã chứa toàn bộ ô tỷ giá của Team nên đổi tháng trước làm mới tháng đang dùng tiếp.
+
+## Gán sản phẩm theo tên campaign giống Sheet — 17/11/2026
+
+Người dùng chốt 17/11/2026 (theo yêu cầu "y hệt Excel"): campaign `MÃNV-VIT-SẢN PHẨM-…` lấy đoạn thứ 3 (tách bằng dấu `-`) làm sản phẩm, rồi khớp chính xác với danh mục Team. Thứ tự: tên đầy đủ khớp danh mục → đoạn thứ 3 khớp danh mục → quy tắc đuôi `[AD…]`/ngày cũ. Không khớp mờ; đoạn không có trong danh mục vẫn là "Chưa xác định sản phẩm". `product_mapping.VERSION = product-reference-v4` làm mới cache. Đơn Webcake ghi `Buy 1: <tên>` (hàng không phải sách, ví dụ USB) được hiểu như `Buy 1 Book: <tên>`; ô sản phẩm tường minh trên form vẫn ưu tiên. Đã đưa lên VPS 17/11/2026. Tổng CPQC Team không đổi; chỉ dịch chuyển giữa các dòng sản phẩm.
 
 ## Hàng chờ theo lý do và địa chỉ khách — ADR-0086
 
@@ -621,7 +633,7 @@ Người dùng xác nhận 17/11/2026: tỷ giá luôn theo ô CEO/kế toán đ
 
 - Bộ đọc riêng `google-ads-reader` (mTLS): `GET /v1/gteam-…/status|accounts|costs?account=&from=&to=` (tối đa 31 ngày, chỉ tài khoản dưới MCC của nguồn) và `POST /configuration/status|challenge|rotate|restore|remove` ở cổng cấu hình riêng. Chỉ `googleAds:search` với GAQL cố định; khóa lưu trong bộ đọc, giữ một bản trước. Lưu khóa chỉ khi service account có vai trò `READ_ONLY` trên MCC.
 - CRM: `GET/POST google/configuration/?team` (`challenge`, `rotate` với `envelope` + `source`, `restore`, `remove`); `GET google/sources/`; `POST google/accounts/refresh/`; `GET/POST google/preview/` (`team, account, from, to`). Đọc: như màn Cấu hình kết nối (ADR-0090). Ghi và đọc thử mới: CEO, Admin hoặc Leader của Team.
-- Bảng `GoogleAdsConnection`, `GoogleAdsAccount`, `GoogleAdsCampaignDay` (migration 0044), tách khỏi bảng Facebook. Bản xem thử không vào CPQC, báo cáo hay xếp hạng (`counts_in_cpqc: false`). ADR-0096: bảng `GoogleAdsSync` (migration 0046) ghi mỗi lượt đọc; service `google-sync-worker` (`manage.py google_sync --loop`, image CRM, `compose.google-sync.yaml`) đọc ở 13 khung giờ của Facebook; báo cáo CPQC khối GG đọc `google_cost.converted` (gán theo mã đầu tên campaign; tỷ giá là ô PhP/VND của khối GG ở góc trái Tổng hợp MKT, riêng từng khối qua `SalesExchangeRate.unit` (migration 0049), chưa sửa thì dùng số chung của Team; thiếu lượt đọc thì để trống). `google/configuration/` trả thêm `sync` (lần đọc gần nhất, lỗi gần nhất). Nhiều MCC một Team (20/11): bảng `GoogleAdsMcc` (migration 0048, `mcc_id` duy nhất), `GoogleAdsAccount.mcc`; API `google/mccs/` (thêm, kiểm READ_ONLY) và `google/mccs/<id>/` (kiểm lại, gỡ); bộ đọc nhận tham số `mcc`.
+- Bảng `GoogleAdsConnection`, `GoogleAdsAccount`, `GoogleAdsCampaignDay` (migration 0044), tách khỏi bảng Facebook. Bản xem thử không vào CPQC, báo cáo hay xếp hạng (`counts_in_cpqc: false`). ADR-0096: bảng `GoogleAdsSync` (migration 0046) ghi mỗi lượt đọc; service `google-sync-worker` (`manage.py google_sync --loop`, image CRM, `compose.google-sync.yaml`) đọc ở 13 khung giờ của Facebook; báo cáo CPQC khối GG đọc `google_cost.converted` (gán theo mã đầu tên campaign; tỷ giá theo loại tiền của tài khoản: USD nhân ô USD/VND của khối GG (`SalesExchangeRate.usd_rate`, migration 0050, mặc định 26.250), VND không nhân, PHP nhân ô PhP/VND; ô riêng từng khối qua `SalesExchangeRate.unit` (migration 0049); thiếu lượt đọc thì để trống). `reports/sales-fx/` PUT nhận `rate` và/hoặc `usd_rate` (chỉ khối GG, 1.000–100.000); GET trả thêm `usd_rate`, `usd_default`, `usd_carried_from`. Mã Ads (20/11): bảng `AdsCodeAlias` (migration 0050, `code` duy nhất), API `google/ads-codes/` (GET danh sách, `people`, `suggested`; POST CEO/Leader) và `google/ads-codes/<id>/` (DELETE); mã thuộc người Team khác bị loại khỏi khối GG. Đọc bù: tài khoản chưa có lượt đọc phủ ngày 1 được đọc từ ngày 1; `manage.py google_sync --since`. `google/configuration/` trả thêm `sync` (lần đọc gần nhất, lỗi gần nhất). Nhiều MCC một Team (20/11): bảng `GoogleAdsMcc` (migration 0048, `mcc_id` duy nhất), `GoogleAdsAccount.mcc`; API `google/mccs/` (thêm, kiểm READ_ONLY) và `google/mccs/<id>/` (kiểm lại, gỡ); bộ đọc nhận tham số `mcc`.
 
 ## Khối Ads trong Team — ADR-0092
 
@@ -638,3 +650,23 @@ Người dùng xác nhận 17/11/2026: tỷ giá luôn theo ô CEO/kế toán đ
 - Khi nguồn riêng của Team cập nhật danh sách tài khoản (đổi token, kiểm tra quyền, lượt đọc thấy tài khoản mới), tài khoản Facebook đang đọc được mà quy tắc của tháng chưa có được thêm vào một phiên bản quy tắc mới đã áp (`cpqc_auto.extend_policy`): cùng kỳ, cùng chế độ, tỷ giá là tỷ giá duy nhất đang có trong quy tắc cho cùng loại tiền (VND = 1). Mục Google giữ nguyên, không bỏ tài khoản nào.
 - Không có hoặc có nhiều tỷ giá cho loại tiền đó thì không thêm; `campaigns/source/?team=` trả `policy_pending` (tên tài khoản) để khung nguồn báo.
 - Không áp dụng cho nguồn `legacy`, Team chưa có quy tắc tháng hiện tại, hay tháng đã qua. Audit `cpqc.policy.auto_extend`.
+
+Theo [ADR-0102](../decisions/0102-new-and-former-staff-in-reports.md) (20/11/2026): ngữ cảnh ERP→CRM có thêm `former_employees` (Nghỉ việc hoặc Tạm nghỉ, các Team được xem: `uuid, code, name, job_title, team_uuid, status, left_on`), chỉ dùng để gán chi phí. Khối GG gán camp cho người đã nghỉ, hiện "Tên · đã nghỉ dd/mm" và cảnh báo khi camp còn tiêu tiền sau ngày nghỉ. `google/ads-codes/` trả thêm `former`, `left_on`, `locked` cho mỗi mã và `former`, `left_on` cho mỗi người; gỡ mã của người đã nghỉ trả 400. ERP có `POST /api/v1/people/employees/archived/` tạo hồ sơ lưu trữ (Nghỉ việc, không tài khoản). Khóa cache báo cáo gồm `former_employees`.
+
+## Tab thêm tay và đơn ghi nhận dưới mã Ads — ADR-0122
+
+- **API `report-tabs/`:**
+  - `GET ?team=` trả `tabs`, `can_edit`, và `candidates` (chỉ khi được sửa).
+    - `candidates.codes`: `code, orders, money, last_order_at, owner_name, has_tab, product_like`.
+    - `candidates.people`: `uuid, name, code, job_title, rank, has_tab`.
+  - `POST {team, kind: code|employee, value}` trả 201 kèm `added`. Mã sai, người ngoài Team hoặc tab đã có thì trả 400.
+  - `DELETE report-tabs/<uuid>/`.
+  - Thêm/bỏ chỉ CEO và Leader của Team (403). Có Audit `report_tab_added` / `report_tab_removed`.
+- **Ngữ cảnh:** có thêm `report_tabs` (`tab_uuid, kind, value, team_uuid, uuid, manual, tab_label, name, code`). `uuid` là người mà tab mở ra.
+- **Tham số `employee`:** `reports/products*` và hàng Ads nhận thêm `employee` thuộc tab thêm tay của Team.
+- **Binding `code:CODE`:**
+  - Đơn có mã trên form mà không ai trong công ty giữ mã được ghi vào binding có `attribution_key='code:CODE'` và `employee_uuid = uuid5(NAMESPACE_URL, 'mrecrm-adscode:{team}:{CODE}')`.
+  - Báo cáo cộng binding này cho người đang giữ mã trong `AdsCodeAlias` (kể cả mã gõ nhầm), nếu không có ai thì vào dòng `{team}/__unassigned__:CODE`.
+  - Thêm mã ở `google/ads-codes/` hoặc từ ERP sẽ đổi `Order.employee_uuid/employee_name` sang người đó và thử lại ngay đơn đang giữ có mã đó.
+- **Facebook:** đơn có mã trên form không gọi Facebook. Lỗi tra Facebook không giữ đơn có mã.
+- **Bảng `ReportTab`:** migration 0062. Khóa cache báo cáo có thêm dấu vân tay `ReportTab`.

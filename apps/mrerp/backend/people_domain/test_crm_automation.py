@@ -38,7 +38,7 @@ class AutomationTests(TestCase):
         response = self.send(); self.assertEqual(response.status_code,200)
         self.assertEqual({t['uuid'] for t in response.data['teams']}, {self.body['team_uuid']})
         for employee in response.data['employees']:
-            self.assertEqual(set(employee), {'uuid','code','name','team_uuid','webcake_eligible','job_title','market','rank'})
+            self.assertEqual(set(employee), {'uuid','code','ads_code','name','team_uuid','webcake_eligible','job_title','market','rank'})
             self.assertIsInstance(employee['webcake_eligible'], bool)
 
     def test_bad_signature_claims_and_missing_auth(self):

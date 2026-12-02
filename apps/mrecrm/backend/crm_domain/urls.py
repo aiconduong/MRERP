@@ -1,9 +1,14 @@
+from .webcake_rejections import WebcakeGapPullView, WebcakeRejectionLogView, WebcakeWorkspaceView
+from .webcake_sweep import WebcakeSweepView
+from .sheet_backfill import SheetSourcesView, SheetSourceView
+from .report_tabs import ReportTabsView, ReportTabView
 from .webcake_history import WebcakeHistoryView
 from .webcake_teams import WebcakeTeamConfigurationView, WebcakePageAllocationView
 from .webcake_sync import WebcakeSyncResultView
 from .webcake_api_configurations import WebcakeCreateConfigurationView
 from .sales_fx import SalesExchangeRateView
 from .google_ads import GoogleConfigurationView, GoogleSourcesView, GoogleAccountsRefreshView, GooglePreviewView, GoogleMccsView, GoogleMccView
+from .google_ads_codes import AdsCodeFixView, AdsCodeFixesView, GoogleAdsCodesView, GoogleAdsCodeView
 from .sales_target import SalesTargetView
 from .revenue_trace import RevenueTraceView
 from .webcake_blacklist import BlacklistView
@@ -17,16 +22,22 @@ from django.urls import path
 from .webcake_review_groups import WebcakeReviewGroupsView, WebcakeReviewBatchView, WebcakeReviewHistoryView
 from .sales_reconciliation import SalesReconciliationView
 from .product_report import ProductReportView, ProductSourcesView
+from .product_unknown import UnknownProductView, ProductAliasView
 from .views import ContextView, RecordsView, ImportsView, ImportDetailView, CommitView, ConfirmView, TemplateView, ExportView, SourceView, ReportsView
 from .performance import PerformanceView, TargetView
 from .webcake_dynamic import WebcakeConnectionsView
 from .campaign_source import CampaignSourceView
 from .webcake_setup import WebcakeSetupView
 from .webcake_manage import WebcakeManageView, WebcakeManagePagesView, WebcakeCheckView, WebcakeConfigurationView
+from .ladipage_report import WebcakeLadiPageView
+from .pos_views import PosView
 from .facebook import FacebookStatusView, FacebookTokenView, FacebookAccountsView, FacebookRefreshView, FacebookFetchesView, FacebookFetchView, FacebookRowsView
 from .campaigns import ConnectionsView, ResetsView, ResetView, PublishView, CampaignReportView, ResetProgressView
 
 from .cpqc import PolicyView, PolicyCommitView, TraceView
+from .manual_ad_cost import ManualAdCostsView, ManualAdCostView
+from .manual_accounts import ManualAccountsView
+from .connection_search import ConnectionSearchView
 from .employee_cpqc import EmployeeRefreshView
 from .campaign_collection import CollectionsView, CollectionActionView
 from .campaign_schedule import ScheduleView, ScheduleRunView
@@ -42,6 +53,8 @@ urlpatterns = [
     path("webcake/manage/allocate/", WebcakePageAllocationView.as_view()),
     path('reports/products/', ProductReportView.as_view()),
     path('reports/products/sources/', ProductSourcesView.as_view()),
+    path('reports/products/unknown/', UnknownProductView.as_view()),
+    path('reports/products/aliases/', ProductAliasView.as_view()),
     path("reports/sales-fx/", SalesExchangeRateView.as_view()),
     path("google/configuration/", GoogleConfigurationView.as_view()),
     path("google/sources/", GoogleSourcesView.as_view()),
@@ -49,9 +62,23 @@ urlpatterns = [
     path("google/preview/", GooglePreviewView.as_view()),
     path("google/mccs/", GoogleMccsView.as_view()),
     path("google/mccs/<uuid:uuid>/", GoogleMccView.as_view()),
+    path("google/ads-codes/", GoogleAdsCodesView.as_view()),
+    path("google/ads-codes/<uuid:uuid>/", GoogleAdsCodeView.as_view()),
+    path("google/ads-codes/fixes/", AdsCodeFixesView.as_view()),  # ADR-0118
+    path("report-tabs/", ReportTabsView.as_view()),  # ADR-0122
+    path("report-tabs/<uuid:uuid>/", ReportTabView.as_view()),
+    path("google/ads-codes/fixes/<uuid:uuid>/", AdsCodeFixView.as_view()),
     path("reports/sales-target/", SalesTargetView.as_view()),
     path("webcake/connections/", WebcakeConnectionsView.as_view()),
     path("webcake/setup/", WebcakeSetupView.as_view()),
+    path("webcake/manage/rejections/", WebcakeRejectionLogView.as_view()),
+    path("webcake/manage/rejections/pull/", WebcakeGapPullView.as_view()),
+    path("webcake/manage/workspaces/", WebcakeWorkspaceView.as_view()),
+    path("webcake/manage/sweep/", WebcakeSweepView.as_view()),
+    path("webcake/manage/sheets/", SheetSourcesView.as_view()),  # ADR-0119
+    path("webcake/manage/sheets/<uuid:uuid>/", SheetSourceView.as_view()),
+    path("webcake/manage/ladipage/", WebcakeLadiPageView.as_view()),  # ADR-0109
+    path("webcake/manage/pos/", PosView.as_view()),  # ADR-0111
     path("webcake/manage/", WebcakeManageView.as_view()),
     path("webcake/manage/pages/", WebcakeManagePagesView.as_view()),
     path("webcake/manage/check/", WebcakeCheckView.as_view()),
@@ -88,9 +115,13 @@ urlpatterns = [
     path("cpqc/policies/", PolicyView.as_view()),
     path("cpqc/policies/<uuid:uuid>/commit/", PolicyCommitView.as_view()),
     path("cpqc/trace/", TraceView.as_view()),
+    path("ads/manual-costs/", ManualAdCostsView.as_view()),
+    path("ads/manual-costs/<uuid:uuid>/", ManualAdCostView.as_view()),
     path("cpqc/refresh/", EmployeeRefreshView.as_view()),
     path("campaigns/connections/", ConnectionsView.as_view()),
     path("campaigns/source/", CampaignSourceView.as_view()),
+    path("campaigns/source/accounts/", ManualAccountsView.as_view()),
+    path("connections/search/", ConnectionSearchView.as_view()),
     path("campaigns/resets/", ResetsView.as_view()),
     path("campaigns/reset-progress/", ResetProgressView.as_view()),
     path("campaigns/resets/<uuid:uuid>/", ResetView.as_view()),

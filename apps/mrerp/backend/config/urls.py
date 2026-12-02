@@ -4,6 +4,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from people_domain.crm_bridge import CRMContextView, CRMGrantView
 from rewards_domain.crm_context import RewardsCRMContextView
 from people_domain.crm_automation import AutomationContextView
+from people_domain.archived_profiles import ArchivedEmployeeView
 
 urlpatterns = [
     path('api/v1/auth/oidc/', include('identity_domain.urls')),
@@ -11,6 +12,7 @@ urlpatterns = [
     path("api/v1/integrations/crm/automation-context/", AutomationContextView.as_view()),
     path("api/v1/integrations/crm/rewards-context/", RewardsCRMContextView.as_view()),
     path("api/v1/people/access/crm/", CRMGrantView.as_view()),
+    path("api/v1/people/employees/archived/", ArchivedEmployeeView.as_view()),
     path("api/v1/public/recruitment/", include("recruitment_domain.public_urls")),
     path("api/v1/performance/", include("performance_domain.urls")),
     path("admin/", admin.site.urls),

@@ -2,7 +2,7 @@ import { isAdsTitle } from '../components/PlatformIcons'
 import { historyBounds, limitHistory } from './history-access'
 import { ProductReportWorkspace } from './ProductReportWorkspace'
 import { withDefaultCRMTeam } from './team-selection'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { crm, money, type CRMContext, type PerformanceReport, type PerformanceRow, type Report } from './crm-api'
 import { ReportFacebookReset } from './ReportFacebookReset'
@@ -18,6 +18,9 @@ import { salesSearch } from './sales-period'
 import './crm-performance.css'
 import { Chevron } from './ReportQuickControls'
 import { inUnit, teamOf, unitOf } from './team-units'
+import { ReportTabPicker, reportTabsPath, type ManualTab } from './ReportTabPicker'
+import { NewCodePicker } from './NewCodePicker'
+import { ReportView, storeView, storedView, type ReportViewMode } from './report-view'
 
 function reportSearch(search: string, context: CRMContext) {
   const params = new URLSearchParams(salesSearch(search))
@@ -57,9 +60,29 @@ export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
   const month = params.get('month') || currentMonth()
   // ADR-0092: the selector value may carry an Ads unit (`<team>:FB`); children that write get the Team itself.
   const teamValue = params.get('team') || '', team = teamOf(teamValue), unit = unitOf(context, teamValue)
-  const adsPeople = (context.report_employees ?? context.performance_employees ?? context.employees).filter(p => p.team_uuid === team && inUnit(p, unit) && isAdsTitle(p.job_title) && !['leader', 'manager', 'ceo'].includes(p.rank ?? ''))
+  // User 01/12/2026: every Team gets a tab per Ads person of its ERP Team (not Leaders), left to right by ERP code
+  // (MRE2 before MRE10). Built from the context loaded once with the page: nothing re-asks the server for this list.
+  const ercode = (p: { erp_code?: string; code: string }) => (p.erp_code || p.code || '').trim().toUpperCase()
+  const natural = (v: string) => v.split(/(\d+)/).map(t => /^\d+$/.test(t) ? t.padStart(12, '0') : t).join('')
+  const adsPeople = (context.report_employees ?? context.performance_employees ?? context.employees).filter(p => p.team_uuid === team && inUnit(p, unit) && isAdsTitle(p.job_title) && !['leader', 'manager', 'ceo'].includes(p.rank ?? '')
+    // User 01/12/2026: on an FB unit the tabs are the Facebook people only (GG people have the GG unit).
+    && (unit !== 'FB' || p.job_title === 'Ads Facebook' || p.job_title === 'Nhân sự chạy Ads'))
+    .sort((a, b) => natural(ercode(a)).localeCompare(natural(ercode(b))) || a.uuid.localeCompare(b.uuid))
   const metric = params.get('metric') || 'personal_sales'
   const canWrite = context.role === 'ceo' || context.role === 'leader'
+  // ADR-0122 (user 02/12/2026): tabs a Leader/CEO added by hand, kept here after an add or a removal (no reload).
+  const [manualByTeam, setManualByTeam] = useState<Record<string, ManualTab[]>>({})
+  const autoTabs = new Set(adsPeople.map(p => p.uuid))
+  const manualTabs = (manualByTeam[team] ?? (context.report_tabs ?? []).filter(t => t.team_uuid === team)).filter(t => !autoTabs.has(t.uuid))
+  const knownPeople = new Set((context.report_employees ?? context.performance_employees ?? context.employees).map(p => p.uuid))
+  const openTab = manualTabs.find(t => tab === 'products' && params.get('employee') === t.uuid)
+  // User 02/12/2026: person tabs left the bar. Everyone who had a tab is in one menu, and a name in the table opens
+  // that person's screen (the same URL the tab used).
+  const people = [...adsPeople.map(p => ({ uuid: p.uuid, label: String(('tab_label' in p && p.tab_label) || p.code), title: p.name, manual: null as ManualTab | null })), ...manualTabs.map(t => ({ uuid: t.uuid, label: t.tab_label, title: t.kind === 'code' ? `Tab thêm tay · mã ${t.value}` : `Tab thêm tay · ${t.name}`, manual: t as ManualTab | null }))]
+  const employee = tab === 'products' ? params.get('employee') : null, at = people.findIndex(p => p.uuid === employee)
+  const personMenu = useRef<HTMLDetailsElement>(null)
+  const [view, setView] = useState<ReportViewMode>(storedView)
+  function chooseView(next: ReportViewMode) { storeView(next); setView(next) }
   const changed = useCallback(() => {
     const active = document.activeElement as HTMLElement | null
     if (active?.dataset.employee) focusEmployee.current = active.dataset.employee
@@ -142,7 +165,15 @@ export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
     if ((tab === 'performance' || new URLSearchParams(search).get('report_source') === 'facebook_sheet') && !team) { setLoading(false); return }
     setLoading(true)
     const query = tab === 'performance' ? new URLSearchParams({ month, team, metric }).toString() : search.replace(/^\?/, '')
-    const promise = tab === 'performance' ? crm.performance(query) : request<Report>(`/api/v1/crm/reports/?${query}`, { signal: controller.signal })
+    const url = `/api/v1/crm/reports/?${query}`
+    // 23/11: the Facebook/Sheet report may answer at once with this viewer's last table (stale_report).
+    // Show it, keep "Đang cập nhật…" on, then replace it with the fresh build.
+    const stale = new URLSearchParams(query).get('report_source') === 'facebook_sheet' ? { 'X-Report-Stale': '1' } : undefined
+    const promise = tab === 'performance' ? crm.performance(query) : request<Report & { stale_report?: boolean }>(url, { signal: controller.signal, headers: stale }).then(r => {
+      if (!r.stale_report) return r
+      if (active) setSales(r)
+      return request<Report>(url, { signal: controller.signal, headers: { 'X-Report-Fresh': '1' } })
+    })
     promise.then(data => { if (active) { if (tab === 'performance') setPerformance(data as PerformanceReport); else { setSales(data as Report); rememberSales(search, data as Report, context) } } }).catch(e => { if (active) setError(e instanceof Error ? e.message : 'Không tải được báo cáo.') }).finally(() => { if (active) setLoading(false) })
     return () => { active = false; controller.abort() }
   }, [search, tab, team, month, metric, revision, context])
@@ -168,12 +199,29 @@ export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
     e.preventDefault(); const next = employeeHref(id).split('?')[1]
     window.history.pushState(null, '', `/crm/reports?${next}`); setSearch(`?${next}`); closeDetail()
+    if (personMenu.current) personMenu.current.open = false
+  }
+  function tabsChanged(tabs: ManualTab[], opened?: string) {
+    setManualByTeam(m => ({ ...m, [team]: tabs }))
+    if (opened) { const next = employeeHref(opened).split('?')[1]; window.history.pushState(null, '', `/crm/reports?${next}`); setSearch(`?${next}`); closeDetail() }
+  }
+  async function dropTab(e: MouseEvent<HTMLButtonElement>, t: ManualTab) {
+    e.preventDefault()
+    try {
+      const r = await request<{ tabs: ManualTab[] }>(`${reportTabsPath}${t.tab_uuid}/`, { method: 'DELETE' })
+      setManualByTeam(m => ({ ...m, [team]: r.tabs }))
+      if (params.get('employee') === t.uuid) change('tab', 'products')
+    } catch { /* the tab stays; nothing else changes */ }
   }
   function switchTab(e: MouseEvent<HTMLAnchorElement>, value: string) { if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); change('tab', value) }
   const openEmployee = useCallback((id: string) => { const q = new URLSearchParams(search); for (const key of ['tab', 'month', 'metric', 'view', 'sample']) q.delete(key); q.set('employee', id); window.location.assign(`/crm/orders?${q}`) }, [search])
-  return <section className={`crm-report-workspace report-compact ${focused ? 'report-focused' : ''}`} data-tab={tab}>
+  const openKey = people.map(p => p.uuid).join(',')
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the links only depend on who is listed and the filters
+  const linking = useMemo(() => ({ view, openable: new Set(openKey ? openKey.split(',') : []), href: employeeHref, open: selectAds }), [view, openKey, search, context])
+  return <ReportView.Provider value={linking}><section className={`crm-report-workspace report-compact ${focused ? 'report-focused' : ''}`} data-tab={tab} data-view={view}>
     <div className="crm-report-topline">
-    <nav className="crm-report-tabs" aria-label="Loại báo cáo"><a href="/crm/reports?tab=sales" aria-current={tab === 'sales' ? 'page' : undefined} onClick={e => switchTab(e, 'sales')}>Tổng hợp MKT</a><a href="/crm/reports?tab=products" aria-current={tab === 'products' && !params.get('employee') ? 'page' : undefined} onClick={e => switchTab(e, 'products')}>Tổng hợp sản phẩm</a><a href="/crm/reports?tab=performance" aria-current={tab === 'performance' ? 'page' : undefined} onClick={e => switchTab(e, 'performance')}>Xếp hạng & hiệu suất</a>{adsPeople.map(p => <a className="report-ads-tab" key={p.uuid} title={p.name} href={employeeHref(p.uuid)} aria-current={tab === 'products' && params.get('employee') === p.uuid ? 'page' : undefined} onClick={e => selectAds(e, p.uuid)}>{p.code}</a>)}</nav>
+    <nav className="crm-report-tabs" aria-label="Loại báo cáo"><a href="/crm/reports?tab=sales" aria-current={tab === 'sales' ? 'page' : undefined} onClick={e => switchTab(e, 'sales')}>Tổng hợp MKT</a><a href="/crm/reports?tab=products" aria-current={tab === 'products' && !params.get('employee') ? 'page' : undefined} onClick={e => switchTab(e, 'products')}>Tổng hợp sản phẩm</a>{(people.length > 0) && <details className="report-person-menu" ref={personMenu} data-current={at >= 0}><summary aria-label="Chọn nhân sự">{at >= 0 ? people[at].label : 'Nhân sự'}<Chevron/></summary><div className="report-person-list">{people.map(p => <span className={p.manual ? 'report-manual-tab' : undefined} key={p.manual?.tab_uuid ?? p.uuid}><a className="report-ads-tab" title={p.title} href={employeeHref(p.uuid)} aria-current={employee === p.uuid ? 'page' : undefined} onClick={e => selectAds(e, p.uuid)}>{p.manual && <i aria-hidden="true"/>}{p.label}</a>{p.manual && canWrite && <button type="button" className="rtp-x" aria-label={`Bỏ tab ${p.label}`} onClick={e => void dropTab(e, p.manual!)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>}</span>)}</div></details>}{at >= 0 && people.length > 1 && <><a className="report-step" aria-label="Nhân sự trước" title={people[(at + people.length - 1) % people.length].label} href={employeeHref(people[(at + people.length - 1) % people.length].uuid)} onClick={e => selectAds(e, people[(at + people.length - 1) % people.length].uuid)}>‹</a><a className="report-step" aria-label="Nhân sự sau" title={people[(at + 1) % people.length].label} href={employeeHref(people[(at + 1) % people.length].uuid)} onClick={e => selectAds(e, people[(at + 1) % people.length].uuid)}>›</a></>}{canWrite && team && <ReportTabPicker team={team} onChanged={tabsChanged}/>}</nav>
+    {tab !== 'performance' && <span className="report-view-toggle" role="group" aria-label="Kiểu xem"><button type="button" aria-pressed={view === 'old'} title="Bảng theo từng ngày như trước" onClick={() => chooseView('old')}>Cũ</button><button type="button" aria-pressed={view === 'new'} title="Bảng gọn: tình trạng nhân sự, tuần, biểu đồ ngày" onClick={() => chooseView('new')}>Mới</button></span>}
     <div className="report-quick-controls" ref={setCompactTools}/>
     {tab === 'sales' && <details className="report-sync-menu"><summary>Đồng bộ<Chevron/></summary><div className="report-sync-content">
       <div className="report-tools-bar"><div className="sheet-source-tools">
@@ -197,6 +245,7 @@ export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
       </section>
     </div></details>}
     </div>
+    {openTab?.kind === 'code' && !knownPeople.has(openTab.uuid) && <p className="report-code-note" role="note"><i aria-hidden="true"/><b>{openTab.value}</b><span>tab thêm tay · mã chưa gắn hồ sơ ERP · số liệu theo mã trên đơn</span>{canWrite && <NewCodePicker team={team} code={openTab.value}/>}</p>}
     {tab === 'products' ? <ProductReportWorkspace inlineNavigation compactTools={compactTools} focused={focused} onToggleFocus={() => setFocused(v => !v)} context={context} search={search} onChange={q => { window.history.pushState(null, '', `/crm/reports?${q}`); setSearch(`?${q}`) }}/> : tab === 'performance' ? <>
       <div className="crm-performance-heading"><div><h2>Hiệu suất của Team</h2><p>Tổng kết tháng do Leader/CEO xác nhận.</p></div><div className="report-tools-bar"><button onClick={changed} disabled={loading || !team} aria-label="Làm mới" aria-busy={loading}>{loading ? 'Đang làm mới…' : 'Làm mới'}</button>{canWrite && <button className="crm-primary" onClick={() => setImporting(true)}>Nhập tổng kết Excel</button>}</div></div>
       <section className="filters" aria-label="Bộ lọc hiệu suất"><label>Tháng hiệu suất<input type="month" min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} value={month} onChange={e => change('month', e.target.value)}/></label><label>Team xếp hạng<select value={team} onChange={e => change('team', e.target.value)} disabled={context.teams.length <= 1}><option value="">Chọn một Team</option>{context.teams.map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</select></label><label>Xếp hạng theo<select value={metric} onChange={e => change('metric', e.target.value)}><option value="personal_sales">Doanh số cá nhân</option><option value="clearance_sales">Doanh số xả tồn</option><option value="clearance_profit">Lợi nhuận gộp xả tồn</option><option value="completion">% hoàn thành xả tồn</option></select></label></section>
@@ -218,5 +267,5 @@ export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
       <details className="crm-computed"><summary>Số CRM tự tính · Tham khảo riêng</summary><p>{performance.definitions}</p><div className="table-wrap" tabIndex={0}><table><thead><tr><th>Nhân sự</th><th className="number">Số đơn</th><th className="number">Giá trị đơn</th><th className="number">Giá trị đã giao</th><th className="number">Chi phí Ads</th></tr></thead><tbody>{performance.results.map(r => <tr key={r.employee_uuid}><td>{r.employee_name}</td><td className="number">{r.computed.count}</td><td className="number">{money(r.computed.value)}</td><td className="number">{money(r.computed.delivered_value)}</td><td className="number">{money(r.computed.ad_cost)}</td></tr>)}{performance.unassigned && <tr><td>Đơn chưa phân công / Chi phí chung Team</td><td className="number">{performance.unassigned.count}</td><td className="number">{money(performance.unassigned.value)}</td><td className="number">{money(performance.unassigned.delivered_value)}</td><td className="number">{money(performance.unassigned.ad_cost)}</td></tr>}</tbody><tfoot><tr><th>Tổng Team</th><td className="number">{performance.computed_totals.count}</td><td className="number">{money(performance.computed_totals.value)}</td><td className="number">{money(performance.computed_totals.delivered_value)}</td><td className="number">{money(performance.computed_totals.ad_cost)}</td></tr></tfoot></table></div></details>
     </>}
     {selected && <PerformanceDrawer row={selected} context={context} month={month} team={team} onClose={closeDetail} onSaved={changed}/>}
-  </section>
+  </section></ReportView.Provider>
 }

@@ -95,3 +95,11 @@ WEBCAKE_TEST_CONFIG = os.getenv('WEBCAKE_TEST_CONFIG', '/run/webcake-test/config
 
 WEBCAKE_SYNC_CONFIG = os.getenv('WEBCAKE_SYNC_CONFIG', '/run/webcake-sync/config.json')
 WEBCAKE_HISTORY_CONFIG = os.getenv('WEBCAKE_HISTORY_CONFIG', '/run/webcake-history/config.json')
+# ADR-0107: per-Team read keys typed on "Cấu hình chung" (backend writes, history worker reads).
+WEBCAKE_SWEEP_KEYS_DIR = os.getenv('WEBCAKE_SWEEP_KEYS_DIR', '/run/webcake-sweep-keys')
+# ADR-0111: Pancake POS account keys, one file per Team; only crm-backend writes them.
+POS_KEYS_DIR = os.getenv('POS_KEYS_DIR', '/run/pos-keys')
+# ADR-0105: summaries of deliveries the webcake-buffer refused (shared volume, no customer data).
+WEBCAKE_BUFFER_REJECTED = os.getenv('WEBCAKE_BUFFER_REJECTED', '/run/webcake-buffer-rejected')
+# Tests run on a November 2026 clock (the month their fixed data is written for); see crm_config/test_runner.py.
+TEST_RUNNER = 'crm_config.test_runner.FrozenMonthRunner'

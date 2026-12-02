@@ -93,3 +93,25 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 02/10/2026:** [ADR-0020](docs/decisions/0020-stars-redemption-and-recognition.md) mở catalog/đổi thưởng, hạn mức sao Team và ghi nhận trong Đánh giá nhân sự; thay giới hạn reward chưa chốt ở baseline trên. Ngân sách tiền mặt tổng CEO còn hoãn.
 
 **Cập nhật được duyệt 19/11/2026:** [ADR-0093](docs/decisions/0093-official-request-approval.md) thêm module Yêu cầu chính thức (`approval_domain`) trong MRERP Core: luồng duyệt chi tiền và trình ký, vị trí phê duyệt, Lưu trữ. Không gửi WhatsApp thật (OD-30) và chưa đọc ASSETCONTROL (OD-32).
+
+**Cập nhật được duyệt 20/11/2026:** [ADR-0100](docs/decisions/0100-purchase-approval-and-payment-flow.md) thay "Đề nghị chi tiền" và "Phê duyệt thanh toán" bằng Duyệt chủ trương (có cho mua không) và Đề nghị thanh toán (Kế toán trưởng khoá cuối), giữ nguyên màn hình Yêu cầu. Thủ quỹ tự đề xuất chưa quyết định.
+
+**Cập nhật được duyệt 21/11/2026:** [ADR-0104](docs/decisions/0104-payment-flow-purchase-head-and-assistant.md): Đề nghị thanh toán đi Leader → Trưởng bộ phận mua → KT thanh toán → KT tổng hợp → Kế toán trưởng → Trợ lý → CEO → Thủ quỹ chi → Kế toán trưởng khoá. Ở luồng này Trợ lý có bước riêng, không duyệt thay CEO.
+
+**Cập nhật được duyệt 27/11/2026:** [ADR-0110](docs/decisions/0110-request-stand-in-handler.md): ở Yêu cầu chính thức, bước chưa có người thì người tạo chọn người xử lý (bất kỳ ai đang làm việc, trừ chính mình), thay cho việc chặn gửi.
+
+**Cập nhật được duyệt 28/11/2026:** [ADR-0112](docs/decisions/0112-manual-ad-cost-rows.md): màn CRM Quảng cáo cho thêm/sửa/xóa dòng chi phí nhập tay, cộng vào CPQC. Leader/CEO cả Team; nhân sự Ads chỉ dòng của mình.
+
+**Cập nhật được duyệt 28/11/2026:** [ADR-0113](docs/decisions/0113-leader-adds-ad-accounts.md): Leader/CEO thêm tài khoản quảng cáo Facebook bằng ID ở bảng CPQC (nút + và popup, giao diện giữ nguyên).
+
+**Cập nhật được duyệt 28/11/2026:** [ADR-0116](docs/decisions/0116-connection-search.md): ô Tìm ở Cấu hình kết nối (chỉ Team đang mở; tài khoản QC, ID, page, nhân sự).
+
+**Cập nhật được duyệt 28/11/2026:** [ADR-0117](docs/decisions/0117-payment-without-purchase.md): Đề nghị thanh toán không bắt buộc chủ trương (chọn chủ trương thì vẫn kiểm như ADR-0100).
+
+**Cập nhật được duyệt 01/12/2026:** [ADR-0120](docs/decisions/0120-payment-pick-handlers-per-position.md): Đề nghị thanh toán cho người tạo chọn người từng vị trí như Cài đặt (điền sẵn theo Cài đặt; Leader của người tạo và CEO cố định), chỉ áp cho yêu cầu đó.
+
+**Cập nhật được duyệt 02/12/2026:** [ADR-0121](docs/decisions/0121-ads-code-on-erp-profile.md): hồ sơ nhân sự ERP có ô Mã Ads (HR và Leader sửa); CRM tự điền vào bảng Mã Ads của Team, lệch thì theo ERP.
+
+**Cập nhật được duyệt 02/12/2026:** [ADR-0122](docs/decisions/0122-manual-report-tabs-and-code-orders.md): Leader/CEO thêm tab theo mã Ads hoặc nhân sự ERP ở Báo cáo; đơn có mã chưa ai giữ vào dòng "Nhân sự mới · MÃ" của Team, gắn mã thì chuyển sang người; Facebook không giữ đơn có mã.
+
+**Cập nhật được duyệt 02/12/2026:** [ADR-0123](docs/decisions/0123-report-new-view-and-clean-theme.md): Báo cáo chi phí có nút Cũ / Mới (mặc định Mới), bỏ tab tên nhân sự (bấm tên trong bảng để mở), giao diện sáng. Không đổi cách tính số.

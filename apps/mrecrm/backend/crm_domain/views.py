@@ -102,6 +102,11 @@ def payload(obj, ctx, detail=False):
             'shipping':r.source.details.get('shipping_fee'),'source':'webcake'}
         data['marketing']={'campaign_name':r.binding.employee_code,'landing_url':r.source.details.get('location','')}
         data['can_edit_price']=False
+        # 28/11 (user): the orders table column "Nguồn" shows only Ladipage or Webcake (ADR-0109).
+        details=r.source.details
+        # ADR-0119: an order Webcake never sent, added from the company Sheet.
+        data['source_platform']=('Sheet' if details.get('transport')=='company_sheet' or details.get('company_sheet') else
+                                 'Ladipage' if details.get('source_platform')=='ladipage' else 'Webcake')
         data['order_context']={'placed_at':r.source.source_created_at.isoformat(),'package':None}
         normalized=r.source.details.get('normalized')
         if normalized:
@@ -139,15 +144,28 @@ def payload(obj, ctx, detail=False):
 class ContextView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
-        from .campaign_identity import report_display_references
+        from .campaign_identity import report_display_references, report_tab_labels
         ctx = request.auth
         refs = ctx.get('performance_employees', ctx.get('employees', []))
         labels = report_display_references(refs)
+        tabs = report_tab_labels(refs, labels)
         from .history_access import window
         from .webcake_manage import can_open_connections
         return Response({**ctx, 'history_window': window(ctx), 'can_open_connections': can_open_connections(ctx), 'report_employees': [
-            {**person, 'code': labels[person['uuid']]['code']} for person in refs
-        ]})
+            # User 01/12/2026: erp_code orders the report tabs (MRE2 before MRE10); tab_label names them.
+            {**person, 'code': labels[person['uuid']]['code'], 'erp_code': person.get('code', ''),
+             'tab_label': tabs[person['uuid']]} for person in refs
+        ], **manual_tabs(ctx)})
+
+
+def manual_tabs(ctx):
+    """ADR-0122: report tabs added by hand (an Ads code or an ERP person of any job title), per readable Team."""
+    from .report_tabs import tabs_of
+    teams = {str(t.get('uuid')) for t in ctx.get('teams', []) if t.get('uuid')}
+    try:
+        return {'report_tabs': tabs_of(ctx, teams) if teams else []}
+    except Exception:  # noqa: BLE001 - the context never fails because of an optional table
+        return {'report_tabs': []}
 
 
 class RecordsView(APIView):

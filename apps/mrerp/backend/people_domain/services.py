@@ -10,12 +10,18 @@ from .employee_codes import account_username, normalize_employee_code
 from .models import AuditEvent, Employee, EmploymentTransition, Team, TeamLeadership, TeamMembershipHistory
 
 def audit(*, actor, action: str, target, changes: dict | None = None):
+    changes = dict(changes or {})
+    # ADR-0101: an Admin using ERP as someone else is named on every audit line written meanwhile.
+    from identity_domain.view_as import acting_admin
+    admin = acting_admin()
+    if admin:
+        changes.setdefault("acting_admin", admin)
     return AuditEvent.objects.create(
         actor=actor,
         action=action,
         target_type=target.__class__.__name__,
         target_uuid=str(target.pk),
-        changes=changes or {},
+        changes=changes,
     )
 
 
@@ -76,7 +82,12 @@ def _update_employee_details(*, actor, employee: Employee, validated_data: dict)
         if not self_service and not is_full_editor(actor):
             from .access import LEADER_EDIT_FIELDS
             if set(validated_data) - LEADER_EDIT_FIELDS:
-                raise PermissionDenied('Leader chỉ sửa họ tên, vị trí, thị trường và cấp bậc.')
+                raise PermissionDenied('Leader chỉ sửa họ tên, vị trí, thị trường, mã Ads và cấp bậc.')
+        if validated_data.get('ads_code') and validated_data['ads_code'] != locked.ads_code:
+            # ADR-0121: one person per code inside a Team, people who left included (codes are never reissued).
+            other = Employee.objects.filter(team_id=locked.team_id, ads_code=validated_data['ads_code']).exclude(pk=locked.pk).first()
+            if other:
+                raise ValidationError({'ads_code': f'Mã Ads {other.ads_code} đã là của {other.display_name or other.employee_code} trong Team.'})
         if 'rank' in validated_data and validated_data['rank'] != locked.rank:
             # Staff <-> Trưởng nhóm here; Leader/CEO ranks follow the access bundle in Admin Panel.
             if {validated_data['rank'], locked.rank} - {'staff', 'captain'}:

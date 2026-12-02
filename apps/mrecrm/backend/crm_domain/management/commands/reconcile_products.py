@@ -7,7 +7,7 @@ from uuid import UUID
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from crm_domain.models import ProductReference, CampaignDay, WebcakeWebhookInbox, Audit, WriteLock
-from crm_domain.product_mapping import Catalog, key, campaign_candidate, product_candidates, load_catalog, resolve_webcake, resolve_campaign, lookup, repair_encoding
+from crm_domain.product_mapping import Catalog, key, campaign_candidate, product_candidates, form_product_names, load_catalog, resolve_webcake, resolve_campaign, lookup, repair_encoding
 
 
 class Command(BaseCommand):
@@ -17,6 +17,9 @@ class Command(BaseCommand):
         parser.add_argument('--apply', action='store_true')
         parser.add_argument('--actor', type=UUID)
         parser.add_argument('--reason', default='')
+        # User 01/12/2026: add only the names a form states itself (Trend `product_name`), for a Team that already
+        # has a product list; book/offer titles and campaign names stay the Leader's job there.
+        parser.add_argument('--form-names-only', action='store_true')
 
     def handle(self, *args, **options):
         team = options['team']
@@ -24,7 +27,7 @@ class Command(BaseCommand):
             raise CommandError('--apply requires --actor and a reason of at least 10 characters')
         # Read saved source only. No external calls or Sheet/Apps Script access.
         campaigns = (list(CampaignDay.objects.filter(team_uuid=team).values_list('name', flat=True).distinct())
-                     if options['source'] != 'webcake' else [])
+                     if options['source'] != 'webcake' and not options['form_names_only'] else [])
         inbox = list(WebcakeWebhookInbox.objects.filter(team_uuid=team).order_by('uuid'))
         candidates = {}
         for name in campaigns:
@@ -37,6 +40,12 @@ class Command(BaseCommand):
                 break
             if resolve_webcake(receipt.payload, catalog)['reason'] == 'matched':
                 continue  # Do not create offer-title duplicates of a known primary.
+            for title in form_product_names(receipt.payload):
+                title = ' '.join(repair_encoding(title).split())
+                if 0 < len(title) <= 200:
+                    candidates.setdefault(key(title), (title, 'form_product_name'))
+            if options['form_names_only']:
+                continue
             # Titles identify catalog entries, never a combo's primary product.
             for title in product_candidates(receipt.payload):
                 title = repair_encoding(title).strip()

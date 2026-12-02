@@ -8,6 +8,10 @@ class SalesExchangeRate(models.Model):
     unit = models.CharField(max_length=4, blank=True, default='', db_default='')
     month = models.CharField(max_length=7)
     rate = models.DecimalField(max_digits=12, decimal_places=4, default=398)
+    # User 20/11/2026: the GG unit's USD/VND box converts Google costs (accounts bill in USD); PhP/VND stays for sales.
+    usd_rate = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True)
+    # ADR-0108 (26/11): every other currency's box, {'MYR': '5800.0000', ...}; PHP stays in `rate`, USD in `usd_rate`.
+    rates = models.JSONField(default=dict, blank=True, db_default={})
     version = models.PositiveIntegerField(default=0)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -451,7 +455,86 @@ class WebcakeHistoryRun(models.Model):
     rows = models.JSONField(default=list)
     results = models.JSONField(default=list)
     import_cursor = models.PositiveIntegerField(default=0)
+    # ADR-0105 (23/11): numbers chosen in "Webcake chưa gửi"; empty for a full-period history run.
+    display_ids = models.JSONField(default=list, db_default=[], blank=True)
+    # ADR-0107 (26/11): page-by-page read. page_counts None = read every page with submissions;
+    # a dict = only pages whose Webcake submission count changed since the last automatic read.
+    page_ids = models.JSONField(default=list, db_default=[], blank=True)
+    page_cursor = models.PositiveIntegerField(default=0, db_default=0)
+    page_counts = models.JSONField(null=True, blank=True)
+    page_seen = models.JSONField(default=dict, db_default={}, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PosConnection(models.Model):
+    """ADR-0111 (28/11): a Team reads its LadiPage orders from Pancake POS. The account key lives in a private file
+    (POS_KEYS_DIR), never in the database. Orders created from the day the key is saved count (user 28/11)."""
+    team_uuid = models.UUIDField(primary_key=True)
+    key_hint = models.CharField(max_length=8, blank=True)
+    key_revision = models.CharField(max_length=64, blank=True)
+    key_saved_at = models.DateTimeField(null=True, blank=True)
+    shops_revision = models.CharField(max_length=64, blank=True)  # key_revision whose shops the worker listed
+    shops_seen = models.JSONField(default=list, blank=True)  # shop ids the key reads
+    only_ladipage = models.BooleanField(default=True)
+    field_map = models.JSONField(default=dict, blank=True)  # {'ads': note field, 'product': …, 'link': …}
+    confirmed_at = models.DateTimeField(null=True, blank=True)  # counting starts on this day (set when a shop is used)
+    preview = models.JSONField(default=list, blank=True)  # one row per LadiPage page seen in POS, customer masked
+    note_fields = models.JSONField(default=list, blank=True)  # note field NAMES seen (never values)
+    last_error = models.CharField(max_length=80, blank=True)
+    updated_by = models.UUIDField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PosShop(models.Model):
+    """One Pancake POS shop; it belongs to one Team at most (ADR-0111)."""
+    shop_id = models.CharField(max_length=40, primary_key=True)
+    team_uuid = models.UUIDField(null=True, blank=True, db_index=True)
+    name = models.CharField(max_length=200, blank=True)
+    currency = models.CharField(max_length=8, blank=True)
+    enabled = models.BooleanField(default=False)
+    cursor_until = models.DateTimeField(null=True, blank=True)
+    last_started_at = models.DateTimeField(null=True, blank=True)
+    last_ok_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=80, blank=True)
+    orders_seen = models.PositiveIntegerField(default=0)
+    key = models.ForeignKey('PosKey', null=True, blank=True, on_delete=models.SET_NULL, related_name='shops')  # the key that reads it
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PosKey(models.Model):
+    """User 01/12/2026: a Team may paste several Pancake POS account keys ("Thái 1", "Thái 2"); none overwrites
+    another. The key itself is a private file named after `uuid` (POS_KEYS_DIR), never in the database. The first
+    key of a Team keeps uuid = team_uuid, so the key saved before 01/12 (file <team>.json) needs no move."""
+    uuid = models.UUIDField(primary_key=True)
+    team_uuid = models.UUIDField(db_index=True)
+    key_hint = models.CharField(max_length=8, blank=True)
+    key_revision = models.CharField(max_length=64, blank=True)
+    key_saved_at = models.DateTimeField(null=True, blank=True)
+    shops_revision = models.CharField(max_length=64, blank=True)  # key_revision whose shops the worker listed
+    shops_seen = models.JSONField(default=list, blank=True)
+    counts_from = models.DateTimeField(null=True, blank=True)  # orders created from here on count (30 days back)
+    last_error = models.CharField(max_length=80, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class WebcakeWorkspaceSweep(models.Model):
+    """ADR-0107 (26/11): a Team's real Webcake workspace and the switch for reading orders of every page.
+    The read key lives in a private file (WEBCAKE_SWEEP_KEYS_DIR), never in the database."""
+    team_uuid = models.UUIDField(primary_key=True)
+    webcake_org_id = models.CharField(max_length=100)
+    enabled = models.BooleanField(default=False)
+    key_hint = models.CharField(max_length=8, blank=True)
+    key_revision = models.CharField(max_length=64, blank=True)
+    key_saved_at = models.DateTimeField(null=True, blank=True)
+    page_counts = models.JSONField(default=dict, blank=True)
+    last_until = models.DateTimeField(null=True, blank=True)
+    last_ok_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=80, blank=True)
+    pages_seen = models.PositiveIntegerField(default=0)
+    orders_added_on = models.DateField(null=True, blank=True)
+    orders_added = models.PositiveIntegerField(default=0)
+    updated_by = models.UUIDField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
 
@@ -570,6 +653,45 @@ class WebcakeWebhookInbox(models.Model):
     last_trace_id = models.CharField(max_length=64, blank=True)
     class Meta:
         constraints = [models.UniqueConstraint(fields=['organization_id','page_id','display_id'], name='webcake_inbox_page_order_unique')]
+
+
+class WebcakeDeliveryRejection(models.Model):
+    """ADR-0105: one Webcake delivery the CRM refused (too large, bad key, invalid). Summary only, no customer data."""
+    uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    reason = models.CharField(max_length=24)  # too_large | bad_key | invalid_request
+    http_status = models.PositiveSmallIntegerField()
+    code = models.CharField(max_length=60, blank=True)
+    size = models.PositiveIntegerField(default=0)
+    page_id = models.UUIDField(null=True, blank=True)
+    display_id = models.CharField(max_length=120, blank=True)
+    placed_at = models.CharField(max_length=40, blank=True)  # Webcake inserted_at as sent
+    organization_id = models.CharField(max_length=100, blank=True)
+    team_uuid = models.UUIDField(null=True, blank=True, db_index=True)
+    trace_id = models.CharField(max_length=64, blank=True)
+    source = models.CharField(max_length=10)  # buffer | backend
+    attempts = models.PositiveIntegerField(default=1)
+    first_seen_at = models.DateTimeField(db_index=True)
+    last_seen_at = models.DateTimeField()
+    # 23/11: who sent it. Ads code from the form, page URL without query, ad/campaign IDs, the last 4 hex of the
+    # SHA-256 of the key that was used (never the key), a matching CRM API configuration, and the field names sent.
+    ads_code = models.CharField(max_length=40, blank=True, default='')
+    location = models.CharField(max_length=500, blank=True, default='')
+    ad_id = models.CharField(max_length=40, blank=True, default='')
+    campaign_id = models.CharField(max_length=40, blank=True, default='')
+    key_hint = models.CharField(max_length=12, blank=True, default='')
+    key_config = models.CharField(max_length=120, blank=True, default='')
+    fields = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['page_id', 'display_id', 'reason'], name='webcake_rejection_order')]
+
+
+class WebcakeWorkspace(models.Model):
+    """ADR-0105 (23/11): display name of a Webcake workspace (Webcake only sends its numeric ID). Set by the CEO."""
+    organization_id = models.CharField(max_length=100, primary_key=True)
+    name = models.CharField(max_length=120)
+    updated_by = models.UUIDField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
 
 class WebcakeDeliveryEvidence(models.Model):
@@ -704,6 +826,36 @@ class GoogleAdsMcc(models.Model):
     removed_at = models.DateTimeField(null=True, blank=True)
 
 
+class AdsCodeAlias(models.Model):
+    """ADR-0096 (user 20/11/2026): the Ads code a campaign name starts with (TULT, DONGNT…) -> an ERP employee of the
+    Team. User 26/11/2026 ("Đồng ý, làm đi"): each Team has its own code table, so two Teams may both use GIANG
+    for two different people; inside one Team a code belongs to one person. Used by GG and FB."""
+    uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    team_uuid = models.UUIDField()
+    code = models.CharField(max_length=20)
+    employee_uuid = models.UUIDField()
+    created_by = models.UUIDField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['team_uuid', 'code'], name='crm_ads_code_one_per_team')]
+
+
+class AdsCodeFix(models.Model):
+    """ADR-0118 (user 28/11/2026): a typo'd Ads code (THANHTT) counts as the right code (THANHNN) in its Team: GG/FB
+    costs and form orders, past and future. Matched on the code only, never on a name. One level: `right` is never
+    itself a corrected code."""
+    uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    team_uuid = models.UUIDField()
+    wrong = models.CharField(max_length=20)
+    right = models.CharField(max_length=20)
+    created_by = models.UUIDField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['team_uuid', 'wrong'], name='crm_ads_code_fix_one_per_team')]
+
+
 class GoogleAdsAccount(models.Model):
     uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     connection = models.ForeignKey(GoogleAdsConnection, on_delete=models.PROTECT, related_name='accounts')
@@ -756,3 +908,66 @@ class GoogleAdsSync(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=['account', 'slot'], condition=models.Q(kind='schedule'), name='google_sync_once_per_slot')]
         indexes = [models.Index(fields=['account', 'state', 'date_to'], name='google_sync_cover')]
+
+
+class ManualAdCost(models.Model):
+    """ADR-0112 (user 28/11/2026): an ad cost typed on the Quảng cáo table (agency, TikTok…). Counted in the person's
+    CPQC like a synced row. A foreign amount keeps the month rate used when it was saved. Soft delete keeps history."""
+    NOTES = ('AGENCY', 'TIKTOK', 'GOOGLE', 'KHÁC')
+    uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    team_uuid = models.UUIDField(db_index=True)
+    employee_uuid = models.UUIDField()
+    date = models.DateField()
+    product = models.CharField(max_length=200)
+    amount = models.DecimalField(max_digits=18, decimal_places=2)
+    currency = models.CharField(max_length=8, default='VND')
+    rate = models.DecimalField(max_digits=18, decimal_places=6, default=1)
+    amount_vnd = models.DecimalField(max_digits=20, decimal_places=2)
+    account_label = models.CharField(max_length=120, blank=True)
+    note = models.CharField(max_length=12, default='AGENCY')
+    created_by = models.UUIDField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_by = models.UUIDField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    version = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        indexes = [models.Index(fields=['team_uuid', 'date'], name='crm_manual_cost_team_day')]
+        constraints = [models.CheckConstraint(condition=models.Q(amount__gt=0), name='crm_manual_cost_positive')]
+
+
+class WebcakeSheetSource(models.Model):
+    """ADR-0119 (user 01/12/2026): the Team's company order Sheet (one tab per month), read only, to add orders that
+    Webcake made but never sent to the CRM (page without webhook, refused delivery). Webcake stays the main source."""
+    uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    team_uuid = models.UUIDField(db_index=True)
+    spreadsheet_id = models.CharField(max_length=100)
+    gid = models.CharField(max_length=12, default='0')
+    title = models.CharField(max_length=200, blank=True)
+    enabled = models.BooleanField(default=True)
+    created_by = models.UUIDField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_read_at = models.DateTimeField(null=True, blank=True)
+    last_ok_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=40, blank=True)
+    rows_seen = models.PositiveIntegerField(default=0)
+    added_on = models.DateField(null=True, blank=True)
+    added_today = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['team_uuid', 'spreadsheet_id', 'gid'], name='webcake_sheet_source_unique')]
+
+
+class ReportTab(models.Model):
+    """ADR-0122 (user 02/12/2026): a report tab a Leader/CEO added by hand for a Team, beside the tabs made from ERP Ads
+    staff: an Ads code (counted orders and cost of that code) or an ERP person of the Team of any job title."""
+    uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    team_uuid = models.UUIDField(db_index=True)
+    kind = models.CharField(max_length=10)  # code | employee
+    value = models.CharField(max_length=64)
+    created_by = models.UUIDField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['team_uuid', 'kind', 'value'], name='crm_report_tab_unique')]

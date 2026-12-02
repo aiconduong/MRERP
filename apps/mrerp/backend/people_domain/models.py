@@ -79,6 +79,9 @@ class Employee(TimeStampedModel):
     job_title = models.CharField(max_length=120, blank=True)
     # Market code (PH/TH/MY); see markets.py. Empty for CEO and BackOffice.
     market = models.CharField(max_length=8, blank=True, default='')
+    # ADR-0121 (user 02/12/2026): the Ads code this person writes on forms and campaign names (BHANH, TULT...). One
+    # person per code inside a Team; CRM reads it to recognize orders and costs. Upper case, empty when none.
+    ads_code = models.CharField(max_length=20, blank=True, default='')
     department = models.ForeignKey(
         Department,
         on_delete=models.PROTECT,
@@ -105,6 +108,7 @@ class Employee(TimeStampedModel):
         ordering = ["employee_code"]
         constraints = [
             models.UniqueConstraint(Lower("employee_code"), name="unique_employee_code_case_insensitive"),
+            models.UniqueConstraint(fields=["team", "ads_code"], condition=~models.Q(ads_code=""), name="unique_ads_code_per_team"),
         ]
         permissions = [
             ("view_company_directory", "Can view the company directory"),

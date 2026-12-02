@@ -6,7 +6,8 @@ from .capabilities import CHANGE_EMPLOYEE, VIEW_COMPANY_DIRECTORY, VIEW_HR_DETAI
 from .models import Employee, TeamLeadership
 
 # User-confirmed 18/11/2026 (ADR-0084): a Leader edits only these fields of their own Team members.
-LEADER_EDIT_FIELDS = {'display_name', 'job_title', 'market', 'rank'}
+# ADR-0121 (user 02/12/2026): the Ads code too ("HR và Leader").
+LEADER_EDIT_FIELDS = {'display_name', 'job_title', 'market', 'rank', 'ads_code'}
 
 
 def get_actor_employee(user) -> Employee:

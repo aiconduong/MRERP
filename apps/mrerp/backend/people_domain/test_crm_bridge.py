@@ -29,7 +29,7 @@ class CRMBridgeTests(TestCase):
         self.assertNotIn('address', str(r.data))
         self.assertIn('performance_employees', r.data)
         self.assertTrue(all(e['team_uuid'] == str(self.staff.team_id) for e in r.data['performance_employees']))
-        self.assertTrue(all(set(e) == {'uuid', 'code', 'name', 'team_uuid', 'job_title', 'market', 'rank', 'joined_on'} for e in r.data['performance_employees']))
+        self.assertTrue(all(set(e) == {'uuid', 'code', 'ads_code', 'name', 'team_uuid', 'job_title', 'market', 'rank', 'joined_on'} for e in r.data['performance_employees']))
 
     def test_ceo_grants_without_changing_erp_groups_and_stale_conflicts(self):
         self.login(self.ceo)
@@ -85,3 +85,38 @@ class CRMBridgeTests(TestCase):
         self.assertTrue(r.data['teams'])
         grant.role = '';grant.save()
         self.assertEqual(self.client.get('/api/v1/integrations/crm/context/').status_code, 403)
+
+
+class FormerEmployeeContextTests(TestCase):
+    """Plan approved 20/11/2026: people who left keep their past costs; CRM gets them for attribution only."""
+    @classmethod
+    def setUpTestData(cls):
+        call_command('seed_demo', password='qa-crm-only-password', verbosity=0)
+
+    def test_leader_sees_former_people_of_own_team_only_with_leave_day(self):
+        from datetime import datetime, timezone as dt_timezone
+        from people_domain.models import EmploymentTransition
+        leader = Employee.objects.get(identity_user__username='leader.demo')
+        staff = Employee.objects.get(identity_user__username='staff.demo')
+        CRMAccessGrant.objects.create(employee=leader, role='leader')
+        staff.employment_status = 'terminated'; staff.save()
+        EmploymentTransition.objects.create(employee=staff, from_status='official', to_status='terminated', note='qa',
+                                            actor=leader.identity_user, effective_at=datetime(2026, 11, 14, 3, tzinfo=dt_timezone.utc))
+        outsider = Employee.objects.exclude(team_id=staff.team_id).exclude(team_id=None).first()
+        if outsider:
+            outsider.employment_status = 'terminated'; outsider.save()
+        client = APIClient(); client.force_authenticate(leader.identity_user)
+        r = client.get('/api/v1/integrations/crm/context/')
+        self.assertEqual(r.status_code, 200, r.data)
+        former = {e['uuid']: e for e in r.data['former_employees']}
+        teams = {t['uuid'] for t in r.data['teams']}
+        self.assertTrue(all(e['team_uuid'] in teams for e in former.values()))
+        self.assertIn(str(staff.team_id), teams)
+        self.assertEqual(former[str(staff.pk)]['left_on'], '2026-11-14')
+        self.assertEqual(former[str(staff.pk)]['status'], 'terminated')
+        self.assertNotIn(str(staff.pk), {e['uuid'] for e in r.data['employees']})
+        self.assertNotIn(str(staff.pk), {e['uuid'] for e in r.data['performance_employees']})
+        if outsider:
+            self.assertNotIn(str(outsider.pk), former)
+        self.assertTrue(all(set(e) == {'uuid', 'code', 'ads_code', 'name', 'job_title', 'team_uuid', 'status', 'left_on'} for e in former.values()))
+        self.assertNotIn('national_id', str(r.data['former_employees']))

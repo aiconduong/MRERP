@@ -473,6 +473,8 @@ Người dùng yêu cầu sửa bộ ghép sản phẩm, hợp nhất biến th�
 - Chi tiết tách theo tài khoản/ngày/sản phẩm/nhân sự/tiền tệ/tỷ giá. Tổng báo cáo, quyền, dữ liệu EDU và nguồn đồng bộ không đổi.
 - Nhánh lịch sử đã lưu trong CRM trả CP Ads và tên tài khoản từ dòng nguồn đã có. Nếu lịch sử không lưu tiền tệ thì không tự suy đoán USD; không truy cập lại Sheet để hiển thị.
 - Các mã Ads là tab cùng hàng với Tổng hợp MKT, Tổng hợp sản phẩm, Xếp hạng & hiệu suất. Mã Ads mở Tổng hợp sản phẩm theo UUID nhân sự; chọn Tổng hợp sản phẩm trở lại tổng Team. Thanh cuộn ngang khi thiếu chỗ; không tải lại document khi chuyển tab.
+- **Cập nhật 01/12/2026 (người dùng chốt):** mọi Team có hàng tab như EDU. Mỗi nhân sự Ads của Team theo sơ đồ ERP (không gồm Leader/quản lý/CEO; Team chia GG/FB thì theo khối) có một tab, xếp từ trái sang phải theo mã ERP tăng dần (MRE2 trước MRE10). Tên tab: mã Ads từ lịch sử chiến dịch, rồi mã duy nhất trong bảng Mã Ads của Team, chưa có thì tên ngắn (trùng tên ngắn trong Team thì tên đầy đủ). Danh sách dựng một lần từ context ERP khi mở trang, không hẹn giờ hay hỏi lại để đối chiếu; số liệu báo cáo giữ cách cập nhật cũ. Quyền xem không đổi.
+- **Cập nhật 02/12/2026 ([ADR-0123](../decisions/0123-report-new-view-and-clean-theme.md)):** tab tên nhân sự không còn nằm trên hàng tab. Hàng tab còn Tổng hợp MKT và Tổng hợp sản phẩm; bấm tên nhân sự trong bảng để mở màn của người đó (cùng địa chỉ cũ), danh sách người nằm trong menu "Nhân sự" kèm nút ‹ ›. Báo cáo có nút Cũ / Mới, mặc định Mới: Tổng hợp MKT hiện mỗi người một dòng kèm Tình trạng (Tốt, Cần xem, Vượt ngưỡng theo ngưỡng %CPQC hiện hành; Ngừng 2 ngày); Tổng hợp sản phẩm và màn nhân sự hiện biểu đồ theo ngày và bảng sản phẩm theo tuần. Kiểu Cũ giữ nguyên bảng theo ngày. Không đổi cách tính số.
 
 ### Thông báo Cần kiểm tra — cập nhật 14/11/2026
 
@@ -497,10 +499,10 @@ Người dùng chốt ngày 18/11/2026. Cập nhật này thay thế phần duy�
 - Có sản phẩm nhưng chưa mapping, thiếu họ tên, lỗi tiền tệ / giá / ERP giữ như cũ.
 
 Đơn đang chờ từ trước được xử lý một lần bằng `auto_resolve_review` (xem trước bằng `--dry-run`). Giữ nguyên thiết kế giao diện. Đơn file Excel công ty dùng cùng luật trùng từ 18/11/2026 (mục dưới).
+
 Bổ sung cùng ngày:
 - Tài khoản quảng cáo chưa cấp quyền mà mã Ads trên form khớp đúng một nhân sự thì tự ghi nhận cho người đó (như Sheet).
 - Đơn có lựa chọn mua mà CRM chưa đọc được thì giữ chờ, không coi là "không chọn sản phẩm".
-
 
 ## Lịch sử ba tháng và hàng chờ theo ngày — 14/11/2026
 
@@ -573,3 +575,32 @@ Trend Test và Sàn ẩn khỏi CRM, vẫn giữ trên ERP.
 
 - Đổi token hoặc token được cấp thêm tài khoản thì tài khoản Facebook mới tự vào quy tắc CPQC của tháng, dùng đúng tỷ giá Leader/CEO đã điền trên CRM cho loại tiền đó. Không đoán tỷ giá: thiếu hoặc nhiều tỷ giá thì khung nguồn báo "N tài khoản chưa vào quy tắc CPQC".
 - Google có bảng riêng cho CPQC và doanh số, không cộng lẫn với Facebook.
+
+## Đơn Webcake theo mã Ads trong form và đọc combo ghi tự do — 19/11/2026 (ADR-0098)
+
+- Đơn ghi cho nhân sự có mã Ads trong form, không xét quảng cáo thuộc ai (chiến dịch mang tên Leader cũng vậy). Form trống mã thì tự loại "form thiếu mã Ads": nhân sự Ads tự chịu mất đơn, giống Sheet. Mã không khớp ai thì đơn tự thử lại mỗi giờ cho tới khi ERP gắn mã.
+- Combo không theo mẫu "Buy …" vẫn được nhận khi form có đúng một lựa chọn với giá PHP và ship rõ ràng. Tên sản phẩm lấy từ các tựa trong "…" hoặc <…>. Giá mơ hồ, thiếu ship hoặc hai lựa chọn có giá vẫn giữ chờ.
+- SĐT giả (9 số cuối lặp một chữ số, hoặc 123456789) tự loại. Mỗi giờ CRM tự đối chiếu với API Webcake để nhập các đơn webhook không gửi về. Cần token đọc được mọi page và `WEBCAKE_AUTO_RECONCILE=1`.
+- Mục tiêu: CRM thay Sheet, càng ít đơn phải kiểm tra tay càng tốt. Chi tiết tại [ADR-0098](../decisions/0098-webcake-auto-attribution-and-free-combo.md).
+
+**Đã chốt bổ sung 23/11:** [ADR-0105](../decisions/0105-webcake-delivery-rejection-log.md) thêm tab "Nhật ký nhận đơn" trong Cấu hình kết nối › Team (CEO và Leader của Team). Tab chỉ liệt kê lượt Webcake gửi đơn mà CRM từ chối (quá 16.384 byte, sai khóa, nội dung không hợp lệ), kèm lý do và việc cần làm; đơn đã có lại trong CRM hiện "Đã bổ sung vào CRM". Đơn CRM đã nhận nhưng giữ theo quy định vẫn xem ở Đơn cần kiểm tra. Nhật ký không lưu thông tin khách, giữ 30 ngày. Cùng ngày bổ sung mục "Webcake chưa gửi": liệt kê số đơn Webcake bị khuyết (đơn Webcake đã tạo nhưng trang không gửi về CRM) để nhân sự Ads tra mã trên Webcake và gắn lại webhook; trang thiếu webhook là trách nhiệm của Ads. Mục "CRM từ chối" có cột riêng cho Team (kèm tên workspace Webcake do CEO đặt), Nhân sự Ads và Camp; không hiển thị "chưa rõ Team". CEO/Leader chọn số đơn Webcake chưa gửi và bấm "Lấy về CRM" để CRM đọc đúng các đơn đó bằng khóa đọc Webcake; đơn vướng quy định sang Đơn cần kiểm tra.
+
+**Đã chốt bổ sung 26/11:** [ADR-0107](../decisions/0107-webcake-workspace-sweep-and-bulk-attach.md) thay tab "Nhật ký nhận đơn" bằng **Cấu hình chung** (workspace Webcake, khóa đọc chỉ ghi, công tắc Tự đọc đơn, tình trạng). Khi bật, CRM tự đọc đơn của mọi page trong workspace, không cần gắn webhook từng page; đơn đi qua đúng luật webhook và không nhân đôi đơn đã về. Nhật ký nhận đơn chuyển vào Quản lý đơn hàng → Cần kiểm tra thành hai nhóm lý do "Đơn chưa về CRM" và "Lượt gửi bị từ chối". Tiện ích Chrome được phép thêm kết nối CRM hàng loạt (chỉ thêm, thử 1 page trước).
+
+**Đã chốt bổ sung 26/11:** [ADR-0108](../decisions/0108-every-team-same-automation.md): mọi Team chạy cùng một luật, Team mới chỉ cần điền token và khóa.
+- **Facebook chưa có quy tắc CPQC**: tính campaign VIT × ô tỷ giá tháng của Team, như Google. Quy tắc CEO chốt vẫn thay mặc định.
+- **Lịch đọc Facebook**: tự tạo khi nguồn có tài khoản.
+- **Tỷ giá**: một ô cho mỗi loại tiền Team dùng (MYR, THB…). Thiếu ô thì báo, không đoán.
+- **Đơn Webcake**: đọc mọi loại tiền khác VND bằng luật chung.
+- **Khối GG**: tự bật khi Team có Google.
+- **Danh mục sản phẩm**: danh mục đầu tiên tự tạo.
+
+**Đã chốt bổ sung 27/11:** [ADR-0109](../decisions/0109-ladipage-form-orders.md): đơn form LadiPage vào CRM qua cùng URL và khóa Team với Webcake, đi qua cùng luật (mã Ads, trùng, blacklist, giá, tỷ giá). Ô LadiPage nằm trong Cấu hình kết nối → Doanh số cho mọi Team: số đơn và doanh số hôm nay theo page và theo nhân sự; page im lặng 3 ngày được đánh dấu.
+
+**Đã chốt bổ sung 28/11:** [ADR-0112](../decisions/0112-manual-ad-cost-rows.md): màn Quảng cáo có **+ Thêm dòng** chi phí nhập tay (ngày, sản phẩm, nhân sự, số tiền, tiền tệ, tài khoản chạy, ghi chú). Dòng nhập tay cộng vào CPQC và Báo cáo, mang nhãn "Nhập tay". Leader/CEO quản lý mọi dòng của Team; nhân sự Ads chỉ dòng của mình.
+
+**Đã chốt bổ sung 28/11 (người dùng duyệt mockup):** thanh lọc màn Quảng cáo có ô **Tìm**: lọc các dòng đã tải theo sản phẩm, nhân sự, ghi chú, tài khoản chạy hoặc "nhập tay"; không cần gõ dấu, gõ nhiều từ thì dòng phải khớp đủ các từ. Khi đang tìm, tổng đổi thành "Tổng tìm thấy". Chỉ là bộ lọc hiển thị, không đổi dữ liệu và không gọi API mới.
+
+**Đã chốt bổ sung 28/11:** [ADR-0113](../decisions/0113-leader-adds-ad-accounts.md): Leader/CEO bấm **+ Thêm tài khoản** ở bảng tài khoản CPQC Facebook, dán ID; CRM đọc tài khoản bằng token Team, thêm hoặc bật lại, đưa vào quy tắc CPQC tháng và đọc bù từ đầu tháng.
+
+**Đã chốt bổ sung 28/11:** [ADR-0116](../decisions/0116-connection-search.md): Cấu hình kết nối có ô Tìm cho Team đang mở: tài khoản quảng cáo (tên, ID), page (Webcake/LadiPage) và nhân sự (mã, tên, mã Ads); bấm kết quả mở đúng tab, nguồn và tô sáng dòng.

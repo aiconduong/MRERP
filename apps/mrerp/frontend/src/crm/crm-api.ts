@@ -16,7 +16,9 @@ export type CRMContext = {
   // ADR-0092: {team uuid: 'FB'|'GG'} for an Ads Facebook/Google employee of a split Team.
   unit_scope?: Record<string, string>
   employees: { uuid: string; code: string; name: string; team_uuid: string; job_title?: string; market?: string; rank?: string }[]
-  report_employees?: { uuid: string; code: string; name: string; team_uuid: string; job_title?: string; rank?: string }[]
+  report_employees?: { uuid: string; code: string; name: string; team_uuid: string; job_title?: string; rank?: string; erp_code?: string; tab_label?: string }[]
+  /** ADR-0122: report tabs a Leader/CEO added by hand (an Ads code, or an ERP person of any job title). */
+  report_tabs?: { tab_uuid: string; kind: 'code' | 'employee'; value: string; team_uuid: string; uuid: string; tab_label: string; name: string; code: string }[]
   performance_employees?: { uuid: string; code: string; name: string; team_uuid: string; job_title?: string; rank?: string }[]
 }
 export type CRMRecord = {
@@ -24,7 +26,7 @@ export type CRMRecord = {
   marketing?: {campaign_name: string | null; landing_url: string | null}
   company_import?: {row_number:number;placed_at:string;timezone:string;source_code:string;package:string;landing_url:string;batch_uuid:string}
   uuid: string; code: string; version: number; date: string | null; team_uuid?: string; team_name?: string; employee_name?: string
-  source?: string; customer_name?: string; customer_phone?: string; customer_address?: string
+  source?: string; source_platform?: 'Ladipage' | 'Webcake' | 'Sheet'; customer_name?: string; customer_phone?: string; customer_address?: string
   value?: string | null; processing?: string; delivery?: string; payment?: string; waybill?: string; carrier?: string
   lines?: { code: string; product: string; quantity: string | null; unit_price: string | null }[]
   platform?: string; account?: string; amount?: string; note?: string
@@ -42,7 +44,7 @@ export type ImportPreview = {
 export type ImportHistory = { uuid: string; kind: Kind | 'company_orders'; filename: string; created_at: string; committed_at: string | null; error_count: number; source_available: boolean }
 export type EmployeeMetrics = { key: string; name: string; employee_code: string; count: number; value: string; delivered_count: number; delivered_value: string; ad_cost: string | null; returned_count: number; cancelled_count: number; delivered_rate: string | null; returned_rate: string | null; cancelled_rate: string | null; cost_per_order: string | null }
 export type ReportMetrics = { count?: number | string | null; value?: number | string | null; ad_cost?: number | string | null; ratio_applicable?: boolean }
-export type ProductCostDetail = { ads_spend?: string; account_name?: string; source_row?: string; date: string; product: string; employee_uuid: string; employee_code: string; employee_name: string; currency: string; rate: string; ad_cost: string; note: string | null }
+export type ProductCostDetail = { ads_spend?: string; account_name?: string; source_row?: string; date: string; product: string; employee_uuid: string; employee_code: string; employee_name: string; currency: string; rate: string; ad_cost: string; note: string | null; manual?: boolean; manual_uuid?: string; created_by?: string; version?: number }
 export type ProductCosts = { unassigned_ad_cost?: string; unrecognized_codes?: string[]; source_label?: string; observed_at?: string; details: ProductCostDetail[]; rows: { name: string; ad_cost: string | null; days: { date: string; ad_cost: string | null }[] }[]; days: { date: string; ad_cost: string | null; complete: boolean }[]; ad_cost: string | null; complete: boolean }
 export type Report = { webcake_sales?: { version: string; employees: string[]; test_price: boolean; partial_scope: boolean }; accounts?: {uuid: string; account_id: string; name: string}[]; selected_account?: string | null; product_costs?: ProductCosts; source?: string; issues?: string[]; coverage?: { complete: boolean; missing: { team_uuid: string; date: string }[]; period_days?: number; metrics?: Record<string, { known: number; expected: number; days: number }> }; metrics: ReportMetrics; groups: Record<string, ({ key: string; date?: string } & ReportMetrics)[]>; definitions: string }
 export type PerformanceRow = {

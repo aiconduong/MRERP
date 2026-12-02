@@ -120,6 +120,10 @@ Quyền CRM local: [ma trận authorization](architecture/crm-authorization-matr
 
 Mở rộng hai tab Theo dõi bán hàng và Xếp hạng & hiệu suất theo [ADR-0031](decisions/0031-crm-sales-performance.md); cùng các nguồn yêu cầu/contract/acceptance CRM, chờ nghiệm thu riêng.
 
+## Khảo sát quảng cáo ngoài Facebook 18/11/2026
+
+[Ghi chú khảo sát API Google Ads, TikTok Ads và Shopee Ads](architecture/ads-platforms-api-research.md), trạng thái **Chưa quyết định** theo [OD-29](decisions/open-decisions.md). Không phải contract.
+
 ## Identity pilot local
 
 [Contract](architecture/identity-pilot-contract.md), [vận hành](operations/identity-pilot.md), [acceptance](testing/identity-pilot-acceptance.md), [ADR-0030](decisions/0030-keycloak-local-pilot.md).

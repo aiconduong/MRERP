@@ -558,6 +558,179 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
           description: ''
+  /api/v1/approvals/requests/{uuid}/delete/:
+    post:
+      operationId: api_v1_approvals_requests_delete_create
+      description: 'Admin only (20/11/2026): hide the request everywhere; the record
+        stays for audit.'
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this official request.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Delete'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Delete'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Delete'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: Đã xoá
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/approvals/requests/{uuid}/quotes/:
+    post:
+      operationId: api_v1_approvals_requests_quotes_create
+      description: 'ADR-0100: the buyer of the item group adds a quote (max 3) at
+        the quoting step.'
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this official request.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/QuoteCreate'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfficialRequestDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/approvals/requests/{uuid}/quotes/{quote_uuid}/delete/:
+    post:
+      operationId: api_v1_approvals_requests_quotes_delete_create
+      parameters:
+      - in: path
+        name: quote_uuid
+        schema:
+          type: string
+          pattern: ^[0-9a-f-]+$
+        required: true
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this official request.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Version'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Version'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Version'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfficialRequestDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
   /api/v1/approvals/requests/{uuid}/resubmit/:
     post:
       operationId: api_v1_approvals_requests_resubmit_create
@@ -605,6 +778,118 @@ paths:
                 $ref: '#/components/schemas/ApiError'
           description: ''
         '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/approvals/settings/categories/:
+    get:
+      operationId: api_v1_approvals_settings_categories_list
+      description: 'ADR-0100: item groups of Duyệt chủ trương and who buys each. CEO
+        and Admin.'
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Category'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+    post:
+      operationId: api_v1_approvals_settings_categories_create
+      description: 'ADR-0100: item groups of Duyệt chủ trương and who buys each. CEO
+        and Admin.'
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryWrite'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CategoryWrite'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CategoryWrite'
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/approvals/settings/categories/{category_uuid}/:
+    patch:
+      operationId: api_v1_approvals_settings_categories_partial_update
+      parameters:
+      - in: path
+        name: category_uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedCategoryWrite'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedCategoryWrite'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedCategoryWrite'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
           content:
             application/json:
               schema:
@@ -6873,6 +7158,37 @@ components:
           nullable: true
       required:
       - employee
+    Category:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        name:
+          type: string
+        buyer:
+          allOf:
+          - $ref: '#/components/schemas/Person'
+          nullable: true
+        is_active:
+          type: boolean
+      required:
+      - buyer
+      - is_active
+      - name
+      - uuid
+    CategoryWrite:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 80
+        buyer_uuid:
+          type: string
+          format: uuid
+          nullable: true
+        is_active:
+          type: boolean
     ChangePassword:
       type: object
       properties:
@@ -7041,8 +7357,21 @@ components:
       properties:
         decision:
           type: string
-          description: approve hoặc reject
+          description: approve, reject (trả về) hoặc refuse (không duyệt chủ trương)
           maxLength: 10
+        quote:
+          type: string
+          format: uuid
+          nullable: true
+          description: Bước Leader xác nhận báo giá
+        voucher_no:
+          type: string
+          description: Bước Thủ quỹ chi tiền
+          maxLength: 60
+        confirm_lock:
+          type: boolean
+          default: false
+          description: Bước Kế toán trưởng khoá hoàn tất
         note:
           type: string
           maxLength: 2000
@@ -7101,6 +7430,7 @@ components:
       - skip
       - resubmit
       - cancel
+      - refuse
       type: string
       description: |-
         * `approve` - Đồng ý
@@ -7108,6 +7438,7 @@ components:
         * `skip` - Bỏ qua
         * `resubmit` - Bổ sung và trình lại
         * `cancel` - Huỷ yêu cầu
+        * `refuse` - Không duyệt
     DecisionEnum:
       enum:
       - approved
@@ -7146,6 +7477,16 @@ components:
           format: uuid
       required:
       - delegate_uuid
+    Delete:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 1000
+        expected_version:
+          type: integer
+      required:
+      - reason
     Document:
       type: object
       properties:
@@ -8147,6 +8488,28 @@ components:
           type: array
           items:
             type: string
+        routes:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              $ref: '#/components/schemas/RouteStep'
+        missing_by_kind:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/Category'
+        payable:
+          type: array
+          items:
+            $ref: '#/components/schemas/LinkedRequest'
+        pending_lock:
+          type: integer
         team_name:
           type: string
           nullable: true
@@ -8166,9 +8529,14 @@ components:
       - can_delegate
       - can_manage_settings
       - can_view_archive
+      - categories
       - missing
+      - missing_by_kind
+      - payable
+      - pending_lock
       - resource_types
       - route
+      - routes
       - sees_others
       - stock_connected
       - team_name
@@ -8823,6 +9191,30 @@ components:
         * `high` - Quan trọng
         * `medium` - Gần gấp
         * `low` - Bình thường
+    LinkedRequest:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        code:
+          type: string
+        title:
+          type: string
+        amount:
+          type: integer
+          nullable: true
+        status:
+          $ref: '#/components/schemas/OfficialRequestStatusEnum'
+        status_label:
+          type: string
+      required:
+      - amount
+      - code
+      - status
+      - status_label
+      - title
+      - uuid
     LoginRequest:
       type: object
       properties:
@@ -8975,6 +9367,14 @@ components:
           - $ref: '#/components/schemas/NullEnum'
         content:
           type: string
+        category_name:
+          type: string
+          nullable: true
+        parent_code:
+          type: string
+          nullable: true
+        step_key:
+          type: string
         requester:
           $ref: '#/components/schemas/Person'
         team_name:
@@ -9006,6 +9406,7 @@ components:
           type: integer
       required:
       - amount
+      - category_name
       - closed_at
       - code
       - content
@@ -9017,6 +9418,7 @@ components:
       - kind
       - kind_label
       - level
+      - parent_code
       - quantity
       - rejected_step
       - requester
@@ -9025,6 +9427,7 @@ components:
       - sent_at
       - status
       - status_label
+      - step_key
       - step_label
       - team_name
       - title
@@ -9075,6 +9478,14 @@ components:
           - $ref: '#/components/schemas/NullEnum'
         content:
           type: string
+        category_name:
+          type: string
+          nullable: true
+        parent_code:
+          type: string
+          nullable: true
+        step_key:
+          type: string
         requester:
           $ref: '#/components/schemas/Person'
         team_name:
@@ -9122,6 +9533,40 @@ components:
           type: boolean
         can_cancel:
           type: boolean
+        can_delete:
+          type: boolean
+        can_return:
+          type: boolean
+        can_refuse:
+          type: boolean
+        can_add_quote:
+          type: boolean
+        can_pay:
+          type: boolean
+        step_labels:
+          type: array
+          items:
+            type: string
+        category:
+          allOf:
+          - $ref: '#/components/schemas/Category'
+          nullable: true
+        parent:
+          allOf:
+          - $ref: '#/components/schemas/LinkedRequest'
+          nullable: true
+        payments:
+          type: array
+          items:
+            $ref: '#/components/schemas/LinkedRequest'
+        quotes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Quote'
+        max_quotes:
+          type: integer
+        voucher_no:
+          type: string
         my_decision:
           allOf:
           - $ref: '#/components/schemas/Decision'
@@ -9140,9 +9585,16 @@ components:
       - actors
       - amount
       - blocked_by_other_step
+      - can_add_quote
       - can_cancel
       - can_decide
+      - can_delete
+      - can_pay
+      - can_refuse
       - can_resubmit
+      - can_return
+      - category
+      - category_name
       - closed_at
       - code
       - content
@@ -9156,9 +9608,14 @@ components:
       - kind
       - kind_label
       - level
+      - max_quotes
       - my_decision
       - next_reminder_at
+      - parent
+      - parent_code
+      - payments
       - quantity
+      - quotes
       - rejected_step
       - requester
       - resource_type
@@ -9168,19 +9625,26 @@ components:
       - sla_used_minutes
       - status
       - status_label
+      - step_key
       - step_label
+      - step_labels
       - team_name
       - title
       - uuid
       - version
+      - voucher_no
     OfficialRequestKindEnum:
       enum:
+      - purchase
+      - payment
       - payment_request
       - payment_approval
       - signature
       - other
       type: string
       description: |-
+        * `purchase` - Duyệt chủ trương
+        * `payment` - Đề nghị thanh toán
         * `payment_request` - Đề nghị chi tiền
         * `payment_approval` - Phê duyệt thanh toán
         * `signature` - Trình ký
@@ -9191,12 +9655,14 @@ components:
       - rejected
       - approved
       - cancelled
+      - refused
       type: string
       description: |-
         * `in_review` - Đang duyệt
         * `rejected` - Bị từ chối · chờ bổ sung
         * `approved` - Đã duyệt
         * `cancelled` - Đã huỷ
+        * `refused` - Không duyệt
     Opening:
       type: object
       properties:
@@ -9802,6 +10268,18 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Team'
+    PatchedCategoryWrite:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 80
+        buyer_uuid:
+          type: string
+          format: uuid
+          nullable: true
+        is_active:
+          type: boolean
     PatchedDecide:
       type: object
       properties:
@@ -10139,6 +10617,14 @@ components:
           items:
             type: string
             format: uuid
+        general_accountant:
+          type: string
+          format: uuid
+          nullable: true
+        purchase_head:
+          type: string
+          format: uuid
+          nullable: true
       required:
       - chief_accountant
       - payment_accountant
@@ -10161,6 +10647,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Person'
+        general_accountant:
+          allOf:
+          - $ref: '#/components/schemas/Person'
+          nullable: true
+        purchase_head:
+          allOf:
+          - $ref: '#/components/schemas/Person'
+          nullable: true
         ceo:
           type: array
           items:
@@ -10184,7 +10678,9 @@ components:
       - ceo
       - chief_accountant
       - delegation
+      - general_accountant
       - payment_accountant
+      - purchase_head
       - treasurers
     Post:
       type: object
@@ -10413,6 +10909,54 @@ components:
       - requirements
       - team_name
       - title
+    Quote:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        vendor:
+          type: string
+        description:
+          type: string
+        price:
+          type: integer
+        file:
+          allOf:
+          - $ref: '#/components/schemas/RequestFile'
+          nullable: true
+        chosen:
+          type: boolean
+      required:
+      - chosen
+      - description
+      - file
+      - price
+      - uuid
+      - vendor
+    QuoteCreate:
+      type: object
+      properties:
+        vendor:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 240
+        price:
+          type: integer
+          maximum: 10000000000000
+          minimum: 1
+          format: int64
+        expected_version:
+          type: integer
+        file:
+          type: string
+          format: uri
+          writeOnly: true
+      required:
+      - price
+      - vendor
     RankEnum:
       enum:
       - staff
@@ -10775,6 +11319,14 @@ components:
       properties:
         kind:
           $ref: '#/components/schemas/OfficialRequestKindEnum'
+        category:
+          type: string
+          format: uuid
+          nullable: true
+        parent:
+          type: string
+          format: uuid
+          nullable: true
         group:
           nullable: true
           oneOf:
@@ -11078,6 +11630,8 @@ components:
       properties:
         step:
           type: integer
+        key:
+          type: string
         label:
           type: string
         people:
@@ -11087,6 +11641,7 @@ components:
         skipped:
           type: boolean
       required:
+      - key
       - label
       - people
       - skipped

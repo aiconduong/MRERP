@@ -23,6 +23,8 @@ Tài liệu này chuẩn hóa cách dùng từ trong repository. Nó không thay
 | Fail-closed | Khi thiếu thông tin/quyền hoặc có lỗi kiểm tra thì mặc định từ chối |
 | Break-glass | Cơ chế truy cập khẩn cấp có kiểm soát; hiện chưa được quyết định cho ASSETCONTROL |
 | MKTLogin | Hệ thống bên ngoài công ty đang dùng để vận hành nhiều tài khoản Marketing trong các môi trường trình duyệt tách biệt; không phải Identity Provider của MRERP |
+| Hồ sơ lưu trữ | Hồ sơ ERP của người đã nghỉ chưa từng có hồ sơ: trạng thái Nghỉ việc, không tài khoản, không quyền; chỉ để báo cáo giữ đúng chi phí ([ADR-0102](decisions/0102-new-and-former-staff-in-reports.md)) |
+| Mã xóa sổ | Mã nhân sự hoặc mã Ads của người đã nghỉ: giữ nguyên với người đó, không gỡ, không cấp lại ([ADR-0102](decisions/0102-new-and-former-staff-in-reports.md)) |
 | MKTLogin resource link | Mapping có định danh giữa một Resource trong ASSETCONTROL và đối tượng thật tương ứng trong MKTLogin; không đồng nghĩa sao chép cookie, session hoặc secret sang MRERP |
 
 Tên product chuẩn trong tài liệu là **MRERP Core**, **MRECRM**, **ASSETCONTROL** và **MREKANBAN**. Tên thư mục/domain triển khai chỉ được chốt qua source of truth hoặc ADR tương ứng.
