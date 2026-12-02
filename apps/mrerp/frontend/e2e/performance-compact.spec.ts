@@ -28,7 +28,7 @@ async function fixture(page:Page, role:'leader'|'hr'|'staff'='leader', stale=fal
     }
     return route.fulfill({status:403,json:{detail:'No fixture'}});
   });
-  await page.goto('/');await page.getByRole('button',{name:'Đánh giá nhân sự',exact:true}).click();await page.getByRole('button',{name:'Phiếu đánh giá',exact:true}).click();await page.getByLabel('Tháng đánh giá',{exact:true}).fill('2026-10');
+  await page.goto('/');await page.getByRole('button',{name:'Đánh giá & Đổi thưởng',exact:true}).click();await page.getByRole('button',{name:'Đánh giá nhân sự',exact:true}).click();await page.getByRole('button',{name:'Phiếu đánh giá',exact:true}).click();await page.getByLabel('Tháng đánh giá',{exact:true}).fill('2026-10');
   return {writes};
 }
 

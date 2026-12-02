@@ -92,7 +92,7 @@ Tiếp theo: [06 — Kế hoạch triển khai](06-ke-hoach-trien-khai.md).
 
 - Leader: Tuyển dụng → Yêu cầu tuyển → Tạo yêu cầu → Lưu nháp/Gửi duyệt. HR/CEO xem đầy đủ nội dung trước Duyệt; duyệt công khai ngay. Tin đang tuyển cung cấp link /careers/{slug}; Đóng tin ngừng nhận hồ sơ.
 - Ứng viên: /careers → vị trí → thông tin, CV và consent → Gửi hồ sơ. Leader quản lý pipeline Team; chỉ HR/CEO chuyển thành Employee.
-- Leader: Đánh giá nhân sự → tháng/nhân sự → tạo phiếu → KPI/trọng số/mức hoàn thành/nhận xét → chốt. Nhân sự xem Đánh giá của tôi và xác nhận. HR mở lại cần lý do; chốt lại sinh revision mới.
+- Leader: Đánh giá & Đổi thưởng → tab Đánh giá nhân sự → tháng/nhân sự → tạo phiếu → KPI/trọng số/mức hoàn thành/nhận xét → chốt. Nhân sự xem Đánh giá của tôi và xác nhận. HR mở lại cần lý do; chốt lại sinh revision mới.
 - Trước cập nhật local Docker: backup database/media, build backend/frontend, chạy migrate, rồi recreate backend/frontend. Migration cập nhật quyền group chuẩn hiện có, không cần seed lại và không đổi mật khẩu.
 - Public careers chỉ truy cập được từ ngoài khi deployment được cấu hình public routing/HTTPS. Mock Identity hiện tại không dùng production. Proxy phải chuyển địa chỉ client tin cậy; Redis cache dùng chung để giới hạn 5 hồ sơ/IP/giờ. Public file tối đa 10 MB và không có download ẩn danh.
 - Rollback: quay về image trước, giữ schema bổ sung; không reverse migration khi đã có dữ liệu mới. Database và media phải phục hồi cùng mốc nếu cần restore.
@@ -107,9 +107,11 @@ Leader xem Team, nhân sự xem bản thân. Chọn tháng và bấm ngày để
 
 Trước migration ADR-0019, backup DB; build backend/worker/beat với dependency Excel, migrate rồi restart. Không seed lại DB có dữ liệu. Rollback app giữ schema bổ sung; phục hồi DB từ backup khi cần, không reverse migration làm mất công đã nhập. Snapshot đã phân tích nằm trong DB và đi cùng backup; API nhập cũ không lưu Excel gốc; luồng đăng thống nhất lưu nguồn private theo [contract](architecture/leave-attendance-contract.md#contract-api-thống-nhất).
 
-## Sao & Đổi thưởng
+## Đánh giá & Đổi thưởng
 
-Trong Sao & Đổi thưởng → Quà tặng, bấm card để xem chi tiết. Các mẫu voucher giảm giá đồ ăn, du lịch, ngày nghỉ và quà khác ghi rõ “Gợi ý · Chưa mở đổi”. HR/CEO có nút “Tạo quà từ mẫu” để điền tên, nhóm và mô tả; cần đặt số sao, số lượng, điều kiện nhận và bật “Mở đổi” trước khi lưu thì nhân sự mới đổi được. Không tự tạo quà hoạt động từ mẫu. Ngày nghỉ và du lịch cần HR xác nhận, sắp xếp theo điều kiện nhận, chưa tự cộng phép hoặc đặt dịch vụ.
+Menu ERP (02/12/2026): mục **Đánh giá & Đổi thưởng** (trước là Sao & Đổi thưởng) có 3 tab: Đổi thưởng, Bảng xếp hạng, Đánh giá nhân sự. Menu không còn mục Quản trị và Tiến độ. Đầu menu là ô **MR ECOM · ERP**: bấm để chuyển sang CRM, Kanban hoặc Tài sản (mở tab mới).
+
+Trong Đánh giá & Đổi thưởng → Đổi thưởng → Quà tặng, bấm card để xem chi tiết. Các mẫu voucher giảm giá đồ ăn, du lịch, ngày nghỉ và quà khác ghi rõ “Gợi ý · Chưa mở đổi”. HR/CEO có nút “Tạo quà từ mẫu” để điền tên, nhóm và mô tả; cần đặt số sao, số lượng, điều kiện nhận và bật “Mở đổi” trước khi lưu thì nhân sự mới đổi được. Không tự tạo quà hoạt động từ mẫu. Ngày nghỉ và du lịch cần HR xác nhận, sắp xếp theo điều kiện nhận, chưa tự cộng phép hoặc đặt dịch vụ.
 
 HR/CEO đặt hạn mức sao Team/tháng. Leader cấp sao trong hạn mức; ghi nhận đóng góp thực hiện trong pane Đánh giá nhân sự theo Employee/tháng.
 

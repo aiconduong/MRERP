@@ -41,7 +41,8 @@ test('HR cấp account và quản lý employment; CEO xem access bundle', async 
 
   await drawer.getByRole('button', { name: 'Đóng hồ sơ' }).click()
   await page.getByLabel('Xem theo vai trò debug').selectOption('ceo.demo')
-  await page.getByRole('button', { name: 'Quản trị', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Quản trị' })).toBeVisible()
-  await expect(page.getByText(employeeCode, { exact: true }).last()).toBeVisible()
+  // User 02/12/2026: Quản trị and Tiến độ are no longer in the ERP menu.
+  const menu = page.getByRole('navigation', { name: 'Chức năng MRERP' })
+  await expect(menu.getByRole('button', { name: 'Quản trị', exact: true })).toHaveCount(0)
+  await expect(menu.getByRole('button', { name: 'Tiến độ', exact: true })).toHaveCount(0)
 })

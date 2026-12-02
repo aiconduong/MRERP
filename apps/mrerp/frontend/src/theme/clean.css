@@ -273,3 +273,44 @@ th { font-weight: 500; }
 .crm-app .ads-ledger thead small, .crm-app .ro th small { font-weight: 500; }
 .crm-app .ads-ledger thead .ads-period-total, .crm-app .ads-ledger thead .ads-period-total small { color: #1b1c1f !important; }
 .crm-app .ads-ledger .ads-metric { color: #1d2939; }
+
+/* Menu bên ERP (người dùng 02/12/2026): chữ to hơn; logo MR ECOM có viền tròn vàng phát sáng nhẹ; nhãn "ERP" thay "MRERP". */
+.app-shell > .sidebar .product-brand { height: 44px; gap: 11px; margin-bottom: 4px; }
+.app-shell > .sidebar .product-brand img { width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid #f5b800; box-shadow: 0 0 0 3px rgba(245,184,0,.16), 0 0 12px rgba(245,184,0,.45); }
+.app-shell > .sidebar .product-brand strong { font: 700 16px var(--font) !important; letter-spacing: .01em !important; }
+.app-shell > .sidebar .product-switcher__item { height: 28px; min-height: 28px; padding: 0 8px; font-size: 13.5px; font-weight: 600; }
+.app-shell > .sidebar .nav-group { font-size: 11.5px; margin-top: 16px; }
+.app-shell > .sidebar nav .nav-link { height: 36px; min-height: 36px; gap: 11px; font-size: 15px; }
+.app-shell > .sidebar .nav-link > .app-icon { width: 18px; height: 18px; }
+.app-shell > .sidebar .clean-collapse { height: 34px; font-size: 14px; }
+.app-shell:not(.clean-rail) { --clean-side: 256px; }
+.app-shell > .sidebar nav .nav-link { white-space: nowrap; }
+.app-shell > .sidebar .product-switcher__item { padding: 0 7px; font-size: 13px; }
+.app-shell > .sidebar .product-brand { height: 52px; gap: 12px; }
+.app-shell > .sidebar .product-brand img { width: 34px; height: 34px; }
+.app-shell > .sidebar .product-brand strong { font: 800 20px var(--font) !important; letter-spacing: .02em !important; }
+
+/* Ô chọn sản phẩm ở đầu menu (người dùng 02/12/2026, phương án A): MR ECOM · ERP, bấm để mở danh sách ERP/CRM/Kanban/Tài sản. */
+.app-shell > .sidebar .ps { position: relative; margin: 0 0 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.app-shell > .sidebar .ps-trigger { height: 58px; padding: 0 8px; text-align: left; }
+.app-shell > .sidebar .ps-trigger:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.app-shell > .sidebar .ps-name { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.15; }
+.app-shell > .sidebar .ps-name small { font: 600 12.5px var(--font); letter-spacing: .06em; color: var(--muted); }
+.app-shell > .sidebar .ps-trigger > .app-icon { flex: none; color: var(--muted); }
+.app-shell > .sidebar .ps--open .ps-trigger { background: var(--sel-bg); }
+.ps-menu { position: absolute; z-index: 70; top: calc(100% - 2px); left: 0; width: max(100%, 236px); display: flex; flex-direction: column; gap: 2px; padding: 6px; border: 1px solid var(--line-2); border-radius: 10px; background: #fff; box-shadow: 0 14px 36px rgba(16,24,40,.16), 0 2px 6px rgba(16,24,40,.06); }
+html[data-theme="dark"] .ps-menu { background: #1c1c1a; border-color: #34342f; }
+.ps-item { display: flex; align-items: center; gap: 11px; padding: 8px 10px; border-radius: 7px; color: var(--ink); text-decoration: none; }
+.ps-item:hover, .ps-item:focus-visible { background: var(--sel-bg); outline: none; }
+.ps-item > span { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.ps-item b { font: 600 14.5px var(--font); }
+.ps-item small { font: 400 12.5px var(--font); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ps-item > .app-icon { flex: none; color: var(--muted); }
+.ps-item--current { background: color-mix(in srgb, var(--accent, #2563eb) 9%, transparent); }
+.ps-item--current b, .ps-item--current > .app-icon { color: var(--accent, #2563eb); }
+@media (min-width: 901px) {
+  .app-shell.clean-rail > .sidebar .ps { padding-bottom: 6px; }
+  .app-shell.clean-rail > .sidebar .ps-trigger { justify-content: center; padding: 0; }
+  .app-shell.clean-rail > .sidebar .ps-name, .app-shell.clean-rail > .sidebar .ps-trigger > .app-icon { display: none; }
+  .app-shell.clean-rail > .sidebar .ps-menu { position: fixed; top: 70px; left: 8px; width: 248px; }
+}

@@ -56,7 +56,7 @@ test('Chuyển vai trò đợi request cũ và chặn menu trong lúc đổi phi
   expect((await switched).status()).toBe(200)
   await expect(page.getByRole('button',{name:'Mở hồ sơ của Lê Quốc Huy'})).toBeVisible()
   await expect(page.locator('.sidebar')).not.toHaveAttribute('inert','')
-  await page.getByRole('button',{name:'Đánh giá nhân sự',exact:true}).click()
+  await page.getByRole('button',{name:'Đánh giá & Đổi thưởng',exact:true}).click();await page.getByRole('button',{name:'Đánh giá nhân sự',exact:true}).click()
   await page.getByRole('button',{name:'Phiếu đánh giá',exact:true}).click()
   await expect(page.getByRole('button',{name:'Đánh giá Nguyễn Minh Anh',exact:true})).toBeVisible()
   const session=await (await page.request.get('/api/v1/auth/session/')).json()

@@ -7,35 +7,39 @@ import { giftTemplates } from './gift-templates'
 import { RewardDialog } from './RewardDialog'
 import { StarHistory } from './StarHistory'
 import { CompanyLeaderboard } from './CompanyLeaderboard'
+import { PerformanceWorkspace } from '../performance/PerformanceWorkspace'
 import './rewards-store.css'
 type Redemption={uuid:string;employee:string;employee_name:string;gift_title:string;cost:number;status:string;status_label:string;note:string;created_at:string}
 type Allowances={teams:{uuid:string;name:string}[];allowances:{team_uuid:string;team_name:string;month:string;limit:number;used:number}[]}
 async function allRedemptions() { const rows:Redemption[]=[]; let url:string|null='/api/v1/rewards/redemptions/'; while(url) { const parsed:URL=new URL(url,window.location.origin); const page:{results:Redemption[];next:string|null}=await request<{results:Redemption[];next:string|null}>(parsed.pathname+parsed.search); rows.push(...page.results); url=page.next; } return rows; }
 const blank={title:'',description:'',category:'Hằng ngày',cost:0,stock:0,active:false}
-export function RewardsWorkspace({session}:{session:Session}) {
+export function RewardsWorkspace({session,reviewTarget=0}:{session:Session;reviewTarget?:number}) {
+ // User 02/12/2026: "Đánh giá & Đổi thưởng" also holds Đánh giá nhân sự as a tab beside Đổi thưởng and Bảng xếp hạng.
+ const rewards=!!session.capabilities?.includes('rewards_domain.view_rewards'),reviews=!!session.capabilities?.some(c=>c.startsWith('performance_domain.'))
  const catalog=!!session.capabilities?.includes('rewards_domain.manage_gift_catalog')
  const [panel,setPanel]=useState('')
  const manager=!!session.capabilities?.includes('rewards_domain.grant_stars_company'),grant=!!session.capabilities?.includes('rewards_domain.grant_stars_scoped')
- const [tab,setTab]=useState('gifts'),[gifts,setGifts]=useState<Gift[]>([]),[rows,setRows]=useState<Redemption[]>([]),[balance,setBalance]=useState<StarBalance & {held?:number}>({balance:0,ledger:[]})
+ const [tab,setTab]=useState(()=>(reviewTarget&&reviews)||!rewards?'review':'gifts'),[gifts,setGifts]=useState<Gift[]>([]),[rows,setRows]=useState<Redemption[]>([]),[balance,setBalance]=useState<StarBalance & {held?:number}>({balance:0,ledger:[]})
  const [limits,setLimits]=useState<Allowances>({teams:[],allowances:[]}),[people,setPeople]=useState<RewardAudienceMember[]>([])
- const [error,setError]=useState(''),[success,setSuccess]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true)
+ const [error,setError]=useState(''),[success,setSuccess]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(rewards)
  const [form,setForm]=useState(blank),[edit,setEdit]=useState(''),[notes,setNotes]=useState<Record<string,string>>({})
  const giftTitleInput=useRef<HTMLInputElement>(null)
  const [star,setStar]=useState({employee_uuid:'',amount:1,reason:''}),[quota,setQuota]=useState({team_uuid:'',month:new Date().toLocaleDateString('sv-SE').slice(0,7),limit:0})
  const key=useRef(crypto.randomUUID()),starKey=useRef(crypto.randomUUID())
  const load=useCallback(async()=>{setLoading(true);setError('');try{const [g,r,b,a,p]=await Promise.all([request<Gift[]>('/api/v1/rewards/gifts/'),allRedemptions(),api.myStarBalance(),request<Allowances>('/api/v1/rewards/allowances/'),grant?api.rewardAudience():Promise.resolve([])]);setGifts(g);setRows(r);setBalance(b);setLimits(a);setPeople(p)}catch(e){setError(e instanceof Error?e.message:'Không tải được phần thưởng.')}finally{setLoading(false)}},[grant])
- useEffect(()=>{void load()},[load])
+ useEffect(()=>{if(rewards)void load()},[load,rewards])
  useEffect(()=>{if(panel==='manage')giftTitleInput.current?.focus()},[panel])
  async function run(action:()=>Promise<unknown>,message:string){setBusy(true);setError('');setSuccess('');try{await action();setSuccess(message);await load();return true}catch(e){setError(e instanceof Error?e.message:'Không thực hiện được thao tác.');return false}finally{setBusy(false)}}
  const post=(url:string,data:unknown)=>request('/api/v1/rewards/'+url,{method:'POST',body:JSON.stringify(data)})
  const decide=(r:Redemption,action:string)=>run(()=>post(`redemptions/${r.uuid}/decision/`,{action,note:notes[r.uuid]??''}),'Đã cập nhật yêu cầu.')
- const tabs=[['gifts','Đổi thưởng'],['ranking','Bảng xếp hạng']]
+ const tabs=[...(rewards?[['gifts','Đổi thưởng'],['ranking','Bảng xếp hạng']]:[]),...(reviews?[['review','Đánh giá nhân sự']]:[])]
  const panelTitles:Record<string,string>={balance:'Lịch sử sao',mine:'Đổi thưởng của tôi',requests:'Duyệt đổi thưởng',grant:'Cấp sao',manage:'Quản lý quà',quota:'Hạn mức Team'}
  const shownRows=panel==='mine'?rows.filter(row=>row.employee===session.employee_uuid):rows
  return <section className="rewards-store" aria-busy={busy||loading}>
-  <header className="store-heading"><div><h2>Sao & Đổi thưởng</h2></div><div className="store-balance"><span>Sao khả dụng<strong>{balance.balance}</strong></span><span>Đang giữ đổi quà<strong>{balance.held??0}</strong></span></div></header>
-  <nav className="store-tabs" aria-label="Sao và Đổi thưởng">{tabs.map(([id,title])=><button key={id} disabled={busy} className={tab===id?'active':''} aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}>{title}</button>)}</nav>
+  <header className="store-heading"><div><h2>Đánh giá & Đổi thưởng</h2></div>{rewards&&<div className="store-balance"><span>Sao khả dụng<strong>{balance.balance}</strong></span><span>Đang giữ đổi quà<strong>{balance.held??0}</strong></span></div>}</header>
+  <nav className="store-tabs" aria-label="Đánh giá và Đổi thưởng">{tabs.map(([id,title])=><button key={id} disabled={busy} className={tab===id?'active':''} aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}>{title}</button>)}</nav>
   {tab==='ranking'&&<CompanyLeaderboard/>}
+  {tab==='review'&&<PerformanceWorkspace session={session}/>}
   {tab==='gifts'&&<>
   <div className="reward-toolbar"><button className="secondary-button" onClick={()=>setPanel('balance')}>Lịch sử sao</button><button className="secondary-button" onClick={()=>setPanel('mine')}>Đổi thưởng của tôi</button>{catalog&&<button className="primary-button" onClick={()=>{setEdit('');setForm(blank);setPanel('manage')}}>Thêm quà</button>}{(grant||manager||catalog)&&<details className="reward-management"><summary>Quản lý</summary><div>{catalog&&<button onClick={()=>setPanel('manage')}>Quản lý quà</button>}{grant&&<button onClick={()=>setPanel('grant')}>Cấp sao</button>}{manager&&<><button onClick={()=>setPanel('quota')}>Hạn mức Team</button><button onClick={()=>setPanel('requests')}>Duyệt đổi thưởng</button></>}</div></details>}</div>
   {error&&<p className="alert alert--error" role="alert">{error}<button onClick={()=>void load()}>Tải lại</button></p>}{success&&<p role="status">{success}</p>}

@@ -82,6 +82,7 @@ test("Leader gửi tuyển → HR duyệt → ứng viên public → pipeline Te
 });
 test("KPI tháng → chốt → nhân sự xác nhận → HR mở lại", async ({ page }) => {
   await login(page, "leader.demo");
+  await page.getByRole("button", { name: "Đánh giá & Đổi thưởng", exact: true }).click();
   await page
     .getByRole("button", { name: "Đánh giá nhân sự", exact: true })
     .click();
@@ -129,6 +130,7 @@ test("KPI tháng → chốt → nhân sự xác nhận → HR mở lại", async
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await persona(page, "staff.demo");
+  await page.getByRole("button", { name: "Đánh giá & Đổi thưởng", exact: true }).click();
   await page
     .getByRole("button", { name: "Đánh giá nhân sự", exact: true })
     .click();
@@ -140,6 +142,7 @@ test("KPI tháng → chốt → nhân sự xác nhận → HR mở lại", async
   await page.getByRole("button", { name: "Xác nhận đã đọc" }).click();
   await expect(page.locator('.performance-person').filter({hasText:'Nguyễn Minh Anh'})).toContainText("Đã xác nhận");
   await persona(page, "hr.demo");
+  await page.getByRole("button", { name: "Đánh giá & Đổi thưởng", exact: true }).click();
   await page
     .getByRole("button", { name: "Đánh giá nhân sự", exact: true })
     .click();
