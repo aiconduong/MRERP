@@ -1,6 +1,6 @@
 # Yêu cầu chính thức (Approval) — contract dữ liệu, API và quyền
 
-Nguồn quyết định: [ADR-0093](../decisions/0093-official-request-approval.md). Yêu cầu nghiệp vụ: [approval-requirements.md](../product/approval-requirements.md).
+Nguồn quyết định: [ADR-0093](../decisions/0093-official-request-approval.md), [ADR-0100](../decisions/0100-purchase-approval-and-payment-flow.md). Yêu cầu nghiệp vụ: [approval-requirements.md](../product/approval-requirements.md).
 
 ## 1. Sở hữu dữ liệu
 
@@ -10,7 +10,16 @@ MRERP Core (`approval_domain`) sở hữu các bảng sau:
 - `RequestFile`: metadata tệp; tệp nằm trong volume media `approvals/`;
 - `ApprovalPosition`: vị trí phê duyệt gắn với Employee;
 - `CeoDelegation`: uỷ quyền CEO theo ngày;
-- `ResourceType`: danh mục loại tài nguyên phía ERP.
+- `ResourceType`: danh mục loại tài nguyên phía ERP;
+- `PurchaseCategory`: nhóm hàng của Duyệt chủ trương và người mua (ADR-0100);
+- `RequestQuote`: báo giá của một chủ trương, tệp kèm là một `RequestFile` (ADR-0100).
+
+Mỗi loại yêu cầu đi theo một luồng (`approval_domain.models.FLOWS`). `current_step` là chỉ số bước trong luồng đó:
+- Trình ký, Khác và hai loại tiền cũ: `leader, treasurer, ceo, chief`;
+- `purchase`: `leader, buyer, leader_quote, purchase_head, ceo, receive`;
+- `payment`: `leader, payment_acc, general_acc, chief, ceo, cashier, lock`.
+
+Bước trả về được (`RETURNABLE`): mọi bước của luồng cũ; `leader` và `payment_acc` của `payment`; không bước nào của `purchase`.
 
 Product khác không đọc các bảng này. Nếu CRM cần biết một yêu cầu đã duyệt, CRM tham chiếu mã `YC-xxxx` qua API sau khi có contract riêng.
 
@@ -20,13 +29,17 @@ Product khác không đọc các bảng này. Nếu CRM cần biết một yêu 
 
 | Endpoint | Ghi chú |
 |---|---|
-| `GET form-options/` | Loại tài nguyên đang bật, đường duyệt dự kiến của người gọi, vị trí còn thiếu, các cờ quyền, số việc cần xử lý |
+| `GET form-options/` | Loại tài nguyên đang bật; đường duyệt dự kiến (`routes`) và vị trí còn thiếu (`missing_by_kind`) theo loại; nhóm hàng; chủ trương có thể thanh toán (`payable`); số đề nghị chờ khoá (`pending_lock`); các cờ quyền; số việc cần xử lý |
 | `GET requests/?scope=todo\|mine\|all` | Danh sách phân trang. `todo` gồm việc người gọi duyệt được ngay và yêu cầu của người gọi đang bị từ chối |
 | `POST requests/` (multipart) | Tạo yêu cầu, trường `files` là các tệp |
 | `GET requests/{uuid}/` | Chi tiết: tệp, nhật ký, người đang giữ, các cờ `can_decide`/`can_resubmit`/`can_cancel`, `my_decision`, hạn và lần nhắc tới |
-| `POST requests/{uuid}/decide/` | `{decision: approve\|reject, note, expected_version}` |
+| `POST requests/{uuid}/decide/` | `{decision: approve\|reject\|refuse, note, expected_version, quote?, voucher_no?, confirm_lock?}`. `reject` chỉ ở bước trả về được. `refuse` chỉ ở bước CEO của chủ trương. `quote` bắt buộc ở `leader_quote`, `voucher_no` ở `cashier`, `confirm_lock=true` ở `lock` |
+| `POST requests/{uuid}/quotes/` (multipart) | `{vendor, description?, price, file?, expected_version}`. Chỉ người mua của nhóm hàng, ở bước `buyer`, tối đa 3 |
+| `POST requests/{uuid}/quotes/{uuid}/delete/` | `{expected_version}`. Cùng điều kiện như thêm |
+| `GET\|POST settings/categories/`, `PATCH settings/categories/{uuid}/` | Nhóm hàng `{name, buyer_uuid, is_active}`. CEO và Admin |
 | `POST requests/{uuid}/resubmit/` (multipart) | `{note, files?, expected_version}` |
 | `POST requests/{uuid}/cancel/` | `{expected_version}` |
+| `POST requests/{uuid}/delete/` | `{reason, expected_version}`. Chỉ superuser, trả `204`. Xoá hẳn yêu cầu, `RequestDecision`, `RequestFile` (cascade), tệp trong `approvals/` (sau commit) và `Notification` của yêu cầu. Còn lại audit `approval.request.deleted` |
 | `GET files/{uuid}/download/` | Tải tệp: attachment, `nosniff`, `no-store` |
 | `GET files/{uuid}/preview/` | Chỉ ảnh, hiển thị inline, `no-store` |
 | `GET archive/?year&month&day&kind&status&q` | `summary` (theo loại, nhóm, tài nguyên), `calendar`, `results` (tối đa 500) |
@@ -48,13 +61,17 @@ Lỗi theo định dạng chung `{code, detail, correlation_id, errors?}`:
 | Tạo | Bất kỳ ai có tài khoản đang hoạt động và đang thử việc hoặc chính thức, kể cả CEO và Admin. Yêu cầu của CEO/Admin bỏ bước Leader và bước CEO; không có Team thì bỏ bước Leader |
 | Quyết bước Leader | Leader (`TeamLeadership`) của Team người tạo, trừ chính người tạo |
 | Quyết bước Thủ quỹ | Một trong tối đa 2 Thủ quỹ, hoặc Kế toán thanh toán. Thủ quỹ đang nhận uỷ quyền CEO thì không quyết bước này |
-| Quyết bước CEO | Employee `rank=ceo`, Trợ lý (`ceo_assistant`, ghi `via=ceo_assistant`), hoặc người đang nhận uỷ quyền còn hiệu lực ngày hôm nay |
+| Quyết bước CEO | Employee `rank=ceo`, Trợ lý (`ceo_assistant`, ghi `via=ceo_assistant`; không áp dụng ở Đề nghị thanh toán theo ADR-0104), hoặc người đang nhận uỷ quyền còn hiệu lực ngày hôm nay |
 | Quyết bước cuối | Kế toán trưởng |
-| Luật chung | Không duyệt yêu cầu của mình; không duyệt hai bước khác nhau của cùng yêu cầu; một quyết định cho mỗi người, mỗi bước, mỗi lần trình (ràng buộc unique trong DB) |
+| Bước của Duyệt chủ trương (ADR-0100) | `buyer`: người mua của nhóm hàng. `leader_quote`: Leader của Team người tạo; nếu bước Leader bị bỏ thì chính người tạo. `purchase_head`: Trưởng bộ phận mua. `ceo`: như bước CEO. `receive`: Kế toán thanh toán |
+| Bước của Đề nghị thanh toán (ADR-0100) | Thứ tự theo ADR-0104: `leader`, `purchase_head`, `payment_acc`, `general_acc`, `chief`, `assistant`, `ceo`, `cashier`, `lock`. `purchase_head`: Trưởng bộ phận mua. `assistant`: Trợ lý. `payment_acc`: Kế toán thanh toán. `general_acc`: Kế toán tổng hợp. `chief`, `lock`: Kế toán trưởng. `cashier`: Thủ quỹ. Chỉ người tạo chủ trương đã duyệt mới tạo được, một lần, số tiền không vượt số đã duyệt |
+| Bước không bao giờ bỏ qua | `buyer`, `leader_quote`, `cashier`, `lock`. Không có ai khác người tạo thì `400 errors.route` |
+| Luật chung | Không duyệt yêu cầu của mình; một quyết định cho mỗi người, mỗi bước, mỗi lần trình (ràng buộc unique trong DB). Từ 19/11/2026, người giữ hai vị trí được duyệt cả hai bước (trường `blocked_by_other_step` luôn `false`, giữ lại để không đổi contract) |
 | Trình lại, huỷ | Chỉ người tạo |
-| Xem danh sách và chi tiết | Người tạo; Leader của Team người tạo; người đã từng quyết; Thủ quỹ và Trợ lý khi yêu cầu đã tới bước 2; Kế toán trưởng khi đã tới bước 4; CEO; superuser; người đang duyệt được (ví dụ người nhận uỷ quyền) |
-| Lưu trữ, zip, xem chi tiết và tệp toàn công ty | Thủ quỹ, Kế toán thanh toán, Kế toán trưởng, CEO, superuser |
-| Gán vị trí Kế toán thanh toán và Kế toán trưởng | Chỉ nhận Employee có `job_title="Kế toán"` (400 nếu sai) |
+| Xoá yêu cầu | Chỉ Admin (superuser), bắt buộc lý do (20/11/2026). Chủ trương đã có đề nghị thanh toán thì phải xoá đề nghị thanh toán trước (400) |
+| Xem danh sách và chi tiết | Người tạo; Leader của Team người tạo; người đã từng quyết; CEO; superuser; người đang duyệt được (ví dụ người nhận uỷ quyền). Mỗi vị trí thấy yêu cầu khi `furthest_step` đã tới bước đầu tiên của vị trí đó trong luồng (`POSITION_KEYS`); người mua thấy chủ trương của nhóm hàng mình từ bước `buyer` |
+| Lưu trữ, zip, xem chi tiết và tệp toàn công ty | Thủ quỹ, Kế toán thanh toán, Kế toán tổng hợp, Kế toán trưởng, CEO, superuser |
+| Gán vị trí Kế toán thanh toán, Kế toán tổng hợp và Kế toán trưởng | Chỉ nhận Employee có `job_title="Kế toán"` (400 nếu sai) |
 | Cài đặt vị trí, loại tài nguyên | Quyền `approval_domain.manage_approval_settings` (nhóm People CEO) và superuser |
 | Uỷ quyền | Chỉ Employee `rank=ceo` |
 
@@ -68,6 +85,6 @@ Tài khoản bị khoá, hoặc nhân sự tạm nghỉ hay đã nghỉ, đều 
 
 ## 5. Vận hành
 
-- Migration: `approval_domain` 0001–0002 (seed loại tài nguyên và quyền cho People CEO), `dashboard_domain` 0004 (thêm kind `approval`). Trên VPS phải sao lưu DB rồi chạy `migrate` bằng tay, vì image không tự chạy migration.
+- Migration: `approval_domain` 0001–0002 (seed loại tài nguyên và quyền cho People CEO), 0004 (ADR-0100: nhóm hàng, báo giá, chủ trương và thanh toán), `dashboard_domain` 0004 (thêm kind `approval`). Trên VPS phải sao lưu DB rồi chạy `migrate` bằng tay, vì image không tự chạy migration.
 - Tệp nằm trong volume `mrerp_media_data`, thư mục `approvals/`, và có trong backup.
 - Rollback: tắt menu, hoặc trả về image cũ có schema tương thích. Dữ liệu giữ nguyên.

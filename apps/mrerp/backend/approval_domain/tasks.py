@@ -20,11 +20,11 @@ def emit_reminders_now(now=None):
         step_minutes = working_minutes(item.step_started_at, now)
         n = step_minutes // REMIND_EVERY_MINUTES
         if n >= 1 and holders:
-            _notify(holders, title=f"Nhắc duyệt {item.code}", body=f"{item.title} · chờ {R.STEP_LABELS[item.current_step]}",
+            _notify(holders, title=f"Nhắc duyệt {item.code}", body=f"{item.title} · chờ {item.step_label_at(item.current_step)}",
                     request=item, key=f"approval-remind:{item.pk}:{item.round}:{item.current_step}:{n}")
             sent += 1
         if working_minutes(item.sent_at, now) - item.paused_minutes >= LIMIT_MINUTES:
-            _notify(access.ceo_ids(), title=f"{item.code} quá 8 giờ làm việc", body=f"{item.title} · đang ở {R.STEP_LABELS[item.current_step]}",
+            _notify(access.ceo_ids(), title=f"{item.code} quá 8 giờ làm việc", body=f"{item.title} · đang ở {item.step_label_at(item.current_step)}",
                     request=item, key=f"approval-overdue:{item.pk}")
         if item.due_date and item.due_date <= today and holders:
             _notify(holders, title=f"{item.code} cần xử lý {'hôm nay' if item.due_date == today else 'đã quá ngày'}", body=item.title,

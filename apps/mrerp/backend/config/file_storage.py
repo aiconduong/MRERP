@@ -36,8 +36,21 @@ def _safe_name(name: str) -> str:
     return value[:240]
 
 
-def validate_upload(uploaded_file, *, max_file_size=MAX_FILE_SIZE):
+def validate_upload(uploaded_file, *, max_file_size=MAX_FILE_SIZE, any_type=False):
+    """any_type (Yêu cầu chính thức, user 01/12/2026: "người ta muốn gửi gì lên kệ người ta"): empty files and any
+    type are accepted. A file that fails the type/content checks is kept as application/octet-stream, so it is only
+    ever downloaded (attachment + nosniff), never shown inline. Name and size limits still apply."""
     original_name = _safe_name(uploaded_file.name)
+    if any_type:
+        if uploaded_file.size < 0 or uploaded_file.size > max_file_size:
+            raise ValidationError({"attachments": f"Mỗi file không quá {max_file_size // (1024 * 1024)} MB."})
+        try:
+            if uploaded_file.size == 0:
+                raise ValidationError('empty')
+            return validate_upload(uploaded_file, max_file_size=max_file_size)
+        except ValidationError:
+            uploaded_file.seek(0)
+            return original_name, ".bin", "application/octet-stream"  # stored as .bin; the name keeps its own type
     extension = Path(original_name).suffix.lower()
     if extension not in ALLOWED_EXTENSIONS:
         raise ValidationError({"attachments": f"Loại file {extension or '(không có đuôi)'} không được hỗ trợ."})
@@ -68,8 +81,8 @@ def validate_upload(uploaded_file, *, max_file_size=MAX_FILE_SIZE):
     return original_name, extension, declared
 
 
-def save_upload(uploaded_file, namespace: str, *, max_file_size=MAX_FILE_SIZE) -> dict:
-    original_name, extension, content_type = validate_upload(uploaded_file, max_file_size=max_file_size)
+def save_upload(uploaded_file, namespace: str, *, max_file_size=MAX_FILE_SIZE, any_type=False) -> dict:
+    original_name, extension, content_type = validate_upload(uploaded_file, max_file_size=max_file_size, any_type=any_type)
     relative_path = Path(namespace) / f"{uuid.uuid4().hex}{extension}"
     absolute_path = Path(settings.MEDIA_ROOT) / relative_path
     absolute_path.parent.mkdir(parents=True, exist_ok=True)

@@ -6,7 +6,7 @@
 - Related source of truth: [Yêu cầu Approval](../product/approval-requirements.md), [Contract Approval](../architecture/approval-contract.md), [Nghiệm thu](../testing/approval-acceptance.md), [Identity và authorization](../architecture/identity-and-authorization.md), [Glossary](../glossary.md)
 - Related open decision: OD-30 (kênh WhatsApp), OD-32 (đọc kho tài nguyên Team từ ASSETCONTROL). OD-31 đã đóng ngày 19/11/2026.
 - Supersedes: `Không có`
-- Superseded by: `Không có`
+- Superseded by: một phần [ADR-0100](0100-purchase-approval-and-payment-flow.md) (hai loại tiền thay bằng Duyệt chủ trương và Đề nghị thanh toán)
 - Status rationale: Người dùng đã duyệt mockup và yêu cầu làm thành tính năng; giờ làm việc đã chốt (đóng OD-31). WhatsApp (OD-30) và kho ASSETCONTROL (OD-32) để giai đoạn sau, không chặn bản đầu.
 
 ## Context
@@ -203,6 +203,8 @@ Về sau, nếu CRM cần biết một khoản chi đã được duyệt (ví d�
   - **Ai cũng tạo được yêu cầu**, kể cả CEO và Admin. Yêu cầu của CEO hoặc Admin bỏ cả bước Leader lẫn bước CEO; người không có Team thì bỏ bước Leader.
   - Lưu trữ mở cho Thủ quỹ, Kế toán thanh toán, Kế toán trưởng, CEO và Admin. Trợ lý không xem Lưu trữ, nhưng xem được các yêu cầu đã tới bước CEO.
   - Migration `approval_domain` 0003 giữ người đã gán: vị trí `assistant` cũ đổi thành `payment_accountant`; vị trí "Kế toán" cũ (chỉ để xem Lưu trữ) được bỏ.
+- **Bổ sung 19/11/2026 tối (người dùng chốt):** người giữ hai vị trí (ví dụ Kế toán thanh toán kiêm Trợ lý) được duyệt cả hai bước của cùng một yêu cầu; bỏ luật "không ai duyệt hai bước". Test `RoleMatrixTests` đi trọn luồng với nhiều cách gán vị trí và kiểm mỗi người ở mỗi bước: thấy trong "Cần tôi xử lý", mở được, duyệt được, hoặc không thấy nếu không có quyền.
+- **Bổ sung 20/11/2026 (người dùng chốt):** Admin có quyền xoá một yêu cầu, bắt buộc ghi lý do. Xoá vĩnh viễn yêu cầu, đường duyệt, tệp bằng chứng và thông báo; chỉ giữ một dòng audit. Không có migration.
 - Source of truth chi tiết: [yêu cầu](../product/approval-requirements.md), [contract và quyền](../architecture/approval-contract.md), [nghiệm thu](../testing/approval-acceptance.md).
 
 ## Consequences

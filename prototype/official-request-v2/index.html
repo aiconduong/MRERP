@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yêu cầu v2 · Chủ trương và Thanh toán · Mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
+<style>
+/* Mockup only. Yellow Thread tokens copied from DESIGN.md; not production code. */
+:root{
+  --thread:#ffc400; --thread-hover:#e8b200; --thread-wash:#fff9df; --thread-focus:rgba(255,196,0,.36);
+  --carbon:#090909; --ink:#11110f; --white:#fff; --paper:#fbfbf8; --mineral:#f5f5f1;
+  --line:#deded7; --field-line:#d5d5ce; --muted:#686863; --ochre:#816100;
+  --ok:#28a745; --ok-ink:#1d7a33; --warn:#f08a22; --warn-ink:#9a5310; --danger:#a83b32; --danger-wash:#fbf1f0;
+  --display:"Barlow Condensed",sans-serif; --body:"DM Sans",sans-serif;
+  --bar:78px; --rail:196px; --drawer:372px;
+  --ease:cubic-bezier(.16,1,.3,1);
+}
+*{box-sizing:border-box}
+html{color-scheme:light}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 13px/1.5 var(--body);-webkit-font-smoothing:antialiased}
+::selection{background:var(--thread);color:var(--carbon)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--thread-focus);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* product bar */
+.bar{position:fixed;inset:0 0 auto 0;height:var(--bar);background:var(--carbon);color:#fff;display:flex;align-items:stretch;z-index:20}
+.brand{width:var(--rail);display:flex;align-items:center;gap:10px;padding:0 20px;border-right:1px solid #1d1d1b}
+.badge{width:40px;height:40px;border-radius:50%;background:var(--thread);color:var(--carbon);display:grid;place-items:center;font:800 13px var(--display);letter-spacing:.02em}
+.brand b{font:800 20px/1 var(--display);letter-spacing:.01em}
+.products{display:flex}
+.products span{display:flex;align-items:center;padding:0 22px;font:700 12px var(--body);letter-spacing:.02em;color:#9a9a94;border-right:1px solid #1d1d1b}
+.products span[aria-current]{color:var(--thread);box-shadow:inset 0 -3px 0 var(--thread)}
+.persona{margin-left:auto;display:flex;align-items:center;gap:10px;padding:0 20px;font:700 12px var(--body);color:#c9c9c2}
+.persona select{height:38px;min-width:240px;background:#1a1a18;border:1px solid #33332f;border-radius:6px;color:#fff;padding:0 10px}
+
+/* rail */
+.rail{position:fixed;top:var(--bar);bottom:0;left:0;width:var(--rail);background:var(--white);border-right:1px solid var(--line);padding:16px 10px;display:grid;align-content:start;gap:2px;z-index:10}
+.rail a{display:flex;align-items:center;gap:12px;height:44px;padding:0 12px;border-radius:5px;color:var(--ink);text-decoration:none;font:700 12px var(--body);letter-spacing:.02em}
+.rail a:hover{background:var(--mineral)}
+.rail a[aria-current]{background:var(--mineral);box-shadow:inset 4px 0 0 var(--thread)}
+.rail a b{margin-left:auto;min-width:22px;height:20px;padding:0 6px;border-radius:3px;background:var(--carbon);color:var(--thread);font:700 11px/20px var(--body);text-align:center}
+
+/* workspace */
+main{margin:var(--bar) 0 0 var(--rail);min-height:calc(100dvh - var(--bar))}
+.stage{padding:28px 40px 0;display:flex;align-items:flex-end;gap:24px;flex-wrap:wrap;border-bottom:1px solid var(--line);background:var(--white)}
+.stage-id{flex:1;min-width:280px;padding-bottom:18px}
+.stage h1{margin:0;font:800 48px/1 var(--display);letter-spacing:-.025em}
+.stage p{margin:8px 0 0;max-width:68ch;color:var(--muted)}
+.stage p strong{color:var(--ink)}
+.stage-act{padding-bottom:18px}
+.tabs{flex-basis:100%;display:flex;gap:28px;overflow-x:auto;scrollbar-width:none}
+.tabs button{position:relative;border:0;background:none;padding:12px 0 14px;font:700 12px var(--body);letter-spacing:.02em;color:var(--muted);white-space:nowrap;display:flex;align-items:center;gap:8px}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected=true]{color:var(--ink);box-shadow:inset 0 -3px 0 var(--thread)}
+.tabs .count{min-width:20px;height:18px;padding:0 5px;border-radius:3px;background:var(--carbon);color:var(--thread);font-size:11px;line-height:18px;text-align:center}
+
+/* buttons and fields */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 14px;border:1px solid transparent;border-radius:5px;background:var(--mineral);font:700 12px var(--body);letter-spacing:.02em;transition:background .15s}
+.btn:hover{background:#ecece6}
+.btn.primary{background:var(--thread);color:var(--carbon)}
+.btn.primary:hover{background:var(--thread-hover)}
+.btn.lg{height:48px;padding:0 19px}
+.btn.danger{background:var(--white);border-color:var(--danger);color:var(--danger)}
+.btn.danger:hover{background:var(--danger-wash)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.field{display:grid;gap:6px}
+.field>span{font:700 12px var(--body);letter-spacing:.02em}
+.field>span em{font-weight:400;font-style:normal;color:var(--muted);letter-spacing:0}
+.field input,.field select,.field textarea,.act textarea,.act input[type=text]{width:100%;min-height:44px;border:1px solid var(--field-line);border-radius:6px;background:var(--white);padding:10px 12px}
+.field textarea,.act textarea{min-height:72px;resize:vertical}
+.field input[type=file]{padding:9px 12px}
+
+/* ledger + drawer layout */
+.work{display:grid;grid-template-columns:minmax(0,1fr) var(--drawer);min-height:calc(100dvh - var(--bar) - 150px)}
+.ledger{min-width:0;background:var(--white)}
+.alert{display:flex;gap:12px;align-items:flex-start;margin:16px 24px 0;padding:12px 14px;border:1px solid #e6c5c1;border-radius:6px;background:var(--danger-wash);color:var(--danger)}
+.alert p{margin:0;color:var(--ink)}
+.alert b{color:var(--danger)}
+table{width:100%;border-collapse:collapse}
+thead th{position:sticky;top:var(--bar);background:var(--white);text-align:left;font:700 11px var(--body);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:14px 16px 10px;border-bottom:1px solid var(--line);z-index:1}
+th.r,td.r{text-align:right}
+tbody tr{height:68px;border-bottom:1px solid var(--mineral);cursor:pointer;transition:background .15s}
+tbody tr:hover{background:var(--thread-wash)}
+tbody tr[aria-selected=true]{background:var(--carbon);color:var(--thread);box-shadow:inset 0 0 0 1px var(--thread)}
+tbody tr[aria-selected=true] .meta,tbody tr[aria-selected=true] .who{color:#d9d3b8}
+tbody tr[aria-selected=true] .kind{border-color:#5a5a52;color:var(--thread)}
+td{padding:10px 16px;vertical-align:middle}
+td:first-child{padding-left:24px}
+.code{font:700 13px var(--body);display:block}
+.kind{display:inline-block;margin-top:3px;padding:0 6px;border:1px solid var(--line);border-radius:2px;font:700 10px/18px var(--body);letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.kind.tt{color:var(--ochre);border-color:#e7d6a4}
+.title{font-weight:500}
+.meta,.who{display:block;color:var(--muted);font-size:12px}
+.status{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:12px}
+.status i{width:9px;height:9px;flex:none;background:var(--thread);outline:1px solid var(--carbon);outline-offset:-1px}
+.status.ok i{background:var(--ok);outline:0}.status.ok{color:var(--ok-ink)}
+.status.bad i{background:var(--danger);outline:0}.status.bad{color:var(--danger)}
+.status.warn i{background:var(--warn);outline:0}.status.warn{color:var(--warn-ink)}
+.status.done i{background:var(--carbon);outline:0}
+tbody tr[aria-selected=true] .status{color:var(--thread)}
+.empty{padding:56px 24px;text-align:center;color:var(--muted)}
+.empty strong{display:block;font:800 26px/1 var(--display);color:var(--ink);margin-bottom:8px}
+
+.drawer{background:var(--white);border-left:1px solid var(--line);box-shadow:-16px 0 46px rgba(0,0,0,.05);min-width:0}
+.drawer-in{position:sticky;top:var(--bar);max-height:calc(100dvh - var(--bar));overflow:auto}
+.band{background:var(--thread);color:var(--carbon);padding:24px 24px 20px;position:relative}
+.band small{font:700 12px var(--body);letter-spacing:.02em}
+.band h2{margin:6px 0 12px;font:700 34px/.95 var(--display);letter-spacing:-.02em;padding-right:28px}
+.band .status{color:var(--carbon)}
+.band .status i{outline:1px solid var(--carbon)}
+.close{display:none;position:absolute;top:14px;right:14px;border:0;background:none;padding:6px}
+.sec{padding:18px 24px;border-bottom:1px solid var(--mineral)}
+.sec h3{margin:0 0 10px;font:700 11px var(--body);letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+dl{display:grid;grid-template-columns:118px 1fr;gap:8px 12px;margin:0}
+dt{color:var(--muted)}dd{margin:0}
+.amount{font:800 26px/1 var(--display);letter-spacing:-.01em}
+.locked{display:flex;gap:10px;align-items:center;margin:0 24px 0;padding:12px 14px;background:var(--carbon);color:var(--thread);font-weight:700;border-radius:5px}
+.act{padding:18px 24px;border-bottom:1px solid var(--line);background:var(--paper)}
+.act h3{margin:0 0 4px;font:700 20px/1.1 var(--display);letter-spacing:-.01em;color:var(--ink);text-transform:none}
+.act p{margin:0 0 12px;color:var(--muted)}
+.act .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.act .hint{margin:10px 0 0;font-size:12px;color:var(--muted)}
+.act .why{margin:0 0 12px;padding:10px 12px;border:1px solid #e6c5c1;border-radius:6px;background:var(--danger-wash)}
+.check{display:flex;align-items:center;gap:10px;min-height:36px;cursor:pointer}
+.check input{width:16px;height:16px;accent-color:var(--carbon);margin:0}
+.quotes{display:grid;gap:6px}
+.quote{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;min-height:48px;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--white)}
+label.quote{cursor:pointer}
+label.quote:has(input:checked){border-color:var(--carbon);box-shadow:inset 0 0 0 1px var(--carbon);background:var(--thread-wash)}
+.quote input{accent-color:var(--carbon);margin:0}
+.quote small{display:block;color:var(--muted)}
+.qadd{display:grid;grid-template-columns:1fr 1fr 120px;gap:6px;margin-top:8px}
+.qadd input{min-height:40px;border:1px solid var(--field-line);border-radius:6px;padding:0 10px;background:var(--white)}
+
+/* approval path */
+.path{list-style:none;margin:0;padding:0}
+.path li{position:relative;display:grid;grid-template-columns:22px 1fr;gap:10px;padding:0 0 14px}
+.path li::before{content:"";position:absolute;left:5px;top:16px;bottom:0;width:1px;background:var(--line)}
+.path li:last-child::before{display:none}
+.path .mk{width:11px;height:11px;margin-top:4px;border:1px solid var(--field-line);background:var(--white)}
+.path li.done .mk{background:var(--carbon);border-color:var(--carbon)}
+.path li.now .mk{background:var(--thread);border-color:var(--carbon);box-shadow:0 0 0 3px var(--thread-focus)}
+.path li.back .mk{background:var(--danger);border-color:var(--danger)}
+.path li.skip .mk{border-style:dashed}
+.path li.skip b{color:var(--muted);font-weight:500;text-decoration:line-through}
+.path b{display:block;font-weight:700}
+.path span{display:block;color:var(--muted);font-size:12px}
+.path li.now b{color:var(--ink)}
+.log{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.log li{display:grid;grid-template-columns:72px 1fr;gap:10px}
+.log time{color:var(--muted);font-size:12px}
+.log span{display:block;color:var(--muted);font-size:12px}
+.parentlink{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 24px;padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:var(--white)}
+
+/* create form */
+.formwrap{padding:28px 40px 48px;background:var(--white);min-height:calc(100dvh - var(--bar) - 150px)}
+.form{max-width:760px;display:grid;gap:18px}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.choice button{text-align:left;padding:16px;border:1px solid var(--line);border-radius:6px;background:var(--white);display:grid;gap:4px}
+.choice button:hover{background:var(--mineral)}
+.choice button[aria-pressed=true]{border-color:var(--carbon);box-shadow:inset 0 0 0 1px var(--carbon),inset 0 -3px 0 var(--thread)}
+.choice b{font:800 22px/1 var(--display)}
+.choice span{color:var(--muted)}
+.blocked{padding:14px 16px;border:1px solid #e6c5c1;border-radius:6px;background:var(--danger-wash)}
+.form .row{display:flex;gap:8px}
+
+/* flow map */
+.flow{padding:28px 40px 48px;background:var(--white);display:grid;gap:28px}
+.lanes{display:grid;grid-template-columns:1fr 64px 1fr;align-items:start}
+.lane h2{margin:0;font:800 34px/.95 var(--display);letter-spacing:-.02em}
+.lane>p{margin:6px 0 16px;color:var(--muted)}
+.lane ol{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.lane li{display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--mineral)}
+.lane li .n{font:800 18px/1 var(--display);color:var(--muted)}
+.lane li .who{font-size:12px;text-align:right}
+.lane li.gate-row{background:var(--thread-wash)}
+.lane .tag{display:inline-block;margin-left:6px;padding:0 5px;border-radius:2px;background:var(--carbon);color:var(--thread);font:700 10px/16px var(--body);letter-spacing:.03em;vertical-align:1px}
+.bridge{align-self:stretch;display:grid;place-items:center}
+.bridge div{writing-mode:vertical-rl;transform:rotate(180deg);font:700 11px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--ochre);border-left:3px solid var(--thread);padding:0 8px 0 0}
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line)}
+.rules section{padding:18px 20px 4px 0}
+.rules section+section{padding-left:20px;border-left:1px solid var(--line)}
+.rules h3{margin:0 0 6px;font:800 20px/1.05 var(--display)}
+.rules p{margin:0 0 10px;color:var(--ink)}
+.rules p span{color:var(--muted)}
+.pending{color:var(--warn-ink);font-weight:700}
+
+/* open questions */
+.open{padding:28px 40px 48px;background:var(--white)}
+.open h2{margin:0 0 4px;font:800 34px/.95 var(--display)}
+.open>p{margin:0 0 18px;color:var(--muted)}
+.qs{list-style:none;margin:0;padding:0;border-top:1px solid var(--line);max-width:920px;counter-reset:q}
+.qs li{counter-increment:q;display:grid;grid-template-columns:40px 1fr auto;gap:12px;padding:14px 0;border-bottom:1px solid var(--mineral)}
+.qs li::before{content:counter(q);font:800 22px/1 var(--display);color:var(--muted)}
+.qs b{display:block}
+.qs span{color:var(--muted)}
+.qs .st{font:700 11px var(--body);letter-spacing:.03em;text-transform:uppercase;color:var(--ochre);white-space:nowrap}
+.qs .st.later{color:var(--muted)}
+
+.toast{position:fixed;right:20px;bottom:20px;z-index:40;display:flex;gap:10px;align-items:center;background:var(--carbon);color:#fff;padding:12px 16px;border-radius:5px;box-shadow:0 8px 24px rgba(0,0,0,.18);opacity:0;transform:translateY(6px);transition:opacity .2s var(--ease),transform .2s var(--ease);pointer-events:none}
+.toast svg{color:var(--thread)}
+.toast.on{opacity:1;transform:none}
+.scrim{display:none}
+
+.kind,.code,td.r{white-space:nowrap}
+/* Ledger beside the drawer gets narrow: rows switch to a two-line record. */
+@media (max-width:1280px){
+  .products span:nth-child(n+3){display:none}
+  thead{display:none}
+  tbody tr{display:grid;grid-template-columns:1fr auto;gap:4px 16px;padding:14px 24px;height:auto}
+  td{padding:0}
+  td:first-child{padding-left:0;grid-column:1/-1;display:flex;gap:8px;align-items:center}
+  td:first-child .kind{margin:0}
+  td.r{grid-row:2;grid-column:2;align-self:start;font-weight:700}
+  td.st{grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+}
+@media (max-width:980px){
+  :root{--bar:68px;--rail:68px}
+  .brand{padding:0 14px}.brand b,.products{display:none}
+  .rail a{justify-content:center;padding:0}.rail a span,.rail a b{display:none}
+  .stage,.formwrap,.flow,.open{padding-left:24px;padding-right:24px}
+  .work{grid-template-columns:1fr}
+  .drawer{position:fixed;top:var(--bar);right:0;bottom:0;width:min(420px,calc(100vw - var(--rail)));z-index:30;transform:translateX(100%);transition:transform .22s var(--ease);border-left:1px solid var(--line)}
+  .drawer{box-shadow:none;visibility:hidden}
+  body.drawer-open .drawer{transform:none;visibility:visible;box-shadow:-16px 0 46px rgba(0,0,0,.12)}
+  body.drawer-open .scrim{display:block;position:fixed;inset:var(--bar) 0 0 var(--rail);background:rgba(9,9,9,.18);z-index:25}
+  .drawer-in{position:static;max-height:none;height:100%}
+  .close{display:block}
+  .lanes{grid-template-columns:1fr}.bridge{padding:14px 0}.bridge div{writing-mode:horizontal-tb;transform:none;border-left:0;border-top:3px solid var(--thread);padding:8px 0 0}
+  .rules{grid-template-columns:1fr}.rules section+section{padding-left:0;border-left:0;border-top:1px solid var(--line)}
+}
+@media (max-width:640px){
+  .persona span{display:none}.persona{padding:0 12px}.persona select{min-width:0;width:min(210px,52vw)}
+  .stage{padding-top:20px}.stage h1{font-size:40px}.stage-act{padding-bottom:0;width:100%}.stage-act .btn{width:100%}
+  .stage,.formwrap,.flow,.open{padding-left:16px;padding-right:16px}
+  .tabs{gap:20px}
+  tbody tr{padding:12px 16px}
+  td.st .who{display:none}
+  .choice{grid-template-columns:1fr}
+  .qadd{grid-template-columns:1fr 1fr}.qadd input:last-child{grid-column:1/-1}
+  .qs li{grid-template-columns:28px 1fr}.qs .st{grid-column:2}
+  .lane li{grid-template-columns:26px 1fr}.lane li .who{grid-column:2;text-align:left}
+  dl{grid-template-columns:100px 1fr}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><span class="badge" aria-hidden="true">MR</span><b>MR ECOM</b></div>
+  <nav class="products" aria-label="Sản phẩm"><span aria-current="page">MRERP</span><span>MRECRM</span><span>ASSETCONTROL</span></nav>
+  <label class="persona"><span>Xem như</span><select id="who" aria-label="Xem mockup như người dùng"></select></label>
+</header>
+<nav class="rail" aria-label="Điều hướng">
+  <a href="#"><svg class="i" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg><span>Tổng quan</span></a>
+  <a href="#"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c1.9.8 3 2.6 3 6"/></svg><span>Nhân sự</span></a>
+  <a href="#"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="1"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span>Nghỉ phép</span></a>
+  <a href="#" aria-current="page"><svg class="i" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h4"/></svg><span>Yêu cầu</span><b id="railCount"></b></a>
+  <a href="#"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Tài liệu</span></a>
+</nav>
+<main>
+  <div class="stage">
+    <div class="stage-id"><h1>Yêu cầu</h1>
+      <p><strong>Chủ trương</strong> quyết định có được mua hay không. <strong>Thanh toán</strong> chỉ tạo được từ một chủ trương CEO đã duyệt.</p></div>
+    <div class="stage-act"><button class="btn primary lg" id="newBtn"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Tạo yêu cầu</button></div>
+    <nav class="tabs" role="tablist" id="tabs" aria-label="Danh mục yêu cầu"></nav>
+  </div>
+  <section id="view"></section>
+</main>
+<div class="scrim" data-close="1"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+// ---------- icons (one stroke family, 1.8) ----------
+const ICON = {
+  check:'<path d="m5 12 4.5 4.5L19 7"/>',
+  lock:'<rect x="5" y="11" width="14" height="9" rx="1"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  alert:'<path d="M12 4 3 20h18z"/><path d="M12 10v4M12 17v.01"/>',
+  x:'<path d="M6 6l12 12M18 6 6 18"/>',
+  link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+};
+const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
+
+// ---------- people and positions (illustrative) ----------
+const P = {
+  ngoc:{name:'Ngọc', role:'Nhân sự Team EDU', team:'EDU'},
+  lead:{name:'Thế Anh', role:'Leader Team EDU', team:'EDU', leader:true},
+  hc_vt:{name:'Hoa', role:'HC · mua vật tư'},
+  hc_an:{name:'Lan', role:'HC · mua đồ ăn uống'},
+  tp_mua:{name:'Minh', role:'Trưởng bộ phận mua'},
+  kttt:{name:'Thảo', role:'KT thanh toán'},
+  ktth:{name:'Vy', role:'KT tổng hợp'},
+  ktt:{name:'Huyền', role:'Kế toán trưởng'},
+  ceo:{name:'CEO', role:'Giám đốc'},
+  quy:{name:'Hương', role:'Thủ quỹ'},
+  troly:{name:'Trang', role:'Trợ lý (thay Thủ quỹ)'},
+};
+const nm = k => `${P[k].name} · ${P[k].role}`;
+const CATEGORIES = {vattu:{label:'Vật tư, thiết bị', buyer:'hc_vt'}, anuong:{label:'Đồ ăn uống (trà sữa…)', buyer:'hc_an'}, tainguyen:{label:'Tài nguyên (Gmail, Via, ChatGPT…)', buyer:'hc_vt'}};
+const CP_STEPS = [
+  {key:'lead', label:'Leader nhận xét', who:r=>'lead', act:'Đồng ý hoặc đề nghị đổi loại'},
+  {key:'buyer', label:'Bộ phận mua gửi báo giá', who:r=>CATEGORIES[r.category].buyer, act:'Up 1–3 báo giá'},
+  {key:'lead2', label:'Leader xác nhận báo giá', who:r=>'lead', act:'Chọn một báo giá'},
+  {key:'tp_mua', label:'Trưởng bộ phận mua xác nhận', who:r=>'tp_mua', act:'Xác nhận'},
+  {key:'ceo', label:'CEO duyệt chủ trương', who:r=>'ceo', act:'Duyệt / không duyệt'},
+  {key:'kt', label:'Kế toán nhận, chuẩn bị nguồn tiền', who:r=>'kttt', act:'Xác nhận đã nhận'},
+];
+const TT_STEPS = [
+  {key:'lead', label:'Leader bộ phận', who:r=>'lead', act:'Đồng ý / yêu cầu bổ sung'},
+  {key:'kttt', label:'KT thanh toán', who:r=>'kttt', act:'Kiểm chứng từ / yêu cầu bổ sung'},
+  {key:'ktth', label:'KT tổng hợp', who:r=>'ktth', act:'Kiểm tổng hợp'},
+  {key:'ktt', label:'Kế toán trưởng', who:r=>'ktt', act:'Đồng ý'},
+  {key:'ceo', label:'CEO duyệt thanh toán', who:r=>'ceo', act:'Duyệt'},
+  {key:'quy', label:'Quỹ chi tiền', who:r=>r.by==='quy'?'troly':'quy', act:'Đã chi, ghi phiếu chi'},
+  {key:'lock', label:'Kế toán trưởng khoá hoàn tất', who:r=>'ktt', act:'Đối chiếu và khoá'},
+];
+// Leader tự đề xuất, hoặc người không thuộc Team: bỏ bước Leader.
+const skipLead = r => P[r.by].leader || !P[r.by].team;
+const allSteps = r => r.kind==='cp' ? CP_STEPS : TT_STEPS;
+const steps = r => allSteps(r).filter(s => !(s.key==='lead' && skipLead(r)));
+// Chỉ luồng thanh toán, chỉ Leader và KT thanh toán được trả về.
+const canReturn = (r, s) => r.kind==='tt' && (s.key==='lead' || s.key==='kttt');
+
+// ---------- sample data ----------
+let seq = 7;
+const now = '20/11 09:10';
+let R = [
+  {code:'CT-0003', kind:'cp', title:'Máy in văn phòng EDU', category:'vattu', by:'ngoc', step:2, status:'open', content:'Máy in cũ hỏng, cần máy in laser A4.',
+   quotes:[{vendor:'Phong Vũ',item:'Canon LBP2900',price:3290000},{vendor:'An Phát',item:'Brother HL-L2321D',price:2990000}], chosen:null,
+   log:[{s:'Gửi đề xuất',by:'ngoc',t:'19/11 14:02'},{s:'Leader nhận xét: đồng ý',by:'lead',t:'19/11 15:10'},{s:'Gửi 2 báo giá',by:'hc_vt',t:'20/11 08:30'}]},
+  {code:'TT-0005', kind:'tt', title:'Thanh toán trà sữa họp team', parent:'CT-0002', by:'ngoc', amount:1100000, step:5, status:'open', content:'Hoá đơn Phúc Long đính kèm.',
+   log:[{s:'Gửi đề nghị thanh toán',by:'ngoc',t:'20/11 08:00'},{s:'Leader đồng ý',by:'lead',t:'20/11 08:05'},{s:'KT thanh toán đồng ý',by:'kttt',t:'20/11 08:20'},{s:'KT tổng hợp đồng ý',by:'ktth',t:'20/11 08:40'},{s:'Kế toán trưởng đồng ý',by:'ktt',t:'20/11 08:55'},{s:'CEO duyệt',by:'ceo',t:'20/11 09:00'}]},
+  {code:'TT-0004', kind:'tt', title:'Thanh toán 3 tài khoản ChatGPT', parent:'CT-0001', by:'ngoc', amount:1500000, step:6, status:'open', content:'Đã chi, chờ khoá.',
+   log:[{s:'Gửi',by:'ngoc',t:'17/11'},{s:'Leader đồng ý',by:'lead',t:'17/11'},{s:'KT thanh toán đồng ý',by:'kttt',t:'17/11'},{s:'KT tổng hợp đồng ý',by:'ktth',t:'18/11'},{s:'Kế toán trưởng đồng ý',by:'ktt',t:'18/11'},{s:'CEO duyệt',by:'ceo',t:'18/11'},{s:'Đã chi · phiếu chi PC-112',by:'quy',t:'18/11'}]},
+  {code:'TT-0007', kind:'tt', title:'Thanh toán màn hình phụ', parent:'CT-0005', by:'lead', amount:2800000, step:0, status:'open', content:'Hoá đơn Phong Vũ.',
+   log:[{s:'Gửi đề nghị thanh toán',by:'lead',t:'20/11 08:30'}]},
+  {code:'TT-0006', kind:'tt', title:'Thanh toán két đựng tiền', parent:'CT-0004', by:'quy', amount:4200000, step:4, status:'open', content:'Hoá đơn Hoà Phát.',
+   log:[{s:'Gửi đề nghị thanh toán',by:'quy',t:'19/11'},{s:'KT thanh toán đồng ý',by:'kttt',t:'19/11'},{s:'KT tổng hợp đồng ý',by:'ktth',t:'19/11'},{s:'Kế toán trưởng đồng ý',by:'ktt',t:'20/11'},{s:'CEO duyệt',by:'ceo',t:'20/11 08:50'}]},
+  {code:'CT-0002', kind:'cp', title:'Trà sữa họp team tháng 11', category:'anuong', by:'ngoc', step:5, status:'approved', content:'20 ly cho buổi họp 22/11.',
+   quotes:[{vendor:'Phúc Long',item:'20 ly size M',price:1100000}], chosen:0,
+   log:[{s:'Gửi đề xuất',by:'ngoc',t:'18/11'},{s:'Leader đồng ý',by:'lead',t:'18/11'},{s:'Gửi 1 báo giá',by:'hc_an',t:'18/11'},{s:'Leader chọn Phúc Long',by:'lead',t:'18/11'},{s:'Trưởng bộ phận mua xác nhận',by:'tp_mua',t:'19/11'},{s:'CEO duyệt chủ trương',by:'ceo',t:'19/11'},{s:'Kế toán đã nhận',by:'kttt',t:'19/11'}]},
+  {code:'CT-0005', kind:'cp', title:'Màn hình phụ cho Leader EDU', category:'vattu', by:'lead', step:4, status:'approved', content:'Màn 24 inch.', quotes:[{vendor:'Phong Vũ',item:'Dell 24"',price:2800000}], chosen:0,
+   log:[{s:'Gửi đề xuất',by:'lead',t:'16/11'},{s:'Đã duyệt đủ các bước',by:'kttt',t:'17/11'}]},
+  {code:'CT-0004', kind:'cp', title:'Két đựng tiền mới', category:'vattu', by:'quy', step:4, status:'approved', content:'Két cũ hỏng khoá.', quotes:[{vendor:'Hoà Phát',item:'Két KS35',price:4200000}], chosen:0,
+   log:[{s:'Gửi đề xuất',by:'quy',t:'16/11'},{s:'Đã duyệt đủ các bước',by:'kttt',t:'17/11'}]},
+  {code:'CT-0001', kind:'cp', title:'3 tài khoản ChatGPT', category:'tainguyen', by:'ngoc', step:5, status:'approved', content:'Gia hạn tháng 11.', quotes:[{vendor:'OpenAI',item:'ChatGPT Plus × 3',price:1500000}], chosen:0,
+   log:[{s:'Gửi đề xuất',by:'ngoc',t:'15/11'},{s:'Đã duyệt đủ các bước',by:'kttt',t:'16/11'}]},
+];
+let me = 'ngoc', tab = 'todo', selected = null, draft = null, drawerOpen = false;
+
+// ---------- helpers ----------
+const $ = s => document.querySelector(s);
+const vnd = n => n==null ? '—' : n.toLocaleString('vi-VN')+' đ';
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const holder = r => r.status==='open' ? steps(r)[r.step]?.who(r) : r.status==='returned' ? r.by : null;
+const isLockWait = r => r.kind==='tt' && r.status==='open' && steps(r)[r.step].key==='lock';
+const amountOf = r => r.kind==='cp' ? (r.chosen!=null ? r.quotes[r.chosen].price : null) : r.amount;
+function statusHtml(r){
+  const [cls, label] = r.status==='approved' ? ['ok','Đã duyệt chủ trương']
+    : r.status==='done' ? ['done','Đã khoá hoàn tất']
+    : r.status==='returned' ? ['bad','Trả về bổ sung']
+    : r.status==='rejected' ? ['bad', r.cancelled ? 'Đã huỷ' : 'Không duyệt']
+    : isLockWait(r) ? ['warn','Đã chi · chờ khoá']
+    : ['', steps(r)[r.step].label];
+  return `<span class="status ${cls}"><i aria-hidden="true"></i>${esc(label)}</span>`;
+}
+let toastTimer;
+function toast(t){const e=$('#toast');e.innerHTML=ic('check')+esc(t);e.classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.classList.remove('on'),2400)}
+const todo = () => R.filter(r=>holder(r)===me);
+const narrow = () => matchMedia('(max-width:980px)').matches;
+
+// ---------- render ----------
+function render(){
+  $('#who').innerHTML = Object.keys(P).map(k=>`<option value="${k}" ${k===me?'selected':''}>${esc(nm(k))}</option>`).join('');
+  const n = todo().length;
+  $('#railCount').textContent = n || ''; $('#railCount').hidden = !n;
+  const tabs = [['todo','Cần tôi xử lý',n],['cp','Chủ trương'],['tt','Thanh toán'],['flow','Luồng & quyền'],['open','Điểm cần chốt']];
+  $('#tabs').innerHTML = tabs.map(([k,l,c])=>`<button role="tab" aria-selected="${tab===k}" data-tab="${k}">${l}${c?`<span class="count">${c}</span>`:''}</button>`).join('');
+  document.body.classList.toggle('drawer-open', drawerOpen && ['todo','cp','tt'].includes(tab));
+  if (tab==='new') return renderNew();
+  if (tab==='flow') return renderFlow();
+  if (tab==='open') return renderOpen();
+  const rows = tab==='todo' ? todo() : R.filter(r=>r.kind===tab);
+  if (selected && !rows.find(r=>r.code===selected)) selected = null;
+  if (!selected && rows[0] && !narrow()) selected = rows[0].code;
+  const lockWait = me==='ktt' ? R.filter(isLockWait).length : 0;
+  $('#view').innerHTML = `<div class="work"><div class="ledger">
+    ${lockWait ? `<div class="alert" role="alert">${ic('alert')}<p><b>${lockWait} đề nghị thanh toán đã chi nhưng chưa khoá.</b> Việc này tính là chưa xử lý cho tới khi bạn đối chiếu và khoá.</p></div>`:''}
+    ${rows.length ? `<table><thead><tr><th>Mã</th><th>Nội dung</th><th class="r">Số tiền</th><th>Trạng thái</th></tr></thead><tbody>
+      ${rows.map(r=>`<tr data-code="${r.code}" aria-selected="${r.code===selected}" tabindex="0">
+        <td><span class="code">${r.code}</span><span class="kind ${r.kind}">${r.kind==='cp'?'Chủ trương':'Thanh toán'}</span></td>
+        <td><span class="title">${esc(r.title)}</span><span class="meta">${esc(nm(r.by))}${r.parent?` · theo ${r.parent}`:''}</span></td>
+        <td class="r num">${vnd(amountOf(r))}</td>
+        <td class="st">${statusHtml(r)}${holder(r)?`<span class="who">${esc(nm(holder(r)))}</span>`:''}</td></tr>`).join('')}
+      </tbody></table>`
+    : `<div class="empty"><strong>${tab==='todo'?'Không có việc chờ bạn':'Chưa có yêu cầu'}</strong>Đổi người ở ô "Xem như" phía trên để đi qua luồng của từng vai.</div>`}
+    </div><aside class="drawer" aria-label="Chi tiết yêu cầu"><div class="drawer-in">${selected ? drawer(R.find(r=>r.code===selected)) : '<div class="empty">Chọn một yêu cầu để xem đường duyệt</div>'}</div></aside></div>`;
+}
+
+function pathHtml(r){
+  const list = steps(r), all = allSteps(r);
+  let i = -1;
+  const items = all.map(s=>{
+    if (s.key==='lead' && skipLead(r)) return `<li class="skip"><div class="mk"></div><div><b>${esc(s.label)}</b><span>Bỏ qua · ${P[r.by].leader?'người đề xuất là Leader':'người đề xuất không thuộc Team'}</span></div></li>`;
+    i++;
+    const cls = r.status==='approved'||r.status==='done' ? 'done' : i<r.step ? 'done' : i===r.step && r.status==='open' ? 'now' : i===r.step && r.status==='returned' ? 'back' : '';
+    return `<li class="${cls}"><div class="mk"></div><div><b>${esc(s.label)}</b><span>${esc(nm(s.who(r)))}${cls==='now'?' · đang chờ':cls==='back'?' · đã trả về':''}</span></div></li>`;
+  });
+  return `<ol class="path"><li class="done"><div class="mk"></div><div><b>Người đề xuất gửi</b><span>${esc(nm(r.by))}</span></div></li>${items.join('')}</ol>`;
+}
+
+function actionHtml(r){
+  const s = steps(r)[r.step];
+  if (holder(r)!==me) return '';
+  if (r.status==='returned') return `<div class="act"><h3>Bổ sung rồi trình lại</h3>
+    <div class="why"><b>Lý do trả về:</b> ${esc(r.returnNote)}</div>
+    <label class="field"><span>Đã sửa hoặc bổ sung gì</span><textarea id="note"></textarea></label>
+    <div class="row"><button class="btn primary" data-do="resubmit">Trình lại</button><button class="btn" data-do="cancel">Huỷ yêu cầu</button></div>
+    <p class="hint">Trình lại sẽ về thẳng ${esc(nm(r.returnedBy))}.</p></div>`;
+  if (r.kind==='cp' && s.key==='buyer') return `<div class="act"><h3>Gửi báo giá để Leader chọn</h3><p>Tối đa 3 báo giá, mỗi báo giá kèm tệp.</p>
+    <div class="quotes">${(r.quotes||[]).map(q=>`<div class="quote"><span>${ic('check')}</span><span>${esc(q.vendor)}<small>${esc(q.item)}</small></span><b class="num">${vnd(q.price)}</b></div>`).join('')}</div>
+    ${(r.quotes||[]).length<3?`<div class="qadd"><input id="qv" placeholder="Nhà cung cấp" aria-label="Nhà cung cấp"><input id="qi" placeholder="Hàng, quy cách" aria-label="Hàng, quy cách"><input id="qp" inputmode="numeric" placeholder="Giá (đ)" aria-label="Giá"></div>`:''}
+    <div class="row">${(r.quotes||[]).length<3?'<button class="btn" data-do="addquote">Thêm báo giá</button>':''}<button class="btn primary" data-do="approve" ${(r.quotes||[]).length?'':'disabled'}>Gửi báo giá</button></div></div>`;
+  if (r.kind==='cp' && s.key==='lead2') return `<div class="act"><h3>Xác nhận báo giá</h3><p>Chọn loại bộ phận mua đề xuất để đi tiếp.</p>
+    <div class="quotes">${r.quotes.map((q,i)=>`<label class="quote"><input type="radio" name="q" value="${i}" ${r.chosen===i?'checked':''}><span>${esc(q.vendor)}<small>${esc(q.item)}</small></span><b class="num">${vnd(q.price)}</b></label>`).join('')}</div>
+    <div class="row"><button class="btn primary" data-do="choose">Xác nhận báo giá đã chọn</button></div></div>`;
+  if (r.kind==='tt' && s.key==='quy') return `<div class="act"><h3>Chi tiền</h3><p>CEO đã duyệt lúc ${esc(r.log.at(-1).t)}. Quỹ chỉ chi khi có bước này.</p>
+    <label class="field"><span>Số phiếu chi</span><input type="text" id="pc" placeholder="Ví dụ PC-120"></label>
+    <div class="row"><button class="btn primary" data-do="approve">Đã chi tiền</button></div></div>`;
+  if (r.kind==='tt' && s.key==='lock') return `<div class="act"><h3>Đối chiếu lần cuối rồi khoá</h3><p>Sau khi khoá, không ai sửa được đề nghị này.</p>
+    <label class="check"><input type="checkbox" id="c1">Hoá đơn khớp số tiền đã chi</label>
+    <label class="check"><input type="checkbox" id="c2">Phiếu chi đã có chữ ký</label>
+    <label class="check"><input type="checkbox" id="c3">Đã hạch toán</label>
+    <div class="row"><button class="btn primary" data-do="lock">${ic('lock')}Khoá hoàn tất</button></div></div>`;
+  if (r.kind==='cp' && s.key==='kt') return `<div class="act"><h3>Nhận chủ trương</h3><p>CEO đã duyệt mua ${esc(r.quotes[r.chosen].vendor)} · ${vnd(r.quotes[r.chosen].price)}. Xác nhận để chuẩn bị nguồn tiền.</p>
+    <div class="row"><button class="btn primary" data-do="approve">Đã nhận, chuẩn bị tiền</button></div></div>`;
+  const ret = canReturn(r,s), rej = s.key==='ceo' && r.kind==='cp';
+  return `<div class="act"><h3>${esc(s.label)}</h3><p>${esc(s.act)}.</p>
+    <label class="field"><span>Nhận xét <em>· ${ret?'bắt buộc khi yêu cầu bổ sung':rej?'bắt buộc khi không duyệt':'tuỳ chọn'}</em></span><textarea id="note"></textarea></label>
+    <div class="row"><button class="btn primary" data-do="approve">${s.key==='ceo'?'Duyệt':'Đồng ý'}</button>${ret?'<button class="btn danger" data-do="return">Yêu cầu bổ sung</button>':''}${rej?'<button class="btn danger" data-do="reject">Không duyệt</button>':''}</div>
+    ${s.key==='lead'&&r.kind==='cp'?'<p class="hint">Muốn mua loại khác: ghi đề nghị vào nhận xét rồi bấm Đồng ý. Bộ phận mua sẽ báo giá theo đề nghị đó.</p>':''}</div>`;
+}
+
+function drawer(r){
+  const parent = r.parent ? R.find(x=>x.code===r.parent) : null;
+  const kids = r.kind==='cp' ? R.filter(x=>x.parent===r.code) : [];
+  return `<div class="band"><small>${r.code} · ${r.kind==='cp'?'Duyệt chủ trương':'Đề nghị thanh toán'}</small><h2>${esc(r.title)}</h2>${statusHtml(r)}
+      <button class="close" data-close="1" aria-label="Đóng chi tiết">${ic('x')}</button></div>
+    ${actionHtml(r)}
+    ${r.status==='done'?`<div class="sec"><div class="locked">${ic('lock')}Đã khoá hoàn tất. Không ai sửa được nữa.</div></div>`:''}
+    ${r.kind==='cp'&&r.status==='approved'?`<div class="sec"><div class="parentlink"><span>${kids.length?`Đề nghị thanh toán: <b>${kids.map(k=>k.code).join(', ')}</b>`:'Chưa có đề nghị thanh toán.'}</span>${r.by===me&&!kids.length?'<button class="btn primary" data-do="pay">Tạo đề nghị thanh toán</button>':''}</div></div>`:''}
+    <div class="sec"><h3>Thông tin</h3><dl>
+      <dt>Số tiền</dt><dd class="amount num">${vnd(amountOf(r))}</dd>
+      <dt>Người đề xuất</dt><dd>${esc(nm(r.by))}</dd>
+      ${r.kind==='cp'?`<dt>Nhóm hàng</dt><dd>${esc(CATEGORIES[r.category].label)}</dd>`:''}
+      ${r.kind==='cp'&&r.chosen!=null?`<dt>Báo giá chọn</dt><dd>${esc(r.quotes[r.chosen].vendor)} · ${esc(r.quotes[r.chosen].item)}</dd>`:''}
+      ${parent?`<dt>Theo chủ trương</dt><dd>${parent.code} · ${esc(parent.title)}<br><span style="color:var(--muted)">Đã duyệt ${vnd(amountOf(parent))}</span></dd>`:''}
+      <dt>Nội dung</dt><dd>${esc(r.content)}</dd></dl></div>
+    <div class="sec"><h3>Đường duyệt</h3>${pathHtml(r)}</div>
+    <div class="sec"><h3>Nhật ký</h3><ul class="log">${r.log.slice().reverse().map(l=>`<li><time>${esc(l.t)}</time><div>${esc(l.s)}<span>${esc(nm(l.by))}</span></div></li>`).join('')}</ul></div>`;
+}
+
+function renderNew(){
+  const approved = R.filter(r=>r.kind==='cp' && r.status==='approved' && r.by===me && !R.some(x=>x.parent===r.code));
+  draft = draft || {kind:'cp', category:'vattu'};
+  const first = steps({kind:draft.kind, by:me, category:draft.category})[0];
+  $('#view').innerHTML = `<div class="formwrap"><div class="form">
+    <div class="choice" role="group" aria-label="Loại yêu cầu">
+      <button aria-pressed="${draft.kind==='cp'}" data-kind="cp"><b>Duyệt chủ trương</b><span>Xin phép mua. Bộ phận mua báo giá, CEO quyết có được mua không.</span></button>
+      <button aria-pressed="${draft.kind==='tt'}" data-kind="tt"><b>Đề nghị thanh toán</b><span>Trả tiền cho một chủ trương đã duyệt. Không có chủ trương thì không tạo được.</span></button></div>
+    ${draft.kind==='cp' ? `
+      <label class="field"><span>Cần mua gì</span><input id="f_title" placeholder="Ví dụ: Máy in văn phòng"></label>
+      <label class="field"><span>Nhóm hàng <em>· quyết định ai trong bộ phận mua nhận việc</em></span><select id="f_cat">${Object.entries(CATEGORIES).map(([k,v])=>`<option value="${k}" ${draft.category===k?'selected':''}>${esc(v.label)} → ${esc(nm(v.buyer))}</option>`).join('')}</select></label>
+      <label class="field"><span>Lý do, số lượng, yêu cầu</span><textarea id="f_content"></textarea></label>
+      <label class="field"><span>Tệp tham khảo <em>· tuỳ chọn</em></span><input type="file"></label>`
+    : approved.length ? `
+      <label class="field"><span>Theo chủ trương đã duyệt</span><select id="f_parent">${approved.map(a=>`<option value="${a.code}">${a.code} · ${esc(a.title)} · ${vnd(amountOf(a))}</option>`).join('')}</select></label>
+      <label class="field"><span>Số tiền thanh toán <em>· không vượt số đã duyệt</em></span><input id="f_amount" inputmode="numeric" placeholder="Ví dụ 1100000"></label>
+      <label class="field"><span>Hoá đơn, chứng từ <em>· bắt buộc</em></span><input type="file"></label>
+      <label class="field"><span>Ghi chú</span><textarea id="f_content"></textarea></label>`
+    : `<div class="blocked"><b>Bạn chưa có chủ trương nào đã duyệt mà chưa thanh toán.</b><br>Tạo Duyệt chủ trương trước. Khi CEO duyệt mới tạo được đề nghị thanh toán.</div>`}
+    ${draft.kind==='cp'||approved.length?`<p style="margin:0;color:var(--muted)">Người nhận đầu tiên: <b style="color:var(--ink)">${esc(nm(first.who({kind:draft.kind,by:me,category:draft.category})))}</b> · ${esc(first.label)}${skipLead({by:me})?' (bỏ bước Leader)':''}</p>`:''}
+    <div class="row"><button class="btn primary lg" data-do="create" ${draft.kind==='tt'&&!approved.length?'disabled':''}>Gửi yêu cầu</button><button class="btn lg" data-do="back">Thôi</button></div></div></div>`;
+}
+
+function laneRows(list, kind){
+  return list.map((s,i)=>{
+    const who = s.key==='buyer' ? 'Người phụ trách nhóm hàng' : P[s.who({by:'ngoc',category:'vattu'})].role;
+    const tags = (canReturn({kind},s)?'<span class="tag">trả về được</span>':'') + (s.key==='ceo'&&kind==='cp'?'<span class="tag">duyệt / không duyệt</span>':'') + (s.key==='lock'?'<span class="tag">khoá</span>':'');
+    return `<li class="${s.key==='ceo'?'gate-row':''}"><span class="n">${i+2}</span><span>${esc(s.label)}${tags}</span><span class="who">${esc(who)}</span></li>`;
+  }).join('');
+}
+function renderFlow(){
+  $('#view').innerHTML = `<div class="flow">
+    <div class="lanes">
+      <div class="lane"><h2>Duyệt chủ trương</h2><p>Có cho mua hay không.</p>
+        <ol><li><span class="n">1</span><span>Người đề xuất gửi đề nghị mua</span><span class="who">Bất kỳ nhân sự</span></li>${laneRows(CP_STEPS,'cp')}</ol></div>
+      <div class="bridge"><div>Chủ trương đã duyệt mới tạo được thanh toán</div></div>
+      <div class="lane"><h2>Thanh toán</h2><p>Trả tiền cho thứ đã được duyệt mua.</p>
+        <ol><li><span class="n">1</span><span>Người đề xuất gửi, kèm hoá đơn</span><span class="who">Bất kỳ nhân sự</span></li>${laneRows(TT_STEPS,'tt')}</ol></div>
+    </div>
+    <div class="rules">
+      <section><h3>Trả về</h3><p>Chỉ <b>Leader bộ phận</b> và <b>KT thanh toán</b> trong luồng thanh toán được yêu cầu bổ sung. Đề nghị quay về người đề xuất làm lại.</p><p><span>Luồng chủ trương không trả về. CEO có thể không duyệt.</span></p></section>
+      <section><h3>Chi và khoá</h3><p>Quỹ chỉ chi khi CEO đã duyệt. Đã chi mà Kế toán trưởng chưa khoá thì việc vẫn treo ở Kế toán trưởng, tính là chưa xử lý.</p></section>
+      <section><h3>Người đề xuất đặc biệt</h3><p><b>Leader tự đề xuất:</b> bỏ bước Leader duyệt. Bước xác nhận báo giá Leader vẫn tự làm, vì đó là chọn hàng chứ không phải duyệt. Mẫu CT-0005, TT-0007.</p>
+        <p><b>Thủ quỹ tự đề xuất:</b> <span class="pending">chưa quyết định, để sau.</span> <span>Mockup tạm bỏ bước Leader, Trợ lý chi thay, chỉ để minh hoạ (CT-0004, TT-0006).</span></p></section>
+    </div></div>`;
+}
+
+function renderOpen(){
+  const Q = [
+    ['Trình lại sau khi bị trả về','Đi lại từ Leader, hay về thẳng người đã trả về? Mockup: về người đã trả về.','Cần chốt'],
+    ['Thủ quỹ tự đề xuất','Ai chi tiền thay? Có bước Leader không?','Để sau'],
+    ['Bộ phận mua','Có những nhóm hàng nào, ai phụ trách từng nhóm, ai là Trưởng bộ phận mua?','Cần chốt'],
+    ['Báo giá','Tối đa mấy báo giá? Leader có được tự đề nghị nhà cung cấp khác không? Mockup: tối đa 3.','Cần chốt'],
+    ['Số tiền thanh toán','Một chủ trương được thanh toán nhiều lần không? Tổng có được vượt số đã duyệt? Mockup: không vượt.','Cần chốt'],
+    ['CEO tự tạo, nhân sự không thuộc Team','CEO tạo thì có bỏ bước CEO duyệt? Kế toán, HC không thuộc Team có bỏ bước Leader?','Cần chốt'],
+    ['Luồng đang chạy','Leader → Thủ quỹ → CEO → KTT bỏ hẳn, hay giữ cho Trình ký và Khác? Yêu cầu cũ giữ luồng cũ.','Cần chốt'],
+    ['Hạn xử lý và nhắc','8 giờ làm việc, nhắc mỗi 2 giờ, có áp cho từng bước như hiện nay?','Cần chốt'],
+  ];
+  $('#view').innerHTML = `<div class="open"><h2>Điểm cần chốt</h2><p>Trả lời các điểm này trước khi làm thật trong ERP.</p>
+    <ol class="qs">${Q.map(([t,d,s])=>`<li><div><b>${esc(t)}</b><span>${esc(d)}</span></div><span class="st ${s==='Để sau'?'later':''}">${s}</span></li>`).join('')}</ol></div>`;
+}
+
+// ---------- actions ----------
+function step(r, text){r.log.push({s:text,by:me,t:now})}
+function advance(r, text){
+  step(r, text);
+  if (r.step < steps(r).length-1) r.step++;
+  else r.status = r.kind==='cp' ? 'approved' : 'done';
+}
+function openRow(code){selected=code;drawerOpen=true;render();$('.drawer .band h2')?.focus?.()}
+document.addEventListener('click', e=>{
+  const t = e.target.closest('[data-tab],[data-code],[data-do],[data-kind],[data-close]'); if (!t) return;
+  if (t.dataset.close){drawerOpen=false;if(narrow())selected=null;return render()}
+  if (t.dataset.tab){tab=t.dataset.tab;selected=null;drawerOpen=false;return render()}
+  if (t.dataset.code) return openRow(t.dataset.code);
+  if (t.dataset.kind){draft.kind=t.dataset.kind;return renderNew()}
+  const r = R.find(x=>x.code===selected), note = ($('#note')||{}).value?.trim?.() || '';
+  const s = r && steps(r)[r.step];
+  switch(t.dataset.do){
+    case 'approve': advance(r, `${s.label}: ${s.key==='quy'?'đã chi'+(($('#pc')||{}).value?' · '+$('#pc').value:''):s.key==='buyer'?'gửi '+r.quotes.length+' báo giá':'đồng ý'}${note?' · '+note:''}`); toast('Đã chuyển sang bước tiếp theo'); break;
+    case 'return': if (!canReturn(r,s)) return; if (!note){toast('Ghi lý do yêu cầu bổ sung');$('#note').focus();return}
+      step(r, `${s.label}: yêu cầu bổ sung · ${note}`); r.status='returned'; r.returnNote=note; r.returnedBy=s.who(r); toast('Đã trả về người đề xuất'); break;
+    case 'reject': if (!note){toast('Ghi lý do không duyệt');$('#note').focus();return} step(r,'CEO không duyệt chủ trương · '+note); r.status='rejected'; toast('Đã ghi không duyệt'); break;
+    case 'resubmit': if (!note){toast('Ghi phần đã bổ sung');$('#note').focus();return} step(r,'Trình lại · '+note); r.status='open'; toast('Đã trình lại'); break;
+    case 'cancel': step(r,'Người đề xuất huỷ'); r.status='rejected'; r.cancelled=true; toast('Đã huỷ yêu cầu'); break;
+    case 'addquote': {const v=$('#qv').value.trim(),i=$('#qi').value.trim(),p=+$('#qp').value.replace(/\D/g,''); if(!v||!p){toast('Nhập nhà cung cấp và giá');return} r.quotes=[...(r.quotes||[]),{vendor:v,item:i,price:p}].slice(0,3); break}
+    case 'choose': {const c=document.querySelector('input[name=q]:checked'); if(!c){toast('Chọn một báo giá');return} r.chosen=+c.value; advance(r,'Leader xác nhận '+r.quotes[r.chosen].vendor); toast('Đã xác nhận báo giá'); break}
+    case 'lock': if(!['c1','c2','c3'].every(id=>$('#'+id).checked)){toast('Đánh dấu đủ 3 mục đối chiếu');return} advance(r,'Kế toán trưởng khoá hoàn tất'); toast('Đã khoá. Không sửa được nữa.'); break;
+    case 'pay': tab='new'; draft={kind:'tt'}; drawerOpen=false; return render();
+    case 'back': tab='todo'; draft=null; return render();
+    case 'create': {
+      if (draft.kind==='cp'){const title=$('#f_title').value.trim(); if(!title){toast('Ghi cần mua gì');$('#f_title').focus();return}
+        R.unshift({code:`CT-000${++seq}`,kind:'cp',title,category:$('#f_cat').value,by:me,step:0,status:'open',content:$('#f_content').value,quotes:[],chosen:null,log:[{s:'Gửi đề xuất',by:me,t:now}]});}
+      else {const parent=R.find(x=>x.code===$('#f_parent').value), amount=+$('#f_amount').value.replace(/\D/g,'');
+        if(!amount){toast('Nhập số tiền');$('#f_amount').focus();return} if(amount>amountOf(parent)){toast('Số tiền vượt chủ trương đã duyệt');return}
+        R.unshift({code:`TT-000${++seq}`,kind:'tt',title:'Thanh toán · '+parent.title,parent:parent.code,by:me,amount,step:0,status:'open',content:$('#f_content').value,log:[{s:'Gửi đề nghị thanh toán',by:me,t:now}]});}
+      selected=R[0].code; tab=draft.kind; draft=null; drawerOpen=true; toast('Đã gửi. Đã báo người nhận đầu tiên.'); break}
+  }
+  render();
+});
+document.addEventListener('keydown', e=>{
+  if (e.key==='Enter' && e.target.matches('tr[data-code]')) openRow(e.target.dataset.code);
+  if (e.key==='Escape' && drawerOpen){drawerOpen=false;if(narrow())selected=null;render()}
+});
+document.addEventListener('change', e=>{
+  if (e.target.id==='who'){me=e.target.value;selected=null;drawerOpen=false;render()}
+  if (e.target.id==='f_cat'){draft.category=e.target.value;renderNew()}
+});
+$('#newBtn').addEventListener('click', ()=>{tab='new';draft=null;drawerOpen=false;render()});
+render();
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
-import type { ApprovalFormOptions, ApprovalRequest, ApprovalRequestDetail, Session } from '../types'
+import type { ApprovalFormOptions, ApprovalKind, ApprovalRequest, ApprovalRequestDetail, Session } from '../types'
 import { RequestArchive } from './RequestArchive'
 import { RequestDrawer } from './RequestDrawer'
 import { RequestForm } from './RequestForm'
@@ -21,6 +21,7 @@ export function RequestsWorkspace({ session, target }: { session: Session; targe
   const [selected, setSelected] = useState<ApprovalRequestDetail | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [draft, setDraft] = useState<{ kind: ApprovalKind; parent?: string } | null>(null)
 
   const loadOptions = useCallback(() => api.approvalOptions().then(setOptions).catch(reason => setError(errorText(reason, 'Không tải được trang Yêu cầu.'))), [])
   useEffect(() => { void loadOptions() }, [loadOptions])
@@ -55,7 +56,7 @@ export function RequestsWorkspace({ session, target }: { session: Session; targe
   }
   function changed(next: ApprovalRequestDetail) {
     setSelected(next)
-    setNotice(next.status === 'approved' ? `${next.code} đã duyệt xong.` : next.status === 'rejected' ? `${next.code} đã trả về người tạo kèm lý do.` : next.status === 'cancelled' ? `${next.code} đã huỷ.` : `${next.code} chuyển tới ${next.step_label}${next.round > 1 ? ` (lần trình ${next.round})` : ''}. Đã báo người duyệt.`)
+    setNotice(next.status === 'approved' ? `${next.code}: ${next.status_label.toLowerCase()}.` : next.status === 'refused' ? `${next.code} không được duyệt.` : next.status === 'rejected' ? `${next.code} đã trả về người tạo kèm lý do.` : next.step_key === 'buyer' && next.status === 'in_review' && next.current_step === selected?.current_step ? `${next.code}: đã cập nhật báo giá.` : next.status === 'cancelled' ? `${next.code} đã huỷ.` : `${next.code} chuyển tới ${next.step_label}${next.round > 1 ? ` (lần trình ${next.round})` : ''}. Đã báo người duyệt.`)
     void loadOptions()
     void loadRows(next.uuid)
   }
@@ -71,14 +72,14 @@ export function RequestsWorkspace({ session, target }: { session: Session; targe
   return <section className="rq">
     <header className="rq-head">
       <h1>Yêu cầu</h1>
-      <button className="primary-button rq-new" onClick={() => setView('new')} aria-label="Tạo yêu cầu"><AppIcon name="plus" size={16}/><span>Tạo yêu cầu</span></button>
+      <button className="primary-button rq-new" onClick={() => { setDraft(null); setView('new') }} aria-label="Tạo yêu cầu"><AppIcon name="plus" size={16}/><span>Tạo yêu cầu</span></button>
     </header>
     <div className="rq-tabs" role="tablist" aria-label="Yêu cầu">
       {tabs.map(([key, label, count]) => <button key={key} role="tab" aria-selected={view === key} onClick={() => { setView(key); setSelected(null); setNotice('') }}>{label}{count ? <b>{count}</b> : null}</button>)}
     </div>
     {error && <div className="alert alert--error" role="alert">{error}</div>}
     {notice && <div className="alert alert--success" role="status">{notice}<button className="text-button" onClick={() => setNotice('')}>Đóng</button></div>}
-    {view === 'new' && <RequestForm options={options} onCancel={() => setView('list')} onCreated={item => { setView('list'); setMineOnly(options.sees_others); void loadOptions(); setSelected(item); setNotice(`${item.code} đã gửi. Đã báo cả luồng duyệt.`) }}/>}
+    {view === 'new' && <RequestForm key={draft?.parent ?? draft?.kind ?? 'blank'} options={options} initial={draft} onCancel={() => setView('list')} onCreated={item => { setView('list'); setMineOnly(options.sees_others); void loadOptions(); setSelected(item); setNotice(`${item.code} đã gửi. Đã báo cả luồng duyệt.`) }}/>}
     {view === 'arc' && <RequestArchive/>}
     {view === 'set' && <RequestSettings canDelegate={options.can_delegate}/>}
     {(view === 'todo' || view === 'list') && <>
@@ -87,12 +88,15 @@ export function RequestsWorkspace({ session, target }: { session: Session; targe
       </div>
       <div className="rq-layout">
         <div className="rq-ledger">
+          {options.pending_lock > 0 && <p className="rq-banner bad"><AppIcon name="lock" size={16}/>{options.pending_lock} đề nghị thanh toán đã chi nhưng chưa khoá. Việc này tính là chưa xử lý cho tới khi bạn khoá.</p>}
           {dueToday.length > 0 && <p className={`rq-banner ${dueToday.some(r => r.due_date! < new Date().toISOString().slice(0, 10)) ? 'bad' : ''}`}><AppIcon name="calendar" size={16}/>{dueToday.length} yêu cầu cần xử lý hôm nay hoặc đã quá ngày</p>}
           {rows ? <RequestLedger rows={rows} selected={selected?.uuid ?? null} onSelect={select}
             empty={view === 'todo' ? { title: 'Không có việc chờ bạn', text: 'Khi có yêu cầu tới lượt bạn duyệt, hoặc yêu cầu của bạn bị từ chối, nó sẽ hiện ở đây.' } : { title: 'Chưa có yêu cầu', text: 'Bấm "Tạo yêu cầu" để gửi yêu cầu đầu tiên.' }}/>
             : <div className="phase3-loading" role="status"><span className="visually-hidden">Đang tải…</span><span/><span/><span/></div>}
         </div>
-        <RequestDrawer key={selected?.uuid ?? 'none'} item={selected} session={session} onChanged={changed}/>
+        <RequestDrawer key={`${selected?.uuid ?? 'none'}:${selected?.version ?? 0}`} item={selected} session={session} onChanged={changed}
+          onOpen={uuid => void select(uuid)} onPay={parent => { setDraft({ kind: 'payment', parent }); setView('new') }}
+          onDeleted={code => { setSelected(null); setNotice(`${code} đã xoá.`); void loadOptions(); void loadRows() }}/>
       </div>
     </>}
   </section>

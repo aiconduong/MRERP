@@ -2,7 +2,7 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from .views import (
-    ArchiveView, ArchiveZipView, DelegationView, FileDownloadView, FilePreviewView, FormOptionsView, OfficialRequestViewSet,
+    ArchiveView, ArchiveZipView, CategoriesView, CategoryDetailView, DelegationView, FileDownloadView, FilePreviewView, FormOptionsView, OfficialRequestViewSet,
     PositionsView, ResourceTypeDetailView, ResourceTypesView,
 )
 
@@ -19,5 +19,7 @@ urlpatterns = [
     path("settings/resource-types/", ResourceTypesView.as_view()),
     path("settings/resource-types/<uuid:type_uuid>/", ResourceTypeDetailView.as_view()),
     path("settings/delegation/", DelegationView.as_view()),
+    path("settings/categories/", CategoriesView.as_view()),
+    path("settings/categories/<uuid:category_uuid>/", CategoryDetailView.as_view()),
     *router.urls,
 ]

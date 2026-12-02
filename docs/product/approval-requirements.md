@@ -1,6 +1,6 @@
 # Yêu cầu chính thức (Approval) — yêu cầu nghiệp vụ
 
-- Trạng thái: **Đã chốt** theo [ADR-0093](../decisions/0093-official-request-approval.md) (Accepted 19/11/2026).
+- Trạng thái: **Đã chốt** theo [ADR-0093](../decisions/0093-official-request-approval.md) (Accepted 19/11/2026) và [ADR-0100](../decisions/0100-purchase-approval-and-payment-flow.md) (Accepted 20/11/2026: Duyệt chủ trương và Đề nghị thanh toán).
 - Product sở hữu: MRERP Core, module `approval_domain`, mục "Yêu cầu" trong menu ERP.
 - Contract và quyền: [approval-contract.md](../architecture/approval-contract.md). Nghiệm thu: [approval-acceptance.md](../testing/approval-acceptance.md).
 
@@ -17,7 +17,7 @@ Mọi Team gửi đề nghị chi tiền, phê duyệt thanh toán, trình ký v
 | Thủ quỹ (tối đa 2 người) | Kiểm tra bước 2, đồng ý xuất tiền |
 | Kế toán thanh toán (phải có chức danh "Kế toán") | Duyệt thay bước Thủ quỹ |
 | CEO | Đồng ý bước 3; uỷ quyền trong ngày cho người khác duyệt thay |
-| Trợ lý | Luôn duyệt được bước CEO; đường duyệt ghi rõ tên người duyệt |
+| Trợ lý | Duyệt thay được bước CEO ở Trình ký, Khác, Duyệt chủ trương. Ở Đề nghị thanh toán có bước riêng trước CEO (ADR-0104) |
 | Kế toán trưởng (phải có chức danh "Kế toán") | Duyệt cuối bước 4 |
 | CEO và Admin (superuser ERP) | Chọn Thủ quỹ, Kế toán thanh toán, Kế toán trưởng, Trợ lý; sửa danh mục loại tài nguyên |
 | Thủ quỹ, Kế toán thanh toán, Kế toán trưởng, CEO, Admin | Xem Lưu trữ |
@@ -37,6 +37,7 @@ Ghi chú:
 - Deadline chỉ chọn ngày, không chọn giờ.
 - Tiêu đề tự sinh, ví dụ "ChatGPT × 3".
 - Bằng chứng: ít nhất 1 tệp, tối đa 5 tệp mỗi lần trình, mỗi tệp tối đa 20 MB.
+- Loại tệp: nhận mọi loại tệp, kể cả tệp rỗng (người dùng chốt 01/12/2026). Tệp không kiểm được nội dung (loại lạ, nội dung không khớp đuôi) chỉ cho tải về, không xem trước trên trình duyệt.
 - Kho của Team trong ASSETCONTROL: giai đoạn 1 hiện "chưa kết nối"; giai đoạn 2 chờ OD-32.
 
 ## 4. Luồng
@@ -53,7 +54,8 @@ Luật chung:
 - **Từ chối không kết thúc yêu cầu.** Người tạo có hai cách xử lý:
   - bổ sung rồi trình lại: tạo lần trình mới, yêu cầu về đúng người đã từ chối, các bước đã đồng ý giữ nguyên;
   - tự bấm "Huỷ yêu cầu".
-- Không ai duyệt yêu cầu do chính mình tạo, và không ai duyệt hai bước của cùng một yêu cầu. Vì vậy khi một Thủ quỹ đang nhận uỷ quyền của CEO, bước Thủ quỹ hôm đó do Thủ quỹ còn lại hoặc Kế toán thanh toán duyệt.
+- Không ai duyệt yêu cầu do chính mình tạo. Khi một Thủ quỹ đang nhận uỷ quyền của CEO, bước Thủ quỹ hôm đó do Thủ quỹ còn lại hoặc Kế toán thanh toán duyệt.
+- **Cập nhật 19/11/2026 (người dùng chốt):** người giữ hai vị trí, ví dụ vừa là Kế toán thanh toán vừa là Trợ lý, được duyệt cả hai bước của cùng một yêu cầu. Đường duyệt ghi rõ tên và vai ở từng bước. Luật cũ "không ai duyệt hai bước" bị bỏ.
 - Nếu người tạo là người duy nhất giữ vị trí của một bước, bước đó được ghi "bỏ qua".
 - Khi một vị trí cần cho luồng đang trống, người tạo không gửi được và ERP báo rõ vị trí còn thiếu.
 
@@ -71,9 +73,59 @@ Luật chung:
 - Tìm theo mã, nội dung, người tạo hoặc tên tệp; lọc theo trạng thái.
 - Bấm một yêu cầu thì mở popup gồm: những gì nhân sự đã điền, nội dung và các lần bổ sung, ảnh bằng chứng (bấm để phóng to), đường duyệt.
 - Có nút tải .zip bằng chứng của kỳ đang xem.
-- Không xoá yêu cầu hay tệp.
+- Chỉ Admin (superuser ERP) xoá được yêu cầu, và phải ghi lý do (người dùng chốt 20/11/2026). Xoá là xoá vĩnh viễn: yêu cầu, đường duyệt, bản ghi tệp, tệp bằng chứng trên ổ đĩa và thông báo ERP của yêu cầu. Chỉ còn một dòng nhật ký hệ thống ghi mã, người tạo, số tệp, lý do và người xoá.
 
-## 7. Ngoài phạm vi bản đầu
+## 7. Duyệt chủ trương và Đề nghị thanh toán (ADR-0100, 20/11/2026)
+
+Hai loại này thay "Đề nghị chi tiền" và "Phê duyệt thanh toán". Hai loại cũ không tạo mới được; yêu cầu cũ vẫn xem được và chạy tiếp theo luồng ở mục 4. Trình ký và Khác giữ luồng ở mục 4.
+
+**Duyệt chủ trương** quyết định có được mua hay không. Không duyệt chủ trương thì không được mua, và không mua thì không thanh toán.
+
+| Bước | Ai làm | Việc |
+|---|---|---|
+| 1 | Leader của Team người tạo | Nhận xét. Muốn đổi loại hàng thì ghi vào nhận xét |
+| 2 | Người mua của nhóm hàng (Cài đặt) | Gửi 1–3 báo giá, mỗi báo giá có thể kèm tệp |
+| 3 | Leader của Team người tạo | Xác nhận một báo giá. Số tiền của chủ trương lấy theo báo giá này |
+| 4 | Trưởng bộ phận mua | Xác nhận |
+| 5 | CEO (hoặc Trợ lý, người nhận uỷ quyền) | Duyệt, hoặc Không duyệt (bắt buộc lý do, yêu cầu đóng lại) |
+| 6 | Kế toán thanh toán | Xác nhận đã nhận để chuẩn bị nguồn tiền |
+
+Form: nhóm hàng, ngày cần hàng, mức độ, nội dung, tệp tham khảo tuỳ chọn. Luồng này không có bước trả về.
+
+**Đề nghị thanh toán** bắt buộc có hoá đơn hoặc chứng từ. Từ [ADR-0117](../decisions/0117-payment-without-purchase.md) (28/11), chủ trương **không bắt buộc**. Nếu người tạo chọn một chủ trương thì đó phải là chủ trương đã duyệt của chính họ; mỗi chủ trương chỉ thanh toán một lần, và số tiền không vượt số đã duyệt.
+
+Từ [ADR-0120](../decisions/0120-payment-pick-handlers-per-position.md) (01/12), form Đề nghị thanh toán có khối "Người xử lý" xếp như Cài đặt.
+
+- Mỗi vị trí điền sẵn người trong Cài đặt; người tạo đổi được người cho riêng yêu cầu đó.
+- Trợ lý chọn tối đa 5 người, Thủ quỹ tối đa 2.
+- Leader của người tạo và CEO cố định.
+- Ô trống ở bước không bỏ qua được thì phải chọn mới gửi được.
+
+| Bước | Ai làm | Việc |
+|---|---|---|
+| 1 | Leader bộ phận | Đồng ý, hoặc Yêu cầu bổ sung |
+| 2 | Trưởng bộ phận mua | Xác nhận (ADR-0104) |
+| 3 | Kế toán thanh toán | Kiểm chứng từ: Đồng ý, hoặc Yêu cầu bổ sung |
+| 4 | Kế toán tổng hợp | Đồng ý |
+| 5 | Kế toán trưởng | Đồng ý |
+| 6 | Trợ lý | Kiểm tra (ADR-0104). Ở Đề nghị thanh toán, Trợ lý không duyệt thay CEO |
+| 7 | CEO (hoặc người nhận uỷ quyền) | Duyệt |
+| 8 | Thủ quỹ | Chi tiền, ghi số phiếu chi. Chỉ chi khi CEO đã duyệt |
+| 9 | Kế toán trưởng | Đối chiếu hoá đơn, phiếu chi có chữ ký, hạch toán, rồi khoá hoàn tất |
+
+- Chỉ Leader và Kế toán thanh toán được yêu cầu bổ sung. Trình lại thì về đúng người đã trả về.
+- Đã chi mà chưa khoá: việc nằm trong "Cần tôi xử lý" của Kế toán trưởng, kèm cảnh báo đỏ. Việc này tính là chưa xử lý.
+
+**Người tạo đặc biệt:**
+- Leader, người không thuộc Team, CEO và Admin bỏ bước Leader. Ở bước xác nhận báo giá, chính người tạo chọn báo giá.
+- CEO và Admin bỏ bước CEO.
+- Không có người khác người tạo cho bước Bộ phận mua, Thủ quỹ chi hoặc Kế toán trưởng khoá thì không gửi được. Thủ quỹ tự đề xuất khi chỉ có một Thủ quỹ: **chưa quyết định**, để sau.
+
+**Cài đặt (CEO, Admin):** thêm Kế toán tổng hợp (một người, chức danh "Kế toán"), Trưởng bộ phận mua (một người), và nhóm hàng kèm người mua. Nhóm chưa có người mua thì không gửi chủ trương được. Kế toán tổng hợp xem được Lưu trữ.
+
+Hạn 8 giờ làm việc, nhắc mỗi 2 giờ và thông báo ở mục 5 áp cho mọi bước của hai luồng này.
+
+## 8. Ngoài phạm vi bản đầu
 
 - Gửi WhatsApp thật (OD-30).
 - Đọc kho tài nguyên từ ASSETCONTROL (OD-32).

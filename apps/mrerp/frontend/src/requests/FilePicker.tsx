@@ -1,11 +1,11 @@
 import { useId, useState } from 'react'
 import { AppIcon } from '../components/AppIcon'
 
-const ACCEPT = '.jpg,.jpeg,.png,.webp,.pdf,.docx,.xlsx,.csv,.txt,.zip'
 const MAX_FILES = 5
 const MAX_SIZE = 20 * 1024 * 1024
 
-/** File input with drag and drop. The server validates again (type, content, size). */
+/** File input with drag and drop. Any file type (user 01/12/2026); the server checks size and count and keeps
+ *  files it cannot verify as download-only. */
 export function FilePicker({ files, onChange, compact = false, label = 'Chọn tệp' }: { files: File[]; onChange: (files: File[]) => void; compact?: boolean; label?: string }) {
   const id = useId()
   const [over, setOver] = useState(false)
@@ -23,7 +23,7 @@ export function FilePicker({ files, onChange, compact = false, label = 'Chọn t
       onDragOver={event => { event.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
       onDrop={event => { event.preventDefault(); setOver(false); add(event.dataTransfer.files) }}>
       <AppIcon name="upload" size={18}/><span><strong>{label}</strong> hoặc kéo vào đây · tối đa 5 tệp, mỗi tệp 20 MB</span>
-      <input id={id} type="file" multiple accept={ACCEPT} onChange={event => { add(event.target.files); event.target.value = '' }} />
+      <input id={id} type="file" multiple onChange={event => { add(event.target.files); event.target.value = '' }} />
     </label>
     {warning && <small className="rq-msg">{warning}</small>}
     {files.length > 0 && <ul className="rq-attached">{files.map((f, i) => <li key={`${f.name}-${i}`}><AppIcon name="paperclip" size={14}/><span>{f.name}</span>

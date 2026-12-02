@@ -1,11 +1,17 @@
 import type { ApprovalLevel, ApprovalRequest } from '../types'
 
+/** Kinds a new request can take (ADR-0100). Old "Đề nghị chi tiền" / "Phê duyệt thanh toán" stay readable only. */
 export const KINDS = [
-  { value: 'payment_request', label: 'Đề nghị chi tiền', icon: 'coins' },
-  { value: 'payment_approval', label: 'Phê duyệt thanh toán', icon: 'receipt' },
-  { value: 'signature', label: 'Trình ký', icon: 'signature' },
-  { value: 'other', label: 'Khác', icon: 'more' },
+  { value: 'purchase', label: 'Duyệt chủ trương', hint: 'Xin phép mua', icon: 'coins' },
+  { value: 'payment', label: 'Đề nghị thanh toán', hint: 'Xin chi tiền', icon: 'receipt' },
+  { value: 'signature', label: 'Trình ký', hint: 'Giữ luồng cũ', icon: 'signature' },
+  { value: 'other', label: 'Khác', hint: 'Giữ luồng cũ', icon: 'more' },
 ] as const
+/** Short names for the route line under the form. */
+export const STEP_SHORT: Record<string, string> = {
+  leader: 'Leader', treasurer: 'Thủ quỹ', ceo: 'CEO', chief: 'Kế toán trưởng', buyer: 'Bộ phận mua', leader_quote: 'Leader chọn báo giá',
+  assistant: 'Trợ lý', purchase_head: 'Trưởng bộ phận mua', receive: 'Kế toán nhận', payment_acc: 'KT thanh toán', general_acc: 'KT tổng hợp', cashier: 'Thủ quỹ chi', lock: 'KTT khoá',
+}
 export const GROUPS = [
   { value: 'need', label: 'Nhu yếu phẩm' },
   { value: 'device', label: 'Thiết bị' },
@@ -16,7 +22,6 @@ export const LEVELS: { value: ApprovalLevel; label: string }[] = [
   { value: 'medium', label: 'Gần gấp' },
   { value: 'low', label: 'Bình thường' },
 ]
-export const STEP_LABELS = ['Leader xác nhận', 'Thủ quỹ kiểm tra', 'CEO đồng ý', 'Kế toán trưởng duyệt cuối']
 
 export const money = (value: number | null) => value == null ? '—' : `${value.toLocaleString('vi-VN')} ₫`
 export const short = (value: number | null) => !value ? '—' : value >= 1e9
@@ -41,7 +46,7 @@ function today() {
 export function due(item: Pick<ApprovalRequest, 'kind' | 'due_date' | 'status'>): { text: string; tone: '' | 'today' | 'over' | 'muted' } {
   if (item.kind === 'payment_approval') return { text: 'Đã chi trước', tone: 'muted' }
   if (!item.due_date) return { text: '—', tone: 'muted' }
-  if (item.status === 'approved' || item.status === 'cancelled') return { text: dayMonth(item.due_date).slice(0, 5), tone: 'muted' }
+  if (item.status === 'approved' || item.status === 'cancelled' || item.status === 'refused') return { text: dayMonth(item.due_date).slice(0, 5), tone: 'muted' }
   const [y, m, d] = item.due_date.split('-').map(Number)
   const days = Math.round((new Date(y, m - 1, d).getTime() - today().getTime()) / 864e5)
   if (days < 0) return { text: `Quá ${-days} ngày`, tone: 'over' }
@@ -54,8 +59,8 @@ export function statusText(item: ApprovalRequest) {
   if (item.status === 'in_review') return `${item.step_label}${item.round > 1 ? ` · lần ${item.round}` : ''}`
   return item.status_label
 }
-export const statusTone = (item: ApprovalRequest) => ({ in_review: 'wait', rejected: 'bad', approved: 'ok', cancelled: 'off' } as const)[item.status]
-export const typeLine = (item: ApprovalRequest) => `${item.kind_label}${item.group_label ? ` · ${item.group_label}` : ''}`
+export const statusTone = (item: Pick<ApprovalRequest, 'status'>) => ({ in_review: 'wait', rejected: 'bad', approved: 'ok', cancelled: 'off', refused: 'bad' } as const)[item.status]
+export const typeLine = (item: ApprovalRequest) => `${item.kind_label}${item.group_label ? ` · ${item.group_label}` : ''}${item.category_name ? ` · ${item.category_name}` : ''}${item.parent_code ? ` · theo ${item.parent_code}` : ''}`
 
 export function errorText(reason: unknown, fallback = 'Có lỗi xảy ra.') {
   return reason instanceof Error ? reason.message : fallback
