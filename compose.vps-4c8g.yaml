@@ -1,0 +1,41 @@
+# Resource overlay for the 4 vCPU / 8 GB VPS. Load it LAST, after compose.vps-test-2c4g.yaml.
+# It only raises CPU, memory, Gunicorn workers and database/cache sizes. It deliberately keeps every
+# profile switch of the 2c4g overlay (workers, schedulers and readers stay off) and the test Caddyfile.
+# CPU values are ceilings that services share, not reserved cores.
+services:
+  db:
+    mem_limit: 1g
+    cpus: 1
+    command: [postgres, -c, shared_buffers=256MB, -c, max_connections=60, -c, work_mem=4MB, -c, effective_cache_size=768MB]
+  crm-db:
+    mem_limit: 1536m
+    cpus: 1.5
+    command: [postgres, -c, shared_buffers=384MB, -c, max_connections=60, -c, work_mem=8MB, -c, effective_cache_size=1GB]
+  backend:
+    mem_limit: 768m
+    cpus: 1
+    environment:
+      GUNICORN_WORKERS: "2"
+  crm-backend:
+    mem_limit: 1536m
+    cpus: 2
+    environment:
+      GUNICORN_WORKERS: "3"
+  frontend:
+    mem_limit: 256m
+    cpus: 1
+  redis:
+    mem_limit: 160m
+    cpus: 0.25
+    command: [redis-server, --appendonly, "yes", --maxmemory, 96mb, --maxmemory-policy, noeviction]
+  crm-redis:
+    mem_limit: 160m
+    cpus: 0.25
+    command: [redis-server, --appendonly, "yes", --maxmemory, 96mb, --maxmemory-policy, noeviction]
+  report-cache:
+    mem_limit: 384m
+    cpus: 0.25
+    command: [redis-server, --maxmemory, 256mb, --maxmemory-policy, allkeys-lru, --save, "", --appendonly, "no"]
+  edge:
+    mem_limit: 128m
+    cpus: 0.5

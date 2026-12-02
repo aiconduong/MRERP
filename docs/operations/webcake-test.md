@@ -279,6 +279,54 @@ Kết nối Webcake → Team → Gắn page mới: chọn Team; lấy API có s�
 
 Credential riêng tại `/run/webcake-history/config.json`, quyền file 0600 đúng UID worker. Schema: `connections` gồm `team_uuid`, `organization_id`, `enabled`, `token`, `test_source_ids`. Không đưa file vào Git, log, browser hoặc image. Token hiện tại chưa có refresh được xác minh; hết phiên phải kết nối lại, không tự đổi sang credential khác. Cấu hình polling cũ tiếp tục tắt.
 
+Từ ADR-0107 (26/11): Team cấu hình trên "Cấu hình chung" dùng khóa trong `WEBCAKE_SWEEP_KEYS_DIR` (`config-private/webcake-sweep-keys`, backend ghi, history worker chỉ đọc, chủ 1001:1001, quyền 0600) và đọc theo từng page; file `config.json` chỉ còn là dự phòng cho Team chưa cấu hình. Worker tự tạo lượt đọc mỗi 10 phút cho Team đã bật, không cần `WEBCAKE_AUTO_RECONCILE`.
+
 Áp `compose.webcake-history.yaml` sau các overlay hiện có, bật profile `webcake-history`; worker có mạng egress riêng để đọc API Webcake và kế thừa môi trường Webcake production, chạy `process_webcake_history --loop`, chỉ xử lý lượt chủ động, không tự quét định kỳ. Backup CRM và cấu hình trước migrate0038. Chỉ cập nhật CRM API, hai worker Webcake và frontend; không restart lịch Facebook.
 
 CRM → Kết nối Webcake → Team → Lấy đơn lịch sử → Kiểm tra tháng này → Nhập đơn còn thiếu. Các khoản có Sheet cùng nhân sự/ngày chờ đối chiếu, không thay baseline; giá/tiền tệ chưa xác minh và page TEST/QA chờ kiểm tra. Mốc báo cáo của page giữ nguyên. Không kết luận đủ doanh số Team chỉ dựa vào total_entries của workspace. Rollback image giữ bảng staging và mọi đơn đã công bố; không restore backup cũ đè đơn mới.
+
+## Gắn LadiPage (ADR-0109, 27/11/2026)
+
+Cấu hình kết nối → Team → Doanh số → ô **LadiPage** → **Cách gắn LadiPage**:
+
+1. LadiPage → Tích hợp → Tài khoản liên kết → API.
+2. Lấy API URL và Header bằng **Lấy khóa Team**. Dán y như Webcake: `{"Authorization": "Bearer <khóa Team>"}`. Content type `application/json`.
+3. Tick **Gửi API qua LadiPage**. LadiPage sẽ gửi từ máy chủ của họ và giữ bản sao lưu 7 ngày.
+4. Khớp tên ô: Họ tên → `name`, SĐT → `phone`, Mã Ads → `ads`, Tên sản phẩm → `product` (để CRM tự loại đơn lặp: cùng khách, cùng sản phẩm, cùng ngày). Ô gói/giá giữ nguyên tên.
+5. Form của từng page → Lưu data → chọn cấu hình → **Xuất bản lại page**.
+
+**Cách CRM nhận:** CRM tự nhận ra đơn LadiPage và tự ghi nhận page vào khóa Team. Đơn vào đúng người theo mã Ads.
+
+**Khi page không có đơn:** LadiPage không có API đọc lại đơn sót. Page có trạng thái "Im lặng 3 ngày" thì kiểm:
+- form còn gắn cấu hình không;
+- page đã được xuất bản lại chưa.
+
+**Mô phỏng cục bộ:** `PYTHONIOENCODING=utf-8 CRM_DB_ENGINE=sqlite python manage.py test crm_domain.sim_ladipage -v 0`
+
+## Trường tùy chỉnh JSON của Webcake (27/11/2026)
+
+Webcake cho viết thân đơn bằng JSON thay cho danh sách trường. Khi bật công tắc này, danh sách trường bị ẩn và chỉ còn mẫu JSON được dùng. Trong mẫu, `"{{x}}"` có ngoặc kép thì gửi dạng chữ, còn `{{x}}` không ngoặc thì giữ nguyên kiểu giá trị.
+
+**Cách dùng:** Cấu hình API → Mapping → JSON → **Sao chép JSON**, rồi dán nguyên văn vào Webcake. Mẫu có đủ 15 trường của danh sách, kể cả `product`. `fields` và `variations` để không có ngoặc kép.
+
+**CRM xử lý giá trị dạng chữ thế nào:** bộ nhận đơn (`webcake_webhook.from_json_template`) đưa giá trị về đúng kiểu như cách gửi cũ:
+- `"0"` thành 0;
+- `"true"` và `"false"` thành đúng/sai;
+- `fields` hoặc `variations` gửi dạng chữ JSON thì được đọc lại thành dữ liệu;
+- ô `{{x}}` không được điền thì bỏ qua.
+
+Nhờ vậy đơn nháp vẫn bị loại, và một đơn gửi lại bằng JSON vẫn chỉ tính 1 đơn.
+
+**Đã thử 1 đơn thật (28/11/2026):** page QA EDU PHUONGEDU 07-11, Team EDU, số điện thoại giả. Kết quả:
+- CRM nhận đơn, không bị từ chối.
+- Dấu `"` trong tên khách và trong tên gói được Webcake tự thoát (escape).
+- `fields` lên đúng dạng đối tượng, `variations` lên dạng `[]`.
+- `status` ("New form") và `is_draft` ("is_draft") giống hệt cách gửi bằng danh sách.
+
+Khác cách cũ:
+- Webcake không điền `{{currency}}`, nên ô này nhận chữ "currency".
+- `product` bị bỏ.
+
+Tiền tệ và sản phẩm vẫn đúng (1199 PHP, đủ 2 tên sách) vì CRM đọc từ gói đã chọn.
+
+**Mô phỏng cục bộ:** `PYTHONIOENCODING=utf-8 CRM_DB_ENGINE=sqlite python manage.py test crm_domain.sim_webcake_json -v 0`

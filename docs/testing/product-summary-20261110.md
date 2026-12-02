@@ -32,7 +32,7 @@ Kiểm thử quyền bổ sung trên PostgreSQL: một test đạt gồm Leader 
 - API Sản phẩm đo1,391–1,973giây trong các lượt smoke đã có cache; không phải benchmark chịu tải.
 - UI thật: đủ30cột ngày tháng11; tabLINHTX trả23đơn/7.600.750VND và giữ tổngTeam riêng; mở campaign nguồn thành công. Bấm sản phẩm SALADS AND COLD DISHES chuyển đúng bộ lọc LINHTX/product UUID và7đơn nguồn, bằng count nhóm đã chọn. Quay lại giữ bộ lọc; mobile390px không tràn trang; không pageerror. Sửa Team trên URL nhưng giữ UUID nhân sự TeamEDU trả403.
 - Tự cập nhật đã kiểm bằng fixture đổi phiên bản, không tạo đơn giả trên dữ liệu thật để nghiệm thu. Không đặt đơn trên page thật, không truy cập Sheet/Apps Script.
-- Tab mã hiển thị mã nguồn chuẩn có trong báo cáo/context; các hồ sơ chưa có alias Ads xác định vẫn hiện mã ERP (MRE065/MRE078 ở snapshot nghiệm thu), không tự đặt alias mới.
+- Tab mã hiển thị mã nguồn chuẩn có trong báo cáo/context; các hồ sơ chưa có alias Ads xác định vẫn hiện mã ERP (MRE065/MRE078 ở snapshot nghiệm thu), không tự đặt alias mới. (Từ 01/12/2026: các hồ sơ này cũng có tab, ghi mã trong bảng Mã Ads của Team hoặc tên ngắn.)
 - Sau nghiệm thu, bản tối ưu đồng bộ của tác vụ song song kế thừa Product: API/frontend `sync-compact-20261110`, Webcake worker vẫn `product-summary-20261110`. Không rollback đè release này. Database QA và file môi trường QA tạm đã dọn; backup vẫn giữ tại VPS.
 
 ## Sửa chuyển tab nhân sự bị nháy bảng

@@ -1,0 +1,167 @@
+# ADR (dev copy, chưa đánh số): the "dev" copy of MRERP + MRECRM on the same VPS, separate from production.
+#
+# Run as its own compose project (never with the production files):
+#   docker compose --env-file dev.env -p mrerp-dev -f compose.dev.yaml up -d
+#
+# - Own databases, Redis and media volumes (the project name prefixes every volume).
+# - Every service name starts with "dev-". Only dev-frontend, dev-backend and dev-crm-backend join the
+#   shared network mrerp-dev-edge, where the production Caddy reaches them by those names. The usual names
+#   "backend"/"crm-backend" exist only as aliases on the private dev network, so production never resolves
+#   a dev container.
+# - No Facebook, Google or Webcake credentials, no workers, no webhooks: nothing here touches real data.
+# - Same production settings (native identity, DEBUG off), so what passes here behaves the same in production.
+name: mrerp-dev
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+services:
+  dev-db:
+    <<: *hardening
+    image: postgres:16-alpine
+    command: [postgres, -c, shared_buffers=32MB, -c, max_connections=20, -c, work_mem=2MB]
+    environment:
+      POSTGRES_DB: mrerp
+      POSTGRES_USER: mrerp
+      POSTGRES_PASSWORD: ${DEV_ERP_DB_PASSWORD:?set in dev.env}
+    volumes: [dev_erp_db:/var/lib/postgresql/data]
+    networks: [dev]
+    mem_limit: 192m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mrerp -d mrerp"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  dev-redis:
+    <<: *hardening
+    image: redis:7-alpine
+    command: [redis-server, --appendonly, "yes", --maxmemory, 24mb, --maxmemory-policy, noeviction]
+    volumes: [dev_erp_redis:/data]
+    networks: [dev]
+    mem_limit: 48m
+
+  dev-backend:
+    <<: *hardening
+    image: ${DEV_ERP_IMAGE:?set in dev.env}
+    command: [python, /opt/mrerp/serve.py]
+    depends_on:
+      dev-db: {condition: service_healthy}
+      dev-redis: {condition: service_started}
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings
+      GUNICORN_WORKERS: "1"
+      MRERP_ENV: production
+      MRERP_IDENTITY_MODE: native
+      MRERP_MOCK_IDENTITY: "false"
+      MRERP_SECRET_KEY: ${DEV_ERP_SECRET_KEY:?set in dev.env}
+      MRERP_ALLOWED_HOSTS: ${DEV_DOMAIN:?set in dev.env},dev-backend,backend,localhost,127.0.0.1
+      MRERP_CSRF_TRUSTED_ORIGINS: https://${DEV_DOMAIN}
+      MRERP_TRUST_PROXY_HEADERS: "true"
+      MRERP_DB_ENGINE: postgres
+      POSTGRES_HOST: dev-db
+      POSTGRES_DB: mrerp
+      POSTGRES_USER: mrerp
+      POSTGRES_PASSWORD: ${DEV_ERP_DB_PASSWORD}
+      MRERP_REDIS_URL: redis://dev-redis:6379/0
+      MRERP_MEDIA_ROOT: /app/media
+      MRERP_RANKING_SYNC_ENABLED: "false"
+      MRERP_RECRUITMENT_STATIC_REQUIRED: "false"
+      MRERP_CRM_TEAM_READ_ACCESS: "true"
+    volumes:
+      - dev_erp_media:/app/media
+      - ./config-private/crm-session/server:/run/crm-session:ro
+      - ./config-private/crm-automation/server:/run/crm-automation:ro
+    networks:
+      dev:
+        aliases: [backend]
+      edge: {}
+    mem_limit: 320m
+
+  dev-crm-db:
+    <<: *hardening
+    image: postgres:16-alpine
+    command: [postgres, -c, shared_buffers=32MB, -c, max_connections=20, -c, work_mem=2MB]
+    environment:
+      POSTGRES_DB: mrecrm
+      POSTGRES_USER: mrecrm
+      POSTGRES_PASSWORD: ${DEV_CRM_DB_PASSWORD:?set in dev.env}
+    volumes: [dev_crm_db:/var/lib/postgresql/data]
+    networks: [dev]
+    mem_limit: 192m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mrecrm -d mrecrm"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  dev-crm-redis:
+    <<: *hardening
+    image: redis:7-alpine
+    command: [redis-server, --appendonly, "yes", --maxmemory, 24mb, --maxmemory-policy, noeviction]
+    volumes: [dev_crm_redis:/data]
+    networks: [dev]
+    mem_limit: 48m
+
+  dev-crm-backend:
+    <<: *hardening
+    image: ${DEV_CRM_IMAGE:?set in dev.env}
+    command: [python, /opt/mrerp/serve.py]
+    depends_on:
+      dev-crm-db: {condition: service_healthy}
+      dev-backend: {condition: service_started}
+    environment:
+      DJANGO_SETTINGS_MODULE: crm_config.settings
+      GUNICORN_WORKERS: "1"
+      CRM_ENV: production
+      CRM_SECRET_KEY: ${DEV_CRM_SECRET_KEY:?set in dev.env}
+      CRM_ALLOWED_HOSTS: ${DEV_DOMAIN},dev-crm-backend,crm-backend,localhost,127.0.0.1
+      CRM_DB_HOST: dev-crm-db
+      CRM_DB_NAME: mrecrm
+      CRM_DB_USER: mrecrm
+      CRM_DB_PASSWORD: ${DEV_CRM_DB_PASSWORD}
+      CRM_REDIS_URL: redis://dev-crm-redis:6379/0
+      CRM_REPORT_CACHE_ENABLED: "false"
+      CRM_MEDIA_ROOT: /app/media
+      MRERP_CONTEXT_URL: http://dev-backend:8000/api/v1/integrations/crm/context/
+    volumes:
+      - dev_crm_media:/app/media
+      - ./config-private/crm-session/client:/run/crm-session:ro
+      - ./config-private/crm-automation/client:/run/crm-automation:ro
+    networks:
+      dev:
+        aliases: [crm-backend]
+      edge: {}
+    mem_limit: 384m
+
+  dev-frontend:
+    <<: *hardening
+    image: ${DEV_FRONTEND_IMAGE:?set in dev.env}
+    command: [node, production-server.mjs]
+    depends_on: [dev-backend]
+    environment:
+      NODE_OPTIONS: --max-old-space-size=128
+      ERP_INTERNAL_ORIGIN: http://dev-backend:8000
+      VITE_API_PROXY_TARGET: http://dev-backend:8000
+      VITE_CRM_PROXY_TARGET: http://dev-crm-backend:8000
+      STATIC_JD_REQUIRED: "false"
+    networks: [dev, edge]
+    mem_limit: 160m
+
+networks:
+  dev: {}
+  edge:
+    name: mrerp-dev-edge
+    external: true
+
+volumes:
+  dev_erp_db:
+  dev_erp_redis:
+  dev_erp_media:
+  dev_crm_db:
+  dev_crm_redis:
+  dev_crm_media:
