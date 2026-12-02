@@ -462,7 +462,8 @@ class AuthorizationTests(Base):
             self.assertEqual(self.client.get(f"{BASE}/archive/").status_code, expected, who)
             z = self.client.get(f"{BASE}/archive/zip/")
             self.assertEqual(z.status_code, 200 if expected == 200 else 403, who)
-            z.close()
+            if expected == 200:
+                b"".join(z.streaming_content)  # read to the end; response.close() would close the test PostgreSQL connection
 
     def test_archive_summary_counts_and_zip(self):
         self.create()
@@ -484,7 +485,6 @@ class AuthorizationTests(Base):
         self.assertEqual(len(filtered.data["results"]), 1)
         z = self.client.get(f"{BASE}/archive/zip/", {"year": today.year, "month": today.month})
         names = zipfile.ZipFile(io.BytesIO(b"".join(z.streaming_content))).namelist()
-        z.close()
         self.assertEqual(len(names), 1)
         self.assertTrue(AuditEvent.objects.filter(action="approval.archive.zip_downloaded").exists())
         self.assertEqual(self.client.get(f"{BASE}/archive/", {"year": today.year, "month": 13}).status_code, 400)
