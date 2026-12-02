@@ -1,7 +1,7 @@
 import { historyBounds } from './history-access'
 import { createPortal } from 'react-dom'
 import { ReportFocus, ReportPeriod, ReportTeam, Chevron } from './ReportQuickControls'
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { request } from '../api'
 import { ReportLedger } from './ReportOverview'
 import { type CRMContext, type Report, sheetMoney } from './crm-api'
