@@ -53,7 +53,9 @@ test('GG unit names Google campaigns whose code is not in ERP yet', async ({ pag
   await page.route('**/api/v1/crm/reports/**', route => route.fulfill({ json: { source: 'facebook_sheet', cost_source: 'google', groups: { employee_uuid: [], employee_date: [], date: [] }, metrics: { count: 0, value: '0', ad_cost: '3167.57' }, accounts: [],
     product_costs: { details: [detail], rows: [], days: [], ad_cost: '3167.57', complete: false, unrecognized_codes: ['DONGNT'] } } }))
   await page.goto('/crm/ads?team=trend%3AGG&from=2026-11-01&to=2026-11-30')
-  await expect(page.getByRole('status').filter({ hasText: 'Mã DONGNT chưa có trong ERP' })).toBeVisible()
+  const note = page.getByRole('status').filter({ hasText: 'Mã Ads chưa gắn người đang tiêu tiền: DONGNT' })
+  await expect(note).toBeVisible()
+  await expect(note.getByRole('link', { name: 'Gắn mã' })).toHaveAttribute('href', '/crm/webcake?team=trend&tab=cpqc&source=google')
   await expect(page.getByRole('cell', { name: /Chưa nhận diện · DONGNT/ })).toBeVisible()
 })
 
@@ -63,4 +65,40 @@ test('Ads Facebook employee sees only its unit', async ({ page }) => {
   const picker = page.getByRole('combobox', { name: 'Team', exact: true })
   await expect(picker.locator('option')).toHaveText(['Trend FB'])
   await expect(picker).toHaveValue('trend')
+})
+
+test('GG unit shows each unmapped Ads code as a new person row and maps it to an ERP person on the spot', async ({ page }) => {
+  await mock(page)
+  await page.route('**/api/v1/auth/session/', route => route.fulfill({ json: { authenticated: true, auth_method: 'native', employee_uuid: 'lead', display_name: 'QA', capabilities: [] } }))
+  const row = (code: string) => ({ key: `trend/__unassigned__:${code}`, team_uuid: 'trend', employee_uuid: null, name: `Nhân sự mới · ${code}`, employee_code: '', new_code: code, new_since: '2026-11-24', ad_cost: '703000', value: null, count: null })
+  const day = (code: string) => ({ ...row(code), date: '2026-11-24', ad_cost: '703000' })
+  await page.route('**/api/v1/crm/reports/**', route => route.fulfill({ json: { source: 'facebook_sheet', cost_source: 'google', groups: { employee_uuid: [row('THANHNN')], employee_date: [day('THANHNN')], date: [] }, metrics: { count: 0, value: '0', ad_cost: '703000' }, accounts: [] } }))
+  const posts: string[] = []
+  await page.route('**/api/v1/crm/google/ads-codes/**', route => {
+    if (route.request().method() === 'POST') { posts.push(route.request().postData() || ''); return route.fulfill({ status: 201, json: { codes: [] } }) }
+    return route.fulfill({ json: { codes: [], suggested: ['THANHNN'], people: [{ uuid: 'gg1', name: 'Ads GG', code: 'GG1' }, { uuid: 'old', name: 'Người cũ', code: 'X', former: true }] } })
+  })
+  await page.goto('/crm/reports?tab=sales&team=trend%3AGG&from=2026-11-01&to=2026-11-30')
+  const cell = page.locator('th.ads-new-person')
+  await expect(cell).toContainText('Nhân sự mới')
+  await expect(cell).toContainText('THANHNN')
+  await expect(cell).toContainText('chạy từ 24/11')
+  await page.screenshot({ path: '../../../tmp/review-detail/gg-new-person.png' })
+  const select = cell.getByRole('combobox', { name: 'Nhân sự ERP cho mã THANHNN' })
+  await expect(select.locator('option')).toHaveText(['Chọn người…', 'Ads GG · GG1'])  // people who left are not offered
+  await select.selectOption('gg1')
+  await cell.getByRole('button', { name: 'Gắn' }).click()
+  await expect.poll(() => posts[0]).toBe(JSON.stringify({ team: 'trend', code: 'THANHNN', employee: 'gg1' }))
+})
+
+test('A new Ads code with no ERP profile yet says so instead of offering a choice', async ({ page }) => {
+  await mock(page)
+  await page.route('**/api/v1/auth/session/', route => route.fulfill({ json: { authenticated: true, auth_method: 'native', employee_uuid: 'lead', display_name: 'QA', capabilities: [] } }))
+  const row = { key: 'trend/__unassigned__:THANHTT', team_uuid: 'trend', employee_uuid: null, name: 'Nhân sự mới · THANHTT', employee_code: '', new_code: 'THANHTT', new_since: '2026-11-24', ad_cost: '160000', value: null, count: null }
+  await page.route('**/api/v1/crm/reports/**', route => route.fulfill({ json: { source: 'facebook_sheet', cost_source: 'google', groups: { employee_uuid: [row], employee_date: [{ ...row, date: '2026-11-24' }], date: [] }, metrics: { count: 0, value: '0', ad_cost: '160000' }, accounts: [] } }))
+  await page.route('**/api/v1/crm/google/ads-codes/**', route => route.fulfill({ json: { codes: [], suggested: [], people: [] } }))
+  await page.goto('/crm/reports?tab=sales&team=trend%3AGG&from=2026-11-01&to=2026-11-30')
+  const cell = page.locator('th.ads-new-person')
+  await expect(cell.getByRole('combobox')).toBeDisabled()
+  await expect(cell).toContainText('Nhờ HCNS tạo hồ sơ Ads Google trong Team')
 })

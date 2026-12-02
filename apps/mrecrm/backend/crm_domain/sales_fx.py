@@ -49,7 +49,8 @@ class SalesExchangeRateView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
         team, month, unit = self.scope(request, request.query_params)
-        return Response({**rate_config(team, month, unit), 'can_edit': can_edit_fx(request.auth, month)},
+        from .sales_amount import team_currencies
+        return Response({**rate_config(team, month, unit), 'currencies': team_currencies(team), 'can_edit': can_edit_fx(request.auth, month)},
                         headers={'Cache-Control': 'private, no-store'})
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
@@ -58,14 +59,30 @@ class SalesExchangeRateView(APIView):
         if request.auth['role'] not in {'ceo', 'accountant'} and not system_admin(request.auth):
             raise PermissionDenied()
         data = request.data
-        if not isinstance(data, dict) or not {'team', 'month', 'rate', 'version'} <= set(data) <= {'team', 'month', 'rate', 'version', 'unit'}:
+        keys = {'team', 'month', 'version', 'unit', 'rate', 'usd_rate', 'rates'}
+        if not isinstance(data, dict) or not {'team', 'month', 'version'} <= set(data) <= keys or not {'rate', 'usd_rate', 'rates'} & set(data):
             raise ValidationError('Dữ liệu không hợp lệ.')
+        # ADR-0108: one box per currency the Team uses (MYR, THB…); PHP and USD keep their own fields.
+        others = {}
+        if 'rates' in data:
+            from .currencies import FOREIGN
+            if not isinstance(data['rates'], dict) or not data['rates'] or any(c not in FOREIGN or c in {'PHP', 'USD'} for c in data['rates']):
+                raise ValidationError('Tiền tệ không hợp lệ.')
+            for currency, value in data['rates'].items():
+                amount = money(value)
+                if amount is None or not 0 < amount < 100000000 or amount != amount.quantize(Decimal('.0001')):
+                    raise ValidationError(f'Tỷ giá {currency} phải lớn hơn 0, tối đa 4 số thập phân.')
+                others[currency] = format(amount, 'f')
         team, month, unit = self.scope(request, data)
         if not can_edit_fx(request.auth, month):
             raise PermissionDenied('Tỷ giá chỉ sửa được vào ngày 05 của tháng đó.')
-        rate = money(data['rate'])
-        if rate is None or not 0 < rate < 100000000 or rate != rate.quantize(Decimal('.0001')):
+        rate = money(data['rate']) if 'rate' in data else None
+        if 'rate' in data and (rate is None or not 0 < rate < 100000000 or rate != rate.quantize(Decimal('.0001'))):
             raise ValidationError('Tỷ giá phải lớn hơn 0, tối đa 4 số thập phân.')
+        # User 20/11/2026: the GG unit's USD/VND box converts Google costs (accounts bill in USD).
+        usd = money(data['usd_rate']) if 'usd_rate' in data else None
+        if 'usd_rate' in data and (usd is None or not 1000 <= usd <= 100000 or usd != usd.quantize(Decimal('.0001'))):
+            raise ValidationError('Tỷ giá USD từ 1.000 đến 100.000.')
         if type(data['version']) is not int or data['version'] < 0:
             raise ValidationError('Phiên bản không hợp lệ.')
         with transaction.atomic():
@@ -74,10 +91,21 @@ class SalesExchangeRateView(APIView):
             before = rate_config(team, month, unit)
             if data['version'] != before['version']:
                 raise RateConflict()
-            if rate == money(before['rate']) and before['version']:
+            same_rate = rate is None or rate == money(before['rate'])
+            same_usd = usd is None or (usd == money(before['usd_rate']) and not before['usd_default'] and not before['usd_carried_from'])
+            same_others = all(before['rates'].get(c) is not None and money(before['rates'][c]) == money(v) for c, v in others.items())
+            if same_rate and same_usd and same_others and before['version']:
                 return Response({**before, 'can_edit': True})
-            row, _ = SalesExchangeRate.objects.get_or_create(team_uuid=team, unit=unit, month=month)
-            row.rate, row.version = rate, row.version + 1
+            # A new row starts from the box values already shown, so saving one box never changes the other.
+            row, _ = SalesExchangeRate.objects.get_or_create(team_uuid=team, unit=unit, month=month,
+                                                             defaults={'rate': money(before['rate'])})
+            if rate is not None:
+                row.rate = rate
+            if usd is not None:
+                row.usd_rate = usd
+            if others:
+                row.rates = {**(row.rates or {}), **others}
+            row.version += 1
             row.save()
             after = rate_config(team, month, unit)
             Audit.objects.create(actor_uuid=request.auth['employee_uuid'], action='sales_fx.update',

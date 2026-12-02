@@ -11,9 +11,12 @@ const KEY_FILE = JSON.stringify({ type: 'service_account', project_id: 'mre', pr
 const accounts = [{ customer_id: '1234567890', name: 'MCC EDU', currency: 'PHP', timezone: 'Asia/Manila', manager: true, status: 'ENABLED', available: true },
   { customer_id: '2222222222', name: 'PH Search 01', currency: 'PHP', timezone: 'Asia/Manila', manager: false, status: 'ENABLED', available: true }]
 
+type CodeRow = { uuid: string; code: string; employee_uuid: string; employee_name: string; employee_code: string; active: boolean; former?: boolean; left_on?: string; locked?: boolean }
+let codes_state: CodeRow[] | null = null  // a test swaps the server's code list here
 async function mock(page: Page, role: string, posts: string[]) {
   let configured = false
   // ADR-0096 direction A: the Team's one key reads several MCCs.
+  let codes: CodeRow[] = []
   let mccs = [{ id: 'm1', mcc: '1234567890', name: 'MCC TULT', state: 'ok', checked_at: null, accounts: 1, last_ok_at: '2026-11-19T09:00:00Z' }]
   await page.route('**/api/**', async route => {
     const req = route.request(), u = new URL(req.url()), p = u.pathname
@@ -40,6 +43,15 @@ async function mock(page: Page, role: string, posts: string[]) {
       return route.fulfill({ status: 201, json: { mccs, accounts } })
     }
     if (p.endsWith('/google/mccs/m2/') && req.method() === 'DELETE') { mccs = mccs.filter(m => m.id !== 'm2'); return route.fulfill({ json: { mccs, accounts } }) }
+    if (p.endsWith('/google/ads-codes/') && req.method() === 'GET' && codes_state) { codes = codes_state; codes_state = null }
+    if (p.endsWith('/google/ads-codes/') && req.method() === 'GET') return route.fulfill({ json: { codes, suggested: ['DONGNT', 'TULT'].filter(c => !codes.some(x => x.code === c)), people: [{ uuid: 'e1', name: 'Nguyễn Thành Đồng', code: 'MRE089' }] } })
+    if (p.endsWith('/google/ads-codes/')) {
+      const body = JSON.parse(req.postData() || '{}')
+      if (codes.some(c => c.code === body.code)) return route.fulfill({ status: 400, json: { detail: `Mã ${body.code} đã gắn cho một nhân sự khác.` } })
+      codes = [...codes, { uuid: 'c' + codes.length, code: body.code, employee_uuid: body.employee, employee_name: 'Nguyễn Thành Đồng', employee_code: 'MRE089', active: true }]
+      return route.fulfill({ status: 201, json: { codes } })
+    }
+    if (p.includes('/google/ads-codes/c') && req.method() === 'DELETE') { codes = []; return route.fulfill({ json: { codes } }) }
     if (p.endsWith('/google/rate/')) return route.fulfill({ json: { rate: JSON.parse(req.postData() || '{}').rate } })
     if (p.endsWith('/google/preview/')) return route.fulfill({ json: { account: { customer_id: '2222222222', name: 'PH Search 01', currency: 'PHP' }, from: '2026-11-12', to: '2026-11-18', fetched_at: '2026-11-18T03:00:00Z', total: '13.50', counts_in_cpqc: false,
       campaigns: [{ campaign_id: '9', name: 'LINHTX-VIT-SERUM', status: 'ENABLED', total: '12.50', days: { '2026-11-17': '12.50' } }, { campaign_id: '8', name: 'TEST-ABC', status: 'PAUSED', total: '1.00', days: { '2026-11-18': '1.00' } }] } })
@@ -97,6 +109,27 @@ test('Leader saves MCC + JSON key encrypted, sees accounts and reads a preview t
   await expect(panel.getByRole('group', { name: 'Tỷ giá khối GG' })).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Xem thử chi phí Google Ads' })).toHaveCount(0)
   await expect(panel).not.toContainText('CRM tự đọc chi phí')
+  // Plan approved 20/11/2026: the Ads code on a campaign name maps to a person of the Team.
+  const codes = panel.getByRole('region', { name: 'Mã Ads' })
+  await expect(codes).toContainText('Chưa có mã nào.')
+  await codes.getByRole('button', { name: 'DONGNT' }).click()
+  await expect(codes.getByRole('textbox', { name: 'Mã Ads' })).toHaveValue('DONGNT')
+  await codes.getByRole('button', { name: 'Gắn mã' }).click()
+  await expect(codes.getByRole('alert')).toContainText('Chọn nhân sự')
+  await codes.getByLabel('Nhân sự').selectOption('e1')
+  await codes.getByRole('button', { name: 'Gắn mã' }).click()
+  await expect(codes.getByRole('row').filter({ hasText: 'DONGNT' })).toContainText('Nguyễn Thành Đồng')
+  expect(posts.some(p => p.includes('/google/ads-codes/') && p.includes('"code":"DONGNT"') && p.includes('"employee":"e1"'))).toBe(true)
+  await codes.getByRole('button', { name: 'Gỡ', exact: true }).click()
+  await codes.getByRole('button', { name: 'Gỡ mã DONGNT' }).click()
+  await expect(codes).toContainText('Chưa có mã nào.')
+  // Plan approved 20/11/2026: a former person's code is retired: shown as such, no remove button.
+  codes_state = [{ uuid: 'c9', code: 'KHANHDN', employee_uuid: 'e9', employee_name: 'Khánh DN', employee_code: 'MRE020', active: false, former: true, left_on: '2026-11-14', locked: true }]
+  await page.reload()
+  await page.getByRole('group', { name: 'Nguồn CPQC' }).getByRole('button', { name: /Google Ads/ }).click()
+  const retired = page.getByRole('region', { name: 'Mã Ads' }).getByRole('row').filter({ hasText: 'KHANHDN' })
+  await expect(retired).toContainText('đã nghỉ 14/11 · mã đã xóa sổ')
+  await expect(retired.getByRole('button', { name: 'Gỡ' })).toHaveCount(0)
   expect(errors).toEqual([])
 })
 

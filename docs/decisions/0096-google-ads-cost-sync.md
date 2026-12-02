@@ -40,10 +40,27 @@ ADR-0091 giai đoạn 1 cho Team lưu khóa MCC + JSON và bấm "Đọc thử".
 - Khi báo cáo CPQC chọn khối GG, `cpqc._report_cpqc` đọc `google_cost.converted` thay cho `CampaignDay`, cùng định dạng kết quả.
 - **Gán nhân sự** bằng mã đầu tên campaign, cùng quy tắc Facebook (`campaigns.recognizable` cùng mã cũ từ `source_references`). Việc gán làm lúc dựng báo cáo. Không xác định được đúng một người thì đưa vào "Chưa phân bổ".
 - **Lọc:** `vit_only` giữ campaign `CODE - VIT - …`; `selected` hiện chỉ liệt kê campaign Facebook, nên chi phí Google chưa tính và báo cáo ghi rõ điều đó.
-- **Tỷ giá:** chi phí Google của khối GG nhân với **ô PhP/VND của khối GG** ở góc trái bảng Tổng hợp MKT (người dùng 20/11/2026: "nếu ấn lưu thì từ đây sẽ áp dụng tỉ giá mới luôn"). Ô này riêng cho từng khối (`SalesExchangeRate.unit`, migration 0049): Trend GG và Trend FB không ảnh hưởng nhau; khối chưa từng sửa dùng số chung của Team (mặc định 398). Người dùng chọn dùng ô PhP/VND dù tài khoản Google báo tiền USD. Sửa ô theo quyền sẵn có (Admin mọi lúc; CEO, Kế toán ngày 5). Bản `GoogleAdsConnection.rate` và API `google/rate/` không còn dùng.
+- **Tỷ giá (sửa 20/11/2026, kế hoạch người dùng duyệt):** 63/64 tài khoản Google của Trend tính tiền bằng USD, nên nhân ô PhP/VND làm số thấp khoảng 66 lần. Góc trái bảng Tổng hợp MKT của khối GG có thêm ô **USD/VND** (`SalesExchangeRate.usd_rate`, migration 0050), xếp dưới ô PhP/VND.
+  - Tài khoản USD nhân ô USD/VND; tài khoản VND không nhân; tài khoản PHP nhân ô PhP/VND. Loại tiền khác không tính và báo cáo ghi lý do.
+  - Ô PhP/VND chỉ đổi doanh số.
+  - Ô USD/VND riêng cho khối GG của từng Team, không liên quan khối FB hay Team khác. Tháng chưa đặt dùng số tháng gần nhất trước đó; chưa từng đặt dùng mặc định 26.250.
+  - Bấm Áp dụng là có hiệu lực ngay cho cả tháng. Quyền như ô PhP/VND (Admin mọi lúc; CEO, Kế toán ngày 5).
+  - Sheet kế toán dùng tỷ giá theo từng tài khoản/agency (26.250–26.815). Một ô cho cả khối lệch dưới 1%. Tỷ giá riêng từng tài khoản làm sau nếu người dùng cần.
 - **Chế độ lọc:** theo quy tắc CPQC của chính Team; Team chưa có quy tắc thì mặc định chỉ tính VIT (giống Sheet kế toán).
 - **Thiếu không thành 0:** ngày chưa có lượt đọc `ok` thì ô chi phí trống và báo cáo kèm lý do.
 - **Sản phẩm** lấy từ phần thứ ba khi tách theo `" - "`, sau đó mới thử quy tắc Facebook. Nhờ vậy "ANTI-RUST …" không bị cắt.
+
+### Mã Ads (cập nhật 20/11/2026)
+- Tên campaign Google bắt đầu bằng mã Ads (TULT, THUONGPH, DONGNT…), không phải mã ERP. EDU gán được nhờ mã cũ trong lịch sử nhận diện; Trend không có lịch sử đó.
+- Bảng `AdsCodeAlias` (migration 0050) ghi mã Ads → nhân sự ERP của Team. ~~Mỗi mã chỉ thuộc một người trong toàn hệ thống.~~ **Cập nhật được duyệt 26/11/2026** (người dùng: "Đồng ý, làm đi"): mỗi Team có bảng mã riêng (migration 0056_ads_code_per_team). Trong một Team, mỗi mã thuộc một người; Team khác được dùng cùng mã cho người của mình. Mã Ads của Team khác không còn loại campaign khỏi Team này; chỉ mã ERP (MRE…) của người Team khác mới loại.
+- CEO hoặc Leader của Team gắn và gỡ mã ở Cấu hình kết nối → Google Ads (API `google/ads-codes/`, `google/ads-codes/<id>/`), có ghi Audit. Nhân sự Ads chỉ xem.
+- Màn hình gợi ý các mã đang "Chưa nhận diện" trong tháng.
+- Mã thuộc người Team khác: campaign bị loại khỏi khối GG của Team này. Mã chưa ai có: hiện "Chưa nhận diện · MÃ". Người đã nghỉ, không có hồ sơ ERP (ví dụ KHANHDN) vẫn hiện như vậy; tiền vẫn nằm trong Tổng hợp MKT.
+- Chỉ dùng cho khối GG; FB và EDU không đổi.
+
+### Đọc bù đầu tháng (cập nhật 20/11/2026)
+- Tài khoản chưa có lượt đọc `ok` phủ ngày 1 của tháng (ví dụ tài khoản của MCC mới thêm) được đọc từ ngày 1 tới hôm nay ở khung kế tiếp. Các khung sau đó đọc như cũ.
+- `manage.py google_sync --since YYYY-MM-DD` đọc bù một lần mọi tài khoản đang dùng (`GoogleAdsSync.kind='backfill'`).
 
 ### Phạm vi
 - Chỉ bảng CPQC và bảng chi tiết chi phí của **khối GG**.

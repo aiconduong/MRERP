@@ -43,6 +43,8 @@ MESSAGES = {
     'revision': 'Khóa vừa thay đổi. Tải lại trang rồi thử lại.',
     'invalid_data': 'Mã MCC hoặc file JSON không hợp lệ.',
     'network': 'Chưa kết nối được bộ đọc Google.',
+    'sheet_permission': 'Chưa đọc được Sheet: chia sẻ Sheet quyền Người xem cho email service account.',
+    'sheet_not_found': 'Không tìm thấy Sheet hoặc trang tính này.',
 }
 
 
@@ -86,7 +88,7 @@ def configure(operation, body):
 
 
 def read(source, operation, **query):
-    if not SOURCE.fullmatch(source) or operation not in {'status', 'accounts', 'costs'}:
+    if not SOURCE.fullmatch(source) or operation not in {'status', 'accounts', 'costs', 'sheet'}:  # sheet: ADR-0119
         raise ReaderError('invalid_data')
     result = _open(f'https://google-ads-reader:8443/v1/{source}/{operation}' + ('?' + urlencode(query) if query else ''))
     if not re.fullmatch(r'[a-f0-9]{64}', str(result.get('revision', ''))):

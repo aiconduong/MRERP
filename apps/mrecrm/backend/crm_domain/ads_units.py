@@ -21,6 +21,23 @@ COST_SOURCES = {'FB'}
 PLATFORM_FIELD = {'Order': 'webcake_report__source__platform', 'WebcakeWebhookInbox': 'platform'}
 
 
+def with_google_units(ctx):
+    """ADR-0108: a Team that connected Google gets its GG unit by itself, as if ERP marked it split.
+    Nothing to switch on in Django admin: the readable Google connection is the input."""
+    from .models import GoogleAdsAccount
+    lists = [ctx.get(key) for key in ('teams', 'write_teams') if isinstance(ctx.get(key), list)]
+    ids = {str(t.get('uuid')) for rows in lists for t in rows if isinstance(t, dict) and not t.get('units')}
+    if not ids:
+        return ctx
+    google = {str(t) for t in GoogleAdsAccount.objects.filter(connection__team_uuid__in=ids, manager=False)
+              .exclude(connection__source_revision='').values_list('connection__team_uuid', flat=True).distinct()}
+    for rows in lists:
+        for t in rows:
+            if isinstance(t, dict) and not t.get('units') and str(t.get('uuid')) in google:
+                t['units'] = ['FB', 'GG']
+    return ctx
+
+
 def team_units(ctx, team):
     entry = next((t for t in ctx.get('teams', []) if str(t.get('uuid')) == str(team)), None)
     units = (entry or {}).get('units') or []
@@ -64,6 +81,27 @@ def order_unit(ctx, team, unit, model, field='employee_uuid'):
     by_title = Q(**{field + '__in': title_people(ctx, team, 'GG')})
     google = (Q(**{path: 'google'}) | (~Q(**{path + '__in': ['google', 'facebook']}) & by_title)) if path else by_title
     return Q(team_uuid=team) & (google if unit == 'GG' else ~google)
+
+
+def report_order_unit(ctx, team, unit):
+    """Q on WebcakeReportOrder: the orders of `unit` inside `team` (user 01/12/2026, ADR-0094 for the sales tables).
+    The click id the ad platform added to the link decides (gclid… -> GG, fbclid -> FB); an order without one
+    follows its Ads person's title. The caller already limits the orders to the Team's own bindings."""
+    return platform_q(unit, title_people(ctx, team, 'GG'))
+
+
+def platform_q(unit, google_staff):
+    by_title = Q(binding__employee_uuid__in=list(google_staff))
+    google = Q(source__platform='google') | (~Q(source__platform__in=['google', 'facebook']) & by_title)
+    return google if unit == 'GG' else ~google
+
+
+def unit_sellers(ctx, team, unit, period):
+    """People of `team` with an accepted order of `unit` in `period` (they get a row in that unit's table)."""
+    from .models import WebcakeReportOrder
+    return {str(e) for e in WebcakeReportOrder.objects.filter(report_order_unit(ctx, team, unit), binding__team_uuid=team,
+                                                              date__in=period, state='accepted')
+            .values_list('binding__employee_uuid', flat=True).distinct()}
 
 
 def unit_filter(qs, ctx, params, field='employee_uuid'):

@@ -60,7 +60,7 @@ class UnitOrdersTests(TestCase):
         patcher = patch('crm_domain.identity.fetch_context', side_effect=lambda request: self.ctx)
         patcher.start(); self.addCleanup(patcher.stop)
         self.client = APIClient()
-        day = date.today().replace(day=1)
+        day = timezone.localdate().replace(day=1)  # the app clock (tests run on a November 2026 clock)
         now = timezone.now()
         # A/B/C: no platform (the person's title decides); E: Ads Facebook person, Google click;
         # F: Ads Google person, Facebook click; D: another Team.

@@ -37,7 +37,18 @@ class FakeGoogle:
         self.calls.append((method, url, headers, body))
         if url == gads.TOKEN_URL:
             assert b'assertion=' in body and method == 'POST'
+            claims = json.loads(base64.urlsafe_b64decode(body.split(b'assertion=')[1].split(b'.')[1] + b'=='))
+            self.scopes = getattr(self, 'scopes', []) + [claims['scope']]
             return 200, {}, json.dumps({'access_token': 'ya29.fake', 'expires_in': 3600}).encode()
+        if url.startswith(gads.SHEETS_HOST):  # ADR-0119
+            assert method == 'GET' and body is None and headers['Authorization'] == 'Bearer ya29.fake'
+            if 'NOSHARE' in url:
+                return 403, {}, b'{"error":{"status":"PERMISSION_DENIED"}}'
+            if '/values/' in url:
+                assert "%27Data%20g%E1%BB%91c%27%21A1%3AQ20000" in url, url
+                return 200, {}, json.dumps({'values': [['2026-12-01 05:09:13', 'Khach', '639000110050'], []]}).encode()
+            return 200, {}, json.dumps({'properties': {'title': 'T12 EDU'}, 'sheets': [
+                {'properties': {'sheetId': 7, 'title': 'Khác'}}, {'properties': {'sheetId': 0, 'title': 'Data gốc'}}]}).encode()
         assert url.startswith(gads.API_HOST + '/' + gads.API_VERSION + '/customers/') and url.endswith('/googleAds:search')
         login = headers['login-customer-id']
         assert login in {'1234567890', '5555555555', '7777777777'} and headers['Authorization'] == 'Bearer ya29.fake'
@@ -231,3 +242,64 @@ class ReaderTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SheetTests(unittest.TestCase):
+    """ADR-0119 (user 01/12/2026): the company order Sheet is read with the Team's service account, read-only."""
+    ID = '1dSvudM6wxB7I5IcKQElebYa4TQE7De39hWU2JkgBbA8'
+
+    def setUp(self):
+        for p in gads.KEY_DIR.glob('*') if gads.KEY_DIR.exists() else []:
+            p.unlink()
+        self.google = FakeGoogle()
+        server.TRANSPORT['send'] = self.google
+        store()
+
+    def test_reads_one_tab_by_gid_with_the_read_only_scope_and_no_ads_call(self):
+        result = server.dispatch(f'/v1/{SOURCE}/sheet?id={self.ID}&gid=0')
+        self.assertEqual((result['title'], result['tab']), ('T12 EDU', 'Data gốc'))
+        self.assertEqual(result['rows'], [['2026-12-01 05:09:13', 'Khach', '639000110050'], []])
+        self.assertEqual(self.google.scopes, [gads.SHEETS_SCOPE])
+        self.assertFalse(any('googleads' in c[1] for c in self.google.calls))
+        self.assertNotIn('ya29', json.dumps(result))
+
+    def test_bad_ids_and_missing_tab_are_refused(self):
+        for target in [f'/v1/{SOURCE}/sheet?id=short&gid=0', f'/v1/{SOURCE}/sheet?id={self.ID}&gid=x',
+                       f'/v1/{SOURCE}/sheet?id={self.ID}', f'/v1/{SOURCE}/sheet?id={self.ID}/values&gid=0']:
+            with self.subTest(target=target), self.assertRaises(gads.GoogleError):
+                server.dispatch(target)
+        with self.assertRaises(gads.GoogleError) as e:
+            server.dispatch(f'/v1/{SOURCE}/sheet?id={self.ID}&gid=99')
+        self.assertEqual(e.exception.code, 'sheet_not_found')
+
+    def test_a_sheet_not_shared_with_the_service_account_says_so(self):
+        with self.assertRaises(gads.GoogleError) as e:
+            server.dispatch(f'/v1/{SOURCE}/sheet?id={"NOSHARE" + "x" * 20}&gid=0')
+        self.assertEqual(e.exception.code, 'sheet_permission')
+
+    def test_sheet_transport_is_get_only(self):
+        from unittest.mock import patch
+        with patch('gads.build_opener', side_effect=AssertionError('network')):
+            for method, body in [('POST', b'{}'), ('PUT', b'{}'), ('GET', b'x')]:
+                with self.subTest(method=method), self.assertRaises(gads.GoogleError):
+                    gads.https_transport(method, gads.SHEETS_HOST + self.ID + '/values:batchUpdate', {}, body, 5)
+            # ADR-0115: even a GET goes only to the Sheet itself or one values range.
+            for url in [gads.SHEETS_HOST + self.ID + '/values:batchGet?x=1', gads.SHEETS_HOST + self.ID + '/values/A1:append?x=1',
+                        gads.SHEETS_HOST + self.ID + ':getByDataFilter?x=1', 'https://www.googleapis.com/drive/v3/files?x=1',
+                        gads.SHEETS_HOST + 'short?x=1']:
+                with self.subTest(url=url), self.assertRaises(gads.GoogleError):
+                    gads.https_transport('GET', url, {}, None, 5)
+
+
+class ReadOnlyTransportTests(unittest.TestCase):
+    """ADR-0115: only googleAds:search and the token exchange can leave the reader; never a mutate."""
+
+    def test_mutate_and_other_methods_are_refused_before_any_network(self):
+        from unittest.mock import patch
+        base = f'{gads.API_HOST}/{gads.API_VERSION}/customers/1234567890'
+        with patch('gads.build_opener', side_effect=AssertionError('network')):
+            for method, url in [('POST', base + '/campaigns:mutate'), ('POST', base + '/googleAds:mutate'),
+                                ('POST', base + '/campaignBudgets:mutate'), ('GET', base + '/googleAds:search'),
+                                ('DELETE', base + '/googleAds:search'), ('POST', base + '/offlineUserDataJobs:create')]:
+                with self.subTest(method=method, url=url), self.assertRaises(gads.GoogleError):
+                    gads.https_transport(method, url, {}, b'{}', 5)

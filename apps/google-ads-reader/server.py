@@ -1,6 +1,6 @@
 """Google Ads reader (ADR-0091): mTLS, no database, fixed read-only operations per Team source.
 
-Port 8443 (GET): /v1/<source>/status | /accounts | /costs?account=&from=&to=   (all take ?revision=)
+Port 8443 (GET): /v1/<source>/status | /accounts | /costs?account=&from=&to= | /sheet?id=&gid= (ADR-0119)   (all take ?revision=)
 Port 8444 (POST, separate certificate dir): /configuration/status | challenge | rotate | restore | remove
 """
 import base64
@@ -22,7 +22,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from gads import (CUSTOMER, SOURCE_PATTERN, GoogleAdsClient, GoogleError, canonical, https_transport,
+from gads import (CUSTOMER, SHEET_ID, SOURCE_PATTERN, GoogleAdsClient, GoogleError, canonical, https_transport,
                   parse_record, read_record, revision, source_path)
 
 SLOTS = threading.BoundedSemaphore(2)
@@ -41,7 +41,7 @@ def parse_target(target):
     url = urlsplit(target)
     if url.scheme or url.netloc or url.fragment:
         raise GoogleError('invalid_data')
-    match = re.fullmatch(r'/v1/(' + SOURCE_PATTERN + r')/(status|accounts|costs)', url.path)
+    match = re.fullmatch(r'/v1/(' + SOURCE_PATTERN + r')/(status|accounts|costs|sheet)', url.path)
     if not match:
         raise GoogleError('invalid_data')
     pairs = parse_qsl(url.query, keep_blank_values=True, strict_parsing=bool(url.query))
@@ -49,10 +49,12 @@ def parse_target(target):
     if len(query) != len(pairs):
         raise GoogleError('invalid_data')
     source, kind = match[1], match[2]
-    allowed = {'revision', 'mcc'} | ({'account', 'from', 'to'} if kind == 'costs' else set())
+    allowed = {'revision', 'mcc'} | ({'account', 'from', 'to'} if kind == 'costs' else {'id', 'gid'} if kind == 'sheet' else set())
     if set(query) - allowed or ('revision' in query and not re.fullmatch(r'[a-f0-9]{64}', query['revision'])):
         raise GoogleError('invalid_data')
     if 'mcc' in query and not CUSTOMER.fullmatch(query['mcc']):
+        raise GoogleError('invalid_data')
+    if kind == 'sheet' and not ({'id', 'gid'} <= set(query) and SHEET_ID.fullmatch(query['id']) and re.fullmatch(r'\d{1,12}', query['gid'])):
         raise GoogleError('invalid_data')
     if kind == 'costs':
         if set(query) - {'revision', 'mcc'} != {'account', 'from', 'to'} or not CUSTOMER.fullmatch(query['account']):
@@ -79,6 +81,8 @@ def dispatch(target):
     if kind == 'status':
         client.verify_read_only()
         result = {'configured': True, 'identity': client.email, 'mcc': client.mcc}
+    elif kind == 'sheet':
+        result = client.sheet_rows(query['id'], query['gid'])  # ADR-0119: no Ads call, no write
     elif kind == 'accounts':
         client.verify_read_only()
         result = {'data': client.accounts()}

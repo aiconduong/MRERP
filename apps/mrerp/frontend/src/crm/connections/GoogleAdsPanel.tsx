@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { GoogleAdsCodes } from './GoogleAdsCodes'
 import { request } from '../../api'
 
 /** ADR-0091/0096: one service-account key per Team, read through several MCCs (one card each). */
@@ -142,6 +143,7 @@ export function GoogleAdsPanel({ team, onChanged }: { team: string; onChanged?: 
       {mccNote && <p role="status" className="cx-callout ok">{mccNote}</p>}
       {mccError && <p role="alert" className="crm-error">{mccError}</p>}
     </section>
+    <GoogleAdsCodes team={team} canEdit={!!config.can_configure} onChanged={onChanged}/>
     <div className="table-wrap"><table className="cx-table"><caption className="sr-only">Tài khoản Google Ads của mọi MCC</caption><thead><tr><th>Tài khoản</th><th>Mã</th><th>MCC</th><th>Tiền tệ</th><th className="cx-hide-sm">Múi giờ</th><th>Trạng thái</th></tr></thead>
       <tbody>{config.accounts.map(a => <tr key={a.customer_id}><td>{a.name || '—'}{a.manager && <small> · MCC</small>}</td><td>{formatCustomer(a.customer_id)}</td><td>{formatCustomer(a.mcc)}</td><td>{a.currency}</td><td className="cx-hide-sm">{a.timezone}</td><td><span className={`cx-state ${!a.available ? 'off' : a.status === 'ENABLED' ? 'ok' : 'off'}`}>{!a.available ? 'Không còn trong MCC' : a.status === 'ENABLED' ? 'Đang hoạt động' : a.status || '—'}</span></td></tr>)}</tbody></table></div>
   </div>

@@ -18,6 +18,7 @@ from .selective_sync import LOCAL, REFRESH_YESTERDAY, current_slot
 
 log = logging.getLogger(__name__)
 LOOKBACK_DAYS = 3
+CLOSED_STATUSES = ('CANCELED', 'CLOSED')
 
 
 def slot_at(now):
@@ -34,7 +35,12 @@ def window(account, now, slot):
         zone = LOCAL
     end = min(now.astimezone(zone).date(), now.astimezone(ZoneInfo('UTC')).date())
     start = end - timedelta(days=LOOKBACK_DAYS - 1) if slot.astimezone(LOCAL).time() in REFRESH_YESTERDAY else end
-    return max(start, end.replace(day=1)), end
+    first = end.replace(day=1)
+    # Plan approved 20/11/2026: an account (a new MCC's, say) whose month start no `ok` read covered yet is read
+    # from day 1 of the month, so its costs before it was added are not missing.
+    if not GoogleAdsSync.objects.filter(account=account, state='ok', date_from__lte=first, date_to__gte=first).exists():
+        start = first
+    return max(start, first), end
 
 
 def due_accounts(slot):
@@ -43,7 +49,9 @@ def due_accounts(slot):
             # ADR-0096 (several MCCs): only through a live MCC that still grants read-only access.
             .exclude(mcc__removed_at__isnull=False)
             .exclude(mcc__state__in=['permission', 'not_read_only'])
-            .exclude(syncs__kind='schedule', syncs__slot=slot)
+            # User 21/11/2026: a closed (CANCELED) Google account is never read again; Google refuses it anyway.
+            .exclude(status__in=CLOSED_STATUSES)
+            .exclude(**({'syncs__kind': 'schedule', 'syncs__slot': slot} if slot else {'pk': None}))
             .select_related('connection').order_by('connection__team_uuid', 'customer_id'))
 
 
@@ -79,3 +87,22 @@ def tick(now=None):
             GoogleAdsSync.objects.filter(pk=placeholder.pk).update(state='error', error_code='unexpected', finished_at=timezone.now())
             log.exception('google_sync_unexpected')
     return done
+
+
+def backfill(since, now=None):
+    """One pass reading every live account from `since` (inside the current month) to today. Returns (ok, failed)."""
+    from .google_ads import ReaderError, read_costs
+    now = now or timezone.now()
+    ok = failed = 0
+    for account in due_accounts(None):
+        _, end = window(account, now, now)
+        start = max(since, end.replace(day=1))
+        if start > end:
+            continue
+        try:
+            read_costs(account, start, end, 'backfill')
+            ok += 1
+        except ReaderError as error:
+            failed += 1
+            log.warning('google_backfill_failed', extra={'account': account.customer_id[-4:], 'code': error.code})
+    return ok, failed

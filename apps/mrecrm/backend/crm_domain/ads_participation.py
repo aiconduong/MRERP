@@ -35,6 +35,17 @@ def filter_ads_ranking(payload, ctx=None):
     return {**payload, 'results': rows}
 
 
+def code_owning_leaders(ctx, teams):
+    """Leaders of these Teams who own a code in their Team's Ads code table."""
+    leaders = {str(e['uuid']): str(e.get('team_uuid')) for e in ctx.get('performance_employees', ctx.get('employees', []))
+               if e.get('rank') == 'leader' and str(e.get('team_uuid')) in teams}
+    if not leaders:
+        return set()
+    from .models import AdsCodeAlias
+    owners = AdsCodeAlias.objects.filter(team_uuid__in=set(leaders.values()), employee_uuid__in=list(leaders)).values_list('team_uuid', 'employee_uuid')
+    return {str(e) for t, e in owners if leaders.get(str(e)) == str(t)}
+
+
 def filter_ads_report(report, ctx=None):
     excluded = excluded_ads_employees() | {
         v.strip() for v in os.environ.get('CRM_REPORT_HIDDEN_EMPLOYEE_UUIDS', '').split(',') if v.strip()
@@ -42,11 +53,21 @@ def filter_ads_report(report, ctx=None):
     allowed = ads_employee_ids(ctx) if ctx is not None else None
     if ctx is not None:
         excluded = set()
+        # ADR-0102: people who left keep their rows for the days they ran (rankings still use current staff only).
+        allowed |= {str(e['uuid']) for e in ctx.get('former_employees', []) if e.get('job_title') in ADS_TITLES}
+        # User 01/12/2026: a Leader who owns an Ads code of the Team keeps a row (not a ranking, not a tab).
+        allowed |= code_owning_leaders(ctx, {str(r.get('team_uuid')) for r in report['groups'].get('employee_uuid', []) if r.get('team_uuid')})
+        # ADR-0122: an ERP person a Leader added as a report tab keeps a row, whatever the job title.
+        from .report_tabs import allowed_targets
+        for team in {str(r.get('team_uuid')) for r in report['groups'].get('employee_uuid', []) if r.get('team_uuid')}:
+            allowed |= allowed_targets(ctx, team)
     # Totals and per-day aggregates intentionally retain the excluded person's cost.
     groups = dict(report['groups'])
     for key in ('employee_uuid', 'employee_date'):
-        groups[key] = [r for r in groups.get(key, [])
-                       if r.get('employee_uuid') not in excluded
-                       and (allowed is None or str(r.get('employee_uuid') or r.get('key')) in allowed)
-                       and str(r.get('key', '')).split('/')[-1] not in {'__unassigned__', 'unassigned'}]
+        # 26/11/2026: a GG "Nhân sự mới · CODE" row has no ERP person yet by definition; it stays so the
+        # Leader can map the code on the spot. The shared "Chưa phân bổ" row stays hidden as before.
+        groups[key] = [r for r in groups.get(key, []) if r.get('new_code')
+                       or (r.get('employee_uuid') not in excluded
+                           and (allowed is None or str(r.get('employee_uuid') or r.get('key')) in allowed)
+                           and str(r.get('key', '')).split('/')[-1] not in {'__unassigned__', 'unassigned'})]
     return {**report, 'groups': groups}
