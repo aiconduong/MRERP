@@ -47,7 +47,8 @@ class AnyFileTests(Base):
             self.assertTrue(r['Content-Disposition'].startswith('attachment'))
             self.assertEqual(r['Content-Type'], 'application/octet-stream')
             self.assertEqual(r['X-Content-Type-Options'], 'nosniff')
-            r.close()  # release the file (Windows keeps it locked otherwise)
+            # read the stream to the end: the test client then closes the file itself without closing the test DB connection
+            b"".join(r.streaming_content)
 
     def test_size_and_name_limits_stay(self):
         with mock.patch.object(services, 'MAX_FILE_SIZE', 10):

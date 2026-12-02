@@ -441,7 +441,8 @@ class AuthorizationTests(Base):
         self.as_("leader")
         r = self.client.get(f"{BASE}/files/{file_uuid}/preview/")
         self.assertEqual((r.status_code, r["Content-Disposition"], r["Cache-Control"]), (200, "inline", "private, no-store"))
-        r.close()  # release the file handle (Windows)
+        # read the stream to the end: the test client then closes the file itself without closing the test DB connection
+        b"".join(r.streaming_content)
 
     def test_invalid_account_or_employment(self):
         uuid = self.create().data["uuid"]
