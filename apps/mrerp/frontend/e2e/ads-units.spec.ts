@@ -100,5 +100,5 @@ test('A new Ads code with no ERP profile yet says so instead of offering a choic
   await page.goto('/crm/reports?tab=sales&team=trend%3AGG&from=2026-11-01&to=2026-11-30')
   const cell = page.locator('th.ads-new-person')
   await expect(cell.getByRole('combobox')).toBeDisabled()
-  await expect(cell).toContainText('Nhờ HCNS tạo hồ sơ Ads Google trong Team')
+  await expect(cell).toContainText('Nhờ HCNS tạo hồ sơ có chức danh Ads trong Team')
 })

@@ -20,6 +20,8 @@ function detail(overrides: Record<string, unknown> = {}) {
 }
 
 async function setup(page: Page, role: Role) {
+  // The fixture requests are dated 19/11/2026 and the archive opens on the current month: pin the clock to that month.
+  await page.clock.install({ time: new Date('2026-11-20T09:00:00+07:00') })
   const writes: { path: string; body: unknown }[] = []
   let item = detail(role === 'leader' ? { can_decide: true, can_cancel: false } : {})
   await page.route('**/api/**', async route => {
@@ -100,6 +102,7 @@ test('Kế toán: Lưu trữ theo lịch, popup chi tiết có ảnh bằng ch�
   await setup(page, 'finance')
   await page.getByRole('tab', { name: 'Lưu trữ' }).click()
   await expect(page.getByRole('button', { name: /Đề nghị chi tiền\s*1/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Ngày 19: 1 yêu cầu' }).click()  // the archive is a calendar: open the day first
   await page.getByRole('row', { name: /ChatGPT × 3/ }).click()
   const dialog = page.locator('dialog.rq-dialog')
   await expect(dialog).toBeVisible()
