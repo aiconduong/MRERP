@@ -1,14 +1,14 @@
 /* ADR-0095 Admin view-as: a yellow band that cannot be missed, and a compact picker. */
-.view-as-banner{position:fixed;left:0;right:0;bottom:0;z-index:200;box-shadow:0 -6px 24px rgba(0,0,0,.18);display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 16px;background:var(--thread);color:var(--carbon);font-size:12px;font-weight:600}
+.view-as-banner{position:fixed;left:0;right:0;bottom:0;z-index:200;box-shadow:0 -6px 24px rgba(0,0,0,.18);display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 16px;background:var(--sel-bg);color:var(--carbon);font-size:12px;font-weight:600}
 .app-shell--view-as .workspace{padding-bottom:110px}
 .view-as-banner span{flex:1;min-width:200px}
-.view-as-banner button{border:0;border-radius:5px;background:var(--carbon);color:var(--thread);font-weight:700;min-height:32px;padding:0 12px}
+.view-as-banner button{border:0;border-radius:5px;background:var(--sel-bg);color:var(--ink);font-weight:700;min-height:32px;padding:0 12px}
 .view-as-open{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid #333;border-radius:5px;background:#1a1a18;color:#fff;font-weight:700;font-size:12px}
 .view-as-open:hover{border-color:var(--thread);color:var(--thread)}
 .view-as-dialog{width:min(520px,calc(100vw - 32px));max-height:calc(100dvh - 48px);padding:0;border:0;border-radius:6px;background:var(--paper,#fff);color:var(--ink);box-shadow:0 24px 70px rgba(0,0,0,.28)}
 .view-as-dialog::backdrop{background:rgba(9,9,9,.55)}
-.view-as-dialog header{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;background:var(--thread);color:var(--carbon)}
-.view-as-dialog h3{margin:0;font:700 22px/1 'Barlow Condensed',sans-serif;text-transform:uppercase}
+.view-as-dialog header{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;background:var(--sel-bg);color:var(--carbon)}
+.view-as-dialog h3{margin:0;font:700 22px/1 var(--font);text-transform:uppercase}
 .view-as-dialog p{margin:12px 18px;font-size:12px;color:var(--muted)}
 .view-as-dialog input{display:block;width:calc(100% - 36px);margin:0 18px 10px;min-height:42px;border:1px solid var(--line);border-radius:6px;padding:0 12px;background:var(--paper,#fff);color:var(--ink);font:inherit}
 .view-as-dialog .alert{margin:0 18px 10px}
@@ -17,3 +17,6 @@
 .view-as-dialog li button:hover{background:var(--mineral)}
 .view-as-dialog li small{color:var(--muted)}
 @media(max-width:640px){.view-as-open span{display:none}}
+.view-as-switcher{position:relative}
+.view-as-switcher select{max-width:280px}
+.view-as-error{position:absolute;top:100%;right:0;margin-top:4px;padding:4px 8px;border-radius:4px;background:var(--danger);color:#fff;font-size:11px;white-space:nowrap}

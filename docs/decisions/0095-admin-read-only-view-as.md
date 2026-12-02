@@ -6,7 +6,7 @@
 - Related source of truth: [Identity và authorization](../architecture/identity-and-authorization.md)
 - Related open decision: `Không có` (không phải break-glass; OD-03 giữ nguyên)
 - Supersedes: `Không có`
-- Superseded by: `Không có`
+- Superseded by: [ADR-0101](0101-admin-act-as-on-test-vps.md) (20/11/2026: làm được như người được chọn, ô chọn luôn hiện)
 
 ## Context
 

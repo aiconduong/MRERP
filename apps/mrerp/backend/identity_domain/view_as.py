@@ -1,13 +1,14 @@
-"""ADR-0095: an Admin (superuser) may *view* ERP as another person to check what they see. Read-only, audited.
+"""ADR-0095 / ADR-0101: an Admin (superuser) may use ERP as another person ("Xem như").
 
-The real session stays the Admin's. While viewing, every unsafe method is refused by the server and the CRM
-bridges are closed, so nothing can be done in someone else's name (CRM writes do not pass through ERP).
+ADR-0101 (user, 20/11/2026, the VPS is a test environment): like the local role switcher, the Admin acts as the
+chosen person, writes included, and can switch to someone else or back at any time. The real session stays the
+Admin's: losing superuser ends it, every switch is audited, and every audit line written meanwhile names the Admin.
 """
+import contextvars
 import logging
 import time
 import uuid as uuid_lib
 
-from django.http import JsonResponse
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -17,12 +18,14 @@ from rest_framework.views import APIView
 
 logger = logging.getLogger(__name__)
 SESSION_KEY = "view_as"
-MAX_SECONDS = 60 * 60
+MAX_SECONDS = 12 * 60 * 60
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
-# Leaving view-as and logging out must work while viewing; everything else that writes is refused.
-WRITE_ALLOWED = {"/api/v1/auth/view-as/", "/api/v1/auth/logout/"}
-# Bridges another product could use to act as the viewed person.
-CLOSED_PREFIXES = ("/api/v1/integrations/", "/api/v1/people/access/crm/")
+# The Admin behind the current request while acting as someone else; read by people_domain.services.audit.
+ACTING_ADMIN = contextvars.ContextVar("mrerp_acting_admin", default=None)
+
+
+def acting_admin():
+    return ACTING_ADMIN.get()
 
 
 def _target_user(user_id):
@@ -52,11 +55,13 @@ class ViewAsMiddleware:
         request.real_user = real
         request.user = target
         request._cached_user = target
-        if request.path.startswith(CLOSED_PREFIXES):
-            return JsonResponse({"detail": "Đang xem như người khác: không mở sản phẩm khác.", "code": "view_as_read_only"}, status=403)
-        if request.method not in SAFE_METHODS and request.path not in WRITE_ALLOWED:
-            return JsonResponse({"detail": "Đang xem như người khác: chỉ xem, không thao tác được.", "code": "view_as_read_only"}, status=403)
-        response = self.get_response(request)
+        if request.method not in SAFE_METHODS:
+            logger.info("view-as write", extra={"admin": real.username, "as": target.username, "method": request.method, "path": request.path})
+        token = ACTING_ADMIN.set(real.username)
+        try:
+            response = self.get_response(request)
+        finally:
+            ACTING_ADMIN.reset(token)
         response["Cache-Control"] = "no-store"
         return response
 
@@ -124,9 +129,9 @@ class ViewAsView(APIView):
         if target is None or target.identity_user_id == real.pk:
             raise ValidationError({"employee_uuid": "Chọn một nhân sự khác đang có tài khoản hoạt động."})
         request.session[SESSION_KEY] = {"user_id": target.identity_user_id, "started": time.time(), "id": uuid_lib.uuid4().hex}
-        audit(actor=real, action="identity.view_as.started", target=target, changes={"read_only": True})
+        audit(actor=real, action="identity.view_as.started", target=target, changes={"read_only": False})
         logger.info("view-as started", extra={"admin": real.username, "target": target.employee_code})
-        return Response({"detail": f"Đang xem như {target.display_name or target.employee_code} (chỉ xem)."})
+        return Response({"detail": f"Đang dùng ERP như {target.display_name or target.employee_code}."})
 
     @extend_schema(responses={204: None})
     def delete(self, request):

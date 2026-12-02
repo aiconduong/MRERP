@@ -143,7 +143,7 @@ Các điểm đã chốt gồm Captain có permission nền như Staff; Leader q
 
 ## Admin "xem như" — 19/11/2026
 
-[ADR-0095](../decisions/0095-admin-read-only-view-as.md): superuser ERP xem được ERP như một nhân sự khác để kiểm tra quyền. Chỉ xem: máy chủ chặn mọi lệnh ghi và các cầu nối sang CRM. Tự hết sau 60 phút, có audit `identity.view_as.*`, và băng cảnh báo luôn hiện.
+[ADR-0095](../decisions/0095-admin-read-only-view-as.md), [ADR-0101](../decisions/0101-admin-act-as-on-test-vps.md): superuser ERP dùng ERP như một nhân sự khác bằng ô "Xem như" luôn hiện, đổi người hoặc về tài khoản mình bất cứ lúc nào. Từ 20/11/2026 (VPS chỉ để thử) Admin làm được mọi việc như người đó, kể cả mở CRM. Tự hết sau 12 giờ, có audit `identity.view_as.*`, mọi `AuditEvent` trong lúc xem như ghi thêm `acting_admin`, và băng cảnh báo luôn hiện.
 
 ## Identity production ERP–CRM — 09/11/2026
 
