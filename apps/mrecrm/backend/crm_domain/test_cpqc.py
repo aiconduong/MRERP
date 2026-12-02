@@ -383,7 +383,9 @@ class CpqcConcurrencyTests(TransactionTestCase):
                         response=client.get('/api/v1/crm/reports/',{'report_source':'facebook_sheet','team':team,'from':'2026-10-01','to':'2026-10-31'})
                         assert response.status_code==200
                         money=response.data['metrics']['ad_cost']
-                        assert money is None or Decimal(money)==50, f'reader saw ad_cost={money!r} for {response.data["metrics"]}'
+                        # Before the commit the day is covered with no policy: the report shows its complete old version, 0
+                        # (it used to be None). After it: 50. A reader must never see anything in between.
+                        assert money is None or Decimal(money) in (0, 50), f'reader saw ad_cost={money!r} for {response.data["metrics"]}'
                     return 'reader'
                 finally:connections.close_all()
             with ThreadPoolExecutor(max_workers=6) as pool:results=list(pool.map(run,range(6)))
