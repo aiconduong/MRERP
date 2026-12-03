@@ -26,7 +26,7 @@ import { CRMApp } from './crm/CRMApp'
 import type { Session } from './types'
 
 function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }: { session: Session; theme: Theme; onThemeChange: (theme: Theme) => void; onLogout: () => void; onSwitchSession: (session: Session) => void }) {
-  const [tab, setTab] = useState<'dashboard' | 'feed' | 'tasks' | 'people' | 'leave' | 'progress' | 'profile' | 'admin' | 'settings' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests'>(() => { const view = new URLSearchParams(window.location.search).get('workspace'); return view === 'profile' || view === 'settings' ? view : 'dashboard' })
+  const [tab, setTab] = useState<'dashboard' | 'feed' | 'tasks' | 'people' | 'leave' | 'progress' | 'profile' | 'admin' | 'settings' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests'>(() => { const view = new URLSearchParams(window.location.search).get('workspace'); return view === 'profile' || view === 'settings' || view === 'people' ? view : 'dashboard' })
   const isCRM = /^\/crm(?:\/|$)/.test(window.location.pathname)
   const [switchingPersona, setSwitchingPersona] = useState(false)
   const [personaError, setPersonaError] = useState('')

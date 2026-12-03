@@ -199,6 +199,7 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0121 — Mã Ads trong hồ sơ nhân sự ERP](0121-ads-code-on-erp-profile.md) — Accepted 02/12 (ô Mã Ads trong hồ sơ, HR và Leader sửa; CRM tự điền bảng Mã Ads của Team, lệch thì theo ERP).
 - [ADR-0122 — Tab thêm tay ở Báo cáo và đơn ghi nhận dưới mã Ads](0122-manual-report-tabs-and-code-orders.md) — Accepted 02/12 (Leader/CEO thêm tab theo mã Ads hoặc nhân sự ERP; đơn có mã chưa ai giữ vào dòng "Nhân sự mới · MÃ" của Team; Facebook không giữ đơn có mã).
 - [ADR-0123 — Báo cáo chi phí có kiểu xem Mới, bỏ hàng tab tên nhân sự, và giao diện sáng](0123-report-new-view-and-clean-theme.md) — Accepted 02/12 (nút Cũ/Mới; bấm tên nhân sự mở màn riêng; giao diện sáng IBM Plex Sans).
+- [ADR-0126 — Tab Sheet của Team liệt kê vấn đề theo từng Sheet](0126-sheet-tab-problems-per-sheet.md) — Accepted 03/12 (việc cần làm từ dữ liệu CRM, vì sao doanh số lệch, đơn chỉ một bên, tài khoản QC Sheet có mà CRM chưa đọc; chỉ đọc).
 - [ADR-0087 — Báo cáo chi phí chọn Thị trường rồi Team](0087-cost-report-by-market.md) — Accepted 18/11 (hướng giao diện, chưa hiện thực).
 - [ADR-0086 — "Cần kiểm tra" chia theo lý do, có địa chỉ khách, một thanh làm việc cho Đơn hàng](0086-review-by-reason-and-address.md) — Accepted 18/11.
 - [ADR-0092 — Khối Ads (Facebook / Google) trong Team trên CRM](0092-ads-units-in-team.md) — Accepted 18/11; cách xếp số thay bởi ADR-0094.

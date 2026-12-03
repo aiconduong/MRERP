@@ -1,5 +1,6 @@
 from .webcake_rejections import WebcakeGapPullView, WebcakeRejectionLogView, WebcakeWorkspaceView
 from .sheet_backfill import SheetSourcesView, SheetSourceView
+from .sheet_health import SheetHealthView
 from .report_tabs import ReportTabsView, ReportTabView
 from .webcake_history import WebcakeHistoryView
 from .webcake_teams import WebcakeTeamConfigurationView, WebcakePageAllocationView
@@ -74,6 +75,7 @@ urlpatterns = [
     path("webcake/manage/rejections/pull/", WebcakeGapPullView.as_view()),
     path("webcake/manage/workspaces/", WebcakeWorkspaceView.as_view()),
     path("webcake/manage/sheets/", SheetSourcesView.as_view()),  # ADR-0119
+    path("webcake/manage/sheets/health/", SheetHealthView.as_view()),  # ADR-0126
     path("webcake/manage/sheets/<uuid:uuid>/", SheetSourceView.as_view()),
     path("webcake/manage/ladipage/", WebcakeLadiPageView.as_view()),  # ADR-0109
     path("webcake/manage/pos/", PosView.as_view()),  # ADR-0111

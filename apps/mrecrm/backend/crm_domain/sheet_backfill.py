@@ -190,6 +190,8 @@ def backfill(src, now=None):
     if not ns:
         raise ValidationError({'code': 'no_team_key', 'detail': ERRORS['no_team_key']})
     result = read_sheet(team, src.spreadsheet_id, src.gid)
+    from .sheet_health import remember_rows
+    remember_rows(src, result, now)  # ADR-0126: the Sheet tab compares with this read
     rows = order_rows(result.get('rows') or [])
     start = (now.astimezone(ZONE) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
     until = now - SETTLE

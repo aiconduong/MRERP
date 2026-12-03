@@ -115,3 +115,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 02/12/2026:** [ADR-0122](docs/decisions/0122-manual-report-tabs-and-code-orders.md): Leader/CEO thêm tab theo mã Ads hoặc nhân sự ERP ở Báo cáo; đơn có mã chưa ai giữ vào dòng "Nhân sự mới · MÃ" của Team, gắn mã thì chuyển sang người; Facebook không giữ đơn có mã.
 
 **Cập nhật được duyệt 02/12/2026:** [ADR-0123](docs/decisions/0123-report-new-view-and-clean-theme.md): Báo cáo chi phí có nút Cũ / Mới (mặc định Mới), bỏ tab tên nhân sự (bấm tên trong bảng để mở), giao diện sáng. Không đổi cách tính số.
+
+**Cập nhật được duyệt 03/12/2026:** [ADR-0126](docs/decisions/0126-sheet-tab-problems-per-sheet.md): tab Sheet của Team mở từng Sheet ra việc cần làm (tính từ dữ liệu CRM, chạy cả khi không có Sheet), vì sao doanh số lệch (tỷ giá trước), đơn chỉ một bên và tài khoản QC Sheet có mà CRM chưa đọc. Chỉ đọc.
