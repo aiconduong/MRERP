@@ -4,7 +4,7 @@ import { test, expect, type Page } from '@playwright/test'
 const accounts = [81, 84, 85].map((n, i) => ({ account_id: `act_26029714668083${50 + i}`, name: `MR - EDU ${n}`, currency: 'USD', access: 'readable', account_status: 'Hoạt động',
   business: null, last_fetched_at: '2026-11-28T08:03:00Z', error_code: '', error: '', cpqc: 'counting', shared_with: [] }))
 
-async function open(page: Page, manager: boolean, width = 1440) {
+async function open(page: Page, manager: boolean, width = 1440, rows: unknown[] = accounts) {
   const posts: unknown[] = []
   await page.setViewportSize({ width, height: 900 })
   await page.route('**/api/**', route => {
@@ -22,7 +22,7 @@ async function open(page: Page, manager: boolean, width = 1440) {
         { input: '12345', account_id: '', state: 'invalid', name: '', currency: '', timezone: '', message: 'ID là "act_" + dãy số, hoặc chỉ dãy số.', shared_with: [] }] } })
     }
     if (p.endsWith('/campaigns/source/')) return route.fulfill({ json: u.searchParams.get('team')
-      ? { team: 'edu', can_refresh: manager, source: { fingerprint: 'a1b2c3d4', checked_at: '2026-11-28T08:00:00Z', configured: true, kind: 'own', identity: { id: '6151', name: 'CRM Reader EDU', kind: 'system_user' }, permissions: ['ads_read'] }, accounts }
+      ? { team: 'edu', can_refresh: manager, source: { fingerprint: 'a1b2c3d4', checked_at: '2026-11-28T08:00:00Z', configured: true, kind: 'own', identity: { id: '6151', name: 'CRM Reader EDU', kind: 'system_user' }, permissions: ['ads_read'] }, accounts: rows }
       : { teams: [{ team: 'edu', configured: true, identity: null, accounts: accounts.length, missing_permission: 0 }] } })
     if (p.endsWith('/facebook/configuration/')) return route.fulfill({ json: { can_configure: manager, can_create: manager, source: 'own', shared_teams: 1, previous: null, can_restore: false } })
     return route.fulfill({ json: { count: 0, results: [], version: '1' } })
@@ -34,7 +34,7 @@ async function open(page: Page, manager: boolean, width = 1440) {
 
 test('Leader adds accounts by ID; the table keeps its columns', async ({ page }) => {
   const posts = await open(page, true)
-  await expect(page.locator('table.cpqc-accounts thead th')).toHaveText(['Tài khoản QC', 'ID', 'Quyền token', 'CPQC cho Team', 'Cập nhật'])
+  await expect(page.locator('table.cpqc-accounts thead th')).toHaveText(['Tài khoản QC', 'ID', 'Trạng thái Meta', 'CPQC cho Team', 'Cập nhật'])
   await page.getByRole('button', { name: '+ Thêm tài khoản' }).click()
   const dialog = page.getByRole('dialog', { name: 'Thêm tài khoản quảng cáo' })
   await dialog.getByLabel(/ID tài khoản/).fill('act_2894000000000001\n1419000000000002\nact_1799000000000003\n12345')
@@ -65,4 +65,12 @@ test('phone: popup fits without page overflow', async ({ page }) => {
   await expect(dialog).toContainText('Đã thêm')
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
   await page.screenshot({ path: '../../../output/mockups/them-tk-qc-that-375.png' })
+})
+
+// User 03/12/2026: the table names why Meta stopped each account instead of one "khóa/tạm dừng" label.
+test('a stopped account shows the reason Meta gives', async ({ page }) => {
+  const stopped = ['disabled', 'unsettled', 'pending_review', 'grace_period', 'closed', null].map((status, i) => ({ ...accounts[0], account_id: `act_10${i}`, name: `Greek 0${i + 1}`, access: 'inactive', account_status: status, cpqc: 'blocked' }))
+  await open(page, true, 1440, [...stopped, accounts[1]])
+  const rows = page.locator('table.cpqc-accounts tbody tr')
+  await expect(rows.locator('td:nth-child(3)')).toHaveText(['Bị Meta vô hiệu hóa', 'Nợ thanh toán', 'Meta đang xét duyệt', 'Đang ân hạn thanh toán', 'Tài khoản đã đóng', 'Tài khoản bị khóa/tạm dừng', 'Đọc được'])
 })

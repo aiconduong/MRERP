@@ -17,6 +17,9 @@ const configUrl = '/api/v1/crm/facebook/configuration/'
 const valid = (r: unknown): r is CpqcSource => !!r && typeof r === 'object' && Array.isArray((r as CpqcSource).accounts)
 const time = (s: string | null | undefined) => s ? new Date(s).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'
 const access = { readable: ['ok', 'Đọc được'], inactive: ['warn', 'Tài khoản bị khóa/tạm dừng'], missing_permission: ['err', 'Thiếu quyền'], unknown: ['gray', 'Chưa kiểm tra'] } as const
+// User 03/12/2026: the table says why Meta stopped an account, not one shared "khóa/tạm dừng" label.
+const metaReason: Record<string, readonly [string, string]> = { disabled: ['err', 'Bị Meta vô hiệu hóa'], unsettled: ['warn', 'Nợ thanh toán'], pending_review: ['warn', 'Meta đang xét duyệt'], grace_period: ['warn', 'Đang ân hạn thanh toán'], closed: ['gray', 'Tài khoản đã đóng'] }
+const accessTag = (a: Account) => (a.access === 'inactive' && a.account_status ? metaReason[a.account_status] : undefined) ?? access[a.access]
 const healthLabel = { ok: ['ok', 'Hoạt động'], partial: ['warn', 'Thiếu quyền một số tài khoản'], token_error: ['err', 'Lỗi token'], not_configured: ['err', 'Chưa có token'], new_token: ['gray', 'Token mới · chờ lượt CPQC đầu'], unknown: ['gray', 'Chưa kiểm tra'] } as const
 // EDU2 before EDU10, GD1..GD4: numbers compared as numbers, spaces ignored.
 const collator = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' })
@@ -108,9 +111,9 @@ export function CpqcSourcePanel({ team }: { team: string }) {
         <dt>Kiểm tra lúc</dt><dd>{time(src.checked_at)}</dd>
       </dl>
       {data.can_refresh && <div className="aa-bar"><button className="aa-add" onClick={() => setAdding(true)}>+ Thêm tài khoản</button></div>}
-      <div className="table-wrap"><table className="cpqc-accounts"><thead><tr><th>Tài khoản QC</th><th>ID</th><th>Quyền token</th><th>CPQC cho Team</th><th>Cập nhật</th></tr></thead>
+      <div className="table-wrap"><table className="cpqc-accounts"><thead><tr><th>Tài khoản QC</th><th>ID</th><th>Trạng thái Meta</th><th>CPQC cho Team</th><th>Cập nhật</th></tr></thead>
         <tbody>{accounts.map(a => <tr key={a.account_id}><td><strong>{a.name}</strong>{a.business && <small>{a.business.name}</small>}</td><td><code>{a.account_id}</code></td>
-          <td><span className={`cpqc-tag ${access[a.access][0]}`}>{access[a.access][1]}</span></td>
+          <td><span className={`cpqc-tag ${accessTag(a)[0]}`}>{accessTag(a)[1]}</span></td>
           <td><span className={`cpqc-tag ${a.cpqc === 'counting' ? 'ok' : 'err'}`}>{a.cpqc === 'counting' ? 'Đang tính' : 'Không tính được'}</span>{a.shared_with.length > 0 && <span className="cpqc-tag warn">Chung với {a.shared_with.join(', ')}</span>}{a.error && <small>{a.error}</small>}</td>
           <td>{time(a.last_fetched_at)}</td></tr>)}</tbody></table></div>
       {!accounts.length && <p className="wc-empty">Team chưa có tài khoản quảng cáo.</p>}
