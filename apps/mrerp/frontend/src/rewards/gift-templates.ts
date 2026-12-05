@@ -50,11 +50,24 @@ export function giftIconFor(title: string, category: string): GiftIconName {
   if (/du lịch|chuyến đi|nghỉ dưỡng/.test(text)) return 'travel'
   if (/ngày nghỉ|nghỉ ngơi|nửa ngày/.test(text)) return 'leave'
   if (/đồ uống|cà phê|trà sữa/.test(text)) return 'coffee'
-  if (/ăn|bữa|đồ ăn/.test(text)) return 'food'
   if (/phim|giải trí/.test(text)) return 'ticket'
   if (/sách/.test(text)) return 'book'
   if (/khóa học|chứng chỉ|học tập/.test(text)) return 'learning'
   if (/thể thao|sức khỏe/.test(text)) return 'sport'
   if (/thiết bị|bàn phím|chuột|tai nghe/.test(text)) return 'device'
+  // Whole words only: "kỹ năng" contains "ăn" but is not food.
+  if (/(^|\s)(ăn|bữa|đồ ăn|ăn uống)(\s|$)/.test(text)) return 'food'
   return 'gift'
+}
+
+// User 04/12/2026: gift cards show a real product photo (CC0 photographs from StockSnap via Openverse, credits in
+// public/gifts/SOURCES.md), served from this app. A gift HR created gets its template's photo when the title
+// matches, otherwise the photo of its kind.
+const photoByIcon: Record<GiftIconName, string> = {
+  food: 'food-voucher', travel: 'travel', leave: 'day-off', coffee: 'coffee', ticket: 'movie', book: 'book',
+  learning: 'course', sport: 'sport', device: 'equipment', gift: 'gift',
+}
+export function giftPhotoFor(title: string, category: string): string {
+  const template = giftTemplates.find(item => item.title.toLocaleLowerCase('vi') === title.toLocaleLowerCase('vi'))
+  return `/gifts/${template ? template.id : photoByIcon[giftIconFor(title, category)]}.webp`
 }

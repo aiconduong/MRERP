@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
-import { giftIconFor, giftTemplates } from './gift-templates'
-import type { GiftIconName, GiftTemplate } from './gift-templates'
+import { giftIconFor, giftPhotoFor, giftTemplates } from './gift-templates'
+import type { GiftTemplate } from './gift-templates'
 
 export type RewardGift = {
   uuid: string
@@ -12,23 +11,6 @@ export type RewardGift = {
   stock: number
   updated_at?: string
   active: boolean
-}
-
-const paths: Record<GiftIconName, ReactNode> = {
-  food: <><circle cx="14" cy="12" r="7"/><path d="M2 3v5a2 2 0 0 0 4 0V3M4 3v18M22 3v18"/></>,
-  travel: <path d="m21 3-5.5 18-3.5-8-8-3.5L21 3Zm0 0-9 10M3 19h5"/>,
-  leave: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5"/></>,
-  coffee: <><path d="M4 8h13v7a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8Zm13 1h2a3 3 0 0 1 0 6h-2M3 23h16M7 2v2m5-2v2"/></>,
-  ticket: <><path d="M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4V6Zm13 0v2m0 3v2m0 3v2"/><path d="m7 9 4 3-4 3V9Z"/></>,
-  book: <><path d="M12 5v16M3 4h4a6 6 0 0 1 5 2 6 6 0 0 1 5-2h4v15h-4a6 6 0 0 0-5 2 6 6 0 0 0-5-2H3V4Z"/></>,
-  learning: <><path d="m2 8 10-5 10 5-10 5L2 8Zm4 2v7a10 10 0 0 0 12 0v-7m4-2v8"/></>,
-  sport: <><path d="M2 9v6m3-9v12m14-12v12m3-9v6M5 12h14"/></>,
-  device: <><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 22h8m-4-5v5"/></>,
-  gift: <><rect x="3" y="9" width="18" height="4" rx="1"/><path d="M5 13v8h14v-8M12 9v12M12 9H8a3 3 0 1 1 3-3l1 3Zm0 0h4a3 3 0 1 0-3-3l-1 3Z"/></>,
-}
-
-function GiftIcon({ name }: { name: GiftIconName }) {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
 }
 
 type Choice = { kind: 'gift'; gift: RewardGift } | { kind: 'template'; template: GiftTemplate }
@@ -81,7 +63,7 @@ export function GiftCatalog({ gifts, balance, manager, busy, onConfigure, onOpen
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
         </button>
         {selected ? <>
-          <div className={`gift-detail-visual gift-visual--${icon}`}><GiftIcon name={icon}/></div>
+          <div className={`gift-detail-visual gift-detail-photo gift-visual--${icon}`}><img src={choice.kind === 'template' ? `/gifts/${choice.template.id}.webp` : giftPhotoFor(selected.title, selected.category)} alt="" width={640} height={400}/></div>
           <h3 id="gift-detail-title" ref={detailHeading} tabIndex={-1}>{selected.title}</h3>
           <span className="gift-detail-category">{selected.category}</span>
           <p className="gift-detail-description">{selected.description || 'Liên hệ HR để biết thêm điều kiện nhận quà.'}</p>
@@ -112,7 +94,7 @@ export function GiftCatalog({ gifts, balance, manager, busy, onConfigure, onOpen
             return <button type="button" className={`gift-item${choice?.kind === 'gift' && choice.gift.uuid === gift.uuid ? ' is-selected' : ''}`} key={gift.uuid} disabled={busy} aria-label={`Xem quà ${gift.title}`} aria-pressed={choice?.kind === 'gift' && choice.gift.uuid === gift.uuid} onClick={event => {
               opener.current = event.currentTarget; onOpenGift(); setChoice({ kind: 'gift', gift })
             }}>
-              <span className={`gift-card-visual gift-visual--${giftIcon}`}><GiftIcon name={giftIcon}/><span className="gift-card-badge">{availability}</span></span>
+              <span className={`gift-card-visual gift-visual--${giftIcon}`}><img src={giftPhotoFor(gift.title, gift.category)} alt="" loading="lazy" decoding="async" width={640} height={400}/><span className="gift-card-badge">{availability}</span></span>
               <span className="gift-card-content"><span className="gift-card-title">{gift.title}</span><span className="gift-card-category">{gift.category}</span>
                 <span className="gift-card-footer"><strong>{number(gift.cost)} sao</strong><span>Còn {number(gift.stock)}</span></span>
               </span>
@@ -124,7 +106,7 @@ export function GiftCatalog({ gifts, balance, manager, busy, onConfigure, onOpen
           <div className="gift-grid">{visibleTemplates.map(template => <button type="button" className={`gift-item gift-item--suggestion${choice?.kind === 'template' && choice.template.id === template.id ? ' is-selected' : ''}`} key={template.id} disabled={busy} aria-label={`Xem gợi ý ${template.title}`} aria-pressed={choice?.kind === 'template' && choice.template.id === template.id} onClick={event => {
             opener.current = event.currentTarget; setChoice({ kind: 'template', template })
           }}>
-            <span className={`gift-card-visual gift-visual--${template.icon}`}><GiftIcon name={template.icon}/><span className="gift-card-badge">Gợi ý</span></span>
+            <span className={`gift-card-visual gift-visual--${template.icon}`}><img src={`/gifts/${template.id}.webp`} alt="" loading="lazy" decoding="async" width={640} height={400}/><span className="gift-card-badge">Gợi ý</span></span>
             <span className="gift-card-content"><span className="gift-card-title">{template.title}</span><span className="gift-card-category">{template.category}</span>
               <span className="gift-card-footer"><span>Xem chi tiết</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></span>
             </span>

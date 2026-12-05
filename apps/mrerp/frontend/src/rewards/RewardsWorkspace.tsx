@@ -38,7 +38,7 @@ export function RewardsWorkspace({session,reviewTarget=0}:{session:Session;revie
  return <section className="rewards-store" aria-busy={busy||loading}>
   <header className="store-heading"><div><h2>Đánh giá & Đổi thưởng</h2></div>{rewards&&<div className="store-balance"><span>Sao khả dụng<strong>{balance.balance}</strong></span><span>Đang giữ đổi quà<strong>{balance.held??0}</strong></span></div>}</header>
   <nav className="store-tabs" aria-label="Đánh giá và Đổi thưởng">{tabs.map(([id,title])=><button key={id} disabled={busy} className={tab===id?'active':''} aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}>{title}</button>)}</nav>
-  {tab==='ranking'&&<CompanyLeaderboard/>}
+  {tab==='ranking'&&<CompanyLeaderboard viewer={session.employee_uuid}/>}
   {tab==='review'&&<PerformanceWorkspace session={session}/>}
   {tab==='gifts'&&<>
   <div className="reward-toolbar"><button className="secondary-button" onClick={()=>setPanel('balance')}>Lịch sử sao</button><button className="secondary-button" onClick={()=>setPanel('mine')}>Đổi thưởng của tôi</button>{catalog&&<button className="primary-button" onClick={()=>{setEdit('');setForm(blank);setPanel('manage')}}>Thêm quà</button>}{(grant||manager||catalog)&&<details className="reward-management"><summary>Quản lý</summary><div>{catalog&&<button onClick={()=>setPanel('manage')}>Quản lý quà</button>}{grant&&<button onClick={()=>setPanel('grant')}>Cấp sao</button>}{manager&&<><button onClick={()=>setPanel('quota')}>Hạn mức Team</button><button onClick={()=>setPanel('requests')}>Duyệt đổi thưởng</button></>}</div></details>}</div>

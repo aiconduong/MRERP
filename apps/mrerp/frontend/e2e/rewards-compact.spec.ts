@@ -31,7 +31,8 @@ test('Staff: two tabs, paginated history and independent company ranking',async(
  const nav=page.getByRole('navigation',{name:'Đánh giá và Đổi thưởng'})
  await expect(nav.getByRole('button')).toHaveCount(2)
  await expect(page.getByRole('button',{name:'Thêm quà',exact:true})).toHaveCount(0)
- expect(calls.some(c=>c.url.includes('rewards-leaderboard'))).toBeFalsy()
+ // Bảng tin's three-name "Top doanh số" (top=3, ADR-0135) is not the full ranking, which waits for its tab.
+ expect(calls.some(c=>c.url.includes('rewards-leaderboard')&&!c.url.includes('top=3'))).toBeFalsy()
  await page.getByRole('button',{name:'Lịch sử sao',exact:true}).click()
  const dialog=page.getByRole('dialog',{name:'Lịch sử sao'})
  await expect(dialog.getByText('Hoàn thành mục tiêu 1')).toBeVisible()

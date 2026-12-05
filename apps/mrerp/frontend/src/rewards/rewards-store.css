@@ -122,3 +122,142 @@
   .test-leaderboard :is(th, td):first-child { white-space: nowrap; overflow-wrap: normal; }
   .test-leaderboard thead th:last-child { white-space: normal; }
 }
+
+/* ── User 04/12/2026: "chỉnh sửa lại toàn bộ giao diện của Đánh giá và đổi thưởng", same look as Bảng tin (ADR-0135):
+   near-white page, white rounded cards, carbon ink, one yellow accent. Rules below override the older ones above. ── */
+:root:not([data-theme=dark]) body:has(.app-shell--rewards), :root:not([data-theme=dark]) .app-shell--rewards, :root:not([data-theme=dark]) .app-shell--rewards > .workspace { background: #f5f5f6; }
+.rewards-store {
+  --rw-ink: #14140f; --rw-muted: #6b6b63; --rw-line: #e7e7ea; --rw-surface: #fff; --rw-soft: #f5f5f6; --rw-seg: #e8e8eb;
+  --rw-yellow: #ffc400; --rw-yellow-soft: #fff7d6; --rw-ochre: #c99700; --rw-silver: #8f8f97; --rw-bronze: #b0743f;
+  --rw-shadow: 0 1px 2px rgba(15, 15, 10, .05), 0 8px 24px rgba(15, 15, 10, .04);
+  --rw-num: 'Barlow Condensed', 'Manrope', sans-serif;
+  max-width: 1440px; color: var(--rw-ink); font-family: 'Manrope', var(--font);
+}
+[data-theme=dark] .rewards-store { --rw-ink: #f5f5f1; --rw-muted: #a5a59b; --rw-line: #34342f; --rw-surface: #1c1c19; --rw-soft: #24241f; --rw-seg: #24241f; --rw-yellow-soft: #3a3110; --rw-shadow: none; }
+.rewards-store .store-heading { padding: 4px 0 18px; align-items: flex-end; }
+.rewards-store .store-heading h2 { margin: 0; font: 800 28px/1.15 'Manrope', var(--font); letter-spacing: -.02em; }
+.rewards-store .store-balance { gap: 10px; }
+.rewards-store .store-balance span { display: grid; gap: 2px; min-width: 150px; padding: 12px 16px; border: 1px solid var(--rw-line); border-radius: 14px; background: var(--rw-surface); box-shadow: var(--rw-shadow); color: var(--rw-muted); font: 600 12px 'Manrope', var(--font); }
+.rewards-store .store-balance span:first-child { border-color: #ffe28a; background: var(--rw-yellow-soft); color: var(--rw-ink); }
+.rewards-store .store-balance strong { margin: 0; color: var(--rw-ink); font: 700 30px/1.05 var(--rw-num); }
+.rewards-store .store-balance span:first-child strong::after { content: ' ★'; color: var(--rw-ochre); font-size: 22px; }
+.rewards-store .store-tabs { display: inline-flex; gap: 2px; margin: 0 0 18px; padding: 4px; border: 0; border-radius: 12px; background: var(--rw-seg); }
+.rewards-store .store-tabs button { height: 36px; padding: 0 16px; border: 0; border-radius: 9px; background: transparent; color: var(--rw-muted); font: 700 13px 'Manrope', var(--font); cursor: pointer; }
+.rewards-store .store-tabs button:hover { color: var(--rw-ink); }
+.rewards-store .store-tabs .active { background: var(--rw-surface); color: var(--rw-ink); box-shadow: 0 1px 3px rgba(15, 15, 10, .12); }
+.rewards-store .store-tabs button:focus-visible { outline: 2px solid var(--rw-ink); outline-offset: 1px; }
+.rewards-store .reward-toolbar { margin: 0 0 18px; }
+.rewards-store .reward-toolbar :is(.secondary-button, .primary-button), .rewards-store .reward-management summary { height: 36px; padding: 0 14px; border-radius: 10px; font: 700 13px 'Manrope', var(--font); }
+.rewards-store .reward-toolbar .secondary-button { border: 1px solid var(--rw-line); background: var(--rw-surface); color: var(--rw-ink); }
+.rewards-store .reward-toolbar .primary-button { border: 0; background: var(--rw-ink); color: #fff; }
+.rewards-store .reward-management summary { display: flex; align-items: center; border: 1px solid var(--rw-line); background: var(--rw-surface); list-style: none; }
+.rewards-store .reward-management > div { border-radius: 12px; box-shadow: 0 12px 32px rgba(15, 15, 10, .14); }
+.rewards-store .reward-management button { border-radius: 8px; font: 600 13px 'Manrope', var(--font); }
+/* Gift catalog: white cards with soft corners, yellow only for what is chosen. */
+.rewards-store .gift-catalog { padding: 20px 22px 24px; border: 1px solid var(--rw-line); border-radius: 16px; background: var(--rw-surface); box-shadow: var(--rw-shadow); }
+.rewards-store .gift-catalog-toolbar { margin-bottom: 18px; }
+.rewards-store .gift-catalog-toolbar h3 { margin: 0; font: 800 20px 'Manrope', var(--font); }
+.rewards-store .gift-catalog-toolbar input, .rewards-store .rk-field :is(input, select) { height: 36px; padding: 0 12px; border: 1px solid var(--rw-line); border-radius: 10px; background: var(--rw-surface); font: 500 13px 'Manrope', var(--font); }
+.rewards-store .gift-section-heading h4 { font: 800 15px 'Manrope', var(--font); }
+.rewards-store .gift-catalog .gift-item { border-color: var(--rw-line); border-radius: 14px; background: var(--rw-surface); }
+.rewards-store .gift-catalog .gift-item:hover { border-color: var(--rw-ink); background: var(--rw-surface); }
+.rewards-store .gift-catalog .gift-item.is-selected { border-color: var(--rw-ink); outline: 2px solid var(--rw-yellow); }
+.rewards-store .gift-card-visual { height: 112px; background: var(--rw-soft); }
+.rewards-store .gift-visual--travel, .rewards-store .gift-visual--ticket, .rewards-store .gift-item.is-selected .gift-card-visual { background: var(--rw-yellow-soft); }
+.rewards-store .gift-card-badge { border-radius: 999px; padding: 4px 9px; background: var(--rw-surface); font: 700 11px 'Manrope', var(--font); }
+.rewards-store .gift-card-title { font: 800 16px/1.35 'Manrope', var(--font); }
+.rewards-store .gift-card-footer strong { font: 700 20px var(--rw-num); }
+.rewards-store .gift-detail { border-radius: 16px; border-color: var(--rw-line); box-shadow: var(--rw-shadow); }
+.rewards-store .gift-detail h3 { font: 800 22px/1.2 'Manrope', var(--font); }
+.rewards-store .gift-detail-visual { border-radius: 14px; background: var(--rw-yellow-soft); }
+.rewards-store .gift-detail-action { border-radius: 10px; }
+
+/* Bảng xếp hạng */
+.rk { display: grid; gap: 14px; padding: 20px 22px 24px; border: 1px solid var(--rw-line); border-radius: 16px; background: var(--rw-surface); box-shadow: var(--rw-shadow); }
+.rk-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 24px; }
+.rk-head h3 { margin: 0; font: 800 20px/1.2 'Manrope', var(--font); letter-spacing: -.01em; }
+.rk-head p { margin: 4px 0 0; color: var(--rw-muted); font-size: 13px; }
+.rk-head__tools, .rk-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.rk-board { display: grid; gap: 14px; }
+.rk-controls { padding-top: 14px; border-top: 1px solid var(--rw-line); }
+.rk-field { display: grid; gap: 4px; color: var(--rw-muted); font: 700 11px 'Manrope', var(--font); text-transform: uppercase; letter-spacing: .04em; }
+.rk-field--search { flex: 1 1 220px; max-width: 320px; }
+.rk-field--search input { width: 100%; }
+.rk-field :is(input, select) { color: var(--rw-ink); text-transform: none; letter-spacing: 0; }
+.rk-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--rw-seg); }
+.rk-seg button { height: 32px; min-width: 64px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: var(--rw-muted); font: 700 13px 'Manrope', var(--font); cursor: pointer; }
+.rk-seg button.is-on { background: var(--rw-ink); color: #fff; }
+[data-theme=dark] .rk-seg button.is-on { color: #14140f; }
+.rk-refresh { display: inline-flex; align-items: center; gap: 6px; height: 36px; margin-left: auto; padding: 0 14px; border: 1px solid var(--rw-line); border-radius: 10px; background: var(--rw-surface); color: var(--rw-ink); font: 700 13px 'Manrope', var(--font); cursor: pointer; }
+.rk-refresh svg { width: 16px; height: 16px; }
+.rk-refresh:disabled { opacity: .55; cursor: progress; }
+.rk :is(button, input, select, summary):focus-visible, .rk-table:focus-visible { outline: 2px solid var(--rw-ink); outline-offset: 2px; }
+.rk-empty { margin: 0; padding: 28px 0; color: var(--rw-muted); text-align: center; }
+.rk-status, .rk-note { margin: 0; color: var(--rw-muted); font-size: 13px; }
+.rk-note { justify-self: start; padding: 6px 12px; border-radius: 999px; background: var(--rw-yellow-soft); color: var(--rw-ink); font-weight: 700; }
+.rk-avatar { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--rw-seg); color: var(--rw-ink); font: 800 11px 'Manrope', var(--font); }
+.rk-avatar--lg { width: 56px; height: 56px; font-size: 16px; background: var(--rw-surface); box-shadow: 0 0 0 1px var(--rw-line); }
+.rk-podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 14px; max-width: 920px; width: 100%; margin: 4px auto 6px; padding: 0; list-style: none; }
+.rk-podium__card { position: relative; display: grid; justify-items: center; gap: 4px; min-width: 0; padding: 18px 14px 16px; border: 1px solid var(--rw-line); border-radius: 16px; background: var(--rw-soft); text-align: center; }
+.rk-podium__card:nth-child(1) { order: 2; padding-top: 28px; border-color: #ffe08a; background: var(--rw-yellow-soft); }
+.rk-podium__card:nth-child(2) { order: 1; }
+.rk-podium__card:nth-child(3) { order: 3; }
+.rk-podium__card--1 .rk-avatar--lg { background: var(--rw-yellow); box-shadow: none; color: #14140f; }
+.rk-podium__rank { font: 700 40px/1 var(--rw-num); color: var(--rw-silver); }
+.rk-podium__card--1 .rk-podium__rank { color: var(--rw-ochre); font-size: 48px; }
+.rk-podium__card--3 .rk-podium__rank { color: var(--rw-bronze); }
+.rk-podium__name { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; max-width: 100%; margin-top: 6px; font: 800 15px/1.3 'Manrope', var(--font); overflow-wrap: anywhere; }
+.rk-podium__name em, .rk-table tr.is-mine td:first-child::after { padding: 1px 7px; border-radius: 999px; background: var(--rw-ink); color: #fff; font: 700 10px/1.6 'Manrope', var(--font); font-style: normal; }
+.rk-podium__team { color: var(--rw-muted); font-size: 12px; overflow-wrap: anywhere; }
+.rk-podium__value { display: grid; margin-top: 6px; }
+.rk-podium__value b { font: 700 24px/1.1 var(--rw-num); font-variant-numeric: tabular-nums; }
+.rk-podium__value small { color: var(--rw-muted); font: 700 10px 'Manrope', var(--font); text-transform: uppercase; letter-spacing: .06em; }
+.rk-table.ranking-table-wrap { border-color: var(--rw-line); border-radius: 12px; }
+.rk-table table { font: 500 13px 'Manrope', var(--font); }
+.rk-table thead { background: var(--rw-soft); }
+.rk-table thead th { padding: 11px 14px; color: var(--rw-muted); font: 700 11px 'Manrope', var(--font); text-transform: uppercase; letter-spacing: .04em; }
+.rk-table :is(tbody, tfoot) :is(th, td) { padding: 10px 14px; vertical-align: middle; }
+.rk-table tbody tr:hover > * { background: color-mix(in srgb, var(--rw-soft) 60%, transparent); }
+.rk-table tbody tr.is-mine > * { background: var(--rw-yellow-soft); }
+.rk-table tr.is-mine td:first-child::after { content: 'Bạn'; margin-left: 6px; }
+.rk-table tbody th { font-weight: 700; }
+.rk-person { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rk-person > span:last-child { min-width: 0; }
+.rk-badge { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 999px; background: var(--rw-seg); font: 700 15px var(--rw-num); }
+.rk-badge--1 { background: var(--rw-yellow); color: #14140f; }
+.rk-badge--2 { background: #e2e2e6; color: #14140f; }
+.rk-badge--3 { background: #f1dcc6; color: #14140f; }
+.rk-sales { font-weight: 700; }
+.rk-sales i { display: block; height: 4px; margin: 5px 0 0 auto; border-radius: 2px; background: var(--rw-yellow); }
+.rk-table .rk-empty { padding: 20px; }
+@media (max-width: 760px) {
+  .rk, .rewards-store .gift-catalog { padding: 16px 14px 18px; border-radius: 14px; }
+  .rk-podium { grid-template-columns: 1fr; gap: 8px; }
+  .rk-podium__card, .rk-podium__card:nth-child(1) { order: 0; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; justify-items: start; gap: 4px 12px; padding: 10px 14px; text-align: left; }
+  .rk-podium__rank, .rk-podium__card--1 .rk-podium__rank { grid-row: 1 / 3; font-size: 32px; }
+  .rk-podium .rk-avatar--lg { grid-row: 1 / 3; width: 40px; height: 40px; font-size: 13px; }
+  .rk-podium__name { margin: 0; justify-content: flex-start; font-size: 14px; }
+  .rk-podium__team { grid-column: 3; }
+  .rk-podium__value { grid-column: 4; grid-row: 1 / 3; margin: 0; justify-items: end; }
+  .rk-podium__value b { font-size: 20px; }
+  .rk-refresh { margin-left: 0; }
+  .rk-field--search { max-width: none; }
+  .rewards-store .store-balance { width: 100%; }
+  .rewards-store .store-balance span { flex: 1; min-width: 0; }
+  .rewards-store .store-tabs { display: flex; width: 100%; }
+  .rewards-store .store-tabs button { flex: 1; padding: 0 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .rk-seg button, .rewards-store .store-tabs button { transition: none; } }
+@media (max-width: 900px) { .rewards-store .store-heading { align-items: stretch; } }
+/* The page draws its own heading, as Bảng tin does; the bar's copy stays for phones. */
+@media (min-width: 901px) { .app-shell--rewards > .product-bar .clean-title { visibility: hidden; } }
+:root:not([data-theme=dark]) .app-shell--rewards > .product-bar { border-bottom-color: transparent; background: rgba(245, 245, 246, .86); }
+.rk-badge { border-radius: 999px !important; }
+/* User 04/12/2026: real product photos on gift cards. */
+.rewards-store .gift-card-visual { height: auto; aspect-ratio: 16 / 10; overflow: hidden; background: var(--rw-soft); }
+.rewards-store .gift-card-visual > img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .5s cubic-bezier(.16, 1, .3, 1); }
+.rewards-store .gift-item:hover .gift-card-visual > img { transform: scale(1.04); }
+.rewards-store .gift-card-badge { z-index: 1; box-shadow: 0 1px 3px rgba(15, 15, 10, .18); }
+.rewards-store .gift-detail-photo { width: 100%; height: auto; aspect-ratio: 16 / 10; overflow: hidden; margin-bottom: 18px; }
+.rewards-store .gift-detail-photo > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+@media (prefers-reduced-motion: reduce) { .rewards-store .gift-card-visual > img { transition: none; } }
