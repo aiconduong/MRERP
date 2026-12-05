@@ -13,7 +13,7 @@
 - `Tạm nghỉ` khóa account nhưng giữ access bundle; `Nghỉ việc` khóa account và thu hồi bundle; `Kích hoạt lại` phục hồi trạng thái/bundle đã lưu.
 - Không actor nào tự khóa account, tự đổi employment hoặc tự đổi access bundle qua endpoint quản trị.
 - CSV import là all-or-nothing, chỉ tạo Employee `Thử việc` không account; CSV export không có password hay field nhạy cảm.
-- HR thấy People audit được giới hạn; CEO thấy toàn bộ People audit và quản lý access bundle trong Admin Panel.
+- CEO thấy toàn bộ People audit và quản lý access bundle trong Admin Panel. Từ [ADR-0129](../decisions/0129-people-two-views-org-chart.md) màn Nhân sự không còn tab Nhật ký; audit vẫn được ghi và API audit giữ giới hạn theo vai trò.
 - Migration chạy `forward → reverse → forward`; OpenAPI validation, frontend lint/build, backend tests và E2E đều đạt.
 
 ## Điều kiện không đạt

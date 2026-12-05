@@ -16,7 +16,7 @@ Tài liệu này là source of truth nghiệp vụ cho ba module được mở c
 - Trung tâm thông báo nằm ở app shell để người dùng xem số chưa đọc và mở thông báo từ mọi tab; Dashboard và app shell dùng cùng nguồn dữ liệu, không tạo notification store cạnh tranh.
 - Personal Settings trên app shell cho phép đổi nền sáng/tối cục bộ và đăng xuất. Theme là preference trình bày trên thiết bị, không ảnh hưởng authorization hoặc dữ liệu server.
 - Người dùng xem unread count, đánh dấu từng item hoặc tất cả đã đọc. Notification lưu 30 ngày.
-- Dashboard không gọi CRM hoặc ASSETCONTROL đồng bộ.
+- Dashboard không gọi CRM hoặc ASSETCONTROL đồng bộ. Riêng khối Top doanh số ở Bảng tin hỏi CRM sau khi trang đã hiện, có bộ nhớ chung và ẩn khi lỗi ([ADR-0135](../decisions/0135-feed-scoreboard-top-sales-and-menu.md)).
 
 ## Bảng tin
 
@@ -47,7 +47,7 @@ Tài liệu này là source of truth nghiệp vụ cho ba module được mở c
 
 ## Không làm trong phạm vi này
 
-- Edit/pin/ranking Feed, mention tự do hoặc notification ngoài app.
+- Ranking Feed, mention tự do hoặc notification ngoài app. (Ghim và sửa bài được mở theo [ADR-0132](../decisions/0132-feed-pin-and-edit.md).)
 - Task cancel/delete, dependency, checklist hoặc Kanban production.
 - Object storage production, antivirus product cụ thể hoặc CDN media.
 - CRM/ASSETCONTROL integration hoặc lựa chọn Identity Provider.

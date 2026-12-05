@@ -18,6 +18,21 @@ Backup đợt 04/11 nằm trong `backups/webcake-blacklist-20261104/` (private).
 
 Đơn #008 đang chờ kế toán xác minh theo yêu cầu người dùng; không tự giữ hoặc loại. Theo dõi gateway trace → inbox → ledger → Order → version báo cáo. `202 received` chỉ chứng minh đã lưu, không phải đã cộng tiền.
 
+## Danh sách đen theo Team từ Sheet — ADR-0125
+
+Theo [ADR-0125](../decisions/0125-team-blacklist-from-sheet.md). Trước khi dùng: bật Google Sheets API cho dự án của khóa đọc, chia sẻ file quyền Người xem cho email service account hiện ở màn Sheet. Leader/CEO mở Cấu hình kết nối → Team → Sheet, chọn **Danh sách đen**, dán link tab `sdt` (đúng `gid`), bấm Lưu. Mỗi tháng mới dán link file tháng đó; nguồn cũ tự tắt.
+
+Tình trạng `blacklist_guard`: lần đọc rỗng hoặc mất quá nửa số, CRM giữ danh sách cũ. Kiểm tra tab trên Sheet rồi đợi lượt đọc sau (10 phút).
+
+Hồi tố (chỉ khi người dùng duyệt, sau khi danh sách đã đọc xong; chỉ tháng hiện tại):
+
+```bash
+./dc exec crm-backend python manage.py apply_team_blacklist --team <team-uuid> --from <YYYY-MM-01>
+./dc exec crm-backend python manage.py apply_team_blacklist --team <team-uuid> --from <YYYY-MM-01> --commit
+```
+
+Lần đầu chỉ chạy thử và đưa người dùng xem số đơn/tiền theo ngày. Lệnh không in số điện thoại. Chạy lại không đổi gì. Sau khi ghi, báo cáo tự tính lại vì revision đơn thay đổi.
+
 ## Khởi động lại local — 05/11/2026
 
 Gateway và quick tunnel có `restart: unless-stopped`, giống worker webhook. Sau khi Docker khởi động lại vẫn phải kiểm tra cả ba dịch vụ, không suy từ worker chạy rằng Webcake có thể gửi tới CRM. Nếu dịch vụ đã bị dừng chủ động, chạy lại đúng hai service `webcake-test-gateway webcake-test-tunnel` bằng bộ compose ở trên; không bật `webcake-sync`.

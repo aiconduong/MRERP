@@ -179,6 +179,8 @@ Theo yêu cầu tiếp theo, lượt lấy mới dùng duy nhất offsite_conver
 
 GET /api/v1/crm/rewards-leaderboard/?month=YYYY-MM&report_source=sheet|facebook_sheet&sort=revenue|profit|ratio trả month/source/sort/results; mỗi row có employee_uuid/employee_code/display_name, teams (uuid/name/sales/ad_cost), sales/ad_cost/profit/ratio dạng decimal string nullable, complete và rank nullable. Mặc định tháng hiện tại/sheet/revenue. Theo xác nhận 04/11/2026, revenue xếp doanh số giảm dần, không phụ thuộc CPQC; null không có hạng và đứng sau 0. ERP dùng revenue cho cả snapshot cũ (xếp lại từ sales đã công bố) và API trực tiếp; profit/ratio chỉ giữ tương thích. Cộng Team theo UUID trước khi xếp, đồng hạng 1/1/2; nguồn và null/0 dùng cùng hàm report CRM. Không trả source rows, campaign/accounts, khách, đơn hoặc token.
 
+Thêm `top=1..5` (ADR-0135, cho Bảng tin): xếp theo doanh số, bỏ người doanh số 0 hoặc chưa có, mỗi row chỉ `employee_uuid/employee_code/display_name/team_name/rank` (Team có doanh số lớn nhất), kết quả chung toàn công ty giữ 10 phút trong cache CRM theo tháng và nguồn. Không có `top` thì giữ nguyên như trên và không qua cache.
+
 RewardsSessionBridge gọi fixed sibling /api/v1/integrations/crm/rewards-context/ bằng cookie như bridge local; context cần purpose=rewards_leaderboard và role=rewards_reader. ERP xác minh view_rewards và account/employment, trả Employee/Team reference tối thiểu gồm lịch sử cơ cấu. API CRM thông thường vẫn chỉ dùng context grant cũ. Đọc cross-Team dùng cùng publication lock, không lấy Meta. Chỉ local/test; [ADR-0047](../decisions/0047-compact-rewards-and-company-ads-ranking.md).
 
 ## Đồng bộ bảng hạng sau công bố — ADR-0049 Accepted
@@ -315,6 +317,8 @@ Registry và inbox/Order cùng thuộc CRM. reporting_enabled=false giữ đơn 
 
 Theo yêu cầu trực tiếp, Thống kê quy đổi tiền hàng PHP bằng cấu hình FX hiện có của báo cáo combo: 404,1 VND/PHP, tỷ giá tạm tham chiếu ngày 31/10/2026; không phải tỷ giá thị trường cập nhật trực tiếp. Đơn nguồn giữ nguyên PHP và ship riêng. Không áp 90%/0,95, không sửa ledger hoặc quyết định đơn cũ. Tiền tệ chưa hỗ trợ giữ doanh số chưa đủ. API trả sales_fx; phiên bản báo cáo bao gồm quy tắc quy đổi để bảng đang mở tự đọc lại. CPQC và bố cục bảng không đổi.
 
+Cập nhật 04/12/2026 ([ADR-0075](../decisions/0075-mkt-viewer-sales-display.md)): tổng Doanh số của Thống kê đơn hàng, bảng xếp hạng Đổi thưởng, Top doanh số, mốc KPI, hộp Doanh số khi bấm ô, tab hiệu suất và tab Sheet đều hiện 90% doanh số nguồn. Giá từng đơn, ship, COD và dữ liệu lưu giữ nguyên.
+
 
 ## Combo sách EDU không bắt tên từng cuốn — duyệt 06/11/2026
 
@@ -336,6 +340,9 @@ Các API dưới đây giữ tương thích cho kết nối cũ; không phải q
 - ADR-0114 (28/11/2026): chia đơn theo mã Ads trên form (Webcake/LadiPage) không dùng `webcake_eligible`; nhận mọi hồ sơ đang làm của Team và `former_employees` cho đơn không sau `left_on`. Đơn sau ngày nghỉ giữ lý do `employee_left_before_order`.
 - ADR-0118 (28/11/2026): `POST /api/v1/crm/google/ads-codes/fixes/` `{team, wrong, right}` (CEO/Leader của Team) và `DELETE …/fixes/<uuid>/`; `GET /api/v1/crm/google/ads-codes/` trả thêm `fixes`. Dòng báo cáo "Nhân sự mới" có `fixed_from`. Mã sai được đổi thành mã đúng trước mọi bước nhận diện (GG, FB, đơn form).
 - ADR-0119 (01/12/2026): `GET/POST /api/v1/crm/webcake/manage/sheets/` (`{team, link}`, CEO/Leader của Team; trả `service_account` và danh sách Sheet) và `DELETE …/sheets/<uuid>/`. Worker lịch sử đọc Sheet qua google-ads-reader `GET /v1/<source>/sheet?id=&gid=` (chỉ đọc) và nhập đơn thiếu qua `webcake_history.import_one` (trace `sheet-`, transport `company_sheet`). Đơn đặt hàng có `source_platform: 'Sheet'`. Khoảng trống số đơn có trạng thái `sheet` ("Đã bổ sung từ Sheet"). Lỗi Tự đọc đơn mới: `no_order_access`.
+- ADR-0125 (03/12/2026): `POST …/manage/sheets/` nhận thêm `kind=blacklist` ("Danh sách đen"; tab không có số điện thoại trả 400 `blacklist_layout`). Mỗi Team một nguồn đang bật; `rows_seen` là số đang chặn; lỗi `blacklist_guard` khi lần đọc rỗng hoặc mất quá nửa (giữ danh sách cũ). Bảng `TeamPhoneBlock(team_uuid, key)` chỉ lưu khóa `9XXXXXXXXX`. `webcake_blacklist.check(phone, team)` so file chung theo khóa và danh sách của Team. Lệnh `apply_team_blacklist` hồi tố đơn tháng hiện tại.
+- ADR-0134 (04/12/2026): đơn POS trạng thái 6 ("Đã hủy") có `payload.status = 'pos_canceled'`; chỉ bộ đọc POS gửi được giá trị này, webhook gửi thì bị bỏ. Đơn chưa tính và chưa có quyết định của người duyệt bị tự loại với `reason = 'pos_canceled'` ("Tự loại: POS đã huỷ đơn"); đơn đã tính không đổi. Lệnh `apply_pos_canceled --team --from [--commit]` đọc lại POS các đơn đang chờ.
+- ADR-0138 (04/12/2026): `PosConnection.only_ladipage = false` thì bộ đọc POS nhận cả đơn Webcake trên POS (bỏ ô `radio_input_N`, giá theo COD); `true` (mặc định) giữ bỏ qua với lý do `pos_webcake_order`. Malaysia tắt ngày 04/12. Lệnh `apply_pos_webcake --team --from [--commit]` nhận đơn Webcake trên POS mà CRM chưa có.
 - 01/12/2026 (người dùng: Cần kiểm tra phải có link nguồn như Đã ghi nhận): mỗi đơn ở `GET /api/v1/crm/webcake/review/`, `…/review/groups/` (từng dòng) và `…/review/history/` (`order`) có thêm `link`: trang khách đặt (Webcake/LadiPage), chỉ http(s); dòng "Trang đặt" khi mở đơn là link bấm được.
 - Cấu hình API gửi fields/variations cùng trường định danh, ngày, tiền và khách đã được đầu nhận kiểm tra. Không dùng User ID Webcake để gán nhân sự. Thiếu Page ID trên custom domain vẫn giữ chờ theo contract định danh hiện hành.
 
@@ -617,6 +624,14 @@ Người dùng chốt 17/11/2026 (theo yêu cầu "y hệt Excel"): campaign `M�
 - `GET /api/v1/crm/facebook/configuration/?team=` trả thêm `previous {fingerprint, saved_at}` và `can_restore`, chỉ cho người có quyền đổi token của nguồn đó. Không bao giờ trả token.
 - `POST /api/v1/crm/facebook/configuration/` `{team, action: 'restore'}`: quyền giống đổi token; reader hoán đổi token đang dùng với token trước; CRM `adopt_revision` (huỷ lượt đang đọc), đồng bộ tài khoản nếu là token riêng, audit `facebook_source_restored`. Reader từ chối thì trả 409 và không đổi gì.
 
+## Nhiều token Facebook mỗi Team — ADR-0124
+
+- `GET facebook/configuration/?team=` trả thêm `tokens[]` (Token 2…N: `id`, `label`, `fingerprint`, `previous`, `can_restore`, `can_configure`, `can_remove`), `can_add`, `max_tokens` (10). Token 1 vẫn là các trường cũ.
+- `POST facebook/configuration/`: `{team, action: 'challenge', mode: 'add'}` cấp nguồn `team-…` mới; `{team, action: 'challenge', token}` đổi token của ô đó; `rotate` với `source` nhận diện ô (Token 1, ô thêm hoặc ô mới). `remove`, `restore`, `reconcile` nhận thêm `token` (uuid). `token` sai định dạng → 400; token của Team khác hoặc người không phải CEO/Leader Team → 403. Thêm token khi Team dùng token chung → 403. Trùng token: thêm mới → 409; đổi token thành token của ô khác → gộp (`merged_into`).
+- Xóa Token 1 khi còn ô khác: Token 2 lên làm Token 1 (audit `facebook_token_promoted`).
+- `campaigns/source/?team=` trả thêm `tokens[]` (`id`, `label`, `fingerprint`, `accounts`, `checked_at`, `status`; CEO/Leader thấy thêm `identity`, `app`, `businesses`, `listed`) và `accounts[].token`. `POST campaigns/source/` `{team, action: 'refresh', token}` kiểm một ô.
+- `DELETE google/mccs/<id>/` gỡ được cả MCC cuối.
+
 ## Báo cáo theo thị trường — ADR-0087
 
 - Context CRM (từ ERP `crm_bridge`) thêm `employees[].market`, `performance_employees[].market`. `teams[]`, `write_teams[]`, `webcake_teams[]` thêm `market` (mã chung hoặc rỗng) và `markets` (danh sách mã). Mã: `PH`, `TH`, `MY`. Không thêm PII; phạm vi Team giữ nguyên.
@@ -654,6 +669,13 @@ Người dùng chốt 17/11/2026 (theo yêu cầu "y hệt Excel"): campaign `M�
 Theo [ADR-0102](../decisions/0102-new-and-former-staff-in-reports.md) (20/11/2026): ngữ cảnh ERP→CRM có thêm `former_employees` (Nghỉ việc hoặc Tạm nghỉ, các Team được xem: `uuid, code, name, job_title, team_uuid, status, left_on`), chỉ dùng để gán chi phí. Khối GG gán camp cho người đã nghỉ, hiện "Tên · đã nghỉ dd/mm" và cảnh báo khi camp còn tiêu tiền sau ngày nghỉ. `google/ads-codes/` trả thêm `former`, `left_on`, `locked` cho mỗi mã và `former`, `left_on` cho mỗi người; gỡ mã của người đã nghỉ trả 400. ERP có `POST /api/v1/people/employees/archived/` tạo hồ sơ lưu trữ (Nghỉ việc, không tài khoản). Khóa cache báo cáo gồm `former_employees`.
 
 ## Tab thêm tay và đơn ghi nhận dưới mã Ads — ADR-0122
+
+> **ADR-0128 (03/12/2026) thay một phần mục này:**
+> - `google/ads-codes/` POST/DELETE trả 403; mã chỉ gắn ở hồ sơ ERP.
+> - Mã chưa có người không còn dòng `{team}/__unassigned__:CODE`; chi phí và đơn của chúng cộng vào một dòng `{team}/__unassigned__` tên "Chưa nhận diện".
+> - `employee=unassigned` lọc cả đơn của người theo mã chưa có chủ.
+> - `report-tabs/` chỉ nhận `kind: employee`; `candidates.codes` luôn rỗng; tab mã cũ bị ẩn.
+
 
 - **API `report-tabs/`:**
   - `GET ?team=` trả `tabs`, `can_edit`, và `candidates` (chỉ khi được sửa).

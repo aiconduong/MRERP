@@ -4,6 +4,20 @@
 - Date: `2026-11-11`
 - Approval: Người dùng yêu cầu admin thấy doanh số gốc, mọi chức danh khác kể cả CEO thấy 90%; xác nhận chỉ áp dụng **Tổng hợp MKT, API trực tiếp trên VPS**. Màn hình hiện hành không có nguồn “Sheet đã xác nhận”.
 
+## Cập nhật được duyệt 04/12/2026 — 90% ở mọi nơi
+
+Người dùng: "tôi muốn sửa 0.9 cho tất cả mọi nơi trong hệ thống, kẻ cả bảng xếp hạng, kể cả top doanh số, kể cả báo cáo chi phí, TẤT CẢ". Câu "KPI/thưởng vẫn dùng số gốc" ở các mục dưới không còn hiệu lực.
+
+Mọi tổng doanh số hiển thị đều bằng 90% doanh số nguồn:
+
+- Bảng xếp hạng Đổi thưởng (`/rewards-leaderboard/`), Top doanh số ở Bảng tin, bản đồng bộ sang ERP (`/ranking-sync/`) và mốc KPI ERP đọc từ bản đó. Lãi = doanh số 90% − CPQC; %CPQC = CPQC / doanh số 90%. Thứ hạng theo lãi hoặc %CPQC có thể đổi.
+- Báo cáo nguồn Sheet và báo cáo theo đơn (`/reports/` mọi `report_source`), tab hiệu suất (`/performance/`, phần tự tính).
+- Hộp "Doanh số" khi bấm một ô (`/reports/revenue-trace/`): tổng 90%.
+- Tổng "Doanh số" của Quản lý đơn hàng (`/orders/` trường `sales`).
+- Tab Sheet ở Cấu hình kết nối: tổng CRM, tổng Sheet, chênh lệch và tiền từng lý do.
+
+Giữ nguyên số gốc ở: giá từng đơn, phí ship, tiền thu COD, xuất file đơn, dữ liệu lưu, CPQC, số đơn, tỷ giá, số Leader/CEO tự nhập (doanh số cá nhân đã chốt) và bản xem trước Sheet đang nhập. Policy `mkt-all-ninety-v3` tách cache cũ.
+
 ## Cập nhật được duyệt 16/11/2026 — mở rộng sang Tổng hợp sản phẩm
 
 Người dùng yêu cầu Tổng hợp sản phẩm, cả tab tổng của Team lẫn tab xem riêng từng nhân sự, cũng hiện 90% doanh số. Quy tắc hiện hành: response API Tổng hợp sản phẩm (`/reports/products/`) nhân 0,9 đúng một lần cho doanh số tổng kỳ, tổng Team, từng sản phẩm, từng ngày và nguồn lịch sử (bảng nguồn `kind=history`), cho mọi người xem. Số đơn, CPQC, tỷ giá, giá đơn và dữ liệu lưu giữ nguyên; %CPQC trong bảng dùng doanh số đang hiển thị. Policy `product-all-ninety-v1` tách cache cũ. Trang Quản lý đơn hàng, giá từng đơn và KPI/thưởng vẫn dùng số gốc.

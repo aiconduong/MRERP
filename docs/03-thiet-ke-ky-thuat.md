@@ -71,6 +71,8 @@ Chi tiết: [Deployment và vận hành](operations/deployment.md).
 
 **Đã chốt cho Phase 1 theo ADR-0003 và ADR-0011.** React/TypeScript/Vite cho frontend; Python 3.12, Django 5.2 và DRF cho backend; PostgreSQL 16; OpenAPI và Docker Compose. Celery/Redis đã được thêm cho recurring Task, deadline notification và retention; không dùng result backend. Reverse proxy và HTTPS production vẫn theo kế hoạch deployment.
 
+**Cập nhật 05/12/2026 theo [ADR-0140](decisions/0140-backend-nodejs.md):** backend ERP và CRM chuyển dần sang Node.js 22 + TypeScript (Fastify, Drizzle, BullMQ) ở `apps/node-backend`, giữ nguyên API và CSDL. Trong lúc chuyển, Django vẫn giữ migration.
+
 Contract mới: [Dashboard–Feed–Task](architecture/dashboard-feed-task-contract.md).
 
 **Đã chốt cục bộ qua ADR-0013.** Phase 3 thêm bốn module trong MRERP modular monolith: `preferences_domain`, `recruitment_domain`, `documents_domain` và `rewards_domain`. File vẫn qua protected download và local-media persistent volume; API không trả storage path. Chi tiết tại [contract Phase 3](architecture/phase-3-contract.md) và [ma trận quyền Phase 3](architecture/phase-3-authorization-matrix.md).

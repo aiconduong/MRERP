@@ -71,7 +71,7 @@ Response gồm `identity`, `app`, `permissions`, `accounts` (kèm Business Manag
 
 ## Nhiều nguồn token — 14/11/2026 (ADR-0080 đợt 2a, chưa triển khai)
 
-- **Đường dẫn:** `/v1/<source>/<operation>`, với `source` là `legacy` hoặc `team-` kèm 12 ký tự hex. Reader từ chối mọi giá trị khác trước khi đọc token. Operation, tham số và allow-list Meta không đổi.
+- **Đường dẫn:** `/v1/<source>/<operation>`, với `source` là `legacy` hoặc `team-` kèm 12 ký tự hex. Theo ADR-0124 một Team có thể dùng nhiều nguồn `team-…` (Token 1…N); reader không đổi, mỗi nguồn vẫn là một file token với token trước riêng. Reader từ chối mọi giá trị khác trước khi đọc token. Operation, tham số và allow-list Meta không đổi.
 - **Token:** `legacy` vẫn ở file cũ. Nguồn của Team là file cùng thư mục secret, tên `<file cũ>.<source>`, quyền 0600, ghi bằng atomic replace. Revision tính riêng theo token của từng nguồn.
 - **Listener 8444:** `status`, `challenge`, `rotate` nhận thêm `source` (không gửi thì là `legacy`, để CRM cũ vẫn chạy).
   - Challenge gắn với nguồn; rotate phải dùng đúng nguồn đó, cả trong bản mã hóa.

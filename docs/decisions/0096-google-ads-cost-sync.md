@@ -72,7 +72,7 @@ ADR-0091 giai đoạn 1 cho Team lưu khóa MCC + JSON và bấm "Đọc thử".
 Người dùng chọn Hướng A (qua T1, mockup "A · Nhiều MCC cho một Team"): mỗi Team giữ **một** khóa JSON và gắn **nhiều MCC**.
 - Bộ đọc nhận tham số `mcc` ở `status|accounts|costs` (không có thì dùng MCC lưu kèm khóa). Google chỉ cho service account đọc MCC đã thêm email của nó, nên bộ đọc không cần lưu danh sách MCC.
 - CRM giữ danh sách trong bảng `GoogleAdsMcc` (migration 0048; MCC cũ của mỗi Team tự thành thẻ đầu tiên). `mcc_id` là duy nhất toàn hệ thống: một MCC không gắn được cho 2 Team.
-- Thêm MCC (`POST google/mccs/`) chỉ được khi bộ đọc thấy khóa có vai trò READ_ONLY trên MCC đó. `POST google/mccs/<id>/` kiểm lại; `DELETE` gỡ MCC (giữ chi phí đã đọc, ngừng đọc mới, không gỡ được MCC cuối).
+- Thêm MCC (`POST google/mccs/`) chỉ được khi bộ đọc thấy khóa có vai trò READ_ONLY trên MCC đó. `POST google/mccs/<id>/` kiểm lại; `DELETE` gỡ MCC (giữ chi phí đã đọc, ngừng đọc mới). Cập nhật 02/12/2026 theo [ADR-0124](0124-several-facebook-tokens-per-team.md): gỡ được cả MCC cuối; khóa vẫn giữ, Team không đọc tài khoản nào cho đến khi thêm MCC.
 - `GoogleAdsAccount.mcc` là MCC dùng để đọc tài khoản. Tài khoản nằm ở 2 MCC vẫn là 1 dòng, chi phí không cộng trùng. Đồng bộ tài khoản theo từng MCC.
 - Đổi khóa giữ danh sách MCC và kiểm lại từng MCC bằng khóa mới.
 

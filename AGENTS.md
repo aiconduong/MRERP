@@ -116,4 +116,38 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 
 **Cập nhật được duyệt 02/12/2026:** [ADR-0123](docs/decisions/0123-report-new-view-and-clean-theme.md): Báo cáo chi phí có nút Cũ / Mới (mặc định Mới), bỏ tab tên nhân sự (bấm tên trong bảng để mở), giao diện sáng. Không đổi cách tính số.
 
+**Cập nhật được duyệt 02/12/2026:** [ADR-0124](docs/decisions/0124-several-facebook-tokens-per-team.md): CPQC Facebook cho mỗi Team nhiều token (Token 1…N như khóa POS), thêm/đổi/xóa được bất kỳ ô nào; tài khoản chỉ ngừng tính khi không token nào thấy. Google gỡ được cả MCC cuối.
+
+**Cập nhật được duyệt 03/12/2026:** [ADR-0125](docs/decisions/0125-team-blacklist-from-sheet.md): Sheet có loại "Danh sách đen" (tab `sdt`, đọc mỗi 10 phút, chỉ áp Team đã dán); blacklist khớp số 639/09/9 như nhau; hồi tố đơn tháng 12 EDU bằng lệnh `apply_team_blacklist`.
+
 **Cập nhật được duyệt 03/12/2026:** [ADR-0126](docs/decisions/0126-sheet-tab-problems-per-sheet.md): tab Sheet của Team mở từng Sheet ra việc cần làm (tính từ dữ liệu CRM, chạy cả khi không có Sheet), vì sao doanh số lệch (tỷ giá trước), đơn chỉ một bên và tài khoản QC Sheet có mà CRM chưa đọc. Chỉ đọc.
+
+**Cập nhật được duyệt 03/12/2026:** [ADR-0127](docs/decisions/0127-utm-nickname-as-ads-code.md): đơn POS không có mã mà link ghi biệt danh (187, 4Dtu01, H1…) thì biệt danh là mã của đơn, vào "Nhân sự mới · BIỆT DANH" cho tới khi Leader gắn người; tính lại tháng hiện tại bằng `apply_utm_nicknames`.
+
+**Cập nhật được duyệt 03/12/2026:** [ADR-0128](docs/decisions/0128-erp-only-ads-identity.md): chỉ hồ sơ ERP gắn mã Ads cho người (CRM thôi thêm/gỡ mã, bỏ tab theo mã); mã chưa có người vào một dòng "Chưa nhận diện" mỗi Team cho CPQC và doanh số, ERP điền mã thì số cũ tự về người.
+
+**Cập nhật được duyệt 03/12/2026:** [ADR-0129](docs/decisions/0129-people-two-views-org-chart.md): Nhân sự còn Danh bạ và Sơ đồ tổ chức (bấm từng người để xem/sửa, quản lý Team và Leader trên sơ đồ; Staff chỉ thấy Team mình); bỏ tab Team và Nhật ký; giao diện mới chỉ module Nhân sự.
+
+**Cập nhật được duyệt 03/12/2026:** [ADR-0130](docs/decisions/0130-pos-marketer-as-ads-code.md): đơn POS lấy mã Ads từ tên marketer (người chạy Ads POS gán) sau ô Ads của form và trước link; luật cũ giữ nguyên; đơn đã tính không tự chuyển người.
+
+**Cập nhật được duyệt 03/12/2026:** [ADR-0131](docs/decisions/0131-feed-tz-layout-highlights.md): Bảng tin theo bố cục tz (ô đăng gọn, dải cảm xúc, bình luận bong bóng) với cột phải sinh nhật (chỉ ngày/tháng), người mới 30 ngày, ghi nhận sao; lọc Chính thức / Team của tôi. Không ghim, @ hay hashtag.
+
+**Cập nhật được duyệt 03/12/2026:** [ADR-0132](docs/decisions/0132-feed-pin-and-edit.md): Bảng tin có Ghim (HR/CEO, tối đa 3 bài) và Chỉnh sửa (tác giả, chỉ chữ) ở menu "⋯"; xóa hỏi bằng hộp xác nhận trong app.
+
+**Cập nhật được duyệt 04/12/2026:** [ADR-0135](docs/decisions/0135-feed-scoreboard-top-sales-and-menu.md): Bảng tin kiểu "Bảng điểm" đầy chiều ngang, khối Top doanh số (3 tên + Team từ bảng Ads Đổi thưởng, CRM `top=3` giữ chung 10 phút), menu trái ERP mới với thẻ tài khoản ở chân; bỏ hộp chờ xác nhận chính thức ở Nhân sự.
+
+**Cập nhật được duyệt 04/12/2026:** [ADR-0136](docs/decisions/0136-winter-effect-newest-newcomer-ranking-redesign.md): bánh răng có công tắc "Hiệu ứng" mùa đông (tuyết, ảnh người tuyết làm nền đầu trang Bảng tin và Đổi thưởng, viền Giáng sinh ở khung phải Bảng tin; không nhận chuột); thẻ quà dùng ảnh thật CC0; Người mới chỉ chào 1 người mới nhất, không phải admin; Đánh giá & Đổi thưởng giao diện mới, Bảng xếp hạng đọc CRM khi đồng bộ tắt.
+
+**Cập nhật được duyệt 04/12/2026:** [ADR-0133](docs/decisions/0133-pos-campaign-as-ads-code.md): đơn POS lấy người theo campaign Google/Facebook của Team trên link (sau ô Ads của form, trước marketer và link); đơn tháng hiện tại đã tính chuyển bằng lệnh `apply_pos_campaigns` có Audit.
+
+**Cập nhật được duyệt 04/12/2026:** [ADR-0134](docs/decisions/0134-pos-canceled-orders-auto-excluded.md): đơn POS đã hủy mà chưa tính thì CRM tự loại ("Tự loại: POS đã huỷ đơn"), không vào Cần kiểm tra; đơn POS còn mới chờ sale đặt giá rồi tự tính; đơn đã tính không đổi; đơn chờ cũ dọn bằng lệnh `apply_pos_canceled`.
+
+**Cập nhật được duyệt 04/12/2026:** [ADR-0137](docs/decisions/0137-recount-counted-pos-orders-changed-on-pos.md): đơn POS đã tính mà sale đổi gói hoặc hủy trên POS được tính lại theo bản POS mới nhất bằng lệnh `apply_pos_updates` (tháng hiện tại, có Audit).
+
+**Cập nhật được duyệt 04/12/2026:** [ADR-0075](docs/decisions/0075-mkt-viewer-sales-display.md): mọi tổng doanh số hiển thị là 90% (cả bảng xếp hạng, Top doanh số, KPI, Quản lý đơn hàng, tab Sheet); giá từng đơn, COD và dữ liệu lưu giữ nguyên.
+
+**Cập nhật được duyệt 04/12/2026:** [ADR-0138](docs/decisions/0138-pos-webcake-orders-for-teams-without-webhook.md): Team chưa nối webhook Webcake (Malaysia) tắt "chỉ nhận đơn LadiPage" để CRM nhận cả đơn Webcake trên POS; đơn cũ nhận bằng lệnh `apply_pos_webcake`.
+
+**Cập nhật được duyệt 04/12/2026:** [ADR-0139](docs/decisions/0139-staff-landing-pages-decide-order-person.md): màn mới "Page theo nhân sự" mở từ dòng tên nhân sự ở Cấu hình kết nối → Doanh số (màn hiện tại giữ nguyên); nhân sự và Leader thêm/sửa/xóa page LadiPage/Webcake (mỗi page một người); đơn không có mã Ads nào thì tính cho người giữ page, chỉ đơn mới.
+
+**Cập nhật được duyệt 05/12/2026:** [ADR-0140](docs/decisions/0140-backend-nodejs.md): backend ERP và CRM chuyển sang Node.js (TypeScript, Fastify, Drizzle, BullMQ) ở `apps/node-backend`, giữ nguyên API; lên prod từng đợt sau khi so khớp với Django; trong lúc chuyển tạm dừng tính năng mới.
