@@ -16,7 +16,7 @@ test('Orders workspace: detail, filters, review, import and responsive layout',a
  if(p.endsWith('/imports/'))return route.fulfill({json:{results:[]}})
  return route.fulfill({json:{count:50+(kept?1:0)+(imported?1:0),review_count:kept?0:1,results:[row],groups:{team:[{team_name:'EDU',count:50}]},sales:{team:[{key:'t',name:'EDU',count:50,priced_count:50,currencies:{PHP:'1000'}}]}}})
  })
- await page.goto('/e2e/fixtures/order-toolbar-qa.html')
+ await page.goto('/e2e/fixtures/order-toolbar-qa.html?from=&to=')
  await expect(page.getByRole('button',{name:'Đã ghi nhận 50'})).toBeVisible()
  await expect(page.getByRole('button',{name:'Khách QA',exact:true})).toHaveCount(0)
  await expect(page.getByRole('link',{name:'example.test/book'})).toHaveAttribute('href','https://example.test/book')
@@ -68,7 +68,7 @@ test('Orders workspace: detail, filters, review, import and responsive layout',a
 })
 test('Ads cannot import, review or see customer contacts',async({page})=>{
  await page.route('**/api/v1/crm/**',r=>r.fulfill({json:r.request().url().includes('/context/')?{role:'ads',teams:[],employees:[]}:{count:1,results:[{uuid:'1',code:'WC-REDACTED',date:'2026-10-01',lines:[]}]}}))
- await page.goto('/e2e/fixtures/order-toolbar-qa.html')
+ await page.goto('/e2e/fixtures/order-toolbar-qa.html?from=&to=')
  await expect(page.getByRole('button',{name:'Chưa có tên campaign',exact:true})).toBeVisible()
  await expect(page.getByRole('button',{name:/Nhập Excel/})).toHaveCount(0)
  await expect(page.getByRole('button',{name:/Cần kiểm tra/})).toHaveCount(0)
@@ -82,7 +82,7 @@ test.skip('Related pending rows are grouped once with independent actions',async
  const row={row_number:3,customer_name:'Khách nhóm QA',customer_phone:'0900000001',product:'Sách',team_name:'EDU'}
  return r.fulfill({json:url.includes('/context/')?{role:'ceo',teams:[],employees:[]}:url.includes('/review/')?{count:2,results:[{uuid:'a',version:1,duplicate_group:'g',row,matches:[{uuid:'b',code:'Chờ kiểm tra'}]},{uuid:'b',version:1,duplicate_group:'g',row:{...row,row_number:4},matches:[{uuid:'a',code:'Chờ kiểm tra'}]}]}:{count:0,review_count:2,results:[]}})
  })
- await page.goto('/e2e/fixtures/order-toolbar-qa.html')
+ await page.goto('/e2e/fixtures/order-toolbar-qa.html?from=&to=')
  await page.getByRole('button',{name:'Cần kiểm tra 2'}).click()
  await expect(page.locator('.ow-review-group')).toHaveCount(1)
  await expect(page.getByRole('button',{name:'Giữ đơn riêng',exact:true})).toHaveCount(2)

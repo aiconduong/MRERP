@@ -4,7 +4,7 @@ test('Compact order filters preserve filtering, review and export',async({page})
     if(route.request().url().includes('/context/')) return route.fulfill({json:{role:'ceo',teams:[{uuid:'t',code:'EDU',name:'EDU'}],employees:[]}})
     return route.fulfill({json:{count:50,review_count:8,results:[{uuid:'1',code:'WC-QA',date:'2026-10-01',team_name:'EDU',employee_name:'Nhân sự QA',customer_name:'Khách QA',source:'Webcake file',delivery:'Chưa có dữ liệu giao hàng',value:null,lines:[{product:'Sách QA'}]},{uuid:'2',code:'LP-QA',date:'2026-10-01',team_name:'EDU',employee_name:'Nhân sự QA',customer_name:'Khách LadiPage',source:'Webcake',source_platform:'Ladipage',delivery:'Chưa có dữ liệu giao hàng',value:null,lines:[{product:'Sách QA'}]}]}})
   })
-  await page.goto('/e2e/fixtures/order-toolbar-qa.html')
+  await page.goto('/e2e/fixtures/order-toolbar-qa.html?from=&to=')
   await expect(page.getByText('50 đơn khách gửi')).toBeVisible()
   await expect(page.getByLabel('Từ ngày',{exact:true})).toHaveCount(0)
   // 28/11 (user): the "Giao hàng" column is now "Nguồn" and shows only Ladipage or Webcake.

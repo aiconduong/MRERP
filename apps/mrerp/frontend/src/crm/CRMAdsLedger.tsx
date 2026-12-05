@@ -1,4 +1,6 @@
 import { ReportHorizontalScroll } from './ReportHorizontalScroll'
+import { LeaderBadge } from './LeaderBadge'
+import { isLeader } from './leader'
 import { Fragment, useContext, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { money, sheetMoney, type CRMContext, type Report } from './crm-api'
 import { CpqcTrace, type CpqcCell } from './CpqcTrace'
@@ -6,7 +8,6 @@ import { rankSales, type SalesSort } from './sales-ranking'
 import { cpqcRatio as ratio } from './cpqc-ratio'
 import { PlatformIcons, platformsForTitle } from '../components/PlatformIcons'
 import './crm-ads-ledger.css'
-import { NewCodeName, NewCodePicker } from './NewCodePicker'
 import { ReportView } from './report-view'
 
 type Metrics = { sales_confirmed_zero?: boolean; sales_partial?: boolean; count?: number | string | null; value?: string | number | null; ad_cost?: string | number | null; ratio_applicable?: boolean }
@@ -57,7 +58,7 @@ export function CRMAdsLedger({ report, context, from, to, sample, onEmployee, de
   function ordersLink(cell: CpqcCell) {
     const q = new URLSearchParams({trace: 'orders', from: cell.date || from, to: cell.date || to})
     if (cell.team) q.set('team', cell.team)
-    // Prod 01/12/2026: rows with no ERP person ("Chưa phân bổ", "Nhân sự mới · mã", Sheet names) sent their row key
+    // Prod 01/12/2026: rows with no ERP person ("Chưa nhận diện", Sheet names) sent their row key
     // (e.g. "__unassigned__") and the order list answered "Bộ lọc Team/nhân sự không hợp lệ". The list only takes a
     // person id or "unassigned".
     const person = cell.employee
@@ -94,15 +95,14 @@ export function CRMAdsLedger({ report, context, from, to, sample, onEmployee, de
         </tr>)}</tbody>
         {visible.map((person, position) => {
           const ref = context.employees.find(e => e.uuid === (sheet ? person.key.split('/').at(-1) : person.key))
-          const metadata = person as typeof person & { name?: string; employee_code?: string; employee_uuid?: string | null; new_code?: string; new_since?: string; fixed_from?: string[] }
+          const metadata = person as typeof person & { name?: string; employee_code?: string; employee_uuid?: string | null }
           const owner = metadata.employee_uuid || ref?.uuid || (sheet ? person.key.split('/').at(-1) : person.key)
           const platforms = platformsForTitle([...(context.performance_employees ?? []), ...context.employees].find(e => e.uuid === owner)?.job_title)
           const name = metadata.name || ref?.name || (person.key === 'unassigned' ? 'Chưa phân công / Chi phí chung' : 'Nhân sự lưu trong lịch sử')
           const code = metadata.employee_code || ref?.code
           return <tbody className="ads-person-group" key={person.key}>{metrics.map(([key, label], i) => <tr className={`ads-metric-${key}`} key={key}>
             {i === 0 && side && <td className="ledger-side ledger-side-person" rowSpan={4}><div className="ledger-side-box"><span className="ledger-side-index">{(current - 1) * pageSize + position + 1}</span><PlatformIcons platforms={platforms}/></div></td>}
-            {i === 0 && metadata.new_code && <th className="ads-person ads-new-person" rowSpan={4} scope="rowgroup"><span className="ads-new-tag">Nhân sự mới</span><NewCodeName team={person.key.split('/')[0]} code={metadata.new_code} fixedFrom={metadata.fixed_from} canEdit={!sample && ['ceo', 'leader'].includes(context.role)}/><small>chạy từ {metadata.new_since ? metadata.new_since.split('-').reverse().slice(0, 2).join('/') : '—'}</small>{!sample && ['ceo', 'leader'].includes(context.role) && <NewCodePicker team={person.key.split('/')[0]} code={metadata.new_code}/>}</th>}
-            {i === 0 && !metadata.new_code && <th className="ads-person" rowSpan={4} scope="rowgroup">{groupLabel === 'Team' ? <button type="button" className="ads-team-link" onClick={() => onEmployee(person.key)}>{name}</button> : groupLabel === 'Nhân sự' && owner && link.openable.has(owner) ? <a className="ads-person-name ads-person-open" href={link.href(owner)} title={`Mở báo cáo của ${name}`} onClick={e => link.open(e, owner)}>{name}</a> : <span className="ads-person-name">{name}</span>}<small hidden={groupLabel === 'Sản phẩm'}>{code || (person.key.endsWith('/__unassigned__') || person.key === 'unassigned' ? 'Chờ xác nhận nhân sự' : 'Chưa có mã ERP')}</small>{groupLabel === 'Sản phẩm' && person.key.endsWith('/unknown') ? <button className="ads-orders" type="button" aria-label={`Xem chi tiết ${name}`} onClick={() => onEmployee(person.key)}>Xem chi tiết</button>
+            {i === 0 && <th className="ads-person" rowSpan={4} scope="rowgroup">{groupLabel === 'Team' ? <button type="button" className="ads-team-link" onClick={() => onEmployee(person.key)}>{name}</button> : groupLabel === 'Nhân sự' && owner && link.openable.has(owner) ? <a className="ads-person-name ads-person-open" href={link.href(owner)} title={`Mở báo cáo của ${name}`} onClick={e => link.open(e, owner)}>{name}</a> : <span className="ads-person-name">{name}</span>}{groupLabel === 'Nhân sự' && isLeader(context, owner) && <LeaderBadge/>}<small hidden={groupLabel === 'Sản phẩm'}>{code || (person.key.endsWith('/__unassigned__') || person.key === 'unassigned' ? 'Chờ xác nhận nhân sự' : 'Chưa có mã ERP')}</small>{groupLabel === 'Sản phẩm' && person.key.endsWith('/unknown') ? <button className="ads-orders" type="button" aria-label={`Xem chi tiết ${name}`} onClick={() => onEmployee(person.key)}>Xem chi tiết</button>
               : !sheet && !sample && person.key !== 'unassigned' && (context.team_read_access || context.role !== 'ads' || person.key === context.employee_uuid) && <button className="ads-orders" type="button" aria-label={`Xem đơn của ${name}`} onClick={() => onEmployee(person.key)}>Xem đơn</button>}</th>}
             <th className="ads-metric" scope="row">{sheet && key === 'value' ? 'Doanh số' : label}</th>{amount(person, key, `${name} · Tổng kỳ`, true, {team: sheet ? person.key.split('/')[0] : '', employee: metadata.employee_uuid || ref?.uuid || (sheet ? person.key.split('/').at(-1)! : person.key), date: '', label: `${name} · Tổng kỳ`})}{days.map(day => <Fragment key={day}>{amount(index.get(`${person.key}/${dayISO(day)}`) ?? emptyCell, key, `${name} · ${dayLabel(day)}`, false, report.source === 'facebook_sheet' && !!metadata.employee_uuid && (groupLabel === 'Sản phẩm' || context.team_read_access || context.role !== 'ads' || person.key.split('/')[1] === context.employee_uuid) ? { account: report.selected_account, team: person.key.split('/')[0], employee: person.key.split('/')[1], date: dayISO(day), label: `${name} · ${dayLabel(day)}` } : undefined)}</Fragment>)}
           </tr>)}</tbody>

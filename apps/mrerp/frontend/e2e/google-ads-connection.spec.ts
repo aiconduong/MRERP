@@ -42,7 +42,8 @@ async function mock(page: Page, role: string, posts: string[]) {
       mccs = [...mccs, { id: 'm2', mcc: body.mcc, name: body.name, state: 'ok', checked_at: null, accounts: 1, last_ok_at: null }]
       return route.fulfill({ status: 201, json: { mccs, accounts } })
     }
-    if (p.endsWith('/google/mccs/m2/') && req.method() === 'DELETE') { mccs = mccs.filter(m => m.id !== 'm2'); return route.fulfill({ json: { mccs, accounts } }) }
+    const drop = /\/google\/mccs\/(m\d)\/$/.exec(p)
+    if (drop && req.method() === 'DELETE') { posts.push(`DELETE ${p}`); mccs = mccs.filter(m => m.id !== drop[1]); return route.fulfill({ json: { mccs, accounts } }) }
     if (p.endsWith('/google/ads-codes/') && req.method() === 'GET' && codes_state) { codes = codes_state; codes_state = null }
     if (p.endsWith('/google/ads-codes/') && req.method() === 'GET') return route.fulfill({ json: { codes, suggested: ['DONGNT', 'TULT'].filter(c => !codes.some(x => x.code === c)), people: [{ uuid: 'e1', name: 'Nguyễn Thành Đồng', code: 'MRE089' }] } })
     if (p.endsWith('/google/ads-codes/')) {
@@ -109,20 +110,12 @@ test('Leader saves MCC + JSON key encrypted, sees accounts and reads a preview t
   await expect(panel.getByRole('group', { name: 'Tỷ giá khối GG' })).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Xem thử chi phí Google Ads' })).toHaveCount(0)
   await expect(panel).not.toContainText('CRM tự đọc chi phí')
-  // Plan approved 20/11/2026: the Ads code on a campaign name maps to a person of the Team.
+  // ADR-0128 (user 03/12/2026): the code is filled on the ERP profile; this table only lists the codes.
   const codes = panel.getByRole('region', { name: 'Mã Ads' })
   await expect(codes).toContainText('Chưa có mã nào.')
-  await codes.getByRole('button', { name: 'DONGNT' }).click()
-  await expect(codes.getByRole('textbox', { name: 'Mã Ads' })).toHaveValue('DONGNT')
-  await codes.getByRole('button', { name: 'Gắn mã' }).click()
-  await expect(codes.getByRole('alert')).toContainText('Chọn nhân sự')
-  await codes.getByLabel('Nhân sự').selectOption('e1')
-  await codes.getByRole('button', { name: 'Gắn mã' }).click()
-  await expect(codes.getByRole('row').filter({ hasText: 'DONGNT' })).toContainText('Nguyễn Thành Đồng')
-  expect(posts.some(p => p.includes('/google/ads-codes/') && p.includes('"code":"DONGNT"') && p.includes('"employee":"e1"'))).toBe(true)
-  await codes.getByRole('button', { name: 'Gỡ', exact: true }).click()
-  await codes.getByRole('button', { name: 'Gỡ mã DONGNT' }).click()
-  await expect(codes).toContainText('Chưa có mã nào.')
+  await expect(codes.getByRole('button')).toHaveCount(0)
+  await expect(codes.getByRole('textbox')).toHaveCount(0)
+  expect(posts.some(p => p.includes('/google/ads-codes/'))).toBe(false)
   // Plan approved 20/11/2026: a former person's code is retired: shown as such, no remove button.
   codes_state = [{ uuid: 'c9', code: 'KHANHDN', employee_uuid: 'e9', employee_name: 'Khánh DN', employee_code: 'MRE020', active: false, former: true, left_on: '2026-11-14', locked: true }]
   await page.reload()
@@ -130,6 +123,13 @@ test('Leader saves MCC + JSON key encrypted, sees accounts and reads a preview t
   const retired = page.getByRole('region', { name: 'Mã Ads' }).getByRole('row').filter({ hasText: 'KHANHDN' })
   await expect(retired).toContainText('đã nghỉ 14/11 · mã đã xóa sổ')
   await expect(retired.getByRole('button', { name: 'Gỡ' })).toHaveCount(0)
+  // ADR-0124 (user 02/12/2026): any MCC can be removed, the last one too; the panel then asks for one.
+  const left = page.getByRole('region', { name: 'MCC của Team' })
+  await left.getByRole('listitem', { name: 'MCC 123-456-7890' }).getByRole('button', { name: 'Gỡ MCC' }).click()
+  await left.getByRole('group', { name: 'Xác nhận gỡ MCC' }).getByRole('button', { name: 'Gỡ MCC' }).click()
+  await expect(left.getByRole('listitem')).toHaveCount(0)
+  await expect(page.getByText('Chưa có MCC nào. Thêm MCC để đọc chi phí Google Ads.')).toBeVisible()
+  expect(posts).toContain('DELETE /api/v1/crm/google/mccs/m1/')
   expect(errors).toEqual([])
 })
 

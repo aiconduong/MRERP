@@ -56,3 +56,19 @@
 @media (max-width:760px){.crm-app .lp-table th:nth-child(2),.crm-app .lp-table td:nth-child(2),.crm-app .lp-table th:nth-child(3),.crm-app .lp-table td:nth-child(3){display:table-cell!important}.crm-app .lp-table th:nth-child(4),.crm-app .lp-table td:nth-child(4),.crm-app .lp-table th:nth-child(5),.crm-app .lp-table td:nth-child(5){display:none!important}.crm-app .lp-table td,.crm-app .lp-table th{padding-left:8px;padding-right:8px}.crm-app .lp-table .lp-person td:first-child{padding-left:16px}.crm-app .lp-table{min-width:0!important;width:100%;table-layout:fixed}.crm-app .lp-table th:first-child,.crm-app .lp-table td:first-child{width:46%}.crm-app .lp-table td:first-child strong,.crm-app .lp-table td:first-child a{overflow-wrap:anywhere}.crm-app .lp-table .lp-num{white-space:normal}}
 .wc-map-tabs{display:inline-flex;margin:12px 0 0;border:1px solid #e6e6ea}.wc-map-tabs button{border:0!important;border-radius:0!important;background:transparent;padding:6px 14px;font-size:13px}.wc-map-tabs button[aria-selected=true]{background:#1f2a22;color:#fff}.wc-drawer pre.wc-json{margin:12px 0;padding:12px 14px;background:#f4f4f6;border:1px solid #e6e6ea;font-size:12px;line-height:1.6;white-space:pre;overflow-x:auto;overflow-y:visible;max-height:none;max-width:100%;box-sizing:border-box}
 .wc-page-row .wc-person{display:block}
+/* ADR-0124: one box per Facebook token (like the POS keys): Token 1, Token 2… and "+ Thêm token". */
+.cpqc-source .cpqc-tokens{display:grid;gap:10px;margin:4px 0 16px}
+.cpqc-source .cpqc-tokenbox{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--wc-line,#e4e2dc);border-radius:10px;background:var(--card,#fff);min-width:0}
+.cpqc-source .cpqc-tokenhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cpqc-source .cpqc-tokenhead .cpqc-tag{margin:0}
+.cpqc-source .cpqc-tokenhead small,.cpqc-source .cpqc-hint{color:var(--wc-muted,#6f6a60);font-size:12px}
+.cpqc-source .pos-keylabel{font-weight:700;font-size:12px;color:var(--wc-muted,#475467)}
+.cpqc-source .cpqc-tokenmeta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;overflow-wrap:anywhere}
+.cpqc-source .cpqc-tokenmeta:empty{display:none}
+.cpqc-source .pos-keyrow{display:flex;gap:8px;min-width:0}
+.cpqc-source .pos-keyrow input{flex:1;min-width:0}
+.cpqc-source .cpqc-tokenactions{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+.cpqc-source .cpqc-tokenactions small{color:var(--wc-muted,#6f6a60)}
+.cpqc-source .cpqc-tokenbox .cpqc-rotate{margin:0}
+.cpqc-source .pos-add{justify-self:start}
+@media(max-width:560px){.cpqc-source .pos-keyrow{flex-wrap:wrap}.cpqc-source .pos-keyrow button{flex:1}}

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-// Prod 01/12/2026: a count on a row with no ERP person (CPQC "Chưa phân bổ", "Nhân sự mới · mã") opened the order list
+// Prod 01/12/2026: a count on a row with no ERP person (CPQC "Chưa nhận diện") opened the order list
 // with employee=__unassigned__ and the list said "Bộ lọc Team/nhân sự không hợp lệ". It now opens "unassigned".
 const P = '11111111-1111-4111-8111-111111111111', T = 't1'
 const row = (key: string, extra = {}) => ({ key, team_uuid: T, value: '300000', ad_cost: '60000', count: 3, ...extra })
@@ -8,7 +8,7 @@ const report = {
   source: 'facebook_sheet', metrics: row('all'), definitions: 'QA',
   groups: {
     employee_uuid: [row(`${T}/${P}`, { employee_uuid: P, name: 'Nguyễn Minh Anh', employee_code: 'QA0' }),
-      row(`${T}/__unassigned__`, { employee_uuid: null, name: 'Chưa phân bổ', employee_code: '' })],
+      row(`${T}/__unassigned__`, { employee_uuid: null, name: 'Chưa nhận diện', employee_code: '' })],
     employee_date: [], date: [], team_uuid: [],
   },
 }
@@ -26,5 +26,5 @@ test('order links: a person opens that person, a row with no ERP person opens "u
   const link = (name: string) => page.getByRole('link', { name: `Xem đơn ${name} · Tổng kỳ` }).first()
   await expect(link('Nguyễn Minh Anh')).toBeVisible()
   expect(new URL(await link('Nguyễn Minh Anh').getAttribute('href') ?? '', 'http://x').searchParams.get('employee')).toBe(P)
-  expect(new URL(await link('Chưa phân bổ').getAttribute('href') ?? '', 'http://x').searchParams.get('employee')).toBe('unassigned')
+  expect(new URL(await link('Chưa nhận diện').getAttribute('href') ?? '', 'http://x').searchParams.get('employee')).toBe('unassigned')
 })

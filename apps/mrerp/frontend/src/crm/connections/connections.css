@@ -9,7 +9,9 @@
 .cx-team-text strong{display:block;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cx-team-text small{display:block;color:var(--cx-muted);font-size:12px;font-weight:400}
 .cx-team-all strong{color:var(--cx-accent)}
-.cx-minis{display:inline-flex;gap:3px;flex:none}
+.cx-minis{display:inline-flex;gap:3px;flex:none;align-self:flex-start;margin-top:2px}
+.cx-team-text small.cx-team-src{display:flex;align-items:center;gap:5px;margin-top:3px;white-space:normal}
+.cx-team-src svg{flex:none}
 .cx-minis>span{display:inline-flex;opacity:.22;filter:grayscale(1)}
 .cx-minis>span.on{opacity:1;filter:none}
 .cx-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin:4px 0 16px}

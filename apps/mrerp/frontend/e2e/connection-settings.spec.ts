@@ -81,14 +81,13 @@ test('team list shows CPQC source; team shows API tree and source panel', async 
   await expect(page.getByRole('button', { name: 'Gắn page mới' })).toHaveCount(0)
   // A never-checked source is read once automatically for a manager; the token is never shown.
   const panel = page.locator('section.cpqc-source')
-  await expect(panel).toContainText('EDU · System User · ID 122129416923024771')
+  // ADR-0124: one box per token, like the POS keys; Token 1 shows who the token is and its BM.
+  const first = panel.getByRole('group', { name: 'Token 1' })
+  await expect(first).toContainText('EDU · System User · ID 122129416923024771')
+  await expect(first).toContainText('BM: MR ECOM BM · ID 1029384756')
   await expect(panel).toContainText('MR ECOM BM · ID 1029384756')
   await expect(panel).toContainText('MRE CRM Reader · App ID 1287450093312214')
-  await expect(panel.locator('code.cpqc-secret')).toHaveText('••••••••')
-  await panel.getByRole('button', { name: 'Hiện' }).click()
-  await expect(panel.locator('code.cpqc-secret')).toHaveText('a1b2c3d4')
-  await expect(panel).toContainText('Mã phiên bản token')
-  await expect(panel).toContainText('System User')
+  await expect(panel).not.toContainText('a1b2c3d4')  // a read-only viewer sees no fingerprint
   await expect(panel.getByRole('note').filter({ hasText: 'ngoài ads_read' })).toContainText('ads_management')
   await expect(panel.locator('.cpqc-kv .cpqc-tag.warn')).toHaveText(['ads_management'])
   await expect(panel.locator('.cpqc-health')).toContainText('Thiếu quyền một số tài khoản')
@@ -125,14 +124,15 @@ test('roles without CPQC access keep the Webcake tree and hide the source panel'
 })
 
 test('a Team never replaces the shared token from its own panel', async ({ page }) => {
-  // One "Đổi token" per Team (18/11): on the shared token it gives the Team its own token, others keep theirs.
+  // On the shared token, Token 1's box gives the Team its own token (18/11); others keep theirs.
   await mock(page, { perms: { can_configure: true, can_create: true, source: 'shared', shared_teams: 3 } })
   await page.goto('/e2e/fixtures/webcake-management-qa.html')
   await page.getByRole('button', { name: 'CPQC', exact: true }).click()
   const panel = page.locator('section.cpqc-source')
-  await expect(panel.getByRole('button', { name: 'Đổi token' })).toHaveCount(1)
-  await panel.getByRole('button', { name: 'Đổi token' }).click()
-  await expect(panel.getByLabel('Token mới cho Team')).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Thêm token riêng' })).toHaveCount(1)
+  await expect(panel.getByRole('button', { name: 'Đổi token' })).toHaveCount(0)
+  await expect(panel.getByLabel('Token riêng cho Team')).toBeVisible()
+  await expect(panel.getByRole('button', { name: '+ Thêm token' })).toHaveCount(0)  // extra tokens only on an own token
   await expect(panel.getByRole('note').filter({ hasText: 'Token chung đang dùng' })).toHaveCount(0)
 })
 
@@ -142,12 +142,13 @@ test('Leader moves the Team to its own token; the token never leaves the browser
   await page.goto('/e2e/fixtures/webcake-management-qa.html')
   await page.getByRole('button', { name: 'CPQC', exact: true }).click()
   const panel = page.locator('section.cpqc-source')
-  await panel.getByRole('button', { name: 'Đổi token' }).click()
   const fake = 'FAKE_QA_TEAM_TOKEN_' + 'x'.repeat(24)
-  await panel.getByLabel('Token mới cho Team').fill(fake)
-  await panel.getByRole('button', { name: 'Kiểm tra & lưu token' }).click()
+  await panel.getByLabel('Token riêng cho Team').fill(fake)
+  await panel.getByRole('button', { name: 'Thêm token riêng' }).click()
   await expect(panel).toContainText('Token riêng của Team')
-  await expect(panel.locator('input[type=password]')).toHaveCount(0)
+  await expect(panel.locator('input[type=password]')).toHaveCount(1)
+  await expect(panel.locator('input[type=password]')).toHaveValue('')
+  await expect(panel.locator('input[type=password]')).toHaveAttribute('placeholder', /^Đã lưu · mã [0-9a-f]{8}$/)  // the mock's refresh answers with its own fingerprint
   const posts = calls.filter(c => c.method === 'POST' && c.path.endsWith('/facebook/configuration/'))
   expect(posts.map(c => (c.body as { action: string }).action)).toEqual(['challenge', 'rotate'])
   expect(posts[0].body).toEqual({ team: 'edu', action: 'challenge', mode: 'create' })
@@ -163,7 +164,7 @@ test('Leader switches back after the first token change; the Team reads with the
   await page.goto('/e2e/fixtures/webcake-management-qa.html?tab=cpqc')
   const panel = page.locator('section.cpqc-source')
   await expect(panel).toContainText('Token riêng của Team')
-  await expect(panel.getByRole('button', { name: 'Xóa token riêng' })).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: 'Xóa', exact: true })).toHaveCount(0)  // the only token: nothing to promote
   await panel.getByRole('button', { name: 'Quay lại token trước' }).click()
   await expect(panel.getByRole('group', { name: 'Xác nhận quay lại token trước' })).toContainText('Chi phí đã lấy giữ nguyên')
   await panel.getByRole('button', { name: 'Xác nhận quay lại' }).click()
@@ -171,4 +172,24 @@ test('Leader switches back after the first token change; the Team reads with the
   await expect(panel).toContainText('Token chung · 3 Team')
   expect(calls.filter(c => c.method === 'POST' && c.path.endsWith('/facebook/configuration/')).map(c => c.body)).toEqual([{ team: 'edu', action: 'restore' }])
   expect(errors).toEqual([])
+})
+
+test('Team list counts LadiPage pages, so a LadiPage-only Team never reads "0 page"', async ({ page }) => {
+  // User 04/12/2026: Thái had 381 LadiPage pages while the list said "0 page".
+  await mock(page)
+  await page.route('**/api/v1/crm/webcake/manage/', route => route.fulfill({ json: { teams: [teams[0], { ...teams[1], ladipage_pages: 381 }], people: [], configurations: configs, api_filters: [seen], unverified_pages: 1 } }))
+  await page.goto('/e2e/fixtures/webcake-management-qa.html')
+  const list = page.locator('.cx-team')
+  const edu = list.filter({ hasText: 'EDU' })
+  await expect(edu.locator('.cx-team-src')).toHaveText(['3 page · 1 khóa Team'])
+  // One line per source: the text never runs under the Facebook/Google marks.
+  const [text, marks] = [await edu.locator('.cx-team-text').boundingBox(), await edu.locator('.cx-minis').boundingBox()]
+  expect(text!.x + text!.width).toBeLessThanOrEqual(marks!.x)
+  const trend = list.filter({ hasText: 'Trend' })
+  await expect(trend.locator('.cx-team-src')).toHaveText(['381 page'])
+  await expect(trend.locator('.cx-team-src svg')).toHaveAttribute('aria-label', 'LadiPage')
+  await expect(trend).not.toContainText('0 page')
+  await trend.click()
+  await expect(page.locator('.cx-head p')).toContainText('381 page LadiPage')
+  await page.screenshot({ path: 'test-results/team-list-ladipage.png', clip: { x: 0, y: 0, width: 300, height: 260 } })
 })

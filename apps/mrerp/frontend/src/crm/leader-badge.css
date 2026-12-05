@@ -1,0 +1,9 @@
+/* User 04/12/2026: LEADER badge beside a Leader's name in Báo cáo chi phí (crown: Lucide, ISC). */
+.crm-app .leader-badge{display:inline-flex;align-items:center;gap:3px;margin:2px 0 0 6px;padding:1px 6px 1px 5px;border-radius:999px;
+  background:linear-gradient(180deg,#fff3c4,#ffe08a);color:#7a4b00;border:1px solid #f0c24b;font-size:9.5px;font-weight:800;letter-spacing:.06em;
+  line-height:15px;vertical-align:middle;white-space:nowrap}
+.crm-app .leader-badge svg{flex:none;color:#c98a00}
+.crm-app .ads-ledger .ads-person-name + .leader-badge{margin-left:0}
+:root[data-theme=dark] .crm-app .leader-badge{background:rgba(240,194,75,.16);color:#ffd877;border-color:rgba(240,194,75,.45)}
+:root[data-theme=dark] .crm-app .leader-badge svg{color:#ffd24d}
+@media print{.crm-app .leader-badge{background:none;border-color:#999;color:#000}}

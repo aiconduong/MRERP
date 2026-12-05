@@ -4,6 +4,8 @@ import { money, sheetMoney } from './crm-api'
 import { cpqcRatio } from './cpqc-ratio'
 import { rankSales } from './sales-ranking'
 import { ReportView } from './report-view'
+import { LeaderBadge } from './LeaderBadge'
+import { isLeader } from './leader'
 import './report-overview.css'
 
 // "Mới" view of Báo cáo chi phí (user 02/12/2026, mockup output/mockups/ui-v2.html). It reads the same report the
@@ -12,7 +14,7 @@ import './report-overview.css'
 //  - products (Tổng hợp sản phẩm, a person's screen): a daily chart, then one row per product split by week.
 type Props = ComponentProps<typeof CRMAdsLedger>
 type Cell = { key?: string; date?: string; count?: number | string | null; value?: number | string | null; ad_cost?: number | string | null }
-type Person = Cell & { key: string; name?: string; employee_code?: string; employee_uuid?: string | null; new_code?: string }
+type Person = Cell & { key: string; name?: string; employee_code?: string; employee_uuid?: string | null }
 type Tone = 'g' | 'w' | 'b' | 'n'
 
 const dayMs = 86400000
@@ -64,7 +66,7 @@ export const ReportOverview = memo(function ReportOverview({ report, context, fr
   const identity = (person: Person) => {
     const ref = context.employees.find(e => e.uuid === (sheet ? person.key.split('/').at(-1) : person.key))
     const owner = person.employee_uuid || ref?.uuid || (sheet ? person.key.split('/').at(-1) : person.key) || ''
-    const name = person.new_code ? `Nhân sự mới · ${person.new_code}` : person.name || ref?.name || (person.key === 'unassigned' ? 'Chưa phân công / Chi phí chung' : 'Nhân sự lưu trong lịch sử')
+    const name = person.name || ref?.name || (person.key === 'unassigned' ? 'Chưa phân công / Chi phí chung' : 'Nhân sự lưu trong lịch sử')
     const code = person.employee_code || ref?.code || ''
     return { owner, name, code }
   }
@@ -135,7 +137,7 @@ export const ReportOverview = memo(function ReportOverview({ report, context, fr
         <tbody>
           <tr className="ro-team"><th className="ro-fx" scope="row">Tổng cộng<small>{people.length} nhóm nhân sự</small></th><td/>{month(report.metrics)}<td>{change(totalCells)}</td><td className="ro-c ro-sep">{bars(totalCells)}</td><td className="ro-sep">{latest >= 0 ? pair([totalCells[latest]]) : <span className="ro-none">—</span>}</td></tr>
           {rows.map(({ person, cells, state, owner, name, code }) => <tr key={person.key}>
-            <th className="ro-fx" scope="row">{owner && link.openable.has(owner) ? <a className="ro-open" href={link.href(owner)} title={`Mở báo cáo của ${name}`} onClick={e => link.open(e, owner)}>{name}</a> : <span>{name}</span>}<small>{code || (person.new_code ? 'mã chưa gắn hồ sơ ERP' : person.key.endsWith('/__unassigned__') || person.key === 'unassigned' ? 'Chờ xác nhận nhân sự' : 'Chưa có mã ERP')}</small></th>
+            <th className="ro-fx" scope="row">{owner && link.openable.has(owner) ? <a className="ro-open" href={link.href(owner)} title={`Mở báo cáo của ${name}`} onClick={e => link.open(e, owner)}>{name}</a> : <span>{name}</span>}{isLeader(context, owner) && <LeaderBadge/>}<small>{code || (person.key.endsWith('/__unassigned__') || person.key === 'unassigned' ? 'Chờ xác nhận nhân sự' : 'Chưa có mã ERP')}</small></th>
             <td className="ro-c"><span className={`ro-tag ro-${state[0]}`}>{state[1]}</span></td>{month(person)}<td>{change(cells)}</td><td className="ro-c ro-sep">{bars(cells)}</td><td className="ro-sep">{latest >= 0 ? pair([cells[latest]]) : <span className="ro-none">—</span>}</td>
           </tr>)}
         </tbody></table>

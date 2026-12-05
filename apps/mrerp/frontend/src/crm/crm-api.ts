@@ -18,7 +18,7 @@ export type CRMContext = {
   employees: { uuid: string; code: string; name: string; team_uuid: string; job_title?: string; market?: string; rank?: string }[]
   report_employees?: { uuid: string; code: string; name: string; team_uuid: string; job_title?: string; rank?: string; erp_code?: string; tab_label?: string }[]
   /** ADR-0122: report tabs a Leader/CEO added by hand (an Ads code, or an ERP person of any job title). */
-  report_tabs?: { tab_uuid: string; kind: 'code' | 'employee'; value: string; team_uuid: string; uuid: string; tab_label: string; name: string; code: string }[]
+  report_tabs?: { tab_uuid: string; kind: 'employee'; value: string; team_uuid: string; uuid: string; tab_label: string; name: string; code: string }[]
   performance_employees?: { uuid: string; code: string; name: string; team_uuid: string; job_title?: string; rank?: string }[]
 }
 export type CRMRecord = {

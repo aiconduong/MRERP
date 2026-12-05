@@ -133,6 +133,8 @@ export function GoogleAdsPanel({ team, onChanged }: { team: string; onChanged?: 
           ? <div className="cx-callout warn" role="group" aria-label="Xác nhận gỡ MCC"><span>Gỡ MCC {formatCustomer(card.mcc)}? CRM ngừng đọc các tài khoản của MCC này; chi phí đã đọc vẫn giữ.</span><div className="cx-actions"><button className="crm-primary" disabled={busy} onClick={() => void dropMcc(card)}>Gỡ MCC</button><button disabled={busy} onClick={() => setDropping('')}>Hủy</button></div></div>
           : <div className="cx-actions"><button disabled={busy} onClick={() => void checkMcc(card)}>Kiểm tra lại</button><button disabled={busy} onClick={() => setDropping(card.id)}>Gỡ MCC</button></div>)}
       </li>)}</ul>
+      {/* ADR-0124: every MCC can be removed, the last one too; the key stays. */}
+      {!(config.mccs ?? []).length && <p className="cx-muted">Chưa có MCC nào. Thêm MCC để đọc chi phí Google Ads.</p>}
       {config.can_configure && <div className="cx-form" role="group" aria-label="Thêm MCC">
         <div className="cx-fields">
           <label>Mã MCC<input inputMode="numeric" autoComplete="off" placeholder="123-456-7890" value={newMcc} onChange={e => { setNewMcc(e.target.value); setMccError('') }}/></label>

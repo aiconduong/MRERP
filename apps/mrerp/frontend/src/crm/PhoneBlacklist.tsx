@@ -2,7 +2,20 @@ import {useEffect,useState} from 'react'
 import {request} from '../api'
 
 type Entry={phone:string;blocked:boolean}
-type List={version:number;count:number;results:Entry[]}
+// ADR-0125 (user 03/12/2026): each Team also has its own list (tab `sdt`), shown here read-only: counts, never numbers.
+type TeamList={team_uuid:string;team_name:string;count:number;source:'sheet'|'file';sheet_title:string;read_at:string|null;error:boolean;updated_at:string|null}
+type List={version:number;count:number;results:Entry[];teams?:TeamList[]}
+const when=(s:string|null)=>s?new Date(s).toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Ho_Chi_Minh'}):''
+function TeamLists({rows}:{rows:TeamList[]}){
+ return <section className="blacklist-teams" aria-label="Danh sách riêng của Team">
+  <h3>Danh sách riêng của Team <small>chỉ chặn đơn của Team đó</small></h3>
+  <ul>{rows.map(r=><li key={r.team_uuid}>
+   <b>{r.team_name||'Team khác'}</b>
+   <span className="blacklist-team-count">{r.count.toLocaleString('vi-VN')} số đang chặn</span>
+   <small className={r.error?'bad':''}>{r.source==='sheet'?`Đọc từ Sheet${r.sheet_title?` "${r.sheet_title}"`:''}${r.read_at?` · ${when(r.read_at)}`:''}${r.error?' · lần đọc gần nhất lỗi':''}`:`Nạp từ tab sdt · ${when(r.updated_at)}`}</small>
+  </li>)}</ul>
+ </section>
+}
 type Preview={version:number;valid:number;duplicates:number;existing:number;invalid_rows:number[]}
 
 export function PhoneBlacklist(){
@@ -55,6 +68,7 @@ export function PhoneBlacklist(){
    </ul>
    {!loading&&!data?.count&&<p className="blacklist-empty">{search?'Không tìm thấy số này.':state==='blocked'?'Chưa có số bị chặn.':'Chưa có số được bỏ chặn.'}</p>}
    {!!data?.count&&<footer className="blacklist-pagination"><span>{page} / {pages}</span><div><button disabled={loading||saving||page===1} onClick={()=>{setPage(value=>value-1);setConfirm(null)}}>Trước</button><button disabled={loading||saving||page>=pages} onClick={()=>{setPage(value=>value+1);setConfirm(null)}}>Sau</button></div></footer>}
+   {!!data?.teams?.length&&<TeamLists rows={data.teams}/>}
   </>}
  </div>
 }

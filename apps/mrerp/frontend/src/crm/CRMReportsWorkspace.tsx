@@ -19,7 +19,6 @@ import './crm-performance.css'
 import { Chevron } from './ReportQuickControls'
 import { inUnit, teamOf, unitOf } from './team-units'
 import { ReportTabPicker, reportTabsPath, type ManualTab } from './ReportTabPicker'
-import { NewCodePicker } from './NewCodePicker'
 import { ReportView, storeView, storedView, type ReportViewMode } from './report-view'
 
 function reportSearch(search: string, context: CRMContext) {
@@ -74,11 +73,9 @@ export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
   const [manualByTeam, setManualByTeam] = useState<Record<string, ManualTab[]>>({})
   const autoTabs = new Set(adsPeople.map(p => p.uuid))
   const manualTabs = (manualByTeam[team] ?? (context.report_tabs ?? []).filter(t => t.team_uuid === team)).filter(t => !autoTabs.has(t.uuid))
-  const knownPeople = new Set((context.report_employees ?? context.performance_employees ?? context.employees).map(p => p.uuid))
-  const openTab = manualTabs.find(t => tab === 'products' && params.get('employee') === t.uuid)
   // User 02/12/2026: person tabs left the bar. Everyone who had a tab is in one menu, and a name in the table opens
   // that person's screen (the same URL the tab used).
-  const people = [...adsPeople.map(p => ({ uuid: p.uuid, label: String(('tab_label' in p && p.tab_label) || p.code), title: p.name, manual: null as ManualTab | null })), ...manualTabs.map(t => ({ uuid: t.uuid, label: t.tab_label, title: t.kind === 'code' ? `Tab thêm tay · mã ${t.value}` : `Tab thêm tay · ${t.name}`, manual: t as ManualTab | null }))]
+  const people = [...adsPeople.map(p => ({ uuid: p.uuid, label: String(('tab_label' in p && p.tab_label) || p.code), title: p.name, manual: null as ManualTab | null })), ...manualTabs.map(t => ({ uuid: t.uuid, label: t.tab_label, title: `Tab thêm tay · ${t.name}`, manual: t as ManualTab | null }))]
   const employee = tab === 'products' ? params.get('employee') : null, at = people.findIndex(p => p.uuid === employee)
   const personMenu = useRef<HTMLDetailsElement>(null)
   const [view, setView] = useState<ReportViewMode>(storedView)
@@ -245,7 +242,6 @@ export function CRMReportsWorkspace({ context }: { context: CRMContext }) {
       </section>
     </div></details>}
     </div>
-    {openTab?.kind === 'code' && !knownPeople.has(openTab.uuid) && <p className="report-code-note" role="note"><i aria-hidden="true"/><b>{openTab.value}</b><span>tab thêm tay · mã chưa gắn hồ sơ ERP · số liệu theo mã trên đơn</span>{canWrite && <NewCodePicker team={team} code={openTab.value}/>}</p>}
     {tab === 'products' ? <ProductReportWorkspace inlineNavigation compactTools={compactTools} focused={focused} onToggleFocus={() => setFocused(v => !v)} context={context} search={search} onChange={q => { window.history.pushState(null, '', `/crm/reports?${q}`); setSearch(`?${q}`) }}/> : tab === 'performance' ? <>
       <div className="crm-performance-heading"><div><h2>Hiệu suất của Team</h2><p>Tổng kết tháng do Leader/CEO xác nhận.</p></div><div className="report-tools-bar"><button onClick={changed} disabled={loading || !team} aria-label="Làm mới" aria-busy={loading}>{loading ? 'Đang làm mới…' : 'Làm mới'}</button>{canWrite && <button className="crm-primary" onClick={() => setImporting(true)}>Nhập tổng kết Excel</button>}</div></div>
       <section className="filters" aria-label="Bộ lọc hiệu suất"><label>Tháng hiệu suất<input type="month" min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} value={month} onChange={e => change('month', e.target.value)}/></label><label>Team xếp hạng<select value={team} onChange={e => change('team', e.target.value)} disabled={context.teams.length <= 1}><option value="">Chọn một Team</option>{context.teams.map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</select></label><label>Xếp hạng theo<select value={metric} onChange={e => change('metric', e.target.value)}><option value="personal_sales">Doanh số cá nhân</option><option value="clearance_sales">Doanh số xả tồn</option><option value="clearance_profit">Lợi nhuận gộp xả tồn</option><option value="completion">% hoàn thành xả tồn</option></select></label></section>

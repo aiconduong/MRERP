@@ -43,6 +43,14 @@
 .crm-app .blacklist-file input{max-width:100%;font-size:12px}
 .crm-app .blacklist-form-actions{display:flex;justify-content:flex-end;gap:8px}
 .crm-app .phone-blacklist button:focus-visible,.crm-app .phone-blacklist select:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.crm-app .blacklist-teams{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.crm-app .blacklist-teams h3{margin:0 0 8px;font-size:13px;font-weight:650}
+.crm-app .blacklist-teams h3 small{margin-left:6px;color:var(--muted);font-weight:400;font-size:12px}
+.crm-app .blacklist-teams ul{margin:0;padding:0;list-style:none}
+.crm-app .blacklist-teams li{display:grid;grid-template-columns:minmax(90px,1fr) auto;gap:2px 12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.crm-app .blacklist-teams li small{grid-column:1/-1;color:var(--muted);font-size:12px}
+.crm-app .blacklist-teams li small.bad{color:var(--danger,#b42318)}
+.crm-app .blacklist-team-count{font-variant-numeric:tabular-nums;white-space:nowrap}
 @media(max-width:700px){.crm-app .phone-blacklist{padding:16px}.crm-app .blacklist-meta select{font-size:14px}.crm-app .blacklist-confirm button,.crm-app .blacklist-pagination button{min-height:44px}}
 
 @media(pointer:coarse){.crm-app .blacklist-numbers>li,.crm-app .blacklist-row-action{min-height:44px}}
