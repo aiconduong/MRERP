@@ -11,7 +11,8 @@ test('HR cấp account và quản lý employment; CEO xem access bundle', async 
   await page.getByLabel('Mật khẩu', { exact: true }).fill(demoPassword)
   await page.getByRole('button', { name: 'Đăng nhập MRERP' }).click()
 
-  await page.getByRole('button', { name: 'Hồ sơ của tôi', exact: true }).click()
+  await page.getByRole('button', { name: /^Tài khoản của/ }).click()
+  await page.getByRole('menuitem', { name: 'Hồ sơ của tôi' }).click()
   await expect(page.getByRole('heading', { name: 'Hồ sơ của tôi' })).toBeVisible()
   await expect(page.getByText('Tài khoản & bảo mật', { exact: false })).toBeVisible()
 

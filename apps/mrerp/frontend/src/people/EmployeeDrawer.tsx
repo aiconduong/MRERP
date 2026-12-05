@@ -80,11 +80,11 @@ export function EmployeeDrawer({ employee, teams, canEdit, canPromote, canManage
     void run(() => api.changeEmployment(employee.uuid, command, employmentNote), label)
   }
 
-  return <div className="drawer-backdrop people-drawer-backdrop" onMouseDown={onClose}>
-    <aside ref={drawerRef} role="dialog" aria-modal="true" className="drawer drawer--wide people-detail-drawer" aria-label="Hồ sơ nhân sự" onMouseDown={(event) => event.stopPropagation()}>
-      <button ref={closeButtonRef} className="icon-button drawer-close" aria-label="Đóng hồ sơ" onClick={onClose}><AppIcon name="close" /></button>
-      <div className="drawer-identity-band">
-        <div className="profile-head"><div className="avatar avatar--large">{initials(employee)}</div><div><span className="code-chip">{employee.employee_code}</span><h2>{employee.display_name || 'Chưa bổ sung họ tên'}</h2><p><PlatformIcons platforms={platformsForTitle(employee.job_title)} size={16}/> {noPosition ? (rankLabels[employee.rank ?? ''] ?? employee.rank) : employee.job_title || 'Chưa có vị trí'} · {employee.team_name || 'Chưa vào Team'}</p></div></div>
+  return <div className="pp-drawer-backdrop" onMouseDown={onClose}>
+    <aside ref={drawerRef} role="dialog" aria-modal="true" className="pp-drawer" aria-label="Hồ sơ nhân sự" onMouseDown={(event) => event.stopPropagation()}>
+      <button ref={closeButtonRef} className="pp-icon-btn pp-drawer__close" aria-label="Đóng hồ sơ" onClick={onClose}><AppIcon name="close" /></button>
+      <div className="pp-drawer__id">
+        <div className="profile-head"><div className="pp-avatar pp-avatar--lg">{initials(employee)}</div><div><span className="pp-code">{employee.employee_code}</span><h2>{employee.display_name || 'Chưa bổ sung họ tên'}</h2><p><PlatformIcons platforms={platformsForTitle(employee.job_title)} size={16}/> {noPosition ? (rankLabels[employee.rank ?? ''] ?? employee.rank) : employee.job_title || 'Chưa có vị trí'} · {employee.team_name || 'Chưa vào Team'}</p></div></div>
         <div className="profile-meta"><div><span>Trạng thái</span><strong className={`status status--${employee.employment_status ?? 'neutral'}`}>{employee.employment_status_label ?? 'Hồ sơ cơ bản'}</strong></div><div><span>Team</span><strong>{employee.team_name || 'Chưa gán'}</strong></div><div><span>Cấp bậc</span><strong>{rankLabels[employee.rank ?? 'staff'] ?? employee.rank ?? 'Staff'}</strong></div>{!noPosition && <div><span>Vị trí</span><strong>{employee.job_title || 'Chưa chọn'}</strong></div>}{(employee.market || employee.market_options?.length) ? <div><span>Thị trường</span><strong>{MARKET_LABELS[employee.market ?? ''] ?? (employee.market || 'Chưa chọn')}</strong></div> : null}{employee.ads_code ? <div><span>Mã Ads</span><strong>{employee.ads_code}</strong></div> : null}</div>
       </div>
       {message && <div className="alert alert--success">{message}</div>}

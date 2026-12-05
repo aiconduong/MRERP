@@ -28,7 +28,7 @@ test('HR tạo hồ sơ và gán Team, Leader chuyển lên Chính thức', asyn
   await drawer.getByRole('button', { name: 'Đóng hồ sơ' }).click()
 
   await page.getByLabel('Xem theo vai trò debug').selectOption('leader.demo')
-  await expect(page.getByRole('button', { name: 'Mở hồ sơ của Lê Quốc Huy' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tài khoản của Lê Quốc Huy' })).toBeVisible()
   await page.getByRole('button', { name: 'Nhân sự', exact: true }).click()
   await page.getByLabel('Tìm nhân sự').fill(employeeCode)
   await page.getByRole('button', { name: new RegExp(employeeCode) }).click()

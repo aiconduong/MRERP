@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, request } from '../api'
 import type { Employee, Team } from '../types'
+import { AppIcon } from '../components/AppIcon'
 
 export function CreateEmployeeModal({ onClose, onCreated, teams = [] }: { onClose: () => void; onCreated: (employee: Employee) => Promise<void>; teams?: Team[] }) {
   const [form, setForm] = useState({ employee_code: '', create_account: true, username: '' })
@@ -29,9 +30,9 @@ export function CreateEmployeeModal({ onClose, onCreated, teams = [] }: { onClos
     }
   }
 
-  return <div className="modal-backdrop" onMouseDown={onClose}><form className="modal" aria-label="Thêm nhân sự" onSubmit={submit} onMouseDown={(event) => event.stopPropagation()}>
-    <div className="modal-head"><div><p className="eyebrow">QUICK CREATE</p><h2>{mode === 'archived' ? 'Hồ sơ đã nghỉ (lưu trữ)' : 'Thêm nhân sự thử việc'}</h2></div><button type="button" className="icon-button" aria-label="Đóng" onClick={onClose}>×</button></div>
-    <div className="segmented-tabs" role="group" aria-label="Loại hồ sơ"><button type="button" aria-pressed={mode === 'new'} className={mode === 'new' ? 'active' : ''} onClick={() => { setMode('new'); setError('') }}>Nhân sự mới</button><button type="button" aria-pressed={mode === 'archived'} className={mode === 'archived' ? 'active' : ''} onClick={() => { setMode('archived'); setError('') }}>Hồ sơ đã nghỉ (lưu trữ)</button></div>
+  return <div className="modal-backdrop pp-modal-backdrop" onMouseDown={onClose}><form className="modal pp-modal" aria-label="Thêm nhân sự" onSubmit={submit} onMouseDown={(event) => event.stopPropagation()}>
+    <div className="modal-head"><div><h2>{mode === 'archived' ? 'Hồ sơ đã nghỉ (lưu trữ)' : 'Thêm nhân sự thử việc'}</h2></div><button type="button" className="pp-icon-btn" aria-label="Đóng" onClick={onClose}><AppIcon name="close" /></button></div>
+    <div className="pp-tabs pp-tabs--pill" role="group" aria-label="Loại hồ sơ"><button type="button" aria-pressed={mode === 'new'} className={mode === 'new' ? 'active' : ''} onClick={() => { setMode('new'); setError('') }}>Nhân sự mới</button><button type="button" aria-pressed={mode === 'archived'} className={mode === 'archived' ? 'active' : ''} onClick={() => { setMode('archived'); setError('') }}>Hồ sơ đã nghỉ (lưu trữ)</button></div>
     {mode === 'archived' ? <>
       <p className="muted">Dành cho người đã nghỉ nhưng chưa từng có hồ sơ, để báo cáo giữ đúng chi phí của họ. Không tạo tài khoản, không cấp quyền. Mã nhân sự giữ vĩnh viễn: người nghỉ thì mã bị xóa sổ, không cấp cho người khác.</p>
       <label>Mã nhân sự<input placeholder="VD: MRE020" value={archived.employee_code} onChange={(event) => setArchived({ ...archived, employee_code: event.target.value })} required /></label>
