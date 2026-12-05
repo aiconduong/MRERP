@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { api } from '../api'
 import type { Session } from '../types'
 import './login-password.css'
+import { ChristmasBackdrop, isChristmasSeason } from './ChristmasBackdrop'
 
 export function Login({ onLogin, session }: { onLogin: (session: Session) => void; session?: Session | null }) {
   const oidc = session?.auth_method === 'oidc'
@@ -36,7 +37,9 @@ export function Login({ onLogin, session }: { onLogin: (session: Session) => voi
   }
 
   // UI overhaul phase 1 (user approved 02/12/2026): one plain sign-in form; no marketing panel.
-  return <main className="login-shell clean-login">
+  const xmas = isChristmasSeason()
+  return <main className={`login-shell clean-login${xmas ? ' clean-login--xmas' : ''}`}>
+    {xmas && <ChristmasBackdrop />}
     <section className="login-card-wrap">
       <div className="clean-login-brand"><img src="/brand/mr-ecom-logo.png" alt="" /><strong>MR ECOM</strong></div>
       {oidc ? <section className="login-card" aria-label="Đăng nhập tài khoản công ty">

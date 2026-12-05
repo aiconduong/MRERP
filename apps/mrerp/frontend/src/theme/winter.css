@@ -1,0 +1,44 @@
+/* User 04/12/2026: hiệu ứng mùa đông (gear → "Hiệu ứng"). Decoration only: nothing here takes clicks or focus. */
+.winter-layer { position: fixed; inset: 0; z-index: 80; pointer-events: none; }
+.winter-snow { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+@media print { .winter-layer { display: none; } }
+
+/* Christmas garland framing Bảng tin's right card (User 04/12/2026). Off unless html[data-effect=winter]. The card gets
+   a band above and below its content and drops a little, so the greenery never sits on text or on the filter tabs. */
+.xmas-frame { display: none; }
+@media (min-width: 1101px) {
+  :root[data-effect=winter] .fd .fd-rail { margin-top: 44px; padding-top: 44px; padding-bottom: 40px; }
+  :root[data-effect=winter] .fd .fd-rail > .xmas-frame { display: block; position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+  .xf { position: absolute; display: block; height: auto; user-select: none; filter: drop-shadow(0 3px 4px rgba(20, 40, 20, .18)); }
+  /* top: two lush pine sprigs lying in from the corners, needles across the middle, a red bow at the centre */
+  .xf--pine-tl { left: -22px; top: -62px; width: 92px; transform: rotate(-58deg); transform-origin: 50% 50%; }
+  .xf--pine-tr { right: -22px; top: -62px; width: 92px; transform: scaleX(-1) rotate(-58deg); }
+  .xf--pine-tm1 { left: 22%; top: -20px; width: 130px; transform: translateX(-30%) rotate(-4deg); }
+  .xf--pine-tm2 { right: 22%; top: -20px; width: 130px; transform: translateX(30%) scaleX(-1) rotate(-4deg); }
+  .xf--bow { left: 50%; top: -30px; width: 74px; transform: translateX(-50%); z-index: 2; }
+  .xf--bells { right: 38px; top: -12px; width: 44px; transform: rotate(14deg); z-index: 1; }
+  .xf--bauble-t { left: 72px; top: 0; width: 16px; transform: rotate(-8deg); z-index: 1; }
+  /* bottom: a needle spray at the left, a cone twig at the right, a ribbon star and a bauble */
+  .xf--pine-bl { left: -16px; bottom: -14px; width: 150px; transform: rotate(178deg) scaleY(-1); }
+  .xf--pine-br { right: -18px; bottom: -14px; width: 170px; transform: scaleX(-1) rotate(4deg); }
+  .xf--ribbon { left: 100px; bottom: -16px; width: 40px; transform: rotate(-12deg); z-index: 1; }
+  .xf--bauble-b { right: 118px; bottom: 2px; width: 15px; z-index: 1; }
+}
+:root[data-effect=winter] .app-shell--feed > .workspace { overflow-x: clip; }
+@media print { .xmas-frame { display: none !important; } }
+
+/* User 04/12/2026 ("snowman background phải trông ít nhất tầm như này", three soft-bokeh snowman photos): the snowman
+   is a photographed winter scene behind the page header, not a sticker in a corner. Bảng tin uses the blue knitted
+   snowman, Đánh giá & Đổi thưởng the pink-scarf one (CC0, public/decor/SOURCES.md). The photo's white side sits under
+   the title, the snowman between the title and the controls, and the bottom melts into the page. */
+:root[data-effect=winter] :is(.fd .fd-head, .rewards-store .store-heading) { position: relative; isolation: isolate; min-height: 210px; padding: 30px 28px 28px; border-radius: 20px; overflow: hidden; align-items: flex-end; background: linear-gradient(180deg, #e9f0f7 0%, #f4f7fb 70%, rgba(245, 245, 246, 0) 100%); }
+/* The photo keeps its whole frame (snowman head to feet) and feathers into the winter sky on every side. */
+:root[data-effect=winter] :is(.fd .fd-head, .rewards-store .store-heading)::before { content: ''; position: absolute; z-index: -1; top: 0; bottom: 0; left: var(--winter-at); aspect-ratio: 1.6; background: var(--winter-scene) no-repeat center / cover; -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent 100%); mask-image: radial-gradient(closest-side, #000 62%, transparent 100%); transform: scale(1.18); transform-origin: 50% 60%; }
+:root[data-effect=winter] .fd .fd-head { --winter-scene: url('/decor/snow-scene-blue.webp'); --winter-at: 36%; }
+:root[data-effect=winter] .rewards-store .store-heading { --winter-scene: url('/decor/snow-scene-pink.webp'); --winter-at: 38%; }
+/* Controls over the photo get a frosted backing so they read as before. */
+:root[data-effect=winter] .fd .fd-head .fd-seg { background: rgba(255, 255, 255, .72); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-radius: 12px; }
+:root[data-effect=winter][data-theme=dark] :is(.fd .fd-head, .rewards-store .store-heading) { background: linear-gradient(180deg, #1d2530, #1a1d22 70%, transparent); }
+@media (max-width: 760px) { :root[data-effect=winter] :is(.fd .fd-head, .rewards-store .store-heading) { min-height: 0; padding: 20px 16px; } :root[data-effect=winter] :is(.fd .fd-head, .rewards-store .store-heading)::before { left: auto; right: -40px; opacity: .5; } }
+@media print { :root[data-effect=winter] :is(.fd .fd-head, .rewards-store .store-heading)::before { display: none; } }

@@ -16,7 +16,7 @@ test('Sai mật khẩu, phiên thật qua ERP/CRM và nhiều tab, đăng xuất
   await expect(page.locator('.crm-app')).toBeVisible()
   const erp = await context.newPage()
   await erp.goto('/')
-  await expect(erp.getByRole('heading', {name:'Tổng quan',exact:true})).toBeVisible()
+  await expect(erp.getByRole('heading', {name:'Bảng tin',exact:true})).toBeVisible()
   expect((await (await erp.request.get('/api/v1/auth/session/')).json()).username).toBe('hr.demo')
   const csrf = (await context.cookies()).find(c=>c.name==='csrftoken')!.value
   expect((await erp.request.post('/api/v1/auth/logout/', {headers:{'X-CSRFToken':csrf}})).status()).toBe(204)
@@ -32,7 +32,7 @@ test('Chuyển vai trò đợi request cũ và chặn menu trong lúc đổi phi
   await page.getByLabel('Tài khoản',{exact:true}).fill('hr.demo')
   await page.getByLabel('Mật khẩu',{exact:true}).fill(process.env.E2E_DEMO_PASSWORD!)
   await page.getByRole('button',{name:'Đăng nhập MRERP'}).click()
-  await expect(page.getByRole('heading',{name:'Tổng quan',exact:true})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Bảng tin',exact:true})).toBeVisible()
   let release!: () => void
   let sawRead!: () => void
   const heldRead = new Promise<void>(resolve=>{sawRead=resolve})
@@ -54,7 +54,7 @@ test('Chuyển vai trò đợi request cũ và chặn menu trong lúc đổi phi
   const switched = page.waitForResponse(r=>r.url().endsWith('/api/v1/auth/debug/switch/'))
   release()
   expect((await switched).status()).toBe(200)
-  await expect(page.getByRole('button',{name:'Mở hồ sơ của Lê Quốc Huy'})).toBeVisible()
+  await expect(page.getByRole('button',{name:'Tài khoản của Lê Quốc Huy'})).toBeVisible()
   await expect(page.locator('.sidebar')).not.toHaveAttribute('inert','')
   await page.getByRole('button',{name:'Đánh giá & Đổi thưởng',exact:true}).click();await page.getByRole('button',{name:'Đánh giá nhân sự',exact:true}).click()
   await page.getByRole('button',{name:'Phiếu đánh giá',exact:true}).click()

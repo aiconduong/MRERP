@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { AppIcon } from './AppIcon'
+import type { Effect } from './effect'
 
 export type Theme = 'light' | 'dark'
 
-export function SettingsMenu({ theme, onThemeChange, onOpenSettings, onLogout }: { theme: Theme; onThemeChange: (theme: Theme) => void; onOpenSettings: () => void; onLogout: () => void }) {
+/** User 03/12/2026: the gear keeps only the theme; "Hồ sơ của tôi" and "Đăng xuất" moved to the avatar (UserMenu).
+ * User 04/12/2026: a second switch, "Hiệu ứng", turns the winter decoration on or off. */
+export function SettingsMenu({ theme, onThemeChange, effect, onEffectChange }: { theme: Theme; onThemeChange: (theme: Theme) => void; effect?: Effect; onEffectChange?: (effect: Effect) => void }) {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   useEffect(() => {
@@ -17,10 +20,9 @@ export function SettingsMenu({ theme, onThemeChange, onOpenSettings, onLogout }:
   return <div className="settings-menu" ref={wrapperRef}>
     <button className="chrome-icon-button" aria-label="Cài đặt" aria-expanded={open} aria-controls="settings-popover" onClick={() => setOpen((value) => !value)}><AppIcon name="settings" size={20} /></button>
     {open && <section id="settings-popover" className="chrome-popover settings-popover" role="dialog" aria-label="Cài đặt hệ thống">
-      <header><div><strong>Cài đặt</strong><span>Giao diện và phiên làm việc</span></div></header>
+      <header><div><strong>Cài đặt</strong><span>Giao diện</span></div></header>
       <label className="theme-toggle"><span className="theme-toggle__icon"><AppIcon name={theme === 'dark' ? 'moon' : 'sun'} /></span><span><strong>Nền tối</strong><small>{theme === 'dark' ? 'Đang bật' : 'Đang tắt'}</small></span><input type="checkbox" checked={theme === 'dark'} onChange={(event) => onThemeChange(event.target.checked ? 'dark' : 'light')} /><i aria-hidden="true" /></label>
-      <button className="settings-open" onClick={() => { setOpen(false); onOpenSettings() }}><AppIcon name="settings" /><span><strong>Cài đặt cá nhân</strong><small>Thông báo và trạng thái bảo mật</small></span></button>
-      <button className="settings-logout" onClick={onLogout}><AppIcon name="logout" /><span><strong>Đăng xuất</strong><small>Kết thúc phiên trên thiết bị này</small></span></button>
+      {effect && onEffectChange && <label className="theme-toggle"><span className="theme-toggle__icon"><AppIcon name="snow" /></span><span><strong>Hiệu ứng</strong><small>{effect === 'winter' ? 'Mùa đông · Đang bật' : 'Đang tắt'}</small></span><input type="checkbox" checked={effect === 'winter'} onChange={(event) => onEffectChange(event.target.checked ? 'winter' : 'off')} /><i aria-hidden="true" /></label>}
     </section>}
   </div>
 }

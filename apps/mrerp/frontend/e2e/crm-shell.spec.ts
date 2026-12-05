@@ -23,7 +23,7 @@ test('ERP shortcut opens independent CRM, preserving entitlement and route histo
  const popup=context.waitForEvent('page');await page.getByRole('link',{name:'CRM (mở tab mới)',exact:true}).click();const crm=await popup
  await expect(crm).toHaveURL(/\/crm\/orders(\?|$)/);await expect(page).not.toHaveURL(/\/crm/)
  expect(await crm.evaluate(()=>window.opener===null)).toBe(true)
- await expect(crm.locator('.ps')).toHaveCount(0);await expect(crm.locator('.crm-app .sidebar')).toContainText('Quản lý đơn hàng');await expect(crm.getByText('1 đơn khách gửi',{exact:true})).toBeVisible()
+ await expect(crm.locator('.ps')).toHaveCount(0);await expect(crm.locator('.crm-app .sidebar')).toContainText('Quản lý đơn hàng');await expect(crm.getByText(/^1 đơn khách gửi( · Theo bộ lọc hiện tại)?$/)).toBeVisible()
  await crm.getByRole('link',{name:'Báo cáo chi phí',exact:true}).click();await expect(crm.getByRole('region',{name:'Kết quả bán hàng'})).toBeVisible()
  await crm.reload();await expect(crm.getByRole('region',{name:'Kết quả bán hàng'})).toBeVisible();await crm.goBack();await expect(crm).toHaveURL(/\/crm\/orders(\?|$)/);await crm.goForward();await expect(crm).toHaveURL(/\/crm\/reports(\?|$)/)
  await crm.getByRole('link',{name:'Về MRERP'}).click();await expect(crm.locator('.ps')).toBeVisible()
@@ -31,7 +31,7 @@ test('ERP shortcut opens independent CRM, preserving entitlement and route histo
 test('direct CRM requires login, retains requested route, theme and logout',async({page,context})=>{
  await identity(context,false);await page.goto('/crm/reports');await expect(page.getByRole('button',{name:'Đăng nhập MRERP'})).toBeVisible();await expect(page.locator('.crm-app')).toHaveCount(0)
  await page.getByLabel('Tài khoản',{exact:true}).fill('crm.fixture');await page.getByLabel('Mật khẩu',{exact:true}).fill('fixture-only');await page.getByRole('button',{name:'Đăng nhập MRERP'}).click();/* the report may add its default filters to the URL */await expect(page).toHaveURL(/\/crm\/reports(\?|$)/)
- await page.getByRole('button',{name:'Cài đặt',exact:true}).click();await page.locator('.theme-toggle').click();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');await page.locator('.theme-toggle').click();await page.getByRole('button',{name:'Đăng xuất',exact:false}).click();await expect(page.locator('.crm-app')).toHaveCount(0);await expect(page.getByRole('button',{name:'Đăng nhập MRERP'})).toBeVisible()
+ await page.getByRole('button',{name:'Cài đặt',exact:true}).click();await page.locator('.theme-toggle').click();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');await page.locator('.theme-toggle').click();await page.keyboard.press('Escape');await page.getByRole('button',{name:/^Tài khoản của/}).click();await page.getByRole('menuitem',{name:'Đăng xuất'}).click();await expect(page.locator('.crm-app')).toHaveCount(0);await expect(page.getByRole('button',{name:'Đăng nhập MRERP'})).toBeVisible()
 })
 test('orders detail, empty state and mobile keyboard work',async({page,context})=>{
  await identity(context);await page.goto('/crm/orders');await page.getByRole('button',{name:'Chưa có tên campaign',exact:true}).click();await expect(page.locator('.detail')).toContainText('Sản phẩm giả');await page.keyboard.press('Escape');await expect(page.getByRole('button',{name:'Chưa có tên campaign',exact:true})).toBeFocused()

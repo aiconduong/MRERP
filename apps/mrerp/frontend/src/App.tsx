@@ -9,13 +9,15 @@ import { LeaveWorkspace } from './leave/LeaveWorkspace'
 import { ProfileWorkspace } from './profile/ProfileWorkspace'
 import { AdminWorkspace } from './admin/AdminWorkspace'
 import { ProductSwitcher } from './components/ProductSwitcher'
-import { DashboardWorkspace } from './dashboard/DashboardWorkspace'
 import { FeedWorkspace } from './feed/FeedWorkspace'
 import { TaskWorkspace } from './tasks/TaskWorkspace'
 import { AppIcon } from './components/AppIcon'
 import { GlobalNotifications } from './components/GlobalNotifications'
 import { ViewAsBanner, ViewAsControl } from './components/ViewAsControl'
 import { SettingsMenu, type Theme } from './components/SettingsMenu'
+import { WinterEffect } from './components/WinterEffect'
+import { EFFECT_KEY, readEffect, type Effect } from './components/effect'
+import { UserMenu } from './components/UserMenu'
 import { SettingsWorkspace } from './settings/SettingsWorkspace'
 import { RecruitmentWorkspace } from './recruitment/RecruitmentWorkspace'
 import { DocumentsWorkspace } from './documents/DocumentsWorkspace'
@@ -26,7 +28,12 @@ import { CRMApp } from './crm/CRMApp'
 import type { Session } from './types'
 
 function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }: { session: Session; theme: Theme; onThemeChange: (theme: Theme) => void; onLogout: () => void; onSwitchSession: (session: Session) => void }) {
-  const [tab, setTab] = useState<'dashboard' | 'feed' | 'tasks' | 'people' | 'leave' | 'progress' | 'profile' | 'admin' | 'settings' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests'>(() => { const view = new URLSearchParams(window.location.search).get('workspace'); return view === 'profile' || view === 'settings' || view === 'people' ? view : 'dashboard' })
+  // User 04/12/2026: the winter effect is a per-browser choice beside the theme, on until switched off.
+  const [effect, setEffect] = useState<Effect>(readEffect)
+  const changeEffect = (next: Effect) => { setEffect(next); try { window.localStorage.setItem(EFFECT_KEY, next) } catch { /* this page only */ } }
+  const winter = effect === 'winter' ? <WinterEffect /> : null
+  useEffect(() => { document.documentElement.dataset.effect = effect }, [effect])
+  const [tab, setTab] = useState<'feed' | 'tasks' | 'people' | 'leave' | 'progress' | 'profile' | 'admin' | 'settings' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests'>(() => { const view = new URLSearchParams(window.location.search).get('workspace'); return view === 'profile' || view === 'settings' || view === 'people' ? view : 'feed' })
   const isCRM = /^\/crm(?:\/|$)/.test(window.location.pathname)
   const [switchingPersona, setSwitchingPersona] = useState(false)
   const [personaError, setPersonaError] = useState('')
@@ -51,9 +58,9 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
     }
   }
 
-  const pageTitle = tab === 'performance' ? 'Đánh giá nhân sự' : tab === 'dashboard' ? 'Tổng quan' : tab === 'feed' ? 'Bảng tin' : tab === 'tasks' ? 'Giao việc & Tiến độ' : tab === 'people' ? 'Nhân sự' : tab === 'leave' ? 'Nghỉ & Công' : tab === 'profile' ? 'Hồ sơ của tôi' : tab === 'admin' ? 'Quản trị' : tab === 'settings' ? 'Cài đặt cá nhân' : tab === 'recruitment' ? 'Tuyển dụng' : tab === 'documents' ? 'Tài liệu' : tab === 'rewards' ? 'Đánh giá & Đổi thưởng' : tab === 'requests' ? 'Yêu cầu' : 'Tiến độ dự án'
+  const pageTitle = tab === 'performance' ? 'Đánh giá nhân sự' : tab === 'feed' ? 'Bảng tin' : tab === 'tasks' ? 'Giao việc & Tiến độ' : tab === 'people' ? 'Nhân sự' : tab === 'leave' ? 'Nghỉ & Công' : tab === 'profile' ? 'Hồ sơ của tôi' : tab === 'admin' ? 'Quản trị' : tab === 'settings' ? 'Cài đặt cá nhân' : tab === 'recruitment' ? 'Tuyển dụng' : tab === 'documents' ? 'Tài liệu' : tab === 'rewards' ? 'Đánh giá & Đổi thưởng' : tab === 'requests' ? 'Yêu cầu' : 'Tiến độ dự án'
   // These workspaces draw their own heading; the others get the page title as the bar's <h1>.
-  const titled = !['people', 'performance', 'rewards', 'recruitment', 'documents', 'requests'].includes(tab)
+  const titled = !['feed', 'people', 'performance', 'rewards', 'recruitment', 'documents', 'requests'].includes(tab)
   const [navOpen, setNavOpen] = useState(false)
   // User 02/12/2026: the sidebar can fold to an icon rail; a per-viewer convenience kept in this browser only.
   const [rail, setRail] = useState(() => { try { return window.localStorage.getItem('erp-sidebar-rail') === '1' } catch { return false } })
@@ -62,9 +69,10 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
   const navButton = (key: typeof tab, icon: Parameters<typeof AppIcon>[0]['name'], label: string) =>
     <button key={key} className={`nav-link ${tab === key ? 'active' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => go(key)}><AppIcon name={icon}/>{label}</button>
 
-  if (isCRM) return <CRMApp session={session} theme={theme} onThemeChange={onThemeChange} onLogout={onLogout} />
+  if (isCRM) return <>{winter}<CRMApp session={session} theme={theme} onThemeChange={onThemeChange} effect={effect} onEffectChange={changeEffect} onLogout={onLogout} /></>
 
   return <div className={`app-shell app-shell--${isCRM ? 'crm' : tab} ${session.view_as ? 'app-shell--view-as' : ''} ${rail ? 'clean-rail' : ''}`} aria-busy={switchingPersona}>
+    {winter}
     <ViewAsBanner session={session}/>
     {/* UI overhaul phase 1 (user approved 02/12/2026): a light top bar with the page title and account actions;
         products and navigation live in the left sidebar (mockup output/mockups/ui-stripe-linear.html). */}
@@ -75,18 +83,13 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
         {session.mock_identity && (session.debug_personas?.length ?? 0) > 0 && <label className="debug-role-switcher debug-role-switcher--dark"><span><i className="live-dot" />Vai trò</span><select aria-label="Xem theo vai trò debug" value={session.username} disabled={switchingPersona} onChange={(event) => switchPersona(event.target.value)}>{session.debug_personas?.map((persona) => <option key={persona.username} value={persona.username}>{persona.label}</option>)}</select></label>}
         <ViewAsControl session={session}/>
         {!isCRM && <GlobalNotifications key={session.employee_uuid} refreshKey={tab} onNavigate={(target,uuid) => {openTab(target);if(target==='leave'&&uuid)setLeaveTarget({uuid,revision:Date.now()});if(target==='requests'&&uuid)setRequestTarget({uuid,revision:Date.now()})}} />}
-        <SettingsMenu theme={theme} onThemeChange={onThemeChange} onOpenSettings={() => isCRM ? window.location.assign('/?workspace=settings') : setTab('settings')} onLogout={onLogout} />
-        <button className="product-user" aria-label={`Mở hồ sơ của ${session.display_name}`} onClick={() => isCRM ? window.location.assign('/?workspace=profile') : setTab('profile')}>
-          <span className="avatar">{(session.display_name ?? 'MR').slice(0, 2).toUpperCase()}</span>
-          <span><strong>{session.display_name}</strong><small>{session.employee_code}</small></span>
-        </button>
+        <SettingsMenu theme={theme} onThemeChange={onThemeChange} effect={effect} onEffectChange={changeEffect} />
       </div>
     </header>
     {!isCRM && <aside id="erp-sidebar" className={`sidebar ${navOpen ? 'clean-open' : ''}`} inert={switchingPersona}>
-      <ProductSwitcher assets={!!session.product_entitlements?.includes('assetcontrol')} onHome={() => go('dashboard')}/>
+      <ProductSwitcher assets={!!session.product_entitlements?.includes('assetcontrol')} onHome={() => go('feed')}/>
       <nav aria-label="Chức năng MRERP">
         <p className="nav-group">Làm việc</p>
-        {navButton('dashboard', 'home', 'Tổng quan')}
         {navButton('feed', 'feed', 'Bảng tin')}
         {navButton('tasks', 'tasks', 'Giao việc & Tiến độ')}
         {navButton('requests', 'requests', 'Yêu cầu')}
@@ -97,16 +100,15 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
         {(session.capabilities?.includes('documents_domain.view_documents') || rewards || reviews) && <p className="nav-group">Công ty</p>}
         {session.capabilities?.includes('documents_domain.view_documents') && navButton('documents', 'documents', 'Tài liệu')}
         {(rewards || reviews) && navButton('rewards', 'rewards', 'Đánh giá & Đổi thưởng')}
-        <p className="nav-group">Cá nhân</p>
-        {navButton('profile', 'profile', 'Hồ sơ của tôi')}
       </nav>
       <button type="button" className="clean-collapse" aria-pressed={rail} aria-label={rail ? 'Mở rộng menu' : 'Thu gọn menu'} title={rail ? 'Mở rộng menu' : 'Thu gọn menu'} onClick={toggleRail}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6M19 5v14"/></svg><span>Thu gọn menu</span></button>
-      {session.auth_method !== 'native' && <div className="sidebar-foot"><div className="mock-badge">{session.auth_method === 'oidc' ? 'Tài khoản công ty · Pilot' : 'Mock Identity'}</div></div>}
+      {/* ADR-0135: the account card sits at the foot of the menu; it opens upward. */}
+      <div className="sidebar-user"><UserMenu name={session.display_name} code={session.employee_code} onOpenProfile={() => go('profile')} onOpenSettings={() => go('settings')} onLogout={onLogout} /></div>
     </aside>}
     {navOpen && <button className="clean-scrim" aria-label="Đóng menu" onClick={() => setNavOpen(false)}/>}
     <main className="workspace" inert={switchingPersona}>
       {personaError && <div className="alert alert--error persona-error">{personaError}</div>}
-      {tab === 'dashboard' ? <DashboardWorkspace onNavigate={(target) => openTab(target)} /> : tab === 'feed' ? <FeedWorkspace session={session} /> : tab === 'tasks' ? <TaskWorkspace session={session} /> : tab === 'progress' ? <ProjectProgress /> : tab === 'leave' ? <LeaveWorkspace session={session} target={leaveTarget} /> : tab === 'profile' ? <ProfileWorkspace session={session} onProfileUpdated={(employee) => onSwitchSession({ ...session, display_name: employee.display_name })} /> : tab === 'settings' ? <SettingsWorkspace session={session} /> : tab === 'recruitment' ? <RecruitmentWorkspace session={session} /> : tab === 'documents' ? <DocumentsWorkspace session={session} /> : tab === 'rewards' ? <RewardsWorkspace key={reviewTarget} session={session} reviewTarget={reviewTarget} /> : tab === 'requests' ? <RequestsWorkspace session={session} target={requestTarget} /> : tab === 'admin' ? <AdminWorkspace session={session} /> : <PeopleWorkspace session={session} />}
+      {tab === 'feed' ? <FeedWorkspace session={session} /> : tab === 'tasks' ? <TaskWorkspace session={session} /> : tab === 'progress' ? <ProjectProgress /> : tab === 'leave' ? <LeaveWorkspace session={session} target={leaveTarget} /> : tab === 'profile' ? <ProfileWorkspace session={session} onProfileUpdated={(employee) => onSwitchSession({ ...session, display_name: employee.display_name })} /> : tab === 'settings' ? <SettingsWorkspace session={session} /> : tab === 'recruitment' ? <RecruitmentWorkspace session={session} /> : tab === 'documents' ? <DocumentsWorkspace session={session} /> : tab === 'rewards' ? <RewardsWorkspace key={reviewTarget} session={session} reviewTarget={reviewTarget} /> : tab === 'requests' ? <RequestsWorkspace session={session} target={requestTarget} /> : tab === 'admin' ? <AdminWorkspace session={session} /> : <PeopleWorkspace session={session} />}
     </main>
   </div>
 }

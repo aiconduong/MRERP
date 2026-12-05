@@ -13,3 +13,6 @@ createRoot(document.getElementById('root')!).render(
 import './hr-demo.css'
 // UI overhaul phase 1 (02/12/2026): the light theme loads last so it wins over module styles.
 import './theme/clean.css'
+// ADR-0135 (04/12/2026): the ERP menu and Bảng tin page after the "Bảng điểm" mockup; loads after the theme.
+import './theme/shell.css'
+import './theme/winter.css'

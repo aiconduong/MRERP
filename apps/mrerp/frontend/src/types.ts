@@ -240,7 +240,18 @@ export type FeedPost = {
   deleted_at: string | null
   deletion_mode: string
   can_delete: boolean
+  pinned: boolean
+  can_pin: boolean
+  can_edit: boolean
+  edited_at: string | null
   created_at: string
+}
+
+// User 03/12/2026 (ADR-0131): Bảng tin side column. Birthdays carry day/month only.
+export type FeedHighlightPerson = { employee_uuid: string; display_name: string; team_name: string | null; job_title: string }
+export type FeedHighlights = {
+  birthdays: Array<FeedHighlightPerson & { day: number; month: number; is_today: boolean }>
+  newcomers: Array<FeedHighlightPerson & { joined_on: string }>
 }
 
 export type FeedAudienceOptions = {

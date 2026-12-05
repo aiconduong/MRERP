@@ -258,6 +258,43 @@ th { font-weight: 500; }
 /* Màn đăng nhập (02/12/2026): ảnh văn phòng MR ECOM gốc (đã làm nét) phủ nền, bức tường logo nằm bên trái; ô đăng nhập bên phải, che khu bàn ghế. */
 :root:not([data-theme=dark]) .clean-login { justify-items: end; padding: 24px clamp(16px, 7vw, 120px); background: url('/brand/login-office.webp') left 22% / cover no-repeat, #e9e3da; }
 :root:not([data-theme=dark]) .clean-login .login-card-wrap { width: min(380px, 100%); padding: 28px 28px 22px; border-radius: 12px; background: rgba(255,255,255,.92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,.75); box-shadow: 0 18px 50px rgba(16,24,40,.3); }
+/* User 02/12/2026: "ô box to hơn + di lên trên để che trần nhà" — bigger card, top-right over the ceiling. */
+/* User 02/12/2026 ("đi theo cách B"): the original office photo at about its real size on the left, sharp; the card on
+   the right. In season (1 Dec - 6 Jan) the right side is a real Christmas photograph under falling snow. */
+@media (min-width: 901px) {
+  :root:not([data-theme=dark]) .clean-login { align-items: start; padding-top: clamp(24px, 6vh, 72px);
+    background: url('/brand/login-office.webp') left center / auto 100% no-repeat, linear-gradient(90deg, #dccfc6 0, #efe7df 60%, #f6f1ec 100%); }
+  /* User 02/12/2026 ("thiếu cây thông noel, chú tuyết, quà noel"; then "cắt khúc chia đôi ra quá xấu"): no split.
+     The office sinks into the night on its right side and one real night photograph that already holds the lit tree,
+     the snowman and the gifts (Pexels 6398187, Akash Shres, free licence) rises out of the same darkness. The two
+     photographs never overlap while lit, so nothing is double-exposed and nothing is cut out. */
+  :root:not([data-theme=dark]) .clean-login--xmas { --seam: min(101.6vh, 54vw); --night: 9,12,10;
+    background:
+      linear-gradient(90deg, rgba(var(--night),0) calc(var(--seam) - 340px), rgba(var(--night),.55) calc(var(--seam) - 170px), rgba(var(--night),.94) calc(var(--seam) - 50px), rgb(var(--night)) calc(var(--seam) - 12px)),
+      url('/brand/login-office.webp') left center / auto 100% no-repeat, rgb(var(--night)); }
+  :root:not([data-theme=dark]) .clean-login--xmas::before { content: ""; position: absolute; top: 0; bottom: 0; right: 0; left: calc(var(--seam) - 12px); z-index: 0;
+    background: url('/brand/login-xmas.webp') center bottom / cover no-repeat;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, rgba(0,0,0,.55) 50px, #000 110px), linear-gradient(180deg, transparent 0, #000 150px);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(90deg, transparent 0, rgba(0,0,0,.55) 50px, #000 110px), linear-gradient(180deg, transparent 0, #000 150px);
+    mask-composite: intersect; }
+  :root:not([data-theme=dark]) .clean-login--xmas .login-card-wrap { background: rgba(255,255,255,.97); border-color: rgba(255,255,255,.9);
+    box-shadow: 0 28px 70px rgba(0,0,0,.5), 0 2px 6px rgba(0,0,0,.25); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  :root:not([data-theme=dark]) .clean-login .login-card-wrap { width: min(480px, 100%); padding: 40px 40px 30px; border-radius: 16px; }
+  :root:not([data-theme=dark]) .clean-login-brand { margin-bottom: 32px; font-size: 16px; }
+  :root:not([data-theme=dark]) .clean-login-brand img { width: 30px; height: 30px; }
+  :root:not([data-theme=dark]) .clean-login .login-card h2 { font-size: 26px !important; margin-bottom: 6px; }
+  :root:not([data-theme=dark]) .clean-login .login-card > p { font-size: 15px; margin-bottom: 26px; }
+  :root:not([data-theme=dark]) .clean-login .login-card label { font-size: 14px; }
+  :root:not([data-theme=dark]) .clean-login .login-card input { height: 46px; padding: 0 14px; font-size: 15px; border-radius: 8px; }
+  :root:not([data-theme=dark]) .clean-login .login-card .primary-button { height: 48px; min-height: 48px; font-size: 15px; border-radius: 8px; }
+  :root:not([data-theme=dark]) .clean-login .login-card small { font-size: 13px; }
+}
+/* Narrower desktops: a slimmer card hugging the right edge keeps the snowman in view. */
+@media (min-width: 901px) and (max-width: 1500px) {
+  :root:not([data-theme=dark]) .clean-login--xmas { padding-right: 32px; }
+  :root:not([data-theme=dark]) .clean-login--xmas .login-card-wrap { width: min(400px, 100%); padding: 32px 30px 24px; }
+}
 @media (max-width: 900px) {
   :root:not([data-theme=dark]) .clean-login { justify-items: center; padding: 24px 16px; background-position: 12% top; }
   :root:not([data-theme=dark]) .clean-login .login-card-wrap { padding: 22px 18px 18px; margin-top: 28vh; }
@@ -314,3 +351,8 @@ html[data-theme="dark"] .ps-menu { background: #1c1c1a; border-color: #34342f; }
   .app-shell.clean-rail > .sidebar .ps-name, .app-shell.clean-rail > .sidebar .ps-trigger > .app-icon { display: none; }
   .app-shell.clean-rail > .sidebar .ps-menu { position: fixed; top: 70px; left: 8px; width: 248px; }
 }
+
+/* Christmas backdrop (02/12/2026): the canvas sits under the card and never takes a click. */
+.clean-login--xmas { position: relative; overflow: hidden; }
+.clean-login--xmas .login-card-wrap { position: relative; z-index: 1; }
+.xmas-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }

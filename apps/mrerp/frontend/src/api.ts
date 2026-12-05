@@ -1,4 +1,4 @@
-import type { ApprovalArchive, ApprovalCategory, ApprovalFormOptions, ApprovalPositions, ApprovalRequest, ApprovalRequestDetail, ApprovalResourceType, AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask } from './types'
+import type { ApprovalArchive, ApprovalCategory, ApprovalFormOptions, ApprovalPositions, ApprovalRequest, ApprovalRequestDetail, ApprovalResourceType, AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedHighlights, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask } from './types'
 
 let csrfCookieName = import.meta.env.VITE_CSRF_COOKIE_NAME || 'csrftoken'
 function csrfToken() {
@@ -163,7 +163,8 @@ export const api = {
   dashboard: () => request<DashboardData>('/api/v1/dashboard/'),
   readNotification: (uuid: string) => request<void>(`/api/v1/dashboard/notifications/${uuid}/read/`, { method: 'POST' }),
   readAllNotifications: () => request<void>('/api/v1/dashboard/notifications/read-all/', { method: 'POST' }),
-  feedPosts: (page = 1) => request<Page<FeedPost>>(`/api/v1/feed/posts/?page=${page}`),
+  feedPosts: (page = 1, filter: '' | 'official' | 'team' = '') => request<Page<FeedPost>>(`/api/v1/feed/posts/?page=${page}${filter ? `&filter=${filter}` : ''}`),
+  feedHighlights: () => request<FeedHighlights>('/api/v1/feed/highlights/'),
   feedAudience: () => request<FeedAudienceOptions>('/api/v1/feed/audience-options/'),
   createFeedPost: (payload: { content: string; company_scope: boolean; employee_uuids: string[]; team_uuids: string[]; is_official: boolean; attachments: File[] }) => {
     const form = new FormData()
@@ -176,6 +177,8 @@ export const api = {
     return request<FeedPost>('/api/v1/feed/posts/', { method: 'POST', body: form })
   },
   deleteFeedPost: (uuid: string) => request<void>(`/api/v1/feed/posts/${uuid}/`, { method: 'DELETE' }),
+  editFeedPost: (uuid: string, content: string) => request<FeedPost>(`/api/v1/feed/posts/${uuid}/`, { method: 'PATCH', body: JSON.stringify({ content }) }),
+  pinFeedPost: (uuid: string, pinned: boolean) => request<FeedPost>(`/api/v1/feed/posts/${uuid}/pin/`, { method: pinned ? 'PUT' : 'DELETE' }),
   commentPost: (uuid: string, content: string, parent_uuid?: string) => request<FeedComment>(`/api/v1/feed/posts/${uuid}/comments/`, { method: 'POST', body: JSON.stringify({ content, parent_uuid }) }),
   deleteFeedComment: (uuid: string) => request<void>(`/api/v1/feed/comments/${uuid}/`, { method: 'DELETE' }),
   reactPost: (uuid: string, kind: ReactionKind | null) => request<void>(`/api/v1/feed/posts/${uuid}/reaction/`, kind ? { method: 'PUT', body: JSON.stringify({ kind }) } : { method: 'DELETE' }),

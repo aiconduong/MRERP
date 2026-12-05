@@ -1,0 +1,66 @@
+/* ERP menu and Bảng tin page, "Bảng điểm" (user 04/12/2026, ADR-0135; mockup output/mockups/bang-tin-day-ngang.html).
+   A white menu with carbon text and one yellow accent: the open item is a carbon tile with a yellow icon, the account
+   card sits at the foot. Loaded after theme/clean.css (src/main.tsx); colours are scoped to the light theme. */
+.app-shell > .sidebar { --sh-ink: #14140f; --sh-text: #3a3a36; --sh-muted: #8b8b85; --sh-hover: #f3f3f4; --sh-line: #e7e7ea; --sh-yellow: #ffc400; }
+.app-shell > .sidebar, .app-shell > .sidebar button { font-family: 'Manrope', var(--font); }
+:root:not([data-theme=dark]) .app-shell > .sidebar { background: #fff; color: var(--sh-text); border-right: 1px solid var(--sh-line); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.app-shell > .sidebar { padding: 14px 12px 12px; gap: 2px; }
+
+/* brand: the round logo without the glow, product name over "ERP" */
+.app-shell > .sidebar .ps { margin: 0 0 4px; padding-bottom: 6px; border-bottom: 0; }
+.app-shell > .sidebar .ps-trigger { height: 52px; gap: 11px; padding: 0 6px; border-radius: 12px; }
+.app-shell > .sidebar .product-brand img { width: 38px; height: 38px; border: 0; box-shadow: none; }
+.app-shell > .sidebar .product-brand strong { font: 800 17px/1.1 'Manrope', var(--font) !important; letter-spacing: -.01em !important; color: var(--sh-ink); }
+.app-shell > .sidebar .ps-name small { margin-top: 2px; color: var(--sh-muted); font: 600 12px 'Manrope', var(--font); letter-spacing: .02em; }
+:root:not([data-theme=dark]) .app-shell > .sidebar .ps-trigger:hover, :root:not([data-theme=dark]) .app-shell > .sidebar .ps--open .ps-trigger { background: var(--sh-hover); }
+
+/* groups and items */
+.app-shell > .sidebar .nav-group { margin: 16px 10px 6px; color: var(--sh-muted); font: 700 11px 'Manrope', var(--font); letter-spacing: .08em; text-transform: uppercase; }
+.app-shell > .sidebar nav { gap: 2px; }
+.app-shell > .sidebar nav .nav-link { height: 38px; min-height: 38px; gap: 11px; padding: 0 10px; border-radius: 10px; font: 600 14px 'Manrope', var(--font); }
+.app-shell > .sidebar nav .nav-link > .app-icon { width: 18px; height: 18px; }
+:root:not([data-theme=dark]) .app-shell > .sidebar nav .nav-link { color: var(--sh-text); }
+:root:not([data-theme=dark]) .app-shell > .sidebar nav .nav-link > .app-icon { color: var(--sh-muted); }
+:root:not([data-theme=dark]) .app-shell > .sidebar nav .nav-link:hover { background: var(--sh-hover); color: var(--sh-ink); }
+:root:not([data-theme=dark]) .app-shell > .sidebar nav .nav-link.active { background: var(--sh-ink) !important; color: #fff !important; font-weight: 700; box-shadow: none; }
+:root:not([data-theme=dark]) .app-shell > .sidebar nav .nav-link.active > .app-icon { color: var(--sh-yellow); }
+.app-shell > .sidebar .nav-link:focus-visible, .app-shell > .sidebar .ps-trigger:focus-visible, .app-shell > .sidebar .clean-collapse:focus-visible, .app-shell > .sidebar .product-user:focus-visible { outline: 2px solid var(--sh-ink) !important; outline-offset: 1px; }
+.app-shell > .sidebar .clean-collapse { height: 36px; padding: 0 10px; border-radius: 10px; color: var(--sh-muted); font: 600 13px 'Manrope', var(--font); }
+:root:not([data-theme=dark]) .app-shell > .sidebar .clean-collapse:hover { background: var(--sh-hover); color: var(--sh-ink); }
+.app-shell > .sidebar .sidebar-foot { padding: 4px 10px 0; }
+
+/* account card at the foot; its menu opens upward */
+.app-shell > .sidebar .sidebar-user { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--sh-line); }
+.app-shell > .sidebar .clean-collapse { margin-top: auto; }
+.app-shell > .sidebar .sidebar-user .user-menu { display: block; }
+.app-shell > .sidebar .sidebar-user .product-user { display: flex; align-items: center; gap: 10px; width: 100%; height: 48px; padding: 0 8px; border: 0; border-radius: 12px; background: transparent; text-align: left; cursor: pointer; }
+:root:not([data-theme=dark]) .app-shell > .sidebar .sidebar-user .product-user { color: var(--sh-ink); }
+:root:not([data-theme=dark]) .app-shell > .sidebar .sidebar-user .product-user:hover, :root:not([data-theme=dark]) .app-shell > .sidebar .sidebar-user .product-user[aria-expanded=true] { background: var(--sh-hover); }
+.app-shell > .sidebar .sidebar-user .product-user .avatar { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; font: 800 12px 'Manrope', var(--font); }
+:root:not([data-theme=dark]) .app-shell > .sidebar .sidebar-user .product-user .avatar { background: var(--sh-yellow); color: var(--sh-ink); }
+.app-shell > .sidebar .sidebar-user .product-user > span:not(.avatar) { display: grid; flex: 1; min-width: 0; gap: 1px; }
+.app-shell > .sidebar .sidebar-user .product-user strong { overflow: hidden; font: 700 13.5px 'Manrope', var(--font); white-space: nowrap; text-overflow: ellipsis; }
+.app-shell > .sidebar .sidebar-user .product-user small { color: var(--sh-muted); font: 600 11.5px 'Manrope', var(--font); }
+.app-shell > .sidebar .sidebar-user .product-user > .app-icon { flex: none; color: var(--sh-muted); }
+.app-shell > .sidebar .sidebar-user .chrome-popover { position: absolute; top: auto; right: auto; bottom: calc(100% + 6px); left: 0; width: 100%; min-width: 220px; animation: none; }
+
+/* top bar: quiet, only notifications and settings on the right */
+:root:not([data-theme=dark]) .app-shell > .product-bar { background: rgba(255, 255, 255, .8); }
+:root:not([data-theme=dark]) .app-shell--feed > .product-bar { border-bottom-color: transparent; background: rgba(245, 245, 246, .86); }
+:root:not([data-theme=dark]) body:has(.app-shell--feed), :root:not([data-theme=dark]) .app-shell--feed, :root:not([data-theme=dark]) .app-shell--feed > .workspace { background: #f5f5f6; }
+@media (min-width: 901px) { .app-shell--feed > .product-bar .clean-title { visibility: hidden; } }
+.app-shell--feed > .workspace { padding: calc(var(--clean-bar) + 12px) 28px 48px; }
+
+/* folded menu: only icons, the account card is its avatar and its menu floats beside the rail */
+@media (min-width: 901px) {
+  .app-shell.clean-rail > .sidebar { padding-inline: 8px; }
+  .app-shell.clean-rail > .sidebar nav .nav-link { justify-content: center; padding: 0; }
+  .app-shell.clean-rail > .sidebar .product-brand img { width: 32px; height: 32px; }
+  .app-shell.clean-rail > .sidebar .sidebar-user .product-user { justify-content: center; padding: 0; }
+  .app-shell.clean-rail > .sidebar .sidebar-user .product-user > span:not(.avatar), .app-shell.clean-rail > .sidebar .sidebar-user .product-user > .app-icon { display: none; }
+  .app-shell.clean-rail > .sidebar .sidebar-user .chrome-popover { position: fixed; bottom: 64px; left: 8px; width: 240px; }
+}
+@media (max-width: 900px) {
+  :root:not([data-theme=dark]) .app-shell > .sidebar { background: #fff; }
+  .app-shell--feed > .workspace { padding: calc(var(--clean-bar) + 12px) 12px 32px; }
+}
