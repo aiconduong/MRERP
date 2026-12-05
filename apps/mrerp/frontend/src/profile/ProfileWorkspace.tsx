@@ -34,7 +34,6 @@ export function ProfileWorkspace({ session, onProfileUpdated }: { session: Sessi
 
   async function changePassword() {
     setError(''); setMessage('')
-    if (password.next.length < 12) { setError('Mật khẩu mới cần ít nhất 12 ký tự.'); return }
     if (password.next !== password.confirm) { setError('Xác nhận mật khẩu chưa khớp.'); return }
     setSaving(true)
     try {
@@ -79,7 +78,7 @@ export function ProfileWorkspace({ session, onProfileUpdated }: { session: Sessi
           <label>Mật khẩu hiện tại<input type="password" autoComplete="current-password" value={password.current} onChange={(event) => setPassword({ ...password, current: event.target.value })} /></label>
           <label>Mật khẩu mới<input type="password" autoComplete="new-password" value={password.next} onChange={(event) => setPassword({ ...password, next: event.target.value })} /></label>
           <label>Xác nhận mật khẩu<input type="password" autoComplete="new-password" value={password.confirm} onChange={(event) => setPassword({ ...password, confirm: event.target.value })} /></label>
-          <small className="field-help">Tối thiểu 12 ký tự. Không chia sẻ mật khẩu qua chat hoặc ghi vào hồ sơ.</small>
+          <small className="field-help">Tối thiểu 8 ký tự, không toàn số. Không chia sẻ mật khẩu qua chat hoặc ghi vào hồ sơ.</small>
           <button className="secondary-button" disabled={saving || !password.current || !password.next || !password.confirm} onClick={changePassword}>Đổi mật khẩu</button>
         </div>}
       </section>
