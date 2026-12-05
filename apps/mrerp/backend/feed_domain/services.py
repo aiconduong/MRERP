@@ -143,3 +143,40 @@ def set_reaction(*, actor, target, kind: str):
         post = target if isinstance(target, Post) else target.post
         notify(recipient=target.author, kind=Notification.Kind.FEED, title="Có cảm xúc mới trên nội dung của bạn", body=kind, target_type="post", target_uuid=post.pk, deduplication_key=f"feed-reaction:{target.__class__.__name__}:{target.pk}:{actor.employee_profile.pk}")
     return reaction
+
+
+MAX_PINNED = 3
+
+
+def set_pinned(*, actor, post: Post, pinned: bool):
+    """User 03/12/2026 (ADR-0132): HR/CEO pin a post they can see to the top of Bảng tin; at most three at a time."""
+    if not actor.has_perm("feed_domain.publish_official_post"):
+        raise PermissionDenied("Chỉ HR/CEO được ghim bài.")
+    with transaction.atomic():
+        post = Post.objects.select_for_update().get(pk=post.pk)
+        if pinned == (post.pinned_at is not None):
+            return post
+        if pinned and Post.objects.filter(pinned_at__isnull=False, deleted_at__isnull=True).count() >= MAX_PINNED:
+            raise ValidationError({"pin": f"Đã ghim đủ {MAX_PINNED} bài. Bỏ ghim một bài trước."})
+        post.pinned_at = timezone.now() if pinned else None
+        post.pinned_by = actor if pinned else None
+        post.save(update_fields=["pinned_at", "pinned_by", "updated_at"])
+        audit(actor=actor, action="feed.post.pinned" if pinned else "feed.post.unpinned", target=post, changes={})
+    return post
+
+
+def edit_post(*, actor, post: Post, content: str):
+    """User 03/12/2026 (ADR-0132): only the author edits, and only the text; audience, official flag and files stay."""
+    if post.author_id != actor.employee_profile.pk:
+        raise PermissionDenied("Bạn chỉ được sửa bài của mình.")
+    content = content.strip()
+    if not content and not post.attachments.filter(deleted_at__isnull=True).exists() and post.shared_from_id is None:
+        raise ValidationError({"content": "Bài viết cần có nội dung hoặc file đính kèm."})
+    if content == post.content:
+        return post
+    before = len(post.content)
+    post.content = content
+    post.edited_at = timezone.now()
+    post.save(update_fields=["content", "edited_at", "updated_at"])
+    audit(actor=actor, action="feed.post.edited", target=post, changes={"length_before": before, "length_after": len(content)})
+    return post

@@ -3,7 +3,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.db import transaction
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 from people_domain.models import Employee
@@ -72,6 +72,7 @@ class SyncTests(TestCase):
         row.refresh_from_db(); self.assertEqual(row.ads_data, ads())
 
 
+@override_settings(RANKING_SYNC_ENABLED=True)
 class SnapshotAccessTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -101,6 +102,19 @@ class SnapshotAccessTests(TestCase):
             if mode == 'no_capability': user.groups.clear()
             self.client.force_authenticate(get_user_model().objects.get(pk=user.pk))
             self.assertEqual(self.client.get(self.url).status_code, 403, mode)
+
+
+    @override_settings(RANKING_SYNC_ENABLED=False)
+    def test_snapshot_is_not_served_while_sync_is_off(self):
+        # User 04/12/2026 "cập nhật data bảng xếp hạng": with the sync off a stored snapshot only ages (prod kept
+        # 1-9/11 and "Đang đồng bộ…" for weeks), so the board reads CRM live like Bảng tin's Top doanh số.
+        RankingSnapshot.objects.filter(month='2026-10').update(generation=5)
+        self.client.force_authenticate(self.person.identity_user)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, {'data': None, 'updated_at': None, 'revision': 0, 'pending': False, 'stale': False})
+        self.client.force_authenticate(None)
+        self.assertIn(self.client.get(self.url).status_code, (401, 403))
 
 
 class RevenueProjectionTests(TestCase):

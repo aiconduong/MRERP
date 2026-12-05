@@ -87,6 +87,20 @@ class PostSerializer(ReactionSummaryMixin, serializers.ModelSerializer):
     reaction_summary = serializers.SerializerMethodField()
     shared_post = serializers.SerializerMethodField()
     can_delete = serializers.SerializerMethodField()
+    pinned = serializers.SerializerMethodField()
+    can_pin = serializers.SerializerMethodField()
+    can_edit = serializers.SerializerMethodField()
+
+    def get_pinned(self, post) -> bool:
+        return post.pinned_at is not None
+
+    def get_can_pin(self, post) -> bool:
+        request = self.context.get("request")
+        return bool(request and post.deleted_at is None and request.user.has_perm("feed_domain.publish_official_post"))
+
+    def get_can_edit(self, post) -> bool:
+        request = self.context.get("request")
+        return bool(request and post.deleted_at is None and post.author_id == request.user.employee_profile.pk)
 
     def get_attachments(self, post) -> list[dict]:
         if post.deleted_at:
@@ -106,7 +120,7 @@ class PostSerializer(ReactionSummaryMixin, serializers.ModelSerializer):
 
     class Meta:
         model = Post
-        fields = ["uuid", "author", "author_name", "author_code", "content", "company_scope", "audience_employees", "audience_employee_names", "audience_teams", "audience_team_names", "is_official", "shared_post", "attachments", "comments", "reaction_summary", "deleted_at", "deletion_mode", "can_delete", "created_at"]
+        fields = ["uuid", "author", "author_name", "author_code", "content", "company_scope", "audience_employees", "audience_employee_names", "audience_teams", "audience_team_names", "is_official", "shared_post", "attachments", "comments", "reaction_summary", "deleted_at", "deletion_mode", "can_delete", "pinned", "can_pin", "can_edit", "edited_at", "created_at"]
 
 
 class PostCreateSerializer(serializers.Serializer):
@@ -125,6 +139,10 @@ class PostCreateSerializer(serializers.Serializer):
         if not isinstance(value, list):
             raise serializers.ValidationError("Danh sách Team không hợp lệ.")
         return value
+
+
+class PostEditSerializer(serializers.Serializer):
+    content = serializers.CharField(allow_blank=True, max_length=12000, trim_whitespace=False)
 
 
 class CommentCreateSerializer(serializers.Serializer):

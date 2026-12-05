@@ -244,5 +244,6 @@ if os.getenv("MRERP_REDIS_URL"):
     CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": os.environ["MRERP_REDIS_URL"], "KEY_PREFIX": "mrerp-throttle"}}
 
 RANKING_SYNC_CONFIG = os.getenv('MRERP_RANKING_SYNC_CONFIG', '/run/ranking-sync/client.json')
-if os.getenv('MRERP_RANKING_SYNC_ENABLED', 'false').lower() == 'true':
+RANKING_SYNC_ENABLED = os.getenv('MRERP_RANKING_SYNC_ENABLED', 'false').lower() == 'true'
+if RANKING_SYNC_ENABLED:
     CELERY_BEAT_SCHEDULE['rewards-ranking-sync'] = {'task':'rewards_domain.sync_rankings', 'schedule':30.0}

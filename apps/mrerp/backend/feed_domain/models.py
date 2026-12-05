@@ -18,6 +18,10 @@ class Post(TimeStampedModel):
     deleted_at = models.DateTimeField(null=True, blank=True)
     deleted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="deleted_feed_posts", null=True, blank=True)
     deletion_mode = models.CharField(max_length=16, blank=True)
+    # User 03/12/2026 (ADR-0132): HR/CEO pin (at most 3); the author edits the content.
+    pinned_at = models.DateTimeField(null=True, blank=True)
+    pinned_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="pinned_feed_posts", null=True, blank=True)
+    edited_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]

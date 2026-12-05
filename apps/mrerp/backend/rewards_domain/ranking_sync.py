@@ -150,6 +150,11 @@ class RankingSnapshotView(APIView):
         get_actor_employee(request.user); require_capability(request.user, VIEW_REWARDS)
         month = request.query_params.get('month',''); kind = request.query_params.get('kind',''); mode = request.query_params.get('sort','revenue')
         if not MONTH.fullmatch(month) or kind not in {'ads','test'} or mode not in {'revenue','profit','ratio'}: raise ValidationError('Bộ lọc không hợp lệ.')
+        if not getattr(settings, 'RANKING_SYNC_ENABLED', False):
+            # User 04/12/2026: with the sync off a stored snapshot only ages; the board then reads its live source.
+            response = Response({'data':None,'updated_at':None,'revision':0,'pending':False,'stale':False})
+            response['Cache-Control'] = 'no-store'
+            return response
         row = RankingSnapshot.objects.filter(month=month).first()
         state = RankingSyncState.objects.filter(pk=1).first()
         payload = getattr(row,kind+'_data') if row else {}
