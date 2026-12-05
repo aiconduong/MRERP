@@ -28,7 +28,7 @@ class DailyReportTests(TestCase):
             self.assertEqual(sum(r["ad_cost"] or Decimal(0) for r in data["groups"][group]), Decimal("28000"))
         lookup = {(r["key"], r["date"]): r for r in cells}
         self.assertEqual(lookup[self.person, "2026-10-01"]["count"], 1)
-        self.assertEqual(lookup[self.person, "2026-10-01"]["value"], Decimal("125000"))
+        self.assertEqual(lookup[self.person, "2026-10-01"]["value"], Decimal("112500"))  # ADR-0075: 90%
         self.assertEqual(lookup[self.person, "2026-10-02"]["ad_cost"], Decimal(0))
         self.assertIsNone(lookup[self.peer, "2026-10-02"]["ad_cost"])
         self.assertNotIn(("unassigned", "2026-10-03"), lookup)

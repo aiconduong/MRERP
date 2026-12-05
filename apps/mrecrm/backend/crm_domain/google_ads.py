@@ -313,6 +313,8 @@ class GoogleAccountsRefreshView(APIView):
         if rows.exists():
             for row in rows:
                 check_mcc(row)
+        elif connection.mccs.exists():
+            pass  # ADR-0124: every MCC was removed on purpose; read nothing until one is added again
         else:
             result = read(connection.source_id, 'accounts', revision=connection.source_revision)
             with transaction.atomic():
@@ -411,9 +413,9 @@ class GoogleMccView(APIView):
     def delete(self, request, uuid):
         row = self.row(request, uuid)
         connection = row.connection
+        # ADR-0124 (user 02/12/2026: "thêm xóa được bất cứ BM nào, tương tự với MCC"): any MCC can be removed,
+        # the last one too; the key stays and the Team reads no Google account until an MCC is added again.
         with transaction.atomic():
-            if not connection.mccs.filter(removed_at__isnull=True).exclude(pk=row.pk).exists():
-                raise ValidationError('Không gỡ được MCC cuối cùng. Muốn ngừng hẳn, dùng "Xóa khóa".')
             row.removed_at = timezone.now()
             row.save(update_fields=['removed_at'])
             row.accounts.update(available=False)

@@ -50,9 +50,10 @@ def _rate_missing(team, currency):
     return currency not in (rate_config(team, timezone.localdate().strftime('%Y-%m')).get('rates') or {})
 
 
-def read(connection, account_id):
-    """Account metadata through the reader, or the reader's error code."""
-    client = MetaClient(deadline=time.monotonic() + 60, source=connection.source_id, expected_revision=connection.source_revision)
+def read(connection, account_id, slot=None):
+    """Account metadata through the reader, or the reader's error code. `slot`: the token to read with (Token 1)."""
+    source, revision = (slot.source, slot.revision) if slot is not None else (connection.source_id, connection.source_revision)
+    client = MetaClient(deadline=time.monotonic() + 60, source=source, expected_revision=revision)
     try:
         data = client.call('account', {'account': account_id}).get('data') or {}
     except MetaError as error:
@@ -66,6 +67,21 @@ def read(connection, account_id):
     except Exception:
         return None, 'invalid_data'
     return {'name': name, 'currency': currency, 'timezone': zone}, None
+
+
+def read_any(connection, account_id):
+    """ADR-0124: try each token of the Team, those whose last listing has the account first.
+    Returns (metadata, error, slot): the first token that reads it, else Token 1's error."""
+    from .facebook_tokens import slots
+    team = slots(connection)
+    team.sort(key=lambda s: account_id not in (s.listed or ()))
+    errors = []
+    for slot in team:
+        meta, error = read(connection, account_id, slot)
+        if not error:
+            return meta, None, slot
+        errors.append(error)
+    return None, next((e for e in errors if e not in PERMISSION), errors[0]), None
 
 
 def backfill(connection, accounts, actor):
@@ -120,27 +136,32 @@ class ManualAccountsView(CampaignView):
             if current and current.available:
                 out.append(result(entry, 'exists', account_id, {'name': current.name, 'currency': current.currency, 'timezone': current.timezone}))
                 continue
-            meta, error = read(connection, account_id)  # network call: outside every lock
+            meta, error, slot = read_any(connection, account_id)  # network calls: outside every lock
             if error:
                 state = 'permission' if error in PERMISSION else 'error'
                 message = ('Trong BM: Người dùng hệ thống → tài khoản đọc của CRM → Thêm tài sản → chọn tài khoản này, quyền "Xem hiệu quả". Rồi bấm thêm lại.'
                            if state == 'permission' else MESSAGES.get(error, 'Chưa đọc được tài khoản này.'))
                 out.append(result(entry, state, account_id, message=message))
                 continue
-            readable[account_id] = (entry, meta)
+            readable[account_id] = (entry, meta, slot)
             out.append(None)  # filled after the write
         changed = []
         with transaction.atomic():
             from .source_accounts import _lock
             connection = _lock(connection.pk)
             existing = {a.account_id: a for a in CampaignAccount.objects.select_for_update().filter(connection=connection, account_id__in=list(readable))}
-            for account_id, (entry, meta) in readable.items():
+            alive = set(connection.tokens.values_list('pk', flat=True))
+            for account_id, (entry, meta, reader) in readable.items():
                 slot = next(i for i, r in enumerate(out) if r is None)
+                if reader is not None and reader.token is not None and reader.token.pk not in alive:
+                    out[slot] = result(entry, 'error', account_id, meta, 'Token vừa được đổi hoặc xóa. Bấm thêm lại.')
+                    continue
                 shared = [names.get(str(t), 'Team khác') for t in CampaignAccount.objects.filter(account_id=account_id, available=True)
                           .exclude(connection=connection).values_list('connection__team_uuid', flat=True)]
                 current = existing.get(account_id)
                 if current is None:
-                    account = CampaignAccount.objects.create(connection=connection, account_id=account_id, available=True, **meta)
+                    account = CampaignAccount.objects.create(connection=connection, account_id=account_id, available=True,
+                                                             token=reader.token if reader else None, **meta)
                     state = 'added'
                 elif current.available:
                     out[slot] = result(entry, 'exists', account_id, meta)
@@ -150,7 +171,7 @@ class ManualAccountsView(CampaignView):
                     out[slot] = result(entry, 'error', account_id, meta, 'Tài khoản đã đổi tiền tệ hoặc múi giờ so với số đã chốt; cần CEO xử lý.')
                     continue
                 else:
-                    CampaignAccount.objects.filter(pk=current.pk).update(available=True, **meta)
+                    CampaignAccount.objects.filter(pk=current.pk).update(available=True, token=reader.token if reader else None, **meta)
                     account, state = current, 'reactivated'
                 changed.append(account)
                 message = (f'Chưa có tỷ giá {meta["currency"]} tháng này: chưa tính vào CPQC tới khi CEO/Kế toán nhập.'

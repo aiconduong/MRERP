@@ -90,7 +90,10 @@ def unit_orders(base, qs):
 
 def sales_rows(base, team, period, catalog, payloads=False):
     """Only orders actually contributing to MKT; overlapping historical cells stay historical."""
-    active = {(r['employee_uuid'], r['date']) for r in base['groups']['employee_date']
+    # ADR-0128: the Team's "Chưa nhận diện" row (no person uuid) carries the orders of codes nobody holds.
+    from .ads_code_fix import UNASSIGNED
+    row_id = lambda r: UNASSIGNED if r.get('employee_uuid') is None and str(r.get('key', '')).endswith('/' + UNASSIGNED) else r.get('employee_uuid')
+    active = {(row_id(r), r['date']) for r in base['groups']['employee_date']
               if r.get('sales_origin') == 'webcake'}
     employees = {e for e, _ in active if e}
     # ADR-0122: orders counted under an Ads code count for whoever holds the code now.
@@ -243,16 +246,6 @@ def project(base, team, period, catalog):
     return result
 
 
-def only_row(base, employee, team, period):
-    """The Team report narrowed to one person row (sums rebuilt from that row only)."""
-    from .sheet_metrics import summarize_report
-    people = [r for r in base['groups']['employee_uuid'] if str(r.get('employee_uuid')) == employee]
-    daily = [r for r in base['groups']['employee_date'] if str(r.get('employee_uuid')) == employee]
-    from .sheet_metrics import person_refs
-    narrowed = summarize_report([dict(r) for r in daily], person_refs(people), period, {team: True}, base.get('source', 'facebook_sheet'))
-    return {**base, **narrowed, 'product_costs': base.get('product_costs')}
-
-
 def build_report(params, ctx):
     team, period, employee = parameters(params, ctx)
     q = with_unit({'team':team, 'from':str(period[0]), 'to':str(period[-1]), 'view':'product_day'}, params, ctx, team)
@@ -263,12 +256,7 @@ def build_report(params, ctx):
     team_base = team_base_report(q, ctx)
     # Restricted Ads: the "Team" base already is exactly this employee's report.
     same = employee and q.get('employee') == employee
-    from .ads_code_fix import code_targets
-    if employee and not same and employee in {t for t, _, owned in code_targets(team).values() if not owned}:
-        # ADR-0122: a code tab whose code nobody holds yet reads the code's own "Nhân sự mới" row of the Team table.
-        base = only_row(team_base, employee, team, period)
-    else:
-        base = report_cpqc({**q, 'employee':employee}, ctx) if employee and not same else team_base
+    base = report_cpqc({**q, 'employee':employee}, ctx) if employee and not same else team_base
     result = project(base, team, period, load_catalog(team))
     allowed = ads_employee_ids(ctx)
     roster = team_base['groups']['employee_uuid']

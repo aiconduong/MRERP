@@ -45,6 +45,23 @@ class CampaignConnection(models.Model):
     team_uuid = models.UUIDField(unique=True)
     revision = models.PositiveIntegerField(default=1)
     updated_at = models.DateTimeField(auto_now=True)
+    # ADR-0124: ad account ids of Token 1's last complete listing (null: not listed since the upgrade).
+    listed = models.JSONField(null=True, blank=True)
+
+
+class CampaignToken(models.Model):
+    """ADR-0124 (user 02/12/2026): a Team with its own token (Token 1 = the connection's source) may add more
+    tokens, one per Business Manager. Each is its own reader source file; CRM keeps only its revision."""
+    uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    connection = models.ForeignKey(CampaignConnection, on_delete=models.PROTECT, related_name='tokens')
+    source_id = models.CharField(max_length=40, unique=True)
+    source_revision = models.CharField(max_length=64, blank=True)
+    listed = models.JSONField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.UUIDField(null=True)
+
+    class Meta:
+        ordering = ['created_at', 'uuid']
 
 
 class CampaignAccount(models.Model):
@@ -55,6 +72,8 @@ class CampaignAccount(models.Model):
     currency = models.CharField(max_length=8)
     timezone = models.CharField(max_length=80)
     available = models.BooleanField(default=True)
+    # ADR-0124: the token that reads this account; null = Token 1 (the connection's own source).
+    token = models.ForeignKey(CampaignToken, on_delete=models.PROTECT, null=True, blank=True, related_name='accounts')
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['connection', 'account_id'], name='campaign_connection_account')]
@@ -955,11 +974,25 @@ class WebcakeSheetSource(models.Model):
     added_on = models.DateField(null=True, blank=True)
     added_today = models.PositiveIntegerField(default=0)
     # User 02/12/2026: several Sheets per Team, each "Đơn hàng" (adds orders, ADR-0119) or "Chi phí" (kept for
-    # comparison with the Facebook/Google API cost; never added to CPQC).
-    kind = models.CharField(max_length=16, default='orders', choices=[('orders', 'Đơn hàng'), ('costs', 'Chi phí')])
+    # comparison with the Facebook/Google API cost; never added to CPQC). ADR-0125 (03/12): "Danh sách đen" = the
+    # Team's phone blacklist tab (column A), mirrored into TeamPhoneBlock.
+    kind = models.CharField(max_length=16, default='orders',
+                            choices=[('orders', 'Đơn hàng'), ('costs', 'Chi phí'), ('blacklist', 'Danh sách đen')])
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['team_uuid', 'spreadsheet_id', 'gid'], name='webcake_sheet_source_unique')]
+
+
+class TeamPhoneBlock(models.Model):
+    """ADR-0125 (user 03/12/2026): one blocked phone of one Team, mirrored from the Team's "Danh sách đen" Sheet.
+    Only the match key is kept (webcake_blacklist.phone_key), never the number as typed. Applies to that Team only."""
+    team_uuid = models.UUIDField(db_index=True)
+    key = models.CharField(max_length=20)
+    source = models.ForeignKey(WebcakeSheetSource, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    first_seen_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['team_uuid', 'key'], name='team_phone_block_unique')]
 
 
 class ReportTab(models.Model):
@@ -974,3 +1007,35 @@ class ReportTab(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['team_uuid', 'kind', 'value'], name='crm_report_tab_unique')]
+
+
+class StaffPage(models.Model):
+    """ADR-0139 (user 04/12/2026): a landing page (Webcake or LadiPage) a staff member or their Leader added by hand on
+    "Page theo nhân sự". Its holder takes the Team's orders from that page that carry no Ads code at all, only those
+    created after `held_since`. One holder per page per Team."""
+    uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    team_uuid = models.UUIDField(db_index=True)
+    employee_uuid = models.UUIDField()
+    kind = models.CharField(max_length=10)  # webcake | ladipage
+    page_key = models.CharField(max_length=600)  # host/path: lower-case host, no scheme, www, query or last slash
+    held_since = models.DateTimeField()
+    created_by = models.UUIDField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['team_uuid', 'page_key'], name='crm_staff_page_unique')]
+
+
+class StaffPageHidden(models.Model):
+    """ADR-0139: a page removed from one person's list on "Page theo nhân sự" ("Xóa"). Orders and sales stay; the page
+    is not listed under that person again until it is added back."""
+    uuid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    team_uuid = models.UUIDField(db_index=True)
+    employee_uuid = models.UUIDField()
+    page_key = models.CharField(max_length=600)
+    created_by = models.UUIDField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['team_uuid', 'employee_uuid', 'page_key'], name='crm_staff_page_hidden_unique')]

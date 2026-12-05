@@ -178,11 +178,15 @@ def reconcile_and_publish(batch, ctx):
         raise ValueError('Source revision changed')
     if set(batch.items.values_list('account_id',flat=True)) - set(accounts_in_scope(ctx,str(connection.team_uuid)).values_list('pk',flat=True)):
         raise ValueError('Source scope changed')
-    if cooldown(batch.source_revision):
+    from .facebook_tokens import account_source, team_cooldown, verify_sources
+    if team_cooldown(connection):
         return
-    verifier=MetaClient(deadline=clock.monotonic()+150,source=connection.source_id,expected_revision=batch.source_revision or 'invalid')
-    verifier.verify_read_only()
-    source_metrics=getattr(verifier,'source_metrics',{})
+    # ADR-0124: one read-only check per token of the batch's jobs (Token 1 when all accounts use it).
+    tokens={(account_source(i.account)[0],i.job.source_revision) for i in items}
+    source_metrics={}
+    for verifier in verify_sources(tokens,MetaClient,150):
+        for key,value in getattr(verifier,'source_metrics',{}).items():
+            source_metrics[key]=max(source_metrics.get(key,0),value) if key == 'max_interval_seconds' else source_metrics.get(key,0)+value
     for item in items:
         with transaction.atomic():
             # Caller holds the connection/global locks; shared publication uses the same order.
@@ -200,10 +204,9 @@ def reconcile_and_publish(batch, ctx):
                 'difference':'0','rows':len(stored),'checked_at':timezone.now().isoformat(),
                 'publication_seconds':round((timezone.now()-started).total_seconds(),3)})
     # Credential verification after writing rolls back the enclosing transaction on failure.
-    verifier=MetaClient(deadline=clock.monotonic()+150,source=connection.source_id,expected_revision=batch.source_revision or 'invalid')
-    verifier.verify_read_only()
-    for key,value in getattr(verifier,'source_metrics',{}).items():
-        source_metrics[key]=max(source_metrics.get(key,0),value) if key == 'max_interval_seconds' else source_metrics.get(key,0)+value
+    for verifier in verify_sources(tokens,MetaClient,150):
+        for key,value in getattr(verifier,'source_metrics',{}).items():
+            source_metrics[key]=max(source_metrics.get(key,0),value) if key == 'max_interval_seconds' else source_metrics.get(key,0)+value
     for key,value in source_metrics.items():
         previous=float(batch.telemetry.get('publication_source_'+key,0))
         batch.telemetry['publication_source_'+key]=round(max(previous,value) if key == 'max_interval_seconds' else previous+value,3)

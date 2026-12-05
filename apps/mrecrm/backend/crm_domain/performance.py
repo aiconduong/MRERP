@@ -30,6 +30,9 @@ ORDER_STATS = {
 }
 
 
+NINETY = Decimal('0.9')  # ADR-0075 (user 04/12/2026): every shown sales total is 90% of the source
+
+
 def ratio(a, b):
     return (Decimal(a) / Decimal(b)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if a is not None and b else None
 
@@ -42,6 +45,10 @@ def metrics(stats, spend):
               "ad_cost": spend}
     if stats.get('missing_value'): result['value'] = None
     if stats.get('missing_delivered'): result['delivered_value'] = None
+    # ADR-0075 (user 04/12/2026: 0.9 everywhere): order value totals show 90%; the ratios use the shown value.
+    for key in ('value', 'delivered_value'):
+        if result[key] is not None:
+            result[key] = result[key] * NINETY
     result.update(average_order=ratio(result["value"], n), cost_per_order=ratio(spend, n),
                   order_value_to_ads=ratio(result["value"], spend), delivered_value_to_ads=ratio(result["delivered_value"], spend))
     for state in ("delivered", "returned", "cancelled"):
@@ -69,6 +76,7 @@ def employee_day_groups(orders, costs):
     grouped = {}
     for row in orders.order_by().values("employee_uuid", "date").annotate(count=Count("pk"), missing=Count('pk', filter=Q(value__isnull=True)), value=Sum("value")):
         if row['missing']: row['value'] = None
+        if row['value'] is not None: row['value'] = row['value'] * NINETY  # ADR-0075
         key = (str(row["employee_uuid"] or "unassigned"), row["date"].isoformat())
         grouped[key] = {"key": key[0], "date": key[1], "count": row["count"], "value": row["value"], "ad_cost": None}
     for row in costs.order_by().values("employee_uuid", "date").annotate(amount=Sum("amount")):

@@ -59,9 +59,10 @@ class MKTSalesDisplayTests(TestCase):
         self.assertEqual(Decimal(response.data['metrics']['value']),Decimal('352440'))
 
     @override_settings(CRM_REPORT_CACHE_ENABLED=False)
-    def test_other_legacy_source_not_projected(self):
+    def test_sheet_source_also_projected(self):
+        # ADR-0075 update 04/12/2026 (user: "0.9 cho tất cả mọi nơi"): the Sheet source shows 90% too.
         request=APIRequestFactory().get('/api/v1/crm/reports/?report_source=sheet')
         force_authenticate(request,user=SimpleNamespace(is_authenticated=True),token={'role':'ceo','teams':[],'employees':[]})
         with patch('crm_domain.sheet_metrics.report_sheet',return_value=sample()),patch('crm_domain.ads_participation.filter_ads_report',side_effect=lambda r,c:r):
             response=ReportsView.as_view()(request)
-        self.assertEqual(response.data,sample())
+        self.assertEqual(response.data,project(sample(),{'role':'ceo'}))

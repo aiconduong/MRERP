@@ -64,9 +64,9 @@ def filter_ads_report(report, ctx=None):
     # Totals and per-day aggregates intentionally retain the excluded person's cost.
     groups = dict(report['groups'])
     for key in ('employee_uuid', 'employee_date'):
-        # 26/11/2026: a GG "Nhân sự mới · CODE" row has no ERP person yet by definition; it stays so the
-        # Leader can map the code on the spot. The shared "Chưa phân bổ" row stays hidden as before.
-        groups[key] = [r for r in groups.get(key, []) if r.get('new_code')
+        # ADR-0128 (user 03/12/2026): the Team's one "Chưa nhận diện" row (cost and orders of Ads codes no ERP
+        # profile holds yet) stays visible; cpqc builds it only for viewers who read the whole Team.
+        groups[key] = [r for r in groups.get(key, []) if str(r.get('key', '')).endswith('/__unassigned__')
                        or (r.get('employee_uuid') not in excluded
                            and (allowed is None or str(r.get('employee_uuid') or r.get('key')) in allowed)
                            and str(r.get('key', '')).split('/')[-1] not in {'__unassigned__', 'unassigned'})]

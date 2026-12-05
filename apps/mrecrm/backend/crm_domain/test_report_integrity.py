@@ -23,11 +23,14 @@ class ReportIntegrityTests(TestCase):
         result = self.report(to='2026-10-01').data
         self.assertEqual(CampaignDay.objects.get().spend, Decimal('82.32'))
         self.assertEqual(Decimal(result['metrics']['ad_cost']), Decimal('2160900'))
-        # Unknown ownership is not an Ads employee. Keep all money in the
-        # CEO's totals without reintroducing an unassigned personnel row.
+        # Unknown ownership is not an Ads employee. ADR-0128 (user 03/12/2026): the money is in the Team's one
+        # "Chưa nhận diện" row (no person uuid), never on a person's row.
         for group in ('employee_uuid', 'employee_date'):
-            self.assertEqual({r['employee_uuid'] for r in result['groups'][group]}, {self.me})
-            self.assertTrue(all(r['ad_cost'] is None for r in result['groups'][group]))
+            self.assertEqual({r['employee_uuid'] for r in result['groups'][group]}, {self.me, None})
+            self.assertTrue(all(r['ad_cost'] is None for r in result['groups'][group] if r['employee_uuid']))
+        unrecognised = next(r for r in result['groups']['employee_uuid'] if r['employee_uuid'] is None)
+        self.assertEqual((unrecognised['name'], Decimal(unrecognised['ad_cost'])), ('Chưa nhận diện', Decimal('2160900')))
+        result['groups']['employee_uuid'].remove(unrecognised)
         # ADR-0075: every viewer, CEO included, sees 90% of source sales in Tổng hợp MKT.
         self.assertEqual(Decimal(result['groups']['employee_uuid'][0]['value']), Decimal('9000000'))
         self.assertEqual(result['groups']['employee_uuid'][0]['count'], 1)

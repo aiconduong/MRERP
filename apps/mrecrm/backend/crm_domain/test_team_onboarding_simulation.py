@@ -88,6 +88,15 @@ class GoogleSim:
         return {'revision': 'a' * 64, 'account': {'currency': account[2]}, 'data': rows, 'operations': 1}
 
 
+def erp_code(team, code, employee):
+    """What the ERP sync does when a profile gets the Ads code (keeps the Team's other ERP codes)."""
+    from .erp_ads_codes import ERP_SOURCE, apply
+    keep = {(str(r.team_uuid), r.code): str(r.employee_uuid)
+            for r in AdsCodeAlias.objects.filter(team_uuid=team, created_by=ERP_SOURCE)}
+    keep[(str(team), str(code).upper())] = str(employee)
+    return apply({str(team)}, keep)
+
+
 class GoogleOnboardingTests(TestCase):
     """A Leader saves the company JSON key + MCC, adds more MCCs, maps Ads codes, and reads the GG unit."""
     cfg = '/api/v1/crm/google/configuration/'
@@ -122,8 +131,8 @@ class GoogleOnboardingTests(TestCase):
         return costs, issues
 
     def code(self, team_code, code, erp):
-        r = self.client.post('/api/v1/crm/google/ads-codes/', {'team': TEAMS[team_code], 'code': code, 'employee': BY_CODE[erp]['uuid']}, format='json')
-        self.assertEqual(r.status_code, 201, r.content)
+        """ADR-0128: HR/Leader fills the Ads code on the ERP profile; the ERP sync writes the Team's code table."""
+        erp_code(TEAMS[team_code], code, BY_CODE[erp]['uuid'])
 
     def test_trend_gg_two_mccs_usd_codes_closed_account_and_backfill(self):
         team = self.connect('TREND_ADS', {

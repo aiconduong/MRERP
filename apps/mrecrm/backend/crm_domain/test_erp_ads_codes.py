@@ -86,7 +86,7 @@ class ErpAdsCodeTests(Base):
         row = next(c for c in r.data['codes'] if c['code'] == 'BHANH')
         self.assertTrue(row['from_erp'])
         r = self.client.delete(f"{URL}{row['uuid']}/")
-        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.status_code, 403)  # ADR-0128: the CRM table is read-only
         self.assertIn('BHANH', self.table())
 
     def test_a_failure_never_blocks(self):

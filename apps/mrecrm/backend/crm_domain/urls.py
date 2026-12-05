@@ -30,6 +30,7 @@ from .campaign_source import CampaignSourceView
 from .webcake_setup import WebcakeSetupView
 from .webcake_manage import WebcakeManageView, WebcakeManagePagesView, WebcakeCheckView, WebcakeConfigurationView
 from .ladipage_report import WebcakeLadiPageView
+from .staff_pages import StaffPagesView
 from .pos_views import PosView
 from .facebook import FacebookStatusView, FacebookTokenView, FacebookAccountsView, FacebookRefreshView, FacebookFetchesView, FacebookFetchView, FacebookRowsView
 from .campaigns import ConnectionsView, ResetsView, ResetView, PublishView, CampaignReportView, ResetProgressView
@@ -78,6 +79,7 @@ urlpatterns = [
     path("webcake/manage/sheets/health/", SheetHealthView.as_view()),  # ADR-0126
     path("webcake/manage/sheets/<uuid:uuid>/", SheetSourceView.as_view()),
     path("webcake/manage/ladipage/", WebcakeLadiPageView.as_view()),  # ADR-0109
+    path("webcake/manage/staff-pages/", StaffPagesView.as_view()),  # ADR-0139
     path("webcake/manage/pos/", PosView.as_view()),  # ADR-0111
     path("webcake/manage/", WebcakeManageView.as_view()),
     path("webcake/manage/pages/", WebcakeManagePagesView.as_view()),

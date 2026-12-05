@@ -3,7 +3,6 @@
 right code once; every cost (GG, FB) and form order carrying it then counts as the right code, past and future."""
 from datetime import date
 from decimal import Decimal
-from unittest.mock import patch
 from uuid import uuid4
 
 from django.test import TestCase
@@ -20,7 +19,7 @@ class CodeFixReportTests(TestCase):
     setUp = _codes.Base.setUp
     as_role = _codes.Base.as_role
     costs = _codes.Base.costs
-    gg_report = _codes.NewCodeRowTests.gg_report
+    gg_report = _codes.UnrecognizedRowTests.gg_report
 
     def campaigns(self):
         for cid, name, usd in [('11', 'THANHNN - VIT - CLOTHING BAG - 23/11 - C1', 10), ('12', 'THANHTT - VIT - TOILET BRUSH - 23/11 - C1', 1)]:
@@ -33,34 +32,17 @@ class CodeFixReportTests(TestCase):
     def rows(self):
         return {p['name']: p for p in self.gg_report()['groups']['employee_uuid']}
 
-    def test_fixing_a_typo_merges_its_row_into_the_right_code_and_keeps_the_total(self):
+    def test_fixing_a_typo_keeps_the_total(self):
+        """ADR-0128: both codes sit in the Team's one "Chưa nhận diện" row until an ERP profile holds THANHNN."""
         self.campaigns()
         before = self.gg_report()['metrics']['ad_cost']
         r = self.fix()
         self.assertEqual(r.status_code, 201, r.data)
         self.assertEqual([(f['wrong'], f['right']) for f in r.data['fixes']], [('THANHTT', 'THANHNN')])
         rows = self.rows()
-        self.assertNotIn('Nhân sự mới · THANHTT', rows)
-        self.assertEqual(Decimal(rows['Nhân sự mới · THANHNN']['ad_cost']), 11 * USD)
-        self.assertEqual(rows['Nhân sự mới · THANHNN']['fixed_from'], ['THANHTT'])
+        self.assertEqual(Decimal(rows['Chưa nhận diện']['ad_cost']), 11 * USD + 3 * 10 * USD)  # + TULT, EDUX, KHANHDN of Base
         self.assertEqual(self.gg_report()['metrics']['ad_cost'], before)
         self.assertTrue(Audit.objects.filter(action='ads_code_fixed').exists())
-
-    def test_the_fixed_row_reaches_the_web_response_with_its_typo(self):
-        """Through the real report endpoint: the sales and history steps rebuild person rows (person_refs)."""
-        from . import cpqc
-        self.campaigns(); self.fix()
-        def sheet(params, ctx, details=True):
-            return {'groups': {'employee_uuid': [], 'employee_date': []}}
-        with patch.object(cpqc, 'report_sheet', sheet):
-            r = self.client.get('/api/v1/crm/reports/', {'report_source': 'facebook_sheet', 'team': self.team, 'unit': 'GG',
-                                                          'from': '2026-11-19', 'to': '2026-11-19'})
-        self.assertEqual(r.status_code, 200, r.content)
-        people = {p['name']: p for p in r.data['groups']['employee_uuid']}
-        self.assertEqual(people['Nhân sự mới · THANHNN']['fixed_from'], ['THANHTT'])
-        self.assertNotIn('Nhân sự mới · THANHTT', people)
-        from .sheet_metrics import person_refs  # the Webcake sales / Sheet history steps keep it too
-        self.assertEqual(person_refs([people['Nhân sự mới · THANHNN']])[0]['fixed_from'], ['THANHTT'])
 
     def test_mapping_the_right_code_later_takes_the_typo_too(self):
         self.campaigns(); self.fix()
@@ -70,13 +52,13 @@ class CodeFixReportTests(TestCase):
         from .cpqc import team_code_owners
         self.assertEqual(dict(team_code_owners(self.team))['THANHTT'], self.gg)  # Facebook code table too
 
-    def test_undo_brings_the_row_back(self):
+    def test_undo_removes_the_fix(self):
         self.campaigns()
         fix = self.fix().data['fixes'][0]
         r = self.client.delete(FIX_URL + fix['uuid'] + '/')
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(r.data['fixes'], [])
-        self.assertIn('Nhân sự mới · THANHTT', self.rows())
+        self.assertFalse(AdsCodeFix.objects.exists())
 
     def test_a_chain_is_flattened_and_a_loop_is_refused(self):
         self.assertEqual(self.fix('THANHT', 'THANHTT').status_code, 201)

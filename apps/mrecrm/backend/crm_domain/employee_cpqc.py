@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from celery import shared_task
 from .models import CampaignCollection, CampaignCollectionItem, CampaignConnection, CampaignDay, CampaignCoverage, EmployeeCampaignCoverage, WriteLock
 from .campaigns import CampaignView, allowed_team, identifier, references, accounts_in_scope
+from .facebook_tokens import account_source
 from .campaign_collection import OPEN, info, dispatch
 from .current_month import require_current
 from .sheet_metrics import dates
@@ -63,7 +64,7 @@ def scope(ctx, params):
 def reusable_snapshot(batch, account, day):
     """Only reuse a complete common publication of the same source revision."""
     cover = CampaignCoverage.objects.filter(account=account, date=day, reset__status='complete',
-        reset__revision=batch.revision, reset__source_revision=batch.source_revision,
+        reset__revision=batch.revision, reset__source_revision=account_source(account)[1],  # ADR-0124: the account's token
         reset__fetched_at__gte=batch.created_at if batch.telemetry.get('known_only') else timezone.now()-timedelta(minutes=30)).select_related('reset').first()
     return cover.reset if cover else None
 

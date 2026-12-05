@@ -34,7 +34,10 @@ def filtered(qs, params, kind, allow_customer_search=False):
         for key in ("team", "employee"):
             if params.get(key):
                 if key == 'employee' and params[key] == 'unassigned':
-                    qs = qs.filter(employee_uuid__isnull=True)
+                    # ADR-0128: "Chưa nhận diện" also holds the orders under an Ads code no ERP profile holds yet.
+                    from .ads_code_fix import code_targets
+                    unowned = [s for s, (_, _, owned) in code_targets(params.get('team')).items() if not owned] if params.get('team') else []
+                    qs = qs.filter(Q(employee_uuid__isnull=True) | Q(employee_uuid__in=unowned))
                     continue
                 try:
                     value = UUID(params[key])
@@ -194,7 +197,11 @@ class RecordsView(APIView):
             from .webcake_review import scoped as webcake_scoped, review_attention
             from .review_filters import review_filters
             review_count = (review_filters(scope(CompanyOrderSource.objects.filter(state='pending'),request.auth),request.query_params,ctx=request.auth).count()+review_filters(webcake_scoped(request.auth).filter(review_attention()),request.query_params,day_field='source_day',ctx=request.auth).count()) if request.auth['role'] in {'ceo', 'leader', 'accountant'} else 0
-            extra = {'sales': sales_summary(qs), 'groups':groups,'review_count':review_count}
+            from .mkt_sales_display import ninety
+            # ADR-0075 (user 04/12/2026: 0.9 everywhere): the Doanh số totals of the list show 90%; each order keeps its price.
+            sales = {kind: [{**b, 'currencies': {c: ninety(v) for c, v in b['currencies'].items()}} for b in rows]
+                     for kind, rows in sales_summary(qs).items()}
+            extra = {'sales': sales, 'groups':groups,'review_count':review_count}
         return Response({"count": count, **extra, "page": page, "page_size": size, "results": [payload(o, request.auth) for o in qs.order_by(order, "pk")[(page - 1) * size:page * size]]})
 
 
@@ -369,7 +376,8 @@ class ReportsView(APIView):
         if request.query_params.get("report_source") == "sheet":
             from .sheet_metrics import report_sheet
             from .ads_participation import filter_ads_report
-            return Response(filter_ads_report(report_sheet(request.query_params, request.auth), request.auth))
+            from .mkt_sales_display import project
+            return Response(project(filter_ads_report(report_sheet(request.query_params, request.auth), request.auth), request.auth))
         orders = Order.objects.filter(pk__in=queryset("orders", request.auth, request.query_params).values("pk"))
         cost_params = {key: request.query_params[key] for key in ("from", "to", "team", "employee") if request.query_params.get(key)}
         costs = queryset("costs", request.auth, cost_params)
@@ -379,6 +387,9 @@ class ReportsView(APIView):
         delivered = stats["delivered_value"] or Decimal(0)
         if orders.filter(value__isnull=True).exists(): value = None
         if orders.filter(value__isnull=True, delivery='Giao thành công').exists(): delivered = None
+        from .performance import NINETY  # ADR-0075 (user 04/12/2026): shown sales totals are 90%
+        value = value * NINETY if value is not None else None
+        delivered = delivered * NINETY if delivered is not None else None
         def ratio(a, b):
             return (a / Decimal(b)).quantize(Decimal("0.01")) if a is not None and b else None
         result = {**stats, "value": value, "delivered_value": delivered, "ad_cost": spend, "ad_cost_count": cost_stats["count"], "average_order": ratio(value, n), "cost_per_order": ratio(spend, n), "order_value_to_ads": ratio(value, spend), "delivered_value_to_ads": ratio(delivered, spend)}
@@ -389,6 +400,7 @@ class ReportsView(APIView):
             grouped = {}
             for row in orders.values(field).annotate(count=Count("pk"), missing=Count('pk',filter=Q(value__isnull=True)), value=Sum("value")).order_by(field):
                 if row['missing']: row['value'] = None
+                if row['value'] is not None: row['value'] = row['value'] * NINETY
                 key = str(row[field]);grouped[key] = {"key": key, "count": row["count"], "value": row["value"], "ad_cost": None}
             for row in costs.values(field).annotate(amount=Sum("amount")).order_by(field):
                 key = str(row[field]);entry = grouped.setdefault(key, {"key": key, "count": 0, "value": Decimal(0), "ad_cost": None});entry["ad_cost"] = row["amount"]

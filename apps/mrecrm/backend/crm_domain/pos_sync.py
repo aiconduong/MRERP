@@ -74,7 +74,7 @@ def read_shop(connection, shop, pos_key, key, now, step=STEP):
         read += 1
         names.update(pos_orders.note_fields(pos_orders.note_text(order)).keys())
         moment = pos_orders.created_at(order)
-        row = pos_orders.preview_row(order, shop.shop_id, connection.field_map)
+        row = pos_orders.preview_row(order, shop.shop_id, connection.field_map, str(connection.team_uuid))
         if row['reason']:
             skipped[row['reason']] = skipped.get(row['reason'], 0) + 1
             continue  # Webcake orders, orders without a page link: not LadiPage revenue
@@ -88,7 +88,7 @@ def read_shop(connection, shop, pos_key, key, now, step=STEP):
             continue
         if config is None:
             raise SyncError('team_key_missing')
-        payload, reason = pos_orders.to_payload(order, shop.shop_id, connection.field_map)
+        payload, reason = pos_orders.to_payload(order, shop.shop_id, connection.field_map, str(connection.team_uuid))
         if reason:
             continue
         try:

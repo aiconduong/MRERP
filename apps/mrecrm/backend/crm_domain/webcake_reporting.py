@@ -195,7 +195,10 @@ def apply_report_sales(base, params, ctx, period, team):
     from .sheet_metrics import person_refs
     people=person_refs(base['groups']['employee_uuid'])
     daily=base['groups']['employee_date']
-    visible={p['employee_uuid'] for p in people}
+    # ADR-0128: orders under a code no ERP profile holds count in the Team's "Chưa nhận diện" row (no person uuid).
+    from .ads_code_fix import UNASSIGNED
+    row_id=lambda r: UNASSIGNED if r.get('employee_uuid') is None and str(r.get('key','')).endswith('/'+UNASSIGNED) else r.get('employee_uuid')
+    visible={row_id(p) for p in people}
     owner_of={b.pk:target_of(team,b.employee_uuid) for b in bindings}
     bindings=[b for b in bindings if owner_of[b.pk] in visible]
     if not bindings:
@@ -239,8 +242,8 @@ def apply_report_sales(base, params, ctx, period, team):
             missing_fx.add(row['currency'])
     overlaps = []
     for row in daily:
-        owners=by_person.get(row['employee_uuid'],[])
-        cell=lookup.get((row['employee_uuid'],row['date']))
+        owners=by_person.get(row_id(row),[])
+        cell=lookup.get((row_id(row),row['date']))
         if not cell and not any(row['date']>=str(b.date_from) for b in owners):
             continue
         # A cutover date alone is not proof that a historical aggregate excludes

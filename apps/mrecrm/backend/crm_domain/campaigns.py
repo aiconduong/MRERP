@@ -24,6 +24,7 @@ from drf_spectacular.utils import extend_schema, inline_serializer, OpenApiParam
 from .facebook_client import MetaClient, MetaError, MESSAGES
 from .models import CampaignConnection, CampaignAccount, CampaignReset, CampaignRecognition, CampaignCoverage, CampaignDay, WriteLock
 from .report_cache import cached_report
+from .facebook_tokens import account_source, fresh_source
 
 ACTIVE = ['queued', 'running', 'ready']
 
@@ -249,7 +250,8 @@ class ResetsView(CampaignView):
             if not account.available:
                 raise PermissionDenied()
             expire()
-            retry_at = cooldown(connection.source_revision)
+            source_id, source_revision = fresh_source(account.pk)  # ADR-0124: the token that reads this account
+            retry_at = cooldown(source_revision)
             if retry_at:
                 return Response({'detail':'Nguồn đang nghỉ theo giới hạn truy vấn. Sẽ tiếp tục phần còn thiếu.', 'code':'rate_limit', 'retry_at':retry_at},status=429)
             job = CampaignReset.objects.filter(account=account, status__in=ACTIVE).first()
@@ -262,7 +264,7 @@ class ResetsView(CampaignView):
                 return Response({'detail': 'Tài khoản đang lấy kỳ khác. Chờ hoàn tất rồi thử lại.'}, status=409)
             if CampaignReset.objects.filter(account=account, actor_uuid=request.auth['employee_uuid'], created_at__gt=timezone.now() - timedelta(seconds=60)).exists():
                 return Response({'detail': 'Vui lòng chờ 60 giây giữa hai lần reset.'}, status=429)
-            job = CampaignReset.objects.create(account=account, revision=connection.revision, actor_uuid=request.auth['employee_uuid'], date_from=start, date_to=end, currency=account.currency, timezone=account.timezone, source_revision=connection.source_revision)
+            job = CampaignReset.objects.create(account=account, revision=connection.revision, actor_uuid=request.auth['employee_uuid'], date_from=start, date_to=end, currency=account.currency, timezone=account.timezone, source_revision=source_revision)
         try:
             collect_campaigns.apply_async(args=[str(job.uuid)], retry=False)
         except Exception:
@@ -287,11 +289,11 @@ class ResetProgressView(CampaignView):
         if request.auth['role']=='ads':jobs=jobs.filter(actor_uuid=request.auth['employee_uuid'])
         latest={}
         ends={a.pk:min(end,timezone.now().astimezone(ZoneInfo(a.timezone)).date()) for a in accounts}
-        revisions={a.pk:(a.connection.revision,a.connection.source_revision) for a in accounts}
+        revisions={a.pk:(a.connection.revision,account_source(a)[1]) for a in accounts}
         for job in jobs:
             if (job.revision,job.source_revision)!=revisions[job.account_id]:continue
             if job.account_id not in latest and job.date_to==ends[job.account_id]:latest[job.account_id]=job
-        retry_at=max((v for revision in {a.connection.source_revision for a in accounts} if (v:=cooldown(revision))),default=None)
+        retry_at=max((v for revision in {r for _, r in revisions.values()} if (v:=cooldown(revision))),default=None)
         # Published coverage survives credential rotation and is independent of active jobs.
         covered = {}
         for aid, day in CampaignCoverage.objects.filter(account__in=accounts, date__range=(start,end), reset__status='complete').values_list('account_id','date'):
@@ -338,12 +340,12 @@ def _collect_campaigns(uuid, prepared_client=None):
     expire()
     if not CampaignReset.objects.filter(pk=uuid, status='queued').update(status='running'):
         return
-    job = CampaignReset.objects.select_related('account__connection').get(pk=uuid)
+    job = CampaignReset.objects.select_related('account__connection', 'account__token').get(pk=uuid)
     try:
         from .current_month import require_current
         require_current(job.date_from,job.date_to)
         remaining = 600 - (timezone.now() - job.created_at).total_seconds()
-        client = prepared_client or MetaClient(deadline=time.monotonic() + max(0, remaining), source=job.account.connection.source_id, expected_revision=job.source_revision or "invalid")
+        client = prepared_client or MetaClient(deadline=time.monotonic() + max(0, remaining), source=account_source(job.account)[0], expected_revision=job.source_revision or "invalid")
         if prepared_client is not None:
             client.validate_job(job)
         client.fetch_period=(job.date_from,job.date_to)
@@ -400,7 +402,7 @@ def _collect_campaigns(uuid, prepared_client=None):
         require_current(job.date_from,job.date_to)
         with transaction.atomic():
             connection = CampaignConnection.objects.select_for_update().get(pk=job.account.connection_id)
-            if connection.revision != job.revision or connection.source_revision != job.source_revision:
+            if connection.revision != job.revision or fresh_source(job.account_id)[1] != job.source_revision:
                 raise MetaError('revision')
             CampaignReset.objects.filter(pk=job.pk, status='running').update(status='ready', payload={'catalog': list(catalog.values()), 'spend': spend, 'website_leads': leads}, lead_query=lead_query, fetched_at=timezone.now())
     except Exception as exc:
@@ -431,7 +433,7 @@ class PublishView(CampaignView):
             retry_at=cooldown(checked.source_revision)
             if retry_at:return Response({'detail':'Đang chờ hạn mức nguồn phục hồi.', 'code':'rate_limit','retry_at':retry_at},status=429)
             try:
-                MetaClient(deadline=time.monotonic()+30, source=checked.account.connection.source_id, expected_revision=checked.source_revision or "invalid").verify_read_only()
+                MetaClient(deadline=time.monotonic()+30, source=account_source(checked.account)[0], expected_revision=checked.source_revision or "invalid").verify_read_only()
             except MetaError as error:
                 retry_at=record_cooldown(checked,error)
                 return Response({"detail":str(error),"code":error.code,'retry_at':retry_at},status=409)
@@ -452,11 +454,13 @@ def publish_ready(checked, ctx, *, batch_source_revision=None, source_refs=None,
         if job.status != 'ready' or connection.revision != job.revision or not job.account.available:
             return Response({'detail': 'Tác vụ chưa sẵn sàng hoặc kết nối đã thay đổi.'}, status=409)
         # Rotation can succeed in the reader even if the CRM response was lost.
-        if batch_source_revision is not None and batch_source_revision != job.source_revision:
+        # ADR-0124: the job must still match the token that reads its account now (Token 1 or a later one).
+        source_id, source_revision = fresh_source(job.account_id)
+        if source_revision != job.source_revision:
             return Response({'detail': MESSAGES['revision'], 'code': 'revision'}, status=409)
         if batch_source_revision is None:
             try:
-                MetaClient(deadline=time.monotonic()+30, source=connection.source_id, expected_revision=job.source_revision or 'invalid').verify_read_only()
+                MetaClient(deadline=time.monotonic()+30, source=source_id, expected_revision=job.source_revision or 'invalid').verify_read_only()
             except MetaError as error:
                 return Response({'detail':str(error),'code':error.code},status=409)
         observed = job.fetched_at.astimezone(ZoneInfo(job.timezone)).date()

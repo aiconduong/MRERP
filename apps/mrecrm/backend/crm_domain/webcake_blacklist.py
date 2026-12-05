@@ -53,9 +53,57 @@ def read():
         raise BlacklistUnavailable('blacklist_unavailable') from None
 
 
-def check(number):
+PH_KEY = re.compile(r'(?:63|0)?(9\d{9})')
+
+
+def phone_key(number):
+    """ADR-0125: the match key of a phone. A Philippine mobile is written 639XXXXXXXXX (orders), 09XXXXXXXXX or
+    9XXXXXXXXX (the Sheet list); all three meet at 9XXXXXXXXX. Any other number keeps its exact string, so a
+    Vietnamese, Malaysian or Thai number never meets a Philippine one."""
+    number = str(number or '')
+    m = PH_KEY.fullmatch(number)
+    return m.group(1) if m else number
+
+
+TH_KEY = re.compile(r'(?:66|0)?([689]\d{8})')
+MY_KEY = re.compile(r'(?:60|0)?(1\d{8,9})')
+
+
+def team_key(number):
+    """ADR-0125 phase B: the key of a Team's own list. Thái orders are 08…/09…/06… (10 digits) or 66…, Malay orders
+    01… or 60…; the Philippine rule is tried first, so EDU and Trend keys are the same as phone_key. Only used for a
+    Team's own list (one country per Team), never for the shared file, where a Vietnamese 09… must not meet a Thai
+    66 9…."""
+    number = str(number or '')
+    for rule in (PH_KEY, TH_KEY, MY_KEY):
+        m = rule.fullmatch(number)
+        if m:
+            return m.group(1)
+    return number
+
+
+_keys = {'basis': None, 'keys': frozenset()}
+
+
+def blocked_keys(data):
+    """The keys of the shared file, built once per file version (not 2,000 comparisons per order)."""
+    basis = (data['version'], len(data['entries']))
+    if _keys['basis'] != basis:
+        _keys['keys'] = frozenset(phone_key(e['phone']) for e in data['entries'] if e['blocked'])
+        _keys['basis'] = basis
+    return _keys['keys']
+
+
+def check(number, team=None):
+    """(file version, blocked). Before ADR-0125 the shared list matched the exact string only, so 639… orders passed
+    a 9… entry. A Team's own Sheet list (TeamPhoneBlock) applies to that Team only."""
     data = read()
-    return data['version'], any(e['phone'] == number and e['blocked'] for e in data['entries'])
+    key = phone_key(number)
+    blocked = bool(key) and key in blocked_keys(data)
+    if not blocked and team and key:
+        from .models import TeamPhoneBlock
+        blocked = TeamPhoneBlock.objects.filter(team_uuid=team, key=team_key(number)).exists()
+    return data['version'], blocked
 
 
 def lock(key):
@@ -136,6 +184,25 @@ def update(ctx, version, numbers, blocked, reason):
     return {'version':data['version'], 'updated':len(good), 'duplicates':duplicates}
 
 
+def team_lists(ctx):
+    """ADR-0125 (user 03/12/2026: "tại sao … số lượng sdt trong blacklist vẫn như cũ?", then "Có, thêm vào"): the
+    Blacklist screen shows the shared file only; each Team's own list is counted here, read-only. Counts, the Sheet
+    it is read from and when; never a number."""
+    from django.db.models import Count, Max
+    from .models import TeamPhoneBlock, WebcakeSheetSource
+    names = {str(t.get('uuid')): t.get('name') or '' for t in ctx.get('teams', []) if isinstance(t, dict)}
+    sources = {str(s.team_uuid): s for s in WebcakeSheetSource.objects.filter(kind='blacklist', enabled=True)}
+    rows = []
+    for row in TeamPhoneBlock.objects.values('team_uuid').annotate(n=Count('pk'), last=Max('first_seen_at')):
+        team = str(row['team_uuid'])
+        src = sources.get(team)
+        rows.append({'team_uuid': team, 'team_name': names.get(team, ''), 'count': row['n'],
+                     'source': 'sheet' if src else 'file', 'sheet_title': src.title if src else '',
+                     'read_at': src.last_ok_at if src else None, 'error': bool(src and src.last_error),
+                     'updated_at': row['last']})
+    return sorted(rows, key=lambda r: (r['team_name'] or 'zzz', r['team_uuid']))
+
+
 class BlacklistView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
@@ -151,7 +218,8 @@ class BlacklistView(APIView):
             raise ValidationError('Trạng thái blacklist không hợp lệ.')
         if state != 'all':
             rows = [e for e in rows if e['blocked'] == (state == 'blocked')]
-        return Response({'version':data['version'], 'count':len(rows), 'results':rows[(page-1)*50:page*50]})
+        return Response({'version':data['version'], 'count':len(rows), 'results':rows[(page-1)*50:page*50],
+                         'teams':team_lists(request.auth)})
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def post(self, request):

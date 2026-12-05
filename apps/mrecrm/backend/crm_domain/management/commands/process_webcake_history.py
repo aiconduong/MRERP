@@ -4,7 +4,7 @@ from django.db import close_old_connections
 from crm_domain.webcake_history import process_history
 from crm_domain.sales_reconciliation import process_reconciliation
 from crm_domain.webcake_reconcile import auto_reconcile
-from crm_domain.sheet_backfill import auto_backfill  # ADR-0119: company Sheet fills what Webcake did not send
+from crm_domain.sheet_backfill import auto_backfill, auto_blacklist  # ADR-0119 orders; ADR-0125 Team blacklist tab
 
 class Command(BaseCommand):
     help='Process Webcake history runs; the hourly reconciliation (ADR-0098) runs only with WEBCAKE_AUTO_RECONCILE=1.'
@@ -14,7 +14,7 @@ class Command(BaseCommand):
             close_old_connections()
             if not process_history():
                 # User 02/12/2026: "Tự đọc đơn" (ADR-0107) removed; the older file-based hourly run stays off by default.
-                if not auto_reconcile() and not auto_backfill():
+                if not auto_reconcile() and not auto_backfill() and not auto_blacklist():
                     try:
                         from crm_domain.pos_sync import auto_pos
                         auto_pos()  # ADR-0111: LadiPage orders read from Pancake POS

@@ -48,6 +48,8 @@ WHY = {
 
 # ---------------- inputs ----------------
 
+NINETY = Decimal('0.9')  # ADR-0075 (user 04/12/2026): shown sales totals are 90% of the source
+
 def month_of(text):
     today = timezone.now().astimezone(ZONE).date()
     m = MONTH.fullmatch(str(text or ''))
@@ -121,7 +123,7 @@ def order_tasks(team, first, last):
     rates = rate_config(team, first.strftime('%Y-%m'))
     pending = WebcakeWebhookInbox.objects.filter(team_uuid=team, state='pending', source_day__range=(first, last))
     tasks = []
-    # 1. Ads codes nobody of the Team holds: counted under "Nhân sự mới · CODE" (ADR-0122) or still waiting.
+    # 1. Ads codes nobody of the Team holds: counted in the Team's "Chưa nhận diện" row (ADR-0128) or still waiting.
     codes = defaultdict(lambda: {'orders': 0, 'amount': Decimal(0)})
     targets = code_targets(team)
     for stand_in, amount, currency in (WebcakeReportOrder.objects.filter(
@@ -136,7 +138,7 @@ def order_tasks(team, first, last):
         code = str(code or '').strip().upper() or '(không có mã)'
         codes[code]['orders'] += 1
     if codes:
-        rows = sorted(({'code': c, 'orders': v['orders'], 'amount': money(v['amount'])} for c, v in codes.items()),
+        rows = sorted(({'code': c, 'orders': v['orders'], 'amount': money(v['amount'] * NINETY)} for c, v in codes.items()),
                       key=lambda r: (-r['orders'], r['code']))
         tasks.append({'kind': 'unowned_codes', 'level': 'bad', 'codes': rows, 'orders': sum(r['orders'] for r in rows),
                       'title': f'{len(rows)} mã Ads chưa có nhân sự · {sum(r["orders"] for r in rows)} đơn chưa tính cho ai',
@@ -326,6 +328,10 @@ def compare_orders(team, first, last, groups):
             crm_only.append({'at': o['at'].isoformat() if o['at'] else None, 'phone': o['phone'], 'page': o['page'],
                              'amount': money(o['native']) if o['native'] is not None else None, 'currency': o['currency']})
     crm_total = sum(((o['goods'] or Decimal(0)) + o['ship'] for o in counted), Decimal(0))
+    # ADR-0075 (user 04/12/2026: 0.9 everywhere): both sides' totals show 90%, like Báo cáo; single orders keep their price.
+    crm_total, sheet_total = crm_total * NINETY, sheet_total * NINETY
+    for line in lines.values():
+        line['amount'] *= NINETY
     rate_text = ', '.join(f'1 {c} = {rates["rates"][c]} ₫' for c in sorted(currencies) if rates['rates'].get(c)) or 'cùng tỷ giá CRM'
     reasons = [{'kind': 'rate', 'orders': 0, 'amount': '0', 'label': 'Tỷ giá',
                 'detail': f'Không phải lý do: Sheet đơn hàng không có cột tiền, CRM tính giá từ lựa chọn trên form và quy đổi hai bên bằng cùng tỷ giá ({rate_text}).'}]
@@ -401,7 +407,7 @@ def cost_tasks(ctx, team, first):
         if codes:
             tasks.append({'kind': 'unassigned_cost', 'level': 'warn', 'codes': [{'code': c} for c in codes[:20]],
                           'title': f'{len(codes)} mã trên tên chiến dịch Google chưa có người',
-                          'detail': 'Chi phí của các mã này đang ở "Chưa phân bổ". Điền Mã Ads trong hồ sơ ERP như ở Sheet đơn hàng.',
+                          'detail': 'Chi phí của các mã này đang ở "Chưa nhận diện". Điền Mã Ads trong hồ sơ ERP như ở Sheet đơn hàng.',
                           'action': {'label': 'Mở hồ sơ ERP', 'target': 'erp_people'}})
     return tasks
 
@@ -469,7 +475,7 @@ def sources_payload(sources):
 
 
 def health(ctx, team, first, last):
-    key = f'sheet-health:v1:{team}:{first:%Y-%m}:{ctx.get("role")}'
+    key = f'sheet-health:v2:{team}:{first:%Y-%m}:{ctx.get("role")}'
     got = cache.get(key)
     if got is not None:
         return got

@@ -17,6 +17,7 @@ items and the amount is the COD amount (`money_to_collect`, items at 0). So when
 """
 import re
 from datetime import datetime, timezone as dt_timezone
+from decimal import Decimal
 from types import SimpleNamespace
 
 from . import ladipage
@@ -29,7 +30,8 @@ CODE = re.compile(r'^[A-ZĐ][A-ZĐ0-9]{2,15}$')  # Đ: Vietnamese codes such as 
 
 
 def utm_code(link):
-    """Ads code written at the start of utm_source (or as the whole utm_campaign). '' when none looks like one."""
+    """Ads code written at the start of utm_source (or as the whole utm_campaign); else the nickname the ad put there
+    (ADR-0127). '' when the link names nobody."""
     from urllib.parse import parse_qs, urlsplit
     query = parse_qs(urlsplit(str(link or '')).query)
     source = (query.get('utm_source') or [''])[0].strip()
@@ -37,7 +39,98 @@ def utm_code(link):
     if CODE.fullmatch(first):
         return first
     campaign = (query.get('utm_campaign') or [''])[0].strip().upper()
-    return campaign if CODE.fullmatch(campaign) else ''
+    if CODE.fullmatch(campaign):
+        return campaign
+    return nickname(source)
+
+
+NICKNAME = re.compile(r'[^\W_][^\W_]{1,29}')
+
+
+def nickname(source):
+    """ADR-0127 (user 03/12/2026: "theo cả bảng biệt danh"): Thai and Malaysia ads write a nickname, not the Ads code,
+    at the start of utm_source ('187👘77', '🌀may', '4Dtu01', 'H1', '2113'). Its first word (emoji and signs dropped) is
+    read as the order's code: the order counts for the Team under "Nhân sự mới · 187" (ADR-0122) until the Leader
+    picks who the nickname is (the same picker), which moves those orders to that person. '' for one letter or none."""
+    words = re.findall(r'[^\W_]+', str(source or ''))
+    first = words[0].upper() if words else ''
+    return first if NICKNAME.fullmatch(first) else ''
+
+
+NOT_A_CODE = frozenset({'ADS', 'LAN', 'THAI', 'MKT', 'TEST', 'SALE', 'PAGE', 'SHOP', 'TEAM', 'LEADER', 'ADMIN', 'FFM'})
+
+
+def marketer_code(order):
+    """ADR-0130 (user 03/12/2026: "Làm đi", "không xóa setting hiện tại, coi như là thêm 1 lớp filter"): the Thai Sheet
+    gives each order to the POS order's marketer (the Ads person POS assigned), not to the link. Their POS names carry
+    the Ads code ('Nguyễn Tất Đạt TATDAT ADS GG THÁI LAN', 'BHANH -  FB ADS THÁI LAN'): the one upper-case word of
+    letters/digits that is not ADS/LAN… is the order's code. '' when there is none or two ('Hưng Minh', 'Adam Stepien'):
+    then the link rule decides, as before."""
+    marketer = order.get('marketer')
+    name = marketer.get('name') if isinstance(marketer, dict) else None
+    words = {w for w in re.split(r'[\s\-_|/(),.:;]+', str(name or '')) if CODE.fullmatch(w) and w not in NOT_A_CODE}
+    return next(iter(words)) if len(words) == 1 else ''
+
+
+CAMPAIGN_DAYS = 62  # campaigns read in the last two months name the orders of this month
+CAMPAIGN_TTL = 600
+_campaigns = {}
+
+
+def team_campaigns(team):
+    """ADR-0133: {('google'|'facebook', campaign_id): code} for the campaigns CRM read for this Team's own Ads
+    accounts. The code is how the campaign name starts ('VIETANH - …' -> 'VIETANH'), the rule Google and Facebook
+    cost already follow. Kept ten minutes per Team: one POS read is hundreds of orders."""
+    import time
+    from datetime import timedelta
+    from django.utils import timezone
+    from .google_cost import unknown_code
+    from .models import CampaignDay, GoogleAdsCampaignDay
+    team = str(team or '')
+    hit = _campaigns.get(team)
+    if hit and hit[0] > time.monotonic():
+        return hit[1]
+    since = timezone.localdate() - timedelta(days=CAMPAIGN_DAYS)
+    found = {}
+    rows = [('google', r) for r in GoogleAdsCampaignDay.objects.filter(account__connection__team_uuid=team, date__gte=since)
+            .order_by('date').values_list('campaign_id', 'name')]
+    rows += [('facebook', r) for r in CampaignDay.objects.filter(reset__account__connection__team_uuid=team, date__gte=since)
+             .order_by('date').values_list('campaign_id', 'name')]
+    for platform, (campaign_id, name) in rows:  # newest name last: a renamed campaign follows its new name
+        code = unknown_code(name).upper()
+        if CODE.fullmatch(code) and code not in NOT_A_CODE:
+            found[(platform, str(campaign_id))] = code
+        else:
+            found.pop((platform, str(campaign_id)), None)
+    _campaigns[team] = (time.monotonic() + CAMPAIGN_TTL, found)
+    return found
+
+
+def campaign_code(team, link):
+    """ADR-0133 (user 04/12/2026: "Duyệt, cả đơn đã tính"): the Ads code of the campaign the order's link came from,
+    when that campaign is one of the Team's own Google (gad_campaignid) or Facebook (campaign id in utm_campaign,
+    campaign_id, utm_id; or the ad in utm_content, through the ad cache) campaigns. '' when the link names no such
+    campaign, two campaigns, or the Team is not known: then the marketer and link rules decide as before."""
+    if not team:
+        return ''
+    from urllib.parse import parse_qs, urlsplit
+    try:
+        query = parse_qs(urlsplit(str(link or '')).query, max_num_fields=100)
+    except ValueError:
+        return ''
+    digits = lambda keys: {v.strip() for k in keys for v in query.get(k, []) if re.fullmatch(r'\d{1,40}', v.strip())}
+    campaigns = team_campaigns(team)
+    codes = {campaigns.get(('google', c)) for c in digits(('gad_campaignid',))}
+    facebook = digits(('campaign_id', 'utm_id', 'utm_campaign'))
+    if not facebook:
+        from .models import WebcakeAdsIdentity
+        for ad in digits(('ad_id', 'utm_content')):
+            cached = WebcakeAdsIdentity.objects.filter(pk='ad:' + ad).values_list('evidence', flat=True).first() or {}
+            if isinstance(cached.get('campaign_id'), str):
+                facebook.add(cached['campaign_id'])
+    codes |= {campaigns.get(('facebook', c)) for c in facebook}
+    codes.discard(None)
+    return codes.pop() if len(codes) == 1 else ''
 
 
 def item_names(order):
@@ -48,6 +141,22 @@ def item_names(order):
             if name and str(name).strip():
                 names.append(str(name).strip()[:120])
     return names
+
+
+# 03/12/2026 (user: "Sửa và tính lại"): Pancake POS gives the money of THB and MYR shops in 1/100. Checked order by
+# order against the Thai and Malaysia accounting Sheets: ฿1099 came as 109900, ฿470 as 47000, RM55 as 5500. PHP shops
+# (Trend) give whole pesos (₱660 as 660). Another currency is read as it comes until a Sheet shows otherwise.
+MINOR_UNITS = {'THB': 100, 'MYR': 100}
+
+
+def whole_units(value, currency):
+    """The POS amount in whole units of the order currency. PHP and unknown currencies are returned unchanged, so the
+    priced text of an order already counted stays byte for byte the same on a re-read."""
+    scale = MINOR_UNITS.get(currency)
+    if value is None or not scale:
+        return value
+    result = Decimal(str(value)) / scale
+    return result.to_integral() if result == result.to_integral() else result.normalize()
 
 
 def order_amount(order):
@@ -85,6 +194,13 @@ def note_fields(text):
     return {k: v[:-1].rstrip() if v.endswith(',') else v for k, v in fields.items()}
 
 
+def takes_webcake(team):
+    """ADR-0138 (user 04/12/2026, "CRM đọc từ POS"): a Team that turned off "only LadiPage" (no Webcake webhook, e.g.
+    Malaysia) also counts the orders Webcake made in POS. Every other Team leaves them to the Webcake webhook."""
+    from .models import PosConnection
+    return bool(team) and PosConnection.objects.filter(team_uuid=team, only_ladipage=False).exists()
+
+
 def is_webcake(order, fields):
     source = ' '.join(str(order.get(k) or '') for k in ('order_sources_name', 'order_sources', 'account_name')).lower()
     return 'webcake' in source or any(WEBCAKE_FIELD.match(k) for k in fields)
@@ -102,27 +218,36 @@ def created_at(order):
     return moment
 
 
-def to_delivery(order, shop_id, field_map=None):
+def to_delivery(order, shop_id, field_map=None, team=None):
     """(LadiPage-shaped delivery dict, None) or (None, reason). Nothing is sent anywhere."""
     system_id = str(order.get('system_id') or order.get('id') or '')
     if not re.fullmatch(r'\d{1,30}', system_id):
         return None, 'pos_invalid_order'
     fields = note_fields(note_text(order))
-    if is_webcake(order, fields):
-        return None, 'pos_webcake_order'
+    webcake = is_webcake(order, fields)
+    if webcake:
+        if not takes_webcake(team):
+            return None, 'pos_webcake_order'
+        # ADR-0138: the bare Webcake form fields (radio_input_N) are not a price nor an Ads code; the COD amount prices it.
+        fields = {k: v for k, v in fields.items() if not WEBCAKE_FIELD.match(k)}
     for target, source in (field_map or {}).items():
         if target in MAP_TARGETS and source in fields and fields.get(source) not in (None, ''):
             fields[target] = fields[source]
     link = fields.get('link') or order.get('link')
-    if 'ads' not in fields:  # a form Ads field left empty stays empty (not revenue); none at all: read the link
-        code = utm_code(link)
+    if 'ads' not in fields:  # a form Ads field left empty stays empty (not revenue); none at all: the POS marketer
+        # the Team's own campaign in the link (ADR-0133), else the POS marketer (ADR-0130), else the link
+        code = campaign_code(team, link) or marketer_code(order) or utm_code(link)
         if code:
             fields['ads'] = code
     names = item_names(order)
     if not fields.get('product') and names:
         fields['product'] = names[0]
-    priced = any(isinstance(v, str) and re.search(r'=\s*\d', v) for v in fields.values())
-    amount, currency = order_amount(order), str(order.get('order_currency') or '').upper()
+    # ADR-0138: a Webcake note carries the page link, whose query ("?fbclid=12…") is not a priced choice. LadiPage
+    # orders keep the old rule so an order already counted reads back byte for byte the same.
+    priced = any(isinstance(v, str) and re.search(r'=\s*\d', v) for k, v in fields.items()
+                 if not (webcake and (k.lower() == 'link' or '://' in v)))
+    currency = str(order.get('order_currency') or '').upper()
+    amount = whole_units(order_amount(order), currency)
     if not priced and amount and re.fullmatch(r'[A-Z]{3}', currency):
         # Worded like the EDU priced choices ('Buy 2 "A" "B" = 1299 PHP + Free Shipping') so every Team price rule
         # (books_php_v1 included) reads it. The COD amount is what the customer pays: nothing is added for shipping.
@@ -145,15 +270,22 @@ def to_delivery(order, shop_id, field_map=None):
     return data, None
 
 
-def to_payload(order, shop_id, field_map=None):
+# ADR-0134 (user 04/12/2026): POS status 6 is "Đã hủy". Only CRM's own POS reader may send this status (webcake_webhook).
+CANCELED = 'pos_canceled'
+CANCELED_STATUS = 6
+
+
+def to_payload(order, shop_id, field_map=None, team=None):
     """(Webcake-shaped payload ready for the receiving path, None) or (None, reason)."""
-    data, reason = to_delivery(order, shop_id, field_map)
+    data, reason = to_delivery(order, shop_id, field_map, team)
     if reason:
         return None, reason
     payload, error = ladipage.to_webcake(data)
     if error:
         return None, error
     payload['display_id'] = ladipage.order_number('pos', str(shop_id), str(order.get('system_id') or order.get('id')), '')
+    if type(order.get('status')) is int and order['status'] == CANCELED_STATUS:
+        payload['status'] = CANCELED
     return payload, None
 
 
@@ -162,9 +294,9 @@ def masked(phone):
     return (digits[:4] + '•••' + digits[-3:]) if len(digits) >= 7 else ''
 
 
-def preview_row(order, shop_id, field_map=None):
+def preview_row(order, shop_id, field_map=None, team=None):
     """What the Leader checks before revenue counts. Never the customer name; the phone is masked."""
-    payload, reason = to_payload(order, shop_id, field_map)
+    payload, reason = to_payload(order, shop_id, field_map, team)
     row = {'shop_id': str(shop_id), 'order': str(order.get('id') or ''), 'time': (created_at(order) or '') and created_at(order).isoformat(),
            'reason': reason or ''}
     if payload is None:

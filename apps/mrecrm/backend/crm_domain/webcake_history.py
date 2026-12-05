@@ -47,7 +47,7 @@ LABELS={
  'invalid_customer_phone':'Thiếu/sai điện thoại','price_unverified':'Chưa xác minh giá/tiền tệ',
  'phone_blacklisted':'Thuộc blacklist','blacklist_unavailable':'Chưa đọc được blacklist',
  'duplicate_auto_excluded':'Tự loại: trùng đơn','ads_code_missing_excluded':'Tự loại: form thiếu mã Ads','no_product_auto_excluded':'Tự loại: không chọn sản phẩm',
- 'invalid_phone_auto_excluded':'Tự loại: SĐT sai',
+ 'invalid_phone_auto_excluded':'Tự loại: SĐT sai','pos_canceled':'Tự loại: POS đã huỷ đơn',
  'configuration_changed':'Cấu hình đã thay đổi',
  'page_ads_code_conflict':'Mã Ads khác nhân sự đã gắn page',
  'invalid_ads_code':'Mã Ads không hợp lệ', 'conflicting_ads_code':'Các trường mã Ads mâu thuẫn',

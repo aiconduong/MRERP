@@ -20,11 +20,11 @@ class ComboPricingTests(CompanyOrderTests):
         result=self.client.get('/api/v1/crm/orders/',{'page_size':1}).json()
         daily=result['sales']['employee_day'];self.assertEqual(len(daily),3)
         first=next(g for g in daily if g['date']=='2026-10-01' and g['employee_uuid']==self.ctx['employee_uuid'])
-        self.assertEqual(first['count'],2);self.assertEqual(first['currencies'],{'PHP':'2178.00'})
+        self.assertEqual(first['count'],2);self.assertEqual(first['currencies'],{'PHP':'1960.200'})
         unknown=next(g for g in daily if g['employee_uuid']==other)
         self.assertEqual(unknown['priced_count'],0)
         filtered=self.client.get('/api/v1/crm/orders/',{'from':'2026-10-02','employee':self.ctx['employee_uuid']}).json()['sales']['employee_day']
-        self.assertEqual(len(filtered),1);self.assertEqual(filtered[0]['currencies'],{'USD':'10.00'})
+        self.assertEqual(len(filtered),1);self.assertEqual(filtered[0]['currencies'],{'USD':'9.000'})
 
     def test_order_table_context_and_daily_drill_preserve_scope(self):
         row=source_row(); self.commit(self.preview([row]))
@@ -67,7 +67,7 @@ class ComboPricingTests(CompanyOrderTests):
         p=result.json();self.commit(p)
         o=Order.objects.get();self.assertIsNone(o.value)
         data=self.client.get('/api/v1/crm/orders/').json()
-        self.assertEqual(data['sales']['total'][0]['currencies'],{'PHP':'879.00'})
+        self.assertEqual(data['sales']['total'][0]['currencies'],{'PHP':'791.100'})
         price=data['results'][0]['pricing'];self.assertEqual(price['source'],'manual')
         edit=f'/api/v1/crm/orders/{o.pk}/price/'
         body.update(version=price['version'],amount='900.00',shipping=None)
@@ -88,14 +88,14 @@ class ComboPricingTests(CompanyOrderTests):
         batch.rows=[{**r,'state':'pending'} if r['row_number'] in (1,2) else r for r in batch.rows];batch.save()
         with patch('crm_domain.company_orders.classify',lambda rows,ctx:[dict(r) for r in rows]):self.commit(prev)
         data=self.client.get('/api/v1/crm/orders/').json()['sales']['total'][0]
-        self.assertEqual(data['count'],2);self.assertEqual(data['priced_count'],0);self.assertEqual(data['currencies'],{'USD':'10.00'})
+        self.assertEqual(data['count'],2);self.assertEqual(data['priced_count'],0);self.assertEqual(data['currencies'],{'USD':'9.000'})
         s=CompanyOrderSource.objects.filter(state='pending').first()
         edit=self.client.post(f'/api/v1/crm/company-orders/{s.pk}/price/',{'version':s.version,'amount':'799','currency':'PHP','shipping':'80','reason':'Xác nhận hàng chờ'},format='json')
         self.assertEqual(edit.status_code,200)
         s.refresh_from_db()
         self.client.post(f'/api/v1/crm/company-orders/review/{s.pk}/',{'version':s.version,'action':'keep','reason':'Mua riêng'},format='json')
         data=self.client.get('/api/v1/crm/orders/').json()['sales']['total'][0]
-        self.assertEqual(data['currencies'],{'PHP':'879.00','USD':'10.00'})
+        self.assertEqual(data['currencies'],{'PHP':'791.100','USD':'9.000'})
         self.assertEqual(data['count'],3);self.assertEqual(data['priced_count'],1)
         self.assertEqual(self.client.get('/api/v1/crm/orders/',{'from':'2026-10-02'}).json()['sales']['total'],[])
 

@@ -18,6 +18,7 @@ from .sheet_metrics import dates, report_sheet, summarize_report
 
 
 UNASSIGNED = '__unassigned__'
+UNRECOGNIZED = 'Chưa nhận diện'  # ADR-0128: the Team's one row for what no ERP profile holds yet
 
 
 def finalized_day(reset, account, day):
@@ -448,14 +449,10 @@ def _report_cpqc(params,ctx,override=None):
     # Product costs need spending traces, not the zero-spend campaign inventory.
     # Coverage still determines confirmed zero versus missing data independently.
     show_unassigned = (ctx.get('team_read_access') or ctx['role'] in {'ceo', 'leader', 'rewards_reader'}) and not params.get('employee') and unit_members is None
-    by_code = {}  # user 26/11/2026: each unmapped Ads code becomes its own "Nhân sự mới" row (GG and FB)
     if google:
-        costs,issues,signature,traces=google_cost.converted(ctx,team,start,end,refs,include_traces=product_view,nonzero_only=product_view,account_uuid=selected_account,include_unassigned=show_unassigned,by_code=by_code)
+        costs,issues,signature,traces=google_cost.converted(ctx,team,start,end,refs,include_traces=product_view,nonzero_only=product_view,account_uuid=selected_account,include_unassigned=show_unassigned)
     else:
         costs,issues,signature,traces=converted(team,start,end,refs,override,include_traces=product_view,nonzero_only=product_view,account_uuid=selected_account,include_unassigned=show_unassigned)
-        for (key, day), rows in (traces.items() if isinstance(traces, dict) else ()):
-            if str(key).startswith(UNASSIGNED + ':') and rows:
-                by_code[(key.split(':', 1)[1], day)] = Decimal(rows[0]['amount'])
     # Owners found by campaign code (GG), or for FB by the Team's Ads code table (26/11/2026), but missing from the
     # Sheet roster still get their row. FB adds only code-table owners and only in the whole-Team view, so a person
     # hidden on purpose (own-row viewers, employee filter) stays hidden.
@@ -498,57 +495,21 @@ def _report_cpqc(params,ctx,override=None):
             p['name'] = f"{gone.get('name') or p['name']} · đã nghỉ{' ' + day[8:10] + '/' + day[5:7] if day else ''}"
             p['former'] = True
     unassigned = [costs.get((UNASSIGNED,str(day)),{}) for day in period]
-    if show_unassigned and any(Decimal(r.get('ad_cost') or '0') != 0 for r in unassigned):
-        rest = {str(day): r.get('ad_cost') for day, r in zip(period, unassigned)}
-        if by_code:
-            # User 26/11/2026: a campaign code nobody is mapped to yet is a new person: one row per code,
-            # with the day it started, so the Leader can pick the ERP person. The rows add up to the old total.
-            # A code that is already someone's ERP or Ads code is not a new person: its campaigns lost their owner
-            # for another reason and stay in "Chưa phân bổ" (never re-assigned by name).
-            known = {' '.join(str(e.get('code') or '').upper().split()) for e in
-                     list(ctx.get('performance_employees', ctx['employees'])) + list(ctx.get('former_employees', []))}
-            known |= {code for code, _ in team_code_owners(team)}
-            codes = sorted({c for c, _ in by_code if c and c not in known}, key=lambda c: (min(d for k, d in by_code if k == c), c))
-            from .ads_code_fix import fixes
-            for code in codes:
-                days = {d: v for (k, d), v in by_code.items() if k == code}
-                from .ads_code_fix import code_person
-                # ADR-0122: the row carries the code's stand-in person, so orders counted under the code land here.
-                person = {'key':f'{team}/{UNASSIGNED}:{code}', 'team_uuid':team, 'employee_uuid':code_person(team, code),
-                          'name':f'Nhân sự mới · {code}', 'employee_code':'', 'new_code':code, 'new_since':min(days),
-                          # ADR-0118: typos fixed to this code (shown with an undo on the row).
-                          'fixed_from':sorted(w for w, r in fixes(team).items() if r == code)}
-                people.append(person)
-                for day in period:
-                    amount = days.get(str(day))
-                    daily.append({**person, 'date':str(day), 'count':None, 'value':None,
-                                  'ad_cost':format(amount,'f') if amount is not None else None,
-                                  'cost_complete':False, 'ratio_applicable':False})
-                    if amount is not None and rest.get(str(day)) is not None:
-                        rest[str(day)] = format(Decimal(rest[str(day)]) - amount, 'f')
-        if any(Decimal(v or '0') != 0 for v in rest.values()):
-            person = {'key':f'{team}/{UNASSIGNED}', 'team_uuid':team, 'employee_uuid':None,
-                      'name':'Chưa phân bổ', 'employee_code':''}
-            people.append(person)
-            for day, data in zip(period, unassigned):
-                daily.append({**person, **data, 'date':str(day), 'count':None, 'value':None,
-                              'ad_cost':rest[str(day)] if Decimal(rest[str(day)] or '0') != 0 else None,
-                              'cost_complete':False, 'ratio_applicable':False})
-    if (ctx.get('team_read_access') or ctx['role'] in {'ceo', 'leader', 'rewards_reader'}) and not params.get('employee'):
-        # ADR-0122 (user 02/12/2026): orders counted under a code nobody holds get the code's "Nhân sự mới" row even
-        # with no cost yet (and in a GG/FB unit table, where the cost rows are not split by code).
-        from .ads_code_fix import unowned_code_sales, fixes as code_fixes
-        have = {p.get('new_code') for p in people if p.get('new_code')}
-        for code, stand_in, since in unowned_code_sales(team, period):
-            if code in have:
-                continue
-            person = {'key':f'{team}/{UNASSIGNED}:{code}', 'team_uuid':team, 'employee_uuid':stand_in,
-                      'name':f'Nhân sự mới · {code}', 'employee_code':'', 'new_code':code, 'new_since':since,
-                      'fixed_from':sorted(w for w, r in code_fixes(team).items() if r == code)}
-            people.append(person)
-            for day in period:
-                daily.append({**person, 'date':str(day), 'count':None, 'value':None, 'ad_cost':None,
-                              'cost_complete':False, 'ratio_applicable':False})
+    # ADR-0128 (user 03/12/2026): a person is recognised only by the Ads code on their ERP profile. Everything no
+    # profile holds yet (cost of unknown campaign codes, orders under an unknown form code) is one "Chưa nhận diện"
+    # row of the Team; filling the code in ERP later moves the past days to the person (reports read the code table).
+    unowned_sales = False
+    if show_unassigned:
+        from .ads_code_fix import unowned_code_sales
+        unowned_sales = bool(unowned_code_sales(team, period))
+    if show_unassigned and (unowned_sales or any(Decimal(r.get('ad_cost') or '0') != 0 for r in unassigned)):
+        person = {'key':f'{team}/{UNASSIGNED}', 'team_uuid':team, 'employee_uuid':None,
+                  'name':UNRECOGNIZED, 'employee_code':''}
+        people.append(person)
+        for day, data in zip(period, unassigned):
+            daily.append({**person, **data, 'date':str(day), 'count':None, 'value':None,
+                          'ad_cost':data.get('ad_cost') if Decimal(data.get('ad_cost') or '0') != 0 else None,
+                          'cost_complete':False, 'ratio_applicable':False})
     result=summarize_report(daily,people,period,{team:True},'facebook_sheet')
     result['issues']=issues;result['source_signature']=signature
     account_ids = {str(a.pk): (a.customer_id if google else a.account_id) for a in accounts}
@@ -572,7 +533,7 @@ def _report_cpqc(params,ctx,override=None):
         if show_unassigned:
             result['product_costs']['unassigned_ad_cost'] = result['unassigned_ad_cost']
         names = {p['employee_uuid']: p for p in people}
-        names[UNASSIGNED] = {'employee_code': '', 'name': 'Chưa phân bổ'}
+        names[UNASSIGNED] = {'employee_code': '', 'name': UNRECOGNIZED}
         unknown = set()
         for row in result['product_costs']['details']:
             if row['employee_uuid'] == UNASSIGNED and 'unrecognized_code' in row:

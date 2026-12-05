@@ -26,7 +26,7 @@ class RevenueTraceTests(ReportSalesTests):
             r = self.trace(role)
             self.assertEqual(r.status_code, 200, r.data)
             self.assertEqual(r.data['count'], 1)
-            self.assertEqual(Decimal(r.data['amount']), Decimal('350000'))
+            self.assertEqual(Decimal(r.data['amount']), Decimal('315000'))  # ADR-0075: total shows 90%; the order row keeps 350000
             self.assertEqual('customer_name' in r.data['rows'][0], role != 'ads')
             self.assertNotIn('phone_number', str(r.data))
             self.assertEqual(r.data['rows'][0]['channel'], 'source_import')
@@ -47,7 +47,7 @@ class RevenueTraceTests(ReportSalesTests):
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(r.data['count'], 52)
         self.assertEqual(r.data['priced'], 0)  # Shipping was not supplied by these legacy fixtures.
-        self.assertEqual(Decimal(r.data['amount']), Decimal('17850000'))
+        self.assertEqual(Decimal(r.data['amount']), Decimal('16065000'))  # ADR-0075: 90%
         self.assertEqual(len(r.data['rows']), 50)
         self.assertEqual(r.data['review_count'], 1)
         self.assertEqual(len(self.trace(page=2).data['rows']), 2)
@@ -60,7 +60,7 @@ class RevenueTraceTests(ReportSalesTests):
         with patch('crm_domain.revenue_trace.report_sheet', return_value={'groups': {'employee_date': [{'value': '789000', 'count': 7}]}}):
             r = self.trace(date='2026-11-03')
         self.assertEqual(r.data['source'], 'sheet')
-        self.assertEqual(r.data['amount'], '789000')
+        self.assertEqual(r.data['amount'], '710100.0')  # ADR-0075: 90%
         self.assertEqual(r.data['rows'], [])
 
     def test_page_label_link_and_legacy_combo_do_not_change_money(self):

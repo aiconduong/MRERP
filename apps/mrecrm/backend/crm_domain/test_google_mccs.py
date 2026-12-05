@@ -102,7 +102,7 @@ class MccTests(TestCase):
         self.assertIn('đang gắn cho Team', str(r.data))
         self.assertEqual(GoogleAdsMcc.objects.get(mcc_id=MCC2).connection.team_uuid.hex, self.team.replace('-', ''))
 
-    def test_removing_keeps_read_costs_stops_new_reads_and_never_the_last_mcc(self):
+    def test_removing_keeps_read_costs_stops_new_reads_and_the_last_mcc_too(self):
         self.save(); self.add(MCC2)
         card = GoogleAdsMcc.objects.get(mcc_id=MCC2)
         google_sync.tick(datetime(2026, 11, 20, 9, 5, tzinfo=ZoneInfo('Asia/Ho_Chi_Minh')))
@@ -117,11 +117,24 @@ class MccTests(TestCase):
         self.reader.calls.clear()
         google_sync.tick(datetime(2026, 11, 20, 10, 5, tzinfo=ZoneInfo('Asia/Ho_Chi_Minh')))
         self.assertEqual({a for op, _, a in self.reader.calls if op == 'costs'}, {'2222222222'})
+        # ADR-0124 (user 02/12/2026): the last MCC can be removed too; the key stays, nothing is read.
         last = GoogleAdsMcc.objects.get(mcc_id=MCC1)
         r = self.client.delete(f'/api/v1/crm/google/mccs/{last.pk}/')
-        self.assertEqual(r.status_code, 400)
-        self.assertIn('MCC cuối cùng', str(r.data))
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.data['mccs'], [])
+        self.assertTrue(GoogleAdsConnection.objects.get(team_uuid=self.team).source_revision)
+        self.reader.calls.clear()
+        google_sync.tick(datetime(2026, 11, 20, 11, 5, tzinfo=ZoneInfo('Asia/Ho_Chi_Minh')))
+        self.assertEqual([c for c in self.reader.calls if c[0] == 'costs'], [])
+        r = self.client.post('/api/v1/crm/google/accounts/refresh/', {'team': self.team}, format='json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertFalse(GoogleAdsAccount.objects.filter(available=True).exists())  # refresh does not bring them back
+        self.assertEqual(GoogleAdsCampaignDay.objects.filter(account__customer_id='3333333333').count(), kept)
+        r = self.add(MCC1)  # adding it again works
+        self.assertIn(r.status_code, (200, 201), r.content)
+        self.assertTrue(GoogleAdsAccount.objects.get(customer_id='2222222222').available)
         self.assertTrue(Audit.objects.filter(action='google_mcc_removed', before__mcc=MCC2).exists())
+        self.assertTrue(Audit.objects.filter(action='google_mcc_removed', before__mcc=MCC1).exists())
 
     def test_check_again_marks_lost_access_and_mirror_stays_per_mcc(self):
         self.save(); self.add(MCC2); self.add(MCC3, name='KHANHVN')

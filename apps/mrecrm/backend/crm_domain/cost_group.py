@@ -136,7 +136,9 @@ def _read_group(reader, jobs, query, collection_id):
 def collect_cost_group(jobs, collection_id=None):
     from .campaigns import _collect_campaigns
     first = jobs[0]
-    reader = MetaClient(deadline=time.monotonic() + 540, source=first.account.connection.source_id, expected_revision=first.source_revision or 'invalid')
+    from .facebook_tokens import account_source
+    # ADR-0124: a group is read with the token of its accounts (every job carries that token's revision).
+    reader = MetaClient(deadline=time.monotonic() + 540, source=account_source(first.account)[0], expected_revision=first.source_revision or 'invalid')
     reader.fetch_period = (first.date_from, first.date_to)
     error, accounts = None, {}
     try:

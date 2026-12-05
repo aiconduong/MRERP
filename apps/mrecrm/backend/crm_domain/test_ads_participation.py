@@ -51,7 +51,7 @@ class AdsParticipationTests(SimpleTestCase):
         rows=[{'key':'team/'+uid,'employee_uuid':None if uid=='__unassigned__' else uid} for uid in ['test-a','test-b','staff','__unassigned__']]
         data={'metrics':{'ad_cost':'100'},'unassigned_ad_cost':'20','groups':{'employee_uuid':rows,'employee_date':rows,'date':[{'ad_cost':'100'}]}}
         result=filter_ads_report(data)
-        self.assertEqual([r['employee_uuid'] for r in result['groups']['employee_uuid']],['staff'])
+        self.assertEqual([r['employee_uuid'] for r in result['groups']['employee_uuid']],['staff',None])  # ADR-0128: the Team's "Chưa nhận diện" row stays
         self.assertEqual(result['metrics'],data['metrics'])
         self.assertEqual(result['unassigned_ad_cost'],'20')
         self.assertEqual(result['groups']['date'],data['groups']['date'])

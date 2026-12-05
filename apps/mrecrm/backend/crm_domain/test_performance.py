@@ -164,7 +164,7 @@ class PerformanceTests(TestCase):
         data = self.client.get("/api/v1/crm/reports/?search=Sản").data
         groups = data["groups"]["employee_uuid"]
         self.assertEqual(sum(r["count"] for r in groups), 2)  # Unassigned remains only in Team total.
-        self.assertEqual(sum(r["value"] for r in groups), data["metrics"]["value"] - Decimal("100000"))
+        self.assertEqual(sum(r["value"] for r in groups), data["metrics"]["value"] - Decimal("90000"))  # ADR-0075: 90% shown
         self.assertEqual(sum(r["ad_cost"] or Decimal(0) for r in groups), data["metrics"]["ad_cost"])
         self.assertEqual(data["metrics"]["count"], 3)
 

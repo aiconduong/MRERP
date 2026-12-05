@@ -1,9 +1,11 @@
 """ADR-0118 (user 28/11/2026): a typo'd Ads code counts as the right code in its Team.
 
 Applied at one place before any recognition: the code read from a campaign name (GG, FB) or from the order form is
-replaced by the right code. Then the Team's code table, ERP codes and "Nhân sự mới" rows all see the right code, so
+replaced by the right code. Then the Team's code table, ERP codes and the "Chưa nhận diện" row all see the right code, so
 mapping the right code to a person later takes the typo with it. Matched on the code only, never on a name."""
 import uuid
+
+UNASSIGNED = '__unassigned__'  # same key as cpqc.UNASSIGNED (the Team's "Chưa nhận diện" row)
 
 
 def fixes(team):
@@ -45,10 +47,11 @@ def fingerprint():
 
 
 # ADR-0122 (user 02/12/2026: "Tab + cộng đơn theo mã"): an order whose form Ads code belongs to nobody of the Team is
-# still counted for the Team, under the code. The code stands for a person until the Leader maps it ("Nhân sự mới ·
-# CODE"); reports read the code table when they are built, so mapping the code moves the sales with no reprocessing.
+# still counted for the Team, under the code. ADR-0128 (user 03/12/2026): until an ERP profile holds the code, the
+# orders count in the Team's one "Chưa nhận diện" row; reports read the code table when they are built, so filling
+# the code in ERP moves the sales with no reprocessing.
 CODE_KEY = 'code:'
-CODE_NAME = 'Nhân sự mới · '
+CODE_NAME = 'Chưa nhận diện · '
 
 
 def code_person(team, code):
@@ -71,7 +74,8 @@ def usable_code(code):
 
 def code_targets(team):
     """ADR-0122: where each "under the code" binding of the Team counts now, read from the code table when the report
-    is built: {stand-in UUID: (UUID it counts for, right code, owned?)}. Mapping a code (or fixing a typo) therefore
+    is built: {stand-in UUID: (UUID it counts for, right code, owned?)}. ADR-0128: a code nobody holds counts for
+    UNASSIGNED, the Team's "Chưa nhận diện" row. Mapping a code (or fixing a typo) therefore
     moves its past sales with no reprocessing. Read once per request."""
     from .request_memo import remember
     try:
@@ -89,7 +93,7 @@ def code_targets(team):
             code = person_code(key)
             right = canonical_code(team, code)
             owner = owners.get(right) or owners.get(code)
-            out[str(stand_in)] = (owner or code_person(team, right), right, bool(owner))
+            out[str(stand_in)] = (owner or UNASSIGNED, right, bool(owner))
         return out
     return remember(('ads-code-targets', team), read)
 
@@ -107,7 +111,7 @@ def sources_of(team, people):
 
 
 def unowned_code_sales(team, period):
-    """[(right code, stand-in UUID, first day)] of codes nobody holds that have accepted orders in the period."""
+    """[(right code, first day)] of codes nobody holds that have accepted orders in the period."""
     from django.db.models import Min
     from .models import WebcakeReportOrder
     targets = code_targets(team)
@@ -117,10 +121,10 @@ def unowned_code_sales(team, period):
     for stand_in, day in (WebcakeReportOrder.objects.filter(state='accepted', binding__team_uuid=team,
                           binding__attribution_key__startswith=CODE_KEY, date__range=(period[0], period[-1]))
                           .values_list('binding__employee_uuid').annotate(first=Min('date'))):
-        target, right, owned = targets.get(str(stand_in), (None, None, True))
-        if not owned and target:
-            first[(right, target)] = min(first.get((right, target), str(day)), str(day))
-    return sorted((code, target, day) for (code, target), day in first.items())
+        _, right, owned = targets.get(str(stand_in), (None, None, True))
+        if not owned and right:
+            first[right] = min(first.get(right, str(day)), str(day))
+    return sorted(first.items())
 
 
 def release_code(team, code, employee_uuid, name=''):

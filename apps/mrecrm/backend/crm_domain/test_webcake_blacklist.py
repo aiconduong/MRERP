@@ -121,7 +121,7 @@ class BlacklistTests(WebhookTests):
         self.assertEqual(WebcakeReportOrder.objects.filter(pk=accepted.pk).values().get(), before)
         now_order = dict(Order.objects.get(pk=accepted.order_id).__dict__); now_order.pop('_state')
         self.assertEqual(now_order, old_order)
-        self.assertEqual(self.client.get('/api/v1/crm/orders/').data['sales']['total'][0]['currencies'],{'VND':'10000.00'})
+        self.assertEqual(self.client.get('/api/v1/crm/orders/').data['sales']['total'][0]['currencies'],{'VND':'9000.000'})
         self.assertEqual(Audit.objects.filter(action='webcake.blacklist').count(),1)
 
     def test_review_phone_diagnosis_is_specific_without_rewriting_payload(self):
@@ -220,7 +220,7 @@ class BlacklistTests(WebhookTests):
         self.auth('leader')
         data=self.client.get('/api/v1/crm/orders/').data
         self.assertEqual(data['count'],1)
-        self.assertEqual(data['sales']['total'][0]['currencies'],{'VND':'10000.00'})
+        self.assertEqual(data['sales']['total'][0]['currencies'],{'VND':'9000.000'})
         self.assertEqual(data['results'][0]['uuid'],str(report.order_id))
         self.auth('ads',employee_uuid=self.c['report_webhook']['report_binding']['employee_uuid'],team_uuid=self.c['report_webhook']['team_uuid'])
         data=self.client.get('/api/v1/crm/orders/').data

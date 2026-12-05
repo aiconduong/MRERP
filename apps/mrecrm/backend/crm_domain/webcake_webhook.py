@@ -82,6 +82,15 @@ def same_field(key,left,right):
     return left==right
 
 
+def only_ads_differs(old, new):
+    """True when two payloads differ only in the form's Ads code (fields.radio.ads)."""
+    def without(payload):
+        fields = dict((payload or {}).get('fields') or {})
+        fields['radio'] = {k: v for k, v in dict(fields.get('radio') or {}).items() if k != 'ads'}
+        return fields
+    return without(old) == without(new)
+
+
 def receive(request, config, data=None):
     try:
         return _receive(request,config,data)
@@ -103,6 +112,8 @@ def _receive(request, config, data=None):
     if dynamic:
         fields |= {'page_id', 'page_name', 'product', 'combo', 'variations', 'fields', 'source_platform'}
     payload = from_json_template({k:v for k,v in data.items() if k in fields})
+    if payload.get('status') == 'pos_canceled' and getattr(request, 'pos_source', False) is not True:
+        payload.pop('status')  # ADR-0134: only CRM's own POS reader says an order was canceled on POS
     if any(isinstance(v, (dict,list)) or (isinstance(v,str) and len(v)>1500) for k,v in payload.items() if k not in {'variations','fields'}):
         raise ValidationError({'code': 'invalid_field_type'})
     if 'variations' in payload and len(json.dumps(payload['variations'])) > 8000:
@@ -175,7 +186,13 @@ def _receive(request, config, data=None):
             # still never changes silently. Only CRM's own POS reader sets pos_source; a webhook cannot.
             pos_update = (bool(changes) and getattr(request, 'pos_source', False) is True
                           and row.state != 'accepted' and not row.review_decision)
-            if changes and not enrichment and not pos_update:
+            # ADR-0130: a counted POS order read again whose only change is the Ads code the POS marketer now gives keeps
+            # the person it was counted for (never a conflict, never moved silently); the stored version stays.
+            counted_code_only = (getattr(request, 'pos_source', False) is True and row.state == 'accepted'
+                                 and changes == ['fields'] and only_ads_differs(row.payload, payload))
+            if counted_code_only:
+                pass
+            elif changes and not enrichment and not pos_update:
                 row.reason='content_conflict'; row.next_attempt_at=None
             elif pos_update or row.state not in {'accepted','excluded'} and not row.review_decision:
                 if pos_update:
@@ -271,6 +288,9 @@ def process_one(pk, config):
             row.reason='configuration_changed'; row.save(); return
         d=customer_data(row.payload)
         for key,value in current_identity.items(): setattr(row,key,value)
+        if row.payload.get('status') == 'pos_canceled':
+            # ADR-0134 (user 04/12/2026): canceled on POS before it was counted: no revenue, nobody checks it.
+            auto_exclude(row, c, 'pos_canceled'); return
         normalized = None
         mapping = c.get('form_mapping')
         if not mapping and c.get('dynamic_page') and d.get('currency') in FOREIGN:

@@ -22,6 +22,7 @@ from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -55,10 +56,13 @@ ERRORS = {
     'no_team_key': 'Team chưa có kết nối Webcake (khóa Team).',
     'no_actor': 'Team chưa có người chạy tự động cho Webcake.',
     'network': 'Chưa kết nối được bộ đọc Google, CRM sẽ đọc lại sau.',
+    # ADR-0125: the blacklist tab.
+    'blacklist_layout': 'Tab danh sách đen không có số điện thoại ở cột A.',
+    'blacklist_guard': 'Tab danh sách đen trống hoặc mất quá nửa số so với lần đọc trước; CRM giữ danh sách cũ. Kiểm tra lại Sheet.',
 }
 
 
-KINDS = {'orders': 'Đơn hàng', 'costs': 'Chi phí'}
+KINDS = {'orders': 'Đơn hàng', 'costs': 'Chi phí', 'blacklist': 'Danh sách đen'}  # ADR-0125
 
 
 def namespace(team):
@@ -230,6 +234,75 @@ def backfill(src, now=None):
     return added
 
 
+# ---------------- ADR-0125: the Team's phone blacklist tab ----------------
+
+NUMBER = re.compile(r'[+0-9\s().-]+')
+
+
+def blacklist_keys(rows):
+    """Match keys of column A. A cell shown in scientific form (9.27E+09) or holding text is not a number and is
+    skipped; nothing is guessed."""
+    from .webcake_blacklist import team_key
+    keys = set()
+    for row in rows:
+        value = cell(row, 0)
+        if not value or not NUMBER.fullmatch(value):
+            continue
+        digits = re.sub(r'\D', '', value)
+        if 7 <= len(digits) <= 15:
+            keys.add(team_key(digits))
+    return keys
+
+
+def sync_blacklist(src, now=None, rows=None):
+    """Mirror one Team's blacklist tab: add new numbers, unblock removed ones (orders already excluded stay excluded).
+    A tab that comes back empty or with less than half of the last list keeps the old list (guard against an
+    accidental clear). Only counts are audited, never numbers."""
+    from .models import TeamPhoneBlock
+    now = now or timezone.now()
+    team = str(src.team_uuid)
+    if rows is None:
+        result = read_sheet(team, src.spreadsheet_id, src.gid)
+        rows = result.get('rows') or []
+        src.title = str(result.get('title') or src.title)[:200]
+    keys = blacklist_keys(rows)
+    current = set(TeamPhoneBlock.objects.filter(team_uuid=team).values_list('key', flat=True))
+    if not keys or (current and len(keys) * 2 < len(current)):
+        src.last_error = 'blacklist_guard'
+        Audit.objects.create(actor_uuid=src.created_by, action='team_blacklist.guarded', kind='webcake', object_uuid=src.pk,
+                             after={'team_uuid': team, 'read': len(keys), 'kept': len(current)})
+        return 0
+    added, removed = keys - current, current - keys
+    with transaction.atomic():
+        TeamPhoneBlock.objects.bulk_create([TeamPhoneBlock(team_uuid=team, key=k, source=src) for k in added], ignore_conflicts=True)
+        if removed:
+            TeamPhoneBlock.objects.filter(team_uuid=team, key__in=removed).delete()
+    src.rows_seen, src.last_ok_at, src.last_error = len(keys), now, ''
+    Audit.objects.create(actor_uuid=src.created_by, action='team_blacklist.synced', kind='webcake', object_uuid=src.pk,
+                         after={'team_uuid': team, 'added': len(added), 'removed': len(removed), 'total': len(keys)})
+    return len(added)
+
+
+def auto_blacklist(now=None):
+    """Scheduler step (history worker): each enabled blacklist tab once every 10 minutes. True when it read one."""
+    now = now or timezone.now()
+    src = (WebcakeSheetSource.objects.filter(enabled=True, kind='blacklist')
+           .filter(Q(last_read_at__isnull=True) | Q(last_read_at__lte=now - EVERY)).order_by('last_read_at').first())
+    if not src:
+        return False
+    src.last_read_at = now
+    src.save(update_fields=['last_read_at'])
+    try:
+        sync_blacklist(src, now)
+    except ValidationError as e:
+        detail = e.detail if isinstance(e.detail, dict) else {}
+        src.last_error = str(detail.get('code', 'network'))[:40]
+    except Exception:  # noqa: BLE001 - one Sheet never stops Webcake order processing; the old list stays
+        src.last_error = 'network'
+    src.save()
+    return True
+
+
 def auto_backfill(now=None):
     """Scheduler step (history worker): each enabled Sheet once every 10 minutes. True when it read one."""
     now = now or timezone.now()
@@ -292,6 +365,8 @@ class SheetSourcesView(APIView):
         kind = s.validated_data['kind']
         result = read_sheet(team, spreadsheet, gid)  # proves the share (and, for orders, the template) before saving
         rows = order_rows(result.get('rows') or []) if kind == 'orders' else [r for r in (result.get('rows') or []) if any(str(c).strip() for c in r)]
+        if kind == 'blacklist' and not blacklist_keys(rows):
+            raise ValidationError({'code': 'blacklist_layout', 'detail': ERRORS['blacklist_layout'] + ' Cần cột A là số điện thoại.'})
         src, created = WebcakeSheetSource.objects.get_or_create(
             team_uuid=team, spreadsheet_id=spreadsheet, gid=gid,
             defaults={'created_by': request.auth['employee_uuid'], 'title': str(result.get('title') or '')[:200], 'kind': kind})
@@ -300,6 +375,12 @@ class SheetSourcesView(APIView):
             src.last_ok_at = timezone.now()  # read once to prove access; compared later, never added to CPQC
         src.title = str(result.get('title') or src.title)[:200]
         src.save()
+        if kind == 'blacklist':
+            # ADR-0125: one list per Team; a new month's tab replaces the old one and is read at once.
+            WebcakeSheetSource.objects.filter(team_uuid=team, kind='blacklist', enabled=True).exclude(pk=src.pk).update(enabled=False)
+            src.last_read_at = timezone.now()
+            sync_blacklist(src, rows=result.get('rows') or [])
+            src.save()
         Audit.objects.create(actor_uuid=request.auth['employee_uuid'], action='sheet_backfill.source_saved',
                              kind='webcake', object_uuid=src.pk,
                              after={'team_uuid': team, 'spreadsheet_id': spreadsheet, 'gid': gid, 'kind': kind, 'created': created})

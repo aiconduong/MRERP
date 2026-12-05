@@ -1,11 +1,14 @@
 """ADR-0122 (user 02/12/2026, "Tab + cộng đơn theo mã"): an order whose form Ads code belongs to nobody of the Team is
-counted for the Team under the code ("Nhân sự mới · CODE"); mapping the code to a person moves it with no reprocessing."""
+counted for the Team under the code; mapping the code to a person moves it with no reprocessing.
+
+ADR-0128 (user 03/12/2026): until an ERP profile holds the code those orders are in the Team's one "Chưa nhận diện"
+row, and only the ERP profile maps a code."""
 from datetime import date
 
 from django.test import TestCase
 
 from . import test_webcake_order_attribution as _attribution
-from .ads_code_fix import code_person, code_targets, release_code, sources_of, target_of, unowned_code_sales
+from .ads_code_fix import UNASSIGNED, code_person, code_targets, release_code, sources_of, target_of, unowned_code_sales
 from .models import AdsCodeAlias, Order, WebcakeReportOrder, WebcakeWebhookInbox
 
 
@@ -29,9 +32,10 @@ class CodeOrderTests(TestCase):
         report = WebcakeReportOrder.objects.get(state='accepted')
         self.assertEqual((report.binding.attribution_key, str(report.binding.employee_uuid)), ('code:DAT', code_person(self.team, 'DAT')))
         self.assertEqual(str(report.binding.team_uuid), self.team)
-        self.assertEqual(Order.objects.get().employee_name, 'Nhân sự mới · DAT')
+        self.assertEqual(Order.objects.get().employee_name, 'Chưa nhận diện · DAT')
         day = report.date
-        self.assertEqual(unowned_code_sales(self.team, [day]), [('DAT', code_person(self.team, 'DAT'), str(day))])
+        self.assertEqual(unowned_code_sales(self.team, [day]), [('DAT', str(day))])
+        self.assertEqual(target_of(self.team, code_person(self.team, 'DAT')), UNASSIGNED)
 
     def test_mapping_the_code_moves_the_order_to_the_person(self):
         self.counted(702, 'DAT')
@@ -45,28 +49,46 @@ class CodeOrderTests(TestCase):
         order = Order.objects.get()
         self.assertEqual((str(order.employee_uuid), order.employee_name), (person['uuid'], person['name']))
 
-    def test_the_report_counts_the_code_row_then_the_person_row(self):
+    def unrecognised_report(self, day):
         from .sheet_metrics import summarize_report
         from .webcake_reporting import apply_report_sales
-        self.counted(703, 'DAT')
-        report = WebcakeReportOrder.objects.get()
-        day = report.date
-        stand_in = code_person(self.team, 'DAT')
-        row = dict(key=f'{self.team}/__unassigned__:DAT', employee_uuid=stand_in, team_uuid=self.team, name='Nhân sự mới · DAT',
-                   employee_code='', new_code='DAT')
+        row = dict(key=f'{self.team}/__unassigned__', employee_uuid=None, team_uuid=self.team, name='Chưa nhận diện', employee_code='')
         base = summarize_report([dict(row, date=str(day), value=None, count=None, ad_cost=None)], [row], [day],
                                 {self.team: True}, 'facebook_sheet')
-        result = apply_report_sales(base, {}, self.ctx, [day], self.team)
+        return apply_report_sales(base, {}, self.ctx, [day], self.team)
+
+    def test_the_report_counts_the_unrecognised_row_then_the_person_row(self):
+        from .sheet_metrics import summarize_report
+        from .webcake_reporting import apply_report_sales
+        from .test_team_onboarding_simulation import erp_code
+        self.counted(703, 'DAT')
+        day = WebcakeReportOrder.objects.get().date
+        result = self.unrecognised_report(day)
         self.assertEqual(result['groups']['employee_date'][0]['count'], 1)
-        # The Leader maps DAT to Person B: the same order now counts on Person B's row, not on the code's.
+        self.assertEqual(result['metrics']['count'], 1)
+        # The code is filled on Person B's ERP profile: the same order now counts on Person B's row.
         person = self.ctx['employees'][1]
-        AdsCodeAlias.objects.create(team_uuid=self.team, code='DAT', employee_uuid=person['uuid'], created_by=person['uuid'])
+        erp_code(self.team, 'DAT', person['uuid'])
+        self.assertIsNone(self.unrecognised_report(day)['groups']['employee_date'][0]['count'])
         prow = dict(key=f"{self.team}/{person['uuid']}", employee_uuid=person['uuid'], team_uuid=self.team, name=person['name'],
                     employee_code='BBB')
         base = summarize_report([dict(prow, date=str(day), value=None, count=None, ad_cost=None)], [prow], [day],
                                 {self.team: True}, 'facebook_sheet')
         result = apply_report_sales(base, {}, self.ctx, [day], self.team)
         self.assertEqual(result['groups']['employee_date'][0]['count'], 1)
+        order = Order.objects.get()
+        self.assertEqual(str(order.employee_uuid), person['uuid'])  # the ERP sync moved the order too
+
+    def test_the_orders_link_of_the_unrecognised_row_lists_code_orders(self):
+        from unittest.mock import patch
+        from rest_framework.test import APIClient
+        self.counted(709, 'DAT')
+        ctx = {**self.ctx, 'role': 'leader', 'team_read_access': True}
+        with patch('crm_domain.identity.fetch_context', side_effect=lambda request: ctx):
+            r = APIClient().get('/api/v1/crm/orders/', {'team': self.team, 'employee': 'unassigned'})
+        self.assertEqual(r.status_code, 200, r.content)
+        rows = r.json()['results'] if isinstance(r.json(), dict) else r.json()
+        self.assertEqual(len(rows), 1)
 
     def test_a_code_two_people_share_still_waits_for_a_reviewer(self):
         a, b = self.ctx['employees']

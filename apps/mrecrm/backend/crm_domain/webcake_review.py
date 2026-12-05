@@ -29,6 +29,7 @@ AUTO_EXCLUDED = {
     'phone_blacklisted': 'Tự loại: SĐT trong blacklist',
     'ads_code_missing_excluded': 'Tự loại: form thiếu mã Ads',
     'source_status_cancelled': 'Tự loại: Webcake đã huỷ đơn',
+    'pos_canceled': 'Tự loại: POS đã huỷ đơn',
 }
 
 
@@ -85,7 +86,7 @@ def gate(row):
     if not row.product or not row.duplicate_group:
         row.reason = 'missing_product_mapping'; return False
     try:
-        version, blocked = check(row.normalized_phone)
+        version, blocked = check(row.normalized_phone, row.team_uuid)
         row.blacklist_version = version
     except BlacklistUnavailable:
         row.reason = 'blacklist_unavailable'
@@ -115,7 +116,7 @@ def later_duplicate(row):
 def blacklisted(row):
     """Blacklist answer for orders held for another reason; None when the file is unreadable."""
     try:
-        version, blocked = check(row.normalized_phone)
+        version, blocked = check(row.normalized_phone, row.team_uuid)
     except BlacklistUnavailable:
         return None
     row.blacklist_version = version
@@ -294,7 +295,7 @@ class WebcakeReviewDetailView(APIView):
             if row.attribution.get('flags'):
                 raise ValidationError('Duyệt nhóm để đối chiếu đầy đủ các căn cứ của đơn.')
             if row.reason!='suspected_duplicate': raise ValidationError('Chỉ giữ riêng đơn trùng số điện thoại. Đơn lỗi cần sửa nguyên nhân rồi kiểm tra lại.')
-            try: version,blocked=check(row.normalized_phone)
+            try: version,blocked=check(row.normalized_phone,row.team_uuid)
             except BlacklistUnavailable: raise ValidationError('Chưa đọc được blacklist.') from None
             if blocked: raise ValidationError('SĐT đang bị chặn; không thể giữ đơn riêng.')
         before={'state':row.state,'reason':row.reason,'version':row.review_version}

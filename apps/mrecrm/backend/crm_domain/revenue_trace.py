@@ -7,6 +7,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from .campaigns import allowed_team, identifier
 from .sheet_metrics import dates, report_sheet
 from .report_snapshot import report_snapshot
+from .mkt_sales_display import ninety
 from .models import WebcakeReportBinding, WebcakeReportOrder, WebcakeWebhookInbox
 import json
 from pathlib import Path
@@ -66,7 +67,7 @@ class RevenueTraceView(APIView):
             if not bindings or SheetDay.objects.filter(team_uuid=team,date=day,batch__result__history_policy=HISTORY_POLICY).exists():
                 base = report_sheet({'team': team, 'employee': employee, 'from': day, 'to': day}, ctx)
                 row = next(iter(base['groups']['employee_date']), {})
-                return Response({'source': 'sheet', 'amount': row.get('value'), 'count': row.get('count'),
+                return Response({'source': 'sheet', 'amount': ninety(row.get('value')), 'count': row.get('count'),
                     'published_at': row.get('published_at'), 'version': row.get('version'),
                     'rows': [], 'review': [], 'review_count': 0, 'page': page})
             accepted = WebcakeReportOrder.objects.filter(binding__in=bindings, date=day, state='accepted')
@@ -84,8 +85,9 @@ class RevenueTraceView(APIView):
                     if item['currency'] == 'VND':
                         summary['amount'] = (summary['amount'] or 0) + total
                         summary['priced'] += int(complete)
-            summary['native_totals'] = [{**r, 'amount': str(r['amount']) if r['amount'] is not None else None} for r in native.values()]
-            summary['amount'] = str(summary['amount']) if summary['amount'] is not None else None
+            # ADR-0075 (user 04/12/2026): the totals show 90% like the cell clicked; each order keeps its real price.
+            summary['native_totals'] = [{**r, 'amount': ninety(r['amount'])} for r in native.values()]
+            summary['amount'] = ninety(summary['amount'])
             deliveries = WebcakeWebhookInbox.objects.filter(team_uuid=team, employee_uuid=employee, source_day=day)
             # Only deliveries from this person's configured pages may appear.
             from django.db.models import Q

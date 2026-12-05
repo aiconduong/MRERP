@@ -19,6 +19,7 @@ from .campaigns import (CampaignView, allowed_team, accounts_in_scope, period, i
                         expire, cooldown, collect_campaigns, publish_ready, record_cooldown)
 from .facebook_client import MetaClient, MetaError, MESSAGES
 from .models import CampaignCollection, CampaignCollectionItem, CampaignConnection, CampaignReset, WriteLock
+from .facebook_tokens import account_source, team_cooldown, verify_sources
 
 OPEN = ['collecting', 'ready', 'blocked', 'paused']
 FATAL = {'token', 'permission', 'revision', 'not_configured', 'invalid_data'}
@@ -152,7 +153,7 @@ class CollectionsView(CampaignView):
                 old = None
                 if not request.data.get('refresh', False):
                     old = CampaignReset.objects.filter(account=account, actor_uuid=batch.actor_uuid, revision=batch.revision,
-                        source_revision=batch.source_revision, date_from=start, date_to=ends[account.pk], status='complete').order_by('-finished_at').first()
+                        source_revision=account_source(account)[1], date_from=start, date_to=ends[account.pk], status='complete').order_by('-finished_at').first()
                 CampaignCollectionItem.objects.create(collection=batch, account=account, date_to=ends[account.pk], job=old)
         dispatch(batch.pk)
         return Response(info(batch, request.auth['employee_uuid']), status=202)
@@ -174,11 +175,11 @@ class CollectionActionView(CampaignView):
                 return Response(info(checked, request.auth['employee_uuid']))
             if checked.status != 'ready':
                 return Response({'detail':'Chưa lấy đủ nguồn. Không công bố tổng thiếu.'}, status=409)
-            retry = cooldown(checked.source_revision)
+            retry = team_cooldown(checked.connection)
             if retry:
                 return Response({'detail':MESSAGES['rate_limit'],'code':'rate_limit','retry_at':retry},status=429)
             try:
-                MetaClient(deadline=time.monotonic()+150, source=checked.connection.source_id, expected_revision=checked.source_revision or 'invalid').verify_read_only()
+                verify_sources(batch_sources(checked), MetaClient, 150)
             except MetaError as exc:
                 if exc.code == 'rate_limit':
                     job = checked.items.filter(job__status='ready').select_related('job').first()
@@ -226,10 +227,10 @@ class CollectionActionView(CampaignView):
                     response = publish_ready(item.job, request.auth, batch_source_revision=batch.source_revision, source_refs=source_refs)
                     if response.status_code!=200:
                         raise ValidationError('Nguồn đã thay đổi; chưa công bố.')
-                # One shared credential is checked before and after the atomic batch.
+                # Every token of the batch (ADR-0124) is checked before and after the atomic batch.
                 # Failure here raises so every provisional row/coverage update rolls back.
                 try:
-                    MetaClient(deadline=time.monotonic()+150, source=connection.source_id, expected_revision=batch.source_revision or 'invalid').verify_read_only()
+                    verify_sources(batch_sources(batch), MetaClient, 150)
                 except MetaError as error:
                     raise ValidationError({'detail': str(error), 'code': error.code}) from None
                 require_current(batch.date_from,batch.date_to)
@@ -237,6 +238,15 @@ class CollectionActionView(CampaignView):
             batch.save()
         if action=='resume':dispatch(batch.pk)
         return Response(info(batch, request.auth['employee_uuid']))
+
+
+def batch_sources(batch):
+    """ADR-0124: (source, revision) of every job in the batch: one token check per token, not per account."""
+    pairs = set()
+    for item in batch.items.select_related('job', 'account__connection', 'account__token'):
+        if item.job:
+            pairs.add((account_source(item.account)[0], item.job.source_revision))
+    return pairs or {(batch.connection.source_id, batch.source_revision)}
 
 
 @shared_task(name='crm_domain.dispatch_collections', ignore_result=True)
@@ -344,7 +354,7 @@ def step(batch):
             current.status='expired';current.error_code='timeout';current.save();return
         if connection.revision!=batch.revision or connection.source_revision!=batch.source_revision or current.items.filter(account__available=False).exists():
             current.status='blocked';current.error_code='revision';current.save();return
-        retry = cooldown(batch.source_revision)
+        retry = team_cooldown(connection)
         if retry:
             current.retry_at=retry;current.error_code='rate_limit';current.save();return
         pending = [
@@ -385,7 +395,7 @@ def step(batch):
         competing.filter(status='ready', campaigncollectionitem__collection__status='paused').update(status='held')
         if competing.exists():
             current.retry_at=timezone.now()+timedelta(seconds=30);current.save();return
-        job = CampaignReset.objects.create(account=item.account,revision=batch.revision,source_revision=batch.source_revision,actor_uuid=batch.actor_uuid,
+        job = CampaignReset.objects.create(account=item.account,revision=batch.revision,source_revision=account_source(item.account)[1],actor_uuid=batch.actor_uuid,
             date_from=item.date_from or batch.date_from,date_to=item.date_to,currency=item.account.currency,timezone=item.account.timezone,insights_only=True)
         item.job=job;item.attempts+=1;item.save()
         group = [(item, job)]
@@ -404,8 +414,10 @@ def step(batch):
                     continue
                 if CampaignReset.objects.filter(account=extra.account, status__in=['queued','running','ready']).exists():
                     continue
+                if account_source(extra.account)[1] != job.source_revision:
+                    continue  # ADR-0124: one group reads with one token
                 extra_job = CampaignReset.objects.create(account=extra.account, revision=batch.revision,
-                    source_revision=batch.source_revision, actor_uuid=batch.actor_uuid,
+                    source_revision=job.source_revision, actor_uuid=batch.actor_uuid,
                     date_from=job.date_from, date_to=job.date_to, currency=extra.account.currency,
                     timezone=extra.account.timezone, insights_only=True)
                 extra.job=extra_job;extra.attempts+=1;extra.save()

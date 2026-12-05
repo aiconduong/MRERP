@@ -2,7 +2,7 @@
 from copy import deepcopy
 from decimal import Decimal, localcontext
 
-POLICY = 'mkt-all-ninety-v2'
+POLICY = 'mkt-all-ninety-v3'  # v3 (04/12/2026): Sheet and order-based reports also show 90%
 GROUPS = ('employee_uuid', 'employee_date', 'date', 'team_uuid')
 
 
@@ -85,3 +85,12 @@ def project_products(report, copy=True):
         scale_value(cell)
     result['sales_display'] = marker
     return result
+
+
+def ninety(value):
+    """ADR-0075 (user 04/12/2026: 0.9 everywhere): one displayed sales total, as a string; None stays None."""
+    if value is None:
+        return None
+    with localcontext() as precision:
+        precision.prec = 50
+        return format(Decimal(str(value)) * Decimal('0.9'), 'f')

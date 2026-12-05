@@ -12,6 +12,8 @@ from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiTypes
 from .identity import RewardsSessionBridge
 from .sheet_metrics import report_sheet, observed_totals
 from .cpqc import report_cpqc
+from .mkt_sales_display import scale_value
+from django.core.cache import cache
 
 
 class RankingQuery(serializers.Serializer):
@@ -41,7 +43,11 @@ def ranking(params, ctx):
         else:
             reports = [report_cpqc({**period, 'team': t}, ctx) for t in teams]
         for report in reports:
-            daily.extend(report['groups']['employee_date'])
+            daily.extend(dict(r) for r in report['groups']['employee_date'])
+    # ADR-0075 (user 04/12/2026: "0.9 cho tất cả mọi nơi … kể cả bảng xếp hạng, kể cả top doanh số"): the ranking, its
+    # profit and %CPQC use the same 90% sales as Báo cáo. The ERP snapshot and KPI milestones read this result.
+    for row in daily:
+        scale_value(row)
     grouped = {}
     for row in daily:
         uid = row.get('employee_uuid')
@@ -94,10 +100,50 @@ def ranking(params, ctx):
     return {'month': start.strftime('%Y-%m'), 'source': source, 'sort': mode, 'results': result}
 
 
+TOP_SECONDS = 600
+
+
+class TopQuery(serializers.Serializer):
+    month = serializers.RegexField(r'^\d{4}-\d{2}$', required=False)
+    report_source = serializers.ChoiceField(choices=['sheet', 'facebook_sheet'], default='facebook_sheet')
+    top = serializers.IntegerField(min_value=1, max_value=5)
+
+
+def top_sellers(params, ctx):
+    """ADR-0135: the company Ads revenue ranking for Bảng tin, as names and Teams only.
+
+    The ranking is the same for every reader (the rewards context lists the whole company), so one result is shared
+    for ten minutes; the full Đổi thưởng table keeps reading fresh numbers."""
+    query = TopQuery(data=params)
+    query.is_valid(raise_exception=True)
+    values = query.validated_data
+    month = values.get('month', timezone.localdate().strftime('%Y-%m'))
+    key = f"rewards-top:v2:{month}:{values['report_source']}"
+    rows = cache.get(key)
+    if rows is None:
+        full = ranking({'month': month, 'report_source': values['report_source'], 'sort': 'revenue'}, ctx)
+        homes = {e['uuid']: e.get('team_uuid') for e in ctx['employees']}
+        names = {t['uuid']: t['name'] for t in ctx['teams']}
+        rows = []
+        for row in full['results']:
+            if row['rank'] is None or row['sales'] is None or Decimal(row['sales']) <= 0:
+                continue
+            sold = [t for t in row['teams'] if t['sales'] is not None]
+            best = max(sold, key=lambda t: Decimal(t['sales']))['team_name'] if sold else names.get(homes.get(row['employee_uuid']))
+            rows.append({'employee_uuid': row['employee_uuid'], 'employee_code': row['employee_code'],
+                         'display_name': row['display_name'], 'team_name': best, 'rank': row['rank']})
+            if len(rows) == 5:
+                break
+        cache.set(key, rows, timeout=TOP_SECONDS)
+    return {'month': month, 'source': values['report_source'], 'results': rows[:values['top']]}
+
+
 class RewardsLeaderboardView(APIView):
     authentication_classes = [RewardsSessionBridge]
     http_method_names = ['get', 'head', 'options']
 
     @extend_schema(parameters=[OpenApiParameter('month', str), OpenApiParameter('report_source', str, enum=['sheet', 'facebook_sheet']), OpenApiParameter('sort', str, enum=['revenue', 'profit', 'ratio'])], responses=OpenApiTypes.OBJECT)
     def get(self, request):
+        if 'top' in request.query_params:
+            return Response(top_sellers(request.query_params, request.auth))
         return Response(ranking(request.query_params, request.auth))

@@ -139,7 +139,7 @@ class CRMTests(TestCase):
         self.assertIsNone(m["cost_per_order"])
         self.ingest("costs", [cost_row()])
         m = self.client.get("/api/v1/crm/reports/").data["metrics"]
-        self.assertEqual(m["order_value_to_ads"], Decimal("8.00"))
+        self.assertEqual(m["order_value_to_ads"], Decimal("7.20"))  # ADR-0075 (04/12/2026): 90% of the order value
         self.assertEqual(m["delivered_rate"], Decimal("50.00"))
         self.assertEqual(self.client.get("/api/v1/crm/reports/?status=Hoàn%20hàng").data["metrics"]["count"], 1)
 
@@ -255,7 +255,7 @@ class CRMTests(TestCase):
         report = self.client.get("/api/v1/crm/reports/?search=Sản").data
         self.assertEqual(report["metrics"]["count"], 1)
         self.assertEqual(report["groups"]["date"][0]["count"], 1)
-        self.assertEqual(report["metrics"]["value"], Decimal("200000"))
+        self.assertEqual(report["metrics"]["value"], Decimal("180000"))  # ADR-0075: 90%
 
     def test_workbook_row_limit_macro_and_auxiliary_formula(self):
         from zipfile import ZipFile, ZIP_DEFLATED

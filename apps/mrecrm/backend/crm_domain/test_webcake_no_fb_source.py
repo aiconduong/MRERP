@@ -39,7 +39,7 @@ class NoFacebookSourceTests(TestCase):
             self.process()
         row = WebcakeWebhookInbox.objects.get(display_id='502')
         self.assertEqual(row.state, 'accepted', row.reason)
-        self.assertEqual(Order.objects.get().employee_name, 'Nhân sự mới · ZZZ')
+        self.assertEqual(Order.objects.get().employee_name, 'Chưa nhận diện · ZZZ')
 
     def test_a_backlog_drains_twenty_per_loop(self):
         for display in range(600, 645):

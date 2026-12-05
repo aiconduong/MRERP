@@ -7,7 +7,7 @@ import re
 from django.db import IntegrityError, transaction
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -15,6 +15,7 @@ from .google_ads import scope
 from .erp_ads_codes import ERP_SOURCE
 from .models import AdsCodeAlias, AdsCodeFix, Audit
 
+ERP_ONLY = 'Mã Ads gắn ở hồ sơ nhân sự ERP (ô Mã Ads).'
 CODE = re.compile(r'\w{2,20}')  # 01/12/2026: same rule as google_cost.unknown_code (ĐAIGG)
 
 
@@ -84,30 +85,9 @@ class GoogleAdsCodesView(APIView):
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         data = request.data if isinstance(request.data, dict) else {}
-        if set(data) != {'team', 'code', 'employee'}:
-            raise ValidationError('Dữ liệu không hợp lệ.')
-        team = scope(request, data['team'], write=True)
-        code = ' '.join(str(data['code']).upper().split())
-        if not CODE.fullmatch(code):
-            raise ValidationError('Mã Ads gồm 2–20 chữ in hoa, số hoặc dấu gạch dưới, ví dụ TULT.')
-        employee = people(request.auth, team).get(str(data['employee']))
-        if not employee:
-            raise ValidationError('Nhân sự không thuộc Team này.')
-        if not pickable(employee):
-            raise ValidationError('Hồ sơ ERP của người này chưa có chức danh Ads (Ads Google, Ads Facebook…). Nhờ HCNS sửa chức danh rồi gắn lại.')
-        if AdsCodeAlias.objects.filter(team_uuid=team, code=code).exists():
-            raise ValidationError(f'Mã {code} đã gắn cho một nhân sự khác trong Team.')
-        try:
-            with transaction.atomic():
-                row = AdsCodeAlias.objects.create(team_uuid=team, code=code, employee_uuid=employee['uuid'],
-                                                  created_by=request.auth['employee_uuid'])
-                Audit.objects.create(actor_uuid=request.auth['employee_uuid'], action='ads_code_added', kind='google',
-                                     object_uuid=row.pk, before={}, after={'code': code, 'employee': str(employee['uuid'])})
-                from .ads_code_fix import release_code  # ADR-0122: orders shown under the code move to the person
-                release_code(team, code, employee['uuid'], employee.get('name', ''))
-        except IntegrityError:
-            raise ValidationError(f'Mã {code} đã gắn cho một nhân sự khác trong Team.')
-        return Response({'codes': codes_payload(request.auth, team)}, status=201)
+        scope(request, data.get('team'), write=True)
+        # ADR-0128 (user 03/12/2026): a person is recognised only by the Ads code on their ERP profile.
+        raise PermissionDenied(ERP_ONLY)
 
 
 class GoogleAdsCodeView(APIView):
@@ -116,16 +96,9 @@ class GoogleAdsCodeView(APIView):
         row = AdsCodeAlias.objects.filter(pk=uuid).first()
         if not row:
             raise NotFound('Không tìm thấy mã Ads.')
-        team = scope(request, str(row.team_uuid), write=True)
-        if left(people(request.auth, team).get(str(row.employee_uuid))):
-            raise ValidationError(f'Mã {row.code} đã xóa sổ: người này đã nghỉ, mã không gỡ và không cấp lại.')
-        if row.created_by == ERP_SOURCE:
-            raise ValidationError(f'Mã {row.code} lấy từ hồ sơ nhân sự ERP. Sửa hoặc xóa ở ô Mã Ads trong hồ sơ.')
-        with transaction.atomic():
-            Audit.objects.create(actor_uuid=request.auth['employee_uuid'], action='ads_code_removed', kind='google',
-                                 object_uuid=row.pk, before={'code': row.code, 'employee': str(row.employee_uuid)}, after={})
-            row.delete()
-        return Response({'codes': codes_payload(request.auth, team)})
+        scope(request, str(row.team_uuid), write=True)
+        # ADR-0128: the codes already in the table stay (removing one would move its past numbers); ERP edits its own.
+        raise PermissionDenied(ERP_ONLY)
 
 
 class AdsCodeFixesView(APIView):

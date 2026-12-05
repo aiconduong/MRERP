@@ -142,7 +142,7 @@ class AttributionTests(TestCase):
         from .ads_code_fix import code_person
         report=WebcakeReportOrder.objects.get(state='accepted')
         self.assertEqual((report.binding.attribution_key,str(report.binding.employee_uuid)),('code:ZZZ',code_person(self.c['report_webhook']['team_uuid'],'ZZZ')))
-        self.assertEqual(Order.objects.get().employee_name,'Nhân sự mới · ZZZ')
+        self.assertEqual(Order.objects.get().employee_name,'Chưa nhận diện · ZZZ')
 
     def test_held_mismatch_group_partial_batch_idempotent(self):
         self.held(*range(101,106));g=self.groups()[0]

@@ -89,7 +89,7 @@ class AdversarialAuthorizationTests(TestCase):
         response = self.client.get('/api/v1/crm/reports/')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['metrics']['count'], 1)
-        self.assertEqual(response.data['metrics']['value'], 100)
+        self.assertEqual(response.data['metrics']['value'], 90)  # ADR-0075: 90%
         response = self.client.get('/api/v1/crm/exports/orders/')
         self.assertEqual(response.status_code, 200)
         rows = list(load_workbook(BytesIO(response.content), read_only=True).active.values)

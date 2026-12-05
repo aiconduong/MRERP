@@ -81,13 +81,13 @@ class MultiTeamTests(sim.GoogleOnboardingTests):
 
     def test_campaign_named_with_another_teams_ads_code_stays_in_its_own_team(self):
         """26/11/2026 (each Team its own code table): a Trend account running "THGG - …" (THGG is a Thái Ads code)
-        is Trend money: a Trend "Nhân sự mới · THGG" row, never Thái's."""
+        is Trend money: Trend's "Chưa nhận diện" row (ADR-0128), never Thái's."""
         self.setup_three_teams()
         self.sim.cost = {('5551000001', '2026-11-19', 'THGG - VIT - PILLOW'): 5_000_000}
         google_sync.tick(datetime(2026, 11, 19, 9, 5, tzinfo=VN))
         trend, thai = self.report('TREND_ADS', 'GG'), self.report('THAILAND', 'GG')
         self.assertEqual(Decimal(trend['metrics']['ad_cost']), Decimal(5 * 26638))
-        self.assertIn('Nhân sự mới · THGG', {p['name'] for p in trend['groups']['employee_uuid']})
+        self.assertIn('Chưa nhận diện', {p['name'] for p in trend['groups']['employee_uuid']})
         self.assertIsNone(self.person_cost(thai, 'MRE300'))
 
     def test_unknown_code_goes_to_unassigned_of_its_own_team_only(self):
@@ -111,26 +111,25 @@ class MultiTeamTests(sim.GoogleOnboardingTests):
 
 
 class FacebookNewCodeTests(sim.FacebookOnboardingTests):
-    """User 26/11/2026: like Google, a Facebook campaign whose code no person carries yet (Malaysia GIANG / DAT) shows
-    as "Nhân sự mới · CODE" on the web report, and mapping the code in the Team's Ads code table moves its cost
-    to that person. Totals never change."""
+    """ADR-0128 (user 03/12/2026): a Facebook campaign whose code no ERP profile holds yet (Malaysia GIANG) counts in
+    the Team's one "Chưa nhận diện" row; once the code is on an ERP profile its cost moves to that person. Totals
+    never change."""
     def rows(self, team_code):
         data = self.report(team_code)
         return {p['name']: p for p in data['groups']['employee_uuid']}, data
 
-    def test_unknown_facebook_code_is_a_new_person_row_then_follows_the_code_table(self):
-        from .models import AdsCodeAlias
+    def test_unknown_facebook_code_is_unrecognised_then_follows_the_erp_code(self):
         team = self.plug_bm('MALAYSIA', [('act_701', 'USD', 'Asia/Kuala_Lumpur')])
         self.ceo_rule('MALAYSIA', [('act_701', 'USD', '26250')])
         self.read(team, 'act_701', [('1', 'GIANG-VIT-LAMP-22/11', '10', 'GIANG'), ('2', 'MRE401 - VIT - FAN', '2', 'MRE401')])
         people, data = self.rows('MALAYSIA')
-        self.assertEqual((people['Nhân sự mới · GIANG']['new_code'], people['Nhân sự mới · GIANG']['new_since']), ('GIANG', '2026-11-19'))
-        self.assertEqual(Decimal(people['Nhân sự mới · GIANG']['ad_cost']), Decimal(10 * 26250))
+        self.assertFalse(any(n.startswith('Nhân sự mới') for n in people))
+        self.assertEqual(Decimal(people['Chưa nhận diện']['ad_cost']), Decimal(10 * 26250))
         total = Decimal(str(data['metrics']['ad_cost']))
         self.assertEqual(total, Decimal(12 * 26250))
-        AdsCodeAlias.objects.create(team_uuid=team, code='GIANG', employee_uuid=BY_CODE['MRE400']['uuid'], created_by=BY_CODE['MRE400']['uuid'])
+        sim.erp_code(team, 'GIANG', BY_CODE['MRE400']['uuid'])
         people, data = self.rows('MALAYSIA')
-        self.assertNotIn('Nhân sự mới · GIANG', people)
+        self.assertNotIn('Chưa nhận diện', people)
         mapped = next(p for p in data['groups']['employee_uuid'] if p['employee_uuid'] == BY_CODE['MRE400']['uuid'])
         self.assertEqual(Decimal(mapped['ad_cost']), Decimal(10 * 26250))
         self.assertEqual(Decimal(str(data['metrics']['ad_cost'])), total)

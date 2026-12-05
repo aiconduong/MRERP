@@ -212,6 +212,15 @@ def evaluate(row, c, ctx):
             code, error = '/'.join(sorted(found)), 'conflicting_ads_code'
     evidence['radio_code'] = code or ''
     radio = {e['uuid']:e for e in refs if e['code'].strip().upper()==code}
+    if not code and not error:
+        # ADR-0139 (user 04/12/2026: "Mã Ads trước, page sau"): an order with no Ads code at all goes to the person who
+        # holds its page by hand on "Page theo nhân sự", for orders created after the page was added.
+        from .staff_pages import page_holder
+        holder = page_holder(c['team_uuid'], row.payload, c.get('source_timezone'))
+        match = [e for e in refs if str(e['uuid']) == holder] if holder else []
+        if match:
+            radio = {match[0]['uuid']: match[0]}
+            evidence['page_holder'] = holder
     if not error and len(radio)==1:
         person=next(iter(radio.values()))
         evidence['radio']={'uuid':person['uuid'],'code':person['code'],'name':person['name']}

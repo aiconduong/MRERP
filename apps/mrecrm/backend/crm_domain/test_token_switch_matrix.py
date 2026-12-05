@@ -58,7 +58,8 @@ class FakeMeta:
         yield from rows(self.token)
 
 
-class TokenSwitchMatrix(TestCase):
+class TokenSwitchHarness(TestCase):
+    """Reader + CRM plumbing shared with test_multi_token (ADR-0124); no tests of its own."""
     def setUp(self):
         self.ctx = context('ceo')
         self.team, self.other = self.ctx['teams'][0]['uuid'], self.ctx['teams'][1]['uuid']
@@ -140,6 +141,8 @@ class TokenSwitchMatrix(TestCase):
     def available(self, team=None):
         return sorted(CampaignAccount.objects.filter(connection=self.source(team), available=True).values_list('account_id', flat=True))
 
+
+class TokenSwitchMatrix(TokenSwitchHarness):
     # -- journeys -------------------------------------------------------------------------------------------
     def test_leader_switches_back_and_forth_many_times_and_other_teams_never_move(self):
         self.as_role('leader', self.team)

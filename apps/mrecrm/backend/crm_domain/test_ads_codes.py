@@ -60,28 +60,25 @@ class AdsCodeTests(Base):
         self.assertEqual(Decimal(costs[(UNASSIGNED, '2026-11-19')]['ad_cost']), before)
         self.assertGreater(before, Decimal('525000'))
 
-    def test_leader_adds_lists_and_removes_a_code_with_audit(self):
+    def test_crm_lists_codes_but_no_longer_adds_or_removes_one(self):
+        """ADR-0128 (user 03/12/2026): the Ads code is filled on the ERP profile only; the CRM table is read-only and
+        the codes already in it stay (removing one would move its past numbers)."""
         r = self.client.get(URL, {'team': self.team})
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(r.json()['suggested'], ['EDUX', 'KHANHDN', 'TULT'])
-        self.assertIn(self.gg, {p['uuid'] for p in r.json()['people']})
         r = self.client.post(URL, {'team': self.team, 'code': ' tult ', 'employee': self.gg}, format='json')
-        self.assertEqual(r.status_code, 201, r.content)
-        self.assertEqual([(c['code'], c['employee_name']) for c in r.json()['codes']], [('TULT', 'Ads GG')])
-        self.assertNotIn('TULT', self.client.get(URL, {'team': self.team}).json()['suggested'])
-        uuid = r.json()['codes'][0]['uuid']
-        self.assertEqual(self.client.delete(f'{URL}{uuid}/').status_code, 200)
+        self.assertEqual(r.status_code, 403, r.content)
+        self.assertIn('hồ sơ nhân sự ERP', r.content.decode())
         self.assertFalse(AdsCodeAlias.objects.exists())
-        self.assertEqual(sorted(Audit.objects.filter(kind='google').values_list('action', flat=True)), ['ads_code_added', 'ads_code_removed'])
+        row = AdsCodeAlias.objects.create(team_uuid=self.team, code='TULT', employee_uuid=self.gg, created_by=self.lead)
+        self.assertEqual([(c['code'], c['employee_name']) for c in self.client.get(URL, {'team': self.team}).json()['codes']], [('TULT', 'Ads GG')])
+        self.assertEqual(self.client.delete(f'{URL}{row.pk}/').status_code, 403)
+        self.assertTrue(AdsCodeAlias.objects.filter(pk=row.pk).exists())
+        self.assertFalse(Audit.objects.filter(kind='google').exists())
 
-    def test_duplicate_code_outsider_and_bad_code_are_refused(self):
-        AdsCodeAlias.objects.create(team_uuid=self.other, code='TULT', employee_uuid=self.edu, created_by=self.lead)
-        # 26/11/2026: the same code in another Team is fine; twice in one Team is refused.
-        self.assertEqual(self.client.post(URL, {'team': self.team, 'code': 'TULT', 'employee': self.gg}, format='json').status_code, 201)
-        self.assertEqual(self.client.post(URL, {'team': self.team, 'code': 'TULT', 'employee': self.gg}, format='json').status_code, 400)
-        self.assertEqual(self.client.post(URL, {'team': self.team, 'code': 'DONGNT', 'employee': self.edu}, format='json').status_code, 400)
-        self.assertEqual(self.client.post(URL, {'team': self.team, 'code': 'A', 'employee': self.gg}, format='json').status_code, 400)
-        self.assertEqual(self.client.post(URL, {'team': self.team, 'code': 'X-Y', 'employee': self.gg}, format='json').status_code, 400)
+    def test_another_teams_leader_is_refused_before_anything(self):
+        self.assertEqual(self.client.post(URL, {'team': self.other, 'code': 'TULT', 'employee': self.edu}, format='json').status_code, 403)
+        self.assertFalse(AdsCodeAlias.objects.exists())
 
     def test_ads_staff_read_but_cannot_change(self):
         self.as_role('ads')
@@ -126,8 +123,7 @@ class FormerPeopleTests(Base):
         self.assertIn(self.gone, {p['uuid'] for p in listing['people'] if p['former']})
         self.assertNotIn('EDU cũ', {p['name'] for p in listing['people']})  # another Team's former people stay out
         r = self.client.delete(f"{URL}{row['uuid']}/")
-        self.assertEqual(r.status_code, 400)
-        self.assertIn('xóa sổ', str(r.content.decode()))
+        self.assertEqual(r.status_code, 403)
         self.assertTrue(AdsCodeAlias.objects.filter(code='KHANHDN').exists())
 
 
@@ -144,9 +140,9 @@ class FormerPeopleReportFilterTests(TestCase):
         self.assertEqual([r['employee_uuid'] for r in ranking['results']], ['a'])
 
 
-class NewCodeRowTests(Base):
-    """User 26/11/2026: each unmapped Ads code gets its own "Nhân sự mới · CODE" row in the GG table instead of one
-    shared "Chưa phân bổ" row; the costs of the rows still add up to the same Team total."""
+class UnrecognizedRowTests(Base):
+    """ADR-0128 (user 03/12/2026): every Ads code no ERP profile holds yet is in the Team's one "Chưa nhận diện" row
+    (no row per code any more); the rows still add up to the same Team total."""
     def gg_report(self):
         from . import cpqc
         def sheet(params, ctx, details=True):
@@ -156,47 +152,29 @@ class NewCodeRowTests(Base):
                 patch('crm_domain.sheet_history.apply', side_effect=lambda r, *a, **k: r):
             return cpqc._report_cpqc({'team': self.team, 'from': '2026-11-19', 'to': '2026-11-19', 'unit': 'GG'}, {**self.ctx, 'role': 'leader'})
 
-    def test_each_unmapped_code_is_its_own_row_and_totals_do_not_change(self):
+    def test_unknown_codes_share_one_row_and_totals_do_not_change(self):
         AdsCodeAlias.objects.create(team_uuid=self.team, code='TULT', employee_uuid=self.gg, created_by=self.lead)
         GoogleAdsCampaignDay.objects.create(account=self.account, campaign_id='4', name=' - VIT - NO CODE',
                                             status='ENABLED', date=date(2026, 11, 19), cost_micros=1_000_000, currency='USD',
                                             source_revision='r' * 64, fetched_at=timezone.now())
         result = self.gg_report()
         rows = {p['name']: p for p in result['groups']['employee_uuid']}
-        self.assertIn('Nhân sự mới · EDUX', rows)
-        self.assertIn('Nhân sự mới · KHANHDN', rows)
-        self.assertEqual((rows['Nhân sự mới · EDUX']['new_code'], rows['Nhân sự mới · EDUX']['new_since']), ('EDUX', '2026-11-19'))
-        # ADR-0122: the row carries the code's stand-in person, so orders counted under the code land on it.
-        from .ads_code_fix import code_person
-        self.assertEqual(rows['Nhân sự mới · EDUX']['employee_uuid'], code_person(self.team, 'EDUX'))
-        self.assertEqual(Decimal(rows['Nhân sự mới · EDUX']['ad_cost']), Decimal('262500'))
-        # A campaign name without a code cannot name anyone: it stays in "Chưa phân bổ".
-        self.assertEqual(Decimal(rows['Chưa phân bổ']['ad_cost']), Decimal('26250'))
+        self.assertFalse(any(n.startswith('Nhân sự mới') for n in rows))
+        self.assertFalse(any(p.get('new_code') for p in result['groups']['employee_uuid']))
+        self.assertIsNone(rows['Chưa nhận diện']['employee_uuid'])
+        self.assertEqual(Decimal(rows['Chưa nhận diện']['ad_cost']), Decimal('262500') * 2 + Decimal('26250'))  # EDUX, KHANHDN, no code
         total = sum(Decimal(p['ad_cost'] or '0') for p in result['groups']['employee_uuid'])
         self.assertEqual(total, Decimal(str(result['metrics']['ad_cost'])))
         self.assertEqual(total, Decimal('262500') * 3 + Decimal('26250'))
 
-    def test_mapping_the_code_moves_the_row_to_the_person(self):
-        AdsCodeAlias.objects.create(team_uuid=self.team, code='EDUX', employee_uuid=self.gg, created_by=self.lead)
-        names = {p['name'] for p in self.gg_report()['groups']['employee_uuid']}
-        self.assertNotIn('Nhân sự mới · EDUX', names)
-        self.assertIn('Nhân sự mới · KHANHDN', names)
+    def test_the_erp_code_moves_the_cost_out_of_the_row(self):
+        from .test_team_onboarding_simulation import erp_code
+        erp_code(self.team, 'EDUX', self.gg)
+        rows = {p['name']: p for p in self.gg_report()['groups']['employee_uuid']}
+        self.assertEqual(Decimal(rows['Chưa nhận diện']['ad_cost']), Decimal('262500') * 2)  # KHANHDN, TULT
 
-    def test_new_code_fields_survive_the_sales_and_history_steps(self):
-        """Regression 26/11/2026: the Webcake sales and Sheet history steps rebuild each person row; they used five
-        fixed keys and dropped new_code / new_since, so the screen showed no ERP picker. Both now use person_refs."""
-        import inspect
-        from . import sheet_history, webcake_reporting
-        from .sheet_metrics import person_refs
-        row = next(p for p in self.gg_report()['groups']['employee_uuid'] if p.get('new_code') == 'EDUX')
-        kept = next(p for p in person_refs([row, {'key': 'k', 'employee_uuid': 'e', 'team_uuid': 't', 'employee_code': 'C', 'name': 'N'}]) if p['key'] == row['key'])
-        self.assertEqual((kept['new_code'], kept['new_since']), ('EDUX', '2026-11-19'))
-        self.assertIn('person_refs(', inspect.getsource(webcake_reporting.apply_report_sales))
-        self.assertIn('person_refs(', inspect.getsource(sheet_history.apply))
-
-    def test_new_code_rows_reach_the_web_response(self):
-        """Regression 26/11/2026: the report view's last filter (filter_ads_report) drops rows without an ERP person,
-        which removed the "Nhân sự mới" rows before they reached the screen. Tested through the real endpoint."""
+    def test_the_row_reaches_the_web_response(self):
+        """filter_ads_report drops rows without an ERP person; the Team's "Chưa nhận diện" row is kept (ADR-0128)."""
         from . import cpqc
         def sheet(params, ctx, details=True):
             return {'groups': {'employee_uuid': [], 'employee_date': []}}
@@ -205,8 +183,16 @@ class NewCodeRowTests(Base):
                                                           'from': '2026-11-19', 'to': '2026-11-19'})
         self.assertEqual(r.status_code, 200, r.content)
         people = {p['name']: p for p in r.data['groups']['employee_uuid']}
-        self.assertEqual((people['Nhân sự mới · EDUX']['new_code'], people['Nhân sự mới · EDUX']['new_since']), ('EDUX', '2026-11-19'))
-        self.assertIn('Nhân sự mới · KHANHDN', people)
-        days = [d for d in r.data['groups']['employee_date'] if d.get('new_code') == 'EDUX']
-        self.assertEqual(len(days), 1)
-        self.assertNotIn('Chưa phân bổ', people)  # the shared unassigned row stays hidden, as before
+        self.assertEqual(Decimal(people['Chưa nhận diện']['ad_cost']), Decimal('262500') * 3)
+        self.assertEqual(len([d for d in r.data['groups']['employee_date'] if d['key'].endswith('/__unassigned__')]), 1)
+
+    def test_ads_staff_never_get_the_row(self):
+        from . import cpqc
+        def sheet(params, ctx, details=True):
+            return {'groups': {'employee_uuid': [], 'employee_date': []}}
+        ctx = {**self.ctx, 'role': 'ads', 'employee_uuid': self.gg, 'team_read_access': False}
+        with patch.object(cpqc, 'report_sheet', sheet), \
+                patch('crm_domain.webcake_reporting.apply_report_sales', side_effect=lambda r, *a, **k: r), \
+                patch('crm_domain.sheet_history.apply', side_effect=lambda r, *a, **k: r):
+            result = cpqc._report_cpqc({'team': self.team, 'from': '2026-11-19', 'to': '2026-11-19', 'unit': 'GG'}, ctx)
+        self.assertNotIn('Chưa nhận diện', {p['name'] for p in result['groups']['employee_uuid']})
