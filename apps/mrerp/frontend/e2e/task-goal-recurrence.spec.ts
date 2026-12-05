@@ -47,7 +47,7 @@ test('Leader tạo Goal và recurring Task, Staff submit, Leader accept', async 
   await expect(leaderTask.getByText('brief.txt', { exact: true })).toBeVisible()
 
   await page.getByLabel('Xem theo vai trò debug').selectOption('staff.demo')
-  await expect(page.getByRole('button', { name: 'Mở hồ sơ của Nguyễn Minh Anh' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tài khoản của Nguyễn Minh Anh' })).toBeVisible()
   await page.getByRole('button', { name: 'Giao việc & Tiến độ', exact: true }).click()
   await page.getByRole('button', { name: `Xem việc ${taskTitle}`, exact: true }).click()
   const staffTask = page.locator('.task-detail')
@@ -62,7 +62,7 @@ test('Leader tạo Goal và recurring Task, Staff submit, Leader accept', async 
   await expect(staffTask).toHaveAttribute('aria-busy', 'false')
 
   await page.getByLabel('Xem theo vai trò debug').selectOption('leader.demo')
-  await expect(page.getByRole('button', { name: 'Mở hồ sơ của Lê Quốc Huy' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tài khoản của Lê Quốc Huy' })).toBeVisible()
   await page.getByRole('button', { name: 'Giao việc & Tiến độ', exact: true }).click()
   await page.getByRole('button', { name: `Xem việc ${taskTitle}`, exact: true }).click()
   const reviewTask = page.locator('.task-detail')

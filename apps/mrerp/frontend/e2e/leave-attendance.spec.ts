@@ -41,7 +41,7 @@ test('Staff gửi đơn, Leader duyệt và HR thấy công bị ảnh hưởng'
   await expect(page.locator('.leave-ticket').filter({ hasText: updatedReason })).toBeVisible()
 
   await page.getByLabel('Xem theo vai trò debug').selectOption('leader.demo')
-  await expect(page.getByRole('button', { name: 'Mở hồ sơ của Lê Quốc Huy' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tài khoản của Lê Quốc Huy' })).toBeVisible()
   await page.getByRole('button', { name: 'Nghỉ & Công', exact: true }).click()
   await page.getByRole('button', { name: /Cần duyệt/ }).click()
   const reviewTicket = page.locator('.leave-ticket').filter({ hasText: updatedReason })
@@ -51,7 +51,7 @@ test('Staff gửi đơn, Leader duyệt và HR thấy công bị ảnh hưởng'
   await expect(page.locator('.leave-ticket').filter({ hasText: updatedReason })).toHaveCount(0)
 
   await page.getByLabel('Xem theo vai trò debug').selectOption('hr.demo')
-  await expect(page.getByRole('button', { name: 'Mở hồ sơ của Trần Thu Trang' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tài khoản của Trần Thu Trang' })).toBeVisible()
   await page.getByRole('button', { name: 'Nghỉ & Công', exact: true }).click()
   await expect(page.getByText('Tham khảo cho HR',{exact:true})).toHaveCount(0)
   await expect(page.getByRole('button',{name:'Xem công dự kiến',exact:true})).toHaveCount(0)

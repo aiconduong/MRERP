@@ -29,8 +29,7 @@ test('Manager switches back to the previous token after confirming', async ({ pa
   await routes(page, state)
   await page.goto('/crm/webcake?team=edu&tab=cpqc')
   const panel = page.locator('section.cpqc-source')
-  await expect(panel).toContainText('Token trước đó')
-  await expect(panel).toContainText('f1f2f3f4')
+  await expect(panel).toContainText('Token trước: mã f1f2f3f4')
   await panel.getByRole('button', { name: 'Quay lại token trước' }).click()
   const confirm = panel.getByRole('group', { name: 'Xác nhận quay lại token trước' })
   await panel.screenshot({ path: '../../../tmp/token-restore/panel.png' })
@@ -38,7 +37,7 @@ test('Manager switches back to the previous token after confirming', async ({ pa
   await confirm.getByRole('button', { name: 'Xác nhận quay lại' }).click()
   await expect(panel.getByRole('status').filter({ hasText: 'Đã quay lại token trước' })).toBeVisible()
   expect(state.posts).toEqual([{ team: 'edu', action: 'restore' }])
-  await expect(panel).toContainText('a1b2c3d4')  // the replaced token is now the previous one
+  await expect(panel).toContainText('Token trước: mã a1b2c3d4')  // the replaced token is now the previous one
 })
 
 test('No previous token or no right: nothing to switch back to', async ({ page }) => {
@@ -46,12 +45,12 @@ test('No previous token or no right: nothing to switch back to', async ({ page }
   await routes(page, state)
   await page.goto('/crm/webcake?team=edu&tab=cpqc')
   const panel = page.locator('section.cpqc-source')
-  await expect(panel).toContainText('Token trước đó')
-  await expect(panel).toContainText('Chưa có')
+  await expect(panel.getByRole('group', { name: 'Token 1' })).toBeVisible()
+  await expect(panel).not.toContainText('Token trước:')
   await expect(panel.getByRole('button', { name: 'Quay lại token trước' })).toHaveCount(0)
   state.canConfigure = false; state.previous = true
   await page.reload()
   await expect(panel).toContainText('Token chung')
-  await expect(panel).not.toContainText('Token trước đó')
+  await expect(panel).not.toContainText('Token trước:')
   await expect(panel.getByRole('button', { name: 'Quay lại token trước' })).toHaveCount(0)
 })

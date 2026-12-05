@@ -17,7 +17,7 @@ async function persona(page: Page, username: string) {
   const response = page.waitForResponse(r => r.url().includes('/api/v1/auth/debug') && r.request().method() === 'POST')
   await page.getByLabel('Xem theo vai trò debug').selectOption(username)
   expect((await response).ok()).toBeTruthy()
-  await expect(page.getByRole('heading', { name: 'Tổng quan', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Bảng tin', exact: true })).toBeVisible()
 }
 async function capture(page: Page, name: string) {
   await page.evaluate(() => window.scrollTo(0, 0))
