@@ -6,7 +6,7 @@ import { createServer as createHttpsServer } from 'node:https'
 import type { Duplex } from 'node:stream'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { MetaClient, MetaError, SOURCE_PATTERN, check_period, clock, log, token_value, type MetaClientOptions, type Params } from './meta.js'
+import { MetaClient, MetaError, SOURCE_PATTERN, check_period, clock, log, shared, token_value, type MetaClientOptions, type Params } from './meta.js'
 import { begin, lookup, type Run } from './cost_run.js'
 import { read_cost_group } from './cost_group.js'
 import { describe } from './source_info.js'
@@ -383,6 +383,11 @@ export const Handler: Handler = {
   async do_GET(request, reply) {
     if (request.names.some(key => ['content-length', 'transfer-encoding', ...OVERRIDES].includes(key.toLowerCase()))) {
       return reply(400, { code: 'invalid_data' })
+    }
+    // ADR-0144: the last usage Meta reported; answered from memory, no Meta request, no token.
+    if (request.path === '/v1/usage') {
+      const pacer = shared.PACER
+      return reply(200, pacer.snapshot ? pacer.snapshot() : { measured_at: null, app: null, business: null, ad_account: null, interval: pacer.interval, wait_until: null, accounts: [] })
     }
     if (SLOTS.used >= SLOTS.size) return reply(429, { code: 'rate_limit' })
     SLOTS.used++

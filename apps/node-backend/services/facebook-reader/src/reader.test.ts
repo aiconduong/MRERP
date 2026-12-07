@@ -283,6 +283,40 @@ describe('PacerTests', () => {
     expect(error.retry_after).toBeGreaterThanOrEqual(600)
   })
 
+  it('test_usage_snapshot_keeps_numbers_per_account_only', async () => {
+    const p = new meta.RequestPacer()
+    clock()
+    meta.clock.time = () => 1_700_000_000
+    p.observe({ 'X-App-Usage': '{"call_count":62}', 'X-Ad-Account-Usage': '{"acc_id_util_pct":86.04}' }, 'act_123/insights')
+    p.observe({ 'X-Business-Use-Case-Usage': '{"999":[{"total_time":4,"estimated_time_to_regain_access":0}]}' }, 'me/adaccounts')
+    p.defer(120)
+    const snap = p.snapshot()
+    expect(snap).toMatchObject({ app: 62, business: 4, ad_account: 86, interval: 30, accounts: [{ account: 'act_123', usage: 86 }] })
+    expect(snap.wait_until).toBe(new Date((1_700_000_000 + 120) * 1000).toISOString())
+    expect(JSON.stringify(snap)).not.toMatch(/http|token|graph/i)
+    meta.clock.time = () => 1_700_000_000 + 25 * 3600
+    expect(p.snapshot().accounts).toEqual([])
+    expect(p.snapshot().wait_until).toBeNull()
+  })
+
+  it('test_usage_route_answers_from_memory_without_meta', async () => {
+    const p = new meta.RequestPacer()
+    clock()
+    p.observe({ 'X-App-Usage': '{"call_count":91}' }, 'act_9/campaigns')
+    meta.shared.PACER = p
+    const fetch = vi.fn()
+    meta.transport.fetch = fetch as any
+    server.deps.token_value = () => { throw new Error('no token read') }
+    const replies: [number, any][] = []
+    await server.Handler.do_GET({ method: 'GET', path: '/v1/usage', names: [], header: () => undefined, count: () => 0, body: async () => Buffer.alloc(0) }, (s, d) => replies.push([s, d]))
+    expect(replies[0][0]).toBe(200)
+    expect(replies[0][1]).toMatchObject({ app: 91, interval: 60 })
+    expect(fetch).not.toHaveBeenCalled()
+    const other: [number, any][] = []
+    await server.Handler.do_GET({ method: 'GET', path: '/v1/usage?x=1', names: [], header: () => undefined, count: () => 0, body: async () => Buffer.alloc(0) }, (s, d) => other.push([s, d]))
+    expect(other[0][0]).toBe(502)
+  })
+
   it('test_network_elapsed_is_not_waited_again', async () => {
     const p = new meta.RequestPacer()
     const { value } = clock()

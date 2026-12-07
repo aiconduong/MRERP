@@ -47,6 +47,7 @@ import { EmployeeRefreshView } from './employee_cpqc.js'
 import { CollectionsView, CollectionActionView } from './campaign_collection.js'
 import { ScheduleView, ScheduleRunView } from './campaign_schedule.js'
 import { ReportFreshnessView, WebcakeFreshnessView } from './report_freshness.js'
+import { ApiQuotaView } from './api_quota.js'
 import { FacebookConfigurationView } from './facebook_configuration.js'
 import { CostDetailsView } from './campaign_costs.js'
 import { RewardsLeaderboardView } from './rewards_leaderboard.js'
@@ -104,6 +105,7 @@ export function crm_domain_urls(app: App): void {
   app.mount('/api/v1/crm/webcake-test/result/', WebcakeTestResultView)
   app.mount('/api/v1/crm/webcake-test/receipts/<uuid:uuid>/reprocess/', WebcakeTestReprocessView)
   app.mount('/api/v1/crm/reports/freshness/', ReportFreshnessView)
+  app.mount('/api/v1/crm/reports/api-quota/', ApiQuotaView) // ADR-0144
   app.mount('/api/v1/crm/reports/webcake-version/', WebcakeFreshnessView)
   app.mount('/api/v1/crm/company-orders/<uuid:uuid>/price/', CompanyOrderPriceView) // OrderPriceView with {"source": True}
   app.mount('/api/v1/crm/orders/<uuid:uuid>/price/', OrderPriceView)

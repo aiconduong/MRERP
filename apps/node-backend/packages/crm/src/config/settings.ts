@@ -101,6 +101,7 @@ export function crm_settings(env: Env = process.env, base_dir: string = process.
   CELERY_BEAT_SCHEDULE['crm-continue-insights'] = { task: 'crm_domain.dispatch_collections', schedule: 10.0 }
   CELERY_BEAT_SCHEDULE['crm-daily-schedules'] = { task: 'crm_domain.run_schedules', schedule: 60.0 }
   CELERY_BEAT_SCHEDULE['crm-webcake-inbox'] = { task: 'crm_domain.process_webcake_receipts', schedule: 15.0 }
+  CELERY_BEAT_SCHEDULE['crm-api-quota'] = { task: 'crm_domain.sample_api_quota', schedule: 60.0 } // ADR-0144
   return {
     BASE_DIR: base_dir, APP_ENV, DEBUG: false,
     MRERP_SESSION_COOKIE_NAME: get('MRERP_SESSION_COOKIE_NAME', 'sessionid'),

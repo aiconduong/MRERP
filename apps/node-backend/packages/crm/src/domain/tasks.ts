@@ -78,4 +78,5 @@ export const TASKS: Record<string, TaskFn> = {
   'crm_domain.run_schedules': lazy(() => import('./campaign_schedule.js'), 'run_schedules'),
   'crm_domain.run_one_schedule': lazy(() => import('./campaign_schedule.js'), 'run_one_schedule'),
   'crm_domain.publish_scheduled_collection': lazy(() => import('./campaign_schedule.js'), 'publish_scheduled_collection'),
+  'crm_domain.sample_api_quota': lazy(() => import('./api_quota.js'), 'sample_api_quota'), // ADR-0144
 }

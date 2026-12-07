@@ -1,5 +1,11 @@
 # Contract MRECRM local
 
+## Hạn mức API trong CPQC của Team — ADR-0144, 07/12/2026
+
+- Cấu hình kết nối → Team → CPQC có hai tab: "Nguồn CPQC" (giữ nguyên) và "Hạn mức API". CEO, Leader (Team mình) và Kế toán xem; server từ chối vai khác.
+- `GET /api/v1/crm/reports/api-quota/?team=` chỉ đọc, giữ 30 giây: tài khoản Facebook/Google của Team (% hạn mức riêng, lần đọc gần nhất, có số đến ngày nào, trạng thái), hạn mức chung (app, BM, nhịp đọc, giờ Meta cho chạy lại) và chuỗi 24 giờ theo 10 phút.
+- Bộ đọc Facebook có `GET /v1/usage` (mTLS): số Meta báo ở lần gọi gần nhất, chỉ %, giây, giờ và mã `act_`; không gọi Meta, không có token hay URL. Worker CRM lấy mẫu mỗi phút (`crm_domain.sample_api_quota`) vào `crm_domain_apiquotasample`, giữ 7 ngày.
+
 ## Tỷ lệ Tổng kỳ — cập nhật tiếp 11/11/2026
 
 Theo yêu cầu mới nhất, `metrics` và tổng kỳ từng nhân sự/Team dùng tổng CPQC / tổng doanh thu đang hiển thị × 100, cùng điều kiện dữ liệu và màu với tổng ngày; không lấy trung bình tỷ lệ ngày. Thay giới hạn tổng kỳ ở mục trước đó, giữ nguyên điều kiện bảng xếp hạng. Không đổi tiền, số đơn, cờ thiếu dữ liệu hoặc schema. `RATIO_VERSION=daily-and-period-observed-sales-v4` làm mới cache và bảng đang mở.

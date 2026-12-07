@@ -17,7 +17,7 @@ describe('task registry', () => {
     expect(Object.keys(CRM_TASKS).sort()).toEqual([
       'crm_domain.advance_collection', 'crm_domain.collect_campaigns', 'crm_domain.collect_facebook', 'crm_domain.dispatch_collections',
       'crm_domain.process_webcake_receipts', 'crm_domain.publish_employee_collection', 'crm_domain.publish_scheduled_collection',
-      'crm_domain.purge_sources', 'crm_domain.run_one_schedule', 'crm_domain.run_schedules',
+      'crm_domain.purge_sources', 'crm_domain.run_one_schedule', 'crm_domain.run_schedules', 'crm_domain.sample_api_quota',
     ])
   })
 

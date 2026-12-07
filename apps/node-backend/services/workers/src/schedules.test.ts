@@ -9,6 +9,7 @@ describe('CRM beat (crm_config/settings.py, posfix-20261204)', () => {
       { id: 'crm-continue-insights', task: 'crm_domain.dispatch_collections', args: [], repeat: { every: 10_000 } },
       { id: 'crm-daily-schedules', task: 'crm_domain.run_schedules', args: [], repeat: { every: 60_000 } },
       { id: 'crm-webcake-inbox', task: 'crm_domain.process_webcake_receipts', args: [], repeat: { every: 15_000 } },
+      { id: 'crm-api-quota', task: 'crm_domain.sample_api_quota', args: [], repeat: { every: 60_000 } },
     ])
   })
 
@@ -18,10 +19,11 @@ describe('CRM beat (crm_config/settings.py, posfix-20261204)', () => {
 
   it('uses the CRM timezone', () => expect(CRM_TIMEZONE).toBe('Asia/Ho_Chi_Minh'))
 
-  it('prod crm-beat keeps only the two tasks of ops/vps/facebook_celery.py', () => {
+  it('prod crm-beat keeps the two tasks of ops/vps/facebook_celery.py plus the ADR-0144 quota sample', () => {
     expect(schedulerSpecs(crmProdBeatSchedule({ CRM_ENV: 'test' }), CRM_TIMEZONE)).toEqual([
       { id: 'crm-continue-insights', task: 'crm_domain.dispatch_collections', args: [], repeat: { every: 10_000 } },
       { id: 'crm-daily-schedules', task: 'crm_domain.run_schedules', args: [], repeat: { every: 60_000 } },
+      { id: 'crm-api-quota', task: 'crm_domain.sample_api_quota', args: [], repeat: { every: 60_000 } },
     ])
   })
 })

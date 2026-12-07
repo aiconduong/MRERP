@@ -74,6 +74,7 @@ describe('startRole', () => {
       ['crm-continue-insights', 'crm_domain.dispatch_collections', { every: 10_000 }],
       ['crm-daily-schedules', 'crm_domain.run_schedules', { every: 60_000 }],
       ['crm-webcake-inbox', 'crm_domain.process_webcake_receipts', { every: 15_000 }],
+      ['crm-api-quota', 'crm_domain.sample_api_quota', { every: 60_000 }],
     ])
     expect(d.consumed).toEqual([])
   })

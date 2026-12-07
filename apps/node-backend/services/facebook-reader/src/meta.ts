@@ -115,9 +115,25 @@ export interface Pacer {
   interval: unknown
   interval_float?: boolean
   wait(deadline: number): Promise<number>
-  observe(headers: unknown): void
+  observe(headers: unknown, path?: string): void
   defer(seconds: number, seconds_float?: boolean): void
+  snapshot?(): UsageSnapshot
 }
+
+/** ADR-0144: numbers only (percentages, seconds, times) plus the act_ id a percentage belongs to; never token or URL. */
+export interface UsageSnapshot {
+  measured_at: string | null
+  app: number | null
+  business: number | null
+  ad_account: number | null
+  interval: number
+  wait_until: string | null
+  accounts: { account: string; usage: number; at: string }[]
+}
+const USAGE_ACCOUNTS = 2000
+const USAGE_KEEP_MS = 24 * 3600_000
+const ACCOUNT_PATH = /^(act_\p{Nd}{1,40})(?:\/|$)/u
+const pct = (v: number) => Math.round(v * 10) / 10
 
 /** One budget for all reader requests, including permission and paging calls. */
 export class RequestPacer implements Pacer {
@@ -127,6 +143,10 @@ export class RequestPacer implements Pacer {
   interval_float = false
   observed_at = 0
   last_started: number | null = null
+  // ADR-0144 usage snapshot (wall clock ms); kept in memory only.
+  usage: { app: number | null; business: number | null; ad_account: number | null; at: number | null } = { app: null, business: null, ad_account: null, at: null }
+  account_usage = new Map<string, { usage: number; at: number }>()
+  wait_until_ms: number | null = null
 
   constructor(state_path: string | null = null) {
     this.state_path = state_path || null
@@ -175,7 +195,7 @@ export class RequestPacer implements Pacer {
     }
   }
 
-  observe(headers: unknown): void {
+  observe(headers: unknown, path?: string): void {
     const values: number[] = []
     const regain: number[] = []
     const visit = (value: unknown): void => {
@@ -200,6 +220,14 @@ export class RequestPacer implements Pacer {
     }
     const now = clock.monotonic()
     if (values.length) {
+      const wall = clock.time() * 1000
+      this.usage = { app: by_header.app ?? this.usage.app, business: by_header.business ?? this.usage.business, ad_account: by_header.ad_account ?? this.usage.ad_account, at: wall }
+      const account = path ? ACCOUNT_PATH.exec(path)?.[1] : undefined
+      if (account && by_header.ad_account !== undefined) {
+        this.account_usage.delete(account)
+        this.account_usage.set(account, { usage: by_header.ad_account, at: wall })
+        if (this.account_usage.size > USAGE_ACCOUNTS) this.account_usage.delete(this.account_usage.keys().next().value!)
+      }
       const usage = Math.max(...values)
       const previous = this.interval
       this.interval = usage >= 90 ? 60 : usage >= 80 ? 30 : usage >= 60 ? 15 : 5
@@ -216,14 +244,33 @@ export class RequestPacer implements Pacer {
       const anchor = this.last_started === null ? now : this.last_started
       this.next_at = Math.max(this.next_at, anchor + this.interval)
     }
-    if (regain.length) this.next_at = Math.max(this.next_at, now + Math.max(...regain))
+    if (regain.length) {
+      this.next_at = Math.max(this.next_at, now + Math.max(...regain))
+      this.wait_until_ms = Math.max(this.wait_until_ms ?? 0, clock.time() * 1000 + Math.max(...regain) * 1000)
+    }
     this.persist()
   }
 
   defer(seconds: number): void {
     if (30 > this.interval) { this.interval = 30; this.interval_float = false }
     this.next_at = Math.max(this.next_at, clock.monotonic() + seconds)
+    this.wait_until_ms = Math.max(this.wait_until_ms ?? 0, clock.time() * 1000 + seconds * 1000)
     this.persist()
+  }
+
+  snapshot(): UsageSnapshot {
+    const wall = clock.time() * 1000
+    const iso = (ms: number) => new Date(ms).toISOString()
+    const accounts: UsageSnapshot['accounts'] = []
+    for (const [account, item] of this.account_usage) if (wall - item.at <= USAGE_KEEP_MS) accounts.push({ account, usage: pct(item.usage), at: iso(item.at) })
+    const n = (v: number | null) => v === null ? null : pct(v)
+    return {
+      measured_at: this.usage.at === null ? null : iso(this.usage.at),
+      app: n(this.usage.app), business: n(this.usage.business), ad_account: n(this.usage.ad_account),
+      interval: this.interval,
+      wait_until: this.wait_until_ms !== null && this.wait_until_ms > wall ? iso(this.wait_until_ms) : null,
+      accounts,
+    }
   }
 }
 
@@ -373,7 +420,7 @@ export class MetaClient {
           // HTTPError
           const status = response.status
           const headers = response.headers
-          this.pacer.observe(headers)
+          this.pacer.observe(headers, path)
           const body = await read_body(response, 65536, timeout, () => controller.abort())
           let data: any
           try {
@@ -429,7 +476,7 @@ export class MetaClient {
           let raw: Uint8Array | null = null
           if (response && !failure) {
             try {
-              this.pacer.observe(response.headers)
+              this.pacer.observe(response.headers, path)
               raw = await read_body(response, MAX_BODY + 1, timeout, () => controller.abort())
             } catch (error) {
               if (error instanceof MetaError) throw error

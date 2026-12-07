@@ -37,6 +37,7 @@ export const TASK_OPTIONS: Record<string, TaskOptions> = {
   'crm_domain.collect_facebook': { acks_late: true, reject_on_worker_lost: true, soft_time_limit: 590, time_limit: 600 },
   'crm_domain.advance_collection': { acks_late: true, reject_on_worker_lost: true, soft_time_limit: 650, time_limit: 660 },
   'crm_domain.run_schedules': { soft_time_limit: 540, time_limit: 570 },
+  'crm_domain.sample_api_quota': { soft_time_limit: 25, time_limit: 30 },
   'crm_domain.run_one_schedule': { max_retries: 12 },
   'crm_domain.publish_scheduled_collection': { max_retries: 12 },
   'rewards_domain.sync_rankings': { soft_time_limit: 110, time_limit: 120 },
