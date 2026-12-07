@@ -71,11 +71,11 @@ export async function page_scope(team: unknown): Promise<Record<string, any>[]> 
   for (const p of (await db.query(
     `SELECT p.page_id::text AS page_id, p.config, c.policy, c.enabled, c.organization_id, c.employee_uuid::text AS employee_uuid
        FROM crm_domain_webcakeconnectedpage p JOIN crm_domain_webcakeemployeeconnection c ON c.uuid = p.connection_id
-      WHERE c.team_uuid::text = $1`, [String(team)])).rows) pages.set(p.page_id, p)
+      WHERE c.team_uuid = $1::uuid`, [String(team)])).rows) pages.set(p.page_id, p)
   const result: Record<string, any>[] = []
   for (const b of (await db.query(
     `SELECT id, page_id::text AS page_id, organization_id, employee_uuid::text AS employee_uuid
-       FROM crm_domain_webcakereportbinding WHERE team_uuid::text = $1 AND reporting_enabled ORDER BY page_id`, [String(team)])).rows) {
+       FROM crm_domain_webcakereportbinding WHERE team_uuid = $1::uuid AND reporting_enabled ORDER BY page_id`, [String(team)])).rows) {
     const p = pages.get(b.page_id)
     pages.delete(b.page_id)
     result.push({ page: b.page_id, org: b.organization_id, employee: b.employee_uuid, binding: String(b.id),
@@ -93,7 +93,7 @@ export async function ledger_versions(team: unknown, days: string[]): Promise<Re
   const db = currentDb()
   const receipts = (await db.query(
     `SELECT uuid, page_id, display_id, state, reason, employee_uuid, source_day::text AS source_day, payload_hash, review_version
-       FROM crm_domain_webcakewebhookinbox WHERE team_uuid::text = $1 AND (source_day = ANY($2::date[]) OR source_day IS NULL)
+       FROM crm_domain_webcakewebhookinbox WHERE team_uuid = $1::uuid AND (source_day = ANY($2::date[]) OR source_day IS NULL)
       ORDER BY uuid`, [String(team), days])).rows
     .map(r => [r.uuid, r.page_id, r.display_id, r.state, r.reason, strOrNone(r.employee_uuid), r.source_day, r.payload_hash, r.review_version])
   const reports = (await db.query(
@@ -102,12 +102,12 @@ export async function ledger_versions(team: unknown, days: string[]): Promise<Re
        FROM crm_domain_webcakereportorder o
        JOIN crm_domain_webcakereportbinding b ON b.id = o.binding_id
        JOIN crm_domain_webcakesourceorder s ON s.id = o.source_id
-      WHERE b.team_uuid::text = $1 AND o.date = ANY($2::date[]) ORDER BY o.id`, [String(team), days])).rows
+      WHERE b.team_uuid = $1::uuid AND o.date = ANY($2::date[]) ORDER BY o.id`, [String(team), days])).rows
     .map(r => [r.id, r.binding_id, r.source_id, r.date, r.state, r.reason, decStr(r.amount), r.currency, r.revision, r.normalized ?? null, r.shipping_fee ?? null])
   const unresolved = (await db.query(
     `SELECT u.uuid, u.fingerprint, u.reason FROM crm_domain_webcakeunresolveddelivery u
        JOIN crm_domain_webcakeemployeeconnection c ON c.uuid = u.connection_id
-      WHERE c.team_uuid::text = $1 ORDER BY u.uuid`, [String(team)])).rows.map(r => [r.uuid, r.fingerprint, r.reason])
+      WHERE c.team_uuid = $1::uuid ORDER BY u.uuid`, [String(team)])).rows.map(r => [r.uuid, r.fingerprint, r.reason])
   const out: Record<string, string> = {}
   for (const day of days) {
     out[day] = digest([receipts.filter(r => r[6] === null || r[6] === day), reports.filter(r => r[3] === day), unresolved])
@@ -160,14 +160,14 @@ export async function reconcile(run: Run, ctx: any): Promise<Record<string, any>
   if ([...scope.values()].some(x => !x.employee)) errors.push('page_owner_unresolved')
   if ((await db.query(
     `SELECT 1 FROM crm_domain_webcakeunresolveddelivery u JOIN crm_domain_webcakeemployeeconnection c ON c.uuid = u.connection_id
-      WHERE c.team_uuid::text = $1 LIMIT 1`, [team])).rows.length) errors.push('unresolved_delivery')
-  if ((await db.query('SELECT 1 FROM crm_domain_webcakewebhookinbox WHERE team_uuid::text = $1 AND source_day IS NULL LIMIT 1', [team])).rows.length) {
+      WHERE c.team_uuid = $1::uuid LIMIT 1`, [team])).rows.length) errors.push('unresolved_delivery')
+  if ((await db.query('SELECT 1 FROM crm_domain_webcakewebhookinbox WHERE team_uuid = $1::uuid AND source_day IS NULL LIMIT 1', [team])).rows.length) {
     errors.push('order_day_unresolved')
   }
   // Unknown pages in the workspace might belong to this Team; never guess.
   const other_pages = new Set((await db.query<{ page_id: string }>(
     `SELECT p.page_id::text AS page_id FROM crm_domain_webcakeconnectedpage p JOIN crm_domain_webcakeemployeeconnection c ON c.uuid = p.connection_id
-      WHERE NOT c.team_uuid::text = $1`, [team])).rows.map(r => r.page_id))
+      WHERE NOT c.team_uuid = $1::uuid`, [team])).rows.map(r => r.page_id))
   if ([...witnessed].some(p => !scope.has(p) && !other_pages.has(p))) errors.push('source_pages_unmapped')
   const keys = new Set<string>()
   const keyOf = (page: unknown, display: unknown) => JSON.stringify([String(page), String(display)])
@@ -249,13 +249,13 @@ export async function reconcile(run: Run, ctx: any): Promise<Record<string, any>
   const extra_days = new Set<string>()
   for (const rec of (await db.query(
     `SELECT page_id::text AS page_id, display_id, source_day::text AS source_day FROM crm_domain_webcakewebhookinbox
-      WHERE team_uuid::text = $1 AND source_day = ANY($2::date[])`, [team, days])).rows) {
+      WHERE team_uuid = $1::uuid AND source_day = ANY($2::date[])`, [team, days])).rows) {
     if (!keys.has(keyOf(rec.page_id, rec.display_id))) extra_days.add(rec.source_day)
   }
   for (const report of (await db.query(
     `SELECT b.page_id::text AS page_id, s.display_id, o.date::text AS date FROM crm_domain_webcakereportorder o
        JOIN crm_domain_webcakereportbinding b ON b.id = o.binding_id JOIN crm_domain_webcakesourceorder s ON s.id = o.source_id
-      WHERE b.team_uuid::text = $1 AND o.date = ANY($2::date[])`, [team, days])).rows) {
+      WHERE b.team_uuid = $1::uuid AND o.date = ANY($2::date[])`, [team, days])).rows) {
     if (!keys.has(keyOf(report.page_id, report.display_id))) extra_days.add(report.date)
   }
   const evidence: Record<string, any> = {}
@@ -361,7 +361,7 @@ export async function evidence_for(team: unknown, period: string[]): Promise<Rec
   const answer: Record<string, any> = {}
   const runs = (await currentDb().query(
     `SELECT uuid, scope, evidence, updated_at FROM crm_domain_webcakesalesreconciliation
-      WHERE team_uuid::text = $1 AND state = 'complete' AND date_from <= $2 AND until >= $3 ORDER BY created_at DESC`,
+      WHERE team_uuid = $1::uuid AND state = 'complete' AND date_from <= $2 AND until >= $3 ORDER BY created_at DESC`,
     [String(team), period[period.length - 1], new Date(Number(dayMin(period[0]) / 1000n)).toISOString()])).rows
   let ledger: Record<string, string> | null = null
   for (const run of runs) {
@@ -396,15 +396,15 @@ export async function _version(team: unknown, period: string[]): Promise<string>
   const t = String(team)
   const r = (await db.query(
     `SELECT COUNT(uuid)::int AS count, MAX(last_received_at) AS updated, SUM(review_version) AS review
-       FROM crm_domain_webcakewebhookinbox WHERE team_uuid::text = $1`, [t])).rows[0]
+       FROM crm_domain_webcakewebhookinbox WHERE team_uuid = $1::uuid`, [t])).rows[0]
   const receipts = { count: r.count, updated: pyStrUtc(r.updated), review: r.review === null ? null : Number(r.review) }
   const u = (await db.query(
     `SELECT COUNT(u.uuid)::int AS count, MAX(u.last_received_at) AS updated FROM crm_domain_webcakeunresolveddelivery u
-       JOIN crm_domain_webcakeemployeeconnection c ON c.uuid = u.connection_id WHERE c.team_uuid::text = $1`, [t])).rows[0]
+       JOIN crm_domain_webcakeemployeeconnection c ON c.uuid = u.connection_id WHERE c.team_uuid = $1::uuid`, [t])).rows[0]
   const unresolved = { count: u.count, updated: pyStrUtc(u.updated) }
   const runs = (await db.query(
     `SELECT uuid, state, updated_at FROM crm_domain_webcakesalesreconciliation
-      WHERE team_uuid::text = $1 AND date_from <= $2 AND until >= $3 ORDER BY uuid`,
+      WHERE team_uuid = $1::uuid AND date_from <= $2 AND until >= $3 ORDER BY uuid`,
     [t, period[period.length - 1], new Date(Number(dayMin(period[0]) / 1000n)).toISOString()])).rows
     .map(x => [x.uuid, x.state, pyStrUtc(x.updated_at)])
   return digest([await report_page_scope(team), receipts, unresolved, runs])
@@ -483,7 +483,7 @@ export const SalesReconciliationView = defineView({
     const team = ctx.query.team ?? null
     await require_team(ctx.auth, team, true)
     const run = (await currentDb().query(
-      'SELECT * FROM crm_domain_webcakesalesreconciliation WHERE team_uuid::text = $1 ORDER BY created_at DESC LIMIT 1', [String(team)])).rows[0] ?? null
+      'SELECT * FROM crm_domain_webcakesalesreconciliation WHERE team_uuid = $1::uuid ORDER BY created_at DESC LIMIT 1', [String(team)])).rows[0] ?? null
     return answer(public_(run), 200, NO_STORE)
   },
 
@@ -502,7 +502,7 @@ export const SalesReconciliationView = defineView({
       const { lock } = await import('./webcake_blacklist.js')
       await lock('webcake-reconciliation:' + team)
       const active = (await currentDb().query(
-        `SELECT * FROM crm_domain_webcakesalesreconciliation WHERE team_uuid::text = $1 AND state = ANY($2::text[]) ORDER BY uuid LIMIT 1`,
+        `SELECT * FROM crm_domain_webcakesalesreconciliation WHERE team_uuid = $1::uuid AND state = ANY($2::text[]) ORDER BY uuid LIMIT 1`,
         [team, ['queued', 'scanning', 'verifying']])).rows[0]
       if (active) return answer(public_(active), 202)
       const moment = fromDate(now())
