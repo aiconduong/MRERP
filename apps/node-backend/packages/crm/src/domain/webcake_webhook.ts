@@ -734,9 +734,12 @@ export async function process_pending(config: Record<string, any>): Promise<numb
     policies.set(k, policies.has(k) ? null : policy)
   }
   const db = currentDb()
+  // User 07/12/2026: orders of today and yesterday (Vietnam days) go first, so a month reload in the inbox
+  // never holds back the live report; older receipts keep their arrival order.
+  const recent = new Date(now().getTime() + 7 * 3600_000 - 86400_000).toISOString().slice(0, 10)
   let candidates: any[] = (await db.query(
     `SELECT * FROM crm_domain_webcakewebhookinbox WHERE page_id = ANY($1::uuid[]) AND state = 'pending' AND next_attempt_at <= $2
-      ORDER BY next_attempt_at, uuid LIMIT 200`, [pages, now()])).rows
+      ORDER BY (source_day >= $3::date) IS TRUE DESC, next_attempt_at, uuid LIMIT 200`, [pages, now(), recent])).rows
   const { prefetch_ads, cached_priority } = await import('./webcake_order_attribution.js')
   const { authorize } = await import('./webcake_sync.js')
   const allowed: any[] = []

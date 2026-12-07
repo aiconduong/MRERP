@@ -336,6 +336,19 @@ describe('WebhookTests', () => {
     expect(Number(reports[0].amount)).toBe(10000)
     expect(reports[0].reason).not.toBe('content_conflict')
   })
+
+  it('test_today_orders_go_before_a_reload_backlog', async () => {
+    // User 07/12/2026: a month reload filled the inbox and today's orders waited behind it.
+    for (let i = 0; i < 21; i++) {
+      await s.send({ display_id: 100 + i, phone_number: `09000001${String(i).padStart(2, '0')}`, inserted_at: '2026-01-20T03:00:00+00:00' })
+    }
+    await s.send({ display_id: 999, phone_number: '0900000999' })
+    await s.t.db.query("UPDATE crm_domain_webcakewebhookinbox SET next_attempt_at = now() - interval '1 hour' WHERE display_id <> '999'")
+    await s.process() // one round handles 20 receipts
+    const [today] = await s.q(INBOX + " WHERE display_id = '999'")
+    expect(today.state).not.toBe('pending')
+    expect((await s.q(INBOX + " WHERE state = 'pending'")).length).toBe(2)
+  })
 })
 
 describe('ConcurrentWebhookTests', () => {
