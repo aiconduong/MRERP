@@ -205,7 +205,7 @@ Data: every figure measured on prod VPS 07/12/2026; nothing synthetic.
 <main>
 <section class="hero" id="ket-qua">
   <h1>Backend MRERP đã chạy <span class="accent">Node.js</span> trên prod.</h1>
-  <p class="sub">ERP, CRM, worker và bộ đọc Facebook/Google trên <code>mrecom.vn</code> chuyển từ Django sang Node.js lúc 15:24 ngày 07/12/2026. App dừng 4 phút, dữ liệu nhân sự chép sang khớp hoàn toàn, các màn ERP nặng nhanh hơn 1,7–2,9 lần; Báo cáo chi phí CRM chậm hơn khoảng 35%.</p>
+  <p class="sub">ERP, CRM, worker và bộ đọc Facebook/Google trên <code>mrecom.vn</code> chuyển từ Django sang Node.js lúc 15:24 ngày 07/12/2026. App dừng 4 phút, dữ liệu nhân sự chép sang khớp hoàn toàn, các màn ERP nặng nhanh hơn 1,7–2,9 lần; Báo cáo chi phí CRM ngang Django sau bản sửa truy vấn.</p>
 
   <div class="cutover" role="img" aria-label="Dòng thời gian đổi bản: Django chạy tới 15:20, dừng 4 phút, Node.js chạy từ 15:24:56">
     <div class="cutover-head"><b>Đổi bản ngày 07/12/2026</b><span>Thời gian dừng app: 4 phút</span></div>
@@ -259,17 +259,17 @@ Data: every figure measured on prod VPS 07/12/2026; nothing synthetic.
     <div class="prow" role="row"><div class="name">Xuất CSV nhân sự</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:13.2%"></i></span><span class="v">0,5</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100.0%"></i></span><span class="v">3,8</span></div></div><div class="ratio dn">chậm 3,3 ms</div></div>
   </div>
 
-  <h3>Báo cáo chi phí CRM · CPQC từng Team, 01–07/12, cùng CSDL</h3>
+  <h3>Báo cáo chi phí CRM · CPQC từng Team, 01–07/12, cùng CSDL, trung vị 3 vòng, Node đã sửa truy vấn</h3>
   <div class="perf" role="table" aria-label="Báo cáo chi phí: Django và Node">
     <div class="prow head" role="row"><span role="columnheader">Team</span><span role="columnheader">Django · Node (ms)</span><span role="columnheader" style="text-align:right">Kết quả</span></div>
-    <div class="prow" role="row"><div class="name">Thái Lan</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100.0%"></i></span><span class="v">821</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:76.9%"></i></span><span class="v">632</span></div></div><div class="ratio up">nhanh ×1,3</div></div>
-    <div class="prow" role="row"><div class="name">BackOffice</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100.0%"></i></span><span class="v">351</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:64.3%"></i></span><span class="v">226</span></div></div><div class="ratio up">nhanh ×1,6</div></div>
-    <div class="prow" role="row"><div class="name">EDU</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:62.3%"></i></span><span class="v">380</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100.0%"></i></span><span class="v">610</span></div></div><div class="ratio dn">chậm ×1,6</div></div>
-    <div class="prow" role="row"><div class="name">Trend Ads</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:69.6%"></i></span><span class="v">421</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100.0%"></i></span><span class="v">605</span></div></div><div class="ratio dn">chậm ×1,4</div></div>
-    <div class="prow" role="row"><div class="name">Malaysia</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:40.1%"></i></span><span class="v">202</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100.0%"></i></span><span class="v">504</span></div></div><div class="ratio dn">chậm ×2,5</div></div>
-    <div class="prow" role="row"><div class="name">Sàn</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:51.6%"></i></span><span class="v">212</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100.0%"></i></span><span class="v">411</span></div></div><div class="ratio dn">chậm ×1,9</div></div>
-    <div class="prow" role="row"><div class="name">Trend Test</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:33.4%"></i></span><span class="v">155</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100.0%"></i></span><span class="v">463</span></div></div><div class="ratio dn">chậm ×3,0</div></div>
-    <div class="prow" role="row"><div class="name">Cả 7 Team</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:73.7%"></i></span><span class="v">2.544</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100.0%"></i></span><span class="v">3.451</span></div></div><div class="ratio dn">chậm ×1,4</div></div>
+    <div class="prow" role="row"><div class="name">Thái Lan</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100.0%"></i></span><span class="v">992</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:67.3%"></i></span><span class="v">668</span></div></div><div class="ratio up">nhanh ×1,5</div></div>
+    <div class="prow" role="row"><div class="name">Trend Ads</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100.0%"></i></span><span class="v">572</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:78.7%"></i></span><span class="v">450</span></div></div><div class="ratio up">nhanh ×1,3</div></div>
+    <div class="prow" role="row"><div class="name">EDU</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:72.9%"></i></span><span class="v">293</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100.0%"></i></span><span class="v">402</span></div></div><div class="ratio dn">chậm ×1,4</div></div>
+    <div class="prow" role="row"><div class="name">Malaysia</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100.0%"></i></span><span class="v">247</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:98.0%"></i></span><span class="v">242</span></div></div><div class="ratio eq">ngang</div></div>
+    <div class="prow" role="row"><div class="name">Trend Test</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:99.2%"></i></span><span class="v">247</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100.0%"></i></span><span class="v">249</span></div></div><div class="ratio eq">ngang</div></div>
+    <div class="prow" role="row"><div class="name">BackOffice</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:66.9%"></i></span><span class="v">216</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100.0%"></i></span><span class="v">323</span></div></div><div class="ratio dn">chậm ×1,5</div></div>
+    <div class="prow" role="row"><div class="name">Sàn</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:81.7%"></i></span><span class="v">197</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100.0%"></i></span><span class="v">241</span></div></div><div class="ratio dn">chậm ×1,2</div></div>
+    <div class="prow" role="row"><div class="name">Cả 7 Team</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100.0%"></i></span><span class="v">2.764</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:93.2%"></i></span><span class="v">2.575</span></div></div><div class="ratio eq">ngang</div></div>
   </div>
 
   <h3>RAM lúc 16:00, khi đang tải lại đơn tháng 12</h3>
@@ -332,7 +332,7 @@ Data: every figure measured on prod VPS 07/12/2026; nothing synthetic.
     <li><span class="pill neg">Kỹ thuật</span><div><b>Chưa có cách đổi cấu trúc bảng</b></div></li>
     <li><span class="pill neg">Kỹ thuật</span><div><b>Mã chưa lên GitHub, chưa có CI</b></div></li>
     <li><span class="pill neg">Kỹ thuật</span><div><b>Chưa có cảnh báo tự động</b></div></li>
-    <li><span class="pill neg">Kỹ thuật</span><div><b>Báo cáo chi phí CRM chậm hơn Django khoảng 35%</b></div></li>
+    <li><span class="pill neg">Kỹ thuật</span><div><b>Bản sửa tốc độ Báo cáo chi phí chưa lên prod (prod đang chậm hơn khoảng 10%)</b></div></li>
     <li><span class="pill idle">Đã biết</span><div><b>Chưa thử tải lớn trên prod</b></div></li>
     <li><span class="pill idle">Đã biết</span><div><b>Lệch nhỏ không ảnh hưởng màn hình</b></div></li>
     <li><span class="pill idle">Đã biết</span><div><b>4 tài khoản Google báo thiếu quyền</b></div></li>
@@ -354,7 +354,7 @@ Data: every figure measured on prod VPS 07/12/2026; nothing synthetic.
   </ol></div>
   <div class="phase"><h3>Sau đó</h3><ol>
     <li><b>Mở lại tính năng mới</b><span class="owner">Chủ sản phẩm</span></li>
-    <li><b>Tăng tốc Báo cáo chi phí CRM</b><span class="owner">Kỹ thuật</span></li>
+    <li><b>Đưa bản sửa tốc độ Báo cáo chi phí lên prod</b><span class="owner">Kỹ thuật</span></li>
     <li><b>Sửa các lệch nhỏ</b><span class="owner">Kỹ thuật</span></li>
     <li><b>Màn tra cứu lịch sử cũ nếu cần</b><span class="owner">Chủ sản phẩm quyết</span></li>
     <li><b>Đo tải giờ cao điểm</b><span class="owner">Kỹ thuật</span></li>
