@@ -1,0 +1,123 @@
+// Port of leave_domain/test_approver_routing.py (LeaveApproverRoutingTests).
+import { randomUUID } from 'node:crypto'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { type Seeded, count, rows, seeded } from './test_support_b.js'
+
+type Name = 'staff' | 'leader' | 'hr' | 'ceo' | 'other'
+
+describe('LeaveApproverRoutingTests', () => {
+  let s: Seeded
+  beforeEach(async () => { s = await seeded() })
+
+  const actor = (name: Name) => s.as(s.users[name])
+  const create = async (name: Name = 'staff', extra: Record<string, unknown> = {}) => {
+    await actor(name)
+    return s.t.client.post('/api/v1/leave/requests/', { start_date: '2026-11-02', end_date: '2026-11-02', reason: 'Nghỉ riêng', ...extra })
+  }
+  const options = async (name: Name) => { await actor(name); return s.t.client.get('/api/v1/leave/requests/approver-options/') }
+  const grantReview = (name: Name) => s.t.db.query(`INSERT INTO auth_user_user_permissions (user_id, permission_id)
+    SELECT $1, id FROM auth_permission WHERE codename = 'review_team_leave_request'`, [s.users[name]])
+  const leadStaffTeam = (name: Name) => s.t.db.query(`INSERT INTO people_domain_teamleadership (created_at, updated_at, uuid, leader_id, team_id)
+    SELECT now(), now(), gen_random_uuid(), $1, team_id FROM people_domain_employee WHERE uuid = $2`, [s.employees[name], s.employees.staff])
+
+  it('test_defaults_minimal_fields_and_selected_notification', async () => {
+    for (const [name, expected, route] of [['staff', 'leader', 'team'], ['leader', 'ceo', 'ceo']] as const) {
+      const result = await options(name)
+      expect(result.status, result.text).toBe(200)
+      expect(result.json.route).toBe(route)
+      const approver = s.employees[expected]
+      expect(result.json.default_approver_uuid).toBe(approver)
+      expect(new Set(Object.keys(result.json.approvers[0]))).toEqual(new Set(['uuid', 'employee_code', 'display_name']))
+      const created = await create(name)
+      expect(created.status, created.text).toBe(201)
+      expect(String(created.json.approver_uuid)).toBe(approver)
+      const recipients = (await rows(s.t, 'SELECT recipient_id FROM dashboard_domain_notification WHERE target_uuid = $1', [created.json.uuid])).map(r => r.recipient_id)
+      expect(recipients).toEqual([approver])
+    }
+  })
+
+  it('test_ceo_reviews_leader_but_not_staff_and_hr_cannot_review', async () => {
+    const staff = (await create()).json.uuid, leader = (await create('leader')).json.uuid
+    await actor('ceo')
+    expect((await s.t.client.get('/api/v1/leave/requests/')).json.results.map((r: any) => String(r.uuid))).toEqual([String(leader)])
+    expect((await s.t.client.post(`/api/v1/leave/requests/${staff}/review/`, { decision: 'approved' })).status).toBe(404)
+    expect((await s.t.client.post(`/api/v1/leave/requests/${leader}/review/`, { decision: 'approved' })).status).toBe(200)
+    await actor('hr')
+    expect((await s.t.client.get(`/api/v1/leave/requests/${leader}/`)).status).toBe(404)
+  })
+
+  it('test_spoofed_self_or_outside_reviewer_rejected', async () => {
+    for (const name of ['staff', 'other', 'hr', 'ceo'] as const) {
+      const result = await create('staff', { approver_uuid: s.employees[name] })
+      expect(result.status, result.text).toBe(400)
+    }
+    expect(await count(s.t, 'leave_domain_leaverequest')).toBe(0)
+  })
+
+  it('test_options_and_submit_account_employment_and_capability_gates', async () => {
+    for (const state of ['missing', 'locked', 'ended']) {
+      const groups = (await rows(s.t, 'SELECT group_id FROM auth_user_groups WHERE user_id = $1', [s.users.staff])).map(r => r.group_id)
+      if (state === 'missing') await s.t.db.query('DELETE FROM auth_user_groups WHERE user_id = $1', [s.users.staff])
+      else if (state === 'locked') await s.t.db.query('UPDATE auth_user SET is_active = false WHERE id = $1', [s.users.staff])
+      else await s.t.db.query("UPDATE people_domain_employee SET employment_status = 'terminated' WHERE uuid = $1", [s.employees.staff])
+      await actor('staff')
+      expect((await s.t.client.get('/api/v1/leave/requests/approver-options/')).status).toBe(403)
+      expect((await s.t.client.post('/api/v1/leave/requests/', {})).status).toBe(403)
+      await s.t.db.query('DELETE FROM auth_user_groups WHERE user_id = $1', [s.users.staff])
+      for (const g of groups) await s.t.db.query('INSERT INTO auth_user_groups (user_id, group_id) VALUES ($1, $2)', [s.users.staff, g])
+      await s.t.db.query('UPDATE auth_user SET is_active = true WHERE id = $1', [s.users.staff])
+      await s.t.db.query("UPDATE people_domain_employee SET employment_status = 'official' WHERE uuid = $1", [s.employees.staff])
+    }
+  })
+
+  it('test_missing_or_locked_leader_blocks_new_requests', async () => {
+    await s.t.db.query('UPDATE auth_user SET is_active = false WHERE id = $1', [s.users.leader])
+    expect((await options('staff')).json.approvers).toEqual([])
+    expect((await create()).status).toBe(400)
+    expect(await count(s.t, 'leave_domain_leaverequest')).toBe(0)
+  })
+
+  it('test_multiple_leaders_selected_only_and_role_change_rechecks', async () => {
+    await grantReview('other')
+    await leadStaffTeam('other')
+    const created = await create('staff', { approver_uuid: s.employees.other })
+    expect(created.status, created.text).toBe(201)
+    const uid = created.json.uuid
+    await actor('leader')
+    expect((await s.t.client.get(`/api/v1/leave/requests/${uid}/`)).status).toBe(404)
+    await actor('other')
+    expect((await s.t.client.get(`/api/v1/leave/requests/${uid}/`)).json.can_review).toBe(true)
+    await s.t.db.query('DELETE FROM auth_user_user_permissions WHERE user_id = $1', [s.users.other])
+    await actor('other')
+    expect((await s.t.client.post(`/api/v1/leave/requests/${uid}/review/`, { decision: 'approved' })).status).toBe(404)
+  })
+
+  it('test_legacy_leader_request_and_team_move', async () => {
+    // LeaveRequest.objects.create(...) with model defaults: pending, version 1, am→pm, no assigned approver.
+    const legacy = randomUUID()
+    await s.t.db.query(`INSERT INTO leave_domain_leaverequest (created_at, updated_at, uuid, start_date, end_date, reason, status, review_note,
+        reviewed_at, version, requester_id, requester_team_id, reviewer_id, start_period, end_period, assigned_approver_id)
+      SELECT now(), now(), $1, '2026-11-05', '2026-11-05', 'Legacy', 'pending', '', NULL, 1, uuid, team_id, NULL, 'am', 'pm', NULL
+      FROM people_domain_employee WHERE uuid = $2`, [legacy, s.employees.leader])
+    await actor('ceo')
+    expect((await s.t.client.get(`/api/v1/leave/requests/${legacy}/`)).json.can_review).toBe(true)
+    const created = (await create()).json.uuid
+    await s.t.db.query('UPDATE people_domain_employee SET team_id = NULL WHERE uuid = $1', [s.employees.staff])
+    await actor('leader')
+    expect((await s.t.client.get(`/api/v1/leave/requests/${created}/`)).status).toBe(404)
+  })
+
+  it('test_requester_can_change_selected_approver_only_to_eligible_and_audit', async () => {
+    const created = (await create()).json
+    await grantReview('other')
+    await leadStaffTeam('other')
+    await actor('staff')
+    const changed = await s.t.client.patch(`/api/v1/leave/requests/${created.uuid}/`, {
+      start_date: '2026-11-03', end_date: '2026-11-03', reason: 'Đổi ngày', expected_version: 1, approver_uuid: s.employees.other,
+    })
+    expect(changed.status, changed.text).toBe(200)
+    expect(String(changed.json.approver_uuid)).toBe(s.employees.other)
+    await actor('leader')
+    expect((await s.t.client.get(`/api/v1/leave/requests/${created.uuid}/`)).status).toBe(404)
+  })
+})

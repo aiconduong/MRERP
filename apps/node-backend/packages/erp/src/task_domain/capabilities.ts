@@ -1,0 +1,10 @@
+// Port of task_domain/capabilities.py
+export const VIEW_TASK = 'task_domain.view_task'
+export const CREATE_TASK = 'task_domain.add_task'
+export const UPDATE_PROGRESS = 'task_domain.update_task_progress'
+export const ACCEPT_TASK = 'task_domain.accept_task'
+export const VIEW_TEAM_TASKS = 'task_domain.view_team_tasks'
+export const VIEW_COMPANY_TASKS = 'task_domain.view_company_tasks'
+export const MANAGE_GOALS = 'task_domain.manage_goals'
+export const MANAGE_COMPANY_GOALS = 'task_domain.manage_company_goals'
+export const MANAGE_RECURRENCES = 'task_domain.manage_recurrences'

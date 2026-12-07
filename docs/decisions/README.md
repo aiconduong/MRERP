@@ -216,6 +216,7 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0138 — Team chưa nối webhook Webcake nhận đơn Webcake từ POS](0138-pos-webcake-orders-for-teams-without-webhook.md) — Accepted 04/12 (ô "chỉ nhận đơn LadiPage" tắt cho Malaysia; lệnh `apply_pos_webcake`).
 - [ADR-0139 — Page LadiPage/Webcake của nhân sự quyết người của đơn không có mã](0139-staff-landing-pages-decide-order-person.md) — Accepted 04/12, chưa hiện thực (màn "Page theo nhân sự" ở Cấu hình kết nối; mã Ads trước, page sau; mỗi page một người; chỉ đơn mới).
 - [ADR-0140 — Chuyển backend ERP và CRM sang Node.js](0140-backend-nodejs.md) — Accepted 05/12 (Node 22 + TypeScript, Fastify, Drizzle, BullMQ; giữ nguyên API; lên prod từng đợt sau khi so khớp; tạm dừng tính năng mới).
+- [ADR-0143 — Node.js chạy với dữ liệu bắt đầu lại](0143-node-fresh-data-start.md) — Accepted 07/12 (nguồn prod, giữ bảng; chép nhân sự, Team, cấu hình CRM; tải lại CRM tháng 12; còn lại bắt đầu trống; lên prod một lần).
 - [ADR-0087 — Báo cáo chi phí chọn Thị trường rồi Team](0087-cost-report-by-market.md) — Accepted 18/11 (hướng giao diện, chưa hiện thực).
 - [ADR-0086 — "Cần kiểm tra" chia theo lý do, có địa chỉ khách, một thanh làm việc cho Đơn hàng](0086-review-by-reason-and-address.md) — Accepted 18/11.
 - [ADR-0092 — Khối Ads (Facebook / Google) trong Team trên CRM](0092-ads-units-in-team.md) — Accepted 18/11; cách xếp số thay bởi ADR-0094.

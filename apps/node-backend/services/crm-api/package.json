@@ -1,0 +1,6 @@
+{
+  "name": "@mrerp/crm-api",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "tsx src/main.ts" }
+}

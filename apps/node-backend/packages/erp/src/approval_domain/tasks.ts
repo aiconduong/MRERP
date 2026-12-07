@@ -1,0 +1,54 @@
+// Port of approval_domain/tasks.py. Reminders (ADR-0093): every 2 working hours to whoever holds a request, the CEO
+// past 8 working hours, and the holder on the day payment is needed. Deduplicated by key, so the beat can run as
+// often as it likes. Celery shared_task "approval_domain.emit_reminders"; the worker registry uses `tasks`.
+import { currentDb, localDate, now as tz_now } from '@mrerp/core'
+import * as access from './access.js'
+import { type OfficialRequest, OfficialRequest_code, OfficialRequest_step_label_at, OfficialRequest_title } from './models.js'
+import { _notify } from './services.js'
+import { LIMIT_MINUTES, REMIND_EVERY_MINUTES, working_minutes } from './worktime.js'
+
+export const EMIT_REMINDERS = 'approval_domain.emit_reminders'
+
+export async function emit_reminders_now(now: Date | null = null): Promise<number> {
+  const at = now ?? tz_now()
+  const today = localDate(at)
+  let sent = 0
+  const items = (await currentDb().query<OfficialRequest>(
+    "SELECT * FROM approval_domain_officialrequest WHERE status = 'in_review' ORDER BY sent_at DESC, number DESC")).rows
+  for (const item of items) {
+    const holders = await access.step_actor_ids(item)
+    const step_minutes = await working_minutes(item.step_started_at, at)
+    const n = Math.floor(step_minutes / REMIND_EVERY_MINUTES)
+    const code = OfficialRequest_code(item)
+    const label = OfficialRequest_step_label_at(item, item.current_step)
+    if (n >= 1 && holders.length) {
+      await _notify(holders, {
+        title: `Nhắc duyệt ${code}`, body: `${await OfficialRequest_title(item)} · chờ ${label}`,
+        request: item, key: `approval-remind:${item.uuid}:${item.round}:${item.current_step}:${n}`,
+      })
+      sent += 1
+    }
+    if ((await working_minutes(item.sent_at, at)) - item.paused_minutes >= LIMIT_MINUTES) {
+      await _notify(await access.ceo_ids(), {
+        title: `${code} quá 8 giờ làm việc`, body: `${await OfficialRequest_title(item)} · đang ở ${label}`,
+        request: item, key: `approval-overdue:${item.uuid}`,
+      })
+    }
+    const due = item.due_date ? String(item.due_date).slice(0, 10) : null
+    if (due && due <= today && holders.length) {
+      await _notify(holders, {
+        title: `${code} cần xử lý ${due === today ? 'hôm nay' : 'đã quá ngày'}`, body: await OfficialRequest_title(item),
+        request: item, key: `approval-due:${item.uuid}:${today}`,
+      })
+    }
+  }
+  return sent
+}
+
+/** @shared_task(name="approval_domain.emit_reminders") */
+export async function emit_reminders(): Promise<number> {
+  return emit_reminders_now()
+}
+
+/** Task name -> function, for the worker registry. */
+export const tasks: Record<string, (...args: any[]) => Promise<unknown>> = { [EMIT_REMINDERS]: emit_reminders }

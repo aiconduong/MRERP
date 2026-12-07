@@ -1,0 +1,30 @@
+// Port of rewards_domain/urls.py, included by config/urls.py at "api/v1/rewards/".
+// DefaultRouter("recognitions", RecognitionViewSet) adds the list route and the API root at the include prefix.
+// Not ported: the router's format-suffix variants (recognitions.json, …).
+import type { App } from '@mrerp/core'
+import { TestLeaderboardView } from './kanban_ranking.js'
+import { RankingSnapshotView } from './ranking_sync.js'
+import { AllowancesView, GiftDetailView, GiftsView, RedemptionDecisionView, RedemptionsView } from './redemption.js'
+import {
+  LeaderboardView, MyStarBalanceView, MyStarHistoryView, RecognitionViewSet, RewardAudienceView, RewardsRootView, StarGrantView,
+} from './views.js'
+
+export const PREFIX = '/api/v1/rewards/'
+
+export function register(app: App): void {
+  app.mount(PREFIX + 'ranking-snapshot/', RankingSnapshotView)
+  app.mount(PREFIX + 'test-leaderboard/', TestLeaderboardView)
+  app.mount(PREFIX + 'gifts/', GiftsView)
+  app.mount(PREFIX + 'gifts/<uuid:uuid>/', GiftDetailView)
+  app.mount(PREFIX + 'redemptions/', RedemptionsView)
+  app.mount(PREFIX + 'redemptions/<uuid:uuid>/decision/', RedemptionDecisionView)
+  app.mount(PREFIX + 'allowances/', AllowancesView)
+  // include(router.urls)
+  app.mount(PREFIX + 'recognitions/', RecognitionViewSet.list)
+  app.mount(PREFIX, RewardsRootView)
+  app.mount(PREFIX + 'audience-options/', RewardAudienceView)
+  app.mount(PREFIX + 'stars/grant/', StarGrantView)
+  app.mount(PREFIX + 'stars/me/', MyStarBalanceView)
+  app.mount(PREFIX + 'stars/history/', MyStarHistoryView)
+  app.mount(PREFIX + 'leaderboard/', LeaderboardView)
+}

@@ -1,0 +1,10 @@
+# ERP: cài đặt. Người dùng chốt 07/12/2026: chép sang (WITH_ERP_SETTINGS=1, mặc định).
+approval_domain_approvalposition
+approval_domain_purchasecategory
+approval_domain_resourcetype
+approval_domain_ceodelegation
+leave_domain_publicholiday
+leave_domain_attendanceemployeemapping
+leave_domain_teamattendanceboard
+rewards_domain_rewardgift
+preferences_domain_notificationpreference

@@ -151,3 +151,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 04/12/2026:** [ADR-0139](docs/decisions/0139-staff-landing-pages-decide-order-person.md): màn mới "Page theo nhân sự" mở từ dòng tên nhân sự ở Cấu hình kết nối → Doanh số (màn hiện tại giữ nguyên); nhân sự và Leader thêm/sửa/xóa page LadiPage/Webcake (mỗi page một người); đơn không có mã Ads nào thì tính cho người giữ page, chỉ đơn mới.
 
 **Cập nhật được duyệt 05/12/2026:** [ADR-0140](docs/decisions/0140-backend-nodejs.md): backend ERP và CRM chuyển sang Node.js (TypeScript, Fastify, Drizzle, BullMQ) ở `apps/node-backend`, giữ nguyên API; lên prod từng đợt sau khi so khớp với Django; trong lúc chuyển tạm dừng tính năng mới.
+
+**Cập nhật được duyệt 07/12/2026:** [ADR-0143](docs/decisions/0143-node-fresh-data-start.md): Node lên prod một lần với dữ liệu bắt đầu lại (giữ bảng; chép nhân sự, Team, cấu hình CRM; CRM tháng 12 tải lại); thay phần lên từng đợt và so API của ADR-0140.

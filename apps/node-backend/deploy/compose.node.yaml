@@ -1,0 +1,106 @@
+# ADR-0140/0143: thay mọi container Django/Celery/bộ đọc Python bằng image Node, giữ nguyên mạng, volume,
+# file bí mật, giới hạn CPU/RAM và biến môi trường của prod. Nạp SAU CÙNG, sau compose.cutover-pins.yaml:
+#   docker compose <các -f như prod> -f compose.node.yaml ...
+# Chỉ đổi image, lệnh chạy và lệnh kiểm sức khỏe. Container nào đang tắt (profiles) vẫn tắt.
+x-node: &node
+  image: ${NODE_VPS_IMAGE:?Set versioned Node image}
+  build: !reset null
+  working_dir: /srv
+  # Bản Python có bước chờ CSDL (serve.py); Node tự kết nối lại, container restart nếu lỗi lúc khởi động.
+  restart: unless-stopped
+
+x-tsx: &tsx /srv/node_modules/.bin/tsx
+
+# ADR-0143 (người dùng chọn 07/12/2026: "CSDL mới, cùng chỗ"): Node dùng CSDL mới trong cùng container Postgres
+# của prod; CSDL cũ (mrerp, mrecrm) giữ nguyên để tra cứu và quay lui. Tên CSDL ghi đè theo từng container
+# (compose gộp khóa environment với các file trước); POSTGRES_DB của container db không đổi.
+x-erp-db: &erp-db
+  POSTGRES_DB: ${NODE_ERP_DB_NAME:-mrerp_node}
+x-crm-db: &crm-db
+  CRM_DB_NAME: ${NODE_CRM_DB_NAME:-mrecrm_node}
+
+services:
+  backend:
+    <<: *node
+    command: [*tsx, services/erp-api/src/main.ts]
+    environment:
+      <<: *erp-db
+      PORT: "8000"
+      NODE_DB_POOL: ${NODE_ERP_DB_POOL:-10}
+    # Như local_runtime.py check: phiên trả 200 và có khóa "authenticated".
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8000/api/v1/auth/session/').then(async r=>{const j=await r.json();process.exit(r.status===200&&typeof j.authenticated==='boolean'?0:1)}).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 12s
+      retries: 3
+      start_period: 30s
+
+  worker:
+    <<: *node
+    command: [*tsx, services/workers/src/main.ts, erp-worker]
+    environment: *erp-db
+
+  beat:
+    <<: *node
+    command: [*tsx, services/workers/src/main.ts, erp-beat]
+    environment: *erp-db
+
+  crm-backend:
+    <<: *node
+    command: [*tsx, services/crm-api/src/main.ts]
+    environment:
+      <<: *crm-db
+      PORT: "8000"
+      NODE_DB_POOL: ${NODE_CRM_DB_POOL:-20}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8000/healthz/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 8s
+      retries: 3
+      start_period: 30s
+
+  # Prod: facebook_celery.py worker --concurrency=1 (chỉ hai task Facebook). Lọc task beat do services/workers lo.
+  crm-worker:
+    <<: *node
+    command: [*tsx, services/workers/src/main.ts, crm-worker]
+    environment:
+      <<: *crm-db
+      WORKER_CONCURRENCY: "1"
+
+  crm-beat:
+    <<: *node
+    command: [*tsx, services/workers/src/main.ts, crm-beat]
+    environment: *crm-db
+
+  webcake-webhook-worker:
+    <<: *node
+    command: [*tsx, services/workers/src/main.ts, webcake-webhook-worker]
+    environment: *crm-db
+
+  webcake-history-worker:
+    <<: *node
+    command: [*tsx, services/workers/src/main.ts, webcake-history-worker]
+    environment: *crm-db
+
+  google-sync-worker:
+    <<: *node
+    command: [*tsx, services/workers/src/main.ts, google-sync-worker]
+    environment: *crm-db
+
+  report-warmer:
+    <<: *node
+    command: [*tsx, services/workers/src/main.ts, report-warmer]
+    environment: *crm-db
+
+  # Bộ đọc: như image Python (user 65532, read_only, không capability). tsx cần /tmp ghi được.
+  facebook-reader:
+    <<: *node
+    user: "65532:65532"
+    command: [*tsx, services/facebook-reader/src/server.ts]
+    tmpfs: [/tmp]
+
+  google-ads-reader:
+    <<: *node
+    user: "65532:65532"
+    command: [*tsx, services/google-ads-reader/src/server.ts]
+    tmpfs: [/tmp]

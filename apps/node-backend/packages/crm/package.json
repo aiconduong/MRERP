@@ -1,0 +1,6 @@
+{
+  "name": "@mrerp/crm",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./testing": "./src/platform/testing.ts" }
+}

@@ -1,0 +1,388 @@
+// Port of approval_domain/models.py (ADR-0093 / ADR-0100 / ADR-0104 / ADR-0110 / ADR-0120).
+// Model classes -> row interfaces (columns as in schema/erp.sql) + a same-named const holding the choices and the
+// model properties/methods as plain functions (OfficialRequest.key_at(r, step) for request.key_at(step)).
+// Each method is also exported as `OfficialRequest_<name>` per PORTING.md.
+import { currentDb } from '@mrerp/core'
+import type { Employee } from '../platform/identity.js'
+
+// ---------------------------------------------------------------- Python str helpers (strip / splitlines / [:n])
+const PY_WS = ' \\t\\n\\r\\x0b\\x0c\\x1c\\x1d\\x1e\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000'
+const STRIP_RE = new RegExp(`^[${PY_WS}]+|[${PY_WS}]+$`, 'g')
+/** str.strip() */
+export const py_strip = (s: string) => s.replace(STRIP_RE, '')
+/** str.splitlines()[0] for a non-empty string. */
+const LINE_RE = new RegExp('\r\n|[\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]')
+export const py_first_line = (s: string) => s.split(LINE_RE)[0]
+/** s[:n] by code points. */
+export const py_slice = (s: string, n: number) => { const cps = Array.from(s); return cps.length <= n ? s : cps.slice(0, n).join('') }
+
+// ---------------------------------------------------------------- ApprovalPosition
+export interface ApprovalPosition {
+  created_at: string
+  updated_at: string
+  uuid: string
+  position: string
+  employee_id: string
+  /** select_related("employee") */
+  employee?: Employee
+}
+const Position = {
+  treasurer: 'Thủ quỹ',
+  payment_accountant: 'Kế toán thanh toán',
+  chief_accountant: 'Kế toán trưởng',
+  ceo_assistant: 'Trợ lý',
+  general_accountant: 'Kế toán tổng hợp',
+  purchase_head: 'Trưởng bộ phận mua',
+} as const
+export const ApprovalPosition = {
+  Position,
+  /** Position.values in declaration order. */
+  POSITION_VALUES: Object.keys(Position) as (keyof typeof Position)[],
+  // User-confirmed 19/11/2026: up to two treasurers; one payment accountant; one chief accountant; any number of assistants.
+  SINGLE: ['payment_accountant', 'chief_accountant', 'general_accountant', 'purchase_head'] as const,
+  MAX_TREASURERS: 2,
+  // Both accounting positions require the ERP job title "Kế toán".
+  ACCOUNTING: ['payment_accountant', 'chief_accountant', 'general_accountant'] as const,
+  /** Meta.ordering */
+  ORDERING: 'position, created_at',
+  TABLE: 'approval_domain_approvalposition',
+}
+
+// ---------------------------------------------------------------- ResourceType
+export interface ResourceType {
+  created_at: string
+  updated_at: string
+  uuid: string
+  code: string
+  name: string
+  is_active: boolean
+  sort: number
+}
+export const ResourceType = { ORDERING: 'sort, name', TABLE: 'approval_domain_resourcetype' }
+
+// ---------------------------------------------------------------- PurchaseCategory
+export interface PurchaseCategory {
+  created_at: string
+  updated_at: string
+  uuid: string
+  name: string
+  is_active: boolean
+  sort: number
+  buyer_id: string | null
+  /** select_related("buyer") */
+  buyer?: Employee | null
+}
+export const PurchaseCategory = { ORDERING: 'sort, name', TABLE: 'approval_domain_purchasecategory' }
+
+// ---------------------------------------------------------------- CeoDelegation
+export interface CeoDelegation {
+  created_at: string
+  updated_at: string
+  uuid: string
+  day: string
+  revoked_at: string | null
+  created_by_id: string
+  delegate_id: string
+  /** select_related("delegate") */
+  delegate?: Employee
+}
+export const CeoDelegation = { ORDERING: 'day DESC, created_at DESC', TABLE: 'approval_domain_ceodelegation' }
+
+// ---------------------------------------------------------------- flows
+// ADR-0100: steps of each flow as (key, label). The index of a step is OfficialRequest.current_step.
+export const FLOWS: Record<'legacy' | 'purchase' | 'payment', readonly (readonly [string, string])[]> = {
+  legacy: [['leader', 'Leader xác nhận'], ['treasurer', 'Thủ quỹ kiểm tra'], ['ceo', 'CEO đồng ý'], ['chief', 'Kế toán trưởng duyệt cuối']],
+  purchase: [['leader', 'Leader nhận xét'], ['buyer', 'Bộ phận mua gửi báo giá'], ['leader_quote', 'Leader xác nhận báo giá'],
+    ['purchase_head', 'Trưởng bộ phận mua xác nhận'], ['ceo', 'CEO duyệt chủ trương'], ['receive', 'Kế toán nhận, chuẩn bị nguồn tiền']],
+  // User-confirmed 21/11/2026 (ADR-0104): Trưởng bộ phận mua right after the Leader, and Trợ lý as a step of its own before the CEO.
+  payment: [['leader', 'Leader bộ phận'], ['purchase_head', 'Trưởng bộ phận mua xác nhận'], ['payment_acc', 'Kế toán thanh toán kiểm chứng từ'],
+    ['general_acc', 'Kế toán tổng hợp kiểm tra'], ['chief', 'Kế toán trưởng duyệt'], ['assistant', 'Trợ lý kiểm tra'],
+    ['ceo', 'CEO duyệt thanh toán'], ['cashier', 'Thủ quỹ chi tiền'], ['lock', 'Kế toán trưởng khoá hoàn tất']],
+}
+export type Flow = keyof typeof FLOWS
+// Steps whose holder may send the request back to the creator. User-confirmed 20/11/2026: in the new flows only
+// the Leader and the payment accountant of Đề nghị thanh toán; the old flow keeps "Từ chối" at every step.
+export const RETURNABLE: Record<Flow, Set<string>> = {
+  legacy: new Set(['leader', 'treasurer', 'ceo', 'chief']), purchase: new Set(), payment: new Set(['leader', 'payment_acc']),
+}
+export const MAX_QUOTES = 3
+
+// ---------------------------------------------------------------- OfficialRequest
+export interface OfficialRequest {
+  created_at: string
+  updated_at: string
+  uuid: string
+  number: number
+  kind: string
+  group: string | null
+  quantity: number | null
+  amount: number | null
+  due_date: string | null
+  level: string | null
+  content: string
+  status: string
+  current_step: number
+  furthest_step: number
+  round: number
+  rejected_step: number | null
+  sent_at: string
+  step_started_at: string
+  rejected_at: string | null
+  paused_minutes: number
+  closed_at: string | null
+  version: number
+  requester_id: string
+  requester_team_id: string | null
+  resource_type_id: string | null
+  parent_id: string | null
+  voucher_no: string
+  category_id: string | null
+  chosen_quote_id: string | null
+  // Optional preloaded relations (select_related / cached attributes).
+  requester?: Employee
+  requester_team?: { uuid: string; name: string } | null
+  resource_type?: ResourceType | null
+  category?: PurchaseCategory | null
+  parent?: OfficialRequest | null
+  /** access.stand_in_ids cache: {step key: [employee uuid]} (a single uuid is accepted too). */
+  _stand_ins?: Record<string, string[] | string | null>
+  /** _state.adding: an unsaved instance (route preview); stand-ins are not read from the database. */
+  _adding?: boolean
+  /** Annotated file count (views: n_files). */
+  n_files?: number
+}
+
+const Kind = {
+  purchase: 'Duyệt chủ trương',
+  payment: 'Đề nghị thanh toán',
+  payment_request: 'Đề nghị chi tiền',
+  payment_approval: 'Phê duyệt thanh toán',
+  signature: 'Trình ký',
+  other: 'Khác',
+} as const
+const Group = { need: 'Nhu yếu phẩm', device: 'Thiết bị', resource: 'Tài nguyên' } as const
+const Level = { high: 'Quan trọng', medium: 'Gần gấp', low: 'Bình thường' } as const
+const Status = {
+  in_review: 'Đang duyệt',
+  rejected: 'Bị từ chối · chờ bổ sung',
+  approved: 'Đã duyệt',
+  cancelled: 'Đã huỷ',
+  refused: 'Không duyệt',
+} as const
+
+export function OfficialRequest_code(r: Pick<OfficialRequest, 'number'>): string {
+  return `YC-${String(r.number).padStart(4, '0')}`
+}
+export function OfficialRequest_flow(r: Pick<OfficialRequest, 'kind'>): Flow {
+  return r.kind === 'purchase' || r.kind === 'payment' ? r.kind : 'legacy'
+}
+export function OfficialRequest_step_keys(r: Pick<OfficialRequest, 'kind'>): string[] {
+  return FLOWS[OfficialRequest_flow(r)].map(([key]) => key)
+}
+export function OfficialRequest_step_labels(r: Pick<OfficialRequest, 'kind'>): string[] {
+  return FLOWS[OfficialRequest_flow(r)].map(([, label]) => label)
+}
+export function OfficialRequest_last_step(r: Pick<OfficialRequest, 'kind'>): number {
+  return FLOWS[OfficialRequest_flow(r)].length - 1
+}
+export function OfficialRequest_key_at(r: Pick<OfficialRequest, 'kind'>, step: number): string {
+  return FLOWS[OfficialRequest_flow(r)][Math.min(step, OfficialRequest_last_step(r))][0]
+}
+export function OfficialRequest_step_label_at(r: Pick<OfficialRequest, 'kind'>, step: number): string {
+  return FLOWS[OfficialRequest_flow(r)][Math.min(step, OfficialRequest_last_step(r))][1]
+}
+export function OfficialRequest_current_key(r: Pick<OfficialRequest, 'kind' | 'current_step'>): string {
+  return OfficialRequest_key_at(r, r.current_step)
+}
+export function OfficialRequest_returnable_at(r: Pick<OfficialRequest, 'kind'>, step: number): boolean {
+  return RETURNABLE[OfficialRequest_flow(r)].has(OfficialRequest_key_at(r, step))
+}
+export const OfficialRequest_get_kind_display = (r: Pick<OfficialRequest, 'kind'>): string => (Kind as Record<string, string>)[r.kind] ?? r.kind
+export const OfficialRequest_get_group_display = (r: Pick<OfficialRequest, 'group'>): string | null =>
+  r.group == null ? null : (Group as Record<string, string>)[r.group] ?? r.group
+export const OfficialRequest_get_status_display = (r: Pick<OfficialRequest, 'status'>): string => (Status as Record<string, string>)[r.status] ?? r.status
+export const OfficialRequest_get_level_display = (r: Pick<OfficialRequest, 'level'>): string | null =>
+  r.level == null ? null : (Level as Record<string, string>)[r.level] ?? r.level
+
+export function OfficialRequest_status_text(r: Pick<OfficialRequest, 'kind' | 'status'>): string {
+  if (r.status === 'approved' && r.kind === 'payment') return 'Đã khoá hoàn tất'
+  if (r.status === 'approved' && r.kind === 'purchase') return 'Đã duyệt chủ trương'
+  if (r.status === 'rejected' && OfficialRequest_flow(r) !== 'legacy') return 'Trả về · chờ bổ sung'
+  return OfficialRequest_get_status_display(r)
+}
+
+/** request.parent (cached on the row). */
+export async function OfficialRequest_parent(r: OfficialRequest): Promise<OfficialRequest | null> {
+  if (!r.parent_id) return null
+  if (r.parent && r.parent.uuid === r.parent_id) return r.parent
+  const row = (await currentDb().query<OfficialRequest>('SELECT * FROM approval_domain_officialrequest WHERE uuid = $1', [r.parent_id])).rows[0] ?? null
+  r.parent = row
+  return row
+}
+
+/** request.resource_type (cached on the row). */
+export async function OfficialRequest_resource_type(r: OfficialRequest): Promise<ResourceType | null> {
+  if (!r.resource_type_id) return null
+  if (r.resource_type && r.resource_type.uuid === r.resource_type_id) return r.resource_type
+  const row = (await currentDb().query<ResourceType>('SELECT * FROM approval_domain_resourcetype WHERE uuid = $1', [r.resource_type_id])).rows[0] ?? null
+  r.resource_type = row
+  return row
+}
+
+/** request.category (cached on the row). */
+export async function OfficialRequest_category(r: OfficialRequest): Promise<PurchaseCategory | null> {
+  if (!r.category_id) return null
+  if (r.category && r.category.uuid === r.category_id) return r.category
+  const row = (await currentDb().query<PurchaseCategory>('SELECT * FROM approval_domain_purchasecategory WHERE uuid = $1', [r.category_id])).rows[0] ?? null
+  r.category = row
+  return row
+}
+
+/** request.requester (cached on the row). */
+export async function OfficialRequest_requester(r: OfficialRequest): Promise<Employee> {
+  if (r.requester && r.requester.uuid === r.requester_id) return r.requester
+  const row = (await currentDb().query<Employee>('SELECT * FROM people_domain_employee WHERE uuid = $1', [r.requester_id])).rows[0]
+  r.requester = row
+  return row
+}
+
+/** request.requester_team (cached on the row). */
+export async function OfficialRequest_requester_team(r: OfficialRequest): Promise<{ uuid: string; name: string } | null> {
+  if (!r.requester_team_id) return null
+  if (r.requester_team && r.requester_team.uuid === r.requester_team_id) return r.requester_team
+  const row = (await currentDb().query<{ uuid: string; name: string }>('SELECT * FROM people_domain_team WHERE uuid = $1', [r.requester_team_id])).rows[0] ?? null
+  r.requester_team = row
+  return row
+}
+
+/** OfficialRequest.title (a property in Python; async here because it may read the parent or the resource type). */
+export async function OfficialRequest_title(r: OfficialRequest): Promise<string> {
+  const content = r.content ?? ''
+  if (r.kind === 'purchase' || r.kind === 'payment') {
+    let first = py_strip(content) ? py_first_line(py_strip(content)) : ''
+    if (r.kind === 'payment' && !first && r.parent_id) {
+      const parent = await OfficialRequest_parent(r)
+      first = `Thanh toán ${OfficialRequest_code(parent!)}`
+    }
+    return py_slice(first || OfficialRequest_get_kind_display(r), 160)
+  }
+  if (r.group === 'resource' && r.resource_type_id) {
+    const rt = await OfficialRequest_resource_type(r)
+    return `${rt!.name} × ${r.quantity}`
+  }
+  const first = py_strip(content) ? py_first_line(py_strip(content)) : ''
+  if (r.group) return py_slice(`${OfficialRequest_get_group_display(r)}${first ? ' · ' + first : ''}`, 160)
+  return py_slice(first, 160) || OfficialRequest_get_kind_display(r)
+}
+
+export const OfficialRequest = {
+  Kind,
+  Group,
+  Level,
+  Status,
+  // ADR-0100: the two old money kinds are history only; new money requests are Duyệt chủ trương / Đề nghị thanh toán.
+  CREATABLE: ['purchase', 'payment', 'signature', 'other'] as const,
+  /** Meta.ordering */
+  ORDERING: 'sent_at DESC, number DESC',
+  TABLE: 'approval_domain_officialrequest',
+  code: OfficialRequest_code,
+  flow: OfficialRequest_flow,
+  step_keys: OfficialRequest_step_keys,
+  step_labels: OfficialRequest_step_labels,
+  last_step: OfficialRequest_last_step,
+  key_at: OfficialRequest_key_at,
+  step_label_at: OfficialRequest_step_label_at,
+  current_key: OfficialRequest_current_key,
+  returnable_at: OfficialRequest_returnable_at,
+  status_text: OfficialRequest_status_text,
+  title: OfficialRequest_title,
+  get_kind_display: OfficialRequest_get_kind_display,
+  get_group_display: OfficialRequest_get_group_display,
+  get_status_display: OfficialRequest_get_status_display,
+  get_level_display: OfficialRequest_get_level_display,
+  parent: OfficialRequest_parent,
+  resource_type: OfficialRequest_resource_type,
+  category: OfficialRequest_category,
+  requester: OfficialRequest_requester,
+  requester_team: OfficialRequest_requester_team,
+}
+
+// ---------------------------------------------------------------- RequestFile
+export interface RequestFile {
+  created_at: string
+  updated_at: string
+  uuid: string
+  round: number
+  original_name: string
+  storage_key: string
+  content_type: string
+  size: number
+  request_id: string
+  uploaded_by_id: string
+}
+const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+export const RequestFile_is_image = (f: Pick<RequestFile, 'content_type'>) => IMAGE_TYPES.has(f.content_type)
+export const RequestFile = { ORDERING: 'round, created_at', TABLE: 'approval_domain_requestfile', is_image: RequestFile_is_image }
+
+// ---------------------------------------------------------------- RequestQuote
+export interface RequestQuote {
+  created_at: string
+  updated_at: string
+  uuid: string
+  vendor: string
+  description: string
+  price: number
+  created_by_id: string
+  file_id: string | null
+  request_id: string
+  /** select_related("file") */
+  file?: RequestFile | null
+}
+export const RequestQuote = { ORDERING: 'created_at', TABLE: 'approval_domain_requestquote' }
+
+// ---------------------------------------------------------------- RequestDecision
+export interface RequestDecision {
+  uuid: string
+  round: number
+  step: number
+  action: string
+  via: string
+  delegation_day: string | null
+  note: string
+  created_at: string
+  actor_id: string | null
+  actor_user_id: number | null
+  request_id: string
+  /** select_related("actor") */
+  actor?: Employee | null
+}
+const Action = {
+  approve: 'Đồng ý',
+  reject: 'Từ chối',
+  skip: 'Bỏ qua',
+  resubmit: 'Bổ sung và trình lại',
+  cancel: 'Huỷ yêu cầu',
+  refuse: 'Không duyệt',
+} as const
+const Via = {
+  direct: 'Trực tiếp',
+  assistant: 'Kế toán thanh toán duyệt thay Thủ quỹ',
+  ceo_assistant: 'Trợ lý duyệt thay CEO',
+  delegation: 'Theo uỷ quyền của CEO',
+} as const
+export const RequestDecision = { Action, Via, ORDERING: 'created_at', TABLE: 'approval_domain_requestdecision' }
+
+// Module-level choice sets for drf-spectacular ENUM_NAME_OVERRIDES.
+export const OFFICIAL_REQUEST_KIND_CHOICES: [string, string][] = Object.entries(Kind)
+export const OFFICIAL_REQUEST_STATUS_CHOICES: [string, string][] = Object.entries(Status)
+
+// ---------------------------------------------------------------- RequestStandIn
+/** User 27/11/2026: the person the creator picked for a step nobody else could decide (ADR-0110, ADR-0120). */
+export interface RequestStandIn {
+  id: number
+  key: string
+  created_at: string
+  employee_id: string
+  request_id: string
+}
+export const RequestStandIn = { TABLE: 'approval_domain_requeststandin' }

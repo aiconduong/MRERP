@@ -1,0 +1,19 @@
+# ERP: bảng chép sang CSDL mới (ADR-0143: nhân sự, Team + bảng bắt buộc cho đăng nhập/quyền).
+# Thứ tự theo khóa ngoại.
+django_migrations
+django_content_type
+auth_permission
+auth_group
+auth_group_permissions
+auth_user
+auth_user_groups
+auth_user_user_permissions
+identity_domain_identitylink
+people_domain_department
+people_domain_team
+people_domain_employee
+people_domain_employmenttransition
+people_domain_teamleadership
+people_domain_teammembershiphistory
+people_domain_crmaccessgrant
+people_domain_employeeaccountstate

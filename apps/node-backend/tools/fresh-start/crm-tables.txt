@@ -1,0 +1,32 @@
+# CRM: cấu hình chép sang CSDL mới (ADR-0143). Đơn, chi phí, báo cáo, hàng đợi Webcake: không chép, tải lại tháng 12.
+django_migrations
+django_content_type
+crm_domain_cpqcpolicy
+crm_domain_campaignconnection
+crm_domain_campaigntoken
+crm_domain_campaignaccount
+crm_domain_campaignrecognition
+crm_domain_campaignschedule
+crm_domain_facebookaccount
+crm_domain_googleadsconnection
+crm_domain_googleadsmcc
+crm_domain_googleadsaccount
+crm_domain_posconnection
+crm_domain_poskey
+crm_domain_posshop
+crm_domain_productreference
+crm_domain_adscodealias
+crm_domain_adscodefix
+crm_domain_salesexchangerate
+crm_domain_salesmonthtarget
+crm_domain_reporttab
+crm_domain_manualadcost
+crm_domain_webcakesheetsource
+crm_domain_teamphoneblock
+crm_domain_webcakeemployeeconnection
+crm_domain_webcakeapiconfiguration
+crm_domain_webcakeconnectedpage
+crm_domain_webcakeworkspace
+crm_domain_webcakereportbinding
+# ADR-0107/0108: workspace Webcake của Team và công tắc "Tự đọc đơn" (khóa đọc nằm ở file riêng, không ở CSDL).
+crm_domain_webcakeworkspacesweep

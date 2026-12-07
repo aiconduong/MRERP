@@ -73,6 +73,8 @@ Chi tiết: [Deployment và vận hành](operations/deployment.md).
 
 **Cập nhật 05/12/2026 theo [ADR-0140](decisions/0140-backend-nodejs.md):** backend ERP và CRM chuyển dần sang Node.js 22 + TypeScript (Fastify, Drizzle, BullMQ) ở `apps/node-backend`, giữ nguyên API và CSDL. Trong lúc chuyển, Django vẫn giữ migration.
 
+**Cập nhật 07/12/2026 theo [ADR-0143](decisions/0143-node-fresh-data-start.md):** Node lên prod một lần với CSDL mới cùng cấu trúc bảng; chỉ chép nhân sự, Team, cấu hình CRM; CRM tháng 12 tải lại từ nguồn; dữ liệu khác bắt đầu trống; CSDL cũ giữ để tra cứu.
+
 Contract mới: [Dashboard–Feed–Task](architecture/dashboard-feed-task-contract.md).
 
 **Đã chốt cục bộ qua ADR-0013.** Phase 3 thêm bốn module trong MRERP modular monolith: `preferences_domain`, `recruitment_domain`, `documents_domain` và `rewards_domain`. File vẫn qua protected download và local-media persistent volume; API không trả storage path. Chi tiết tại [contract Phase 3](architecture/phase-3-contract.md) và [ma trận quyền Phase 3](architecture/phase-3-authorization-matrix.md).
