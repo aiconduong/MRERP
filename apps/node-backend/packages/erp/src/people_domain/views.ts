@@ -7,7 +7,7 @@ import {
 import { randomUUID } from 'node:crypto'
 import { pyUuid as py_uuid } from '../../../core/src/extra/crm-sales-py.js'
 import {
-  LEADER_EDIT_FIELDS, can_edit_employee, can_view_hr_detail, get_actor_employee, is_full_editor, visible_employee_queryset,
+  LEADER_EDIT_FIELDS, can_edit_employee, can_view_hr_detail, get_actor_employee, is_full_editor, not_admin_sql, visible_employee_queryset,
 } from './access.js'
 import {
   ADD_EMPLOYEE, CHANGE_EMPLOYMENT_STATUS, CHANGE_OWN_PASSWORD, CHANGE_OWN_PROFILE, IMPORT_EXPORT_EMPLOYEE, MANAGE_ACCESS,
@@ -491,7 +491,8 @@ async function team_leaders(ctx: Ctx) {
   const db = currentDb()
   if (ctx.method === 'GET') {
     await require_read(ctx)
-    const links = (await db.query<TeamLeadership>('SELECT * FROM people_domain_teamleadership WHERE team_id = $1', [team.uuid])).rows
+    const links = (await db.query<TeamLeadership>(`SELECT tl.* FROM people_domain_teamleadership tl JOIN people_domain_employee e ON e.uuid = tl.leader_id
+      WHERE tl.team_id = $1 AND ${not_admin_sql()}`, [team.uuid])).rows
     return TeamLeadershipSerializer.many(links)
   }
   await require_capability(ctx.user, MANAGE_MEMBERSHIP)

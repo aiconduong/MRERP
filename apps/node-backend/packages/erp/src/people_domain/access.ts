@@ -29,7 +29,20 @@ export async function get_actor_employee(user: UserArg): Promise<Employee> {
  */
 export interface EmployeeQuery { where: string; params: unknown[] }
 
+/**
+ * User 07/12/2026: "Administrator" is a login, not a staff member or a job title. The Employee row linked to a
+ * superuser account is never listed (directory, org chart, Team leaders, CSV); the account itself keeps its rights
+ * and still reads its own profile through employees/me/.
+ */
+export const not_admin_sql = (alias = 'e'): string =>
+  `NOT EXISTS (SELECT 1 FROM auth_user au WHERE au.id = ${alias}.identity_user_id AND au.is_superuser)`
+
 export async function visible_employee_queryset(user: UserArg): Promise<EmployeeQuery> {
+  const q = await scope_employee_queryset(user)
+  return { where: `(${q.where}) AND ${not_admin_sql()}`, params: q.params }
+}
+
+async function scope_employee_queryset(user: UserArg): Promise<EmployeeQuery> {
   const actor = await get_actor_employee(user)
   if ((user as any).is_superuser || hasPerm(user, VIEW_HR_DETAIL)) {
     return { where: 'TRUE', params: [] } // Admin, HCNS (HR) and CEO see everyone.

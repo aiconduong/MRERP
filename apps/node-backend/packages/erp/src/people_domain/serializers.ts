@@ -7,6 +7,7 @@ import {
   validationError,
 } from '@mrerp/core'
 import { pyIsoUtc } from '../../../core/src/extra/crm-facebook-helpers.js'
+import { not_admin_sql } from './access.js'
 import { can_handover, display_username, is_retired } from './handover_services.js'
 import {
   type AccountHandover, type AuditEvent, type Department, type Employee, type EmploymentTransition, type Team, type TeamLeadership,
@@ -57,7 +58,8 @@ export const DepartmentSerializer = {
 export const TeamSerializer = {
   fields: ['uuid', 'code', 'name', 'is_active', 'leader_count', 'created_at', 'updated_at'],
   async to_representation(t: Team): Promise<Row> {
-    const n = (await currentDb().query<{ n: number }>('SELECT count(*)::int AS n FROM people_domain_teamleadership WHERE team_id = $1', [t.uuid])).rows[0].n
+    const n = (await currentDb().query<{ n: number }>(`SELECT count(*)::int AS n FROM people_domain_teamleadership tl JOIN people_domain_employee e ON e.uuid = tl.leader_id
+       WHERE tl.team_id = $1 AND ${not_admin_sql()}`, [t.uuid])).rows[0].n
     return { uuid: String(t.uuid), code: t.code, name: t.name, is_active: t.is_active, leader_count: n, created_at: drfDateTime(t.created_at), updated_at: drfDateTime(t.updated_at) }
   },
   async many(rows: Team[]) { const out = []; for (const r of rows) out.push(await this.to_representation(r)); return out },

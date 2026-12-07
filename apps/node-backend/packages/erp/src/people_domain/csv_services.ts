@@ -2,6 +2,7 @@
 import { ApiError, type UploadedFile, atomic, currentDb, validationError } from '@mrerp/core'
 import { normalize_employee_code, py_strip } from './employee_codes.js'
 import { type Employee, type Team, type UserLike } from './models.js'
+import { not_admin_sql } from './access.js'
 import { audit, create_employee } from './services.js'
 
 export const CSV_FIELDS = ['employee_code', 'display_name', 'job_title', 'team_code', 'employment_status']
@@ -9,7 +10,8 @@ export const CSV_FIELDS = ['employee_code', 'display_name', 'job_title', 'team_c
 /** export_employee_rows(): the header, then one row per employee ordered by employee_code. */
 export async function export_employee_rows(): Promise<string[][]> {
   const rows = (await currentDb().query<Employee & { team_code: string | null }>(
-    `SELECT e.*, t.code AS team_code FROM people_domain_employee e LEFT JOIN people_domain_team t ON t.uuid = e.team_id ORDER BY e.employee_code`)).rows
+    `SELECT e.*, t.code AS team_code FROM people_domain_employee e LEFT JOIN people_domain_team t ON t.uuid = e.team_id
+      WHERE ${not_admin_sql()} ORDER BY e.employee_code`)).rows
   return [CSV_FIELDS, ...rows.map(e => [e.employee_code, e.display_name, e.job_title, e.team_id ? e.team_code ?? '' : '', e.employment_status])]
 }
 

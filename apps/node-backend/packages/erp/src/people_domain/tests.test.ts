@@ -634,3 +634,40 @@ describe('ArchivedEmployeeView', () => {
     expect((await t.client.get('/api/v1/people/employees/archived/')).status).toBe(405)
   })
 })
+
+describe('Administrator is a login, not a staff member (user 07/12/2026)', () => {
+  it('the Employee row of a superuser account is never listed, the account still works', async () => {
+    const d = await demoApp()
+    const t = d.t
+    const admin = await d.emp('ceo')
+    const alpha = await d.team('ALPHA')
+    await t.db.query('UPDATE auth_user SET is_superuser = true WHERE id = $1', [d.ids.ceo])
+    await t.db.query(`INSERT INTO people_domain_teamleadership (created_at, updated_at, uuid, leader_id, team_id) VALUES (now(), now(), gen_random_uuid(), $1, $2)`, [admin.uuid, alpha.uuid])
+
+    await t.client.login(d.ids.hr)
+    const before = (await t.client.get(`/api/v1/people/teams/${alpha.uuid}/`)).json.leader_count
+    const listed = await t.client.get('/api/v1/people/employees/?page_size=200')
+    expect(listed.status).toBe(200)
+    const codes = listed.json.results.map((i: any) => i.employee_code)
+    expect(codes).not.toContain(admin.employee_code)
+    expect(codes).toContain('STF01')
+    expect(listed.json.status_counts.all).toBe(listed.json.count)
+    expect((await t.client.get(`/api/v1/people/employees/${admin.uuid}/`)).status).toBe(404)
+    const leaders = await t.client.get(`/api/v1/people/teams/${alpha.uuid}/leaders/`)
+    expect(leaders.json.map((l: any) => l.leader_code)).not.toContain(admin.employee_code)
+    expect(leaders.json.length).toBe(before)
+    const csv = await t.client.get('/api/v1/people/employees/export-csv/')
+    expect(csv.status).toBe(200)
+    expect(csv.text).not.toContain(admin.employee_code)
+    expect(csv.text).toContain('STF01')
+
+    await t.client.login(d.ids.ceo)
+    const me = await t.client.get('/api/v1/people/employees/me/')
+    expect(me.status).toBe(200)
+    expect(me.json.employee_code).toBe(admin.employee_code)
+    const own = await t.client.get('/api/v1/people/employees/?page_size=200')
+    expect(own.status).toBe(200)
+    expect(own.json.results.map((i: any) => i.employee_code)).not.toContain(admin.employee_code)
+    expect(own.json.results.length).toBeGreaterThan(0)
+  })
+})
