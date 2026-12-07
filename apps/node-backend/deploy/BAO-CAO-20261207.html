@@ -285,9 +285,8 @@ Data: every figure measured on prod VPS 07/12/2026; nothing synthetic.
 
 <section id="do-lai">
   <h2>Đo lại hiệu năng</h2>
-  <span class="where">PowerShell, tại <code>C:\Users\PC\Desktop\MRERP\apps\node-backend\deploy</code></span>
   <div class="checks">
-    <div class="cmd"><code><span class="p">PS&gt; </span>scp -r -i C:\Users\PC\.ssh\mrerp_vps -P 24700 bench admin@103.82.23.228:/tmp/</code><button type="button">Chép</button></div>
+    <div class="cmd"><code><span class="p">PS&gt; </span>scp -r -i C:\Users\PC\.ssh\mrerp_vps -P 24700 C:\Users\PC\Desktop\MRERP\apps\node-backend\deploy\bench admin@103.82.23.228:/tmp/</code><button type="button">Chép</button></div>
     <div class="cmd"><code><span class="p">PS&gt; </span>ssh -i C:\Users\PC\.ssh\mrerp_vps -p 24700 admin@103.82.23.228 "bash /tmp/bench/run.sh; rm -rf /tmp/bench"</code><button type="button">Chép</button></div>
   </div>
 </section>
