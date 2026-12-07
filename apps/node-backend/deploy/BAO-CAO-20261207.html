@@ -205,7 +205,7 @@ Data: every figure measured on prod VPS 07/12/2026; nothing synthetic.
 <main>
 <section class="hero" id="ket-qua">
   <h1>Backend MRERP đã chạy <span class="accent">Node.js</span> trên prod.</h1>
-  <p class="sub">ERP, CRM, worker và bộ đọc Facebook/Google trên <code>mrecom.vn</code> chuyển từ Django sang Node.js lúc 15:24 ngày 07/12/2026. App dừng 4 phút, dữ liệu nhân sự chép sang khớp hoàn toàn, các màn ERP nặng nhanh hơn 1,7–2,9 lần; Báo cáo chi phí CRM ngang Django sau bản sửa truy vấn.</p>
+  <p class="sub">ERP, CRM, worker và bộ đọc Facebook/Google trên <code>mrecom.vn</code> chuyển từ Django sang Node.js lúc 15:24 ngày 07/12/2026. App dừng 4 phút, dữ liệu nhân sự chép sang khớp hoàn toàn, các màn ERP nặng nhanh hơn 1,7–2,9 lần; Báo cáo chi phí CRM ngang Django (các lần đo chênh trong khoảng 10%).</p>
 
   <div class="cutover" role="img" aria-label="Dòng thời gian đổi bản: Django chạy tới 15:20, dừng 4 phút, Node.js chạy từ 15:24:56">
     <div class="cutover-head"><b>Đổi bản ngày 07/12/2026</b><span>Thời gian dừng app: 4 phút</span></div>
@@ -332,7 +332,7 @@ Data: every figure measured on prod VPS 07/12/2026; nothing synthetic.
     <li><span class="pill neg">Kỹ thuật</span><div><b>Chưa có cách đổi cấu trúc bảng</b></div></li>
     <li><span class="pill neg">Kỹ thuật</span><div><b>Mã chưa lên GitHub, chưa có CI</b></div></li>
     <li><span class="pill neg">Kỹ thuật</span><div><b>Chưa có cảnh báo tự động</b></div></li>
-    <li><span class="pill neg">Kỹ thuật</span><div><b>Bản sửa tốc độ Báo cáo chi phí chưa lên prod (prod đang chậm hơn khoảng 10%)</b></div></li>
+    <li><span class="pill idle">Đã biết</span><div><b>Báo cáo chi phí CRM chưa nhanh hơn Django (ngang nhau, bản sửa truy vấn lên prod 16:41)</b></div></li>
     <li><span class="pill idle">Đã biết</span><div><b>Chưa thử tải lớn trên prod</b></div></li>
     <li><span class="pill idle">Đã biết</span><div><b>Lệch nhỏ không ảnh hưởng màn hình</b></div></li>
     <li><span class="pill idle">Đã biết</span><div><b>4 tài khoản Google báo thiếu quyền</b></div></li>
@@ -354,7 +354,6 @@ Data: every figure measured on prod VPS 07/12/2026; nothing synthetic.
   </ol></div>
   <div class="phase"><h3>Sau đó</h3><ol>
     <li><b>Mở lại tính năng mới</b><span class="owner">Chủ sản phẩm</span></li>
-    <li><b>Đưa bản sửa tốc độ Báo cáo chi phí lên prod</b><span class="owner">Kỹ thuật</span></li>
     <li><b>Sửa các lệch nhỏ</b><span class="owner">Kỹ thuật</span></li>
     <li><b>Màn tra cứu lịch sử cũ nếu cần</b><span class="owner">Chủ sản phẩm quyết</span></li>
     <li><b>Đo tải giờ cao điểm</b><span class="owner">Kỹ thuật</span></li>
