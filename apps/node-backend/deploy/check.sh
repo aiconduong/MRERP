@@ -44,9 +44,9 @@ sched=$(docker logs "$P-crm-beat-1" 2>&1 | grep -m1 'schedule' || true)
 [[ $sched == *crm-continue-insights* && $sched == *crm-daily-schedules* && $(grep -o ',' <<<"$sched" | wc -l) -eq 1 ]] \
   && ok "$sched" || bad "beat: ${sched:-không thấy dòng schedule}"
 
-echo "== 4. Log lỗi $SINCE qua (bỏ google_sync_failed rate_limit)"
+echo "== 4. Log lỗi $SINCE qua (bỏ google_sync_failed rate_limit, permission: có từ thời Django)"
 for svc in backend crm-backend "${WORKERS[@]}"; do
-  n=$(docker logs --since "$SINCE" "$P-$svc-1" 2>&1 | grep -iE 'error|fail|exception|retry_required' | grep -v 'webcake_inbox_checked=' | grep -vc 'google_sync_failed.*rate_limit')
+  n=$(docker logs --since "$SINCE" "$P-$svc-1" 2>&1 | grep -iE 'error|fail|exception|retry_required' | grep -v 'webcake_inbox_checked=' | grep -vEc "google_sync_failed.*code: '(rate_limit|permission)'")
   rl=$(docker logs --since "$SINCE" "$P-$svc-1" 2>&1 | grep -c 'rate_limit')
   [[ $n -eq 0 ]] && ok "$svc 0 lỗi (rate_limit $rl)" || bad "$svc $n dòng lỗi: docker logs --since $SINCE $P-$svc-1"
 done
