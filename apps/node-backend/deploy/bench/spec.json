@@ -1,0 +1,24 @@
+{
+ "personas": {
+  "ceo": "select u.id from auth_user u join people_domain_employee e on e.identity_user_id=u.id where u.is_active and e.employment_status in ('official','probation') and e.rank='ceo' and not u.is_superuser order by e.employee_code limit 1",
+  "leader": "select u.id from auth_user u join people_domain_employee e on e.identity_user_id=u.id where u.is_active and e.employment_status in ('official','probation') and e.rank='leader' and exists(select 1 from people_domain_teamleadership l where l.leader_id=e.uuid) order by e.employee_code limit 1",
+  "staff": "select u.id from auth_user u join people_domain_employee e on e.identity_user_id=u.id where u.is_active and e.employment_status in ('official','probation') and e.rank='staff' and e.employment_status='official' and e.team_id is not null order by e.employee_code limit 1"
+ },
+ "params": {
+  "emp": "select uuid::text from people_domain_employee where employment_status='official' order by employee_code limit 1"
+ },
+ "paths": [
+  "/api/v1/auth/session/",
+  "/api/v1/people/employees/",
+  "/api/v1/people/employees/me/",
+  "/api/v1/people/teams/",
+  "/api/v1/people/employees/{emp}/",
+  "/api/v1/integrations/crm/context/",
+  "/api/v1/integrations/crm/rewards-context/",
+  "/api/v1/approvals/settings/positions/",
+  "/api/v1/approvals/form-options/",
+  "/api/v1/leave/attendance/?month=2026-11",
+  "/api/v1/performance/options/",
+  "/api/v1/people/employees/export-csv/"
+ ]
+}
