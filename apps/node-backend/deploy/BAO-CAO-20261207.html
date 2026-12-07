@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Báo cáo chuyển backend Django → Node.js · MRERP · 07/12/2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ink: #1b1c1f; --ink-2: #45474d; --muted: #5b6271; --faint: #7a8191;
+  --line: #e6e6ea; --line-2: #d9dae0; --paper: #fcfcfd; --mineral: #f4f4f6; --white: #fff;
+  --accent: #2563eb; --accent-ink: #1d4fc4; --accent-wash: #eef3fe;
+  --pos: #0f7a4a; --pos-bg: #e8f5ee; --neg: #b42318; --neg-bg: #fdeceb; --warn: #8a5d00; --warn-bg: #fdf4dc;
+  --django: #b9bcc6; --node: #1b1c1f;
+  --sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --side: 232px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 15px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+::selection { background: #dbe5fd; color: var(--ink); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+* { scrollbar-width: thin; scrollbar-color: #d0d2d9 transparent; }
+a { color: var(--accent-ink); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+code, .mono { font-family: var(--mono); font-size: .86em; }
+.num, td, th { font-variant-numeric: tabular-nums; }
+
+/* bar */
+.topbar { position: sticky; top: 0; z-index: 20; height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 28px;
+  background: rgba(252,252,253,.9); backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--line); }
+.topbar img { width: 30px; height: 30px; border-radius: 50%; }
+.topbar strong { font-weight: 600; font-size: 14px; letter-spacing: -.005em; }
+.topbar span { color: var(--muted); font-size: 13px; }
+.topbar .sep { width: 1px; height: 18px; background: var(--line-2); }
+.topbar .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pill.pos { color: var(--pos); background: var(--pos-bg); }
+.pill.warn { color: var(--warn); background: var(--warn-bg); }
+.pill.neg { color: var(--neg); background: var(--neg-bg); }
+.pill.idle { color: var(--muted); background: var(--mineral); }
+
+/* layout */
+.wrap { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); max-width: 1240px; margin: 0 auto; }
+nav.toc { position: sticky; top: 56px; align-self: start; height: calc(100vh - 56px); padding: 36px 20px 24px 28px; border-right: 1px solid var(--line); }
+nav.toc p { margin: 0 0 10px; font-size: 12px; font-weight: 600; color: var(--faint); }
+nav.toc a { display: block; padding: 6px 10px; margin: 0 -10px; border-radius: 6px; color: var(--ink-2); text-decoration: none; font-size: 14px; }
+nav.toc a:hover { background: var(--mineral); color: var(--ink); }
+nav.toc a.on { background: var(--mineral); color: var(--ink); font-weight: 600; }
+nav.toc .meta { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); line-height: 1.7; }
+main { padding: 48px 56px 96px; min-width: 0; }
+section { padding-top: 56px; }
+section:first-child { padding-top: 0; }
+h1 { margin: 0; font-size: clamp(34px, 4.4vw, 52px); line-height: 1.04; font-weight: 700; letter-spacing: -.028em; text-wrap: balance; }
+h2 { margin: 0 0 6px; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -.018em; }
+h3 { margin: 28px 0 10px; font-size: 15px; font-weight: 600; }
+.lede { margin: 0 0 22px; color: var(--muted); max-width: 68ch; }
+p { max-width: 70ch; }
+
+/* hero */
+.hero h1 .accent { color: var(--accent); }
+.hero .sub { margin: 18px 0 0; font-size: 17px; color: var(--ink-2); max-width: 60ch; }
+.cutover { margin: 40px 0 0; padding: 26px 28px 22px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; }
+.cutover-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+.cutover-head b { font-size: 15px; font-weight: 600; }
+.cutover-head span { color: var(--muted); font-size: 13px; }
+.track { position: relative; margin: 30px 4px 8px; height: 64px; }
+.track svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.track .lbl { position: absolute; top: 40px; transform: translateX(-50%); text-align: center; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.track .lbl b { display: block; color: var(--ink); font: 500 13px var(--mono); }
+.track .lbl.l0 { transform: none; text-align: left; }
+.track .lbl.l9 { transform: translateX(-100%); text-align: right; }
+.seg-old { stroke: var(--django); }
+.seg-stop { stroke: var(--neg); }
+.seg-node { stroke: var(--node); stroke-dasharray: 1000; stroke-dashoffset: 1000; animation: draw 1.6s cubic-bezier(.16,1,.3,1) .25s forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .seg-node { animation: none; stroke-dashoffset: 0; } html { scroll-behavior: auto; } }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 30px; font-size: 13px; color: var(--muted); }
+.legend i { display: inline-block; width: 18px; height: 4px; border-radius: 2px; margin-right: 7px; vertical-align: middle; }
+
+/* fact ledger */
+.ledger { width: 100%; border-collapse: collapse; background: var(--white); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.ledger th, .ledger td { text-align: left; padding: 13px 18px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 14px; }
+.ledger tr:last-child td { border-bottom: 0; }
+.ledger thead th { background: #fafafb; font-size: 12px; font-weight: 600; color: var(--muted); }
+.ledger td:first-child { color: var(--ink-2); width: 34%; }
+.ledger td.r { text-align: right; white-space: nowrap; }
+.tablebox { overflow-x: auto; border-radius: 12px; }
+
+/* perf */
+.perf { display: grid; gap: 0; background: var(--white); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.prow { display: grid; grid-template-columns: minmax(180px, 1.1fr) minmax(220px, 2fr) 92px; gap: 20px; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+.prow:last-child { border-bottom: 0; }
+.prow.head { padding: 10px 20px; background: #fafafb; font-size: 12px; font-weight: 600; color: var(--muted); }
+.prow .name { font-size: 14px; }
+.prow .name small { display: block; color: var(--faint); font: 12px var(--mono); }
+.bars { display: grid; gap: 5px; }
+.bar { display: grid; grid-template-columns: 56px 1fr 74px; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+.bar .t { height: 10px; background: var(--mineral); border-radius: 3px; overflow: hidden; }
+.bar .t i { display: block; height: 100%; border-radius: 3px; }
+.bar.dj .t i { background: var(--django); }
+.bar.nd .t i { background: var(--node); }
+.bar .v { text-align: right; font: 500 12px var(--mono); color: var(--ink); }
+.ratio { text-align: right; font-weight: 600; font-size: 14px; white-space: nowrap; }
+.ratio.up { color: var(--pos); }
+.ratio.eq { color: var(--muted); }
+.ratio.dn { color: var(--warn); }
+.note { margin: 14px 0 0; font-size: 13px; color: var(--muted); max-width: 80ch; }
+.ram { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0; margin-top: 4px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.ram div { padding: 14px 18px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
+.ram b { display: block; font-weight: 500; font-size: 14px; }
+.ram span { font: 12px var(--mono); color: var(--muted); }
+.ram .meter { height: 4px; margin-top: 10px; background: var(--mineral); border-radius: 2px; overflow: hidden; }
+.ram .meter i { display: block; height: 100%; background: var(--ink-2); }
+
+/* checks */
+.checks { display: grid; gap: 10px; }
+.check { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 4px 24px; padding: 16px 20px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; }
+.check h4 { margin: 0; font-size: 14px; font-weight: 600; }
+.check .ok { grid-column: 2; font-size: 13px; color: var(--muted); }
+.check .ok b { color: var(--pos); font-weight: 600; }
+.cmd { position: relative; display: flex; align-items: flex-start; gap: 10px; background: #16171a; color: #e9eaee; border-radius: 8px; padding: 10px 12px 10px 14px; }
+.cmd code { flex: 1; font: 13px/1.55 var(--mono); white-space: pre-wrap; word-break: break-word; }
+.cmd code .p { color: #8b90a0; user-select: none; }
+.cmd button { flex: none; height: 26px; padding: 0 10px; border: 1px solid #3a3c44; border-radius: 6px; background: transparent; color: #c9ccd6; font: 500 12px var(--sans); cursor: pointer; }
+.cmd button:hover { background: #262830; color: #fff; }
+.cmd button.done { color: #7ee2a8; border-color: #2c5a41; }
+.where { display: inline-block; margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+.step { margin: 18px 0 8px; font-size: 14px; font-weight: 600; }
+
+/* lists */
+.items { list-style: none; margin: 0; padding: 0; background: var(--white); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.items li { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 18px; padding: 15px 20px; border-bottom: 1px solid var(--line); }
+.items li:last-child { border-bottom: 0; }
+.items li b { display: block; font-weight: 600; font-size: 14px; }
+.items li p { margin: 3px 0 0; font-size: 14px; color: var(--muted); }
+.items .pill { justify-self: start; margin-top: 1px; }
+.phase { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 24px; padding: 22px 0; border-top: 1px solid var(--line); }
+.phase:first-of-type { border-top: 0; padding-top: 4px; }
+.phase h3 { margin: 2px 0 0; }
+.phase h3 small { display: block; margin-top: 2px; font-weight: 400; font-size: 13px; color: var(--muted); }
+.phase ol { margin: 0; padding: 0; list-style: none; counter-reset: s; }
+.phase li { position: relative; padding: 0 0 12px 34px; counter-increment: s; }
+.phase li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 22px; height: 22px; border-radius: 50%; background: var(--mineral); color: var(--ink-2); font: 600 12px/22px var(--sans); text-align: center; }
+.phase li b { font-weight: 600; }
+.phase li span { display: block; color: var(--muted); font-size: 14px; }
+.owner { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 4px; background: var(--accent-wash); color: var(--accent-ink); font-size: 12px; font-weight: 600; vertical-align: 1px; }
+
+footer { margin-top: 72px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--faint); font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px 22px; }
+
+@media (max-width: 1020px) {
+  .wrap { grid-template-columns: 1fr; }
+  nav.toc { display: none; }
+  main { padding: 36px 24px 72px; }
+}
+@media (max-width: 640px) {
+  .topbar { padding: 0 16px; } .topbar span, .topbar .sep { display: none; }
+  main { padding: 28px 16px 64px; }
+  section { padding-top: 44px; }
+  .hero .sub { font-size: 16px; }
+  .cutover { padding: 20px 16px 18px; }
+  .track .lbl { font-size: 11px; } .track .lbl.mid { display: none; }
+  .prow { grid-template-columns: 1fr auto; gap: 10px 14px; } .prow .bars { grid-column: 1 / -1; order: 3; }
+  .prow.head { display: none; }
+  .check { grid-template-columns: 1fr; } .check .ok { grid-column: 1; }
+  .items li { grid-template-columns: 1fr; gap: 8px; }
+  .phase { grid-template-columns: 1fr; gap: 10px; }
+  .ledger td:first-child { width: auto; }
+  .ledger th, .ledger td { padding: 11px 14px; }
+}
+@media print { .topbar, nav.toc, .cmd button { display: none; } .wrap { display: block; } main { padding: 0; } section { break-inside: avoid-page; } }
+</style>
+</head>
+<body>
+<!--
+DIRECTION CONTRACT
+World: MRERP clean theme (ADR-0123) — near-white paper, IBM Plex Sans, ink #1b1c1f, blue #2563eb only for emphasis/links, yellow only in the MR ECOM logo.
+Mode: Read. A technical dossier for staff and the owner: verdict first, then evidence the reader can re-run.
+Structure: sticky contents rail + one reading column; ledgers and rows, no card grids.
+Signature: the cutover track — Django line, the 4-minute stop, the Node line drawing in once.
+Data: every figure measured on prod VPS 07/12/2026; nothing synthetic.
+-->
+<header class="topbar">
+  <img alt="" src="data:image/png;base64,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">
+  <strong>MRERP</strong><i class="sep"></i><span>Báo cáo kỹ thuật · 07/12/2026</span>
+  <div class="right"><span class="pill pos">Prod chạy Node.js</span></div>
+</header>
+
+<div class="wrap">
+<nav class="toc" aria-label="Mục lục">
+  <p>Mục lục</p>
+  <a href="#ket-qua">Kết quả</a>
+  <a href="#hieu-nang">Hiệu năng</a>
+  <a href="#tu-kiem">Tự kiểm tra</a>
+  <a href="#do-lai">Đo lại hiệu năng</a>
+  <a href="#du-lieu">Dữ liệu</a>
+  <a href="#con-thieu">Điểm còn thiếu</a>
+  <a href="#tiep-theo">Việc tiếp theo</a>
+  <a href="#quay-lui">Quay lui</a>
+  <div class="meta">ADR-0140, ADR-0143<br>Commit <code>35c7e02</code><br>Image <code>node-20261207</code></div>
+</nav>
+
+<main>
+<section class="hero" id="ket-qua">
+  <h1>Backend MRERP đã chạy <span class="accent">Node.js</span> trên prod.</h1>
+  <p class="sub">ERP, CRM, worker và bộ đọc Facebook/Google trên <code>mrecom.vn</code> chuyển từ Django sang Node.js lúc 15:24 ngày 07/12/2026. App dừng 4 phút, dữ liệu nhân sự chép sang khớp hoàn toàn, các màn nặng nhanh hơn 1,8–3,2 lần.</p>
+
+  <div class="cutover" role="img" aria-label="Dòng thời gian đổi bản: Django chạy tới 15:20, dừng 4 phút, Node.js chạy từ 15:24:56">
+    <div class="cutover-head"><b>Đổi bản ngày 07/12/2026</b><span>Thời gian dừng app: 4 phút</span></div>
+    <div class="track">
+      <svg viewBox="0 0 1000 24" preserveAspectRatio="none" aria-hidden="true">
+        <line class="seg-old" x1="0" y1="12" x2="560" y2="12" stroke-width="6" stroke-linecap="round"/>
+        <line class="seg-stop" x1="574" y1="12" x2="636" y2="12" stroke-width="6" stroke-dasharray="2 6" stroke-linecap="round"/>
+        <line class="seg-node" x1="650" y1="12" x2="1000" y2="12" stroke-width="6" stroke-linecap="round"/>
+        <circle cx="567" cy="12" r="7" fill="#fff" stroke="#b42318" stroke-width="3"/>
+        <circle cx="643" cy="12" r="7" fill="#1b1c1f"/>
+      </svg>
+      <div class="lbl l0" style="left:0"><b>14:11</b>Bản thử cuối</div>
+      <div class="lbl mid" style="left:30%"><b>15:18</b>Build image</div>
+      <div class="lbl l9" style="left:56.7%"><b>15:20</b>Dừng Django</div>
+      <div class="lbl l0" style="left:64.3%"><b>15:24:56</b>Node lên</div>
+      <div class="lbl l9" style="left:100%"><b>15:31</b>Kiểm đạt</div>
+    </div>
+    <div class="legend"><span><i style="background:var(--django)"></i>Django</span><span><i style="background:var(--neg)"></i>Dừng: sao lưu, chép dữ liệu</span><span><i style="background:var(--node)"></i>Node.js</span></div>
+  </div>
+
+  <h3>Tóm tắt</h3>
+  <div class="tablebox"><table class="ledger">
+    <tbody>
+      <tr><td>Backend ERP, CRM, 6 worker, 2 bộ đọc</td><td>Node.js 24, image <code>mrerp-node:node-20261207</code></td><td class="r"><span class="pill pos">Đang chạy</span></td></tr>
+      <tr><td>Mã nguồn</td><td>Commit <code>35c7e02</code>, nhánh <code>codex/people-foundation</code></td><td class="r"><span class="pill warn">Chưa push</span></td></tr>
+      <tr><td>CSDL</td><td><code>mrerp_node</code>, <code>mrecrm_node</code>; CSDL cũ giữ nguyên</td><td class="r"><span class="pill pos">Đúng</span></td></tr>
+      <tr><td>Test tự động</td><td>1.458 test đạt, 0 lỗi; kiểm tra kiểu 0 lỗi</td><td class="r"><span class="pill pos">Đạt</span></td></tr>
+      <tr><td>Dữ liệu chép sang</td><td>Nhân sự, Team, quyền, cài đặt: 596/596 điểm so khớp CSDL cũ</td><td class="r"><span class="pill pos">Khớp</span></td></tr>
+      <tr><td>Đơn và chi phí CRM tháng 12</td><td>Đang tải lại từ POS, Facebook, Google</td><td class="r"><span class="pill warn">Đang chạy</span></td></tr>
+      <tr><td>Quay lại Django</td><td>Image và CSDL cũ còn nguyên</td><td class="r"><span class="pill pos">Sẵn sàng</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="hieu-nang">
+  <h2>Hiệu năng</h2>
+  <p class="lede">Thời gian xử lý trong server cho cùng một API và cùng người dùng (CEO, Leader, nhân viên). Mỗi API gọi 8 lần, bỏ lần đầu, lấy trung vị. Đo trên VPS prod lúc 16:00 ngày 07/12. Thanh trong mỗi dòng so với giá trị lớn hơn của dòng đó.</p>
+  <div class="perf" role="table" aria-label="So sánh thời gian Django và Node">
+    <div class="prow head" role="row"><span role="columnheader">Màn / API</span><span role="columnheader">Django · Node (ms)</span><span role="columnheader" style="text-align:right">Kết quả</span></div>
+    <div class="prow" role="row"><div class="name">Form Yêu cầu chính thức<small>approvals/form-options</small></div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100%"></i></span><span class="v">1.005</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:31.6%"></i></span><span class="v">317</span></div></div><div class="ratio up">nhanh ×3,2</div></div>
+    <div class="prow" role="row"><div class="name">CRM lấy nhân sự từ ERP<small>integrations/crm/context</small></div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100%"></i></span><span class="v">28,5</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:34.4%"></i></span><span class="v">9,8</span></div></div><div class="ratio up">nhanh ×2,9</div></div>
+    <div class="prow" role="row"><div class="name">Danh bạ nhân sự<small>people/employees</small></div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100%"></i></span><span class="v">219,7</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:54.1%"></i></span><span class="v">118,9</span></div></div><div class="ratio up">nhanh ×1,8</div></div>
+    <div class="prow" role="row"><div class="name">Bảng xếp hạng lấy từ ERP<small>integrations/crm/rewards-context</small></div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100%"></i></span><span class="v">7,5</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:89.3%"></i></span><span class="v">6,7</span></div></div><div class="ratio up">nhanh ×1,1</div></div>
+    <div class="prow" role="row"><div class="name">Danh sách Team<small>people/teams</small></div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:98.8%"></i></span><span class="v">8,2</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100%"></i></span><span class="v">8,3</span></div></div><div class="ratio eq">ngang</div></div>
+    <div class="prow" role="row"><div class="name">Chi tiết nhân sự<small>people/employees/&lt;id&gt;</small></div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100%"></i></span><span class="v">6,4</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:95.3%"></i></span><span class="v">6,1</span></div></div><div class="ratio eq">ngang</div></div>
+    <div class="prow" role="row"><div class="name">Hồ sơ của tôi<small>people/employees/me</small></div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:76.7%"></i></span><span class="v">8,9</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100%"></i></span><span class="v">11,6</span></div></div><div class="ratio dn">chậm 2,7 ms</div></div>
+    <div class="prow" role="row"><div class="name">Phiên đăng nhập<small>auth/session</small></div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:11.1%"></i></span><span class="v">0,6</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100%"></i></span><span class="v">5,4</span></div></div><div class="ratio dn">chậm 4,8 ms</div></div>
+  </div>
+  <p class="note">API rất nhẹ chậm hơn vài ms vì phía Node đo cả bộ định tuyến và middleware, phía Django gọi thẳng hàm view. Ngoài đời Django cũng đi qua gunicorn và middleware. CSDL cũ có thêm vài đơn Yêu cầu; bản Node vừa đo vừa phục vụ người dùng thật. Mở <code>mrecom.vn</code> từ văn phòng: khoảng 30 ms.</p>
+
+  <h3>RAM lúc 16:00, khi đang tải lại đơn tháng 12</h3>
+  <div class="ram">
+    <div><b>ERP</b><span>103 MB / 768 MB</span><div class="meter"><i style="width:13.4%"></i></div></div>
+    <div><b>CRM</b><span>131 MB / 1,5 GB</span><div class="meter"><i style="width:8.5%"></i></div></div>
+    <div><b>Tải lại POS</b><span>190 MB / 768 MB</span><div class="meter"><i style="width:24.7%"></i></div></div>
+    <div><b>Nhận webhook Webcake</b><span>157 MB / 384 MB</span><div class="meter"><i style="width:40.9%"></i></div></div>
+    <div><b>Worker CRM</b><span>119 MB / 384 MB</span><div class="meter"><i style="width:31%"></i></div></div>
+    <div><b>Làm nóng báo cáo</b><span>108 MB / 384 MB</span><div class="meter"><i style="width:28.1%"></i></div></div>
+    <div><b>Đồng bộ Google</b><span>84 MB / 192 MB</span><div class="meter"><i style="width:43.8%"></i></div></div>
+    <div><b>Lịch chạy nền</b><span>76 MB / 128 MB</span><div class="meter"><i style="width:59.4%"></i></div></div>
+  </div>
+  <p class="note">Django backend trên môi trường dev (không có người dùng) dùng khoảng 90 MB: RAM tương đương. Không container nào bị khởi động lại.</p>
+</section>
+
+<section id="tu-kiem">
+  <h2>Tự kiểm tra</h2>
+  <p class="lede">Các lệnh chỉ đọc, không đổi gì trên prod. Mở PowerShell trên máy và vào VPS:</p>
+  <div class="cmd"><code><span class="p">PS&gt; </span>ssh -i C:\Users\PC\.ssh\mrerp_vps -p 24700 admin@103.82.23.228</code><button type="button">Chép</button></div>
+  <p class="step">Rồi chạy từng lệnh dưới đây trong cửa sổ VPS.</p>
+  <div class="checks">
+    <div class="check"><h4>Image đang chạy</h4><div class="cmd"><code>docker ps --filter name=mrerp-prod --format "{{.Names}}  {{.Image}}"</code><button type="button">Chép</button></div><div class="ok"><b>Đúng khi</b> backend, worker và bộ đọc hiện <code>mrerp-node:node-20261207</code>; không còn <code>mrerp-vps</code> hay <code>mrecrm-vps</code>.</div></div>
+    <div class="check"><h4>Tiến trình là Node</h4><div class="cmd"><code>docker top mrerp-prod-backend-1 -o args</code><button type="button">Chép</button></div><div class="ok"><b>Đúng khi</b> thấy <code>node … erp-api/src/main.ts</code>, không có <code>gunicorn</code>.</div></div>
+    <div class="check"><h4>Không còn Python</h4><div class="cmd"><code>docker exec mrerp-prod-backend-1 sh -c "python --version"</code><button type="button">Chép</button></div><div class="ok"><b>Đúng khi</b> báo <code>python: not found</code>.</div></div>
+    <div class="check"><h4>CSDL mới</h4><div class="cmd"><code>docker exec mrerp-prod-backend-1 printenv POSTGRES_DB</code><button type="button">Chép</button></div><div class="ok"><b>Đúng khi</b> in <code>mrerp_node</code>.</div></div>
+    <div class="check"><h4>RAM</h4><div class="cmd"><code>docker stats --no-stream | grep mrerp-prod</code><button type="button">Chép</button></div><div class="ok"><b>Đúng khi</b> mọi container dưới giới hạn.</div></div>
+    <div class="check"><h4>Không khởi động lại</h4><div class="cmd"><code>docker inspect -f "{{.RestartCount}}" mrerp-prod-backend-1</code><button type="button">Chép</button></div><div class="ok"><b>Đúng khi</b> in <code>0</code>.</div></div>
+    <div class="check"><h4>Còn image cũ để quay lui</h4><div class="cmd"><code>docker image ls | grep -E "mrerp-vps|mrecrm-vps"</code><button type="button">Chép</button></div><div class="ok"><b>Đúng khi</b> còn <code>winter-20261204</code> và <code>posfix-20261204</code>.</div></div>
+    <div class="check"><h4>Truy cập tên miền</h4><div class="cmd"><code><span class="p">PS&gt; </span>curl.exe -s -o NUL -w "%{http_code} %{time_total}s`n" https://mrecom.vn/api/v1/auth/session/</code><button type="button">Chép</button></div><div class="ok"><b>Đúng khi</b> in <code>200</code> và khoảng 0,03 s. Chạy trên PowerShell ở máy, không phải trên VPS.</div></div>
+  </div>
+</section>
+
+<section id="do-lai">
+  <h2>Đo lại hiệu năng</h2>
+  <p class="lede">Bộ đo ở <code>apps/node-backend/deploy/bench/</code>. Bộ đo gọi 12 API với 3 người. Django chạy tạm trên CSDL cũ ở chế độ chỉ đọc; Node là bản đang chạy. Không ghi gì lên prod. Mất 1–2 phút và in đúng bảng ở mục Hiệu năng.</p>
+  <span class="where">PowerShell, tại <code>C:\Users\PC\Desktop\MRERP\apps\node-backend\deploy</code></span>
+  <div class="checks">
+    <div class="cmd"><code><span class="p">PS&gt; </span>scp -r -i C:\Users\PC\.ssh\mrerp_vps -P 24700 bench admin@103.82.23.228:/tmp/</code><button type="button">Chép</button></div>
+    <div class="cmd"><code><span class="p">PS&gt; </span>ssh -i C:\Users\PC\.ssh\mrerp_vps -p 24700 admin@103.82.23.228 "bash /tmp/bench/run.sh; rm -rf /tmp/bench"</code><button type="button">Chép</button></div>
+  </div>
+  <p class="note">Đo vào giờ khác, số xê dịch vài ms nhưng tỷ lệ giữ nguyên. Không thêm <code>settings/me</code> vào <code>spec.json</code>: API này tạo dòng cài đặt mặc định lần đầu một người mở.</p>
+</section>
+
+<section id="du-lieu">
+  <h2>Dữ liệu</h2>
+  <p class="lede">Theo ADR-0143: giữ người và cấu hình, tải lại tháng 12, phần còn lại bắt đầu trống.</p>
+  <div class="tablebox"><table class="ledger">
+    <thead><tr><th>Nhóm</th><th>Trên bản mới</th><th class="r" style="text-align:right">Trạng thái</th></tr></thead>
+    <tbody>
+      <tr><td>Nhân sự, Team, Leader, mã Ads, quyền, tài khoản</td><td>Chép nguyên; đăng nhập bằng mật khẩu cũ</td><td class="r"><span class="pill pos">Giữ</span></td></tr>
+      <tr><td>Cài đặt ERP</td><td>Ngày lễ, vị trí phê duyệt, loại mua, loại tài nguyên, mã chấm công, bảng chấm công Team</td><td class="r"><span class="pill pos">Giữ</span></td></tr>
+      <tr><td>Cấu hình CRM</td><td>Token, tài khoản QC, kết nối POS/Webcake, danh sách đen, page theo nhân sự</td><td class="r"><span class="pill pos">Giữ</span></td></tr>
+      <tr><td>Đơn, doanh số, CPQC tháng 12</td><td>Tải lại từ POS, Facebook, Google theo luật hiện tại</td><td class="r"><span class="pill warn">Đang tải</span></td></tr>
+      <tr><td>Nghỉ phép, chấm công, Yêu cầu chính thức, Bảng tin, sao, tuyển dụng, task, Audit, CRM trước tháng 12</td><td>Bắt đầu trống; tra cứu trong CSDL cũ</td><td class="r"><span class="pill idle">Trống</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="con-thieu">
+  <h2>Điểm còn thiếu</h2>
+  <p class="lede">Những gì bản Node chưa có hoặc chưa làm xong, xếp theo mức ảnh hưởng.</p>
+  <ul class="items">
+    <li><span class="pill warn">Người dùng thấy</span><div><b>Số CRM tháng 12 chưa đủ</b><p>Báo cáo chi phí, CPQC, Top doanh số và Bảng xếp hạng thiếu số tới khi tải lại xong: đơn khoảng 19:00 ngày 07/12, chi phí Facebook trong đêm.</p></div></li>
+    <li><span class="pill warn">Người dùng thấy</span><div><b>Lịch sử cũ không còn trên app</b><p>Nghỉ phép, Yêu cầu chính thức, Bảng tin, sao, tuyển dụng, task, Audit và CRM trước tháng 12 chỉ còn trong CSDL cũ, chưa có màn tra cứu.</p></div></li>
+    <li><span class="pill warn">Người dùng thấy</span><div><b>Mọi người phải đăng nhập lại</b><p>Phiên đăng nhập Django không chuyển sang. Mật khẩu giữ nguyên.</p></div></li>
+    <li><span class="pill neg">Kỹ thuật</span><div><b>Chưa có cách đổi cấu trúc bảng</b><p>Trước đây Django giữ migration. Nay Django đã dừng, cần một công cụ migration cho Node (Drizzle) trước khi thêm hay sửa bảng.</p></div></li>
+    <li><span class="pill neg">Kỹ thuật</span><div><b>Mã chưa lên GitHub, chưa có CI</b><p>Commit <code>35c7e02</code> mới nằm trên máy và trong image. Chưa có CI tự chạy kiểm tra kiểu và test cho <code>apps/node-backend</code>.</p></div></li>
+    <li><span class="pill neg">Kỹ thuật</span><div><b>Chưa có cảnh báo tự động</b><p>Sức khỏe prod đang kiểm bằng <code>deploy/check.sh</code> chạy tay; lỗi worker hoặc hết RAM chưa tự báo.</p></div></li>
+    <li><span class="pill idle">Đã biết</span><div><b>Chưa thử tải lớn trên prod</b><p>Mới thử 10 người cùng lúc trên bản nháp (150 lượt đọc, trung vị 0,37 s). Chưa đo giờ cao điểm thật.</p></div></li>
+    <li><span class="pill idle">Đã biết</span><div><b>Lệch nhỏ không ảnh hưởng màn hình</b><p>Câu báo lỗi trả dạng danh sách thay vì chuỗi; số ngày công <code>27</code> thay vì <code>27.0</code>; thứ tự Leader trong Team có thể khác; không có trang quản trị Django và <code>/api/docs</code>.</p></div></li>
+    <li><span class="pill idle">Đã biết</span><div><b>4 tài khoản Google báo thiếu quyền</b><p>Có từ trước khi đổi bản, Django cũng lỗi y hệt. Cần cấp lại quyền ở phía Google.</p></div></li>
+  </ul>
+</section>
+
+<section id="tiep-theo">
+  <h2>Việc tiếp theo</h2>
+  <p class="lede">Theo thứ tự thời gian.</p>
+  <div class="phase"><h3>Hôm nay<small>07/12</small></h3><ol>
+    <li><b>Đợi đơn và chi phí tháng 12 tải xong</b><span class="owner">Kỹ thuật</span><span>Theo dõi hộp đến, POS, Facebook, Google mỗi 5 phút.</span></li>
+    <li><b>Xóa cache báo cáo</b><span class="owner">Kỹ thuật</span><span>Khi đơn đã vào, để báo cáo tính lại.</span></li>
+    <li><b>Báo Leader</b><span class="owner">Chủ sản phẩm</span><span>Hệ thống đã đổi, đăng nhập lại bằng mật khẩu cũ, số CRM tháng 12 đủ sau vài giờ, lịch sử cũ bắt đầu trống.</span></li>
+  </ol></div>
+  <div class="phase"><h3>Tuần này<small>08–14/12</small></h3><ol>
+    <li><b>Giữ Django để quay lui</b><span class="owner">Kỹ thuật</span><span>Theo dõi log, RAM và lỗi mỗi ngày; chỉ dọn image Django và bản nháp sau một tuần chạy ổn.</span></li>
+    <li><b>Push mã lên GitHub và bật CI</b><span class="owner">Chủ sản phẩm duyệt</span><span>CI chạy kiểm tra kiểu và 1.458 test cho mỗi thay đổi.</span></li>
+    <li><b>Chọn cách migration cho Node</b><span class="owner">Kỹ thuật</span><span>Cần có trước khi thêm tính năng đổi bảng.</span></li>
+    <li><b>Thêm cảnh báo tự động</b><span class="owner">Kỹ thuật</span><span>Báo khi container khởi động lại, RAM gần giới hạn hoặc worker lỗi liên tục.</span></li>
+  </ol></div>
+  <div class="phase"><h3>Sau đó</h3><ol>
+    <li><b>Mở lại tính năng mới</b><span class="owner">Chủ sản phẩm</span><span>ADR-0140 tạm dừng tính năng mới trong lúc chuyển; nay có thể mở lại.</span></li>
+    <li><b>Sửa các lệch nhỏ</b><span class="owner">Kỹ thuật</span><span>Dạng câu báo lỗi, thứ tự Leader.</span></li>
+    <li><b>Màn tra cứu lịch sử cũ nếu cần</b><span class="owner">Chủ sản phẩm quyết</span><span>Đọc từ CSDL cũ cho nghỉ phép, Yêu cầu, CRM trước tháng 12.</span></li>
+    <li><b>Đo tải giờ cao điểm</b><span class="owner">Kỹ thuật</span><span>Dùng bộ đo hiện có, thêm kịch bản nhiều người cùng lúc.</span></li>
+  </ol></div>
+</section>
+
+<section id="quay-lui">
+  <h2>Quay lui</h2>
+  <p class="lede">Dùng khi bản Node lỗi nặng. Quay lui về CSDL cũ, nên dữ liệu nhập trên Node từ 15:24 ngày 07/12 không theo về.</p>
+  <div class="tablebox"><table class="ledger"><tbody>
+    <tr><td>Cách làm</td><td>Bỏ <code>compose.node.yaml</code> khỏi lệnh compose của prod rồi <code>up -d</code>. Chi tiết trong <code>apps/node-backend/deploy/README.md</code>.</td></tr>
+    <tr><td>Sao lưu lúc đổi bản</td><td><code>/home/admin/backup-node-20261207</code></td></tr>
+    <tr><td>Bản ghi số liệu trước khi đổi</td><td><code>/home/admin/cutover-20261207</code></td></tr>
+  </tbody></table></div>
+</section>
+
+<footer><span>MRERP · Báo cáo chuyển backend Django → Node.js</span><span>Commit <code>35c7e02</code></span><span>Image <code>mrerp-node:node-20261207</code></span><span>Số liệu đo trên VPS prod ngày 07/12/2026</span></footer>
+</main>
+</div>
+
+<script>
+document.querySelectorAll('.cmd button').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var c = b.parentElement.querySelector('code').cloneNode(true);
+    c.querySelectorAll('.p').forEach(function (p) { p.remove(); });
+    navigator.clipboard.writeText(c.textContent.trim()).then(function () {
+      b.textContent = 'Đã chép'; b.classList.add('done');
+      setTimeout(function () { b.textContent = 'Chép'; b.classList.remove('done'); }, 1600);
+    });
+  });
+});
+var links = Array.prototype.slice.call(document.querySelectorAll('nav.toc a'));
+if ('IntersectionObserver' in window) {
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) {
+      if (e.isIntersecting) links.forEach(function (a) { a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id); });
+    });
+  }, { rootMargin: '-30% 0px -60% 0px' });
+  document.querySelectorAll('main section[id]').forEach(function (s) { io.observe(s); });
+}
+</script>
+</body>
+</html>
