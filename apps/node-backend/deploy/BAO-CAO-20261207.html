@@ -200,7 +200,6 @@ Data: every figure measured on prod VPS 07/12/2026; nothing synthetic.
   <a href="#con-thieu">Điểm còn thiếu</a>
   <a href="#tiep-theo">Việc tiếp theo</a>
   <a href="#quay-lui">Quay lui</a>
-  <div class="meta">ADR-0140, ADR-0143<br>Commit <code>35c7e02</code><br>Image <code>node-20261207</code></div>
 </nav>
 
 <main>
@@ -243,19 +242,17 @@ Data: every figure measured on prod VPS 07/12/2026; nothing synthetic.
 
 <section id="hieu-nang">
   <h2>Hiệu năng</h2>
-  <p class="lede">Thời gian xử lý trong server cho cùng một API và cùng người dùng (CEO, Leader, nhân viên). Mỗi API gọi 8 lần, bỏ lần đầu, lấy trung vị. Đo trên VPS prod lúc 16:00 ngày 07/12. Thanh trong mỗi dòng so với giá trị lớn hơn của dòng đó.</p>
   <div class="perf" role="table" aria-label="So sánh thời gian Django và Node">
     <div class="prow head" role="row"><span role="columnheader">Màn / API</span><span role="columnheader">Django · Node (ms)</span><span role="columnheader" style="text-align:right">Kết quả</span></div>
-    <div class="prow" role="row"><div class="name">Form Yêu cầu chính thức<small>approvals/form-options</small></div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100%"></i></span><span class="v">1.005</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:31.6%"></i></span><span class="v">317</span></div></div><div class="ratio up">nhanh ×3,2</div></div>
-    <div class="prow" role="row"><div class="name">CRM lấy nhân sự từ ERP<small>integrations/crm/context</small></div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100%"></i></span><span class="v">28,5</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:34.4%"></i></span><span class="v">9,8</span></div></div><div class="ratio up">nhanh ×2,9</div></div>
-    <div class="prow" role="row"><div class="name">Danh bạ nhân sự<small>people/employees</small></div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100%"></i></span><span class="v">219,7</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:54.1%"></i></span><span class="v">118,9</span></div></div><div class="ratio up">nhanh ×1,8</div></div>
-    <div class="prow" role="row"><div class="name">Bảng xếp hạng lấy từ ERP<small>integrations/crm/rewards-context</small></div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100%"></i></span><span class="v">7,5</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:89.3%"></i></span><span class="v">6,7</span></div></div><div class="ratio up">nhanh ×1,1</div></div>
-    <div class="prow" role="row"><div class="name">Danh sách Team<small>people/teams</small></div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:98.8%"></i></span><span class="v">8,2</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100%"></i></span><span class="v">8,3</span></div></div><div class="ratio eq">ngang</div></div>
-    <div class="prow" role="row"><div class="name">Chi tiết nhân sự<small>people/employees/&lt;id&gt;</small></div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100%"></i></span><span class="v">6,4</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:95.3%"></i></span><span class="v">6,1</span></div></div><div class="ratio eq">ngang</div></div>
-    <div class="prow" role="row"><div class="name">Hồ sơ của tôi<small>people/employees/me</small></div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:76.7%"></i></span><span class="v">8,9</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100%"></i></span><span class="v">11,6</span></div></div><div class="ratio dn">chậm 2,7 ms</div></div>
-    <div class="prow" role="row"><div class="name">Phiên đăng nhập<small>auth/session</small></div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:11.1%"></i></span><span class="v">0,6</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100%"></i></span><span class="v">5,4</span></div></div><div class="ratio dn">chậm 4,8 ms</div></div>
+    <div class="prow" role="row"><div class="name">Form Yêu cầu chính thức</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100%"></i></span><span class="v">1.005</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:31.6%"></i></span><span class="v">317</span></div></div><div class="ratio up">nhanh ×3,2</div></div>
+    <div class="prow" role="row"><div class="name">CRM lấy nhân sự từ ERP</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100%"></i></span><span class="v">28,5</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:34.4%"></i></span><span class="v">9,8</span></div></div><div class="ratio up">nhanh ×2,9</div></div>
+    <div class="prow" role="row"><div class="name">Danh bạ nhân sự</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100%"></i></span><span class="v">219,7</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:54.1%"></i></span><span class="v">118,9</span></div></div><div class="ratio up">nhanh ×1,8</div></div>
+    <div class="prow" role="row"><div class="name">Bảng xếp hạng lấy từ ERP</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100%"></i></span><span class="v">7,5</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:89.3%"></i></span><span class="v">6,7</span></div></div><div class="ratio up">nhanh ×1,1</div></div>
+    <div class="prow" role="row"><div class="name">Danh sách Team</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:98.8%"></i></span><span class="v">8,2</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100%"></i></span><span class="v">8,3</span></div></div><div class="ratio eq">ngang</div></div>
+    <div class="prow" role="row"><div class="name">Chi tiết nhân sự</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:100%"></i></span><span class="v">6,4</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:95.3%"></i></span><span class="v">6,1</span></div></div><div class="ratio eq">ngang</div></div>
+    <div class="prow" role="row"><div class="name">Hồ sơ của tôi</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:76.7%"></i></span><span class="v">8,9</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100%"></i></span><span class="v">11,6</span></div></div><div class="ratio dn">chậm 2,7 ms</div></div>
+    <div class="prow" role="row"><div class="name">Phiên đăng nhập</div><div class="bars"><div class="bar dj"><span>Django</span><span class="t"><i style="width:11.1%"></i></span><span class="v">0,6</span></div><div class="bar nd"><span>Node</span><span class="t"><i style="width:100%"></i></span><span class="v">5,4</span></div></div><div class="ratio dn">chậm 4,8 ms</div></div>
   </div>
-  <p class="note">API rất nhẹ chậm hơn vài ms vì phía Node đo cả bộ định tuyến và middleware, phía Django gọi thẳng hàm view. Ngoài đời Django cũng đi qua gunicorn và middleware. CSDL cũ có thêm vài đơn Yêu cầu; bản Node vừa đo vừa phục vụ người dùng thật. Mở <code>mrecom.vn</code> từ văn phòng: khoảng 30 ms.</p>
 
   <h3>RAM lúc 16:00, khi đang tải lại đơn tháng 12</h3>
   <div class="ram">
@@ -268,12 +265,10 @@ Data: every figure measured on prod VPS 07/12/2026; nothing synthetic.
     <div><b>Đồng bộ Google</b><span>84 MB / 192 MB</span><div class="meter"><i style="width:43.8%"></i></div></div>
     <div><b>Lịch chạy nền</b><span>76 MB / 128 MB</span><div class="meter"><i style="width:59.4%"></i></div></div>
   </div>
-  <p class="note">Django backend trên môi trường dev (không có người dùng) dùng khoảng 90 MB: RAM tương đương. Không container nào bị khởi động lại.</p>
 </section>
 
 <section id="tu-kiem">
   <h2>Tự kiểm tra</h2>
-  <p class="lede">Các lệnh chỉ đọc, không đổi gì trên prod. Mở PowerShell trên máy và vào VPS:</p>
   <div class="cmd"><code><span class="p">PS&gt; </span>ssh -i C:\Users\PC\.ssh\mrerp_vps -p 24700 admin@103.82.23.228</code><button type="button">Chép</button></div>
   <p class="step">Rồi chạy từng lệnh dưới đây trong cửa sổ VPS.</p>
   <div class="checks">
@@ -290,18 +285,15 @@ Data: every figure measured on prod VPS 07/12/2026; nothing synthetic.
 
 <section id="do-lai">
   <h2>Đo lại hiệu năng</h2>
-  <p class="lede">Bộ đo ở <code>apps/node-backend/deploy/bench/</code>. Bộ đo gọi 12 API với 3 người. Django chạy tạm trên CSDL cũ ở chế độ chỉ đọc; Node là bản đang chạy. Không ghi gì lên prod. Mất 1–2 phút và in đúng bảng ở mục Hiệu năng.</p>
   <span class="where">PowerShell, tại <code>C:\Users\PC\Desktop\MRERP\apps\node-backend\deploy</code></span>
   <div class="checks">
     <div class="cmd"><code><span class="p">PS&gt; </span>scp -r -i C:\Users\PC\.ssh\mrerp_vps -P 24700 bench admin@103.82.23.228:/tmp/</code><button type="button">Chép</button></div>
     <div class="cmd"><code><span class="p">PS&gt; </span>ssh -i C:\Users\PC\.ssh\mrerp_vps -p 24700 admin@103.82.23.228 "bash /tmp/bench/run.sh; rm -rf /tmp/bench"</code><button type="button">Chép</button></div>
   </div>
-  <p class="note">Đo vào giờ khác, số xê dịch vài ms nhưng tỷ lệ giữ nguyên. Không thêm <code>settings/me</code> vào <code>spec.json</code>: API này tạo dòng cài đặt mặc định lần đầu một người mở.</p>
 </section>
 
 <section id="du-lieu">
   <h2>Dữ liệu</h2>
-  <p class="lede">Theo ADR-0143: giữ người và cấu hình, tải lại tháng 12, phần còn lại bắt đầu trống.</p>
   <div class="tablebox"><table class="ledger">
     <thead><tr><th>Nhóm</th><th>Trên bản mới</th><th class="r" style="text-align:right">Trạng thái</th></tr></thead>
     <tbody>
@@ -316,53 +308,48 @@ Data: every figure measured on prod VPS 07/12/2026; nothing synthetic.
 
 <section id="con-thieu">
   <h2>Điểm còn thiếu</h2>
-  <p class="lede">Những gì bản Node chưa có hoặc chưa làm xong, xếp theo mức ảnh hưởng.</p>
   <ul class="items">
-    <li><span class="pill warn">Người dùng thấy</span><div><b>Số CRM tháng 12 chưa đủ</b><p>Báo cáo chi phí, CPQC, Top doanh số và Bảng xếp hạng thiếu số tới khi tải lại xong: đơn khoảng 19:00 ngày 07/12, chi phí Facebook trong đêm.</p></div></li>
-    <li><span class="pill warn">Người dùng thấy</span><div><b>Lịch sử cũ không còn trên app</b><p>Nghỉ phép, Yêu cầu chính thức, Bảng tin, sao, tuyển dụng, task, Audit và CRM trước tháng 12 chỉ còn trong CSDL cũ, chưa có màn tra cứu.</p></div></li>
-    <li><span class="pill warn">Người dùng thấy</span><div><b>Mọi người phải đăng nhập lại</b><p>Phiên đăng nhập Django không chuyển sang. Mật khẩu giữ nguyên.</p></div></li>
-    <li><span class="pill neg">Kỹ thuật</span><div><b>Chưa có cách đổi cấu trúc bảng</b><p>Trước đây Django giữ migration. Nay Django đã dừng, cần một công cụ migration cho Node (Drizzle) trước khi thêm hay sửa bảng.</p></div></li>
-    <li><span class="pill neg">Kỹ thuật</span><div><b>Mã chưa lên GitHub, chưa có CI</b><p>Commit <code>35c7e02</code> mới nằm trên máy và trong image. Chưa có CI tự chạy kiểm tra kiểu và test cho <code>apps/node-backend</code>.</p></div></li>
-    <li><span class="pill neg">Kỹ thuật</span><div><b>Chưa có cảnh báo tự động</b><p>Sức khỏe prod đang kiểm bằng <code>deploy/check.sh</code> chạy tay; lỗi worker hoặc hết RAM chưa tự báo.</p></div></li>
-    <li><span class="pill idle">Đã biết</span><div><b>Chưa thử tải lớn trên prod</b><p>Mới thử 10 người cùng lúc trên bản nháp (150 lượt đọc, trung vị 0,37 s). Chưa đo giờ cao điểm thật.</p></div></li>
-    <li><span class="pill idle">Đã biết</span><div><b>Lệch nhỏ không ảnh hưởng màn hình</b><p>Câu báo lỗi trả dạng danh sách thay vì chuỗi; số ngày công <code>27</code> thay vì <code>27.0</code>; thứ tự Leader trong Team có thể khác; không có trang quản trị Django và <code>/api/docs</code>.</p></div></li>
-    <li><span class="pill idle">Đã biết</span><div><b>4 tài khoản Google báo thiếu quyền</b><p>Có từ trước khi đổi bản, Django cũng lỗi y hệt. Cần cấp lại quyền ở phía Google.</p></div></li>
+    <li><span class="pill warn">Người dùng thấy</span><div><b>Số CRM tháng 12 chưa đủ</b></div></li>
+    <li><span class="pill warn">Người dùng thấy</span><div><b>Lịch sử cũ không còn trên app</b></div></li>
+    <li><span class="pill warn">Người dùng thấy</span><div><b>Mọi người phải đăng nhập lại</b></div></li>
+    <li><span class="pill neg">Kỹ thuật</span><div><b>Chưa có cách đổi cấu trúc bảng</b></div></li>
+    <li><span class="pill neg">Kỹ thuật</span><div><b>Mã chưa lên GitHub, chưa có CI</b></div></li>
+    <li><span class="pill neg">Kỹ thuật</span><div><b>Chưa có cảnh báo tự động</b></div></li>
+    <li><span class="pill idle">Đã biết</span><div><b>Chưa thử tải lớn trên prod</b></div></li>
+    <li><span class="pill idle">Đã biết</span><div><b>Lệch nhỏ không ảnh hưởng màn hình</b></div></li>
+    <li><span class="pill idle">Đã biết</span><div><b>4 tài khoản Google báo thiếu quyền</b></div></li>
   </ul>
 </section>
 
 <section id="tiep-theo">
   <h2>Việc tiếp theo</h2>
-  <p class="lede">Theo thứ tự thời gian.</p>
-  <div class="phase"><h3>Hôm nay<small>07/12</small></h3><ol>
-    <li><b>Đợi đơn và chi phí tháng 12 tải xong</b><span class="owner">Kỹ thuật</span><span>Theo dõi hộp đến, POS, Facebook, Google mỗi 5 phút.</span></li>
-    <li><b>Xóa cache báo cáo</b><span class="owner">Kỹ thuật</span><span>Khi đơn đã vào, để báo cáo tính lại.</span></li>
-    <li><b>Báo Leader</b><span class="owner">Chủ sản phẩm</span><span>Hệ thống đã đổi, đăng nhập lại bằng mật khẩu cũ, số CRM tháng 12 đủ sau vài giờ, lịch sử cũ bắt đầu trống.</span></li>
+  <div class="phase"><h3>Hôm nay · 07/12</h3><ol>
+    <li><b>Đợi đơn và chi phí tháng 12 tải xong</b><span class="owner">Kỹ thuật</span></li>
+    <li><b>Xóa cache báo cáo</b><span class="owner">Kỹ thuật</span></li>
+    <li><b>Báo Leader</b><span class="owner">Chủ sản phẩm</span></li>
   </ol></div>
-  <div class="phase"><h3>Tuần này<small>08–14/12</small></h3><ol>
-    <li><b>Giữ Django để quay lui</b><span class="owner">Kỹ thuật</span><span>Theo dõi log, RAM và lỗi mỗi ngày; chỉ dọn image Django và bản nháp sau một tuần chạy ổn.</span></li>
-    <li><b>Push mã lên GitHub và bật CI</b><span class="owner">Chủ sản phẩm duyệt</span><span>CI chạy kiểm tra kiểu và 1.458 test cho mỗi thay đổi.</span></li>
-    <li><b>Chọn cách migration cho Node</b><span class="owner">Kỹ thuật</span><span>Cần có trước khi thêm tính năng đổi bảng.</span></li>
-    <li><b>Thêm cảnh báo tự động</b><span class="owner">Kỹ thuật</span><span>Báo khi container khởi động lại, RAM gần giới hạn hoặc worker lỗi liên tục.</span></li>
+  <div class="phase"><h3>Tuần này · 08–14/12</h3><ol>
+    <li><b>Giữ Django để quay lui</b><span class="owner">Kỹ thuật</span></li>
+    <li><b>Push mã lên GitHub và bật CI</b><span class="owner">Chủ sản phẩm duyệt</span></li>
+    <li><b>Chọn cách migration cho Node</b><span class="owner">Kỹ thuật</span></li>
+    <li><b>Thêm cảnh báo tự động</b><span class="owner">Kỹ thuật</span></li>
   </ol></div>
   <div class="phase"><h3>Sau đó</h3><ol>
-    <li><b>Mở lại tính năng mới</b><span class="owner">Chủ sản phẩm</span><span>ADR-0140 tạm dừng tính năng mới trong lúc chuyển; nay có thể mở lại.</span></li>
-    <li><b>Sửa các lệch nhỏ</b><span class="owner">Kỹ thuật</span><span>Dạng câu báo lỗi, thứ tự Leader.</span></li>
-    <li><b>Màn tra cứu lịch sử cũ nếu cần</b><span class="owner">Chủ sản phẩm quyết</span><span>Đọc từ CSDL cũ cho nghỉ phép, Yêu cầu, CRM trước tháng 12.</span></li>
-    <li><b>Đo tải giờ cao điểm</b><span class="owner">Kỹ thuật</span><span>Dùng bộ đo hiện có, thêm kịch bản nhiều người cùng lúc.</span></li>
+    <li><b>Mở lại tính năng mới</b><span class="owner">Chủ sản phẩm</span></li>
+    <li><b>Sửa các lệch nhỏ</b><span class="owner">Kỹ thuật</span></li>
+    <li><b>Màn tra cứu lịch sử cũ nếu cần</b><span class="owner">Chủ sản phẩm quyết</span></li>
+    <li><b>Đo tải giờ cao điểm</b><span class="owner">Kỹ thuật</span></li>
   </ol></div>
 </section>
 
 <section id="quay-lui">
   <h2>Quay lui</h2>
-  <p class="lede">Dùng khi bản Node lỗi nặng. Quay lui về CSDL cũ, nên dữ liệu nhập trên Node từ 15:24 ngày 07/12 không theo về.</p>
   <div class="tablebox"><table class="ledger"><tbody>
     <tr><td>Cách làm</td><td>Bỏ <code>compose.node.yaml</code> khỏi lệnh compose của prod rồi <code>up -d</code>. Chi tiết trong <code>apps/node-backend/deploy/README.md</code>.</td></tr>
     <tr><td>Sao lưu lúc đổi bản</td><td><code>/home/admin/backup-node-20261207</code></td></tr>
     <tr><td>Bản ghi số liệu trước khi đổi</td><td><code>/home/admin/cutover-20261207</code></td></tr>
   </tbody></table></div>
 </section>
-
-<footer><span>MRERP · Báo cáo chuyển backend Django → Node.js</span><span>Commit <code>35c7e02</code></span><span>Image <code>mrerp-node:node-20261207</code></span><span>Số liệu đo trên VPS prod ngày 07/12/2026</span></footer>
 </main>
 </div>
 
