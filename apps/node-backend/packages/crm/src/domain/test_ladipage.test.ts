@@ -125,6 +125,24 @@ describe('LadiPageReceiveTests', () => {
     JOIN crm_domain_webcakereportbinding b ON b.id = o.binding_id JOIN crm_domain_webcakesourceorder src ON src.id = o.source_id
     WHERE o.state = 'accepted'`)
 
+  it('keeps the address of a LadiPage order, and a re-read of an older one without it is not a conflict', async () => {
+    expect((await s.ladipage('sach', 'QA_A', 'Buy 1 = 599 PHP + Free shipping', '09171000001', 5)).status).toBe(202)
+    await s.process()
+    const row = async () => (await s.q('SELECT payload, reason, state, receive_count FROM crm_domain_webcakewebhookinbox'))[0]
+    expect((await row()).payload.address).toBe('Số 1, Quận 1')
+    await s.q("UPDATE crm_domain_webcakewebhookinbox SET payload = payload - 'address'")
+    expect((await s.ladipage('sach', 'QA_A', 'Buy 1 = 599 PHP + Free shipping', '09171000001', 5)).status).toBeLessThan(300)
+    const again = await row()
+    expect([again.receive_count, again.reason === 'content_conflict']).toEqual([2, false])
+  })
+
+  it('joins the area parts of a LadiPage address in order', () => {
+    const [p] = ladipage.to_webcake({ link: PAGES.sofa, ladi_form_id: 'F', province: 'Selangor', address: '12 Jalan A', city: 'Klang', zip: '41000' })
+    expect(p!.address).toBe('12 Jalan A, Klang, Selangor, 41000')
+    const [none] = ladipage.to_webcake({ link: PAGES.sofa, ladi_form_id: 'F' })
+    expect('address' in none!).toBe(false)
+  })
+
   it('test_allowed_order_goes_to_the_code_owner_of_that_page', async () => {
     expect((await s.ladipage('sofa', 'TULT', 'Buy 1 = 899 PHP + Free shipping', '09171000005', 5)).status).toBe(202)
     await s.process()

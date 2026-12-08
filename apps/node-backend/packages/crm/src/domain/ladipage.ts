@@ -230,6 +230,10 @@ export function to_webcake(input: any, received: Date | PyDateTime | null = null
   for (const [name, target] of Object.entries(PASSTHROUGH)) {
     if (has(name) && target !== 'page_name' && !blank(data[lower[name]])) payload[target] = data[lower[name]]
   }
+  // The customer's address (user 08/12): street, then the area parts the form sends, as text. Never an Ads code.
+  const parts = [get('address', 'dia_chi'), get('ward'), get('district'), get('city'), get('province'), get('zip')]
+    .map(v => (v === null ? '' : pyStrip(pyStr(v)))).filter(Boolean)
+  if (parts.length) payload.address = head([...new Set(parts)].join(', '), 500)
   if (blank(payload.currency)) payload.currency = guess_currency(Object.values(fields))
   if (!pyTruthy(payload.currency)) delete payload.currency
   return [payload, null]

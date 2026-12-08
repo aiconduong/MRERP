@@ -171,6 +171,8 @@ async function _receive(request: WebhookRequest, config: Record<string, any>, da
   if (!isDict(data)) throw validationError({ code: 'invalid_body' })
   const dynamic = dget(config, 'dynamic_webhook_connections') === true
   const fields = new Set(dynamic ? [...FIELDS, ...DYNAMIC_FIELDS] : FIELDS)
+  // A LadiPage order (converted by to_webcake) carries the address at top level; Webcake keeps it in `fields`.
+  if (dynamic && dget(data, 'source_platform') === 'ladipage') fields.add('address')
   const payload = from_json_template(Object.fromEntries(Object.entries(data).filter(([k]) => fields.has(k))))
   if (dget(payload, 'status') === 'pos_canceled' && request.pos_source !== true) {
     delete payload.status // ADR-0134: only CRM's own POS reader says an order was canceled on POS
@@ -248,7 +250,8 @@ async function _receive(request: WebhookRequest, config: Record<string, any>, da
       row.receive_count += 1
       // Processing status changes are not a second order. A contradictory
       // price, date or customer must never silently overwrite booked money.
-      const skip = new Set(['status', 'is_draft', 'location', 'page_id', 'page_name'])
+      // `address` is not money, date or customer identity: orders received before it was kept must not conflict.
+      const skip = new Set(['status', 'is_draft', 'location', 'page_id', 'page_name', 'address'])
       if (!pyTruthy(dget(c, 'dynamic_page'))) for (const k of ['product', 'combo', 'variations']) skip.add(k)
       const business = [...fields].filter(k => !skip.has(k))
       // A new transport mapping may add absent fields to a pending receipt.
