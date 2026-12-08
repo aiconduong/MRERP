@@ -19,12 +19,13 @@ import type { SchedulerSpec } from './schedules.js'
 export type Product = 'crm' | 'erp'
 
 export type Role =
-  | { name: string; product: Product; kind: 'worker'; concurrency: number | 'cpus' }
+  | { name: string; product: Product; kind: 'worker'; concurrency: number | 'cpus'; every?: { task: string; seconds: number } }
   | { name: string; product: Product; kind: 'beat' }
   | { name: string; product: 'crm'; kind: 'loop'; command: string; options: Record<string, unknown> }
 
 export const ROLES: Record<string, Role> = {
-  'crm-worker': { name: 'crm-worker', product: 'crm', kind: 'worker', concurrency: 1 },
+  // ADR-0144: the quota sample runs on a timer here, not through the queue, so a long collection never delays it.
+  'crm-worker': { name: 'crm-worker', product: 'crm', kind: 'worker', concurrency: 1, every: { task: 'crm_domain.sample_api_quota', seconds: 60 } },
   'crm-beat': { name: 'crm-beat', product: 'crm', kind: 'beat' },
   'google-sync-worker': { name: 'google-sync-worker', product: 'crm', kind: 'loop', command: 'google_sync', options: { loop: true } },
   'webcake-history-worker': { name: 'webcake-history-worker', product: 'crm', kind: 'loop', command: 'process_webcake_history', options: { loop: true } },
@@ -86,7 +87,17 @@ export async function startRole(role: Role, deps: RoleDeps): Promise<{ close(): 
     const concurrency = concurrencyFor(role, deps.env)
     const consumer = deps.consume(DEFAULT_QUEUE, job => runJob(job as JobLike & { data: JobData }, deps.registry, deps.runtime, log, deps.onHardLimit), concurrency)
     log.info(`${role.name}: consuming '${DEFAULT_QUEUE}' with concurrency ${concurrency}`)
-    return consumer
+    if (!role.every) return consumer
+    const { task, seconds } = role.every
+    let running = false
+    const timer = setInterval(() => {
+      if (running) return
+      running = true
+      // runJob logs the failure; the next tick tries again.
+      void runJob({ id: 'tick', name: task, data: { args: [] } }, deps.registry, deps.runtime, log)
+        .catch(() => {}).finally(() => { running = false })
+    }, seconds * 1000)
+    return { close: async () => { clearInterval(timer); await consumer.close() } }
   }
   if (role.kind === 'beat') {
     const { upserted, removed } = await syncSchedulers(deps.queue(DEFAULT_QUEUE), deps.schedule())

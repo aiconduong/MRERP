@@ -223,9 +223,11 @@ export class RequestPacer implements Pacer {
       const wall = clock.time() * 1000
       this.usage = { app: by_header.app ?? this.usage.app, business: by_header.business ?? this.usage.business, ad_account: by_header.ad_account ?? this.usage.ad_account, at: wall }
       const account = path ? ACCOUNT_PATH.exec(path)?.[1] : undefined
-      if (account && by_header.ad_account !== undefined) {
+      // act_ calls mostly answer with X-Business-Use-Case-Usage (keyed by that ad account), not X-Ad-Account-Usage.
+      const own = [by_header.ad_account, by_header.business].filter((v): v is number => v !== undefined)
+      if (account && own.length) {
         this.account_usage.delete(account)
-        this.account_usage.set(account, { usage: by_header.ad_account, at: wall })
+        this.account_usage.set(account, { usage: Math.max(...own), at: wall })
         if (this.account_usage.size > USAGE_ACCOUNTS) this.account_usage.delete(this.account_usage.keys().next().value!)
       }
       const usage = Math.max(...values)

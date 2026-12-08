@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { currentDb } from '@mrerp/core'
 import { FakeQueue } from './fake_queue.js'
 import { ROLES, type RoleDeps, commandSpecifier, concurrencyFor, selectRole, startRole } from './roles.js'
@@ -66,6 +66,21 @@ describe('startRole', () => {
     expect(seen).toEqual(['job', 'crm-db'])
   })
 
+  // ADR-0144: crm-worker runs one job at a time, so a queued sample waited 7-20 minutes behind collections.
+  it('crm-worker: samples the API quota every minute without waiting for the queue', async () => {
+    vi.useFakeTimers()
+    try {
+      let samples = 0
+      const d = deps({ registry: { 'crm_domain.sample_api_quota': async () => { samples++ } } })
+      const handle = await startRole(ROLES['crm-worker'], d)
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(samples).toBe(2)
+      await handle.close()
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(samples).toBe(2)
+    } finally { vi.useRealTimers() }
+  })
+
   it('beat: installs the schedule as job schedulers on the celery queue', async () => {
     const d = deps()
     await startRole(ROLES['crm-beat'], d)
@@ -74,7 +89,6 @@ describe('startRole', () => {
       ['crm-continue-insights', 'crm_domain.dispatch_collections', { every: 10_000 }],
       ['crm-daily-schedules', 'crm_domain.run_schedules', { every: 60_000 }],
       ['crm-webcake-inbox', 'crm_domain.process_webcake_receipts', { every: 15_000 }],
-      ['crm-api-quota', 'crm_domain.sample_api_quota', { every: 60_000 }],
     ])
     expect(d.consumed).toEqual([])
   })

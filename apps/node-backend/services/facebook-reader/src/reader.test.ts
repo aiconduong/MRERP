@@ -283,6 +283,14 @@ describe('PacerTests', () => {
     expect(error.retry_after).toBeGreaterThanOrEqual(600)
   })
 
+  // Prod 08/12: act_ calls answer with X-Business-Use-Case-Usage only, so the per-account figure must come from it.
+  it('test_account_usage_comes_from_the_business_use_case_header', () => {
+    const p = new meta.RequestPacer(null)
+    p.observe({ 'X-Business-Use-Case-Usage': '{"123":[{"type":"ads_insights","call_count":41,"total_cputime":3}]}' }, 'act_123/insights')
+    p.observe({ 'X-Business-Use-Case-Usage': '{"9":[{"call_count":50}]}' }, 'me/adaccounts')
+    expect(p.snapshot().accounts).toEqual([expect.objectContaining({ account: 'act_123', usage: 41 })])
+  })
+
   it('test_usage_snapshot_keeps_numbers_per_account_only', async () => {
     const p = new meta.RequestPacer()
     clock()

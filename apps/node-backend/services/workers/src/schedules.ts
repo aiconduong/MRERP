@@ -33,7 +33,7 @@ export function crmBeatSchedule(env: Env = process.env): BeatSchedule {
  * only these two entries of CELERY_BEAT_SCHEDULE and asserts exactly this set; every other CRM periodic task
  * (purge_sources, process_webcake_receipts, ...) is not scheduled in prod.
  */
-export const PROD_CRM_BEAT_TASKS: ReadonlySet<string> = new Set(['crm_domain.dispatch_collections', 'crm_domain.run_schedules', 'crm_domain.sample_api_quota']) // + ADR-0144
+export const PROD_CRM_BEAT_TASKS: ReadonlySet<string> = new Set(['crm_domain.dispatch_collections', 'crm_domain.run_schedules'])
 
 /** facebook_celery.py: CELERY_BEAT_SCHEDULE filtered to PROD_CRM_BEAT_TASKS, with the same assert. */
 export function crmProdBeatSchedule(env: Env = process.env): BeatSchedule {
