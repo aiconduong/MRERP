@@ -346,6 +346,12 @@ export async function to_delivery(order: Order, shop_id: unknown, field_map: Fie
   const name = pyTruthy(order.bill_full_name) ? order.bill_full_name : dictOf(order.shipping_address).full_name
   if (pyTruthy(phone)) data.phone = pyStr(phone)
   if (pyTruthy(name)) data.name = pyStr(name)
+  // The POS delivery address (user 08/12), unless the form note already wrote one.
+  if (!Object.keys(data).some(k => ['address', 'dia_chi'].includes(k.toLowerCase()) && pyTruthy(data[k]))) {
+    const shipping = dictOf(order.shipping_address)
+    const address = pyTruthy(shipping.full_address) ? shipping.full_address : shipping.address
+    if (typeof address === 'string' && address.trim()) data.address = address.trim()
+  }
   return [data, null]
 }
 

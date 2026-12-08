@@ -64,6 +64,15 @@ describe('PosOrderTextRules', () => {
     expect(data!.goi).toBe('Buy 1 "POS" = 1.25e+06 VND + Free Shipping')
   })
 
+  it('keeps the POS shipping address when the note has none', async () => {
+    const base = { system_id: '7', inserted_at: '2026-12-08T00:00:00', link: 'https://v.example/', money_to_collect: 59900, order_currency: 'THB' }
+    const [full] = await pos.to_payload({ ...base, shipping_address: { full_address: '1 Soi A, Bangkok', address: '1 Soi A' } }, 9)
+    const [street] = await pos.to_payload({ ...base, shipping_address: { address: ' 2 Soi B ' } }, 9)
+    const [noted] = await pos.to_payload({ ...base, note: 'address: 3 Note St', shipping_address: { full_address: 'other' } }, 9)
+    const [none] = await pos.to_payload(base, 9)
+    expect([full, street, noted, none].map(p => p!.address)).toEqual(['1 Soi A, Bangkok', '2 Soi B', '3 Note St', undefined])
+  })
+
   it('test_canceled_pos_order_payload_status', async () => {
     const order = { system_id: '42', status: 6, inserted_at: '2026-12-01T00:00:00', link: 'https://v.example/p', note: 'goi: Buy 1 = 599 PHP' }
     const [payload, reason] = await pos.to_payload(order, 9)
