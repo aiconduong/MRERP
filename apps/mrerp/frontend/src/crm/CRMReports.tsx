@@ -8,6 +8,7 @@ import { sampleSalesContext, sampleSalesReport } from './sampleSalesReport'
 import { CRMProductCosts } from './CRMProductCosts'
 import { ReportLedger } from './ReportOverview'
 import { MarketReport, ReportMarket, ReportMarketTeam, currentMarket, marketBlocks } from './MarketReport'
+import { ShopeeReportTable } from './ShopeeReportTable'
 import { inUnit, teamChoices, teamOf, unitOf } from './team-units'
 import { ReportMonthSide } from './ReportMonthSide'
 import { rankSales } from './sales-ranking'
@@ -147,6 +148,8 @@ export function CRMReports({ report, context, search, loading, error, onApply, o
         <button className="ads-fullscreen-button" ref={fullscreenButton} type="button" onClick={() => setFullscreen(!fullscreen)} aria-pressed={fullscreen}>{fullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}</button>
       </div>}
       {!dailyView && <>
+      {/* ADR-0149: a Team with a Shopee app gets its Shopee block above the table. */}
+      {params.get('team') && <ShopeeReportTable team={teamOf(params.get('team') || '')} from={params.get('from') || ''} to={params.get('to') || ''}/>}
       <div className="crm-sales-result-heading"><div><h2>{period}</h2><p>{activeTeam?.name ?? 'Tất cả Team trong quyền'} · {rows.length} {(dailyView || group === 'employee_uuid') ? 'nhóm nhân sự' : group === 'date' ? 'ngày' : 'Team'} · Đơn vị: VND</p></div><div className="crm-sales-view-tools"><label>Tổng hợp theo<select value={group} onChange={e => changeView(e.target.value)}><option value="employee_day">Bảng Ads theo ngày</option><option value="employee_uuid">Nhân sự</option><option value="team_uuid">Team</option><option value="date">Ngày</option></select></label>{import.meta.env.DEV && <button type="button" onClick={toggleSample} aria-pressed={sample}>{sample ? 'Trở về dữ liệu thật' : 'Xem số liệu mẫu'}</button>}{!dailyView && <button ref={fullscreenButton} type="button" onClick={() => setFullscreen(!fullscreen)} aria-pressed={fullscreen}>{fullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}</button>}</div></div>
       </>}
       {dailyView && !onToggleFocus && expanded && filterPanel}

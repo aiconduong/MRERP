@@ -28,6 +28,8 @@ export const ROLES: Record<string, Role> = {
   'crm-worker': { name: 'crm-worker', product: 'crm', kind: 'worker', concurrency: 1, every: { task: 'crm_domain.sample_api_quota', seconds: 60 } },
   'crm-beat': { name: 'crm-beat', product: 'crm', kind: 'beat' },
   'google-sync-worker': { name: 'google-sync-worker', product: 'crm', kind: 'loop', command: 'google_sync', options: { loop: true } },
+  // ADR-0149: Shopee Ads cost and order reads, alone so the other CRM workers can stay stopped.
+  'shopee-sync-worker': { name: 'shopee-sync-worker', product: 'crm', kind: 'loop', command: 'shopee_sync', options: { loop: true } },
   'webcake-history-worker': { name: 'webcake-history-worker', product: 'crm', kind: 'loop', command: 'process_webcake_history', options: { loop: true } },
   'webcake-webhook-worker': { name: 'webcake-webhook-worker', product: 'crm', kind: 'loop', command: 'process_webcake_webhooks', options: { loop: true } },
   'report-warmer': { name: 'report-warmer', product: 'crm', kind: 'loop', command: 'warm_reports', options: { loop: true } },

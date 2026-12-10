@@ -15,11 +15,11 @@ describe('crm modules', () => {
     expect((await t.request('GET', '/api/v1/crm/google/ads-codes/fixes/')).status).not.toBe(404)
   })
 
-  it('mounts all 101 crm_domain/urls.py paths + api-quota (ADR-0144) and healthz/', async () => {
+  it('mounts all 101 crm_domain/urls.py paths + api-quota (ADR-0144) + 6 Shopee (ADR-0149) and healthz/', async () => {
     const t = await crmTestApp(modules)
     const src = readFileSync(fileURLToPath(new URL('./domain/urls.ts', import.meta.url)), 'utf8')
     const paths = [...src.matchAll(/app\.mount\('([^']+)'/g)].map(m => m[1])
-    expect(paths.filter(p => p.startsWith('/api/v1/crm/'))).toHaveLength(102)
+    expect(paths.filter(p => p.startsWith('/api/v1/crm/'))).toHaveLength(108)
     for (const p of paths) {
       const url = p.replace(/<(?:\w+:)?(\w+)>/g, ':$1')
       expect(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].some(m => t.app.fastify.hasRoute({ method: m as any, url })), p).toBe(true)

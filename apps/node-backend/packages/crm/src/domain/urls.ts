@@ -16,6 +16,8 @@ import { WebcakeCreateConfigurationView } from './webcake_api_configurations.js'
 import { SalesExchangeRateView } from './sales_fx.js'
 import { GoogleConfigurationView, GoogleSourcesView, GoogleAccountsRefreshView, GooglePreviewView, GoogleMccsView, GoogleMccView } from './google_ads.js'
 import { AdsCodeFixView, AdsCodeFixesView, GoogleAdsCodesView, GoogleAdsCodeView } from './google_ads_codes.js'
+import { ShopeeAuthLinkView, ShopeeAuthorizeView, ShopeeConfigurationView, ShopeeShopOwnerView, ShopeeSourcesView } from './shopee_ads.js'
+import { ShopeeReportView } from './shopee_report_view.js'
 import { SalesTargetView } from './sales_target.js'
 import { RevenueTraceView } from './revenue_trace.js'
 import { BlacklistView } from './webcake_blacklist.js'
@@ -75,6 +77,12 @@ export function crm_domain_urls(app: App): void {
   app.mount('/api/v1/crm/report-tabs/', ReportTabsView) // ADR-0122
   app.mount('/api/v1/crm/report-tabs/<uuid:uuid>/', ReportTabView)
   app.mount('/api/v1/crm/google/ads-codes/fixes/<uuid:uuid>/', AdsCodeFixView)
+  app.mount('/api/v1/crm/shopee/configuration/', ShopeeConfigurationView) // ADR-0149
+  app.mount('/api/v1/crm/shopee/auth-link/', ShopeeAuthLinkView)
+  app.mount('/api/v1/crm/shopee/authorize/', ShopeeAuthorizeView)
+  app.mount('/api/v1/crm/shopee/shops/<uuid:uuid>/owner/', ShopeeShopOwnerView)
+  app.mount('/api/v1/crm/shopee/sources/', ShopeeSourcesView)
+  app.mount('/api/v1/crm/shopee/report/', ShopeeReportView)
   app.mount('/api/v1/crm/reports/sales-target/', SalesTargetView)
   app.mount('/api/v1/crm/webcake/connections/', WebcakeConnectionsView)
   app.mount('/api/v1/crm/webcake/setup/', WebcakeSetupView)

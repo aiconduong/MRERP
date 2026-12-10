@@ -36,7 +36,7 @@ describe('selectRole', () => {
   })
 
   it('covers every production role', () => {
-    expect(Object.keys(ROLES)).toEqual(['crm-worker', 'crm-beat', 'google-sync-worker', 'webcake-history-worker', 'webcake-webhook-worker', 'report-warmer', 'erp-worker', 'erp-beat'])
+    expect(Object.keys(ROLES)).toEqual(['crm-worker', 'crm-beat', 'google-sync-worker', 'shopee-sync-worker', 'webcake-history-worker', 'webcake-webhook-worker', 'report-warmer', 'erp-worker', 'erp-beat'])
     expect(['google-sync-worker', 'webcake-history-worker', 'webcake-webhook-worker', 'report-warmer'].map(r => {
       const role = ROLES[r]
       return role.kind === 'loop' ? [role.command, role.options] : null

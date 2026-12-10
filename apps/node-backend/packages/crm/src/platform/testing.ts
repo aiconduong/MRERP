@@ -9,7 +9,7 @@ const SCHEMA = fileURLToPath(new URL('../../../../schema/', import.meta.url))
 
 export async function crmTestDb(): Promise<Db> {
   // Django test databases run the migrations: 0002_write_lock and 0024_webcake_durable_inbox seed WriteLock rows 1 and 2.
-  return pgliteDb([readFileSync(SCHEMA + 'crm.sql', 'utf8'), 'INSERT INTO public.crm_domain_writelock (id) VALUES (1), (2) ON CONFLICT DO NOTHING;'])
+  return pgliteDb([readFileSync(SCHEMA + 'crm.sql', 'utf8'), readFileSync(SCHEMA + 'crm-shopee.sql', 'utf8'), 'INSERT INTO public.crm_domain_writelock (id) VALUES (1), (2) ON CONFLICT DO NOTHING;'])
 }
 
 /** A CRM context as ERP's /api/v1/integrations/crm/context/ returns it. */

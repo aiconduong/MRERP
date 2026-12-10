@@ -94,6 +94,8 @@ OD-08 và OD-17 yêu cầu audit code, workflow, dữ liệu và deployment th�
 
 ### Quảng cáo ngoài Facebook
 
+**Cập nhật 10/12/2026:** phần Shopee của OD-29 đã giải quyết bằng [ADR-0149](0149-shopee-ads-and-orders-reader.md); Google bằng ADR-0091. TikTok vẫn Chưa quyết định.
+
 **OD-29 vẫn Chưa quyết định.** Ngày 18/11/2026, người dùng cho biết công ty còn kinh doanh trên Google và sàn, và yêu cầu khảo sát Google Ads, TikTok Ads và Shopee Ads. [Ghi chú khảo sát](../architecture/ads-platforms-api-research.md) đối chiếu từng thao tác Facebook Reader với API của ba nền tảng. Ghi chú này không chọn nền tảng làm trước, không cấp credential và không mở rộng [ADR-0035](0035-facebook-reader-isolation.md). Google và Shopee không có quyền chỉ đọc ở mức token, nên cần quyết định kiểm soát thay thế trước khi hiện thực.
 
 Ngày 18/11/2026, người dùng yêu cầu triển khai Google Ads thật, mỗi Team một MCC. [ADR-0096](0096-google-ads-cost-sync.md) (**Accepted** 19/11) thêm đọc theo lịch và khối GG. [ADR-0091](0091-google-ads-reader-per-team-mcc.md) (**Accepted** 18/11, giai đoạn 1) chọn bộ đọc Google riêng và giai đoạn xem thử trước khi tính CPQC. TikTok và Shopee vẫn Chưa quyết định.

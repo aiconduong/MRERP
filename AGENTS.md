@@ -153,3 +153,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 05/12/2026:** [ADR-0140](docs/decisions/0140-backend-nodejs.md): backend ERP và CRM chuyển sang Node.js (TypeScript, Fastify, Drizzle, BullMQ) ở `apps/node-backend`, giữ nguyên API; lên prod từng đợt sau khi so khớp với Django; trong lúc chuyển tạm dừng tính năng mới.
 
 **Cập nhật được duyệt 07/12/2026:** [ADR-0143](docs/decisions/0143-node-fresh-data-start.md): Node lên prod một lần với dữ liệu bắt đầu lại (giữ bảng; chép nhân sự, Team, cấu hình CRM; CRM tháng 12 tải lại); thay phần lên từng đợt và so API của ADR-0140.
+
+**Cập nhật được duyệt 10/12/2026:** [ADR-0149](docs/decisions/0149-shopee-ads-and-orders-reader.md): CRM đọc chi phí Shopee Ads và đơn Shopee qua app công ty (bộ đọc riêng, chỉ đọc); Team cấu hình thì Team nhận; mỗi shop gắn một nhân sự; mở lại Team Sàn; đọc từ 01/12; chỉ bật worker Shopee.

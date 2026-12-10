@@ -1,0 +1,6 @@
+{
+  "name": "@mrerp/shopee-reader",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "tsx src/server.ts" }
+}
