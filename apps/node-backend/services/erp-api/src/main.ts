@@ -5,5 +5,5 @@
 // django.conf.settings.
 import { get_wsgi_application } from '../../../packages/erp/src/config/wsgi.js'
 
-const app = await get_wsgi_application(process.env)
+const app = await get_wsgi_application(process.env, { reminders: true })
 await app.fastify.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })

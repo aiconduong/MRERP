@@ -216,6 +216,8 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0138 — Team chưa nối webhook Webcake nhận đơn Webcake từ POS](0138-pos-webcake-orders-for-teams-without-webhook.md) — Accepted 04/12 (ô "chỉ nhận đơn LadiPage" tắt cho Malaysia; lệnh `apply_pos_webcake`).
 - [ADR-0139 — Page LadiPage/Webcake của nhân sự quyết người của đơn không có mã](0139-staff-landing-pages-decide-order-person.md) — Accepted 04/12, chưa hiện thực (màn "Page theo nhân sự" ở Cấu hình kết nối; mã Ads trước, page sau; mỗi page một người; chỉ đơn mới).
 - [ADR-0149 — Đọc chi phí Shopee Ads và đơn Shopee qua app riêng của công ty, theo shop của từng nhân sự](0149-shopee-ads-and-orders-reader.md) — Accepted 10/12 (bộ đọc shopee-reader chỉ đọc, Team cấu hình thì Team nhận, shop → nhân sự, mở lại Team Sàn, bảng Shopee trong Báo cáo chi phí).
+- [ADR-0145 — Lịch và Quản lý Task chép từ work.mrecom.vn](0145-calendar-and-taskboard-from-work-mrecom.md) — Accepted 07/12
+- [ADR-0146 — Ghi chú chép từ work.mrecom.vn](0146-notes-from-work-mrecom.md) — Accepted 08/12
 - [ADR-0140 — Chuyển backend ERP và CRM sang Node.js](0140-backend-nodejs.md) — Accepted 05/12 (Node 22 + TypeScript, Fastify, Drizzle, BullMQ; giữ nguyên API; lên prod từng đợt sau khi so khớp; tạm dừng tính năng mới).
 - [ADR-0143 — Node.js chạy với dữ liệu bắt đầu lại](0143-node-fresh-data-start.md) — Accepted 07/12 (nguồn prod, giữ bảng; chép nhân sự, Team, cấu hình CRM; tải lại CRM tháng 12; còn lại bắt đầu trống; lên prod một lần).
 - [ADR-0087 — Báo cáo chi phí chọn Thị trường rồi Team](0087-cost-report-by-market.md) — Accepted 18/11 (hướng giao diện, chưa hiện thực).

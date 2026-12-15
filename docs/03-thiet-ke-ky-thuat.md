@@ -35,6 +35,14 @@ Sơ đồ chỉ thể hiện quan hệ logic. Nó không chốt nơi triển kha
 
 Chi tiết: [Kiến trúc kỹ thuật](architecture/technical-architecture.md).
 
+**Đã chốt qua [ADR-0145](decisions/0145-calendar-and-taskboard-from-work-mrecom.md).** ERP Node có thêm hai domain:
+- `calendar_domain` (`/api/v1/calendar/`);
+- `taskboard_domain` (`/api/v1/taskboard/`).
+
+Bảng của chúng nằm ở `apps/node-backend/schema/erp-work.sql`. File chỉ tải qua đường dẫn có kiểm quyền. Thông báo dùng `dashboard_domain`. erp-api chạy nhắc giờ mỗi 60 giây, có khóa advisory.
+
+**Đã chốt qua [ADR-0146](decisions/0146-notes-from-work-mrecom.md).** Domain `notes_domain` (`/api/v1/notes/`), bảng ở `apps/node-backend/schema/erp-notes.sql`. Nội dung là HTML của trình soạn thảo Tiptap, server làm sạch khi lưu. Thông báo dùng `dashboard_domain` (`target_type` `note`, `note_folder`).
+
 ## Dữ liệu
 
 Mỗi miền có đúng một nguồn chuẩn. Product khác chỉ nhận UUID, snapshot hoặc aggregate tối thiểu theo quyền.

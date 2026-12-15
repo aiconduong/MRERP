@@ -154,4 +154,8 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 
 **Cập nhật được duyệt 07/12/2026:** [ADR-0143](docs/decisions/0143-node-fresh-data-start.md): Node lên prod một lần với dữ liệu bắt đầu lại (giữ bảng; chép nhân sự, Team, cấu hình CRM; CRM tháng 12 tải lại); thay phần lên từng đợt và so API của ADR-0140.
 
+**Cập nhật được duyệt 07/12/2026:** [ADR-0145](docs/decisions/0145-calendar-and-taskboard-from-work-mrecom.md): thêm "Lịch" và "Quản lý Task" ở nhóm Làm việc, chép y nguyên giao diện và quyền của work.mrecom.vn (không chép dữ liệu). Admin Lịch là CEO và HR, admin Task chỉ là CEO. "Giao việc & Tiến độ" giữ luật cũ.
+
+**Cập nhật được duyệt 08/12/2026:** [ADR-0146](docs/decisions/0146-notes-from-work-mrecom.md): thêm "Ghi chú" ở nhóm Làm việc, chép từ work.mrecom.vn (thư mục, chia sẻ Xem/Sửa, trình soạn thảo); ghi chú là của riêng người tạo; chưa có link công khai.
+
 **Cập nhật được duyệt 10/12/2026:** [ADR-0149](docs/decisions/0149-shopee-ads-and-orders-reader.md): CRM đọc chi phí Shopee Ads và đơn Shopee qua app công ty (bộ đọc riêng, chỉ đọc); Team cấu hình thì Team nhận; mỗi shop gắn một nhân sự; mở lại Team Sàn; đọc từ 01/12; chỉ bật worker Shopee.

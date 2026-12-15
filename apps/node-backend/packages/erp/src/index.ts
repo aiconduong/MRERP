@@ -21,6 +21,9 @@ import { register as recruitment_domain } from './recruitment_domain/urls.js'
 import { register as documents_domain } from './documents_domain/urls.js'
 import { register as rewards_domain } from './rewards_domain/urls.js'
 import { register as approval_domain } from './approval_domain/urls.js'
+import { register as calendar_domain } from './calendar_domain/urls.js'
+import { register as taskboard_domain } from './taskboard_domain/urls.js'
+import { register as notes_domain } from './notes_domain/urls.js'
 export { erpMiddleware, getActorEmployee, erp } from './platform/identity.js'
 export type { ErpConfig, Employee } from './platform/identity.js'
 
@@ -50,4 +53,7 @@ export const modules: ((app: App) => void)[] = [
   documents_domain, // api/v1/documents/
   rewards_domain, // api/v1/rewards/
   approval_domain, // api/v1/approvals/
+  calendar_domain, // api/v1/calendar/ (ADR-0145)
+  taskboard_domain, // api/v1/taskboard/ (ADR-0145)
+  notes_domain, // api/v1/notes/ (ADR-0146)
 ]

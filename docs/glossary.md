@@ -40,3 +40,9 @@ Tên product chuẩn trong tài liệu là **MRERP Core**, **MRECRM**, **ASSETCO
 **AttendanceImport:** đợt xem trước/xác nhận bảng công Excel do HR xuất; snapshot kết quả nguồn, không phải kỳ công đã chốt. **AttendanceRecord:** kết quả hiện hành theo Employee/ngày, độc lập công dự kiến.
 
 **RewardGift:** quà cấu hình trong Rewards, có chi phí sao và tồn khả dụng. **RewardRedemption:** yêu cầu đổi quà giữ snapshot tên/chi phí. **TeamStarAllowance:** hạn mức sao Leader được cấp cho Team trong tháng. **Hold/refund:** bút toán giữ/hoàn sao khi đổi quà; không phải điểm thành tích hoặc ngân sách tiền mặt.
+
+**CalendarEvent (Sự kiện lịch):** cuộc họp, buổi phỏng vấn hoặc việc có giờ trong màn Lịch. Sự kiện có người tạo, người tham dự và Loại lịch. Thuộc calendar_domain (ADR-0145). **EventType (Loại lịch):** nhãn màu của sự kiện; chỉ CEO và HR quản lý.
+
+**TaskBoard (Quản lý Task):** màn task theo work.mrecom.vn, thuộc taskboard_domain (ADR-0145). Đây không phải Task của task_domain ("Giao việc & Tiến độ"). **TaskGroup (Nhóm tác vụ):** nhóm do một nhân sự tạo; người tạo là chủ nhóm, các thành viên thấy task của nhóm. **TaskType (Phân loại):** loại task trong một nhóm, có ô tùy chỉnh, cờ "chỉ chủ nhóm tạo" và cờ "cần duyệt".
+
+**Note (Ghi chú):** ghi chú cá nhân trong màn Ghi chú, thuộc notes_domain (ADR-0146). Chỉ chủ và người được chia sẻ (Xem/Sửa) thấy. **NoteFolder (Thư mục ghi chú):** thư mục Cá nhân hoặc Công việc của một người; chia sẻ thư mục là chia sẻ mọi ghi chú trong đó.

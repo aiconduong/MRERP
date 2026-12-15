@@ -53,6 +53,15 @@ People/HR Foundation là slice nghiệp vụ đầu tiên của Phase 1. Cấu h
 
 **Chưa quyết định.** MREKANBAN sẽ được retire hay tiếp tục làm client/view chuyên sâu.
 
+**Đã chốt qua [ADR-0145](decisions/0145-calendar-and-taskboard-from-work-mrecom.md) (07/12/2026).** Thêm hai màn "Lịch" và "Quản lý Task", chép giao diện và quyền của work.mrecom.vn.
+- Ai cũng tạo task hoặc sự kiện và giao hoặc mời bất kỳ nhân sự nào.
+- Mỗi người chỉ thấy cái mình tạo, được giao hoặc được mời. Thành viên nhóm tác vụ thấy task của nhóm.
+- Admin của Lịch là CEO và HR. Admin của Task chỉ là CEO.
+
+Màn "Giao việc & Tiến độ" giữ luật cũ ở trên.
+
+**Đã chốt qua [ADR-0146](decisions/0146-notes-from-work-mrecom.md) (08/12/2026).** Thêm màn "Ghi chú" chép từ work.mrecom.vn. Ghi chú và thư mục là của riêng người tạo (kể cả với CEO, HR); chủ chia sẻ ghi chú hoặc thư mục cho từng người với quyền Xem hoặc Sửa. Chưa có chia sẻ công khai cho người ngoài.
+
 ## ASSETCONTROL
 
 **Đã chốt.** Hiện chỉ CEO và Leader được cấp quyền. ASSETCONTROL tự kiểm tra quyền ở server và không gửi nội dung Vault sang MRERP.

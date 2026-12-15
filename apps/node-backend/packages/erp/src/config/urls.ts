@@ -21,6 +21,9 @@ import { register as recruitment_domain } from '../recruitment_domain/urls.js'
 import { register as documents_domain } from '../documents_domain/urls.js'
 import { register as rewards_domain } from '../rewards_domain/urls.js'
 import { register as approval_domain } from '../approval_domain/urls.js'
+import { register as calendar_domain } from '../calendar_domain/urls.js'
+import { register as taskboard_domain } from '../taskboard_domain/urls.js'
+import { register as notes_domain } from '../notes_domain/urls.js'
 
 /** urlpatterns. s: the process settings (mock_identity decides at build time whether debug/switch/ exists). */
 export function register(app: App, s?: ErpSettings): void {
@@ -45,6 +48,9 @@ export function register(app: App, s?: ErpSettings): void {
   documents_domain(app) // api/v1/documents/
   rewards_domain(app) // api/v1/rewards/
   approval_domain(app) // api/v1/approvals/
+  calendar_domain(app) // api/v1/calendar/ (ADR-0145)
+  taskboard_domain(app) // api/v1/taskboard/ (ADR-0145)
+  notes_domain(app) // api/v1/notes/ (ADR-0146)
 }
 
 /** The same map as a list of module registrations (for createApp callers that take register functions). */

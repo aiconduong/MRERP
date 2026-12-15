@@ -1,12 +1,14 @@
 // Port of config/wsgi.py: builds the ERP application (gunicorn config.wsgi:application -> Fastify app).
 // Same environment variables as config/settings.py; services/erp-api can call get_wsgi_application() and listen.
-import { type App, type Db, type DjangoCache, connectPostgres, createApp, memoryCache, redisCache, sessionAuthentication } from '@mrerp/core'
+import { type App, type Db, type DjangoCache, connectPostgres, createApp, memoryCache, redisCache, runWith, sessionAuthentication } from '@mrerp/core'
+import { runCalendarReminders } from '../calendar_domain/store.js'
+import { runTaskDeadlineReminders } from '../taskboard_domain/views.js'
 import { api_exception_handler } from './exceptions.js'
 import { erp_middleware } from './middleware.js'
 import { type Env, type ErpSettings, core_settings, erp_config, load_settings } from './settings.js'
 import { register } from './urls.js'
 
-export async function get_wsgi_application(env: Env = process.env): Promise<App> {
+export async function get_wsgi_application(env: Env = process.env, o: { reminders?: boolean } = {}): Promise<App> {
   const s = load_settings(env)
   if (s.DATABASES.default.ENGINE !== 'django.db.backends.postgresql') {
     throw new Error('The Node ERP backend runs on PostgreSQL only (MRERP_DB_ENGINE=postgres).')
@@ -20,7 +22,22 @@ export async function get_wsgi_application(env: Env = process.env): Promise<App>
   } else {
     cache = memoryCache()
   }
-  return build_application(s, db, cache, env)
+  const app = build_application(s, db, cache, env)
+  if (o.reminders) start_reminders({ db, cache, config: erp_config(s, cache, env) })
+  return app
+}
+
+/**
+ * ADR-0145: calendar and task due-soon reminders every 60 s (the ERP worker and beat are off in production).
+ * Each pass takes an advisory lock, so two API processes never send twice; a failed pass never stops the API.
+ */
+function start_reminders(rt: Parameters<typeof runWith>[0]): void {
+  const pass = async () => {
+    for (const run of [runCalendarReminders, runTaskDeadlineReminders]) {
+      try { await runWith(rt, () => run()) } catch (e) { console.error('reminder pass failed', run.name, e instanceof Error ? e.message : e) }
+    }
+  }
+  setInterval(pass, 60_000).unref()
 }
 
 /**

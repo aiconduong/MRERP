@@ -23,7 +23,7 @@ async function admin<T>(fn: (c: pg.Client) => Promise<T>, url = TEST_PG_URL): Pr
 }
 
 /** The ERP schema by default; CRM tests pass crmSchema (crm.sql + the WriteLock rows its migrations seed). */
-export const erpSchema = () => [readFileSync(SCHEMA + 'erp.sql', 'utf8'), readFileSync(SCHEMA + 'erp-reference.sql', 'utf8')]
+export const erpSchema = () => [readFileSync(SCHEMA + 'erp.sql', 'utf8'), readFileSync(SCHEMA + 'erp-reference.sql', 'utf8'), readFileSync(SCHEMA + 'erp-work.sql', 'utf8'), readFileSync(SCHEMA + 'erp-notes.sql', 'utf8'), readFileSync(SCHEMA + 'erp-calendar-repeat.sql', 'utf8')]
 export const crmSchema = () => [readFileSync(SCHEMA + 'crm.sql', 'utf8'), 'INSERT INTO public.crm_domain_writelock (id) VALUES (1), (2) ON CONFLICT DO NOTHING;']
 
 export async function realPgDb(schema: string[] = erpSchema()): Promise<RealPgDb> {
