@@ -122,7 +122,7 @@ export const MyStarBalanceView = defineView({
     const db = currentDb()
     const ledger = (await db.query<StarEntryRow>(`${STAR_ENTRY_SELECT} WHERE s.employee_id = $1 ORDER BY s.created_at DESC LIMIT 100`, [actor.uuid])).rows
     const held = (await db.query<{ total: number | null }>(
-      "SELECT SUM(cost) AS total FROM rewards_domain_rewardredemption WHERE employee_id = $1 AND status IN ('pending', 'approved')", [actor.uuid])).rows[0]?.total ?? 0
+      "SELECT SUM(cost) AS total FROM rewards_domain_rewardredemption WHERE employee_id = $1 AND status IN ('pending', 'approved', 'bill_submitted')", [actor.uuid])).rows[0]?.total ?? 0
     return { balance: await star_balance(actor), held, ledger: ledger.map(StarEntrySerializer) }
   },
 })

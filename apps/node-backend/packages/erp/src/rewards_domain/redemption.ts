@@ -1,19 +1,21 @@
-// Port of rewards_domain/redemption.py: gift catalog, redemption hold/refund flow and Team star allowances.
+// Port of rewards_domain/redemption.py: gift catalog and redemption hold/refund flow; ADR-0151 bill and payment steps.
 import { randomUUID } from 'node:crypto'
 import {
   type Ctx, type Errors, atomic, boolField, charField, choiceField, currentDb, dateField, defineView, drfDateTime, intField, notFound,
   now, pageWindow, permissionDenied, respond, uuidField, validationError,
 } from '@mrerp/core'
 import { pyIsoUtc } from '../../../core/src/extra/crm-sheet-a-pyio.js'
+import { FileNotFoundError, delete_stored_file, protected_file_response, save_upload } from '../config/file_storage.js'
 import { get_actor_employee } from '../people_domain/access.js'
 import { py_strip } from '../people_domain/employee_codes.js'
-import type { Employee, Team } from '../people_domain/models.js'
+import type { Employee } from '../people_domain/models.js'
 import { audit, isIntegrityError } from '../people_domain/services.js'
 import { require_capability } from '../people_domain/views.js'
 import { GRANT_STARS_COMPANY, MANAGE_GIFT_CATALOG, VIEW_REWARDS } from './capabilities.js'
-import { type RewardGift, type RewardRedemption, RewardRedemption_Status, type TeamStarAllowance, choice_display } from './models.js'
+import { type RewardGift, type RewardRedemption, RewardRedemption_Status, choice_display } from './models.js'
 import { ensure_mapping } from './serializers.js'
 import { star_balance } from './services.js'
+import { finance_positions, notify_employees } from './wallets.js'
 
 export async function actor(request: Ctx, management = false): Promise<Employee> {
   const employee = await get_actor_employee(request.user)
@@ -64,12 +66,36 @@ async function redemption_row(uuid: string): Promise<RedemptionRow> {
   return (await currentDb().query<RedemptionRow>(`${REDEMPTION_SELECT} WHERE r.uuid = $1`, [uuid])).rows[0]
 }
 
-export function RedemptionSerializer(row: RedemptionRow): Record<string, unknown> {
-  return {
+export function RedemptionSerializer(row: RedemptionRow, bank = true): Record<string, unknown> {
+  const out: Record<string, unknown> = {
     uuid: row.uuid, employee: row.employee_id, employee_name: row.employee_name, gift: row.gift_id, gift_title: row.gift_title,
     cost: row.cost, status: row.status, status_label: choice_display(RewardRedemption_Status, row.status), note: row.note,
     created_at: drfDateTime(row.created_at), updated_at: drfDateTime(row.updated_at),
+    bill_submitted_at: row.bill_submitted_at ? drfDateTime(row.bill_submitted_at) : null,
+    paid_at: row.paid_at ? drfDateTime(row.paid_at) : null,
+    pay_note: row.pay_note ?? '',
   }
+  // ADR-0151: bank details, bill and QR only for the owner, the accountants and HR/CEO (callers pass bank=false otherwise).
+  if (bank) {
+    Object.assign(out, {
+      bank_name: row.bank_name ?? '', bank_account: row.bank_account ?? '', beneficiary: row.beneficiary ?? '',
+      bill_amount_vnd: row.bill_amount_vnd === null || row.bill_amount_vnd === undefined ? null : Number(row.bill_amount_vnd),
+      has_bill: !!row.bill_file, bill_name: row.bill_name ?? '', has_qr: !!row.qr_file, qr_name: row.qr_name ?? '',
+    })
+  }
+  return out
+}
+
+async function payment_accountants(): Promise<Employee[]> {
+  return (await currentDb().query<Employee>(
+    `SELECT e.* FROM people_domain_employee e WHERE e.employment_status IN ('probation', 'official')
+       AND e.uuid IN (SELECT employee_id FROM approval_domain_approvalposition WHERE position = 'payment_accountant')`)).rows
+}
+
+/** Who sees every redemption and its bank details: HR/CEO and the accountants. */
+async function sees_all(request: Ctx, employee: Employee): Promise<{ all: boolean; payer: boolean }> {
+  const positions = await finance_positions(employee)
+  return { all: request.user.hasPerm(GRANT_STARS_COMPANY) || positions.size > 0, payer: positions.has('payment_accountant') }
 }
 
 /** RedeemInput */
@@ -83,7 +109,7 @@ export function RedeemInput(raw: unknown): { gift_uuid: string; request_key: str
   return { gift_uuid: gift_uuid!, request_key: request_key!, expected_cost: expected_cost! }
 }
 
-export const DECISION_ACTIONS = ['approve', 'reject', 'cancel', 'fulfill'] as const
+export const DECISION_ACTIONS = ['approve', 'reject', 'cancel', 'fulfill', 'pay'] as const
 
 /** DecisionInput */
 export function DecisionInput(raw: unknown): { action: (typeof DECISION_ACTIONS)[number]; note?: string } {
@@ -185,13 +211,19 @@ export const RedemptionsView = defineView({
   get: integrity(async request => {
     const employee = await actor(request)
     const db = currentDb()
-    const mine = !request.user.hasPerm(GRANT_STARS_COMPANY)
-    const where = mine ? 'WHERE r.employee_id = $1' : ''
-    const params = mine ? [employee.uuid] : []
+    const mine = !(await sees_all(request, employee)).all || request.query.mine === '1'
+    const conds: string[] = []
+    const params: unknown[] = []
+    if (mine) { params.push(employee.uuid); conds.push(`r.employee_id = $${params.length}`) }
+    if (request.query.status) {
+      if (!Object.prototype.hasOwnProperty.call(RewardRedemption_Status, request.query.status)) throw validationError('Trạng thái không hợp lệ.')
+      params.push(request.query.status); conds.push(`r.status = $${params.length}`)
+    }
+    const where = conds.length ? `WHERE ${conds.join(' AND ')}` : ''
     const count = (await db.query<{ n: number }>(`SELECT count(*) AS n FROM rewards_domain_rewardredemption r ${where}`, params)).rows[0].n
     const page = pageWindow({ absoluteUrl: request.absoluteUrl(), query: request.query }, count)
     const rows = (await db.query<RedemptionRow>(`${REDEMPTION_SELECT} ${where} ORDER BY r.created_at DESC LIMIT ${page.limit} OFFSET ${page.offset}`, params)).rows
-    return page.body(rows.map(RedemptionSerializer))
+    return page.body(rows.map(r => RedemptionSerializer(r)))
   }),
   post: integrity(async request => {
     const employee = await actor(request)
@@ -224,7 +256,14 @@ export const RedemptionsView = defineView({
   }),
 })
 
-const TRANSITIONS: Record<string, [string, string]> = { approve: ['pending', 'approved'], fulfill: ['approved', 'fulfilled'], reject: ['pending', 'rejected'] }
+// ADR-0151: pending → bill_submitted (employee sends the bill) → paid (payment accountant). approve/fulfill stay for old requests.
+const TRANSITIONS: Record<string, [string[], string]> = {
+  approve: [['pending'], 'approved'],
+  fulfill: [['approved'], 'fulfilled'],
+  pay: [['bill_submitted'], 'paid'],
+  reject: [['pending', 'bill_submitted'], 'rejected'],
+  cancel: [['pending', 'approved', 'bill_submitted'], 'cancelled'],
+}
 
 export const RedemptionDecisionView = defineView({
   async post(request) {
@@ -233,23 +272,27 @@ export const RedemptionDecisionView = defineView({
     const input = DecisionInput(request.data)
     const action = input.action
     const manager = request.user.hasPerm(GRANT_STARS_COMPANY)
+    const { all, payer } = await sees_all(request, employee)
     const db = currentDb()
     const reference = (await db.query<RewardRedemption>(
-      `SELECT * FROM rewards_domain_rewardredemption WHERE uuid = $1 ${manager ? '' : 'AND employee_id = $2'}`, manager ? [uuid] : [uuid, employee.uuid])).rows[0]
+      `SELECT * FROM rewards_domain_rewardredemption WHERE uuid = $1 ${all ? '' : 'AND employee_id = $2'}`, all ? [uuid] : [uuid, employee.uuid])).rows[0]
     if (!reference) throw notFound()
-    if (action !== 'cancel' && (!manager || reference.employee_id === employee.uuid)) throw permissionDenied('Cần HR/CEO khác duyệt và xác nhận trao quà.')
+    const own = reference.employee_id === employee.uuid
+    if (action === 'cancel' && !own && !manager) throw permissionDenied('Chỉ người đổi quà hoặc HR/CEO được hủy.')
+    if ((action === 'approve' || action === 'fulfill') && (!manager || own)) throw permissionDenied('Cần HR/CEO khác duyệt và xác nhận trao quà.')
+    if (action === 'pay' && (!payer || own)) throw permissionDenied('Chỉ Kế toán thanh toán (không phải người đổi quà) xác nhận đã chuyển tiền.')
+    if (action === 'reject' && (own || !(manager || payer))) throw permissionDenied('Cần Kế toán thanh toán hoặc HR/CEO khác từ chối.')
     return atomic(async () => {
       const q = currentDb()
       await q.query('SELECT 1 FROM people_domain_employee WHERE uuid = $1 FOR UPDATE', [reference.employee_id])
       const row = (await q.query<RewardRedemption>('SELECT * FROM rewards_domain_rewardredemption WHERE uuid = $1 FOR UPDATE', [uuid])).rows[0]
       const note = py_strip(input.note ?? '')
-      const target = action === 'cancel' ? 'cancelled' : TRANSITIONS[action][1]
+      const [from, target] = TRANSITIONS[action]
       if (row.status === target) return RedemptionSerializer(await redemption_row(row.uuid))
-      if (action === 'cancel') {
-        if (!['pending', 'approved'].includes(row.status)) throw validationError('Chỉ hủy trước khi trao quà.')
-      } else if (row.status !== TRANSITIONS[action][0]) {
-        throw validationError('Trạng thái đã thay đổi. Tải lại yêu cầu.')
+      if (!from.includes(row.status)) {
+        throw validationError(action === 'cancel' ? 'Chỉ hủy trước khi chuyển tiền hoặc trao quà.' : 'Trạng thái đã thay đổi. Tải lại yêu cầu.')
       }
+      if (action === 'reject' && row.status === 'bill_submitted' && !payer) throw permissionDenied('Bill đã gửi: chỉ Kế toán thanh toán từ chối.')
       if (action === 'reject' || action === 'cancel') {
         if (!note) throw validationError('Cần lý do hủy hoặc từ chối.')
         const gift = (await q.query<RewardGift>('SELECT * FROM rewards_domain_rewardgift WHERE uuid = $1 FOR UPDATE', [row.gift_id])).rows[0]
@@ -259,53 +302,124 @@ export const RedemptionDecisionView = defineView({
            VALUES ($1, $2, 'refund', $3, $4, $5, $6, $7, NULL)`,
           [randomUUID(), row.cost, `Hoàn sao: ${row.gift_title}`, `refund:${row.uuid}`, now(), request.user.id, row.employee_id])
       }
-      const saved = (await q.query<RewardRedemption>(
-        'UPDATE rewards_domain_rewardredemption SET status = $2, note = $3, processed_by_id = $4, updated_at = $5 WHERE uuid = $1 RETURNING *',
-        [row.uuid, target, note, request.user.id, now()])).rows[0]
+      const saved = action === 'pay'
+        ? (await q.query<RewardRedemption>(
+          'UPDATE rewards_domain_rewardredemption SET status = $2, pay_note = $3, paid_by_id = $4, paid_at = $5, processed_by_id = $4, updated_at = $5 WHERE uuid = $1 RETURNING *',
+          [row.uuid, target, note, request.user.id, now()])).rows[0]
+        : (await q.query<RewardRedemption>(
+          'UPDATE rewards_domain_rewardredemption SET status = $2, note = $3, processed_by_id = $4, updated_at = $5 WHERE uuid = $1 RETURNING *',
+          [row.uuid, target, note, request.user.id, now()])).rows[0]
       await audit({ actor: request.user, action: `rewards.redemption.${target}`, target: saved, target_type: 'RewardRedemption', changes: { note } })
+      if (!own && (action === 'pay' || action === 'reject' || action === 'cancel')) {
+        const owner = (await q.query<Employee>('SELECT * FROM people_domain_employee WHERE uuid = $1', [row.employee_id])).rows[0]
+        await notify_employees([owner], {
+          kind: 'reward',
+          title: action === 'pay' ? `Đã chuyển tiền: ${row.gift_title}` : `Đổi quà không được duyệt: ${row.gift_title}`,
+          body: action === 'pay' ? (note || 'Kế toán đã chuyển tiền theo bill của bạn.') : `${note} — sao đã hoàn vào ví nhận.`,
+          target_type: 'reward_redemption', target_uuid: row.uuid, key_prefix: `redemption:${row.uuid}:${target}`,
+        })
+      }
       return RedemptionSerializer(await redemption_row(saved.uuid))
     })
   },
 })
 
-export const AllowancesView = defineView({
+/** BillInput: multipart text fields of the bill form. */
+function BillInput(raw: unknown): { bank_name: string; bank_account: string; beneficiary: string; bill_amount_vnd: number } {
+  const data = ensure_mapping(raw)
+  const errors: Errors = {}
+  const bank_name = charField(data, 'bank_name', errors, { maxLength: 120 })
+  const bank_account = charField(data, 'bank_account', errors, { maxLength: 40 })
+  const beneficiary = charField(data, 'beneficiary', errors, { maxLength: 120 })
+  const bill_amount_vnd = intField(data, 'bill_amount_vnd', errors, { min: 1, max: 1_000_000_000 })
+  if (bank_account && !errors.bank_account && !/^[0-9A-Za-z .-]{4,40}$/.test(bank_account.trim())) errors.bank_account = ['Số tài khoản không hợp lệ.']
+  raiseIf(errors)
+  return { bank_name: py_strip(bank_name!), bank_account: py_strip(bank_account!), beneficiary: py_strip(beneficiary!), bill_amount_vnd: bill_amount_vnd! }
+}
+
+const IMAGE_OR_PDF = /\.(jpe?g|png|webp|gif|pdf)$/i
+
+/** POST redemptions/<uuid>/bill/ (multipart): the employee sends the bill photo, bank details and an optional QR. */
+export const RedemptionBillView = defineView({
+  async post(request) {
+    const employee = await actor(request)
+    const uuid = request.params.uuid
+    const d = BillInput(request.data)
+    const bill = request.files.find(f => f.field === 'bill')
+    const qr = request.files.find(f => f.field === 'qr')
+    for (const f of [bill, qr]) if (f && !IMAGE_OR_PDF.test(f.filename ?? '')) throw validationError({ attachments: 'Chỉ nhận ảnh (jpg, png, webp, gif) hoặc PDF.' })
+    const stored: string[] = []
+    const replaced: string[] = []
+    try {
+      const out = await atomic(async () => {
+        const db = currentDb()
+        const row = (await db.query<RewardRedemption>('SELECT * FROM rewards_domain_rewardredemption WHERE uuid = $1 AND employee_id = $2 FOR UPDATE', [uuid, employee.uuid])).rows[0]
+        if (!row) throw notFound()
+        if (!['pending', 'approved', 'bill_submitted'].includes(row.status)) throw validationError('Đơn đã kết thúc, không gửi bill được.')
+        if (!bill && !row.bill_file) throw validationError({ bill: 'Cần ảnh bill.' })
+        const sets: Record<string, unknown> = { ...d }
+        if (bill) {
+          const meta = await save_upload(bill, 'rewards')
+          stored.push(meta.storage_key)
+          if (row.bill_file) replaced.push(row.bill_file)
+          Object.assign(sets, { bill_file: meta.storage_key, bill_name: Array.from(meta.original_name).slice(0, 200).join(''), bill_type: meta.content_type })
+        }
+        if (qr) {
+          const meta = await save_upload(qr, 'rewards')
+          stored.push(meta.storage_key)
+          if (row.qr_file) replaced.push(row.qr_file)
+          Object.assign(sets, { qr_file: meta.storage_key, qr_name: Array.from(meta.original_name).slice(0, 200).join(''), qr_type: meta.content_type })
+        }
+        const at = now()
+        Object.assign(sets, { status: 'bill_submitted', bill_submitted_at: at, updated_at: at })
+        const keys = Object.keys(sets)
+        await db.query(`UPDATE rewards_domain_rewardredemption SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE uuid = $1`, [uuid, ...keys.map(k => sets[k])])
+        await audit({ actor: request.user, action: 'rewards.redemption.bill_submitted', target: row, target_type: 'RewardRedemption', changes: { bill_amount_vnd: d.bill_amount_vnd, resent: row.status === 'bill_submitted' } })
+        await notify_employees((await payment_accountants()).filter(e => e.uuid !== employee.uuid), {
+          kind: 'reward',
+          title: `${employee.display_name || employee.employee_code} gửi bill đổi quà`,
+          body: `${row.gift_title}: ${d.bill_amount_vnd.toLocaleString('vi-VN')}đ — cần chuyển tiền.`,
+          target_type: 'reward_redemption', target_uuid: row.uuid, key_prefix: `redemption:${row.uuid}:bill:${randomUUID()}`,
+        })
+        return RedemptionSerializer(await redemption_row(uuid))
+      })
+      for (const key of replaced) await delete_stored_file(key)
+      return out
+    } catch (exc) {
+      for (const key of stored) await delete_stored_file(key)
+      throw exc
+    }
+  },
+})
+
+/** GET redemptions/<uuid>/file/?kind=bill|qr: the bill or QR, for the owner, the accountants and HR/CEO. */
+export const RedemptionFileView = defineView({
   async get(request) {
     const employee = await actor(request)
-    const db = currentDb()
-    const company = request.user.hasPerm(GRANT_STARS_COMPANY)
-    const teams = (await db.query<Team>(company
-      ? 'SELECT * FROM people_domain_team ORDER BY name'
-      : 'SELECT * FROM people_domain_team WHERE uuid IN (SELECT team_id FROM people_domain_teamleadership WHERE leader_id = $1) ORDER BY name',
-    company ? [] : [employee.uuid])).rows
-    const rows = (await db.query<TeamStarAllowance & { team_name: string; used: number | null }>(
-      `SELECT a.*, t.name AS team_name, SUM(s.amount) AS used FROM rewards_domain_teamstarallowance a
-       JOIN people_domain_team t ON t.uuid = a.team_id
-       LEFT JOIN rewards_domain_starledgerentry s ON s.allowance_id = a.id
-       WHERE a.team_id = ANY($1::uuid[])
-       GROUP BY a.id, t.name ORDER BY a.id`, [teams.map(t => t.uuid)])).rows
-    return {
-      teams: teams.map(t => ({ uuid: t.uuid, name: t.name })),
-      allowances: rows.map(a => ({ team_uuid: a.team_id, team_name: a.team_name, month: a.month, limit: a.limit, used: a.used ?? 0 })),
+    const { all } = await sees_all(request, employee)
+    const row = (await currentDb().query<RewardRedemption>(
+      `SELECT * FROM rewards_domain_rewardredemption WHERE uuid = $1 ${all ? '' : 'AND employee_id = $2'}`, all ? [request.params.uuid] : [request.params.uuid, employee.uuid])).rows[0]
+    if (!row) throw notFound()
+    const kind = request.query.kind === 'qr' ? 'qr' : 'bill'
+    const key = kind === 'qr' ? row.qr_file : row.bill_file
+    if (!key) throw notFound()
+    try {
+      return await protected_file_response(key, (kind === 'qr' ? row.qr_name : row.bill_name) || kind, (kind === 'qr' ? row.qr_type : row.bill_type) || 'application/octet-stream')
+    } catch (e) {
+      if (e instanceof FileNotFoundError) throw notFound()
+      throw e
     }
+  },
+})
+
+/** ADR-0151: Team star allowances are retired (the table keeps its rows). GET answers empty; POST refuses. */
+export const AllowancesView = defineView({
+  async get(request) {
+    await actor(request)
+    return { teams: [], allowances: [], retired: true }
   },
   async post(request) {
     await actor(request, true)
-    const d = AllowanceInput(request.data)
-    return atomic(async () => {
-      const db = currentDb()
-      const team = (await db.query<Team>('SELECT * FROM people_domain_team WHERE uuid = $1 FOR UPDATE', [d.team_uuid])).rows[0]
-      if (!team) throw notFound()
-      // TeamStarAllowance.objects.get_or_create(team=team, month=...)
-      let found = (await db.query<TeamStarAllowance>('SELECT * FROM rewards_domain_teamstarallowance WHERE team_id = $1 AND month = $2', [team.uuid, d.month])).rows[0]
-      if (!found) {
-        found = (await db.query<TeamStarAllowance>('INSERT INTO rewards_domain_teamstarallowance (month, "limit", team_id) VALUES ($1, 0, $2) RETURNING *', [d.month, team.uuid])).rows[0]
-      }
-      const row = (await db.query<TeamStarAllowance>('SELECT * FROM rewards_domain_teamstarallowance WHERE id = $1 FOR UPDATE', [found.id])).rows[0]
-      const used = (await db.query<{ value: number | null }>('SELECT SUM(amount) AS value FROM rewards_domain_starledgerentry WHERE allowance_id = $1', [row.id])).rows[0]?.value ?? 0
-      if (d.limit < used) throw validationError('Hạn mức không được thấp hơn số đã cấp.')
-      await db.query('UPDATE rewards_domain_teamstarallowance SET "limit" = $2 WHERE id = $1', [row.id, d.limit])
-      await audit({ actor: request.user, action: 'rewards.allowance.updated', target: team, target_type: 'Team', changes: { month: d.month, limit: d.limit } })
-      return { limit: d.limit, used }
-    })
+    throw validationError('Hạn mức sao Team đã thay bằng ví tặng (ADR-0151). Chỉnh số sao mỗi tháng ở Cài đặt sao.')
   },
 })

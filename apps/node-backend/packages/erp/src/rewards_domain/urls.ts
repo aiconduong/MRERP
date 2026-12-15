@@ -4,10 +4,13 @@
 import type { App } from '@mrerp/core'
 import { TestLeaderboardView } from './kanban_ranking.js'
 import { RankingSnapshotView } from './ranking_sync.js'
-import { AllowancesView, GiftDetailView, GiftsView, RedemptionDecisionView, RedemptionsView } from './redemption.js'
+import {
+  AllowancesView, GiftDetailView, GiftsView, RedemptionBillView, RedemptionDecisionView, RedemptionFileView, RedemptionsView,
+} from './redemption.js'
 import {
   LeaderboardView, MyStarBalanceView, MyStarHistoryView, RecognitionViewSet, RewardAudienceView, RewardsRootView, StarGrantView,
 } from './views.js'
+import { GiveAudienceView, GiveStarsView, StarSettingsView, WalletView, WalletsAdminView } from './wallets.js'
 
 export const PREFIX = '/api/v1/rewards/'
 
@@ -18,6 +21,14 @@ export function register(app: App): void {
   app.mount(PREFIX + 'gifts/<uuid:uuid>/', GiftDetailView)
   app.mount(PREFIX + 'redemptions/', RedemptionsView)
   app.mount(PREFIX + 'redemptions/<uuid:uuid>/decision/', RedemptionDecisionView)
+  app.mount(PREFIX + 'redemptions/<uuid:uuid>/bill/', RedemptionBillView)
+  app.mount(PREFIX + 'redemptions/<uuid:uuid>/file/', RedemptionFileView)
+  // ADR-0151: two star wallets.
+  app.mount(PREFIX + 'give/', GiveStarsView)
+  app.mount(PREFIX + 'give-audience/', GiveAudienceView)
+  app.mount(PREFIX + 'wallet/', WalletView)
+  app.mount(PREFIX + 'wallets/', WalletsAdminView)
+  app.mount(PREFIX + 'star-settings/', StarSettingsView)
   app.mount(PREFIX + 'allowances/', AllowancesView)
   // include(router.urls)
   app.mount(PREFIX + 'recognitions/', RecognitionViewSet.list)

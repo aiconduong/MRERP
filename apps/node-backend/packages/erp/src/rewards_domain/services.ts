@@ -7,7 +7,7 @@ import { type Employee, require_employee_profile } from '../people_domain/models
 import { audit, isIntegrityError } from '../people_domain/services.js'
 import { can_grant_stars, can_recognize } from './access.js'
 import { GRANT_STARS_COMPANY, GRANT_STARS_SCOPED } from './capabilities.js'
-import type { Recognition, StarLedgerEntry, TeamStarAllowance } from './models.js'
+import type { Recognition, StarLedgerEntry } from './models.js'
 
 /** Test seam: dashboard_domain.services.notify_many (lazy import, as dashboard_domain may not be ported yet). */
 export const _deps: { notify_many: ((o: Record<string, any>) => Promise<unknown>) | null } = { notify_many: null }
@@ -72,6 +72,8 @@ export async function create_star_entry(o: { actor_user: RequestUser; employee: 
   if (!actor_user.hasPerm(GRANT_STARS_SCOPED) || !(await can_grant_stars(actor_user, employee))) {
     throw permissionDenied('Bạn chỉ được cấp hoặc điều chỉnh sao trong scope được cấp.')
   }
+  // ADR-0151: the Team allowance is gone; Leaders give stars from their own give wallet. Only HR/CEO adjust a receive wallet.
+  if (!actor_user.hasPerm(GRANT_STARS_COMPANY)) throw permissionDenied('Cấp sao theo hạn mức Team đã thay bằng ví tặng. Hãy dùng nút Tặng sao.')
   if (!ACTIVE.includes(employee.employment_status)) throw validationError('Nhân sự không còn đủ điều kiện nhận sao.')
   if (amount < 0 && !actor_user.hasPerm(GRANT_STARS_COMPANY)) throw permissionDenied('Chỉ HR/CEO được điều chỉnh giảm sao.')
   if (amount === 0 || Math.abs(amount) > 1_000_000) throw validationError({ amount: 'Số sao phải khác 0 và nằm trong giới hạn kỹ thuật.' })
@@ -96,21 +98,12 @@ export async function create_star_entry(o: { actor_user: RequestUser; employee: 
           throw validationError('Mã giao dịch đã dùng.')
         }
       }
-      let allowance: TeamStarAllowance | null = null
-      if (!actor_user.hasPerm(GRANT_STARS_COMPANY)) {
-        const month = localDate(now()).slice(0, 8) + '01'
-        allowance = (await db.query<TeamStarAllowance>(
-          'SELECT * FROM rewards_domain_teamstarallowance WHERE team_id = $1 AND month = $2 ORDER BY id LIMIT 1 FOR UPDATE', [employee.team_id, month])).rows[0] ?? null
-        if (!allowance) throw validationError('Team chưa được HR/CEO thiết lập hạn mức sao tháng này.')
-        const used = (await db.query<{ total: number | null }>('SELECT SUM(amount) AS total FROM rewards_domain_starledgerentry WHERE allowance_id = $1', [allowance.id])).rows[0]?.total ?? 0
-        if (used + amount > allowance.limit) throw validationError('Vượt hạn mức cấp sao của Team trong tháng.')
-      }
       const current = await star_balance(employee)
       if (current + amount < 0) throw validationError({ amount: 'Điều chỉnh không được làm số dư âm.' })
       const entry = (await db.query<StarLedgerEntry>(
         `INSERT INTO rewards_domain_starledgerentry (uuid, amount, entry_type, reason, idempotency_key, created_at, actor_id, employee_id, allowance_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
-        [randomUUID(), amount, amount > 0 ? 'grant' : 'adjustment', py_strip(reason), normalized_key, now(), actor_user.id, employee.uuid, allowance?.id ?? null])).rows[0]
+        [randomUUID(), amount, amount > 0 ? 'grant' : 'adjustment', py_strip(reason), normalized_key, now(), actor_user.id, employee.uuid, null])).rows[0]
       await audit({
         actor: actor_user,
         action: 'rewards.stars.recorded',
@@ -150,7 +143,7 @@ export async function leaderboard(period: string): Promise<LeaderboardRow[]> {
      FROM rewards_domain_starledgerentry s
      JOIN people_domain_employee e ON e.uuid = s.employee_id
      LEFT JOIN people_domain_team t ON t.uuid = e.team_id
-     WHERE s.created_at >= $1 AND s.entry_type IN ('grant', 'adjustment')
+     WHERE s.created_at >= $1 AND s.entry_type IN ('grant', 'adjustment', 'gift')
      GROUP BY s.employee_id, e.display_name, e.employee_code, t.name
      ORDER BY stars DESC, e.employee_code ASC`, [start])).rows
   return rows.filter(row => row.stars > 0).map((row, i) => ({

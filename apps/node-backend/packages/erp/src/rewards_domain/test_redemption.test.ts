@@ -1,6 +1,6 @@
 // Port of rewards_domain/test_redemption.py (RedemptionTests, RedemptionConcurrencyTests).
 import { randomUUID } from 'node:crypto'
-import { localDate, makePassword } from '@mrerp/core'
+import { makePassword } from '@mrerp/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { _deps as seedDeps, handle as seed_demo } from '../people_domain/management/commands/seed_demo.js'
 import { type TestApp, TestClient, erpTestApp, testSettings } from '../platform/testing.js'
@@ -86,17 +86,14 @@ describe('RedemptionTests', () => {
     expect((await t.client.get('/api/v1/rewards/gifts/')).status).toBe(403)
   })
 
-  it('test_team_quota_and_negative_guard', async () => {
-    await login('leader.demo'); const payload = { employee_uuid: emp.staff.uuid, amount: 4, reason: 'test' }
-    const url = '/api/v1/rewards/stars/grant/'
-    expect((await t.client.post(url, payload)).status).toBe(400)
-    const a = (await t.db.query('INSERT INTO rewards_domain_teamstarallowance (month, "limit", team_id) VALUES ($1, 5, $2) RETURNING *',
-      [localDate().slice(0, 8) + '01', emp.staff.team_id])).rows[0]
-    expect((await t.client.post(url, payload)).status).toBe(201)
-    expect((await t.client.post(url, payload)).status).toBe(400)
-    expect((await t.client.post(url, { ...payload, amount: -1 })).status).toBe(403)
-    await login('hr.demo'); const r = await t.client.post('/api/v1/rewards/allowances/', { team_uuid: a.team_id, month: a.month, limit: 3 })
-    expect(r.status).toBe(400)
+  it('test_team_allowance_retired', async () => {
+    await login('leader.demo')
+    const r = await t.client.post('/api/v1/rewards/stars/grant/', { employee_uuid: emp.staff.uuid, amount: 4, reason: 'test' })
+    expect(r.status).toBe(403)
+    await login('hr.demo')
+    const a = await t.client.post('/api/v1/rewards/allowances/', { team_uuid: emp.staff.team_id, month: '2026-12-01', limit: 3 })
+    expect(a.status).toBe(400)
+    expect((await t.client.get('/api/v1/rewards/allowances/')).json).toEqual({ teams: [], allowances: [], retired: true })
   })
 
   it('test_gift_update_rejects_stale_inventory_and_recognition_filter', async () => {
@@ -122,19 +119,13 @@ describe('RedemptionTests', () => {
     expect(result.json.updated_at).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{6})?\+00:00$/)
   })
 
-  it('redemption and allowance payloads keep the DRF shape', async () => {
+  it('redemption payload keeps the DRF shape plus the ADR-0151 bill fields', async () => {
     const r = await redeem()
-    expect(Object.keys(r.json)).toEqual(['uuid', 'employee', 'employee_name', 'gift', 'gift_title', 'cost', 'status', 'status_label', 'note', 'created_at', 'updated_at'])
-    expect(r.json).toMatchObject({ gift, gift_title: 'Sách', cost: 40, status: 'pending', status_label: 'Chờ duyệt', note: '' })
+    expect(Object.keys(r.json)).toEqual(['uuid', 'employee', 'employee_name', 'gift', 'gift_title', 'cost', 'status', 'status_label', 'note', 'created_at', 'updated_at',
+      'bill_submitted_at', 'paid_at', 'pay_note', 'bank_name', 'bank_account', 'beneficiary', 'bill_amount_vnd', 'has_bill', 'bill_name', 'has_qr', 'qr_name'])
+    expect(r.json).toMatchObject({ gift, gift_title: 'Sách', cost: 40, status: 'pending', status_label: 'Chờ gửi bill', note: '', has_bill: false })
     const bad = await t.client.post('/api/v1/rewards/redemptions/', { gift_uuid: 'x', expected_cost: 0 })
     expect(bad.json.errors).toEqual({ gift_uuid: ['Must be a valid UUID.'], request_key: ['Trường này là bắt buộc.'], expected_cost: ['Ensure this value is greater than or equal to 1.'] })
-    await login('hr.demo')
-    const month = await t.client.post('/api/v1/rewards/allowances/', { team_uuid: emp.staff.team_id, month: '2026-12-02', limit: 3 })
-    expect(month.json.errors).toEqual({ month: ['Tháng phải là ngày đầu tháng.'] })
-    const ok = await t.client.post('/api/v1/rewards/allowances/', { team_uuid: emp.staff.team_id, month: '2026-12-01', limit: 3 })
-    expect(ok.json).toEqual({ limit: 3, used: 0 })
-    const listed = await t.client.get('/api/v1/rewards/allowances/')
-    expect(listed.json.allowances).toEqual([{ team_uuid: emp.staff.team_id, team_name: 'Alpha', month: '2026-12-01', limit: 3, used: 0 }])
   })
 })
 
@@ -185,12 +176,10 @@ describe.skipIf(!TEST_PG_URL)('RedemptionConcurrencyTests', () => {
     expect(await stock()).toBe(0)
   })
 
-  it('test_team_allowance_not_overspent', async () => {
-    await t.db.query('UPDATE people_domain_employee SET team_id = $1 WHERE uuid = $2', [emp.staff.team_id, emp.other.uuid])
-    await t.db.query('INSERT INTO rewards_domain_teamstarallowance (month, "limit", team_id) VALUES ($1, 5, $2)',
-      [t.run(() => localDate()).slice(0, 8) + '01', emp.staff.team_id])
-    const results = await race([emp.staff, emp.other].map(person =>
-      ['leader.demo', '/api/v1/rewards/stars/grant/', { employee_uuid: person.uuid, amount: 4, reason: 'concurrent' }]))
+  it('test_give_wallet_not_overspent', async () => {
+    await t.db.query('UPDATE rewards_domain_starsettings SET monthly_give = 5, max_per_gift = 5 WHERE id = 1')
+    const results = await race([emp.other, emp.other].map(person =>
+      ['staff.demo', '/api/v1/rewards/give/', { recipient_uuid: person.uuid, amount: 4, request_key: randomUUID() }]))
     expect(results).toEqual([201, 400])
   })
 

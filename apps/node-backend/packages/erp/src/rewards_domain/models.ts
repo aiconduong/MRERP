@@ -17,6 +17,7 @@ export const StarLedgerEntry_EntryType = {
   adjustment: 'Điều chỉnh',
   hold: 'Giữ sao đổi quà',
   refund: 'Hoàn sao đổi quà',
+  gift: 'Được tặng sao',
 } as const
 export const EntryType = StarLedgerEntry_EntryType
 
@@ -81,8 +82,10 @@ export interface RewardGift extends TimeStampedModel {
 
 /** RewardRedemption.status choices */
 export const RewardRedemption_Status = {
-  pending: 'Chờ duyệt',
+  pending: 'Chờ gửi bill',
   approved: 'Đã duyệt',
+  bill_submitted: 'Chờ chuyển tiền',
+  paid: 'Đã chuyển tiền',
   fulfilled: 'Đã trao quà',
   rejected: 'Từ chối',
   cancelled: 'Đã hủy',
@@ -99,6 +102,44 @@ export interface RewardRedemption extends TimeStampedModel {
   request_key: string
   note: string
   processed_by_id: number | null
+  // ADR-0151: bill and bank details sent by the employee, money sent by the payment accountant.
+  bank_name: string
+  bank_account: string
+  beneficiary: string
+  bill_amount_vnd: string | number | null
+  bill_file: string
+  bill_name: string
+  bill_type: string
+  qr_file: string
+  qr_name: string
+  qr_type: string
+  bill_submitted_at: string | null
+  paid_by_id: number | null
+  paid_at: string | null
+  pay_note: string
+}
+
+/** rewards_domain_starsettings (one row, ADR-0151) */
+export interface StarSettings {
+  id: number
+  monthly_give: number
+  max_per_gift: number
+  vnd_per_star: number
+  updated_at: string
+  updated_by_id: number | null
+}
+
+/** rewards_domain_stargift: one star gift from one employee's give wallet (ADR-0151) */
+export interface StarGift {
+  uuid: string
+  created_at: string
+  month: string
+  amount: number
+  message: string
+  request_key: string
+  sender_id: string
+  recipient_id: string
+  ledger_id: string
 }
 
 /** get_FOO_display(): the label, or the raw value when it is not a known choice. */

@@ -25,7 +25,6 @@ describe('RewardsApiTests', () => {
       emp[name] = (await t.db.query('SELECT uuid, team_id FROM people_domain_employee WHERE employee_code = $1', [code])).rows[0]
     }
     for (const u of (await t.db.query<{ id: number; username: string }>('SELECT id, username FROM auth_user')).rows) uid[u.username] = u.id
-    await t.db.query('INSERT INTO rewards_domain_teamstarallowance (month, "limit", team_id) VALUES ($1, 100, $2)', [localDate().slice(0, 8) + '01', emp.staff.team_id])
   })
 
   const login = (username: string) => t.client.login(uid[username])
@@ -42,13 +41,15 @@ describe('RewardsApiTests', () => {
   })
 
   it('test_star_ledger_balance_leaderboard_and_negative_guard', async () => {
+    // ADR-0151: Leaders no longer grant from a Team allowance; HR/CEO adjust receive wallets.
     await login('leader.demo')
+    const leader = await t.client.post('/api/v1/rewards/stars/grant/', { employee_uuid: emp.staff.uuid, amount: 12, reason: 'Hoàn thành mục tiêu' })
+    expect(leader.status).toBe(403)
+    await login('hr.demo')
     const granted = await t.client.post('/api/v1/rewards/stars/grant/', { employee_uuid: emp.staff.uuid, amount: 12, reason: 'Hoàn thành mục tiêu' })
     expect(granted.status).toBe(201)
-    const denied = await t.client.post('/api/v1/rewards/stars/grant/', { employee_uuid: emp.other.uuid, amount: 1, reason: 'Ngoài scope' })
-    expect(denied.status).toBe(403)
     const negative = await t.client.post('/api/v1/rewards/stars/grant/', { employee_uuid: emp.staff.uuid, amount: -13, reason: 'Điều chỉnh' })
-    expect(negative.status).toBe(403)
+    expect(negative.status).toBe(400)
 
     t.client.logout()
     await login('staff.demo')
@@ -63,7 +64,7 @@ describe('RewardsApiTests', () => {
   })
 
   it('test_star_grant_idempotency_prevents_duplicate_credit', async () => {
-    await login('leader.demo')
+    await login('hr.demo')
     const payload = { employee_uuid: emp.staff.uuid, amount: 5, reason: 'Idempotent grant', idempotency_key: 'reward-test-once' }
     const first = await t.client.post('/api/v1/rewards/stars/grant/', payload)
     const second = await t.client.post('/api/v1/rewards/stars/grant/', payload)
@@ -76,11 +77,12 @@ describe('RewardsApiTests', () => {
   })
 
   it('serializes star entries, recognitions and the router root like DRF', async () => {
-    await login('leader.demo')
+    await login('hr.demo')
     const granted = await t.client.post('/api/v1/rewards/stars/grant/', { employee_uuid: emp.staff.uuid, amount: 3, reason: '  Tốt  ' })
     expect(Object.keys(granted.json)).toEqual(['uuid', 'employee', 'employee_name', 'amount', 'entry_type', 'entry_type_label', 'reason', 'actor_name', 'created_at'])
     expect(granted.json).toMatchObject({ employee: emp.staff.uuid, amount: 3, entry_type: 'grant', entry_type_label: 'Cấp sao', reason: 'Tốt' })
     expect(granted.json.created_at).toMatch(/\+07:00$/)
+    await login('leader.demo')
     const made = await t.client.post('/api/v1/rewards/recognitions/', { recipient_uuids: [emp.staff.uuid], category: 'Hợp tác', message: 'Tốt' })
     expect(Object.keys(made.json)).toEqual(['uuid', 'sender', 'sender_name', 'sender_code', 'recipients', 'recipient_names', 'category', 'message', 'created_at'])
     expect(made.json.recipients).toEqual([emp.staff.uuid])
