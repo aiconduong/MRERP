@@ -18,7 +18,7 @@ export const testSettings = (over: Partial<Settings> = {}): Settings => ({
 })
 
 export async function erpTestDb(): Promise<Db> {
-  return pgliteDb([readFileSync(SCHEMA + 'erp.sql', 'utf8'), readFileSync(SCHEMA + 'erp-reference.sql', 'utf8'), readFileSync(SCHEMA + 'erp-work.sql', 'utf8'), readFileSync(SCHEMA + 'erp-notes.sql', 'utf8'), readFileSync(SCHEMA + 'erp-calendar-repeat.sql', 'utf8'), readFileSync(SCHEMA + 'erp-star-wallets.sql', 'utf8')])
+  return pgliteDb([readFileSync(SCHEMA + 'erp.sql', 'utf8'), readFileSync(SCHEMA + 'erp-reference.sql', 'utf8'), readFileSync(SCHEMA + 'erp-work.sql', 'utf8'), readFileSync(SCHEMA + 'erp-notes.sql', 'utf8'), readFileSync(SCHEMA + 'erp-docs.sql', 'utf8'), readFileSync(SCHEMA + 'erp-calendar-repeat.sql', 'utf8'), readFileSync(SCHEMA + 'erp-star-wallets.sql', 'utf8')])
 }
 
 export interface TestApp {

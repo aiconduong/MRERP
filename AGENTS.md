@@ -161,3 +161,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 10/12/2026:** [ADR-0149](docs/decisions/0149-shopee-ads-and-orders-reader.md): CRM đọc chi phí Shopee Ads và đơn Shopee qua app công ty (bộ đọc riêng, chỉ đọc); Team cấu hình thì Team nhận; mỗi shop gắn một nhân sự; mở lại Team Sàn; đọc từ 01/12; chỉ bật worker Shopee.
 
 **Cập nhật được duyệt 15/12/2026:** [ADR-0151](docs/decisions/0151-two-star-wallets-and-bill-redemption.md): Sao có ví tặng (50 sao/tháng, tối đa 5 sao mỗi lần, sang tháng về đủ) và ví nhận; 1 sao = 1.000đ; bỏ hạn mức sao Team; đổi quà bằng bill, Kế toán thanh toán xác nhận chuyển tiền.
+
+**Cập nhật được duyệt 15/12/2026:** [ADR-0152](docs/decisions/0152-documents-from-work-mrecom-drop-task-screen.md): bỏ màn "Giao việc & Tiến độ"; "Tài liệu" thay bằng bản của work.mrecom.vn (soạn văn bản, nhúng Google Sheet, chia sẻ người hoặc Team); JD Tuyển dụng vẫn ở kho cũ.

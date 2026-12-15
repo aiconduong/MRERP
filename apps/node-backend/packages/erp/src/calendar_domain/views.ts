@@ -5,8 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { type Ctx, type RequestUser, atomic, currentDb, drfDateTime, notFound, permissionDenied, validationError } from '@mrerp/core'
 import { FileNotFoundError, delete_stored_file, protected_file_response, save_upload } from '../config/file_storage.js'
 import { notify } from '../dashboard_domain/services.js'
-import { visible_documents } from '../documents_domain/access.js'
-import { VIEW_DOCUMENTS } from '../documents_domain/capabilities.js'
+import { reachable_document } from '../docs_domain/views.js'
 import { type Employee, getActorEmployee } from '../platform/identity.js'
 import { clip, fmtVN, normalizeRange } from './store.js'
 import { type Recurrence, addDaysStr, daysBetween, occurrenceDates, parseRecurrence } from './recurrence.js'
@@ -131,7 +130,7 @@ export function cleanUrl(u: unknown): string | null {
 }
 
 /** In-app link of a document (documents workspace). */
-const documentLink = (uuid: string) => `/?workspace=documents&document=${uuid}`
+const documentLink = (uuid: string) => `/?workspace=documents&doc=${uuid}`
 
 async function addExtraAttachments(eventId: string, actor: Actor, list: unknown): Promise<void> {
   if (!Array.isArray(list)) return
@@ -143,11 +142,9 @@ async function addExtraAttachments(eventId: string, actor: Actor, list: unknown)
     if (!a || typeof a !== 'object') continue
     if (a.kind === 'doc') {
       const docId = asUuid(a.document_id)
-      if (!docId || !actor.user.hasPerm(VIEW_DOCUMENTS)) continue
-      // Only documents the actor may view (documents_domain access rules).
-      const q = await visible_documents(actor.user)
-      const doc = (await db().query<{ uuid: string; title: string }>(
-        `SELECT d.uuid, d.title FROM documents_domain_document d WHERE (${q.where}) AND d.uuid = $${q.params.length + 1}`, [...q.params, docId])).rows[0]
+      if (!docId) continue
+      // Only documents the actor reaches in Tài liệu (ADR-0152, docs_domain access rules).
+      const doc = await reachable_document(actor.employee, docId)
       if (doc) await ins('doc', clip(doc.title || 'Tài liệu', 200), documentLink(doc.uuid), doc.uuid)
     } else if (a.kind === 'link') {
       const url = cleanUrl(a.url)

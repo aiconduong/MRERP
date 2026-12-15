@@ -43,6 +43,8 @@ Bảng của chúng nằm ở `apps/node-backend/schema/erp-work.sql`. File ch�
 
 **Đã chốt qua [ADR-0146](decisions/0146-notes-from-work-mrecom.md).** Domain `notes_domain` (`/api/v1/notes/`), bảng ở `apps/node-backend/schema/erp-notes.sql`. Nội dung là HTML của trình soạn thảo Tiptap, server làm sạch khi lưu. Thông báo dùng `dashboard_domain` (`target_type` `note`, `note_folder`).
 
+**Đã chốt qua [ADR-0152](decisions/0152-documents-from-work-mrecom-drop-task-screen.md).** Domain `docs_domain` (`/api/v1/docs/`), bảng ở `apps/node-backend/schema/erp-docs.sql`. Phòng ban của work là Team. Thông báo `target_type` `doc`, `doc_folder`. `documents_domain` cũ chỉ còn phục vụ JD của Tuyển dụng; `task_domain` còn backend nhưng không còn màn.
+
 ## Dữ liệu
 
 Mỗi miền có đúng một nguồn chuẩn. Product khác chỉ nhận UUID, snapshot hoặc aggregate tối thiểu theo quyền.

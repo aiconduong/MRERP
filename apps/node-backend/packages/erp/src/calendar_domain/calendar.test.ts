@@ -15,7 +15,7 @@ const B = '/api/v1/calendar'
 const SCHEMA = fileURLToPath(new URL('../../../../schema/', import.meta.url))
 const sql = (f: string) => readFileSync(SCHEMA + f, 'utf8')
 // erp.sql clears search_path (pg_dump); erp-work.sql uses unqualified names, so select public before it.
-const testDb = () => pgliteDb([sql('erp.sql'), sql('erp-reference.sql'), 'SET search_path = public; ' + sql('erp-work.sql'), sql('erp-calendar-repeat.sql')])
+const testDb = () => pgliteDb([sql('erp.sql'), sql('erp-reference.sql'), 'SET search_path = public; ' + sql('erp-work.sql'), sql('erp-calendar-repeat.sql'), sql('erp-docs.sql')])
 
 function multipart(files: { name: string; data: Buffer; type: string }[], field = 'files') {
   const boundary = 'BoUnDaRycalendartest'
@@ -261,21 +261,19 @@ describe('calendar_domain', () => {
     expect((await t.client.get(file.url)).status).toBe(404)
   })
 
-  it('doc attachments only for documents the actor can view', async () => {
-    const folder = randomUUID()
-    await t.db.query("INSERT INTO documents_domain_documentfolder (created_at, updated_at, uuid, name, version) VALUES (now(), now(), $1, 'Chung', 1)", [folder])
-    const doc = async (title: string, scope: string, owner: string) => {
+  it('doc attachments only for documents the actor can view (Tài liệu, ADR-0152)', async () => {
+    const doc = async (title: string, visibility: string, owner: string) => {
       const id = randomUUID()
-      await t.db.query(`INSERT INTO documents_domain_document (created_at, updated_at, uuid, title, description, category, scope, archived_at, archived_by_id, owner_id, external_url, folder_id)
-        VALUES (now(), now(), $1, $2, '', 'general', $3, NULL, NULL, $4, '', $5)`, [id, title, scope, owner, folder])
+      await t.db.query(`INSERT INTO docs_domain_document (uuid, title, content, doc_type, visibility, is_archived, owner_id)
+        VALUES ($1, $2, '', 'richtext', $3, false, $4)`, [id, title, visibility, owner])
       return id
     }
-    const pub = await doc('Quy trình', 'company', emp.hr)
-    const secret = await doc('Lương', 'hr_confidential', emp.hr)
+    const pub = await doc('Quy trình', 'public', emp.hr)
+    const secret = await doc('Lương', 'private', emp.hr)
     await as('anna')
     const ev = await newEvent({ attachments_add: [{ kind: 'doc', document_id: pub }, { kind: 'doc', document_id: secret }] })
     expect(ev.attachments.map((a: any) => [a.kind, a.title, a.document_id])).toEqual([['doc', 'Quy trình', pub]])
-    expect(ev.attachments[0].url).toBe(`/?workspace=documents&document=${pub}`)
+    expect(ev.attachments[0].url).toBe(`/?workspace=documents&doc=${pub}`)
   })
 
   it('reminder pass sends once to creator and non-declined attendees', async () => {

@@ -62,6 +62,8 @@ Màn "Giao việc & Tiến độ" giữ luật cũ ở trên.
 
 **Đã chốt qua [ADR-0146](decisions/0146-notes-from-work-mrecom.md) (08/12/2026).** Thêm màn "Ghi chú" chép từ work.mrecom.vn. Ghi chú và thư mục là của riêng người tạo (kể cả với CEO, HR); chủ chia sẻ ghi chú hoặc thư mục cho từng người với quyền Xem hoặc Sửa. Chưa có chia sẻ công khai cho người ngoài.
 
+**Đã chốt qua [ADR-0152](decisions/0152-documents-from-work-mrecom-drop-task-screen.md) (15/12/2026).** Bỏ màn "Giao việc & Tiến độ" khỏi giao diện (dùng "Quản lý Task"). Màn "Tài liệu" thay bằng bản của work.mrecom.vn: soạn văn bản hoặc nhúng Google Sheet, thư mục, danh mục, chia sẻ cho người (Xem/Sửa) hoặc Team (Xem), công khai toàn công ty, lưu trữ. Tuyển dụng vẫn chọn JD ở kho tài liệu cũ.
+
 ## ASSETCONTROL
 
 **Đã chốt.** Hiện chỉ CEO và Leader được cấp quyền. ASSETCONTROL tự kiểm tra quyền ở server và không gửi nội dung Vault sang MRERP.
