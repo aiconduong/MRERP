@@ -76,8 +76,11 @@ export async function reader_request(url: string, init: { method: string; header
     return { status: r.status, body: body.subarray(0, init.maxBytes + 1) }
   }
   const ca = readFileSync(init.tls.ca), cert = readFileSync(init.tls.cert), key = readFileSync(init.tls.key)
+  // urllib always sent Content-Length; without it Node sends Transfer-Encoding: chunked, which the readers'
+  // configuration port rejects as invalid_data (every Shopee/Google "Lưu khóa" failed after the Node cutover).
+  const headers = init.body !== undefined ? { ...init.headers, 'Content-Length': String(Buffer.byteLength(init.body, 'utf8')) } : init.headers
   return await new Promise<ReaderResponse>((resolve, reject) => {
-    const req = https.request(url, { method: init.method, headers: init.headers, ca, cert, key, agent: false, timeout: Math.max(1, init.timeoutSeconds * 1000) }, res => {
+    const req = https.request(url, { method: init.method, headers, ca, cert, key, agent: false, timeout: Math.max(1, init.timeoutSeconds * 1000) }, res => {
       const chunks: Buffer[] = []
       let size = 0, done = false
       const finish = () => { if (!done) { done = true; resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).subarray(0, init.maxBytes + 1) }) } }
