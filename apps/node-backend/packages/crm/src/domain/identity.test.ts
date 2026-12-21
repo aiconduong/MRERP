@@ -49,6 +49,16 @@ describe('BridgeDenialTests', () => {
     expect(String(e.data)).toContain('ERP từ chối quyền truy cập CRM')
   })
 
+  // ADR-0166
+  it('a paused CRM is named as paused, on reads and writes', async () => {
+    for (const method of ['get', 'post']) {
+      const e = await rejects(deny({ code: 'crm_paused', detail: 'CRM tạm khóa' }, method))
+      expect(e.status).toBe(403)
+      expect(e.code).toBe('crm_paused')
+      expect(e.data).toBe('CRM tạm khóa')
+    }
+  })
+
   it('test_post_csrf_and_malformed_denial_fail_closed', async () => {
     let e = await rejects(deny({ code: 'permission_denied', detail: 'CSRF Failed: private' }, 'post'))
     expect(e.code).toBe('permission_denied')

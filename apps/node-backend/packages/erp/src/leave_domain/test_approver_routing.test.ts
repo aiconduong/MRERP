@@ -32,7 +32,8 @@ describe('LeaveApproverRoutingTests', () => {
       expect(created.status, created.text).toBe(201)
       expect(String(created.json.approver_uuid)).toBe(approver)
       const recipients = (await rows(s.t, 'SELECT recipient_id FROM dashboard_domain_notification WHERE target_uuid = $1', [created.json.uuid])).map(r => r.recipient_id)
-      expect(recipients).toEqual([approver])
+      // 14/12/2026: the default HR follower is notified too.
+      expect(recipients.sort()).toEqual([approver, s.employees.hr].sort())
     }
   })
 
@@ -43,6 +44,10 @@ describe('LeaveApproverRoutingTests', () => {
     expect((await s.t.client.post(`/api/v1/leave/requests/${staff}/review/`, { decision: 'approved' })).status).toBe(404)
     expect((await s.t.client.post(`/api/v1/leave/requests/${leader}/review/`, { decision: 'approved' })).status).toBe(200)
     await actor('hr')
+    // 14/12/2026: HR follows the request (reads it) but cannot review it.
+    expect((await s.t.client.get(`/api/v1/leave/requests/${leader}/`)).status).toBe(200)
+    expect((await s.t.client.post(`/api/v1/leave/requests/${leader}/review/`, { decision: 'approved' })).status).toBe(403)
+    await actor('other')
     expect((await s.t.client.get(`/api/v1/leave/requests/${leader}/`)).status).toBe(404)
   })
 
@@ -119,5 +124,49 @@ describe('LeaveApproverRoutingTests', () => {
     expect(String(changed.json.approver_uuid)).toBe(s.employees.other)
     await actor('leader')
     expect((await s.t.client.get(`/api/v1/leave/requests/${created.uuid}/`)).status).toBe(404)
+  })
+  it('ADR-0162: admin is never an approver or HR follower; staff ask only their own Team Leader', async () => {
+    await s.t.db.query('UPDATE auth_user SET is_superuser = true WHERE id IN ($1, $2)', [s.users.ceo, s.users.hr])
+    const lead = await options('leader')
+    expect(lead.json.approvers).toEqual([])
+    expect(lead.json.hr_followers.map((x: any) => x.uuid)).not.toContain(s.employees.hr)
+    expect((await create('leader', { approver_uuid: s.employees.ceo })).status).toBe(400)
+    const noHr = await create('staff', { hr_follower_uuid: s.employees.hr, start_date: '2026-11-04', end_date: '2026-11-04' })
+    expect(noHr.status, noHr.text).toBe(201)
+    expect(noHr.json.hr_follower_uuid ?? null).toBeNull()
+    await s.t.db.query('UPDATE auth_user SET is_superuser = false WHERE id IN ($1, $2)', [s.users.ceo, s.users.hr])
+    // another Team's Leader and the CEO are NOT choices for staff
+    await grantReview('other')
+    await s.t.db.query(`INSERT INTO people_domain_teamleadership (created_at, updated_at, uuid, leader_id, team_id)
+      VALUES (now(), now(), gen_random_uuid(), $1, $2)`, [s.employees.other, s.beta])
+    expect((await options('staff')).json.approvers.map((x: any) => x.uuid)).toEqual([s.employees.leader])
+    expect((await create('staff', { approver_uuid: s.employees.other })).status).toBe(400)
+  })
+
+  it('ADR-0162: a Leader asks the CEO only, even when another Leader exists', async () => {
+    await grantReview('other')
+    await s.t.db.query(`INSERT INTO people_domain_teamleadership (created_at, updated_at, uuid, leader_id, team_id)
+      VALUES (now(), now(), gen_random_uuid(), $1, $2)`, [s.employees.other, s.beta])
+    expect((await options('leader')).json.approvers.map((x: any) => x.uuid)).toEqual([s.employees.ceo])
+    expect((await create('leader', { approver_uuid: s.employees.other })).status).toBe(400)
+  })
+
+  it('ADR-0162: a Team with no Leader sends its requests straight to the CEO', async () => {
+    const team = (await rows(s.t, `INSERT INTO people_domain_team (created_at, updated_at, uuid, code, name, is_active, department_id, ads_unit_split)
+      VALUES (now(), now(), gen_random_uuid(), 'TREND_X', 'Trend X', true, NULL, false) RETURNING uuid`))[0].uuid
+    await s.t.db.query('UPDATE people_domain_employee SET team_id = $1 WHERE uuid = $2', [team, s.employees.staff])
+    const opt = await options('staff')
+    expect(opt.json.route).toBe('ceo')
+    expect(opt.json.approvers.map((x: any) => x.uuid)).toEqual([s.employees.ceo])
+    const created = await create('staff')
+    expect(created.status, created.text).toBe(201)
+    expect(String(created.json.approver_uuid)).toBe(s.employees.ceo)
+    await actor('ceo')
+    const seen = await s.t.client.get(`/api/v1/leave/requests/${created.json.uuid}/`)
+    expect(seen.status).toBe(200)
+    expect(seen.json.can_review).toBe(true)
+    expect((await s.t.client.post(`/api/v1/leave/requests/${created.json.uuid}/review/`, { decision: 'approved' })).status).toBe(200)
+    await actor('leader')
+    expect((await s.t.client.get(`/api/v1/leave/requests/${created.json.uuid}/`)).status).toBe(404)
   })
 })

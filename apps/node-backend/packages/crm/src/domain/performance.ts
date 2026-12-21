@@ -3,6 +3,7 @@
 // Decimal values are PyDecimal (Python's exponent kept: Decimal('0') * Decimal('0.9') -> '0.0'); responses write them
 // as str(Decimal) like CRMJSONRenderer. Querysets passed to employee_groups()/employee_day_groups() become SQL
 // conditions over crm_domain_order / crm_domain_adcost ({ where, params }, already authorized and filtered).
+import { own_teams, person_in_team } from './people_teams.js'
 import { randomUUID } from 'node:crypto'
 import { type Ctx, ApiError, atomic, currentDb, defineView, localDate, notFound, now, permissionDenied, validationError } from '@mrerp/core'
 import { PyDecimal } from '../../../core/src/extra/crm-sheet-a-pydecimal.js'
@@ -14,6 +15,7 @@ import { performance_scope, require_write } from './policy.js'
 import { month_day, performance_code } from './workbooks.js'
 import { Conflict, revalidate_refs, snapshot } from './services.js'
 import { cached_report } from './report_cache.js'
+import { person_in_unit, selected_unit, unit_filter } from './ads_units.js'
 
 export const FIELDS = ['personal_sales', 'clearance_target', 'clearance_sales', 'clearance_profit', 'clearance_cost'] as const
 export const METRICS = ['personal_sales', 'clearance_sales', 'clearance_profit', 'completion'] as const
@@ -135,7 +137,7 @@ export function selected_team(ctx: any, value: unknown): string {
   } catch {
     throw validationError('Chọn một Team hợp lệ để xem hiệu suất.')
   }
-  if (!(ctx.teams as any[]).some(t => t.uuid === team) || (ctx.role === 'ads' && !ctx.team_read_access && team !== ctx.team_uuid)) {
+  if (!(ctx.teams as any[]).some(t => t.uuid === team) || (ctx.role === 'ads' && !ctx.team_read_access && !own_teams(ctx).includes(team))) {
     throw permissionDenied('Team ngoài phạm vi được phép.')
   }
   return team
@@ -205,7 +207,8 @@ export const PerformanceView = defineView({
     const uuid = request.params?.uuid
     if (uuid) {
       const obj = (await rows(`SELECT * FROM crm_domain_performancesummary WHERE uuid = $1 AND ${performance_scope(null, ctx)}`, [uuid]))[0]
-      if (!obj) throw notFound()
+      const scoped = obj ? (ctx.unit_scope ?? {})[String(obj.team_uuid)] : ''
+      if (!obj || (scoped && !person_in_unit(ctx, obj.team_uuid, scoped, obj.employee_uuid))) throw notFound()
       return to_json(await summary_payload(obj, ctx, { detail: true }))
     }
     const team = selected_team(ctx, request.query.team ?? null)
@@ -217,10 +220,15 @@ export const PerformanceView = defineView({
     for (const o of await rows(`SELECT * FROM crm_domain_performancesummary WHERE team_uuid = $1 AND date = $2 AND ${performance_scope(null, ctx)}`, [team, month])) {
       stored.set(String(o.employee_uuid), o)
     }
-    const orders: Rows = { where: 'team_uuid = $1 AND date >= $2 AND date < $3', params: [team, month, end] }
-    const costs: Rows = { where: 'team_uuid = $1 AND date >= $2 AND date < $3', params: [team, month, end] }
+    // Permission audit 18/12/2026: orders and costs of the viewer's Ads unit only (ADR-0092); a confirmed month has no
+    // platform, so it follows the person's title.
+    const unit = selected_unit(ctx, team, request.query.unit ?? null)
+    if (unit) for (const key of [...stored.keys()]) if (!person_in_unit(ctx, team, unit, key)) stored.delete(key)
+    const range = 'team_uuid = $1 AND date >= $2 AND date < $3'
+    const orders: Rows = { where: `${range} AND ${unit_filter('Order', ctx, { team, unit })}`, params: [team, month, end] }
+    const costs: Rows = { where: `${range} AND ${unit_filter('AdCost', ctx, { team, unit })}`, params: [team, month, end] }
     const computed = new Map<string, any>((await employee_groups(orders, costs, refs)).map(row => [row.key, row]))
-    const people = new Map<string, any>(refs.map((e: any) => [e.uuid, e]))
+    const people = new Map<string, any>(refs.filter((e: any) => !unit || person_in_unit(ctx, team, unit, e.uuid)).map((e: any) => [e.uuid, e]))
     for (const [key, obj] of stored) if (!people.has(key)) people.set(key, { uuid: key, name: obj.employee_name, code: obj.employee_code })
     for (const [key, row] of computed) {
       if (key !== 'unassigned' && !people.has(key)) people.set(key, { uuid: key, name: row.name, code: row.employee_code })
@@ -291,7 +299,7 @@ export async function save_target(ctx: any, data: Record<string, any>): Promise<
     const employee = String(data.employee_uuid)
     const [month] = month_range(data.month)
     revalidate_refs([{ team_uuid: team, employee_uuid: employee }], ctx)
-    const person = (ctx.employees as any[]).find(e => e.uuid === employee)
+    const person = person_in_team(ctx.employees as any[], employee, team)
     if (!person) throw new Error('StopIteration')
     if (!(await rows('SELECT id FROM crm_domain_writelock WHERE id = 1 FOR UPDATE')).length) throw new Error('WriteLock matching query does not exist.')
     const code = performance_code(team, employee, month)

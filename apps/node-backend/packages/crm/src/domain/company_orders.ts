@@ -1,4 +1,5 @@
 // crm_domain/company_orders.py: company's headerless XLSX intake. Source rows are not orders until accepted.
+import { by_person } from './people_teams.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { unlinkSync } from 'node:fs'
 import { type Ctx, atomic, currentDb, defineView, notFound, now, respond, validationError } from '@mrerp/core'
@@ -72,7 +73,7 @@ export async function parse(raw: Buffer, name: string, zone: unknown, mapping: u
   }
   if (unreadable) throw validationError('Không đọc được XLSX hợp lệ.')
   const aliases = new Map<string, Set<string>>()
-  const people = new Map<string, any>((ctx.employees as any[]).map(e => [e.uuid, e]))
+  const people = by_person<any>(ctx.employees)
   const teams = new Map<string, any>((ctx.teams as any[]).map(t => [t.uuid, t]))
   for (const e of await source_references(ctx.employees)) {
     const key = normalized(e.code).toUpperCase()

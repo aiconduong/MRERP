@@ -1,6 +1,7 @@
 // Port of crm_domain/test_rewards_leaderboard.py (RewardsRankingTests, FeedTopSellersTests) and the two ranking tests of
 // test_report_integrity.py. patch('crm_domain.rewards_leaderboard.report_sheet' / '.report_cpqc') -> mocked modules
 // whose function is swapped per test; patch('crm_domain.identity.fetch_context') -> the stubbed ERP rewards context.
+import { money_tier, tier_ranking_row } from '@mrerp/core'
 import { randomUUID } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { type App } from '@mrerp/core'
@@ -139,12 +140,48 @@ describe('RewardsRankingTests', () => {
     expect(dec(row.ad_cost).eq(dec(50))).toBe(true)
   })
 
+  // 18/12/2026: each tab of Bảng xếp hạng ran report_cpqc for every Team again (5-8.6 s per click).
+  it('switching the sort reuses the numbers for a minute', async () => {
+    const uid = randomUUID()
+    ctx.employees = [{ uuid: uid, code: 'NV9', name: 'Person 9', job_title: 'Nhân sự chạy Ads', team_uuid: team }]
+    fakes.cpqc = (params: any) => ({ groups: { employee_date: params.team === team
+      ? [{ employee_uuid: uid, team_uuid: team, key: uid, date: '2026-10-01', value: '1000', ad_cost: '100', count: 1 }] : [] } })
+    const read = (sort: string) => t.run(() => ranking({ month: '2026-10', report_source: 'facebook_sheet', sort }, ctx))
+    const revenue = await read('revenue')
+    const calls = fakes.cpqcCalls
+    expect(calls).toBe(2)
+    const profit = await read('profit'), ratio = await read('ratio')
+    expect(fakes.cpqcCalls).toBe(calls)
+    expect([revenue.sort, profit.sort, ratio.sort]).toEqual(['revenue', 'profit', 'ratio'])
+    expect(profit.results[0].profit).toBe(revenue.results[0].profit)
+    expect(revenue.results[0].rank).toBe(1)
+    // After a minute the next read works the numbers out again (new orders show within a minute).
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 61_000 })
+    try { await read('revenue') } finally { vi.useRealTimers() }
+    expect(fakes.cpqcCalls).toBe(calls + 2)
+  })
+
+  it('a viewer with another scope never gets the cached numbers', async () => {
+    fakes.cpqc = () => ({ groups: { employee_date: [] } })
+    await t.run(() => ranking({ month: '2026-10', report_source: 'facebook_sheet' }, ctx))
+    const calls = fakes.cpqcCalls
+    const narrower = { ...structuredClone(ctx), teams: ctx.teams.slice(0, 1) }
+    await t.run(() => ranking({ month: '2026-10', report_source: 'facebook_sheet' }, narrower))
+    expect(fakes.cpqcCalls).toBe(calls + 1)
+  })
+
   it('test_projection_redacts_raw_fields_and_rejects_mutation', async () => {
     await publish(team, '1000', '200')
     t.erp.rewards = { ...ctx, role: 'rewards_reader', purpose: 'rewards_leaderboard' }
     const response = await t.request('GET', '/api/v1/crm/rewards-leaderboard/?month=2026-10')
     expect(response.status, response.text).toBe(200)
-    expect(new Set(Object.keys(response.json.results[0]))).toEqual(new Set(['employee_uuid', 'employee_code', 'display_name', 'teams', 'sales', 'ad_cost', 'profit', 'ratio', 'complete', 'rank']))
+    // ADR-0160: only 100M tiers leave the server, never the exact sales, cost or profit.
+    const first = response.json.results[0]
+    expect(new Set(Object.keys(first))).toEqual(new Set(['employee_uuid', 'employee_code', 'display_name', 'teams', 'has_sales', 'sales_tier', 'ad_cost_tier', 'profit_tier', 'loss', 'ratio', 'complete', 'rank']))
+    expect(first).toMatchObject({ has_sales: true, sales_tier: '0', ad_cost_tier: '0', profit_tier: '0', loss: false })
+    for (const team of first.teams) expect(Object.keys(team)).not.toContain('sales')
+    expect(response.json.tiered).toBe(true)
+    expect(response.text).not.toMatch(/"(sales|ad_cost|profit)":/)
     expect((await t.request('POST', '/api/v1/crm/rewards-leaderboard/')).status).toBe(405)
     expect((await t.request('GET', '/api/v1/crm/rewards-leaderboard/?month=2026-99')).status).toBe(400)
     expect((await t.request('GET', '/api/v1/crm/rewards-leaderboard/?report_source=raw')).status).toBe(400)
@@ -201,8 +238,8 @@ describe('FeedTopSellersTests', () => {
     expect(rows.map((r: any) => r.display_name)).toEqual(['Person 1', 'Person 3', 'Person 4'])
     expect(rows.map((r: any) => r.rank)).toEqual([1, 2, 3])
     expect(rows.map((r: any) => r.team_name)).toEqual([otherName, otherName, teamName])
-    for (const row of rows) expect(new Set(Object.keys(row))).toEqual(new Set(['employee_uuid', 'employee_code', 'display_name', 'team_name', 'rank']))
-    expect(response.text).not.toContain('sales')
+    for (const row of rows) expect(new Set(Object.keys(row))).toEqual(new Set(['employee_uuid', 'employee_code', 'display_name', 'team_name', 'rank', 'sales_tier']))
+    expect(response.text).not.toMatch(/"sales":/)
   })
 
   it('test_zero_and_missing_sales_never_rank', async () => {
@@ -215,9 +252,9 @@ describe('FeedTopSellersTests', () => {
     const calls = fakes.cpqcCalls
     await get('month=2026-10&report_source=facebook_sheet&top=3')
     expect(fakes.cpqcCalls).toBe(calls)
-    // The full Đổi thưởng table and its "Làm mới" button still read fresh numbers.
+    // 18/12/2026: the full table shares the numbers worked out within the last minute.
     await get('month=2026-10&report_source=facebook_sheet')
-    expect(fakes.cpqcCalls).toBeGreaterThan(calls)
+    expect(fakes.cpqcCalls).toBe(calls)
   })
 
   it('test_rejects_bad_top_and_needs_the_rewards_context', async () => {
@@ -239,17 +276,27 @@ describe('ReportIntegrityTests (ranking)', () => {
     team = ctx.teams[0].uuid
   })
 
-  it('test_ranking_rejects_nonoverlapping_sales_cost_days', async () => {
+  it('test_ranking_estimates_nonoverlapping_sales_cost_days_as_incomplete', async () => {
     const daily = [
       { key: me, employee_uuid: me, team_uuid: team, date: '2026-10-01', value: '100', ad_cost: null, count: 1, cost_complete: false },
       { key: me, employee_uuid: me, team_uuid: team, date: '2026-10-02', value: null, ad_cost: '20', count: null, cost_complete: false },
     ]
     fakes.sheet = () => ({ groups: { employee_date: daily } })
     const row = await t.run(async () => (await ranking({ month: '2026-10', sort: 'profit' }, ctx)).results[0])
+    // ADR-0160: profit and %CPQC are shown from the two totals (90% sales: 90 − 20), flagged as not complete.
     expect(row.complete).toBe(false)
-    expect(row.rank).toBe(null)
-    expect(row.ratio).toBe(null)
-    expect(row.profit).toBe(null)
+    expect(row.rank).toBe(1)
+    expect(Number(row.profit)).toBe(70)
+    expect(row.ratio).toBe('22.22')
+  })
+
+  it('test_money_tier_floors_to_100_million', () => {
+    expect(money_tier('99999999')).toBe('0')
+    expect(money_tier('100000000')).toBe('100000000')
+    expect(money_tier('1299999999.99')).toBe('1200000000')
+    expect(money_tier('-5')).toBe(null)
+    expect(money_tier(null)).toBe(null)
+    expect(tier_ranking_row({ sales: '250000000', ad_cost: '80000000', profit: '-1', teams: [] })).toMatchObject({ sales_tier: '200000000', ad_cost_tier: '0', profit_tier: null, loss: true })
   })
 
   it('test_zero_sales_has_no_ratio_rank', async () => {
@@ -258,5 +305,18 @@ describe('ReportIntegrityTests (ranking)', () => {
     const row = await t.run(async () => (await ranking({ month: '2026-10', sort: 'ratio' }, ctx)).results[0])
     expect(row.ratio).toBe(null)
     expect(row.rank).toBe(null)
+  })
+  it('test_zero_cost_means_no_cost_yet_so_no_profit_or_ratio_rank', async () => {
+    // Prod 16/12/2026: Teams whose ad cost CRM does not read yet showed 0đ cost and took rank 1 at 0.00%.
+    const daily = [{ key: me, employee_uuid: me, team_uuid: team, date: '2026-10-01', value: '100', ad_cost: '0', count: 1, cost_complete: true }]
+    fakes.sheet = () => ({ groups: { employee_date: daily } })
+    for (const sort of ['ratio', 'profit']) {
+      const row = await t.run(async () => (await ranking({ month: '2026-10', sort }, ctx)).results[0])
+      expect(row.ratio).toBe(null)
+      expect(row.profit).toBe(null)
+      expect(row.rank).toBe(null)
+    }
+    const revenue = await t.run(async () => (await ranking({ month: '2026-10', sort: 'revenue' }, ctx)).results[0])
+    expect(revenue.rank).toBe(1)
   })
 })

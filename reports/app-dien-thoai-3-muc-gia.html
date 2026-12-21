@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kế hoạch app nội bộ trên điện thoại</title>
+<style>
+:root{--ink:#1d2330;--mute:#5b6475;--line:#e3e6ec;--t1:#2f9e44;--t2:#1c7ed6;--t3:#7048e8;--t0:#e8590c}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f6f7f9;color:var(--ink)}
+.wrap{max-width:1120px;margin:auto;padding:28px}
+h1{font-size:22px;margin:0 0 6px}
+h2{font-size:17px;margin:28px 0 10px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+thead th{background:#f0f2f6;font-weight:600;white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+td.lv{border-left:4px solid var(--c);font-weight:600;white-space:nowrap}
+td.lv small{display:block;font-weight:400;color:var(--c)}
+.b{font-weight:600;white-space:nowrap}
+.gantt{display:grid;grid-template-columns:220px repeat(6,1fr);font-size:13px;min-width:640px}
+.gantt>div{border-bottom:1px solid var(--line);padding:6px;min-height:32px}
+.gantt .h{background:#f0f2f6;font-weight:600;text-align:center}
+.gantt .h:first-child,.gantt .lb{text-align:left;padding-left:12px}
+.gantt .bar{border-radius:6px;background:var(--c);color:#fff;font-size:12px;display:flex;align-items:center;padding:0 8px;margin:4px 0;border-bottom:0;min-height:24px;white-space:nowrap;overflow:hidden}
+.note{font-size:13px;color:var(--mute);margin:8px 2px 0}
+.rec{margin-top:24px;padding:12px 16px;background:#f4fbf2;border-left:4px solid var(--t1)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Kế hoạch app nội bộ trên điện thoại</h1>
+
+<h2>1. Ba cách làm</h2>
+<div class="card">
+<table>
+<thead><tr><th>Cách</th><th>Hiểu đơn giản</th><th>Thời gian</th><th>Ưu điểm</th><th>Nhược điểm</th></tr></thead>
+<tbody>
+<tr><td class="lv" style="--c:var(--t1)">Web cài như app<small>Rẻ</small></td><td>Mở web trên điện thoại, bấm "Thêm vào màn hình chính" một lần là có biểu tượng như app</td><td class="b">2–5 ngày</td><td>Dùng luôn trang web hiện có, sửa là có ngay</td><td>Không tải trên App Store / CH Play; iPhone báo tin kém</td></tr>
+<tr><td class="lv" style="--c:var(--t2)">Đóng gói web thành app<small>Vừa</small></td><td>Tải trên App Store / CH Play như Zalo; ruột vẫn là trang web, chỉ bọc thêm vỏ app</td><td class="b">1–2 tuần</td><td>Tải được trên App Store / CH Play, có báo tin, mở bằng khuôn mặt</td><td>Mất phí Apple hằng năm; Apple có thể không duyệt</td></tr>
+<tr><td class="lv" style="--c:var(--t3)">App riêng<small>Đắt</small></td><td>Giống app Facebook, Instagram: làm mới từ đầu riêng cho điện thoại</td><td class="b">2–3 tháng</td><td>Mượt nhất, mất mạng vẫn xem được</td><td>Làm lại toàn bộ giao diện, phải lo cả web lẫn app</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>Mức 2 khác Mức 3 thế nào</h2>
+<div class="card">
+<table>
+<thead><tr><th></th><th>Mức 2: Đóng gói web</th><th>Mức 3: App riêng</th></tr></thead>
+<tbody>
+<tr><td class="b">Ví dụ đời thường</td><td>Treo bức tranh có sẵn vào khung mới</td><td>Vẽ lại bức tranh mới cho vừa khung</td></tr>
+<tr><td class="b">Nhìn vào</td><td>Giống hệt web ERP, chỉ thu nhỏ lại</td><td>Giao diện riêng cho điện thoại, nút to, vuốt qua lại</td></tr>
+<tr><td class="b">Cảm giác dùng</td><td>Bấm vào hơi khựng như lướt web</td><td>Mượt như Facebook</td></tr>
+<tr><td class="b">Mất mạng</td><td>Trắng màn hình, không xem được</td><td>Vẫn xem được dữ liệu đã tải</td></tr>
+<tr><td class="b">Sửa một chỗ</td><td>Sửa web là app đổi theo ngay</td><td>Sửa app rồi chờ Apple, Google duyệt mới tới tay nhân viên</td></tr>
+<tr><td class="b">Thêm tính năng mới</td><td>Làm 1 lần trên web, cả web và app có</td><td>Làm 2 lần: web một lần, app một lần</td></tr>
+<tr><td class="b">Thời gian</td><td>1–2 tuần</td><td>2–3 tháng</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>2. Lộ trình đề xuất: làm cách Rẻ trước, cần thì lên cách Vừa</h2>
+<div class="card">
+<div class="gantt">
+<div class="h">Việc</div><div class="h">Tuần 1</div><div class="h">Tuần 2</div><div class="h">Tuần 3</div><div class="h">Tuần 4</div><div class="h">Tuần 5</div><div class="h">Tuần 6</div>
+<div class="lb">Làm web cài như app</div><div class="bar" style="--c:var(--t1);grid-column:2/3">2–5 ngày</div><div style="grid-column:3/-1"></div>
+<div class="lb">Cả công ty dùng thử</div><div></div><div class="bar" style="--c:var(--t1);grid-column:3/4"></div><div style="grid-column:4/-1"></div>
+<div class="lb">Xin mã số doanh nghiệp quốc tế</div><div class="bar" style="--c:var(--t0);grid-column:2/4">5–10 ngày</div><div style="grid-column:4/-1"></div>
+<div class="lb">Mở tài khoản Apple, Google</div><div style="grid-column:2/4"></div><div class="bar" style="--c:var(--t0);grid-column:4/6">2–14 ngày</div><div style="grid-column:6/-1"></div>
+<div class="lb"><b>Sếp quyết có lên cách Vừa không</b></div><div style="grid-column:2/4"></div><div class="bar" style="--c:var(--ink);grid-column:4/5">◆</div><div style="grid-column:5/-1"></div>
+<div class="lb">Đóng gói web thành app</div><div style="grid-column:2/4"></div><div class="bar" style="--c:var(--t2);grid-column:4/6">1–2 tuần</div><div style="grid-column:6/-1"></div>
+<div class="lb">Gửi Apple, Google duyệt</div><div style="grid-column:2/6"></div><div class="bar" style="--c:var(--t2);grid-column:6/7"></div><div style="grid-column:7/-1"></div>
+<div class="lb"><b>Nhân viên tải app</b></div><div style="grid-column:2/7"></div><div class="bar" style="--c:var(--ink);grid-column:7/8">◆</div>
+</div>
+</div>
+<p class="note">Giấy tờ chạy song song ngay từ tuần 1 vì phải chờ lâu.</p>
+
+<h2>3. Đăng ký tài khoản công ty</h2>
+<div class="card">
+<table>
+<thead><tr><th>Bước</th><th>Là gì / cần gì</th><th>Chờ</th><th>Phí</th></tr></thead>
+<tbody>
+<tr><td class="b">1. Mã số doanh nghiệp quốc tế (D-U-N-S)</td><td>Giống mã số thuế nhưng dùng toàn cầu; Apple và Google dùng để biết công ty có thật. Cần giấy phép kinh doanh, tên công ty tiếng Anh, địa chỉ, số điện thoại</td><td>5–10 ngày</td><td>Miễn phí</td></tr>
+<tr><td class="b">2. Tài khoản Apple</td><td>Mã số ở bước 1, website và email theo tên miền công ty, giám đốc xác nhận (Apple có thể gọi điện)</td><td>2–14 ngày</td><td>≈ 2,5 triệu/năm</td></tr>
+<tr><td class="b">3. Tài khoản Google</td><td>Mã số ở bước 1, căn cước người đại diện, 1 điện thoại Android</td><td>2–7 ngày</td><td>≈ 650 nghìn, 1 lần</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note">Phải đứng tên công ty, không dùng tài khoản cá nhân: người nghỉ việc không mang theo được, và Google bắt tài khoản cá nhân thử app 14 ngày mới cho đăng.</p>
+
+<h2>4. Apple và Google duyệt app</h2>
+<div class="card">
+<table>
+<thead><tr><th></th><th>App Store (iPhone)</th><th>CH Play (Android)</th></tr></thead>
+<tbody>
+<tr><td class="b">Cần nộp</td><td colspan="2">Ảnh chụp màn hình, mô tả app, trang chính sách bảo mật, 1 tài khoản thử để người duyệt đăng nhập</td></tr>
+<tr><td class="b">Thời gian duyệt</td><td>1–2 ngày</td><td>Vài giờ đến 7 ngày</td></tr>
+<tr><td class="b">Chỉ cho nhân viên tải</td><td colspan="2">Được: app không hiện khi tìm kiếm, chỉ người có link hoặc trong danh sách mới tải</td></tr>
+<tr><td class="b">Hay bị từ chối vì</td><td>App chỉ là trang web bọc lại, không thêm gì</td><td>Khai báo dữ liệu thu thập không đúng</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>5. Làm app cho iPhone và Android</h2>
+<div class="card">
+<table>
+<thead><tr><th>Cách</th><th>Hiểu đơn giản</th><th>Người làm</th></tr></thead>
+<tbody>
+<tr><td class="lv" style="--c:var(--t2)">Đóng gói web<small>Vừa</small></td><td>Lấy trang web đang có bọc thành app; cần 1 máy Mac để ra bản iPhone</td><td>1 người</td></tr>
+<tr><td class="lv" style="--c:var(--t3)">Viết 1 lần ra 2 app<small>Đắt · nên chọn</small></td><td>Viết một bộ, ra cùng lúc app iPhone và app Android</td><td>1–2 người</td></tr>
+<tr><td class="lv" style="--c:var(--t3)">Viết 2 app riêng<small>không nên</small></td><td>iPhone một bộ, Android một bộ; tốn gấp đôi công và gấp đôi lỗi</td><td>2 người</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="rec"><b>Sếp cần chốt:</b> chọn cách nào · ai đứng tên tài khoản Apple, Google · app công khai hay chỉ nhân viên tải.</div>
+</div>
+</body>
+</html>

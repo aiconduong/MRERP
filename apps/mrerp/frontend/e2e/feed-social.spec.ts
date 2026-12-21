@@ -22,6 +22,7 @@ test('Staff đăng file, người khác tương tác/share và HR moderation', a
   await expect(page.getByRole('button', { name: 'Tài khoản của Phạm Ngọc Mai' })).toBeVisible()
   await page.getByRole('button', { name: 'Bảng tin', exact: true }).click()
   const post = page.locator('.fd-post').filter({ hasText: marker })
+  await post.locator('.fd-acts').getByRole('button', { name: 'Bình luận', exact: true }).click()  // ADR-0131: comments open on demand
   await post.getByPlaceholder('Viết bình luận…').fill('Đã nhận thông tin')
   await post.getByRole('button', { name: 'Gửi', exact: true }).click()
   await expect(post.getByText('Đã nhận thông tin', { exact: true })).toBeVisible()
@@ -36,8 +37,8 @@ test('Staff đăng file, người khác tương tác/share và HR moderation', a
   await page.getByRole('button', { name: 'Bảng tin', exact: true }).click()
   await expect(page.locator('.fd-post').filter({ hasText: marker })).toHaveCount(2)
   const original = page.locator('.fd-post').filter({ hasText: marker }).last()
-  page.once('dialog', (dialog) => dialog.accept())
   await original.getByRole('button', { name: 'Tùy chọn bài viết' }).click()
   await original.getByRole('menuitem', { name: 'Xóa bài viết' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Xóa bài viết' }).click()  // ADR-0132: in-app confirm
   await expect(page.getByText('Nội dung gốc không còn khả dụng').first()).toBeVisible()
 })

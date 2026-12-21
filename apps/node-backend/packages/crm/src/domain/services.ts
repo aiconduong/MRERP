@@ -1,5 +1,6 @@
 // crm_domain/services.py: XLSX import preview/commit, COD confirmation and order reconciliation.
 // Records are plain rows (Postgres text for numeric/date/timestamp). Money is PyDecimal (Python Decimal semantics).
+import { person_in_team } from './people_teams.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -182,11 +183,10 @@ export async function batch_payload(batch: any, ctx: any): Promise<Record<string
 
 export function revalidate_refs(rows: any[], ctx: any): void {
   const teams = new Set((ctx.teams as any[]).map(t => t.uuid))
-  const employees = new Map<string, any>((ctx.employees as any[]).map(e => [e.uuid, e]))
   for (const row of rows) {
     if (!teams.has(row.team_uuid)) throw permissionDenied('Team không còn nằm trong phạm vi được phép.')
     const employee = row.employee_uuid
-    if (employee && (!employees.has(employee) || employees.get(employee).team_uuid !== row.team_uuid)) {
+    if (employee && person_in_team(ctx.employees as any[], employee, row.team_uuid)?.team_uuid !== row.team_uuid) {
       throw Conflict('Nhân sự đã đổi Team hoặc employment. Xem trước lại.')
     }
   }

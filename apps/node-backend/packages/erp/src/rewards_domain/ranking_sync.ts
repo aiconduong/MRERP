@@ -3,11 +3,12 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { Decimal } from 'decimal.js'
-import { atomic, currentDb, defineView, now, respond, validationError } from '@mrerp/core'
+import { atomic, currentDb, defineView, now, respond, tier_ranking, validationError } from '@mrerp/core'
 import { drfUtc, pyIsoUtc } from '../../../core/src/extra/crm-sheet-a-pyio.js'
 import { urlsplit } from '../../../core/src/extra/crm-core-urllib.js'
 import { settings } from '../config/settings.js'
 import { get_actor_employee } from '../people_domain/access.js'
+import { crm_title } from '../people_domain/job_titles.js'
 import type { Employee, Team } from '../people_domain/models.js'
 import { require_capability } from '../people_domain/views.js'
 import { VIEW_REWARDS } from './capabilities.js'
@@ -51,7 +52,7 @@ export async function company_references(): Promise<{ teams: { uuid: string; nam
   const employees = (await db.query<Employee>('SELECT * FROM people_domain_employee ORDER BY employee_code')).rows
   return {
     teams: teams.map(t => ({ uuid: t.uuid, name: t.name })),
-    employees: employees.map(e => ({ uuid: e.uuid, code: e.employee_code, name: e.display_name, job_title: e.job_title, rank: e.rank, team_uuid: e.team_id ? e.team_id : null })),
+    employees: employees.map(e => ({ uuid: e.uuid, code: e.employee_code, name: e.display_name, job_title: crm_title(e), rank: e.rank, team_uuid: e.team_id ? e.team_id : null })),
   }
 }
 
@@ -236,6 +237,8 @@ export const RankingSnapshotView = defineView({
       const selected = has(mode) ? payload[mode] : (mode === 'revenue' ? (has('profit') ? payload.profit : {}) : {})
       payload = await filter_ads_ranking(selected)
       if (mode === 'revenue') payload = revenue_projection(payload)
+      // ADR-0160: the confirmed-Sheet snapshot is shown as 100M tiers too.
+      payload = tier_ranking(payload)
     }
     return respond(200, {
       data: truthy(payload) ? payload : null,

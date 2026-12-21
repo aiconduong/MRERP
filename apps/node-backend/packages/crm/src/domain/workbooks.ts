@@ -1,5 +1,6 @@
 // Port of crm_domain/workbooks.py: version 1 XLSX contracts. Formulas are rejected, never evaluated.
 // openpyxl -> exceljs (reading follows openpyxl read-only iter_rows: rows 1..max_row padded to max_column).
+import { person_in_team } from './people_teams.js'
 import JSZip from 'jszip'
 import ExcelJS from 'exceljs'
 import { ApiError, validationError } from '@mrerp/core'
@@ -165,6 +166,10 @@ export async function parse(data: Buffer | Uint8Array, filename: string, kind: s
   for (const t of ctx.teams ?? []) teams.set(casefold(t.code), t)
   const employees = new Map<string, any>()
   for (const e of ctx.employees ?? []) employees.set(casefold(e.code), e)
+  const in_team = (code: string, team: any) => { // ADR-0168: the row of the file's Team for a person of two Teams
+    const e = employees.get(casefold(code))
+    return e && team ? person_in_team<any>(ctx.employees, e.uuid, team.uuid) : e
+  }
   const records = new Map<string, any>(), errors: any[] = [], seen = new Set<string>()
   const keys = columns.map(([key]) => key)
   rows.forEach((cells, i) => {
@@ -180,7 +185,7 @@ export async function parse(data: Buffer | Uint8Array, filename: string, kind: s
       if (kind === 'performance') {
         const month = month_day(cells[0].value)
         const team = teams.get(casefold(pop(row, 'team_code')))
-        const employee = employees.get(casefold(row.employee_code))
+        const employee = in_team(row.employee_code, team)
         if (!team || !employee || employee.team_uuid !== team.uuid) throw new PyValueError('Mã Team/nhân sự chưa khớp hoặc ngoài Team được phép.')
         pop(row, 'month')
         Object.assign(row, {
@@ -201,7 +206,7 @@ export async function parse(data: Buffer | Uint8Array, filename: string, kind: s
       if (kind !== 'settlements') {
         const team = teams.get(casefold(pop(row, 'team_code')))
         const employee_code = pop(row, 'employee_code')
-        const employee = employee_code ? employees.get(casefold(employee_code)) : null
+        const employee = employee_code ? in_team(employee_code, team) : null
         if (!team) throw new PyValueError('Mã Team chưa khớp hoặc ngoài phạm vi được phép.')
         if (employee_code && (!employee || employee.team_uuid !== team.uuid)) throw new PyValueError('Mã nhân sự chưa khớp hoặc không thuộc Team đã chọn.')
         Object.assign(row, { team_uuid: team.uuid, team_name: team.name, employee_uuid: employee ? employee.uuid : null, employee_name: employee ? employee.name : '' })

@@ -191,3 +191,11 @@ GET employees nhận employment_status=official hoặc probation, lọc trước
 ## Đặt lại mật khẩu — ADR-0099
 
 - "Đặt lại mật khẩu" đặt mật khẩu về `EMPLOYEE_RESET_PASSWORD` (mặc định `matkhaucuatoi`, biến môi trường `MRERP_RESET_PASSWORD`; rỗng = ngẫu nhiên). Cấp tài khoản mới vẫn ngẫu nhiên. Không buộc đổi mật khẩu (ADR-0089).
+
+## Team thứ hai, vị trí thứ hai, Nhật ký sự nghiệp — 18/12/2026
+
+**Đã chốt** theo [ADR-0168](../decisions/0168-second-team-ads-and-test-career-log.md):
+- `people_domain_extrateam` giữ Team thứ hai và thị trường ở đó; `team_id`, `market` trên hồ sơ là Team chính. Projection `basic` có thêm `extra_teams`.
+- `second_job_title` chỉ nhận cặp một vị trí Ads và Test. Projection `basic` có thêm `second_job_title`.
+- Mã Ads không trùng với người khác ở cả hai Team.
+- `GET employees/<uuid>/career/` trả các giai đoạn tự ghi (dựng từ lịch sử đã có) và giai đoạn nhập tay (`people_domain_careerentry`). Không biết ngày bắt đầu thì để trống.

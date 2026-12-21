@@ -116,6 +116,47 @@ function suite(name: string, extra: (h: { t: () => CrmTestApp; calls: () => numb
       expect(calls).toBe(2)
     })
 
+    // 18/12/2026: Thailand's 2.5 MB cost report was never cached and its lock stayed for 10 s, so every next open
+    // within that time waited 2 s for a value that never came before working the report out itself.
+    it('test_oversized_response_releases_the_lock_so_the_next_reader_does_not_wait', async () => {
+      const large = cached_report(async (_view: unknown, _request: Req) => {
+        calls += 1
+        return respond(200, { data: 'x'.repeat(513 * 1024) })
+      })
+      await t.run(() => large(null, request()))
+      const started = performance.now()
+      await t.run(() => large(null, request()))
+      expect(performance.now() - started).toBeLessThan(1000)
+      expect(calls).toBe(2)
+    })
+
+    // CRM Redis has a 96 MB cap with noeviction: a large report is kept compressed so busy Teams cannot fill it.
+    it('test_large_report_is_kept_compressed_and_read_back_whole', async () => {
+      const { PyDecimal } = await import('../../../core/src/extra/crm-sheet-a-pydecimal.js')
+      const { encodeValue } = await import('../../../core/src/extra/crm-reports-py.js')
+      const body = { rows: Array.from({ length: 20000 }, (_, i) => ({ key: `team/person-${i % 40}`, value: PyDecimal.of('1234.50'), n: i })) }
+      const large = cached_report(null, { max_bytes: 4 * 1024 * 1024 })(async (_view: unknown, _request: Req) => {
+        calls += 1
+        return respond(200, body)
+      })
+      const stored: number[] = []
+      const set = t.rt.cache!.set
+      t.rt.cache!.set = async (key: string, value: string | number, ttl: number) => { stored.push(String(value).length); return set(key, value, ttl) }
+      const first = await t.run(() => large(null, request()))
+      const second = await t.run(() => large(null, request()))
+      t.rt.cache!.set = set
+      expect(calls).toBe(1)
+      const raw = encodeValue(first.body).length
+      expect(Math.max(...stored)).toBeLessThan(raw / 4)
+      expect(encodeValue(second.body)).toBe(encodeValue(first.body))
+      expect((second.body as any).rows[7].value).toBeInstanceOf(PyDecimal)
+    })
+
+    it('test_cost_report_budget_fits_a_busy_team_month', async () => {
+      const { STATISTICS_MAX_BYTES } = await import('./report_cache.js')
+      expect(STATISTICS_MAX_BYTES).toBeGreaterThanOrEqual(4 * 1024 * 1024) // Thailand, 18/12/2026: 2.5 MB
+    })
+
     it('test_explicit_size_budget_can_cache_product_table', async () => {
       const large = cached_report(null, { max_bytes: 2 * 1024 * 1024 })(async (_view: unknown, _request: Req) => {
         calls += 1

@@ -46,3 +46,9 @@ Tên product chuẩn trong tài liệu là **MRERP Core**, **MRECRM**, **ASSETCO
 **TaskBoard (Quản lý Task):** màn task theo work.mrecom.vn, thuộc taskboard_domain (ADR-0145). Đây không phải Task của task_domain ("Giao việc & Tiến độ"). **TaskGroup (Nhóm tác vụ):** nhóm do một nhân sự tạo; người tạo là chủ nhóm, các thành viên thấy task của nhóm. **TaskType (Phân loại):** loại task trong một nhóm, có ô tùy chỉnh, cờ "chỉ chủ nhóm tạo" và cờ "cần duyệt".
 
 **Note (Ghi chú):** ghi chú cá nhân trong màn Ghi chú, thuộc notes_domain (ADR-0146). Chỉ chủ và người được chia sẻ (Xem/Sửa) thấy. **NoteFolder (Thư mục ghi chú):** thư mục Cá nhân hoặc Công việc của một người; chia sẻ thư mục là chia sẻ mọi ghi chú trong đó.
+
+**Report (Báo cáo công việc):** báo cáo ngày, tuần hoặc tháng một nhân sự tự viết, thuộc report_domain (ADR-0170). Chỉ người viết và người được chia sẻ thấy. Khác "Báo cáo chi phí" của MRECRM. **Check-in:** sự kiện Lịch bắt buộc lặp, mỗi lần kèm Report của kỳ đó; không phải chấm công.
+
+**Kho chung:** bản gộp số tồn của nhiều POS Pancake do tool tồn kho giữ (ADR-0150). Chỉ để xem và báo tin; số gốc vẫn ở POS, hàng thật ở kho thuê.
+
+**Quy tắc tên camp (Rule):** cách một Team đặt tên camp quảng cáo, gồm các ô Mã Ads, Chữ cố định, Sản phẩm, Ngày, Nhãn (ADR-0167). Chỉ để kiểm tên; không quyết định chi phí thuộc về ai.

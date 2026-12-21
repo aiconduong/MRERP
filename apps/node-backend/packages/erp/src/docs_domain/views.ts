@@ -21,11 +21,11 @@ export const COMPANY_NOTIFY_GAP_MS = 10 * 60 * 1000
 const db = () => currentDb()
 const bad = (message: string) => apiError(400, message, 'validation_error')
 const denied = (message = 'Không có quyền') => permissionDenied(message)
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const HEX_RE = /^#[0-9a-f]{6}$/i
 const SHEET_RE = /^https:\/\/docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]+)/
 
-const ACTIVE_SQL = (a = 'e') => `${a}.employment_status IN ('probation', 'official') AND ${not_admin_sql(a)}`
+export const ACTIVE_SQL = (a = 'e') => `${a}.employment_status IN ('probation', 'official') AND ${not_admin_sql(a)}`
 
 interface Actor { emp: Employee; me: string; team: string | null; admin: boolean }
 
@@ -54,12 +54,12 @@ function color(v: unknown, fallback: string): string {
   if (typeof v !== 'string' || !HEX_RE.test(v)) throw bad('Màu không hợp lệ')
   return v.toLowerCase()
 }
-function permission(v: unknown): 'view' | 'edit' {
+export function permission(v: unknown): 'view' | 'edit' {
   if (v === undefined || v === null || v === '') return 'view'
   if (v !== 'view' && v !== 'edit') throw bad('Quyền không hợp lệ')
   return v
 }
-function visibility(v: unknown): 'private' | 'shared' | 'public' {
+export function visibility(v: unknown): 'private' | 'shared' | 'public' {
   if (v !== 'private' && v !== 'shared' && v !== 'public') throw bad('Quyền truy cập không hợp lệ')
   return v
 }
@@ -130,7 +130,7 @@ function category_reach_sql(me: string, team: string): string {
 }
 
 /** The share target: an active, non-admin employee other than the actor. */
-async function person_target(v: unknown, me: string): Promise<{ uuid: string }> {
+export async function person_target(v: unknown, me: string): Promise<{ uuid: string }> {
   const id = uuid_or_null(v, 'Người được chia sẻ')
   if (!id) throw bad('Thiếu user_id')
   if (id === me) throw bad('Không thể chia sẻ với chính mình')
@@ -138,7 +138,7 @@ async function person_target(v: unknown, me: string): Promise<{ uuid: string }> 
   if (!r.rows[0]) throw bad('Nhân sự không hợp lệ hoặc đã nghỉ')
   return r.rows[0]
 }
-async function team_target(v: unknown): Promise<{ uuid: string; name: string }> {
+export async function team_target(v: unknown): Promise<{ uuid: string; name: string }> {
   const id = uuid_or_null(v, 'Team')
   if (!id) throw bad('Thiếu team_id')
   const r = await db().query<{ uuid: string; name: string }>('SELECT uuid, name FROM people_domain_team WHERE uuid = $1 AND is_active', [id])
@@ -147,14 +147,14 @@ async function team_target(v: unknown): Promise<{ uuid: string; name: string }> 
 }
 
 // ---------------------------------------------------------------- people and teams
-async function people(ctx: Ctx) {
+export async function people(ctx: Ctx) {
   await actor_of(ctx)
   const r = await db().query<any>(
     `SELECT e.uuid, e.display_name, e.employee_code, e.job_title, t.name AS team_name FROM people_domain_employee e
      LEFT JOIN people_domain_team t ON t.uuid = e.team_id WHERE ${ACTIVE_SQL()} ORDER BY e.display_name, e.employee_code`)
   return r.rows.map(e => ({ id: e.uuid, full_name: e.display_name, username: e.employee_code, position: e.job_title, team_name: e.team_name }))
 }
-async function teams(ctx: Ctx) {
+export async function teams(ctx: Ctx) {
   await actor_of(ctx)
   const r = await db().query<any>('SELECT uuid, name FROM people_domain_team WHERE is_active ORDER BY name')
   return r.rows.map(t => ({ id: t.uuid, name: t.name }))
@@ -472,7 +472,7 @@ async function check_category(v: unknown, a: Actor): Promise<string | null> {
   const id = uuid_or_null(v, 'Danh mục')
   if (!id) return null
   const where = a.admin ? 'TRUE' : category_reach_sql('$2', '$3')
-  const c = (await db().query<{ uuid: string }>(`SELECT c.uuid FROM docs_domain_category c WHERE c.uuid = $1 AND ${where}`, [id, a.me, a.team])).rows[0]
+  const c = (await db().query<{ uuid: string }>(`SELECT c.uuid FROM docs_domain_category c WHERE c.uuid = $1 AND ${where}`, a.admin ? [id] : [id, a.me, a.team])).rows[0]
   if (!c) throw bad('Danh mục không hợp lệ')
   return c.uuid
 }
@@ -538,11 +538,7 @@ async function doc_update(ctx: Ctx) {
   const typeChanged = type !== d0.doc_type
   const content = d.content !== undefined && d.content !== null ? clean_content(type, d.content) : (typeChanged ? clean_content(type, '') : d0.content)
   const vis = d.visibility !== undefined && d.visibility !== null ? visibility(d.visibility) : d0.visibility
-  if (vis === 'shared' && d0.visibility !== 'shared') {
-    const n = (await db().query<{ n: string }>(`SELECT (SELECT count(*) FROM docs_domain_documentshare WHERE document_id = $1)
-      + (SELECT count(*) FROM docs_domain_documentteamshare WHERE document_id = $1) AS n`, [d0.uuid])).rows[0]
-    if (Number(n.n) === 0) throw bad('Chia sẻ có chọn lọc cần mời người hoặc Team')
-  }
+  // User 19/12/2026: "Chia sẻ có chọn lọc" may be chosen before anyone is invited (owner-only until then).
   const title = d.title !== undefined && d.title !== null ? text(d.title, 300, 'Tiêu đề') : d0.title
   await db().query(
     `UPDATE docs_domain_document SET title=$2, content=$3, doc_type=$4, visibility=$5, is_archived=$6, category_id=$7, folder_id=$8, updated_at=$9 WHERE uuid=$1`,

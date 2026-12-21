@@ -147,4 +147,12 @@ Các điểm đã chốt gồm Captain có permission nền như Staff; Leader q
 
 ## Identity production ERP–CRM — 09/11/2026
 
-**Đã chốt** theo [ADR-0069](../decisions/0069-native-identity-vps-crm-access.md): native Django Identity trong deployable ERP; cùng origin ERP/CRM, phiên server-side 8 giờ/idle30 phút, CSRF và throttle. Từ 18/11/2026 không còn bắt đổi mật khẩu khi đăng nhập lần đầu ([ADR-0089](../decisions/0089-no-forced-password-change.md)); nhân sự tự đổi trong Hồ sơ khi muốn. Thay yêu cầu IdP bên ngoài cho ERP–CRM; Keycloak chỉ pilot riêng. Bridge ký Ed25519, TTL30 giây, ràng buộc phương thức/đường dẫn/cookie/CSRF/body và nonce dùng một lần. Không đọc DB chéo. Tiến độ kỹ thuật xem [readiness](../operations/vps-production-readiness.md).
+**Đã chốt** theo [ADR-0069](../decisions/0069-native-identity-vps-crm-access.md): native Django Identity trong deployable ERP; cùng origin ERP/CRM, phiên server-side 8 giờ/idle30 phút trên máy tính, còn điện thoại giữ tới khi đăng xuất ([ADR-0165](../decisions/0165-phone-stays-signed-in.md)), CSRF và throttle. Từ 18/11/2026 không còn bắt đổi mật khẩu khi đăng nhập lần đầu ([ADR-0089](../decisions/0089-no-forced-password-change.md)); nhân sự tự đổi trong Hồ sơ khi muốn. Thay yêu cầu IdP bên ngoài cho ERP–CRM; Keycloak chỉ pilot riêng. Bridge ký Ed25519, TTL30 giây, ràng buộc phương thức/đường dẫn/cookie/CSRF/body và nonce dùng một lần. Không đọc DB chéo. Tiến độ kỹ thuật xem [readiness](../operations/vps-production-readiness.md).
+
+**Đã chốt** theo [ADR-0166](../decisions/0166-pause-crm-switch.md): khi CRM tạm dừng, ERP từ chối cấp phiên CRM (403 `crm_paused`) cho mọi người trừ CEO và tài khoản Admin.
+
+**Đã chốt** theo [ADR-0167](../decisions/0167-campaign-name-rules.md): Kế toán và Admin sửa được quy tắc tên camp qua danh sách `camp_rule_teams` trong ngữ cảnh CRM. CRM chỉ nhận quyền này ở `campaigns/name-rules/`; mọi endpoint ghi khác vẫn từ chối vai trò chỉ xem.
+
+**Đã chốt** theo [ADR-0168](../decisions/0168-second-team-ads-and-test-career-log.md): chỉ HR/CEO đặt Team thứ hai của người khác. Leader của Team thứ hai thấy người đó nhưng không sửa hồ sơ, không đặt lại mật khẩu. Người Ads + Test có quyền của cả hai chức danh. Nhật ký sự nghiệp: người đó, Leader của họ, HR và CEO xem; HR/CEO nhập và sửa giai đoạn cũ.
+
+**Đã chốt** theo [ADR-0170](../decisions/0170-work-reports.md): báo cáo ngày / tuần / tháng chỉ người viết và người, Team được chia sẻ (hoặc toàn công ty khi công khai) đọc được; Leader, HCNS, CEO và Admin không có quyền tự động, máy chủ trả 404. Chỉ người viết đổi phạm vi và xóa. Người tạo Check-in trong Lịch thấy ai đã gửi báo cáo cho mình, không thấy báo cáo còn riêng tư.

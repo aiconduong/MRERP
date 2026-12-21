@@ -120,7 +120,7 @@ describe('SnapshotAccessTests', () => {
     const response = await t.client.get(url)
     expect(response.status).toBe(200)
     expect(new Set(Object.keys(response.json))).toEqual(new Set(['data', 'updated_at', 'revision', 'pending', 'stale']))
-    expect(response.json.data).toEqual({ ...ads().profit, sort: 'revenue' })
+    expect(response.json.data).toEqual({ ...ads().profit, sort: 'revenue', tiered: true })
     expect(response.headers['cache-control']).toBe('no-store')
     expect((await t.client.post(url)).status).toBe(405)
     expect((await t.client.get(url.replace('2026-10', '2026-99'))).status).toBe(400)
@@ -155,7 +155,7 @@ describe('SnapshotAccessTests', () => {
     await t.db.query('INSERT INTO rewards_domain_rankingsyncstate (id, cursor, lease_until, error) VALUES (1, 0, NULL, true)')
     await t.client.login(person.identity_user_id)
     const response = await t.client.get(url + '&sort=profit')
-    expect(response.json).toEqual({ data: ads().profit, updated_at: '2026-10-23T01:02:03.456789Z', revision: 1, pending: true, stale: true })
+    expect(response.json).toEqual({ data: { ...ads().profit, tiered: true }, updated_at: '2026-10-23T01:02:03.456789Z', revision: 1, pending: true, stale: true })
   })
 })
 

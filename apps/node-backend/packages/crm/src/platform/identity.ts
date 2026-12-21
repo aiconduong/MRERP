@@ -72,6 +72,9 @@ function parseCookieHeader(header: string): Map<string, string> | null {
   return out
 }
 
+/** ADR-0167: the one write a CRM viewer may have, and only for the Teams ERP lists in camp_rule_teams (Kế toán, admin). */
+const CAMP_RULES_PATH = '/api/v1/crm/campaigns/name-rules/'
+
 const ROLES = new Set(['ceo', 'leader', 'accountant', 'ads', 'viewer'])
 
 /** crm_domain.identity.fetch_context */
@@ -96,6 +99,8 @@ export async function fetchContext(ctx: Ctx, cfg: CrmConfig, { rewards = false }
       throw authFailed('Phiên đăng nhập đã hết hiệu lực. Vui lòng đăng nhập lại; bộ lọc báo cáo được giữ nguyên.')
     }
     if (method === 'POST' && String(denial.detail ?? '').startsWith('CSRF Failed')) throw permissionDenied('Chưa xác minh được thao tác. Tải lại trang rồi thử lại.')
+    // ADR-0166: CEO/Admin paused CRM; say so instead of sending people to check their rights.
+    if (denial.code === 'crm_paused') throw permissionDenied('CRM tạm khóa', 'crm_paused')
     throw permissionDenied('ERP từ chối quyền truy cập CRM. Kiểm tra quyền CRM và trạng thái nhân sự của tài khoản hiện tại.')
   }
   if (res.status < 200 || res.status >= 300 || res.body === undefined) throw identityUnavailable()
@@ -109,7 +114,8 @@ export async function fetchContext(ctx: Ctx, cfg: CrmConfig, { rewards = false }
       try { await step(ctx, data) } catch { /* presentation-only steps never block sign-in (identity.py) */ }
     }
   }
-  if (!rewards && method === 'POST' && data.team_read_access) {
+  const camp_rules_only = data.role === 'viewer' && ctx.path === CAMP_RULES_PATH && Array.isArray(data.camp_rule_teams) && data.camp_rule_teams.length > 0
+  if (!rewards && method === 'POST' && data.team_read_access && !camp_rules_only) {
     // Broader read access never grants mutation access.
     if (data.role === 'viewer') throw permissionDenied('Chỉ có quyền xem dữ liệu CRM.')
     data.teams = data.write_teams ?? []

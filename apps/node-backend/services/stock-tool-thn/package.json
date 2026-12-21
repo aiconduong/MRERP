@@ -1,0 +1,6 @@
+{
+  "name": "@thn/kho",
+  "private": true,
+  "type": "module",
+  "scripts": { "snapshot": "tsx src/snapshot.ts", "trial": "tsx src/trial.ts", "start": "tsx src/main.ts" }
+}

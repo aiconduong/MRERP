@@ -54,6 +54,14 @@ describe('AttendanceSummaryTests', () => {
     expect(a.data.hr_summary_override.values.workdays).toBe('29')
   })
 
+  // Permission audit 18/12/2026: HR edits everyone's month except their own.
+  it('HR never edits the month summary of their own record', async () => {
+    await s.t.db.query('UPDATE leave_domain_attendancerecord SET employee_id = $1', [s.employees.hr])
+    expect((await edit({ late_days: 0 }, undefined, { employee: s.employees.hr })).status).toBe(403)
+    const a = await anchor()
+    expect(a.data.hr_summary_override).toBeUndefined()
+  })
+
   it('test_edit_reset_audit_and_reimport_preserve_override', async () => {
     const before = (await rows(s.t, 'SELECT data FROM leave_domain_attendancerecord ORDER BY date')).map(r => r.data)
     const original = await person()

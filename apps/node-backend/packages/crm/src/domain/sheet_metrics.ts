@@ -1,6 +1,7 @@
 // Port of crm_domain/sheet_metrics.py: explicitly published Sheet values, isolated from transactional orders/costs.
 // Dates travel as ISO text ('YYYY-MM-DD'); `period` is a list of ISO dates (Python: list of date).
 // Decimal arithmetic goes through PyDecimal so str()/format(x, 'f') output (trailing zeros) matches Python.
+import { one_team, own_teams } from './people_teams.js'
 import JSZip from 'jszip'
 import ExcelJS from 'exceljs'
 import { ApiError, MSG, atomic, boolField, charField, choiceField, currentDb, dateField, formList, notFound, now, permissionDenied, uuidField, validationError } from '@mrerp/core'
@@ -328,7 +329,7 @@ export async function preview_sheet(data: any, ctx: any) {
     rows = rows.concat(r); errors = errors.concat(e); warnings = warnings.concat(w)
   }
   const people = new Map<string, any>()
-  for (const e of ctx.employees ?? []) people.set(e.uuid, e)
+  for (const e of one_team(ctx.employees ?? [], team.uuid)) people.set(e.uuid, e)
   const { source_references } = await import('./campaign_identity.js')
   const by_code = new Map<string, any[]>()
   // Source identifiers (for example an Ads campaign prefix) remain independent
@@ -491,11 +492,13 @@ function validUuid(text: string): boolean {
   return /^[0-9a-fA-F]{32}$/.test(hex)
 }
 
-export async function report_sheet(params: Record<string, any>, ctx: any, details: any = true) {
+/** by_unit (permission audit 18/12/2026): keep only the people of the selected or the viewer's own Ads unit (ADR-0092).
+ * report_cpqc leaves it off: it needs every person first and narrows by itself. */
+export async function report_sheet(params: Record<string, any>, ctx: any, details: any = true, { by_unit = false }: { by_unit?: boolean } = {}) {
   const period = dates(params?.from, params?.to)
   let teams: Record<string, any> = {}
   for (const t of ctx.teams ?? []) teams[t.uuid] = t
-  if (ctx.role === 'ads' && !ctx.team_read_access) teams = Object.fromEntries(Object.entries(teams).filter(([k]) => k === (ctx.team_uuid ?? null)))
+  if (ctx.role === 'ads' && !ctx.team_read_access) teams = Object.fromEntries(Object.entries(teams).filter(([k]) => own_teams(ctx).includes(k)))
   const selected = params?.team
   if (selected) {
     if (!(selected in teams)) throw permissionDenied('Team ngoài phạm vi báo cáo.')
@@ -519,10 +522,14 @@ export async function report_sheet(params: Record<string, any>, ctx: any, detail
   }
   const { report_display_references } = await import('./campaign_identity.js')
   const identities: Record<string, any> = await report_display_references(refs)
+  const { person_in_unit, selected_unit } = await import('./ads_units.js')
+  const units: Record<string, string> = {}
+  if (by_unit) for (const id of Object.keys(teams)) units[id] = selected_unit(ctx, id, selected ? params?.unit : null)
+  const in_unit = (team: string, person: unknown) => !units[team] || person_in_unit(ctx, team, units[team], person)
   const daily: any[] = [], people = new Map<string, any>()
   for (const r of records) {
     for (const p of r.people) {
-      if (employee && p.employee_uuid !== employee) continue
+      if ((employee && p.employee_uuid !== employee) || !in_unit(String(r.team_uuid), p.employee_uuid)) continue
       const key = `${r.team_uuid}/${p.employee_uuid}`
       // A month-independent verified campaign alias supplies the label.
       // Preserve the recorded UUID and Team; never move historical amounts.
@@ -552,7 +559,7 @@ export async function report_sheet(params: Record<string, any>, ctx: any, detail
     if (late.has(e0.uuid)) continue
     const e = identities[e0.uuid]
     const team_id = e.team_uuid
-    if (!(team_id in teams) || (employee && e.uuid !== employee)) continue
+    if (!(team_id in teams) || (employee && e.uuid !== employee) || !in_unit(team_id, e.uuid)) continue
     const key = `${team_id}/${e.uuid}`
     const identity = { key, team_uuid: team_id, employee_uuid: e.uuid, name: e.name + ' · ' + teams[team_id].name, employee_code: e.code }
     if (!people.has(key)) people.set(key, identity)
@@ -573,7 +580,7 @@ export async function report_sheet(params: Record<string, any>, ctx: any, detail
   const result: any = summarize_report(daily, [...people.values()], period, teams, 'sheet')
   if (truthy(details) && params?.view === 'product_day') {
     const { report_details } = await import('./sheet_cost_details.js')
-    const found = await report_details(period, Object.keys(teams), employee, ctx)
+    const found = await report_details(period, Object.keys(teams), employee, ctx, in_unit)
     if (found !== null) result.product_costs = found
   }
   return result

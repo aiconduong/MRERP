@@ -1,6 +1,7 @@
 // crm_domain/webcake_setup.py — Local employee provisioning; secrets never appear in list/status responses.
 //
 // URL (crm_domain/urls.py): webcake/setup/ -> WebcakeSetupView.
+import { by_person } from './people_teams.js'
 import { randomBytes } from 'node:crypto'
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -70,7 +71,7 @@ export async function people(ctx: Record<string, any>): Promise<Record<string, a
     const policy = await team_policy(e['team_uuid'])
     if (policy === null || policy === undefined || pyGet(policy, 'profile') === 'books_php_v1') result.push(e)
   }
-  return result
+  return [...by_person(result).values()] // ADR-0168: one connection per person
 }
 
 /** Path(WEBCAKE_CONNECTION_KEYS_DIR) / (str(row.pk) + '.json') */

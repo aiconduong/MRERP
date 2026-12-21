@@ -2,23 +2,26 @@
 import { currentDb, validationError } from '@mrerp/core'
 import { get_actor_employee } from '../people_domain/access.js'
 import type { Employee } from '../people_domain/models.js'
+import { HR_OPERATIONS } from '../people_domain/capabilities.js'
+import { explicit_permission_sql } from '../people_domain/roles.js'
 import { REVIEW_LEADER_LEAVE, REVIEW_TEAM_LEAVE, VIEW_OWN_LEAVE } from './capabilities.js'
 
 type UserArg = Parameters<typeof get_actor_employee>[0]
 
 /**
- * SQL subquery (selecting employee uuids) of employees whose account holds `permission` directly, through a group,
- * or as superuser. `p` is the placeholder holding the "app.codename" permission ($n).
+ * SQL subquery (selecting employee uuids) of employees whose account holds `permission` directly or through a group.
+ * The Administrator login (superuser) is never listed: it does not take part in HR approval (ADR-0162, user 17/12/2026).
+ * `p` is the placeholder holding the "app.codename" permission ($n).
  */
 export function employees_with_permission_sql(p: string): string {
   return `(SELECT e.uuid FROM people_domain_employee e JOIN auth_user u ON u.id = e.identity_user_id
-    WHERE u.is_superuser
-       OR EXISTS (SELECT 1 FROM auth_user_user_permissions up JOIN auth_permission ap ON ap.id = up.permission_id
-                  JOIN django_content_type ct ON ct.id = ap.content_type_id
-                  WHERE up.user_id = u.id AND ct.app_label || '.' || ap.codename = ${p})
+    WHERE NOT u.is_superuser
+      AND (EXISTS (SELECT 1 FROM auth_user_user_permissions up JOIN auth_permission ap ON ap.id = up.permission_id
+                   JOIN django_content_type ct ON ct.id = ap.content_type_id
+                   WHERE up.user_id = u.id AND ct.app_label || '.' || ap.codename = ${p})
        OR EXISTS (SELECT 1 FROM auth_user_groups ug JOIN auth_group_permissions gp ON gp.group_id = ug.group_id
                   JOIN auth_permission ap ON ap.id = gp.permission_id JOIN django_content_type ct ON ct.id = ap.content_type_id
-                  WHERE ug.user_id = u.id AND ct.app_label || '.' || ap.codename = ${p}))`
+                  WHERE ug.user_id = u.id AND ct.app_label || '.' || ap.codename = ${p})))`
 }
 
 /** SQL subquery of leader_ids(): REVIEW_TEAM_LEAVE holders plus Leaders of active Teams. `p` holds REVIEW_TEAM_LEAVE. */
@@ -45,23 +48,48 @@ export async function approval_options(user: UserArg): Promise<['team' | 'ceo', 
   const db = currentDb()
   const leader = (await db.query(`SELECT 1 FROM people_domain_employee WHERE uuid = $1 AND uuid IN ${leader_ids_sql('$2')}`,
     [employee.uuid, REVIEW_TEAM_LEAVE])).rows.length > 0
-  const permission = leader ? REVIEW_LEADER_LEAVE : REVIEW_TEAM_LEAVE
   if (!leader && !employee.team_id) return ['team', []]
+  // A Team with no Leader (Trend Ads, Trend Test: the head is a captain) sends straight to the CEO (ADR-0162).
+  const noLeaderTeam = !leader && (await db.query('SELECT 1 FROM people_domain_teamleadership WHERE team_id = $1 LIMIT 1', [employee.team_id])).rows.length === 0
+  const toCeo = leader || noLeaderTeam
+  const permission = toCeo ? REVIEW_LEADER_LEAVE : REVIEW_TEAM_LEAVE
   const params: unknown[] = [permission, employee.uuid, VIEW_OWN_LEAVE]
-  let teamFilter = ''
-  if (!leader) {
+  let candidateFilter = `c.uuid IN ${employees_with_permission_sql('$1')}`
+  if (!toCeo) {
+    // Staff ask the Leader of their own Team only; a Leader asks the CEO only (ADR-0162, user 17/12/2026).
     params.push(employee.team_id)
-    teamFilter = `AND c.uuid IN (SELECT tl.leader_id FROM people_domain_teamleadership tl JOIN people_domain_team t ON t.uuid = tl.team_id
-                                 WHERE tl.team_id = $4 AND t.is_active)`
+    candidateFilter += ` AND c.uuid IN (SELECT tl.leader_id FROM people_domain_teamleadership tl JOIN people_domain_team t ON t.uuid = tl.team_id
+                                        WHERE tl.team_id = $4 AND t.is_active)`
   }
   const r = await db.query<Employee>(
     `SELECT c.* FROM people_domain_employee c JOIN auth_user u ON u.id = c.identity_user_id
-     WHERE c.uuid IN ${employees_with_permission_sql('$1')}
+     WHERE ${candidateFilter}
        AND c.employment_status IN ('official', 'probation') AND u.is_active AND c.uuid <> $2
-       ${teamFilter}
        AND c.uuid IN ${employees_with_permission_sql('$3')}
      ORDER BY c.employee_code, c.uuid`, params)
-  return [leader ? 'ceo' : 'team', r.rows]
+  return [toCeo ? 'ceo' : 'team', r.rows]
+}
+
+/** Active HCNS staff (hr_operations permission, ADR-0161) other than the requester, ordered by employee_code, uuid. */
+export async function hr_follower_options(user: UserArg): Promise<Employee[]> {
+  const employee = await get_actor_employee(user)
+  const r = await currentDb().query<Employee>(
+    `SELECT c.* FROM people_domain_employee c JOIN auth_user u ON u.id = c.identity_user_id
+     WHERE c.employment_status IN ('official', 'probation') AND u.is_active AND NOT u.is_superuser AND c.uuid <> $1
+       AND ${explicit_permission_sql('u.id', '$2')}
+     ORDER BY c.employee_code, c.uuid`, [employee.uuid, HR_OPERATIONS])
+  return r.rows
+}
+
+/** The selected (or default first) HR follower; null only when no HR person is available. */
+export async function choose_hr_follower(user: UserArg, hr_follower_uuid: string | null = null): Promise<Employee | null> {
+  const candidates = await hr_follower_options(user)
+  if (!candidates.length) return null
+  if (hr_follower_uuid === null || hr_follower_uuid === undefined) return candidates[0]
+  const wanted = String(hr_follower_uuid).toLowerCase()
+  const selected = candidates.find(item => item.uuid === wanted)
+  if (!selected) throw validationError({ hr_follower_uuid: 'Chỉ chọn được người thuộc Hành chính nhân sự. Tải lại danh sách.' })
+  return selected
 }
 
 /** The selected (or default first) eligible approver; ValidationError when none or no longer eligible. */

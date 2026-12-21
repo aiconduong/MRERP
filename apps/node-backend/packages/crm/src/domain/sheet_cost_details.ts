@@ -66,7 +66,8 @@ export async function import_details(tsv: string, { team, employees, year, sourc
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
 /** period: ISO dates; teams: Team uuids (any iterable of keys, e.g. Object.keys of the report teams). */
-export async function report_details(period: string[], teams: Iterable<string> | Record<string, unknown>, employee: string | null | undefined, ctx: any) {
+export async function report_details(period: string[], teams: Iterable<string> | Record<string, unknown>, employee: string | null | undefined, ctx: any,
+  in_unit: (team: string, person: unknown) => boolean = () => true) {
   if (ctx.role === 'ads' && !ctx.team_read_access) {
     if (employee && employee !== ctx.employee_uuid) throw permissionDenied('Chỉ được xem chi tiết chi phí của mình.')
     employee = ctx.employee_uuid
@@ -82,7 +83,7 @@ export async function report_details(period: string[], teams: Iterable<string> |
   const details: any[] = []
   for (const snapshot of latest.values()) {
     for (const row of snapshot.rows) {
-      if (dates.has(row.date) && (!employee || row.employee_uuid === employee)) details.push({ ...row, source_row: `${snapshot.uuid}/${row.source_row}` })
+      if (dates.has(row.date) && (!employee || row.employee_uuid === employee) && in_unit(String(snapshot.team_uuid), row.employee_uuid)) details.push({ ...row, source_row: `${snapshot.uuid}/${row.source_row}` })
     }
   }
   details.sort((a, b) => cmp(a.date, b.date) || cmp(a.employee_code, b.employee_code) || cmp(a.product, b.product) || cmp(a.source_row, b.source_row))

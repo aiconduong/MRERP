@@ -22,7 +22,7 @@ export const NOT_STAFF = new Set(['leader', 'manager', 'ceo'])
 // from Google Ads (ADR-0096, cpqc._report_cpqc); campaign lists stay Facebook only.
 export const COST_SOURCES = new Set(['FB'])
 // Where each order-like model keeps its platform ('facebook' / 'google' / '').
-export const PLATFORM_FIELD: Record<string, string> = { Order: 'webcake_report__source__platform', WebcakeWebhookInbox: 'platform' }
+export const PLATFORM_FIELD: Record<string, string> = { Order: 'webcake_report__source__platform', WebcakeWebhookInbox: 'platform', AdCost: 'platform' }
 
 /** Python str(x) for context values (None -> 'None'). */
 const pystr = (v: unknown): string => v === null || v === undefined ? 'None' : v === true ? 'True' : v === false ? 'False' : String(v)
@@ -93,6 +93,12 @@ export function title_people(ctx: Record<string, any>, team: unknown, unit: stri
   return new Set(people.filter(e => pystr(e.team_uuid) === pystr(team) && titles.has(e.job_title) && !NOT_STAFF.has(e.rank)).map(e => pystr(e.uuid)))
 }
 
+/** Whether a person-only row (no platform known: Sheet numbers, a confirmed month) belongs to `unit`, as in the CPQC
+ * table: GG lists the Ads Google titles, FB everyone else. */
+export function person_in_unit(ctx: Record<string, any>, team: unknown, unit: string, employee: unknown): boolean {
+  return title_people(ctx, team, 'GG').has(pystr(employee)) === (unit === 'GG')
+}
+
 /** `<expr> IN (...)` as a two-valued condition; an empty list matches nothing (Django EmptyResultSet). */
 const inList = (expr: string, values: Iterable<string>): string => {
   const v = [...values]
@@ -105,6 +111,8 @@ function platformExpr(model: string, alias: string): string | null {
     return `(SELECT wso.platform FROM crm_domain_webcakereportorder wro JOIN crm_domain_webcakesourceorder wso ON wso.id = wro.source_id WHERE wro.order_id = ${alias}.uuid)`
   }
   if (model === 'WebcakeWebhookInbox') return `${alias}.platform`
+  // AdCost.platform is free text from the cost file ("Google Ads", "Meta", "Facebook"…); anything else: the person's title.
+  if (model === 'AdCost') return `(CASE WHEN ${alias}.platform ~* '(google|gg)' THEN 'google' WHEN ${alias}.platform ~* '(facebook|meta|fb)' THEN 'facebook' ELSE '' END)`
   return null
 }
 

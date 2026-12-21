@@ -1,0 +1,524 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "quyen-that",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend\\.tree-build && set VITE_API_PROXY_TARGET=http://127.0.0.1:8051&& set VITE_CRM_PROXY_TARGET=http://127.0.0.1:8051&& npx vite --port 4233 --strictPort"
+      ],
+      "port": 4233
+    },
+    {
+      "name": "xin-nghi",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend\\.tree-build && node_modules\\.bin\\vite --config mockups\\xin-nghi\\vite.config.ts"
+      ],
+      "port": 4214,
+      "url": "http://127.0.0.1:4214"
+    },
+    {
+      "name": "lich",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend\\.tree-build && node_modules\\.bin\\vite --config mockups\\lich\\vite.config.ts"
+      ],
+      "port": 4212,
+      "url": "http://127.0.0.1:4212"
+    },
+    {
+      "name": "stock-tool-trial",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP\\apps\\node-backend && node_modules\\.bin\\tsx services\\stock-tool\\src\\trial.ts"
+      ],
+      "port": 4321,
+      "url": "http://127.0.0.1:4321"
+    },
+    {
+      "name": "so-do-to-chuc",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend\\.tree-build && node_modules\\.bin\\vite --config mockups\\so-do-to-chuc\\vite.config.ts"
+      ],
+      "port": 4216,
+      "url": "http://127.0.0.1:4216"
+    },
+    {
+      "name": "approval-backend",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP\\apps\\mrerp\\backend && set MRERP_DB_ENGINE=sqlite&& set MRERP_SQLITE_PATH=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\341c94a0-420c-4488-9acf-df3b50b89f20\\scratchpad\\approval-demo.sqlite3&& set MRERP_MEDIA_ROOT=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\341c94a0-420c-4488-9acf-df3b50b89f20\\scratchpad\\approval-media&& set PYTHONIOENCODING=utf-8&& set MRERP_CSRF_TRUSTED_ORIGINS=http://localhost:4183,http://127.0.0.1:4183,http://localhost:4184,http://127.0.0.1:4184&& ..\\..\\..\\.venv\\Scripts\\python.exe manage.py runserver 127.0.0.1:8010 --noreload"
+      ],
+      "port": 8010
+    },
+    {
+      "name": "approval-frontend",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP\\apps\\mrerp\\frontend && set VITE_API_PROXY_TARGET=http://127.0.0.1:8010&& npx vite --port 4183 --strictPort"
+      ],
+      "port": 4183
+    },
+    {
+      "name": "approval-frontend-2",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP\\apps\\mrerp\\frontend && set VITE_API_PROXY_TARGET=http://127.0.0.1:8010&& npx vite --port 4184 --strictPort"
+      ],
+      "port": 4184
+    },
+    {
+      "name": "prototype-static",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4191",
+        "--directory",
+        "C:/Users/PC/Desktop/MRERP/prototype"
+      ],
+      "port": 4191
+    },
+    {
+      "name": "crm-e2e-frontend",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP\\apps\\mrerp\\frontend && npx vite --port 4193 --strictPort"
+      ],
+      "port": 4193
+    },
+    {
+      "name": "report-tabs-mock-api",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "C:/Users/PC/AppData/Local/Temp/claude/0d741921e45270a2/40dd7151-23d6-4119-9a4c-dcf2e3437bb8/scratchpad/tabs_mock_api.py",
+        "8011"
+      ],
+      "port": 8011
+    },
+    {
+      "name": "report-tabs-preview",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP\\apps\\mrerp\\frontend && set VITE_API_PROXY_TARGET=http://127.0.0.1:8011&& set VITE_CRM_PROXY_TARGET=http://127.0.0.1:8011&& npx vite --port 4195 --strictPort"
+      ],
+      "port": 4195
+    },
+    {
+      "name": "payment-pick-backend",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP\\apps\\mrerp\\backend && set MRERP_DB_ENGINE=sqlite&& set MRERP_SQLITE_PATH=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\1963a131-a113-409f-91a7-043dbe3dfcd8\\scratchpad\\paydemo\\demo.sqlite3&& set MRERP_MEDIA_ROOT=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\1963a131-a113-409f-91a7-043dbe3dfcd8\\scratchpad\\paydemo\\media&& set PYTHONIOENCODING=utf-8&& set MRERP_CSRF_TRUSTED_ORIGINS=http://localhost:4186,http://127.0.0.1:4186&& ..\\..\\..\\.venv\\Scripts\\python.exe manage.py runserver 127.0.0.1:8020 --noreload"
+      ],
+      "port": 8020
+    },
+    {
+      "name": "payment-pick-frontend",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP\\apps\\mrerp\\frontend && set VITE_API_PROXY_TARGET=http://127.0.0.1:8020&& npx vite --port 4186 --strictPort"
+      ],
+      "port": 4186
+    },
+    {
+      "name": "ui-clean-backend",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP\\apps\\mrerp\\backend && set MRERP_DB_ENGINE=sqlite&& set MRERP_SQLITE_PATH=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\40dd7151-23d6-4119-9a4c-dcf2e3437bb8\\scratchpad\\uidemo\\demo.sqlite3&& set MRERP_MEDIA_ROOT=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\40dd7151-23d6-4119-9a4c-dcf2e3437bb8\\scratchpad\\uidemo\\media&& set PYTHONIOENCODING=utf-8&& set MRERP_CSRF_TRUSTED_ORIGINS=http://localhost:4197,http://127.0.0.1:4197&& ..\\..\\..\\.venv\\Scripts\\python.exe manage.py runserver 127.0.0.1:8030 --noreload"
+      ],
+      "port": 8030
+    },
+    {
+      "name": "ui-clean-frontend",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP\\apps\\mrerp\\frontend && set VITE_API_PROXY_TARGET=http://127.0.0.1:8030&& set VITE_CRM_PROXY_TARGET=http://127.0.0.1:8011&& npx vite --port 4197 --strictPort"
+      ],
+      "port": 4197
+    },
+    {
+      "name": "mockups-static",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4199",
+        "--directory",
+        "C:/Users/PC/Desktop/MRERP/output/mockups"
+      ],
+      "port": 4199
+    },
+    {
+      "name": "menu-backend",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP\\apps\\mrerp\\backend && set MRERP_DB_ENGINE=sqlite&& set MRERP_SQLITE_PATH=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\1963a131-a113-409f-91a7-043dbe3dfcd8\\scratchpad\\menudemo\\demo.sqlite3&& set MRERP_MEDIA_ROOT=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\1963a131-a113-409f-91a7-043dbe3dfcd8\\scratchpad\\menudemo\\media&& set PYTHONIOENCODING=utf-8&& set MRERP_CSRF_TRUSTED_ORIGINS=http://localhost:4203,http://127.0.0.1:4203&& ..\\..\\..\\.venv\\Scripts\\python.exe manage.py runserver 127.0.0.1:8043 --noreload"
+      ],
+      "port": 8043
+    },
+    {
+      "name": "menu-frontend",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP\\apps\\mrerp\\frontend && set VITE_API_PROXY_TARGET=http://127.0.0.1:8043&& npx vite --port 4203 --strictPort"
+      ],
+      "port": 4203
+    },
+    {
+      "name": "dreams-backend",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\backend && set MRERP_DB_ENGINE=sqlite&& set MRERP_SQLITE_PATH=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\1963a131-a113-409f-91a7-043dbe3dfcd8\\scratchpad\\dreamsdemo\\demo.sqlite3&& set MRERP_MEDIA_ROOT=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\1963a131-a113-409f-91a7-043dbe3dfcd8\\scratchpad\\dreamsdemo\\media&& set PYTHONIOENCODING=utf-8&& set MRERP_CSRF_TRUSTED_ORIGINS=http://localhost:4205,http://127.0.0.1:4205&& C:\\Users\\PC\\Desktop\\MRERP\\.venv\\Scripts\\python.exe manage.py runserver 127.0.0.1:8044 --noreload"
+      ],
+      "port": 8044
+    },
+    {
+      "name": "dreams-frontend",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend && set VITE_API_PROXY_TARGET=http://127.0.0.1:8044&& set VITE_CRM_PROXY_TARGET=http://127.0.0.1:8012&& npx vite --port 4205 --strictPort"
+      ],
+      "port": 4205
+    },
+    {
+      "name": "mockup-frontend",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP\\apps\\mrerp\\frontend && npx vite --port 4207 --strictPort"
+      ],
+      "port": 4207
+    },
+    {
+      "name": "dreams-crm-pad",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-I",
+        "C:/Users/PC/AppData/Local/Temp/claude/0d741921e45270a2/1963a131-a113-409f-91a7-043dbe3dfcd8/scratchpad/crm_mock_pad.py",
+        "8012",
+        "8011"
+      ],
+      "port": 8012
+    },
+    {
+      "name": "org-tree-mockup",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend && npx vite --port 4208 --strictPort"
+      ],
+      "port": 4208
+    },
+    {
+      "name": "org-tree-dist",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend\\.tree-build && node_modules\\.bin\\vite preview --outDir ..\\.tree-dist --port 4209 --strictPort --host 127.0.0.1"
+      ],
+      "port": 4209
+    },
+    {
+      "name": "huong-dan-work",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4212",
+        "--directory",
+        "C:/Users/PC/Desktop/MRERP/output/huong-dan-work"
+      ],
+      "port": 4212
+    },
+    {
+      "name": "org-branch-mockup",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend\\.tree-build && node_modules\\.bin\\vite --config mockups\\so-do-nhanh\\vite.config.ts"
+      ],
+      "port": 4210
+    },
+    {
+      "name": "aq-check",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend\\.tree-build && npx vite --port 4211 --strictPort"
+      ],
+      "port": 4211
+    },
+    {
+      "name": "ket-noi-nhan-su-mockup",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend\\.tree-build && node_modules\\.bin\\vite --config mockups\\ket-noi-nhan-su\\vite.config.ts"
+      ],
+      "port": 4213,
+      "url": "http://127.0.0.1:4213"
+    },
+    {
+      "name": "5-giao-dien",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend\\.tree-build && node_modules\\.bin\\vite --config mockups\\5-giao-dien\\vite.config.ts"
+      ],
+      "port": 4214,
+      "url": "http://127.0.0.1:4214"
+    },
+    {
+      "name": "bang-tin-anh",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend\\.tree-build && node_modules\\.bin\\vite --config mockups\\bang-tin-anh\\vite.config.ts"
+      ],
+      "port": 4215,
+      "url": "http://127.0.0.1:4215"
+    },
+    {
+      "name": "work-demo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "C:/Users/PC/AppData/Local/Temp/claude/s/992006931324/scratchpad/workdemo/backend/server.js"
+      ],
+      "port": 5091
+    },
+    {
+      "name": "thn-demo",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\THN-Solutions && node_modules\\.bin\\vite"
+      ],
+      "port": 4220,
+      "url": "http://127.0.0.1:4220"
+    },
+    {
+      "name": "thn-live",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "C:/Users/PC/Desktop/THN-Solutions/cloud/preview.mjs"
+      ],
+      "port": 8790,
+      "url": "http://localhost:8790"
+    },
+    {
+      "name": "kho-ban-chup",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4331",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "apps/node-backend/services/stock-tool-thn/dist"
+      ],
+      "port": 4331
+    },
+    {
+      "name": "kiem-mock",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "C:\\Users\\PC\\Desktop\\THN-Solutions-kiem\\scripts\\kiem-mock.mjs"
+      ],
+      "port": 8799
+    },
+    {
+      "name": "thn-cloud-dev",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\THN-Solutions\\cloud && npx wrangler dev --port 8788 --ip 127.0.0.1"
+      ],
+      "port": 8788,
+      "url": "http://127.0.0.1:8788"
+    },
+    {
+      "name": "snap-recv",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\s\\088569292281\\scratchpad\\snap-recv.mjs",
+        "C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\s\\088569292281\\scratchpad\\thn-chiphi-snap.html"
+      ],
+      "port": 8798
+    },
+    {
+      "name": "thn-build-dev",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\THN-Solutions-build\\cloud && npx wrangler dev --port 8789 --ip 127.0.0.1"
+      ],
+      "port": 8789,
+      "url": "http://127.0.0.1:8789"
+    },
+    {
+      "name": "thn-redesign",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4244",
+        "--directory",
+        "C:/Users/PC/Desktop/MRERP/output/thn-redesign"
+      ],
+      "port": 4244
+    },
+    {
+      "name": "sao-vi",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend\\.tree-build && node_modules\\.bin\\vite --config mockups\\sao-vi\\vite.config.ts"
+      ],
+      "port": 4217,
+      "url": "http://127.0.0.1:4217"
+    },
+    {
+      "name": "thn-dev",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\THN-Solutions && npx vite --port 4220 --strictPort"
+      ],
+      "port": 4220
+    },
+    {
+      "name": "thn-public",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4252",
+        "--directory",
+        "C:/Users/PC/Desktop/THN-Solutions/cloud/public"
+      ],
+      "port": 4252
+    },
+    {
+      "name": "tuyen-khong-jd",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend\\.tree-build && node_modules\\.bin\\vite --config mockups\\tuyen-khong-jd\\vite.config.ts"
+      ],
+      "port": 4218
+    },
+    {
+      "name": "cham-cong",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend\\.tree-build && node_modules\\.bin\\vite --config mockups\\cham-cong\\vite.config.ts"
+      ],
+      "port": 4219
+    },
+    {
+      "name": "thn-worker-local",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\THN-Solutions\\cloud && npx wrangler dev --local --port 8787 --var OPEN:1 --test-scheduled"
+      ],
+      "port": 8787,
+      "url": "http://127.0.0.1:8787"
+    },
+    {
+      "name": "giao-dien-moi",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend\\.tree-build && node_modules\\.bin\\vite --config mockups\\giao-dien-moi\\vite.config.ts"
+      ],
+      "port": 4225,
+      "url": "http://127.0.0.1:4225"
+    },
+    {
+      "name": "thn-worker-spent",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\THN-Solutions\\cloud && npx wrangler dev --local --port 8790 --var OPEN:1 --var D1_LIMIT_TEST:1"
+      ],
+      "port": 8790,
+      "url": "http://127.0.0.1:8790/"
+    },
+    {
+      "name": "mockup-output",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4231",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend\\output\\mockups"
+      ],
+      "port": 4231,
+      "url": "http://127.0.0.1:4231"
+    },
+    {
+      "name": "xin-muon",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend\\.tree-build && node_modules\\.bin\\vite --config mockups\\xin-muon\\vite.config.ts"
+      ],
+      "port": 4220
+    },
+    {
+      "name": "nghi-phep-moi",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend\\.tree-build && node_modules\\.bin\\vite --config mockups\\nghi-phep-moi\\vite.config.ts"
+      ],
+      "port": 4221,
+      "url": "http://127.0.0.1:4221"
+    },
+    {
+      "name": "nghi-chung-remote",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend\\.tree-build && node_modules\\.bin\\vite --config mockups\\nghi-chung-remote\\vite.config.ts"
+      ],
+      "port": 4227,
+      "url": "http://127.0.0.1:4227"
+    },
+    {
+      "name": "people-speed",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\frontend\\.s1-people-build && node_modules\\.bin\\vite --port 4231 --strictPort"
+      ],
+      "port": 4231
+    }
+  ]
+}

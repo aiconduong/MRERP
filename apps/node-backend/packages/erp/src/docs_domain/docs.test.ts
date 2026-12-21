@@ -58,6 +58,26 @@ describe('docs_domain', () => {
     expect((await t.client.get(`${B}/${d.id}/`)).status).toBe(404)
   })
 
+  // User 19/12/2026: a company-wide document goes to "Chia sẻ có chọn lọc" before anyone is invited.
+  it('a public document turns selective with nobody invited: only the owner reads it until someone is invited', async () => {
+    await as('anna')
+    const d = await newDoc({ visibility: 'public' })
+    await as('binh')
+    expect((await t.client.get(`${B}/${d.id}/`)).status).toBe(200)
+    await as('anna')
+    const r = await t.client.put(`${B}/${d.id}/`, { visibility: 'shared' })
+    expect(r.status).toBe(200)
+    expect(r.json.visibility).toBe('shared')
+    await as('binh')
+    expect((await t.client.get(`${B}/${d.id}/`)).status).toBe(404)
+    await as('anna')
+    expect((await t.client.post(`${B}/${d.id}/share/`, { user_id: emp.binh })).json.visibility).toBe('shared')
+    await as('binh')
+    expect((await t.client.get(`${B}/${d.id}/`)).status).toBe(200)
+    await as('chi')
+    expect((await t.client.get(`${B}/${d.id}/`)).status).toBe(404)
+  })
+
   it('needs an active employee account', async () => {
     await as('left')
     expect((await t.client.get(`${B}/`)).status).toBe(403)
@@ -185,6 +205,22 @@ describe('docs_domain', () => {
     await t.client.post(`${B}/categories/${closed.id}/share-team/`, { team_id: team.thai })
     await as('chi')
     expect(ids((await t.client.get(`${B}/categories/`)).json)).toEqual([open.id, closed.id].sort())
+  })
+
+  it('CEO and HR put a category on a document, on create and on edit, restricted ones included', async () => {
+    await as('anna')
+    const closed = (await t.client.post(`${B}/categories/`, { name: 'Riêng' })).json
+    await t.client.post(`${B}/categories/${closed.id}/share/`, { user_id: emp.binh })
+    for (const key of ['ceo', 'hr']) {
+      await as(key)
+      const made = await newDoc({ category_id: closed.id })
+      expect(made.category_id).toBe(closed.id)
+      const plain = await newDoc()
+      const edited = await t.client.put(`${B}/${plain.id}/`, { category_id: closed.id })
+      expect(edited.status).toBe(200)
+      expect(edited.json.category_id).toBe(closed.id)
+      expect((await t.client.post(`${B}/`, { title: 'x', category_id: emp.anna })).status).toBe(400)
+    }
   })
 
   it('Google Sheet documents keep only docs.google.com links and their history', async () => {

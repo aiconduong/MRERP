@@ -19,6 +19,8 @@ describe('RedemptionTests', () => {
   beforeEach(async () => {
     t = await erpTestApp([register])
     await t.run(() => seed_demo({ password: 'Test-only-1234!', stdout: { write: () => true } }))
+    // These tests are about holds and refunds: no ADR-0159 opening stars on top of the stars they credit.
+    await t.db.query('UPDATE rewards_domain_starsettings SET opening_stars = 0 WHERE id = 1')
     for (const u of (await t.db.query<{ id: number; username: string }>('SELECT id, username FROM auth_user')).rows) uid[u.username] = u.id
     for (const [name, code] of [['staff', 'STF01'], ['other', 'OTH01']]) {
       emp[name] = (await t.db.query('SELECT uuid, team_id FROM people_domain_employee WHERE employee_code = $1', [code])).rows[0]
@@ -142,6 +144,8 @@ describe.skipIf(!TEST_PG_URL)('RedemptionConcurrencyTests', () => {
     db = await realPgDb()
     t = await erpTestApp([register], { db })
     await t.run(() => seed_demo({ password: 'Test-only-1234!', stdout: { write: () => true } }))
+    // These tests are about holds and refunds: no ADR-0159 opening stars on top of the stars they credit.
+    await t.db.query('UPDATE rewards_domain_starsettings SET opening_stars = 0 WHERE id = 1')
     for (const u of (await t.db.query<{ id: number; username: string }>('SELECT id, username FROM auth_user')).rows) uid[u.username] = u.id
     for (const [name, code] of [['staff', 'STF01'], ['other', 'OTH01']]) {
       emp[name] = (await t.db.query('SELECT uuid, team_id FROM people_domain_employee WHERE employee_code = $1', [code])).rows[0]

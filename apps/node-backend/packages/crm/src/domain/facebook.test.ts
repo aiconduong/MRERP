@@ -262,4 +262,21 @@ describe('FacebookTests', () => {
     expect((await t.request('POST', '/api/v1/crm/facebook/accounts/refresh/')).status).toBe(502)
     expect(await count('crm_domain_facebookaccount', 'available')).toBe(1)
   })
+
+  it('status asks the reader once per 5 minutes: the reader paces every call 5-10 s (17/12/2026)', async () => {
+    const status = vi.spyOn(MetaClient.prototype, 'verify_read_only').mockResolvedValue({ configured: true, revision: A64 })
+    const first = await t.request('GET', '/api/v1/crm/facebook/status/')
+    const second = await t.request('GET', '/api/v1/crm/facebook/status/')
+    expect([first.status, second.status]).toEqual([200, 200])
+    expect(second.json['configured']).toBe(true); expect(second.json['revision']).toBe(A64)
+    expect(second.json['accounts_checked_at']).toBeTruthy()
+    expect(status).toHaveBeenCalledTimes(1)
+  })
+
+  it('status does not remember a failed reader answer', async () => {
+    const status = vi.spyOn(MetaClient.prototype, 'verify_read_only').mockRejectedValueOnce(new MetaError('network')).mockResolvedValue({ configured: true, revision: A64 })
+    expect((await t.request('GET', '/api/v1/crm/facebook/status/')).status).toBe(503)
+    expect((await t.request('GET', '/api/v1/crm/facebook/status/')).status).toBe(200)
+    expect(status).toHaveBeenCalledTimes(2)
+  })
 })

@@ -69,8 +69,8 @@ export async function available_debug_personas(): Promise<DebugPersona[]> {
 export async function actor_payload(user: AuthUser): Promise<Record<string, unknown>> {
   const s = settings()
   const db = currentDb()
-  const employee = (await db.query<{ uuid: string; employee_code: string; display_name: string; rank: string }>(
-    'SELECT uuid, employee_code, display_name, rank FROM people_domain_employee WHERE identity_user_id = $1', [user.id])).rows[0]
+  const employee = (await db.query<{ uuid: string; employee_code: string; display_name: string; rank: string; profile_confirmed_at: Date | null }>(
+    'SELECT uuid, employee_code, display_name, rank, profile_confirmed_at FROM people_domain_employee WHERE identity_user_id = $1', [user.id])).rows[0]
   const accountState = employee
     ? (await db.query<{ must_change_password: boolean }>('SELECT must_change_password FROM people_domain_employeeaccountstate WHERE employee_id = $1', [employee.uuid])).rows[0]
     : undefined
@@ -83,8 +83,11 @@ export async function actor_payload(user: AuthUser): Promise<Record<string, unkn
     display_name: employee ? (employee.display_name || employee.employee_code) : user.username,
     rank: employee ? employee.rank : null,
     capabilities: [...(user.is_active ? user.perms : [])].sort(cmpStr),
-    product_entitlements: user.hasPerm('people_domain.access_assetcontrol') ? ['assetcontrol'] : [],
+    // User 18/12/2026: Trello only for those holding access_kanban (Leader, CEO, Test by default).
+    product_entitlements: [...(user.hasPerm('people_domain.access_assetcontrol') ? ['assetcontrol'] : []), ...(user.hasPerm('people_domain.access_kanban') ? ['kanban'] : [])],
     must_change_password: !!(accountState && accountState.must_change_password),
+    // 18/12/2026: false until the person confirms their profile once; the app opens Hồ sơ của tôi at login until then.
+    profile_confirmed: employee ? !!employee.profile_confirmed_at : true,
   }
   if (debug_identity_enabled()) {
     payload.mock_identity = true

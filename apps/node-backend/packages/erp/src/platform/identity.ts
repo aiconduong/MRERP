@@ -98,15 +98,35 @@ export async function verifyServiceSignature(ctx: Ctx, cfg: ErpConfig): Promise<
 }
 
 // ---------------------------------------------------------------- identity_domain.native
-const MAX_AGE = 8 * 60 * 60
-const IDLE_AGE = 30 * 60
+export const MAX_AGE = 8 * 60 * 60
+export const IDLE_AGE = 30 * 60
+/** ADR-0165: a phone stays signed in until log out. Browsers keep a cookie at most 400 days; every use renews it. */
+export const KEEP_AGE = 400 * 24 * 60 * 60
+const KEEP_KEY = 'native_keep'
+const isPhone = (ctx: Ctx) => /iPhone|iPod|Android|\bMobile\b/i.test(ctx.headers['user-agent'] ?? '')
+
+/** Is the session still within its time? Phones: 400 days since last use. Computers: 30 minutes idle, 8 hours in all. */
+export function nativeSessionAlive(ctx: Ctx, now: number): boolean {
+  const started = ctx.session.get('native_started') ?? 0, seen = ctx.session.get('native_seen') ?? 0
+  if (typeof started !== 'number' || typeof seen !== 'number' || now < started || now < seen) return false
+  return ctx.session.get(KEEP_KEY) === true ? now - seen < KEEP_AGE : now - started < MAX_AGE && now - seen < IDLE_AGE
+}
+
+/** Records a use of the session (at most once a minute) and moves its expiry. */
+export function touchNativeSession(ctx: Ctx, now: number): void {
+  if (now - (ctx.session.get<number>('native_seen') ?? 0) < 60) return
+  ctx.session.set('native_seen', now)
+  ctx.session.setExpiry(ctx.session.get(KEEP_KEY) === true ? KEEP_AGE : Math.max(1, Math.trunc(MAX_AGE - (now - (ctx.session.get<number>('native_started') ?? 0)))))
+}
 export const PASSWORD_PATH = '/api/v1/people/employees/me/change-password/'
 
 export function startNativeSession(ctx: Ctx) {
   const now = Date.now() / 1000
   ctx.session.set('native_started', now)
   ctx.session.set('native_seen', now)
-  ctx.session.setExpiry(MAX_AGE)
+  const keep = isPhone(ctx)
+  ctx.session.set(KEEP_KEY, keep)
+  ctx.session.setExpiry(keep ? KEEP_AGE : MAX_AGE)
 }
 
 // ---------------------------------------------------------------- identity_domain.view_as
@@ -141,11 +161,9 @@ export function erpMiddleware(cfg: ErpConfig): Middleware[] {
   const nativeSession: Middleware = async (ctx, next) => {
     if (cfg.identityMode !== 'native' || !ctx.user.isAuthenticated) return next()
     const now = Date.now() / 1000
-    const started = ctx.session.get('native_started') ?? 0, seen = ctx.session.get('native_seen') ?? 0
     let actor = null
     try { actor = await getActorEmployee(ctx) } catch { actor = null }
-    const valid = actor !== null && typeof started === 'number' && typeof seen === 'number'
-      && 0 <= now - started && now - started < MAX_AGE && 0 <= now - seen && now - seen < IDLE_AGE
+    const valid = actor !== null && nativeSessionAlive(ctx, now)
     if (!valid) {
       await logout(ctx.db, ctx.session)
       ctx.user = ANONYMOUS; ctx.realUser = ANONYMOUS
@@ -157,10 +175,7 @@ export function erpMiddleware(cfg: ErpConfig): Middleware[] {
       return respond(403, { detail: 'Cần đổi mật khẩu trước khi tiếp tục.', code: 'password_change_required' })
     }
     // Polling the session endpoint does not keep idle sessions alive.
-    if (ctx.path !== '/api/v1/auth/session/' && now - seen >= 60) {
-      ctx.session.set('native_seen', now)
-      ctx.session.setExpiry(Math.max(1, Math.trunc(MAX_AGE - (now - started))))
-    }
+    if (ctx.path !== '/api/v1/auth/session/') touchNativeSession(ctx, now)
     const out = await next()
     if (ctx.path.startsWith('/api/v1/auth/')) out.headers['cache-control'] = 'no-store'
     return out

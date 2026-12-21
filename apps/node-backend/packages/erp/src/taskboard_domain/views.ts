@@ -7,6 +7,8 @@ import { FileNotFoundError, delete_stored_file, protected_file_response, save_up
 import { notify } from '../dashboard_domain/services.js'
 import { get_actor_employee, not_admin_sql } from '../people_domain/access.js'
 import type { Employee } from '../people_domain/models.js'
+import { type TaskRepeat, is_finished, leave_next, parse_repeat, set_repeat } from './repeat.js'
+import { type TodoStep, reads_todo, save_todo } from './todos.js'
 
 export const PREFIX = '/api/v1/taskboard/'
 export const STATUSES = ['todo', 'in_progress', 'review', 'done', 'on_hold', 'cancelled'] as const
@@ -21,7 +23,7 @@ const NOTIFY_GROUP = 'taskboard_group'
 const db = () => currentDb()
 const bad = (message: string) => apiError(400, message, 'validation_error')
 const denied = (message = 'Không có quyền') => permissionDenied(message)
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID_RE.test(v)
 
 // ---------------------------------------------------------------- actor
@@ -100,10 +102,15 @@ function uuid_or_null(v: unknown, label: string): string | null {
 const like = (s: string) => `%${s.replace(/[\\%_]/g, m => '\\' + m)}%`
 
 // ---------------------------------------------------------------- rows
-interface TaskRow {
+export interface TaskRow {
   uuid: string; title: string; description: string | null; status: string; priority: string; due_date: string | null
   created_by_id: string; group_id: string | null; type_id: string | null; custom_fields: Record<string, unknown>
   completed_at: string | null; deadline_notified_at: string | null; created_at: string; updated_at: string
+  /** ADR-0172: turns of a repeating task share series_id. */
+  repeat?: TaskRepeat | null; series_id?: string | null
+  /** ADR-0173: whose To do it is in; null for a task of the board. */
+  todo_for?: string | null
+  steps?: TodoStep[]; remind_at?: string | null; reminded_at?: string | null
 }
 interface GroupRow { uuid: string; name: string; description: string | null; icon: string; color: string; category: string; created_by_id: string; created_at: string; updated_at: string }
 interface TypeRow {
@@ -111,9 +118,9 @@ interface TypeRow {
   create_permission: string; require_approval: boolean; created_by_id: string | null; created_at: string
 }
 
-const task_base = (r: TaskRow) => ({
+export const task_base = (r: TaskRow) => ({
   id: r.uuid, title: r.title, description: r.description, status: r.status, priority: r.priority, due_date: r.due_date,
-  created_by: r.created_by_id, group_id: r.group_id, type_id: r.type_id, custom_fields: r.custom_fields ?? {},
+  created_by: r.created_by_id, group_id: r.group_id, type_id: r.type_id, custom_fields: r.custom_fields ?? {}, repeat: r.repeat ?? null,
   completed_at: drfDateTime(r.completed_at), deadline_notified_at: drfDateTime(r.deadline_notified_at),
   created_at: drfDateTime(r.created_at), updated_at: drfDateTime(r.updated_at),
 })
@@ -148,21 +155,27 @@ async function is_owner(actor: Actor, group_id: string | null): Promise<boolean>
   return !!group_id && (await membership(group_id, actor.emp.uuid))?.role === 'owner'
 }
 
-/** View = creator, assignee, task-admin, or member of the task's group (members see the group's tasks). */
+/** View = creator, assignee, task-admin, or member of the task's group (members see the group's tasks); a to-do also by who leads its worker. */
 export async function can_view(actor: Actor, task: TaskRow): Promise<boolean> {
   if (actor.admin || task.created_by_id === actor.emp.uuid) return true
   if (await is_assignee(task.uuid, actor.emp.uuid)) return true
+  if (task.todo_for) return reads_todo(actor.emp.uuid, task.todo_for)
   return !!task.group_id && !!(await membership(task.group_id, actor.emp.uuid))
 }
 async function require_view(actor: Actor, task: TaskRow) {
   if (!(await can_view(actor, task))) throw denied()
+}
+/** Files of a to-do are put there and taken out only by its worker and who wrote it; on the board, by whoever sees the task. */
+async function require_files(actor: Actor, task: TaskRow) {
+  if (task.todo_for && task.todo_for !== actor.emp.uuid && task.created_by_id !== actor.emp.uuid) throw denied()
+  await require_view(actor, task)
 }
 const require_creator_or_admin = (actor: Actor, task: TaskRow, message = 'Không có quyền') => {
   if (task.created_by_id !== actor.emp.uuid && !actor.admin) throw denied(message)
 }
 
 // ---------------------------------------------------------------- task JSON (getTask)
-const attachment_url = (uuid: string) => `${PREFIX}attachments/${uuid}/download/`
+export const attachment_url = (uuid: string) => `${PREFIX}attachments/${uuid}/download/`
 
 async function attachments_of(task_id: string, only?: string) {
   const r = await db().query<any>(
@@ -257,7 +270,7 @@ async function task_list(ctx: Ctx) {
   const actor = await actor_of(ctx)
   const me = actor.emp.uuid
   const params: unknown[] = [me]
-  let where = `(t.created_by_id = $1 OR EXISTS (SELECT 1 FROM taskboard_domain_assignee x WHERE x.task_id = t.uuid AND x.employee_id = $1))`
+  let where = `t.todo_for IS NULL AND (t.created_by_id = $1 OR EXISTS (SELECT 1 FROM taskboard_domain_assignee x WHERE x.task_id = t.uuid AND x.employee_id = $1))`
   const { status, priority, search } = ctx.query
   if (status) { params.push(status); where += ` AND t.status = $${params.length}` }
   if (priority) { params.push(priority); where += ` AND t.priority = $${params.length}` }
@@ -364,6 +377,13 @@ async function task_update(ctx: Ctx) {
   const me = actor.emp.uuid
   if (task.created_by_id !== me && !actor.admin && !(await is_assignee(task.uuid, me))) throw denied()
   const d = ctx.data ?? {}
+  if (task.todo_for) {
+    const s = d.status || task.status
+    if (s !== 'todo' && s !== 'done') throw bad('Việc To do chỉ có chưa xong hoặc hoàn thành')
+    if (d.group_id || d.type_id) throw bad('Việc To do không thuộc nhóm')
+    await save_todo(task.uuid, me, { title: d.title ?? undefined, due_date: d.due_date, done: s === 'done' })
+    return get_task(task.uuid, me)
+  }
   const title = d.title === undefined || d.title === null ? task.title : str(d.title, 300, 'Tiêu đề', { required: true })!
   const description = d.description === undefined ? task.description
     : d.description === null ? null : typeof d.description === 'string' ? d.description : (() => { throw bad('Mô tả không hợp lệ') })()
@@ -375,6 +395,12 @@ async function task_update(ctx: Ctx) {
   let type_id = task.type_id
   if (d.group_id !== undefined) group_id = uuid_or_null(d.group_id, 'Nhóm')
   if (d.type_id !== undefined) type_id = uuid_or_null(d.type_id, 'Phân loại')
+  // Security review 18/12/2026: only the group owner or an admin takes a task out of an approval type (by changing the
+  // type or the group); otherwise an assignee drops the type first and then sets done with no review.
+  if ((group_id !== task.group_id || type_id !== task.type_id) && task.type_id && !actor.admin) {
+    const old = (await db().query<{ require_approval: boolean }>('SELECT require_approval FROM taskboard_domain_type WHERE uuid = $1', [task.type_id])).rows[0]
+    if (old?.require_approval && !(await is_owner(actor, task.group_id))) throw denied()
+  }
   if (group_id !== task.group_id || type_id !== task.type_id) {
     // A moved task drops a type that belongs to the old group, unless a type was sent explicitly.
     if (group_id !== task.group_id && d.type_id === undefined && type_id) {
@@ -407,6 +433,7 @@ async function task_update(ctx: Ctx) {
        custom_fields = $8, completed_at = $9, deadline_notified_at = ${reset_notify ? 'NULL' : 'deadline_notified_at'}, updated_at = $10 WHERE uuid = $11`,
     [title, description, new_status, priority, due_date, group_id, type_id, JSON.stringify(custom_fields ?? {}), completed_at, at, task.uuid])
 
+  if (is_finished(new_status) && !is_finished(task.status)) await leave_next({ ...task, due_date })
   if (owners_to_notify.length) {
     await notify_each(owners_to_notify, me, {
       title: '🔔 Task chờ duyệt hoàn thành', body: `${actor.name} yêu cầu duyệt: "${task.title}"`, target_type: NOTIFY_TASK, target_uuid: task.uuid,
@@ -419,6 +446,15 @@ async function task_update(ctx: Ctx) {
     })
   }
   return get_task(task.uuid, me)
+}
+
+/** ADR-0172: {repeat: {freq, days?, since} | null}. Only who created the task decides how it comes back. */
+async function task_repeat(ctx: Ctx) {
+  const actor = await actor_of(ctx)
+  const task = await load_task(ctx)
+  require_creator_or_admin(actor, task)
+  await set_repeat(task, parse_repeat(ctx.data?.repeat))
+  return get_task(task.uuid, actor.emp.uuid)
 }
 
 async function task_delete(ctx: Ctx) {
@@ -435,6 +471,7 @@ async function assignee_add(ctx: Ctx) {
   const actor = await actor_of(ctx)
   const task = await load_task(ctx)
   require_creator_or_admin(actor, task)
+  if (task.todo_for) throw bad('Việc To do chỉ có một người làm')
   const user_id = ctx.data?.user_id
   if (!user_id) throw bad('Thiếu user_id')
   if (!isUuid(user_id) || !(await active_employees([user_id.toLowerCase()])).size) throw bad('Người được giao không hợp lệ')
@@ -459,7 +496,7 @@ async function assignee_remove(ctx: Ctx) {
 async function attachment_upload(ctx: Ctx) {
   const actor = await actor_of(ctx)
   const task = await load_task(ctx)
-  await require_view(actor, task)
+  await require_files(actor, task)
   const file = ctx.files.find(f => f.field === 'file')
   if (!file) throw bad('Không có file')
   const stored = await save_upload(file, 'taskboard', { max_file_size: MAX_ATTACHMENT_SIZE, any_type: true })
@@ -479,7 +516,7 @@ async function attachment_upload(ctx: Ctx) {
 async function attachment_delete(ctx: Ctx) {
   const actor = await actor_of(ctx)
   const task = await load_task(ctx)
-  await require_view(actor, task)
+  await require_files(actor, task)
   const att = (await db().query<{ file_path: string }>('SELECT file_path FROM taskboard_domain_attachment WHERE uuid = $1 AND task_id = $2', [ctx.params.attachment_id, task.uuid])).rows[0]
   if (!att) throw notFound('Không tìm thấy')
   await db().query('DELETE FROM taskboard_domain_attachment WHERE uuid = $1', [ctx.params.attachment_id])
@@ -834,7 +871,7 @@ export async function runTaskDeadlineReminders(at?: Date): Promise<number> {
     const hi = vn_local(new Date(when.getTime() + 65 * 60_000))
     const due = (await db().query<{ uuid: string; title: string; due_local: string }>(
       `SELECT t.uuid, t.title, ${DUE_LOCAL_SQL} AS due_local FROM taskboard_domain_task t
-       WHERE t.status NOT IN ('done', 'cancelled') AND t.deadline_notified_at IS NULL AND t.due_date IS NOT NULL
+       WHERE t.todo_for IS NULL AND t.status NOT IN ('done', 'cancelled') AND t.deadline_notified_at IS NULL AND t.due_date IS NOT NULL
          AND ${DUE_LOCAL_SQL} BETWEEN $1 AND $2 ORDER BY t.uuid FOR UPDATE`, [lo, hi])).rows
     for (const t of due) {
       await db().query('UPDATE taskboard_domain_task SET deadline_notified_at = $1 WHERE uuid = $2', [when, t.uuid])
@@ -852,6 +889,7 @@ export async function runTaskDeadlineReminders(at?: Date): Promise<number> {
 export const PeopleView = defineView({ get: people })
 export const TaskListView = defineView({ get: task_list, post: task_create })
 export const TaskDetailView = defineView({ get: task_retrieve, put: task_update, delete: task_delete })
+export const TaskRepeatView = defineView({ put: task_repeat })
 export const TaskAssigneesView = defineView({ post: assignee_add })
 export const TaskAssigneeDetailView = defineView({ delete: assignee_remove })
 export const TaskAttachmentsView = defineView({ post: attachment_upload })
@@ -873,6 +911,7 @@ export const views: [string, ViewDef][] = [
   ['people/', PeopleView],
   ['tasks/', TaskListView],
   ['tasks/<uuid:id>/', TaskDetailView],
+  ['tasks/<uuid:id>/repeat/', TaskRepeatView],
   ['tasks/<uuid:id>/assignees/', TaskAssigneesView],
   ['tasks/<uuid:id>/assignees/<uuid:user_id>/', TaskAssigneeDetailView],
   ['tasks/<uuid:id>/attachments/', TaskAttachmentsView],

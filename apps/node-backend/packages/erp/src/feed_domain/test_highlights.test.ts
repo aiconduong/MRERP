@@ -53,7 +53,7 @@ describe('FeedHighlightsTests', () => {
   })
   afterEach(() => rmSync(media, { recursive: true, force: true }))
 
-  it('test_birthdays_this_month_without_year_and_newcomers_last_30_days', async () => {
+  it('test_birthdays_this_month_without_year', async () => {
     await h.set_fields('staff.demo', { date_of_birth: '1998-12-03', joined_on: day(-2) })
     await h.set_fields('other.demo', { date_of_birth: '1995-12-27', joined_on: day(-31) })
     await h.set_fields('leader.demo', { date_of_birth: '1990-11-30', joined_on: day(5) })
@@ -69,24 +69,27 @@ describe('FeedHighlightsTests', () => {
     const body = JSON.stringify(response.json)
     expect(body).not.toContain('1998')
     expect(body).not.toContain('date_of_birth')
-    const newcomers = response.json.newcomers
-    expect(newcomers.map((item: any) => item.employee_uuid)).toEqual([(await h.employee('staff.demo')).uuid])
-    expect(newcomers[0].joined_on).toBe(day(-2))
   })
 
-  it('test_only_the_newest_account_is_greeted_and_never_an_admin', async () => {
-    // User 04/12/2026: "người mới chỉ chào đón tài khoản mới nhất (và chắc chắn không phải tài khoản admin)".
-    await h.set_fields('staff.demo', { joined_on: day(-5) })
-    await h.set_fields('other.demo', { joined_on: day(-1) })
-    await h.set_fields('leader.demo', { joined_on: TODAY })
+  it('test_two_highest_mre_codes_are_the_newcomers_never_an_admin', async () => {
+    // User 16/12/2026: "người mới luôn là 2 nhân sự mới nhất (mã số MRE00 càng cao)", however long ago they joined.
+    await h.set_fields('staff.demo', { employee_code: 'MRE098', joined_on: day(-400) })
+    await h.set_fields('other.demo', { employee_code: 'MRE105', joined_on: day(-90) })
+    await h.set_fields('leader.demo', { employee_code: 'MRE1000', joined_on: day(-1) })
+    await h.login_as('staff.demo')
+    const ids = async () => (await t.client.get('/api/v1/feed/highlights/')).json.newcomers.map((item: any) => item.employee_uuid)
+    expect(await ids()).toEqual([(await h.employee('leader.demo')).uuid, (await h.employee('other.demo')).uuid])
     const admin = await h.uid('leader.demo')
     await t.db.query('UPDATE auth_user SET is_superuser = true WHERE id = $1', [admin])
-    await h.login_as('staff.demo')
-    let newcomers = (await t.client.get('/api/v1/feed/highlights/')).json.newcomers
-    expect(newcomers.map((item: any) => item.employee_uuid)).toEqual([(await h.employee('other.demo')).uuid])
+    expect(await ids()).toEqual([(await h.employee('other.demo')).uuid, (await h.employee('staff.demo')).uuid])
     await t.db.query('UPDATE auth_user SET is_superuser = false, is_staff = true WHERE id = $1', [admin])
-    newcomers = (await t.client.get('/api/v1/feed/highlights/')).json.newcomers
-    expect(newcomers.map((item: any) => item.employee_uuid)).toEqual([(await h.employee('other.demo')).uuid])
+    expect(await ids()).toEqual([(await h.employee('other.demo')).uuid, (await h.employee('staff.demo')).uuid])
+    await h.set_fields('other.demo', { employment_status: 'terminated' })
+    expect(await ids()).toEqual([(await h.employee('staff.demo')).uuid])
+    // Prod 16/12/2026: the newest codes may have no join date yet; they are still listed, with joined_on null.
+    await h.set_fields('staff.demo', { joined_on: null })
+    const listed = (await t.client.get('/api/v1/feed/highlights/')).json.newcomers
+    expect(listed.map((item: any) => [item.employee_uuid, item.joined_on])).toEqual([[(await h.employee('staff.demo')).uuid, null]])
   })
 
   it('test_people_who_left_are_not_listed', async () => {

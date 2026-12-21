@@ -698,3 +698,9 @@ Theo [ADR-0102](../decisions/0102-new-and-former-staff-in-reports.md) (20/11/202
   - Thêm mã ở `google/ads-codes/` hoặc từ ERP sẽ đổi `Order.employee_uuid/employee_name` sang người đó và thử lại ngay đơn đang giữ có mã đó.
 - **Facebook:** đơn có mã trên form không gọi Facebook. Lỗi tra Facebook không giữ đơn có mã.
 - **Bảng `ReportTab`:** migration 0062. Khóa cache báo cáo có thêm dấu vân tay `ReportTab`.
+
+## Người hai Team — ADR-0168
+
+- Ngữ cảnh ERP→CRM gửi một dòng cho mỗi (người, Team). Người hai Team có `own_teams` (Team chính đứng đầu) ở cả hai dòng; dòng Team thứ hai có thêm `also: true`. Người một Team không có hai trường này. Ngữ cảnh người xem có thêm `own_team_uuids`.
+- CRM tra người bằng mã người cùng Team. Đơn và chi phí ở Team nào tính cho người đó ở Team ấy.
+- Danh sách chọn người không theo một Team cụ thể thì hiện mỗi người một lần.

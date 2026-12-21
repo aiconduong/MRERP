@@ -2,6 +2,7 @@
 //
 // URLs (crm_domain/urls.py): webcake/manage/ -> WebcakeManageView, webcake/manage/pages/ -> WebcakeManagePagesView,
 // webcake/manage/check/ -> WebcakeCheckView, webcake/manage/configuration/ -> WebcakeConfigurationView.
+import { by_person } from './people_teams.js'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { ApiError, type Ctx, type Errors, MSG, atomic, boolField, charField, currentDb, defineView, intField, now, permissionDenied, respond, uuidField, validationError } from '@mrerp/core'
@@ -45,18 +46,21 @@ function latest(values: unknown[]): any {
   return best
 }
 
-export function read_people(ctx: Record<string, any>): Record<string, Record<string, any>> {
+/** Everyone the viewer reads, one row per person and Team (ADR-0168). */
+export function read_rows(ctx: Record<string, any>): Record<string, any>[] {
   const teams = new Set<string>(((pyGet(ctx, 'teams', []) ?? []) as any[]).map(t => pyStr(key(t, 'uuid'))))
-  let employees: Record<string, Record<string, any>> = {}
-  for (const e of (pyGet(ctx, 'employees', []) ?? []) as any[]) if (teams.has(key(e, 'team_uuid'))) employees[key(e, 'uuid')] = e
+  let employees = ((pyGet(ctx, 'employees', []) ?? []) as any[]).filter(e => teams.has(key(e, 'team_uuid')))
   if (!pyTruthy(pyGet(ctx, 'team_read_access')) && pyGet(ctx, 'role') === 'ads') {
-    employees = Object.fromEntries(Object.entries(employees).filter(([k]) => k === key(ctx, 'employee_uuid')))
+    employees = employees.filter(e => key(e, 'uuid') === key(ctx, 'employee_uuid'))
   }
   if (!['ceo', 'leader', 'accountant', 'ads', 'viewer'].includes(pyGet(ctx, 'role'))) {
     throw permissionDenied('Không có quyền xem kết nối.')
   }
   return employees
 }
+
+/** The same people by uuid, each once (the main Team's row). */
+export const read_people = (ctx: Record<string, any>): Record<string, Record<string, any>> => Object.fromEntries(by_person(read_rows(ctx)))
 
 /**
  * ADR-0090: who may open "Cấu hình kết nối". Accountants and the BackOffice Team may not.
@@ -83,7 +87,7 @@ export function selected_person(ctx: Record<string, any>, employee: unknown): Re
 
 /** WHERE clause (on crm_domain_webcakeemployeeconnection) of connections(ctx, c). */
 async function connections_where(ctx: Record<string, any>, c: Record<string, any>): Promise<{ where: string; params: unknown[] }> {
-  const owners = read_people(ctx)
+  const owners = read_rows(ctx)
   const params: unknown[] = [c['report_webhook']['organization_id']]
   if (has(ctx, 'webcake_teams') && (pyTruthy(pyGet(ctx, 'team_read_access')) || ['ceo', 'leader', 'accountant'].includes(pyGet(ctx, 'role')))) {
     const { teams } = await load('webcake_teams')
@@ -92,7 +96,7 @@ async function connections_where(ctx: Record<string, any>, c: Record<string, any
   }
   // Match both current Team and employee. A move never exposes the old Team's pages.
   const pairs: string[] = []
-  for (const e of Object.values(owners)) {
+  for (const e of owners) {
     params.push(e['uuid'], e['team_uuid'])
     pairs.push(`(employee_uuid = $${params.length - 1}::uuid AND team_uuid = $${params.length}::uuid)`)
   }

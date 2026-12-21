@@ -107,6 +107,12 @@ export async function import_employee_csv(o: { actor: UserLike; uploaded_file: U
     prepared.push([code, py_strip(row.display_name || ''), py_strip(row.job_title || ''), team])
   }
   if (Object.keys(errors).length) throw validationError({ rows: errors })
+  // ADR-0161: a job title carries rights; importing one is giving those rights.
+  const { assert_may_give_roles } = await import('./roles.js')
+  const NO_ONE = '00000000-0000-0000-0000-000000000000'
+  for (const [, , job_title] of prepared) {
+    await assert_may_give_roles(o.actor, { uuid: NO_ONE, rank: 'staff', job_title: '' }, { uuid: NO_ONE, rank: 'staff', job_title })
+  }
 
   return atomic(async () => {
     const employees: Employee[] = []

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { atomic, currentDb, localDate, now, permissionDenied, validationError } from '@mrerp/core'
 import type { RequestUser } from '@mrerp/core'
 import { acting_admin } from '../identity_domain/view_as.js'
-import { PROMOTE_ANY_EMPLOYEE, STAFF_GROUP } from './capabilities.js'
+import { ASSIGN_SENSITIVE_ROLE, PROMOTE_ANY_EMPLOYEE, STAFF_GROUP, VIEW_HR_DETAIL } from './capabilities.js'
 import { account_username, normalize_employee_code, py_strip } from './employee_codes.js'
 import { people_settings, provision_account } from './identity_adapter.js'
 import {
@@ -143,11 +143,12 @@ export async function create_employee(fields: Partial<Employee> & { employee_cod
   const at = now()
   const row: Employee = {
     created_at: at as any, updated_at: at as any, uuid: randomUUID(),
-    identity_user_id: null, display_name: '', national_id: null, date_of_birth: null, joined_on: null, address: '', job_title: '',
-    market: '', ads_code: '', department_id: null, team_id: null, rank: 'staff', employment_status: 'probation', version: 1, ...fields,
+    identity_user_id: null, display_name: '', national_id: null, date_of_birth: null, joined_on: null, address: '', job_title: '', second_job_title: '',
+    market: '', ads_code: '', department_id: null, team_id: null, rank: 'staff', employment_status: 'probation', version: 1, org_block: '', cv_url: '', hire_source: '',
+    phone: '', email: '', bank_name: '', bank_account: '', bank_qr_storage_key: '', bank_qr_content_type: '', profile_confirmed_at: null, ...fields,
   }
   const cols = ['created_at', 'updated_at', 'uuid', 'employee_code', 'display_name', 'national_id', 'date_of_birth', 'address', 'job_title',
-    'rank', 'employment_status', 'version', 'department_id', 'identity_user_id', 'team_id', 'joined_on', 'market', 'ads_code'] as const
+    'rank', 'employment_status', 'version', 'department_id', 'identity_user_id', 'team_id', 'joined_on', 'market', 'ads_code', 'cv_url', 'hire_source'] as const
   const r = await currentDb().query<Employee>(
     `INSERT INTO people_domain_employee (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING *`,
     cols.map(c => (row as any)[c]))
@@ -190,19 +191,26 @@ async function full_clean(e: Employee): Promise<void> {
 
 // ---------------------------------------------------------------- services
 
-export async function create_probation_employee(o: { actor: UserLike; employee_code: string; create_account?: boolean; username?: string }): Promise<[Employee, string | null]> {
+/** ADR-0155: what HR may fill in when adding someone, besides the code. */
+export interface NewEmployeeDetails { display_name?: string; joined_on?: string | null; cv_url?: string; hire_source?: string; employment_status?: string }
+
+export async function create_probation_employee(o: { actor: UserLike; employee_code: string; create_account?: boolean; username?: string } & NewEmployeeDetails): Promise<[Employee, string | null]> {
   const create_account = o.create_account ?? true
   const employee_code = normalize_employee_code(o.employee_code)
   const username = create_account ? account_username(employee_code, o.username ?? '') : ''
   if (people_settings().IDENTITY_MODE === 'oidc' && create_account) {
     const { provision_employee_account } = await import('./account_services.js' as string) as any
-    const [employee] = await create_probation_employee({ actor: o.actor, employee_code, create_account: false })
+    const [employee] = await create_probation_employee({ ...o, employee_code, create_account: false })
     return provision_employee_account({ actor: o.actor, employee, username })
+  }
+  const details = {
+    display_name: o.display_name ?? '', joined_on: o.joined_on ?? null, cv_url: o.cv_url ?? '', hire_source: o.hire_source ?? '',
+    employment_status: o.employment_status || 'probation',
   }
   return atomic(async () => {
     let employee: Employee
     try {
-      employee = await atomic(() => create_employee({ employee_code, employment_status: 'probation' }))
+      employee = await atomic(() => create_employee({ employee_code, ...details }))
     } catch (e) {
       if (isIntegrityError(e)) throw validationError({ employee_code: 'Mã nhân sự đã tồn tại.' })
       throw e
@@ -216,10 +224,12 @@ export async function create_probation_employee(o: { actor: UserLike; employee_c
         [identity_user ? identity_user.id : null, now(), employee.uuid])).rows[0]
       if (identity_user) {
         await add_user_group(identity_user.id, await group_id(STAFF_GROUP))
+        // ADR-0161: once the matrix is adopted the account gets its role groups instead of "People Staff".
+        await (await import('./roles.js')).sync_role_groups(employee)
         await audit({ actor: o.actor, action: 'people.account.provisioned', target: employee, changes: { username, temporary_password: 'returned_once' } })
       }
     }
-    await audit({ actor: o.actor, action: 'people.employee.created', target: employee, changes: { employment_status: 'probation', account_created: create_account } })
+    await audit({ actor: o.actor, action: 'people.employee.created', target: employee, changes: { employment_status: details.employment_status, account_created: create_account, joined_on: details.joined_on, hire_source: details.hire_source, cv_url: details.cv_url !== '' } })
     return [employee, temporary_password] as [Employee, string | null]
   })
 }
@@ -240,6 +250,9 @@ const DEBUG_PERSONA_GROUP = 'Local Debug Personas'
 /** Python str.isspace() or a control character below 32. */
 const badAttendanceChar = (c: string) => /[\s\x1c-\x1f\x85]/u.test(c) || c.charCodeAt(0) < 32
 
+/** What a person may change on their own profile (18/12/2026: contact and bank details added). */
+export const SELF_EDIT_FIELDS = ['display_name', 'date_of_birth', 'address', 'phone', 'email', 'bank_name', 'bank_account']
+
 export async function _update_employee_details(o: { actor: UserLike; employee: Employee; validated_data: Record<string, any> }): Promise<Employee> {
   const { actor } = o
   const validated_data: Record<string, any> = o.validated_data
@@ -255,10 +268,24 @@ export async function _update_employee_details(o: { actor: UserLike; employee: E
         throw validationError({ job_title: 'Leader và CEO không có vị trí; người khác chọn vị trí phù hợp với Team.' })
       }
     }
+    {
+      // ADR-0168: Ads + Test. A new first title that breaks the pair drops the second one unless it is sent along.
+      const { job_title_options, valid_pair } = await import('./job_titles.js')
+      const first = validated_data.job_title ?? locked.job_title
+      const second = validated_data.second_job_title ?? locked.second_job_title
+      if (second && (first !== locked.job_title || second !== locked.second_job_title)) {
+        if (!valid_pair(first, second)) {
+          if (validated_data.second_job_title) throw validationError({ second_job_title: 'Hai vị trí chỉ gồm một vị trí Ads và Test.' })
+          validated_data.second_job_title = ''
+        } else if (second !== locked.second_job_title && !(await job_title_options(locked)).includes(second)) {
+          throw validationError({ second_job_title: 'Leader, CEO và Team BackOffice không có vị trí thứ hai.' })
+        }
+      }
+    }
     const { can_edit_employee, is_full_editor, LEADER_EDIT_FIELDS } = await import('./access.js')
     const own = await employee_profile(actor)
     const keys = Object.keys(validated_data)
-    const self_service = own !== null && own.uuid === locked.uuid && keys.every(k => ['display_name', 'date_of_birth', 'address'].includes(k))
+    const self_service = own !== null && own.uuid === locked.uuid && keys.every(k => SELF_EDIT_FIELDS.includes(k))
     if (self_service) {
       // Own profile: the self serializer already limits the fields.
     } else if (!(await can_edit_employee(actor as any, locked))) {
@@ -269,14 +296,16 @@ export async function _update_employee_details(o: { actor: UserLike; employee: E
     }
     if (validated_data.ads_code && validated_data.ads_code !== locked.ads_code) {
       // ADR-0121: one person per code inside a Team, people who left included (codes are never reissued).
-      const other = (await db.query<Employee>(
-        `SELECT * FROM people_domain_employee WHERE team_id IS NOT DISTINCT FROM $1 AND ads_code = $2 AND uuid <> $3 ORDER BY employee_code LIMIT 1`,
-        [locked.team_id, validated_data.ads_code, locked.uuid])).rows[0]
-      if (other) throw validationError({ ads_code: `Mã Ads ${other.ads_code} đã là của ${other.display_name || other.employee_code} trong Team.` })
+      const { ads_code_holder, ads_code_taken, extra_teams_of } = await import('./extra_teams.js')
+      const other = await ads_code_holder([locked.team_id, ...(await extra_teams_of(locked.uuid)).map(x => x.team)], validated_data.ads_code, locked.uuid)
+      if (other) throw validationError({ ads_code: ads_code_taken(other) })
     }
+    const roles = await import('./roles.js')
+    const adopted = await roles.roles_adopted()
     if ('rank' in validated_data && validated_data.rank !== locked.rank) {
-      // Staff <-> Trưởng nhóm here; Leader/CEO ranks follow the access bundle in Admin Panel.
-      if ([validated_data.rank, locked.rank].some(r => r !== 'staff' && r !== 'captain')) {
+      // Before ADR-0161: Staff <-> Trưởng nhóm here; Leader/CEO ranks follow the access bundle in Admin Panel.
+      // After the matrix is adopted any rank is set here, guarded by the sensitive-role check below.
+      if (!adopted && [validated_data.rank, locked.rank].some(r => r !== 'staff' && r !== 'captain')) {
         throw validationError({ rank: 'Chỉ đổi giữa Staff và Trưởng nhóm; Leader/CEO đổi trong Admin Panel.' })
       }
     }
@@ -344,9 +373,14 @@ export async function _update_employee_details(o: { actor: UserLike; employee: E
       const old_value = (locked as any)[field]
       if (old_value !== value) {
         ;(next as any)[field] = value
-        if (['national_id', 'date_of_birth', 'address', 'joined_on'].includes(field)) changed[field] = { changed: true }
+        if (['national_id', 'date_of_birth', 'address', 'joined_on', 'cv_url', 'phone', 'email', 'bank_name', 'bank_account'].includes(field)) changed[field] = { changed: true }
         else changed[field] = { from: old_value, to: value }
       }
+    }
+    const roleChange = adopted && ('rank' in changed || 'job_title' in changed || 'second_job_title' in changed)
+    if (roleChange) {
+      // ADR-0161 (user 16/12/2026: "CEO, Quản trị và HR"): a rank or job title carries rights now.
+      await roles.assert_may_give_roles(actor, locked, next)
     }
     if (Object.keys(changed).length) {
       next.version = locked.version + 1
@@ -357,7 +391,12 @@ export async function _update_employee_details(o: { actor: UserLike; employee: E
         `UPDATE people_domain_employee SET ${sets.join(', ')}, updated_at = $${fields.length + 1} WHERE uuid = $${fields.length + 2} RETURNING *`,
         [...fields.map(f => (next as any)[f]), now(), locked.uuid])).rows[0]
       await audit({ actor, action: 'people.employee.updated', target: saved, changes: changed })
-      if ('job_title' in changed) {
+      if (roleChange) {
+        await roles.sync_role_groups(saved)
+        // Demoting the last person who manages access would lock the company out: roll the edit back.
+        await (await import('./matrix_services.js')).ensure_someone_manages()
+      }
+      if ('job_title' in changed || 'second_job_title' in changed) {
         await db.query('UPDATE rewards_domain_rankingsnapshot SET ads_generation = 0, ads_retry_at = NULL, ads_attempts = 0')
       }
       return saved
@@ -399,6 +438,20 @@ export async function assign_team(o: { actor: UserLike; employee: Employee; team
     const db = currentDb()
     const locked = await lockEmployee(employee.uuid)
     const old_team = locked.team_id ? String(locked.team_id) : null
+    // Security review 18/12/2026: without company scope (HR/CEO) nobody moves a CEO, Leader, HR or the admin login;
+    // a Leader pulled them into their own Team and then reset the password.
+    if (!hasPerm(actor, VIEW_HR_DETAIL)) {
+      const { is_protected_person } = await import('./account_services.js')
+      if (await is_protected_person(locked)) throw permissionDenied('Chỉ HR/CEO được chuyển Team của người này.')
+      // Permission audit 18/12/2026: ordinary staff of another Team too, else pull them in and reset their password.
+      if (locked.team_id && !(await db.query('SELECT 1 FROM people_domain_teamleadership WHERE team_id = $1 AND leader_id = $2 LIMIT 1',
+        [locked.team_id, actor_employee.uuid])).rows.length) {
+        throw permissionDenied('Leader chỉ chuyển được người chưa có Team hoặc thuộc Team mình. Hãy nhờ HCNS.')
+      }
+    }
+    const { ads_code_holder, ads_code_taken, extra_teams_of, replace_extra_teams } = await import('./extra_teams.js')
+    const holder = team && String(team.uuid) !== old_team ? await ads_code_holder([team.uuid], locked.ads_code, locked.uuid) : null
+    if (holder) throw validationError({ team_uuid: ads_code_taken(holder) })
     const saved = (await db.query<Employee>(
       'UPDATE people_domain_employee SET team_id = $1, department_id = NULL, version = $2, updated_at = $3 WHERE uuid = $4 RETURNING *',
       [team ? team.uuid : null, locked.version + 1, now(), locked.uuid])).rows[0]
@@ -406,6 +459,9 @@ export async function assign_team(o: { actor: UserLike; employee: Employee; team
       `INSERT INTO people_domain_teammembershiphistory (uuid, effective_at, actor_id, employee_id, from_team_id, to_team_id)
        VALUES ($1, $2, $3, $4, $5, $6)`, [randomUUID(), now(), user_id_of(actor), locked.uuid, old_team, team ? team.uuid : null])
     await audit({ actor, action: 'people.membership.changed', target: saved, changes: { from_team: old_team, to_team: team ? String(team.uuid) : null } })
+    // ADR-0168: the new main Team is no longer the second one; BackOffice and "no Team" have no second Team.
+    const extra = await extra_teams_of(locked.uuid)
+    if (extra.length) await replace_extra_teams(actor, saved, !team || team.code.toUpperCase() === 'BACKOFFICE' ? [] : extra.filter(x => x.team !== String(team.uuid)))
     return saved
   })
 }

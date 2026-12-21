@@ -1,13 +1,17 @@
 // Port of people_domain/account_services.py: account provisioning, password reset/change, lock and employment commands.
 import { randomUUID } from 'node:crypto'
 import { atomic, currentDb, now, permissionDenied, validationError } from '@mrerp/core'
-import { MANAGE_ACCOUNT, RESET_PASSWORD } from './capabilities.js'
+import { MANAGE_ACCESS, MANAGE_ACCOUNT, RESET_PASSWORD } from './capabilities.js'
+import { PERMISSION_CATALOG } from './permission_catalog.js'
+
+const SENSITIVE_CODES = PERMISSION_CATALOG.filter(e => e.sensitive).map(e => e.code)
 import { account_username, py_strip } from './employee_codes.js'
 import {
   change_password as adapter_change_password, people_settings, provision_account as adapter_provision_account,
   reset_password as adapter_reset_password, set_account_active,
 } from './identity_adapter.js'
 import { type Employee, type EmployeeAccountState, type UserLike, require_employee_profile, user_id_of } from './models.js'
+import { explicit_permission_sql } from './roles.js'
 import { audit } from './services.js'
 
 const ACTIVE = new Set(['probation', 'official'])
@@ -37,6 +41,42 @@ async function userGroupNames(userId: number): Promise<string[]> {
   return r.rows.map(x => x.name)
 }
 
+/**
+ * Security review 18/12/2026: people only HR/CEO may move between Teams or reset: any rank above Staff, the admin
+ * login, and anyone whose roles carry a sensitive right (HR, Quản trị…) from the permission catalog.
+ */
+export async function is_protected_person(target: Employee): Promise<boolean> {
+  if (target.rank !== 'staff') return true
+  if (!target.identity_user_id) return false
+  const db = currentDb()
+  const owner = (await db.query<{ is_superuser: boolean }>('SELECT is_superuser FROM auth_user WHERE id = $1', [target.identity_user_id])).rows[0]
+  if (owner?.is_superuser) return true
+  return (await db.query(
+    `SELECT 1 FROM auth_user_groups ug JOIN auth_group_permissions gp ON gp.group_id = ug.group_id JOIN auth_permission p ON p.id = gp.permission_id
+     JOIN django_content_type ct ON ct.id = p.content_type_id WHERE ug.user_id = $1 AND ct.app_label || '.' || p.codename = ANY($2::text[])
+     UNION ALL SELECT 1 FROM auth_user_user_permissions up JOIN auth_permission p ON p.id = up.permission_id
+     JOIN django_content_type ct ON ct.id = p.content_type_id WHERE up.user_id = $1 AND ct.app_label || '.' || p.codename = ANY($2::text[]) LIMIT 1`,
+    [target.identity_user_id, SENSITIVE_CODES])).rows.length > 0
+}
+
+/**
+ * Permission audit 18/12/2026 (user: "Sửa 3 lỗi"): the login of a CEO, the admin or anyone who manages access is only
+ * reset, locked, paused or terminated by someone who manages access too (CEO, admin). HR is refused: resetting that
+ * password meant signing in with full rights.
+ */
+export async function can_control_account(actor: UserLike, target: Employee): Promise<boolean> {
+  if (hasPerm(actor, MANAGE_ACCESS)) return true
+  if (target.rank === 'ceo') return false
+  if (!target.identity_user_id) return true
+  return !(await currentDb().query(
+    `SELECT 1 FROM auth_user u WHERE u.id = $1 AND (u.is_superuser OR ${explicit_permission_sql('u.id', '$2')})`,
+    [target.identity_user_id, MANAGE_ACCESS])).rows.length
+}
+
+async function require_account_control(actor: UserLike, target: Employee): Promise<void> {
+  if (!(await can_control_account(actor, target))) throw permissionDenied('Chỉ CEO hoặc Admin được thao tác tài khoản của người này.')
+}
+
 export async function can_reset_password(actor: UserLike, target: Employee): Promise<boolean> {
   const { is_retired } = await import('./handover_services.js')
   if (
@@ -46,8 +86,10 @@ export async function can_reset_password(actor: UserLike, target: Employee): Pro
     || !target.identity_user_id
     || !ACTIVE.has(target.employment_status)
   ) return false
-  if (hasPerm(actor, MANAGE_ACCOUNT)) return true
+  if (hasPerm(actor, MANAGE_ACCOUNT)) return can_control_account(actor, target)
   if (!target.team_id) return false
+  // Security review 18/12/2026: a Leader never resets the password of a CEO, Leader, HR or the admin login.
+  if (await is_protected_person(target)) return false
   const actorEmployee = await require_employee_profile(actor)
   const r = await currentDb().query('SELECT 1 FROM people_domain_teamleadership WHERE team_id = $1 AND leader_id = $2 LIMIT 1', [target.team_id, actorEmployee.uuid])
   return r.rows.length > 0
@@ -74,6 +116,7 @@ export async function provision_employee_account(o: { actor: UserLike; employee:
     const saved = (await db.query<Employee>(
       'UPDATE people_domain_employee SET identity_user_id = $1, version = $2, updated_at = $3 WHERE uuid = $4 RETURNING *',
       [user.id, locked.version + 1, now(), locked.uuid])).rows[0]
+    await (await import('./roles.js')).sync_role_groups(saved) // ADR-0161
     await audit({ actor, action: 'people.account.provisioned', target: tagged(saved), changes: { username, temporary_password: 'returned_once' } })
     return [saved, password] as [Employee, string]
   })
@@ -131,9 +174,11 @@ export async function _set_employee_account_lock(o: { actor: UserLike; employee:
   if (employee.uuid === (await require_employee_profile(actor)).uuid) {
     throw permissionDenied('Không được tự khóa hoặc mở khóa account qua endpoint quản trị.')
   }
+  await require_account_control(actor, employee)
   if (!locked && !ACTIVE.has(employee.employment_status)) {
     throw validationError({ employment_status: 'Phải kích hoạt employment trước khi mở account.' })
   }
+  if (locked) await (await import('./matrix_services.js')).ensure_someone_manages(employee.uuid)
   if (people_settings().IDENTITY_MODE === 'oidc') {
     const { operate } = await import('../identity_domain/accounts.js')
     await operate({ actor: actor as any, employee: employee as any, action: locked ? 'lock' : 'unlock', operation_id: o.operation_id ?? null })
@@ -158,6 +203,7 @@ export async function change_employment(o: { actor: UserLike; employee: Employee
   if (employee.uuid === (await require_employee_profile(actor)).uuid) {
     throw permissionDenied('Không được tự thay đổi employment của chính mình.')
   }
+  await require_account_control(actor, employee)
   if (!py_strip(note)) throw validationError({ note: 'Ghi chú là bắt buộc.' })
   const mode = people_settings().IDENTITY_MODE
   const locked = await atomic(async () => {
@@ -186,6 +232,10 @@ export async function change_employment(o: { actor: UserLike; employee: Employee
       throw validationError({ command: 'Employment command không hợp lệ.' })
     }
 
+    const { roles_adopted, sync_role_groups } = await import('./roles.js')
+    const adopted = await roles_adopted()
+    // ADR-0161 review 17/12/2026: never leave the company with nobody working who can manage access.
+    if (command !== 'reactivate') await (await import('./matrix_services.js')).ensure_someone_manages(row.uuid)
     if (row.identity_user_id) {
       const userId = row.identity_user_id
       if (command === 'terminate') {
@@ -195,7 +245,8 @@ export async function change_employment(o: { actor: UserLike; employee: Employee
       } else if (command === 'pause') {
         if (mode === 'mock' || mode === 'native') await set_account_active({ employee: row, active: false })
       } else if (command === 'reactivate') {
-        if (previous === 'terminated' && revoked.length) {
+        // After the matrix: groups follow the profile (the job title was approved when it was set), not the names saved at leaving.
+        if (previous === 'terminated' && revoked.length && !adopted) {
           // user.groups.set(Group.objects.filter(name__in=revoked))
           const ids = (await db.query<{ id: number }>('SELECT id FROM auth_group WHERE name = ANY($1::text[])', [revoked])).rows.map(r => r.id)
           await db.query('DELETE FROM auth_user_groups WHERE user_id = $1 AND NOT (group_id = ANY($2::int[]))', [userId, ids])
@@ -218,6 +269,7 @@ export async function change_employment(o: { actor: UserLike; employee: Employee
     await db.query(
       `INSERT INTO people_domain_employmenttransition (uuid, from_status, to_status, note, effective_at, actor_id, employee_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`, [randomUUID(), previous, target_status, py_strip(note), now(), user_id_of(actor), saved.uuid])
+    if (adopted && command === 'reactivate') await sync_role_groups(saved)
     await audit({ actor, action: 'people.employment.changed', target: tagged(saved), changes: { from: previous, to: target_status, command, note: 'provided' } })
     if (mode === 'oidc' && saved.identity_user_id) {
       const { revoke_user } = await import('../identity_domain/sessions.js')

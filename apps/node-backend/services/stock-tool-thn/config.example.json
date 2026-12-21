@@ -1,0 +1,1 @@
+{ "erp_url": "http://127.0.0.1:8000", "erp_origin": "https://erp.example", "erp_home": "/", "erp_cookie": "sessionid", "port": 4321, "every_minutes": 30, "low_days": 7 }

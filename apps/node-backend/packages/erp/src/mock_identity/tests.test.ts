@@ -51,6 +51,16 @@ describe('MockIdentityTests', () => {
     expect(logout_response.status).toBe(204)
   })
 
+  // User 18/12/2026: Trello only for those holding access_kanban; the server decides, the menu follows.
+  it('test_kanban_entitlement_follows_access_kanban', async () => {
+    await t.client.post('/api/v1/auth/login/', { username: 'hr.demo', password: 'Test-Only-1234!' })
+    expect((await t.client.get('/api/v1/auth/session/')).json.product_entitlements).not.toContain('kanban')
+    await t.db.query(
+      `INSERT INTO auth_user_user_permissions (user_id, permission_id)
+       SELECT u.id, p.id FROM auth_user u, auth_permission p WHERE u.username = 'hr.demo' AND p.codename = 'access_kanban'`)
+    expect((await t.client.get('/api/v1/auth/session/')).json.product_entitlements).toContain('kanban')
+  })
+
   it('test_login_endpoint_is_closed_when_mock_identity_disabled', async () => {
     const closed = await identityTestApp([app => register(app)], { db: t.db, config: { extra: { MRERP_MOCK_IDENTITY: 'false' } } })
     const response = await closed.client.post('/api/v1/auth/login/', { username: 'hr.demo', password: 'Test-Only-1234!' })

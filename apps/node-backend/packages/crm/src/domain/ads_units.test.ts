@@ -146,6 +146,106 @@ describe('UnitOrdersTests', () => {
     expect((await t.request('GET', `/api/v1/crm/orders/?team=${s.team}:GG`)).status).toBe(403)
   })
 
+  // Permission audit 18/12/2026: four reads ignored the viewer's unit.
+  const month_start = async () => String((await t.db.query<{ date: string }>('SELECT date::text AS date FROM crm_domain_order LIMIT 1')).rows[0].date)
+  const get = (path: string) => t.request('GET', '/api/v1/crm/' + path)
+  async function costs() {
+    const day = await month_start()
+    await t.run(async () => {
+      // No platform name: the person's title decides, as for orders.
+      for (const [code, employee, platform, amount] of [['CF', s.gg, 'Facebook', '10'], ['CM', s.fb, 'Meta', '20'],
+        ['CG', s.fb, 'Google Ads', '300'], ['CT', s.gg, 'Khác', '4000'], ['CN', null, 'Khác', '50000']] as const) {
+        await create('AdCost', { code, team_uuid: s.team, team_name: 'x', employee_uuid: employee, date: day, platform, account: 'a', amount })
+      }
+    })
+    await t.db.query('UPDATE crm_domain_order SET value = 100')
+    return day
+  }
+
+  it('costs, their export and the default report show only the unit of the viewer', async () => {
+    const day = await costs()
+    const codes_of = async (q = '') => ((await get(`costs/?team=${s.team}${q}`)).json.results as any[]).map(x => x.code).sort()
+    expect(await codes_of()).toEqual(['CF', 'CG', 'CM', 'CN', 'CT'])
+    s.ctx.unit_scope = { [s.team]: 'GG' }
+    expect(await codes_of()).toEqual(['CG', 'CT'])
+    expect((await get(`costs/?team=${s.team}&unit=FB`)).status).toBe(403)
+    const report = async (q = '') => (await get(`reports/?team=${s.team}&from=${day}&to=${day}${q}`)).json.metrics
+    expect(Number((await report()).ad_cost)).toBe(4300)
+    s.ctx.unit_scope = { [s.team]: 'FB' }
+    expect(await codes_of()).toEqual(['CF', 'CM', 'CN'])
+    expect(Number((await report()).ad_cost)).toBe(50030)
+    s.ctx.unit_scope = {} // the Leader asks for one unit
+    expect(Number((await report('&unit=GG')).ad_cost)).toBe(4300)
+  })
+
+  it('performance counts only the orders and costs of the unit and lists only its people', async () => {
+    const day = await costs()
+    const read = async () => (await get(`performance/?team=${s.team}&month=${day.slice(0, 7)}`)).json
+    const all = await read()
+    expect([all.computed_totals.count, Number(all.computed_totals.ad_cost)]).toEqual([5, 54330])
+    s.ctx.unit_scope = { [s.team]: 'GG' }
+    const r = await read()
+    expect([r.computed_totals.count, Number(r.computed_totals.ad_cost)]).toEqual([2, 4300])
+    const own = Object.fromEntries(r.results.map((p: any) => [p.employee_uuid, p.computed.count]))
+    expect(own).toEqual({ [s.gg]: 1, [s.fb]: 1 }) // the Facebook person only through order E (a Google click)
+  })
+
+  it('the confirmed month of a person of the other unit is not shown', async () => {
+    const day = await month_start()
+    const ids: Record<string, string> = {}
+    await t.run(async () => {
+      for (const employee of [s.fb, s.gg]) {
+        ids[employee] = (await create('PerformanceSummary', { code: `P-${employee}`, team_uuid: s.team, team_name: 'x', employee_uuid: employee, employee_name: 'x',
+          employee_code: 'x', date: day, personal_sales: '777', confirmed_at: new Date(), confirmed_name: 'L' } as any)).uuid
+      }
+    })
+    s.ctx.unit_scope = { [s.team]: 'GG' }
+    const r = (await get(`performance/?team=${s.team}&month=${day.slice(0, 7)}`)).json
+    const sales = Object.fromEntries(r.results.map((p: any) => [p.employee_uuid, p.personal_sales && Number(p.personal_sales)]))
+    expect(sales[s.gg]).toBe(777)
+    expect(sales[s.fb] ?? null).toBeNull()
+    expect((await get(`performance/${ids[s.gg]}/`)).status).toBe(200)
+    expect((await get(`performance/${ids[s.fb]}/`)).status).toBe(404)
+  })
+
+  it('revenue-trace lists only the orders of the unit', async () => {
+    const day = await month_start()
+    const trace = async (employee: string, q = '') => get(`reports/revenue-trace/?team=${s.team}&employee=${employee}&date=${day}${q}`)
+    expect([(await trace(s.fb)).json.count, (await trace(s.gg)).json.count]).toEqual([1, 1])
+    s.ctx.unit_scope = { [s.team]: 'GG' } // E: Google click of the Facebook person; F: Facebook click of the Google person
+    expect([(await trace(s.fb)).json.count, (await trace(s.gg)).json.count]).toEqual([1, 0])
+    expect((await trace(s.gg)).json.rows).toEqual([])
+    expect((await trace(s.gg, '&unit=FB')).status).toBe(403)
+    s.ctx.unit_scope = { [s.team]: 'FB' }
+    expect([(await trace(s.fb)).json.count, (await trace(s.gg)).json.count]).toEqual([0, 1])
+  })
+
+  it('the Sheet report and a Sheet day in revenue-trace keep to the people of the unit', async () => {
+    const day = await month_start()
+    await t.run(async () => {
+      const batch = await create('ImportBatch', { kind: 'sheet_metrics', actor_uuid: uuid4(), filename: 'synthetic', storage_key: '', sha256: 'a'.repeat(64),
+        expires_at: new Date(), team_uuids: [s.team], baseline: {}, committed_at: new Date(), result: {} } as any)
+      const people = [[s.fb, 'FB1', 3], [s.gg, 'GG1', 7]].map(([employee_uuid, code, count]) => ({ employee_uuid, name: code, employee_code: code, count, value: '1000', ad_cost: String(count) }))
+      await t.db.query('INSERT INTO crm_domain_sheetday (team_uuid, date, people, batch_id) VALUES ($1, $2, $3::jsonb, $4)', [s.team, day, JSON.stringify(people), batch.uuid])
+    })
+    await t.db.query('DELETE FROM crm_domain_webcakereportorder')
+    await t.db.query('DELETE FROM crm_domain_webcakereportbinding')
+    const report = async (q = `&team=${s.team}`) => (await get(`reports/?report_source=sheet&from=${day}&to=${day}${q}`)).json
+    const seen = (r: any) => r.groups.employee_uuid.filter((p: any) => p.count !== null).map((p: any) => p.employee_uuid)
+    expect((await report()).metrics.count).toBe(10)
+    const trace = async (employee: string) => (await get(`reports/revenue-trace/?team=${s.team}&employee=${employee}&date=${day}`)).json.count
+    s.ctx.unit_scope = { [s.team]: 'GG' }
+    for (const r of [await report(), await report('')]) { // also when no Team is selected
+      expect(r.metrics.count).toBe(7)
+      expect(seen(r)).toEqual([s.gg])
+      expect(r.groups.employee_uuid.map((p: any) => p.employee_uuid)).not.toContain(s.fb)
+    }
+    expect((await get(`reports/?report_source=sheet&from=${day}&to=${day}&team=${s.team}&unit=FB`)).status).toBe(403)
+    expect([await trace(s.fb), await trace(s.gg)]).toEqual([null, 7])
+    s.ctx.unit_scope = { [s.team]: 'FB' }
+    expect((await report()).metrics.count).toBe(3)
+  })
+
   it('test_unit_needs_a_team', async () => {
     if (has('./urls.ts')) expect((await t.request('GET', '/api/v1/crm/orders/?unit=FB')).status).toBe(400)
     expect(await filtered({ team: s.team, unit: 'FB' })).toEqual(['A', 'C', 'F'])

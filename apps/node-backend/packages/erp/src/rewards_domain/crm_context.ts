@@ -3,6 +3,7 @@
 import { currentDb, defineView } from '@mrerp/core'
 import { get_actor_employee } from '../people_domain/access.js'
 import { local_gate } from '../people_domain/crm_bridge.js'
+import { crm_title } from '../people_domain/job_titles.js'
 import type { Employee, Team } from '../people_domain/models.js'
 import { require_capability } from '../people_domain/views.js'
 import { VIEW_REWARDS } from './capabilities.js'
@@ -20,7 +21,7 @@ export const RewardsCRMContextView = defineView({
       purpose: 'rewards_leaderboard', role: 'rewards_reader',
       employee_uuid: actor.uuid,
       teams: teams.map(t => ({ uuid: t.uuid, name: t.name })),
-      employees: people.map(e => ({ uuid: e.uuid, code: e.employee_code, name: e.display_name, job_title: e.job_title, rank: e.rank, team_uuid: e.team_id ? e.team_id : null })),
+      employees: people.map(e => ({ uuid: e.uuid, code: e.employee_code, name: e.display_name, job_title: crm_title(e), rank: e.rank, team_uuid: e.team_id ? e.team_id : null })),
     }
   },
 })

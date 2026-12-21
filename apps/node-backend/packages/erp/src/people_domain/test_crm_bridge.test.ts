@@ -44,6 +44,16 @@ describe('CRMBridgeTests', () => {
   })
   const login = (username: string) => t.client.login(s.users[username])
 
+  // Permission audit 18/12/2026: the leader grant has no effect below rank Leader, so it is refused, not stored silently.
+  it('the leader grant goes only to ERP rank Leader', async () => {
+    await login('ceo.demo')
+    const give = (who: string) => t.client.post('/api/v1/people/access/crm/', { employee_uuid: s.employees[who], role: 'leader', version: 0 })
+    expect((await give('staff.demo')).status).toBe(400)
+    expect((await give('leader.demo')).status).toBe(200)
+    const rows = (await t.client.get('/api/v1/people/access/crm/')).json as any[]
+    expect(rows.find(r => r.employee_code === 'LDR01').rank).toBe('leader')
+  })
+
   it('test_requires_explicit_grant_and_redacts_hr_fields', async () => {
     await login('staff.demo')
     expect((await t.client.get('/api/v1/integrations/crm/context/')).status).toBe(403)
@@ -137,8 +147,8 @@ describe('CRMBridgeTests', () => {
     await t.db.query(`UPDATE people_domain_employee SET market = 'PH' WHERE uuid = ANY($1::uuid[])`, [[s.employees['leader.demo'], s.employees['staff.demo']]])
     await login('leader.demo')
     const r = await t.client.get('/api/v1/integrations/crm/context/')
-    expect(Object.keys(r.json)).toEqual(['employee_uuid', 'display_name', 'role', 'unit_scope', 'mkt_sales_gross', 'team_uuid', 'default_team_uuid',
-      'company_scope', 'team_read_access', 'scope_version', 'can_read_contacts', 'write_teams', 'webcake_teams', 'teams', 'employees',
+    expect(Object.keys(r.json)).toEqual(['employee_uuid', 'display_name', 'role', 'unit_scope', 'mkt_sales_gross', 'team_uuid', 'own_team_uuids', 'default_team_uuid',
+      'company_scope', 'team_read_access', 'scope_version', 'can_read_contacts', 'write_teams', 'camp_rule_teams', 'webcake_teams', 'teams', 'employees',
       'performance_employees', 'former_employees'])
     expect(r.json.teams).toEqual([{ uuid: s.alpha, code: 'ALPHA', name: 'Alpha', units: [], market: 'PH', markets: ['PH'] }])
     expect(r.json.default_team_uuid).toBe(s.alpha)
@@ -162,6 +172,6 @@ describe('CRMBridgeTests', () => {
     const list = await t.client.get('/api/v1/people/access/crm/')
     expect(list.status).toBe(200)
     expect(list.json.map((x: any) => x.employee_code)).toEqual(['CEO01', 'HRA01', 'LDR01', 'OTH01', 'STF01', 'TRY-ALPHA-01'])
-    expect(list.json[0]).toEqual({ employee_uuid: s.employees['ceo.demo'], employee_code: 'CEO01', display_name: 'ceo.demo', team_name: '', role: '', version: 0, eligible: true })
+    expect(list.json[0]).toEqual({ employee_uuid: s.employees['ceo.demo'], employee_code: 'CEO01', display_name: 'ceo.demo', team_name: '', rank: 'ceo', reads: 'none', role: '', version: 0, eligible: true })
   })
 })

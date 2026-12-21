@@ -53,6 +53,53 @@ describe('NativeIdentityTests', () => {
     }
   })
 
+  describe('phone sessions (ADR-0165)', () => {
+    const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1'
+    const ANDROID = 'Mozilla/5.0 (Linux; Android 14; SM-A546E) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36'
+    const DAY = 86400
+    const phoneLogin = (ua: string) => t.client.post('/api/v1/auth/login/', { username: 'staff.demo', password: PASSWORD }, { 'user-agent': ua })
+    const signedIn = async () => (await t.client.get('/api/v1/auth/session/')).json.authenticated
+    const age = (seconds: number) => updateClientSession(t, { native_started: Date.now() / 1000 - seconds, native_seen: Date.now() / 1000 - seconds })
+
+    it('stays signed in for months without use, until log out', async () => {
+      for (const ua of [IPHONE, ANDROID]) {
+        expect((await phoneLogin(ua)).status).toBe(200)
+        await age(90 * DAY)
+        expect(await signedIn()).toBe(true)
+        expect((await t.client.post('/api/v1/auth/logout/')).status).toBe(204)
+        expect(await signedIn()).toBe(false)
+      }
+    })
+
+    it.skipIf(!has('../people_domain/urls.ts'))('using the app renews the cookie to the longest a browser keeps', async () => {
+      await phoneLogin(IPHONE)
+      await age(90 * DAY)
+      expect((await t.client.get('/api/v1/people/employees/me/')).status).toBe(200)
+      const left = (await t.db.query<{ s: number }>('SELECT extract(epoch FROM expire_date - now())::float AS s FROM django_session WHERE session_key = $1', [sessionKeyOf(t.client)])).rows[0].s
+      expect(left).toBeGreaterThan(399 * DAY)
+    })
+
+    it('still ends at once when the person leaves or the password changes', async () => {
+      await phoneLogin(IPHONE)
+      await t.db.query("UPDATE auth_user SET password = 'other' WHERE username = 'staff.demo'")
+      expect(await signedIn()).toBe(false)
+      await t.db.query("UPDATE people_domain_employee SET employment_status = 'terminated' WHERE uuid = $1", [employee])
+      expect((await phoneLogin(IPHONE)).status).toBe(401)
+    })
+
+    it('ends when the employee is terminated', async () => {
+      await phoneLogin(IPHONE)
+      await t.db.query("UPDATE people_domain_employee SET employment_status = 'terminated' WHERE uuid = $1", [employee])
+      expect(await signedIn()).toBe(false)
+    })
+
+    it('a computer keeps the 30 minute / 8 hour rule', async () => {
+      expect((await phoneLogin('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36')).status).toBe(200)
+      await age(1801)
+      expect(await signedIn()).toBe(false)
+    })
+  })
+
   it('test_account_and_employment_rechecked', async () => {
     await login()
     await t.db.query("UPDATE people_domain_employee SET employment_status = 'terminated' WHERE uuid = $1", [employee])

@@ -6,9 +6,9 @@ import { get_actor_employee } from '../people_domain/access.js'
 import type { Employee } from '../people_domain/models.js'
 import { audit } from '../people_domain/services.js'
 import { can_edit_request, can_review_request } from './access.js'
-import { type AttendanceAdjustment, type LeaveRequest, LeaveRequest_Status } from './models.js'
+import { type AttendanceAdjustment, type LeaveRequest, LeaveRequest_Status, REQUEST_KINDS, type RequestKind, kindOf } from './models.js'
 import { fromordinal, overlaps, toordinal, workdays } from './periods.js'
-import { choose_approver } from './routing.js'
+import { choose_approver, choose_hr_follower } from './routing.js'
 
 type UserArg = Parameters<typeof get_actor_employee>[0]
 const userId = (user: UserArg): number | null => ((user as any)?.id ?? null)
@@ -28,48 +28,65 @@ async function lockLeave(pk: string): Promise<LeaveRequest> {
   return r.rows[0]
 }
 
-async function overlapCandidates(requester: string, start_date: string, end_date: string, exclude: string | null = null) {
+/** Requests of the same kind that may clash: a leave only with leave, a time request only with one of its kind that day. */
+async function overlapCandidates(requester: string, start_date: string, end_date: string, exclude: string | null = null, kind = 'leave') {
   const r = await currentDb().query<LeaveRequest>(
-    `SELECT * FROM leave_domain_leaverequest WHERE requester_id = $1 AND status IN ('pending', 'approved')
+    `SELECT * FROM leave_domain_leaverequest WHERE requester_id = $1 AND status IN ('pending', 'approved') AND kind = $${exclude ? 5 : 4}
        AND start_date <= $2 AND end_date >= $3 ${exclude ? 'AND uuid <> $4' : ''} ORDER BY created_at DESC`,
-    exclude ? [requester, end_date, start_date, exclude] : [requester, end_date, start_date])
+    exclude ? [requester, end_date, start_date, exclude, kind] : [requester, end_date, start_date, kind])
   return r.rows
 }
+const ddmm = (iso: string) => `${String(iso).slice(8, 10)}/${String(iso).slice(5, 7)}`
+/** Notification text of a request: a time request names the day and the minutes. */
+const noteText = (lr: { kind?: string; late_minutes?: number | null; start_date: string; end_date: string }) => {
+  const k = kindOf(lr)
+  return { noun: k.noun, body: k.minutes ? `${ddmm(lr.start_date)} · ${k.minutes} ${lr.late_minutes} phút` : `${lr.start_date} – ${lr.end_date}` }
+}
+/** A leave clashes on overlapping halves; a time request with any of its kind that day, unless its kind allows many (out). */
+const clashes = (kind: RequestKind, candidates: LeaveRequest[], start_date: string, end_date: string, start_period: string, end_period: string) =>
+  REQUEST_KINDS[kind].many ? false : REQUEST_KINDS[kind].minutes ? candidates.length > 0 : overlaps(candidates, start_date, end_date, start_period, end_period)
 
 const asLeaveTarget = (lr: LeaveRequest) => ({ ...lr, __class__: 'LeaveRequest' })
 
 export async function create_leave_request(o: {
-  actor: UserArg; start_date: string; end_date: string; reason: string; start_period?: string; end_period?: string; approver_uuid?: string | null
+  actor: UserArg; start_date: string; end_date: string; reason: string; start_period?: string; end_period?: string; approver_uuid?: string | null; hr_follower_uuid?: string | null
+  kind?: RequestKind; late_minutes?: number | null
 }): Promise<LeaveRequest> {
   const { actor, start_date, end_date, reason } = o
+  // ADR-0164: a remote day is not routed for approval; it needs a day the Leader opened (remote.ts)
+  if (o.kind === 'remote') return (await import('./remote.js')).confirm_remote({ actor, date: start_date, part: o.start_period && o.start_period === o.end_period ? o.start_period as 'am' | 'pm' : 'all', reason, hr_follower_uuid: o.hr_follower_uuid ?? null })
+  const kind = o.kind ?? 'leave', late_minutes = REQUEST_KINDS[kind].minutes ? o.late_minutes ?? null : null
   const start_period = o.start_period ?? 'am', end_period = o.end_period ?? 'pm'
   let actor_employee = await get_actor_employee(actor)
   return atomic(async () => {
     actor_employee = await lockEmployee(actor_employee.uuid)
     const approver = await choose_approver(actor, o.approver_uuid ?? null)
-    const candidates = await overlapCandidates(actor_employee.uuid, start_date, end_date)
-    if (overlaps(candidates, start_date, end_date, start_period, end_period)) {
-      throw validationError({ dates: 'Khoảng nghỉ bị trùng với một đơn đang chờ hoặc đã duyệt.' })
-    }
+    const follower = await choose_hr_follower(actor, o.hr_follower_uuid ?? null)
+    const candidates = await overlapCandidates(actor_employee.uuid, start_date, end_date, null, kind)
+    if (clashes(kind, candidates, start_date, end_date, start_period, end_period)) throw validationError({ dates: REQUEST_KINDS[kind].clash })
     const ts = now()
     const leave_request = (await currentDb().query<LeaveRequest>(
       `INSERT INTO leave_domain_leaverequest (created_at, updated_at, uuid, start_date, end_date, reason, status, review_note, reviewed_at,
-         version, requester_id, requester_team_id, reviewer_id, end_period, start_period, assigned_approver_id)
-       VALUES ($1, $1, $2, $3, $4, $5, 'pending', '', NULL, 1, $6, $7, NULL, $8, $9, $10) RETURNING *`,
-      [ts, randomUUID(), start_date, end_date, reason, actor_employee.uuid, actor_employee.team_id, end_period, start_period, approver.uuid])).rows[0]
+         version, requester_id, requester_team_id, reviewer_id, end_period, start_period, assigned_approver_id, hr_follower_id, kind, late_minutes)
+       VALUES ($1, $1, $2, $3, $4, $5, 'pending', '', NULL, 1, $6, $7, NULL, $8, $9, $10, $11, $12, $13) RETURNING *`,
+      [ts, randomUUID(), start_date, end_date, reason, actor_employee.uuid, actor_employee.team_id, end_period, start_period, approver.uuid, follower?.uuid ?? null, kind, late_minutes])).rows[0]
     await audit({
       actor, action: 'leave.request.created', target: asLeaveTarget(leave_request),
-      changes: { start_date: String(start_date), end_date: String(end_date), start_period, end_period, status: LeaveRequest_Status.PENDING, approver_uuid: String(approver.uuid) },
+      changes: { start_date: String(start_date), end_date: String(end_date), start_period, end_period, status: LeaveRequest_Status.PENDING, approver_uuid: String(approver.uuid), hr_follower_uuid: follower ? String(follower.uuid) : null,
+        ...(kind !== 'leave' ? { kind, late_minutes } : {}) },
     })
     const { notify_many } = await dashboard()
-    await notify_many({ recipients: [approver], kind: 'leave', title: 'Đơn xin nghỉ cần duyệt', body: `${start_date} – ${end_date}`, target_type: 'leave', target_uuid: leave_request.uuid, key_prefix: `leave-created:${leave_request.uuid}` })
+    const text = noteText(leave_request)
+    await notify_many({ recipients: [approver], kind: 'leave', title: `${text.noun} cần duyệt`, body: text.body, target_type: 'leave', target_uuid: leave_request.uuid, key_prefix: `leave-created:${leave_request.uuid}` })
+    if (follower) await notify_many({ recipients: [follower], kind: 'leave', title: `${text.noun} mới (theo dõi)`, body: `${actor_employee.display_name}: ${text.body}`, target_type: 'leave', target_uuid: leave_request.uuid, key_prefix: `leave-followed:${leave_request.uuid}` })
     return leave_request
   })
 }
 
 export async function update_leave_request(o: {
   actor: UserArg; leave_request: LeaveRequest; start_date: string; end_date: string; reason: string; expected_version: number
-  start_period?: string; end_period?: string; approver_uuid?: string | null
+  start_period?: string; end_period?: string; approver_uuid?: string | null; hr_follower_uuid?: string | null
+  kind?: RequestKind; late_minutes?: number | null
 }): Promise<LeaveRequest> {
   const { actor, leave_request, start_date, end_date, reason, expected_version } = o
   const start_period = o.start_period ?? 'am', end_period = o.end_period ?? 'pm'
@@ -79,18 +96,23 @@ export async function update_leave_request(o: {
     const locked = await lockLeave(leave_request.uuid)
     if (locked.status !== LeaveRequest_Status.PENDING) throw validationError({ status: 'Đơn đã được xử lý nên không thể sửa.' })
     if (locked.version !== expected_version) throw validationError({ expected_version: 'Đơn đã thay đổi. Hãy tải lại trước khi sửa.' })
-    const candidates = await overlapCandidates(locked.requester_id, start_date, end_date, locked.uuid)
-    if (overlaps(candidates, start_date, end_date, start_period, end_period)) {
-      throw validationError({ dates: 'Khoảng nghỉ bị trùng với một đơn đang chờ hoặc đã duyệt.' })
-    }
+    // the kind of a request never changes; a time request stays one day in its half
+    const kind = (locked.kind ?? 'leave') as RequestKind, k = REQUEST_KINDS[kind]
+    if (k.minutes && end_date !== start_date) throw validationError({ end_date: `${k.noun} chỉ cho một ngày.` })
+    if (k.minutes && !o.late_minutes) throw validationError({ late_minutes: 'Ghi số phút.' })
+    const late_minutes = k.minutes ? o.late_minutes! : null
+    const candidates = await overlapCandidates(locked.requester_id, start_date, end_date, locked.uuid, kind)
+    if (clashes(kind, candidates, start_date, end_date, start_period, end_period)) throw validationError({ dates: k.clash })
     const previous_dates = { start_date: String(locked.start_date), end_date: String(locked.end_date) }
     const reason_changed = locked.reason !== reason
     const old_approver = locked.assigned_approver_id
     const approver = await choose_approver(actor, o.approver_uuid || old_approver)
+    const old_follower = locked.hr_follower_id ?? null
+    const follower = await choose_hr_follower(actor, o.hr_follower_uuid || old_follower)
     const updated = (await currentDb().query<LeaveRequest>(
       `UPDATE leave_domain_leaverequest SET start_date = $2, end_date = $3, start_period = $4, end_period = $5, reason = $6,
-         assigned_approver_id = $7, requester_team_id = $8, version = $9, updated_at = $10 WHERE uuid = $1 RETURNING *`,
-      [locked.uuid, start_date, end_date, start_period, end_period, reason, approver.uuid, actor_employee.team_id, locked.version + 1, now()])).rows[0]
+         assigned_approver_id = $7, requester_team_id = $8, version = $9, updated_at = $10, hr_follower_id = $11, late_minutes = $12 WHERE uuid = $1 RETURNING *`,
+      [locked.uuid, start_date, end_date, k.period ?? start_period, k.period ?? end_period, reason, approver.uuid, actor_employee.team_id, locked.version + 1, now(), follower?.uuid ?? null, late_minutes])).rows[0]
     await audit({
       actor, action: 'leave.request.updated', target: asLeaveTarget(updated),
       changes: {
@@ -98,11 +120,18 @@ export async function update_leave_request(o: {
         after: { start_date: String(start_date), end_date: String(end_date) },
         reason_changed,
         approver_uuid: String(updated.assigned_approver_id),
+        hr_follower_uuid: updated.hr_follower_id ? String(updated.hr_follower_id) : null,
       },
     })
     if (old_approver !== updated.assigned_approver_id) {
       const { notify_many } = await dashboard()
-      await notify_many({ recipients: [approver], kind: 'leave', title: 'Đơn xin nghỉ cần duyệt', body: `${start_date} – ${end_date}`, target_type: 'leave', target_uuid: updated.uuid, key_prefix: `leave-routed:${updated.uuid}:${updated.version}` })
+      const text = noteText(updated)
+      await notify_many({ recipients: [approver], kind: 'leave', title: `${text.noun} cần duyệt`, body: text.body, target_type: 'leave', target_uuid: updated.uuid, key_prefix: `leave-routed:${updated.uuid}:${updated.version}` })
+    }
+    if (follower && old_follower !== updated.hr_follower_id) {
+      const { notify_many } = await dashboard()
+      const text = noteText(updated)
+      await notify_many({ recipients: [follower], kind: 'leave', title: `${text.noun} mới (theo dõi)`, body: `${actor_employee.display_name}: ${text.body}`, target_type: 'leave', target_uuid: updated.uuid, key_prefix: `leave-followed:${updated.uuid}:${updated.version}` })
     }
     return updated
   })
@@ -129,8 +158,8 @@ export async function review_leave_request(o: { actor: UserArg; leave_request: L
     await notify({
       recipient: requester,
       kind: 'leave',
-      title: decision === LeaveRequest_Status.APPROVED ? 'Đơn nghỉ đã được duyệt' : 'Đơn nghỉ bị từ chối',
-      body: `${updated.start_date} – ${updated.end_date}`,
+      title: `${kindOf(updated).reviewed} ${decision === LeaveRequest_Status.APPROVED ? 'đã được duyệt' : 'bị từ chối'}`,
+      body: noteText(updated).body,
       target_type: 'leave',
       target_uuid: updated.uuid,
       deduplication_key: `leave-reviewed:${updated.uuid}:${updated.version}`,
@@ -205,7 +234,7 @@ export async function attendance_projection(month_value: string): Promise<Attend
      ORDER BY e.employee_code`)).rows
   const approved = (await db.query<Pick<LeaveRequest, 'requester_id' | 'start_date' | 'end_date' | 'start_period' | 'end_period'>>(
     `SELECT requester_id, start_date, end_date, start_period, end_period FROM leave_domain_leaverequest
-     WHERE status = 'approved' AND start_date <= $1 AND end_date >= $2 ORDER BY created_at DESC`, [month_end, month_start])).rows
+     WHERE status = 'approved' AND kind = 'leave' AND start_date <= $1 AND end_date >= $2 ORDER BY created_at DESC`, [month_end, month_start])).rows
   const leave_days = new Map<string, PyDecimal | number>()
   for (const item of approved) {
     const overlap_start = item.start_date > month_start ? item.start_date : month_start
@@ -249,6 +278,12 @@ export function _attendance_row(o: {
     // max(0, ...): the int 0 wins ties, as in Python.
     projected_workdays: projected.gt(0) ? projected : 0,
   }
+}
+
+/** Permission audit 18/12/2026: HR edits everyone's attendance except their own (the CEO may), as in Bảng công. */
+export async function refuse_own_attendance(user: UserArg, employee_uuid: string): Promise<void> {
+  const actor = await get_actor_employee(user)
+  if (actor.uuid === employee_uuid && actor.rank !== 'ceo') throw permissionDenied('Không tự sửa bảng công của chính mình. Hãy nhờ CEO.')
 }
 
 export async function adjust_attendance(o: { actor: UserArg; employee_uuid: string; month: string; days: number; reason: string }): Promise<AttendanceRow> {

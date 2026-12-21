@@ -1,7 +1,7 @@
 // Port of crm_domain/test_ads_participation.py (AdsParticipationTests).
 import { afterEach, describe, expect, it } from 'vitest'
 import { runWith } from '@mrerp/core'
-import { filter_ads_ranking, filter_ads_report } from './ads_participation.js'
+import { filter_ads_ranking, filter_ads_report, keep_sales_rows } from './ads_participation.js'
 
 const KEYS = ['ADS_EXCLUDED_EMPLOYEE_UUIDS', 'ADS_RANKING_EXCLUDED_EMPLOYEE_UUIDS', 'CRM_REPORT_HIDDEN_EMPLOYEE_UUIDS']
 const saved = Object.fromEntries(KEYS.map(k => [k, process.env[k]]))
@@ -43,6 +43,31 @@ describe('AdsParticipationTests', () => {
       expect(result['groups']['date']).toEqual(data['groups']['date'])
       expect(data['groups']['employee_uuid'].length).toBe(4)
     }
+  })
+
+  it('test_rows_with_orders_stay_listed (user 09/12/2026)', () => {
+    const ctx = { employees: [{ uuid: 'ads', job_title: 'Ads Facebook', rank: 'staff' }, { uuid: 'test', job_title: 'Test', rank: 'staff' },
+      { uuid: 'idle', job_title: 'Test', rank: 'staff' }] }
+    const person = (id: string | null, last: string) => ({ key: `T/${last}`, team_uuid: 'T', employee_uuid: id, name: last })
+    const people = [person('ads', 'ads'), person('test', 'test'), person('idle', 'idle'), person('code-1', 'code-1'), person(null, '__unassigned__')]
+    const daily = [
+      { ...person('test', 'test'), date: '2026-12-01', count: 3, value: '300' },
+      { ...person('idle', 'idle'), date: '2026-12-01', count: 0, value: '0' },
+      { ...person('code-1', 'code-1'), date: '2026-12-01', count: 2, value: '200.5' },
+      { ...person('code-1', 'code-1'), date: '2026-12-02', count: 1, value: '100' },
+      { ...person(null, '__unassigned__'), date: '2026-12-01', count: 4, value: '400' },
+    ]
+    const report = { metrics: { count: 10 }, groups: { employee_uuid: people, employee_date: daily } }
+    const before = deepcopy(report)
+    const allowed = new Set(['ads'])
+    const out = keep_sales_rows(report, ctx, allowed)
+    // An ERP person with orders keeps a row whatever the title; one without orders does not.
+    expect(allowed.has('test')).toBe(true)
+    expect(allowed.has('idle')).toBe(false)
+    // A code no ERP profile holds joins the Team's "Chưa nhận diện" row, day by day.
+    const un = out['groups']['employee_date'].filter((r: any) => r['key'] === 'T/__unassigned__')
+    expect(un.map((r: any) => [r['date'], r['count'], r['value']])).toEqual([['2026-12-01', 6, '600.5'], ['2026-12-02', 1, '100']])
+    expect(report).toEqual(before)
   })
 
   it('test_missing_position_does_not_infer_ads_from_permission', () => {

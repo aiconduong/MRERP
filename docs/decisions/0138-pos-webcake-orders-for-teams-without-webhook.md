@@ -22,6 +22,7 @@
 - Ô chọn chung của form Webcake (`radio_input_N`) không dùng làm giá hay mã. Giá lấy từ tiền COD của POS như đơn LadiPage không có giá; đơn chưa có giá chờ sale đặt giá. Với đơn Webcake, link trong ghi chú (ví dụ `?fbclid=12…`) không được coi là giá đã ghi sẵn. Lần chạy thử 04/12 cho thấy lỗi này làm 24 đơn Malaysia có tiền COD bị bỏ lỡ. Đơn LadiPage giữ luật cũ.
 - Team còn bật ô này (mặc định, gồm EDU, Thái, Trend) giữ nguyên: đơn Webcake trên POS vẫn bỏ qua.
 - Ngày 04/12/2026 tắt ô này cho Malaysia, có Audit `pos.settings`.
+- Sửa lỗi 18/12/2026: đơn có link xem trước `www.webcake.me/preview/<mã page>` là đơn Webcake dù POS ghi nguồn khác. Team còn bật ô thì bỏ qua (webhook nhận); Team đã tắt ô thì nhận với đúng mã page trong link. Trước đó một đơn như vậy làm bộ đọc dừng cả shop. Lỗi ngoài dự kiến khi đọc shop nay hiện ở cột trạng thái của shop.
 - Đơn từ trước: lệnh `apply_pos_webcake --team … --from … [--commit]` đọc lại POS, chỉ gửi đơn Webcake CRM chưa có; mặc định chạy thử; in số đơn theo loại và theo trang, không in SĐT hay tên khách. Chạy ở image history worker.
 
 ## Consequences

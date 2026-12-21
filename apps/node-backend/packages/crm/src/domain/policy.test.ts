@@ -95,7 +95,7 @@ describe('policy rules', () => {
     require_write({ ...ctx, role: 'ceo' }, 'settlements')
     denied(() => require_write({ ...ctx, role: 'accountant' }, 'performance'))
     expect(scope(null, { ...ctx, role: 'ceo' })).toBe('TRUE')
-    expect(scope(null, { ...ctx, role: 'ads' }, { alias: 'o' })).toBe(`(o.team_uuid IN ('${ctx.teams[0].uuid}', '${ctx.teams[1].uuid}') AND o.employee_uuid = '${ctx.employee_uuid}' AND o.team_uuid = '${ctx.team_uuid}')`)
+    expect(scope(null, { ...ctx, role: 'ads' }, { alias: 'o' })).toBe(`(o.team_uuid IN ('${ctx.teams[0].uuid}', '${ctx.teams[1].uuid}') AND o.employee_uuid = '${ctx.employee_uuid}' AND o.team_uuid IN ('${ctx.team_uuid}'))`)
     expect(performance_scope(null, { ...ctx, role: 'ads', team_uuid: 'x' })).toBe('FALSE')
     allowed_batch({ kind: 'orders', team_uuids: [ctx.team_uuid], actor_uuid: ctx.employee_uuid }, ctx)
     denied(() => allowed_batch({ kind: 'orders', team_uuids: [ctx.team_uuid], actor_uuid: 'someone' }, ctx))

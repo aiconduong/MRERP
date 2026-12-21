@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đánh giá 4 source vibe code</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1d2330;--mute:#5b6475;--line:#e3e6ec;--crit:#b42318;--high:#d9480f;--med:#b7791f;--low:#4a6fa5;
+--teeze:#d9480f;--knjsc:#2f9e44;--mrerp:#1c7ed6;--thn:#7048e8}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:28px 32px 8px;max-width:1240px;margin:auto}
+h1{font-size:24px;margin:0 0 4px}
+h2{font-size:18px;margin:0 0 12px}
+h3{font-size:15px;margin:0 0 8px}
+.sub{color:var(--mute);margin:0}
+main{max-width:1240px;margin:auto;padding:8px 32px 48px;display:grid;gap:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:900px){.grid4{grid-template-columns:1fr 1fr}.grid2{grid-template-columns:1fr}}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:14px;border-top:4px solid var(--c)}
+.kpi .n{font-size:13px;color:var(--mute)}
+.kpi .s{font-size:30px;font-weight:600;line-height:1.2}
+.kpi .s small{font-size:13px;color:var(--mute);font-weight:400}
+.kpi .row{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:#f0f2f6;font-weight:600;position:sticky;top:0}
+td.num{text-align:center;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+tr.group td{background:#fafbfc;font-weight:600;color:var(--mute)}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#fff}
+.critical{background:var(--crit)}.high{background:var(--high)}.medium{background:var(--med)}.low{background:var(--low)}
+.s1{background:#fde2e1}.s2{background:#ffe8d6}.s3{background:#fff4d6}.s4{background:#e9f5e1}.s5{background:#d6f0d6}
+.why{display:block;font-weight:400;font-size:12px;color:var(--mute);margin-top:2px;max-width:260px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tabs button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;cursor:pointer;font:inherit}
+.tabs button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+ul{margin:6px 0;padding-left:20px}
+.note{font-size:13px;color:var(--mute)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+</style>
+</head>
+<body>
+<header>
+<h1>Đánh giá 4 source vibe code</h1>
+<p class="sub">Teeze · KNJSC · MRERP · THNSolutions, ngày 12/12/2026. Chỉ đọc mã, không chạy app. Không có khóa hay dữ liệu cá nhân trong báo cáo này.</p>
+</header>
+<main>
+
+<section class="card">
+<h2>Tổng điểm (thang 100)</h2>
+<div class="grid4" id="kpis"></div>
+<p class="note">Điểm = 25% Kiến trúc + 20% Backend + 20% Mở rộng + 35% Bảo mật. "Chủ quan" là điểm tôi tự chấm sau khi đọc. "AI" là trung bình 17 tiêu chí do 4 agent chấm độc lập, không xem điểm của tôi.</p>
+</section>
+
+<section class="grid2">
+<div class="card">
+<h2>Biểu đồ radar theo 4 nhóm (điểm AI, thang 10)</h2>
+<svg id="radar" viewBox="0 0 420 380" width="100%" role="img" aria-label="Radar điểm 4 nhóm của 4 source"></svg>
+<div class="legend" id="legend"></div>
+</div>
+<div class="card">
+<h2>Bảng so sánh nhanh</h2>
+<table id="quick"></table>
+</div>
+</section>
+
+<section class="card">
+<h2>Đủ 17 tiêu chí (điểm AI, thang 10)</h2>
+<p class="note">Rê chuột hoặc đọc dòng chữ nhỏ dưới mỗi điểm để biết lý do. Màu: đỏ ≤ 2, cam ≤ 4, vàng ≤ 6, xanh nhạt ≤ 8, xanh đậm &gt; 8.</p>
+<div style="overflow-x:auto"><table id="criteria"></table></div>
+</section>
+
+<section class="card">
+<h2>Lỗ hổng tìm thấy, theo mức nặng</h2>
+<div class="tabs" id="ftabs"></div>
+<div style="overflow-x:auto"><table id="findings"></table></div>
+<p class="note">Lỗi đánh dấu ✓ là lỗi tôi đã tự mở đúng file và dòng để xác nhận.</p>
+</section>
+
+<section class="card">
+<h2>Kết quả /security-review (MRERP)</h2>
+<p>Skill rà phần đổi trên nhánh <code>codex/people-foundation</code> (code chưa commit: Ghi chú, Lịch, Quản lý Task, tool kho, người giữ page, Sơ đồ tổ chức). Bước 1 tìm được 1 lỗi mức vừa: người được giao Task bỏ được bước duyệt bằng cách xóa loại Task trước khi bấm Xong. Bước 2 lọc báo nhầm chấm <b>7/10</b>, dưới ngưỡng 8, nên lỗi bị loại: đây là lỗi quy trình, không làm lộ dữ liệu hay vượt quyền.</p>
+<p class="note">Giới hạn: skill chỉ rà phần thay đổi, không rà cả repo. Vì vậy lỗi Leader chiếm tài khoản CEO (có từ trước) không nằm trong phạm vi của skill; agent chấm điểm và lần rà trước đã tìm ra lỗi này. Với 3 source còn lại, cùng cách rà được áp qua agent chấm điểm.</p>
+</section>
+
+<section class="card">
+<h2>Điểm mạnh và lời khuyên cho từng source</h2>
+<div class="grid2" id="advice"></div>
+</section>
+
+<section class="card">
+<h2>Phương pháp chấm</h2>
+<table>
+<tr><th>Nguồn</th><th>Dùng vào việc gì</th></tr>
+<tr><td>ISO/IEC 25010</td><td>Khung chất lượng phần mềm: chọn 4 nhóm (kiến trúc / bảo trì, độ tin cậy, hiệu năng / mở rộng, bảo mật).</td></tr>
+<tr><td>Mô hình bảo trì SIG (1–5 sao)</td><td>Tiêu chí B3: kích thước file và hàm, trùng lặp, độ dính giữa các phần.</td></tr>
+<tr><td>Thang A–E của SonarQube</td><td>Ý tưởng "nợ kỹ thuật so với công làm"; dùng để quy đổi thang 1–10.</td></tr>
+<tr><td>OWASP ASVS (L1, L2, L3)</td><td>Nhóm D. Cả 4 app giữ dữ liệu nhân sự, khách hoặc doanh thu nên cần đạt L2.</td></tr>
+<tr><td>CVSS</td><td>Xếp mức nặng của lỗ hổng: nghiêm trọng, cao, vừa, thấp.</td></tr>
+<tr><td>ATAM (SEI)</td><td>Đánh giá kiến trúc theo kịch bản: rủi ro, chỗ không rủi ro, chỗ đánh đổi.</td></tr>
+</table>
+<p class="note">Thang 1–10 dùng chung: 1–2 thiếu hoặc nguy hiểm · 3–4 yếu · 5–6 chạy được nhưng hở nhiều (app vibe code điển hình) · 7–8 chắc, hở nhỏ · 9–10 đạt chuẩn production, có test chứng minh. Điểm chấm bằng đọc mã nên mang tính tham khảo, không thay được kiểm thử xâm nhập thật.</p>
+<p class="note">Tham khảo: SIG Maintainability Model 2024 · SonarQube metrics definition · OWASP ASVS 4.0 · SEI ATAM collection.</p>
+</section>
+
+</main>
+<script>
+const G={A:'Kiến trúc',B:'Backend',C:'Mở rộng',D:'Bảo mật'};
+const W={A:.25,B:.2,C:.2,D:.35};
+const CRIT=[
+['A1','A','Phân lớp, ranh giới module'],['A2','A','Mô hình dữ liệu, database'],['A3','A','Cấu hình, tách môi trường'],['A4','A','Tài liệu, ghi quyết định'],
+['B1','B','Kiểm dữ liệu vào, xử lý lỗi'],['B2','B','Test tự động, CI'],['B3','B','Sức khỏe code'],['B4','B','Gọi dịch vụ ngoài'],
+['C1','C','Database khi tải lớn'],['C2','C','Chạy nhiều bản song song'],['C3','C','Job nền, hàng đợi'],['C4','C','Cache, hiệu năng'],
+['D1','D','Đăng nhập'],['D2','D','Phân quyền ở server'],['D3','D','Bí mật, dữ liệu nhạy cảm'],['D4','D','Dữ liệu vào, file upload'],['D5','D','Hạ tầng, thư viện']];
+const S=[
+{id:'teeze',name:'Teeze',color:'var(--teeze)',hex:'#d9480f',stack:'Node + Express, SQLite, PM2/Docker; không có mã nguồn frontend',loc:'11.4k',tests:'0',ci:'Không',
+ subj:{A:4,B:3,C:3,D:2},
+ ai:{A1:[4,'Route viết SQL trực tiếp; database.js 1.505 dòng ôm cả schema, migration, dữ liệu mẫu'],A2:[4,'SQLite WAL, migration kiểu ALTER bọc try/catch; 9 index cho 74 bảng'],A3:[5,'Có dotenv và .env.example; Dockerfile để NODE_ENV=development'],A4:[3,'Không có README hay tài liệu deploy'],
+ B1:[4,'Kiểm tay, trả nguyên thông báo lỗi nội bộ cho client'],B2:[1,'Không có test, không CI'],B3:[4,'File route lớn, kiểm quyền chép lại từng file, JS không kiểu'],B4:[5,'Ít tích hợp; lỗi thông báo không làm hỏng request'],
+ C1:[4,'SQLite một người ghi, ít index, vòng lặp N+1, danh sách không phân trang'],C2:[2,'Kết nối SSE, cache, giới hạn tần suất, file upload đều nằm trong 1 tiến trình'],C3:[3,'Nhắc việc bằng setInterval trong tiến trình; nhập Excel chạy ngay trong request'],C4:[5,'Có nén và cache 60 giây; danh sách trả về không giới hạn'],
+ D1:[5,'bcrypt, JWT 8 giờ có danh sách thu hồi; nhân viên đã nghỉ vẫn đăng nhập được'],D2:[3,'Nhân viên xem được ứng viên; trưởng nhóm xem được lương toàn công ty'],D3:[1,'File nén kèm .env, mật khẩu admin dạng chữ, database thật, CV ứng viên'],D4:[3,'SQL có tham số; upload nhận mọi đuôi file, phục vụ cùng domain'],D5:[4,'Helmet nhưng tắt CSP; 4 thư viện lỗi mức cao']},
+ findings:[['critical','File nén chứa khóa JWT, mật khẩu admin, database thật và CV ứng viên','tz.rar: backend/.env, tai-khoan-admin.txt, data/, uploads/cv','Ai có file nén là giả được token của mọi người, đăng nhập admin, đọc toàn bộ dữ liệu','Đổi khóa và mật khẩu ngay; coi như dữ liệu đã lộ; chỉ gửi mã nguồn',1],
+ ['high','Mọi nhân viên đăng nhập xem được hồ sơ ứng viên','routes/recruitment.js:277','Gọi lần lượt id ứng viên để lấy tên, SĐT, CV, nhận xét phỏng vấn','Chỉ cho người phụ trách tuyển dụng, giới hạn theo phòng ban',1],
+ ['high','Trưởng nhóm/phòng xem được lương và hồ sơ mọi nhân viên','routes/employees.js:661','Gọi /employees/<id>/stats với id bất kỳ để lấy bảng lương gần nhất','Kiểm phạm vi phòng ban như route chi tiết; không trả lương cho người không phải HR',1],
+ ['high','Upload file HTML chạy được mã độc trên chính domain app','newsfeed.js:9, calendar.js:24, server.js:85','Tải lên file .html rồi gửi link; người mở bị chạy script với quyền của họ','Chỉ nhận đuôi an toàn, tải về dạng attachment, bật CSP',0],
+ ['medium','CV, ảnh CCCD, tài liệu HR không cần đăng nhập vẫn tải được','server.js:85','Đoán tên file theo mốc thời gian để tải','Để ngoài thư mục public, phục vụ qua API có kiểm quyền',0],
+ ['medium','Trưởng phòng xóa được chấm công cả công ty','routes/attendance.js:380','Xóa toàn bộ chấm công một tháng, ảnh hưởng lương','Chỉ admin/HR; giới hạn theo phòng ban',0],
+ ['medium','Nhân viên đã nghỉ vẫn đăng nhập được','routes/auth.js:52','Người cũ giữ quyền truy cập đầy đủ','Chặn đăng nhập khi trạng thái nghỉ, thu hồi token',0]],
+ strengths:['SQL dùng tham số ở mọi nơi','Có chặn HR tự nâng lên admin','Phiếu lương phân quyền tốt, có nhật ký','Đăng xuất thu hồi token; quyền đọc lại từ DB mỗi lần'],
+ advice:['Đổi khóa JWT và mọi mật khẩu admin; không bao giờ đóng gói .env, database, uploads','Thêm kiểm phạm vi cho tuyển dụng, hồ sơ nhân viên, chấm công, kèm test theo vai trò','Đưa file upload ra khỏi thư mục public, bật CSP','Viết test và dựng CI; thay thư viện xlsx']},
+{id:'knjsc',name:'KNJSC',color:'var(--knjsc)',hex:'#2f9e44',stack:'Python Django 5 (server render + HTMX), PostgreSQL, Celery + Redis, Docker',loc:'30.3k',tests:'1.423 hàm test',ci:'Có (pytest + Playwright)',
+ subj:{A:7.5,B:7,C:6.5,D:5},
+ ai:{A1:[7,'Chia app rõ, có lớp services, view mỏng; vài file gần 1.000 dòng'],A2:[7,'PostgreSQL, 72 migration, ràng buộc, khóa dòng; bảng động dùng JSON'],A3:[7,'Cấu hình qua env, tách dev/prod; prod bắt buộc có khóa bí mật'],A4:[8,'README chi tiết, 55 ADR, hướng dẫn deploy; tài liệu hơi nhiều'],
+ B1:[7,'Lỗi nghiệp vụ map rõ 400/403/409; DEBUG tắt mặc định'],B2:[8,'1.423 test gồm ma trận quyền, Playwright, CI trên PR'],B3:[6,'Code viết dồn, vài file rất dài, không kiểm kiểu'],B4:[6,'Ít tích hợp ngoài; cache Redis có timeout'],
+ C1:[7,'Index trigram, phân trang, đã thử tải 100k–300k dòng'],C2:[6,'Phiên trong DB, nhưng cache mặc định theo tiến trình, file trên ổ cục bộ'],C3:[7,'Celery có hàng đợi riêng cho việc nặng'],C4:[7,'Cache Redis và ảnh chụp thống kê, có số đo hiệu năng'],
+ D1:[7,'Hash Django, khóa 15 phút sau 5 lần sai, hết phiên khi rảnh; chưa chặn theo IP'],D2:[7,'Mọi route bắt đăng nhập và lọc theo phạm vi; không tìm thấy IDOR'],D3:[2,'Repo công khai chứa dữ liệu khách thật (tên, SĐT, địa chỉ)'],D4:[8,'ORM, kiểm file bằng magic byte, chống zip bomb, chặn đường dẫn'],D5:[7,'HSTS, cookie an toàn, chống nhúng khung, container không chạy root; chưa có CSP']},
+ findings:[['critical','Repo công khai chứa file Excel ~2.100 dòng khách thật (tên, SĐT, địa chỉ)','docs/tham-khao/vandon-mau.xlsx + ảnh kn-demo','Ai cũng tải được dữ liệu cá nhân khách hàng','Xóa file, xóa khỏi lịch sử Git hoặc chuyển repo về riêng tư; thay bằng dữ liệu giả',1],
+ ['medium','Chỉ khóa theo tài khoản, chưa chặn theo IP khi đăng nhập','core/services/auth_service.py:60','Thử mật khẩu phổ biến trên mọi tài khoản, hoặc cố tình khóa tài khoản người khác','Giới hạn theo IP ở nginx hoặc thư viện',0],
+ ['low','Tài liệu công khai ghi địa chỉ VPS, cổng SSH, user deploy','docs/kiem-chung-phat-hanh-vps-*.md','Cho kẻ xấu đúng mục tiêu để dò SSH','Chuyển sang ghi chú nội bộ',0],
+ ['low','Chưa có CSP','settings/prod.py, nginx','Không có lớp chặn dự phòng nếu xuất hiện XSS','Thêm CSP',0]],
+ strengths:['Mọi route nghiệp vụ bắt đăng nhập và lọc theo phạm vi','Xử lý upload rất cẩn thận','Cấu hình prod chặt: HSTS, cookie an toàn, không chạy root','1.423 test và CI trên PR','Job nặng chạy nền, đã thử tải lớn'],
+ advice:['Xóa ngay file khách thật và ảnh chụp, làm sạch lịch sử Git, coi như sự cố lộ dữ liệu','Chặn đăng nhập theo IP; cân nhắc 2 lớp xác thực cho Admin/CEO','Gỡ thông tin máy chủ khỏi tài liệu công khai','Thêm CSP; chuyển cache sang Redis']},
+{id:'mrerp',name:'MRERP',color:'var(--mrerp)',hex:'#1c7ed6',stack:'Node 22 TypeScript (Fastify, PostgreSQL, Redis, BullMQ) + React/Vite, Caddy + Docker',loc:'81.2k',tests:'192 file test backend, 119 kịch bản E2E',ci:'Có, nhưng chưa chạy test Node',
+ subj:{A:7.5,B:6.5,C:7,D:4.5},
+ ai:{A1:[7,'Chia domain, tách views/services/serializers; view còn chứa SQL'],A2:[6,'PostgreSQL có khóa ngoại, index, khóa dòng; schema chạy tay, không có công cụ migration'],A3:[6,'Env có kiểm khi chạy prod; mật khẩu đặt lại mặc định nằm trong code'],A4:[7,'~150 ADR, runbook; một phần code prod chưa commit'],
+ B1:[7,'Serializer, lỗi trả về thống nhất, 500 không lộ stack'],B2:[5,'192 file test nhưng test Node chưa vào CI; thiếu test phạm vi chuyển Team'],B3:[5,'Có kiểu TS nhưng nhiều lớp giả lập Python, nhiều any, code prod chưa commit'],B4:[7,'Có timeout, chặn SSRF, bộ đọc tách riêng, chữ ký giữa các dịch vụ'],
+ C1:[6,'268 index, phân trang; còn vài vòng lặp N+1'],C2:[7,'Phiên trong PG, giới hạn tần suất trong Redis, API không giữ trạng thái'],C3:[8,'Worker BullMQ chia vai trò, có bộ làm nóng báo cáo'],C4:[6,'Có cache; băm mật khẩu đồng bộ chặn luồng xử lý'],
+ D1:[4,'PBKDF2, CSRF, giới hạn theo tài khoản và IP; nhưng đặt lại mật khẩu dùng chung một mật khẩu đã biết'],D2:[3,'Leader chiếm được tài khoản CEO qua chuyển Team + đặt lại mật khẩu'],D3:[6,'Không có khóa thật trong Git; mật khẩu đặt lại mặc định nằm trong code và tài liệu'],D4:[7,'SQL phần lớn có tham số; kiểm upload bằng đuôi, MIME, magic byte'],D5:[6,'HTTPS, chặn đường nội bộ; chưa có CSP/HSTS, 2 thư viện lỗi mức cao']},
+ findings:[['high','Leader chiếm được tài khoản CEO: chuyển CEO vào Team mình rồi đặt lại mật khẩu','people_domain/views.ts:229, services.ts:394, account_services.ts:40','Leader đăng nhập bằng tài khoản CEO, có toàn quyền nhân sự','Chỉ cho chuyển Team trong phạm vi mình quản; cấm cấp thấp đặt lại mật khẩu cấp cao',1],
+ ['high','HR đặt lại được mật khẩu CEO/Admin về mật khẩu đã biết','account_services.ts:49','HR đăng nhập bằng tài khoản CEO hoặc Admin','Không cho đặt lại tài khoản cấp bằng hoặc cao hơn; cần CEO duyệt',1],
+ ['high','Đặt lại mật khẩu dùng một mật khẩu chung đã biết, không bắt đổi','config/settings.ts:209 (ADR-0099)','Bất kỳ ai biết mật khẩu chung đăng nhập được tài khoản vừa đặt lại','Mật khẩu ngẫu nhiên dùng một lần + bắt đổi lần đầu',1],
+ ['medium','Leader sửa Team và thêm/gỡ Leader của Team khác','people_domain/views.ts:397, 505','Đổi người xem dữ liệu của Team khác','Chỉ cho sửa Team mình dẫn, trừ HR/CEO',0],
+ ['medium','"Xem như" của Admin cho phép ghi trên prod','identity_domain/view_as.ts:61','Phiên Admin bị lộ thì hành động thay bất kỳ ai trong 12 giờ','Chỉ cho xem, hoặc bắt đăng nhập lại',0],
+ ['medium','Code prod không dựng lại được từ Git; test Node chưa vào CI','.github/workflows, các module chưa commit','Không kiểm chứng được bản đang chạy; lỗi quyền lọt lên prod','Commit đủ, build từ Git, chạy vitest trong CI',1],
+ ['low','Bộ lọc HTML của Ghi chú bằng regex, có kẽ hở','notes_domain/views.ts:30','Hiện chưa khai thác được vì editor tự lọc','Dùng thư viện lọc theo danh sách cho phép',0],
+ ['low','Xuất CRM trả SĐT, địa chỉ khách cho mọi vai trò trừ Ads','crm/domain/views.ts:522','Người xem hoặc kế toán tải hàng nghìn dòng dữ liệu khách','Cần quyền đọc liên hệ riêng',0]],
+ strengths:['Đăng nhập chuẩn: PBKDF2, CSRF, giới hạn theo tài khoản và IP, xoay khóa phiên','Ký số giữa các dịch vụ, chống phát lại','CRM không có phiên riêng, kiểm lại với ERP mỗi request','Webhook có token riêng ≥ 40 ký tự','Upload kiểm kỹ; chặn SSRF; worker tách vai trò','~150 ADR, runbook có quay lui'],
+ advice:['Sửa ngay chuỗi quyền nhân sự: giới hạn chuyển Team, cấm đặt lại mật khẩu cấp cao','Thay mật khẩu chung bằng mật khẩu một lần + bắt đổi','"Xem như" chỉ cho xem trên prod','Commit đủ code đang chạy, build image từ Git, đưa test Node vào CI kèm test ma trận quyền','Cập nhật exceljs, thêm CSP/HSTS']},
+{id:'thn',name:'THNSolutions',color:'var(--thn)',hex:'#7048e8',stack:'Vite + React/TS (gói 1 file HTML), Cloudflare Worker + D1, 5 cron đọc POS/FB/Google',loc:'29.5k',tests:'0',ci:'Không',
+ subj:{A:5,B:4,C:6.5,D:5},
+ ai:{A1:[6,'Worker chia module rõ; frontend mang theo nhiều giao diện ERP/CRM chép sang; bundle commit 2 lần'],A2:[5,'Schema có khóa chính, index, upsert; không có migration'],A3:[6,'Bí mật lấy từ env, .dev.vars bị bỏ khỏi Git; cờ OPEN=1 tắt cổng nằm chung env'],A4:[4,'README ngắn; không có tài liệu deploy, bí mật, quyết định'],
+ B1:[5,'Bắt lỗi theo từng tài khoản; tham số /api/sync không được kiểm'],B2:[2,'Không có test, không CI; script e2e trỏ tới file không tồn tại'],B3:[5,'Có kiểu TS nhưng nhiều any, nhiều code chép thừa'],B4:[7,'Có thử lại và chờ lùi, tách lỗi theo tài khoản; thiếu timeout'],
+ C1:[6,'Có index ngày, tính tổng bằng SQL; thiếu vài index'],C2:[7,'Worker không giữ trạng thái, tiến độ lưu trong D1'],C3:[7,'Cron chia lát nhỏ vừa giới hạn gói miễn phí'],C4:[7,'/api/live dựng sẵn mỗi 10 phút; bundle 3,9 MB không cache'],
+ D1:[5,'Một mã truy cập chung; cookie là hash không muối; không giới hạn số lần thử'],D2:[7,'Cổng chặn mọi đường trừ /api/sync (có khóa); thiếu mã truy cập thì đóng'],D3:[4,'Không lộ khóa, nhưng 28 ảnh chụp lộ tên MR ECOM và tên Team thật'],D4:[7,'Truy vấn D1 có tham số, escape dữ liệu khi gắn HTML, chỉ gọi host cố định'],D5:[5,'Cookie an toàn; không có CSP, chống nhúng khung; không audit thư viện']},
+ findings:[['high','Repo công khai có 28 ảnh chụp lộ tên MR ECOM/MRERP và tên Team thật','.impeccable/review/*.png','Người xem repo nối được số liệu demo với công ty thật, phá lớp tên thay thế','git rm thư mục, xóa khỏi lịch sử, thêm vào .gitignore',1],
+ ['medium','Mã truy cập thử được vô hạn','cloud/src/index.ts:36','Gửi song song nhiều lần để đoán mã, mở số liệu doanh thu, chi phí thật','Giới hạn tần suất ở Cloudflare, mã dài ngẫu nhiên',0],
+ ['low','Cookie là hash cố định của mã truy cập','cloud/src/index.ts:24','Cookie lộ dùng được 30 ngày, không thu hồi được','Phiên ký HMAC có hạn',0],
+ ['low','/api/live trả UUID, mã đơn POS thật','cloud/src/tick.ts:104','Giúp truy ngược về hệ thống thật','Đổi tên hoặc băm như với tên người',0],
+ ['low','Khách lạ tiêu hết hạn mức gói miễn phí','wrangler.toml','Bị spam thì demo và cron dừng','Rate-limit/WAF ở Cloudflare',0]],
+ strengths:['Không có khóa trong Git; mọi khóa nằm trong Worker secrets','Tên thật được thay ở phía server ngay trong SQL','Cổng đăng nhập đóng khi thiếu cấu hình, so sánh an toàn theo thời gian','Thiết kế khéo theo giới hạn gói miễn phí'],
+ advice:['Xóa ngay ảnh chụp lộ tên thật và làm sạch lịch sử Git; thêm bước kiểm rò tên trước khi đẩy','Giới hạn số lần thử mã, đổi cookie sang phiên ký có hạn','Không công khai UUID, mã đơn thật','Thêm vài test cho phần ghép mã, cửa sổ POS, cổng đăng nhập + CI']}
+];
+const avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
+function groupAvg(s,g){return avg(CRIT.filter(c=>c[1]===g).map(c=>s.ai[c[0]][0]))}
+function overall(scores){return Math.round(10*Object.keys(W).reduce((t,g)=>t+W[g]*scores[g],0))}
+S.forEach(s=>{s.aiG={};for(const g in G)s.aiG[g]=groupAvg(s,g);s.aiO=overall(s.aiG);s.subO=overall(s.subj);
+ s.count={critical:0,high:0,medium:0,low:0};s.findings.forEach(f=>s.count[f[0]]++)});
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+document.getElementById('kpis').innerHTML=S.map(s=>`<div class="kpi" style="--c:${s.hex}"><div class="n">${s.name}</div>
+<div class="s">${s.subO} <small>chủ quan</small> · ${s.aiO} <small>AI</small></div>
+<div class="row"><span>${s.loc} dòng</span><span>${s.count.critical?`<span class="pill critical">${s.count.critical} nghiêm trọng</span> `:''}${s.count.high?`<span class="pill high">${s.count.high} cao</span>`:''}</span></div></div>`).join('');
+const q=document.getElementById('quick');
+const rows=[['Công nghệ',s=>s.stack],['Số dòng code',s=>s.loc],['Test',s=>s.tests],['CI',s=>s.ci],
+ ...Object.keys(G).map(g=>[`${G[g]} (chủ quan / AI)`,s=>`${s.subj[g]} / ${s.aiG[g].toFixed(1)}`]),
+ ['Tổng (chủ quan / AI)',s=>`<b>${s.subO} / ${s.aiO}</b>`],['Lỗi nghiêm trọng + cao',s=>s.count.critical+s.count.high]];
+q.innerHTML=`<tr><th></th>${S.map(s=>`<th><span class="dot" style="background:${s.hex}"></span>${s.name}</th>`).join('')}</tr>`+rows.map(r=>`<tr><td>${r[0]}</td>${S.map(s=>`<td>${r[1](s)}</td>`).join('')}</tr>`).join('');
+const cls=v=>v<=2?'s1':v<=4?'s2':v<=6?'s3':v<=8?'s4':'s5';
+let html=`<tr><th>Tiêu chí</th>${S.map(s=>`<th>${s.name}</th>`).join('')}</tr>`;let last='';
+CRIT.forEach(c=>{if(c[1]!==last){last=c[1];html+=`<tr class="group"><td>${G[c[1]]} · trọng số ${W[c[1]]*100}%</td>${S.map(s=>`<td class="num">${s.aiG[c[1]].toFixed(1)}</td>`).join('')}</tr>`}
+ html+=`<tr><td>${c[0]} · ${c[2]}</td>${S.map(s=>{const[v,w]=s.ai[c[0]];return `<td class="num ${cls(v)}" title="${esc(w)}">${v}<span class="why">${esc(w)}</span></td>`}).join('')}</tr>`});
+document.getElementById('criteria').innerHTML=html;
+const ORDER={critical:0,high:1,medium:2,low:3},LBL={critical:'Nghiêm trọng',high:'Cao',medium:'Vừa',low:'Thấp'};
+let sel='all';
+function renderF(){const all=S.flatMap(s=>s.findings.map(f=>({s,f}))).filter(x=>sel==='all'||x.s.id===sel).sort((a,b)=>ORDER[a.f[0]]-ORDER[b.f[0]]);
+ document.getElementById('findings').innerHTML=`<tr><th>Mức</th><th>Source</th><th>Lỗ hổng</th><th>Ở đâu</th><th>Kẻ xấu làm được gì</th><th>Cách sửa</th><th>✓</th></tr>`+
+ all.map(({s,f})=>`<tr><td><span class="pill ${f[0]}">${LBL[f[0]]}</span></td><td><span class="dot" style="background:${s.hex}"></span>${s.name}</td><td>${esc(f[1])}</td><td><code>${esc(f[2])}</code></td><td>${esc(f[3])}</td><td>${esc(f[4])}</td><td>${f[5]?'✓':''}</td></tr>`).join('')}
+const ft=document.getElementById('ftabs');
+ft.innerHTML=[['all','Tất cả'],...S.map(s=>[s.id,s.name])].map(([k,l])=>`<button data-k="${k}" aria-pressed="${k==='all'}">${l}</button>`).join('');
+ft.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sel=b.dataset.k;ft.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderF()});
+renderF();
+document.getElementById('advice').innerHTML=S.map(s=>`<div><h3><span class="dot" style="background:${s.hex}"></span>${s.name}</h3>
+<b>Điểm mạnh</b><ul>${s.strengths.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><b>Nên làm, theo thứ tự</b><ol>${s.advice.map(x=>`<li>${esc(x)}</li>`).join('')}</ol></div>`).join('');
+(function(){const svg=document.getElementById('radar'),cx=210,cy=190,R=140,keys=Object.keys(G),n=keys.length;
+ const pt=(i,v)=>{const a=-Math.PI/2+i*2*Math.PI/n;return[cx+Math.cos(a)*R*v/10,cy+Math.sin(a)*R*v/10]};let o='';
+ [2,4,6,8,10].forEach(l=>{o+=`<polygon points="${keys.map((k,i)=>pt(i,l).join(',')).join(' ')}" fill="none" stroke="#e3e6ec"/>`});
+ keys.forEach((k,i)=>{const[x,y]=pt(i,10),[lx,ly]=pt(i,11.6);o+=`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#e3e6ec"/><text x="${lx}" y="${ly}" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#5b6475">${G[k]}</text>`});
+ S.forEach(s=>{o+=`<polygon points="${keys.map((k,i)=>pt(i,s.aiG[k]).join(',')).join(' ')}" fill="${s.hex}" fill-opacity=".12" stroke="${s.hex}" stroke-width="2"/>`});
+ svg.innerHTML=o;document.getElementById('legend').innerHTML=S.map(s=>`<span><i style="background:${s.hex}"></i>${s.name} (${s.aiO})</span>`).join('')})();
+</script>
+</body>
+</html>

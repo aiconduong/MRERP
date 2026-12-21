@@ -34,7 +34,7 @@ async function actorOf(ctx: Ctx): Promise<Actor> {
 interface EventRow {
   uuid: string; title: string; description: string | null; type_id: string | null; start_at: string; end_at: string
   all_day: boolean; location: string | null; meeting_link: string | null; reminder_minutes: number; reminder_sent: boolean
-  created_by_id: string; type_name: string | null; type_color: string | null; creator_name: string | null
+  created_by_id: string; type_name: string | null; type_color: string | null; type_kind: string | null; creator_name: string | null
   recurrence: Recurrence | null
 }
 interface AttachmentRow {
@@ -44,7 +44,7 @@ interface AttachmentRow {
 interface Attendee { user_id: string; status: string; full_name: string; avatar: null }
 
 const EVENT_SELECT = `
-  SELECT ev.*, t.name AS type_name, t.color AS type_color, e.display_name AS creator_name
+  SELECT ev.*, t.name AS type_name, t.color AS type_color, t.kind AS type_kind, e.display_name AS creator_name
   FROM calendar_domain_event ev
   LEFT JOIN calendar_domain_eventtype t ON t.uuid = ev.type_id
   LEFT JOIN people_domain_employee e ON e.uuid = ev.created_by_id`
@@ -85,6 +85,7 @@ function decorate(ev: EventRow, actor: Actor, attendees: Attendee[], attachments
     type_id: ev.type_id,
     type_name: ev.type_name,
     type_color: ev.type_color,
+    type_kind: ev.type_kind,
     start_at: ev.start_at,
     end_at: ev.end_at,
     all_day: ev.all_day ? 1 : 0,
@@ -173,7 +174,8 @@ async function writeFields(body: any, existing: Existing): Promise<Fields | { er
     : { start_at: existing.start_at, end_at: existing.end_at }
   if (range.error !== undefined) return { error: range.error }
   let typeId: string | null = body.type_id !== undefined ? (body.type_id ? asUuid(String(body.type_id)) : null) : existing.type_id
-  if (typeId && !(await db().query('SELECT 1 FROM calendar_domain_eventtype WHERE uuid = $1', [typeId])).rows.length) typeId = null
+  const type = typeId ? (await db().query<{ kind: string | null }>('SELECT kind FROM calendar_domain_eventtype WHERE uuid = $1', [typeId])).rows[0] : undefined
+  if (!type) typeId = null
   let rem = existing.reminder_minutes
   if (body.reminder_minutes !== undefined) {
     const n = Number(body.reminder_minutes)
@@ -185,6 +187,8 @@ async function writeFields(body: any, existing: Existing): Promise<Fields | { er
     if (rr && 'error' in rr) return { error: rr.error }
     recurrence = rr
   }
+  // ADR-0170: each turn of a check-in is one report period, so it always repeats by day, week or month.
+  if (type?.kind === 'checkin' && (!recurrence || recurrence.freq === 'days')) return { error: 'Check-in phải lặp lại theo ngày, tuần hoặc tháng' }
   const description = body.description !== undefined ? (body.description ? String(body.description) : null) : existing.description
   return {
     title: clip(title, 200), allDay, typeId, rem, description,
@@ -224,8 +228,8 @@ async function send(recipient: string, title: string, body: string, eventId: str
 const fail = (message: string) => validationError(message)
 
 // ---------------------------------------------------------------- types
-interface TypeRow { uuid: string; name: string; color: string; sort_order: number; created_by_id: string | null; created_at: string }
-const typeJson = (t: TypeRow) => ({ id: t.uuid, name: t.name, color: t.color, sort_order: t.sort_order, created_by: t.created_by_id, created_at: drfDateTime(t.created_at) })
+interface TypeRow { uuid: string; name: string; color: string; sort_order: number; created_by_id: string | null; created_at: string; kind: string | null }
+const typeJson = (t: TypeRow) => ({ id: t.uuid, name: t.name, color: t.color, sort_order: t.sort_order, kind: t.kind, created_by: t.created_by_id, created_at: drfDateTime(t.created_at) })
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/
 
 async function typesList(ctx: Ctx) {
@@ -264,6 +268,7 @@ async function typesUpdate(ctx: Ctx) {
 async function typesDelete(ctx: Ctx) {
   const actor = await actorOf(ctx)
   if (!actor.admin) throw permissionDenied('Không có quyền xoá loại lịch')
+  if ((await db().query("SELECT 1 FROM calendar_domain_eventtype WHERE uuid = $1 AND kind = 'checkin'", [ctx.params.id])).rows.length) throw fail('Loại Check-in đi cùng Báo cáo, không xoá được')
   const used = Number((await db().query<{ c: number }>('SELECT count(*)::int AS c FROM calendar_domain_event WHERE type_id = $1', [ctx.params.id])).rows[0].c)
   await db().query('DELETE FROM calendar_domain_eventtype WHERE uuid = $1', [ctx.params.id]) // events keep type_id NULL (ON DELETE SET NULL)
   return { ok: true, affected_events: used }

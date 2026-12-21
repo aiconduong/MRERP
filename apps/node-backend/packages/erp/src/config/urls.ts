@@ -8,6 +8,7 @@ import { CRMContextView, CRMGrantView } from '../people_domain/crm_bridge.js'
 import { RewardsCRMContextView } from '../rewards_domain/crm_context.js'
 import { AutomationContextView } from '../people_domain/crm_automation.js'
 import { ArchivedEmployeeView } from '../people_domain/archived_profiles.js'
+import { HireSourcesView } from '../people_domain/hire_sources.js'
 import { register as recruitment_public } from '../recruitment_domain/public_urls.js'
 import { register as performance_domain } from '../performance_domain/urls.js'
 import { register as mock_identity } from '../mock_identity/urls.js'
@@ -24,7 +25,9 @@ import { register as approval_domain } from '../approval_domain/urls.js'
 import { register as calendar_domain } from '../calendar_domain/urls.js'
 import { register as taskboard_domain } from '../taskboard_domain/urls.js'
 import { register as notes_domain } from '../notes_domain/urls.js'
+import { register as clock_domain } from '../clock_domain/urls.js'
 import { register as docs_domain } from '../docs_domain/urls.js'
+import { register as report_domain } from '../report_domain/urls.js'
 
 /** urlpatterns. s: the process settings (mock_identity decides at build time whether debug/switch/ exists). */
 export function register(app: App, s?: ErpSettings): void {
@@ -35,6 +38,7 @@ export function register(app: App, s?: ErpSettings): void {
   app.mount('/api/v1/integrations/crm/rewards-context/', RewardsCRMContextView)
   app.mount('/api/v1/people/access/crm/', CRMGrantView)
   app.mount('/api/v1/people/employees/archived/', ArchivedEmployeeView)
+  app.mount('/api/v1/people/employees/hire-sources/', HireSourcesView)
   recruitment_public(app) // api/v1/public/recruitment/
   performance_domain(app) // api/v1/performance/
   // admin/ , api/schema/ , api/docs/ : not ported.
@@ -52,7 +56,9 @@ export function register(app: App, s?: ErpSettings): void {
   calendar_domain(app) // api/v1/calendar/ (ADR-0145)
   taskboard_domain(app) // api/v1/taskboard/ (ADR-0145)
   notes_domain(app) // api/v1/notes/ (ADR-0146)
+  clock_domain(app) // api/v1/attendance-clock/ (ADR-0154)
   docs_domain(app) // api/v1/docs/ (ADR-0152)
+  report_domain(app) // api/v1/reports/ (ADR-0170)
 }
 
 /** The same map as a list of module registrations (for createApp callers that take register functions). */

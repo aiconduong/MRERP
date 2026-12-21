@@ -142,3 +142,6 @@ docs/tai-khoan-debug.local.txt
 # Internal handoff with infrastructure details; keep local only.
 /HANDOFF_*.md
 .claude/settings.local.json
+
+# Scratch copy of node-backend, not for commit
+apps/node-backend/.s2-rel-test/

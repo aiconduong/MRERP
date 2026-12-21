@@ -1,0 +1,6 @@
+{
+  "name": "@mrerp/stock-tool",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "tsx src/main.ts", "trial": "tsx src/trial.ts" }
+}

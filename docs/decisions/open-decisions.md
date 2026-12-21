@@ -35,6 +35,7 @@ Mọi mục trong phần **Đang mở** có trạng thái **Chưa quyết địn
 | OD-33 | Thông báo tự động cho HR và Leader khi có mã Ads lạ đang tiêu tiền hoặc camp của người đã nghỉ còn chạy: kênh, người nhận, tần suất ([ADR-0102](0102-new-and-former-staff-in-reports.md) chỉ nhắc trong báo cáo) | CRM requirements, integration, operations |
 | OD-32 | Đọc kho tài nguyên theo Team từ ASSETCONTROL cho Yêu cầu chính thức: API chỉ đọc phía ASSETCONTROL, xác thực service ERP→ASSETCONTROL, ghép mã loại tài nguyên, tần suất ảnh chụp, hiển thị khi cũ hoặc lỗi | Approval requirements, ecosystem integration, security, operations |
 | OD-35 | Mã workspace Webcake thật của từng khóa Team: Webcake không gửi mã workspace trong đơn, nên khóa Team Trend đang ghi chung 144218 với EDU. Ai nhập mã, kiểm thế nào, và có sửa lại dữ liệu đã ghi không | CRM data, integration, operations ([ADR-0105](0105-webcake-delivery-rejection-log.md)) |
+| OD-37 | API chung cho cả hệ sinh thái (ERP, CRM, MRE Trello…): một cổng chung hay từng cặp ký khóa như ADR-0048; ai cấp khóa, xoay khóa thế nào; cách ghi chi phí trên thẻ Trello cho bảng Test ([ADR-0157](0157-test-ranking-cost-tie-break-and-trello-name.md)) | Integration, identity, operations |
 
 ## Chi tiết các nhóm cần duyệt sớm
 

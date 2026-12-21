@@ -1,5 +1,6 @@
 // Port of crm_domain/webcake_order_attribution.py.
 // Per-receipt Ads evidence. Never changes a page owner or an accepted order.
+import { works_in } from './people_teams.js'
 import { currentDb, now } from '@mrerp/core'
 import { parse_qs, urlsplit } from '../../../core/src/extra/crm-core-urllib.js'
 import { pySplitJoin } from '../../../core/src/extra/crm-sales-py.js'
@@ -308,7 +309,7 @@ export async function evaluate(row: any, c: Record<string, any>, ctx: any): Prom
       // Deduplicate aliases of the same UUID before matching a name.
       const matches = recognized(raw.campaign_name, refs)
       const person = matches.size === 1 ? [...matches.values()][0] : null
-      const same = person ? owners.size === 1 && owners.has(JSON.stringify([person.uuid, person.team_uuid])) : false
+      const same = person ? owners.size > 0 && works_in(person).filter(t => owners.has(JSON.stringify([person.uuid, t]))).length === owners.size : false
       if (!person || (owners.size && !same)) {
         evidence.error = 'ads_identity_unverified'; return evidence
       }
@@ -358,6 +359,20 @@ export async function policy_for(row: any, c: Record<string, any>, ctx: any, evi
     // Only a code nobody of the Team holds: a code two people share stays for a reviewer (never guessed).
     // A code of someone in another Team stays for a reviewer too (a shared POS shop, a moved person).
     const owners = (await references(ctx, c.team_uuid)).filter(e => upperStrip(e.code) === code)
+    // ADR-0148 (user 09/12/2026): no code, or a code nobody holds in ERP (BỘT, TIN, 187…), counts for the person who
+    // holds the order's page, when that person works in the Team now. A reviewer's choice already won above.
+    if (['missing_ads_code', 'radio_identity_unverified'].includes(evidence.error) && !pyTruthy(evidence.radio) && !owners.length
+        && !(code && await company_code(ctx, code))) {
+      const { holder_of, page_of } = await import('./page_owner.js')
+      const holder = await holder_of(c.team_uuid, page_of(row.payload))
+      const person = holder ? (ctx?.employees ?? []).find((e: any) => pyStr(e.uuid) === holder && pyStr(e.team_uuid ?? null) === pyStr(c.team_uuid)) : null
+      if (person) {
+        const policy = structuredClone(c)
+        const ref = (await references(ctx, c.team_uuid)).filter(e => e.uuid === pyStr(person.uuid)).at(-1) // last = the Ads code, as for a chosen person
+        Object.assign(policy.report_binding, { employee_uuid: pyStr(person.uuid), employee_code: ref?.code ?? '', attribution_key: 'employee:' + pyStr(person.uuid) })
+        return policy
+      }
+    }
     if (CODE_HOLDS.has(evidence.error) && !pyTruthy(evidence.radio) && usable_code(code) && !owners.length
         && !(await company_code(ctx, code))) {
       const policy = structuredClone(c)

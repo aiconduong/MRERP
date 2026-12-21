@@ -246,7 +246,14 @@ export function parse_hr_month(book: XlWorkbook, header: RegExp, metrics: readon
 }
 
 /** Observations, not disciplinary decisions. Missing punches are not zero. */
-export function timing(punches: unknown, workdays: unknown) {
+const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+/** Late after `rule.late_after` and early before `rule.early_before` (minutes of the day). Default = the HR month sheet's
+ *  08:03 / 17:30; Chấm công passes its own Thiết lập (vào ca + cho phép muộn, hết ca). */
+/** Shift rule in minutes of the day. am_end / pm_start / pm_late_after (phone clock, ADR-0154 17/12) turn on half days:
+  * in at or after am_end = morning off (late counted from pm_late_after); out at or before pm_start = afternoon off
+  * (early counted to am_end). Without them (HR Excel) the day is one shift as before. */
+export type ShiftRule = { late_after: number; early_before: number; am_end?: number; pm_start?: number; pm_late_after?: number }
+export function timing(punches: unknown, workdays: unknown, rule: ShiftRule = { late_after: 483, early_before: 1050 }, leaveOff: 'am' | 'pm' | null = null) {
   const raw: unknown[] = Array.isArray(punches) ? [...punches] : []
   while (raw.length < 6) raw.push(null)
   const clock = (value: unknown): XlTime | null => (pyTruthy(value) ? XlTime.fromisoformat(value) : null)
@@ -260,10 +267,16 @@ export function timing(punches: unknown, workdays: unknown) {
     [0, 2, 4].some(i => (parsed[i] !== null) !== (parsed[i + 1] !== null))
   missing = missing || (!ins.length && PyDecimal.from(pyTruthy(workdays) ? workdays : '0').gt(0))
   const minutes = (t: XlTime) => PyDecimal.of(BigInt(t.hour * 60 + t.minute)).add(PyDecimal.of(BigInt(t.second)).div(60n))
+  const halves = rule.am_end !== undefined && rule.pm_start !== undefined
+  const amEnd = rule.am_end ?? 720, pmStart = rule.pm_start ?? 810, pmLate = rule.pm_late_after ?? pmStart + (rule.late_after - 480)
+  const amOff = leaveOff === 'am' || (halves && !!first && first.hour * 60 + first.minute >= amEnd)
+  const pmOff = leaveOff === 'pm' || (halves && !!last && last.hour * 60 + last.minute <= pmStart)
+  const off = amOff && pmOff ? 'both' : amOff ? 'am' : pmOff ? 'pm' : null
   return {
     first_in: first ? first.isoformat() : null, last_out: last ? last.isoformat() : null,
-    late_minutes: first ? pyMax(PyDecimal.of(0n), minutes(first).sub(483n)).toString() : null,
-    early_minutes: last ? pyMax(PyDecimal.of(0n), PyDecimal.of(1050n).sub(minutes(last))).toString() : null,
-    missing_punch: missing, rule: '08:03/17:30-v1',
+    late_minutes: first ? pyMax(PyDecimal.of(0n), minutes(first).sub(BigInt(amOff ? pmLate : rule.late_after))).toString() : null,
+    early_minutes: last ? pyMax(PyDecimal.of(0n), PyDecimal.of(BigInt(pmOff ? amEnd : rule.early_before)).sub(minutes(last))).toString() : null,
+    missing_punch: missing, rule: rule.late_after === 483 && rule.early_before === 1050 ? '08:03/17:30-v1' : `${hhmm(rule.late_after)}/${hhmm(rule.early_before)}-v1`,
+    ...(halves || leaveOff ? { off } : {}),
   }
 }

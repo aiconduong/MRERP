@@ -6,7 +6,7 @@ import { type Employee, employee_profile } from './models.js'
 
 // User-confirmed 18/11/2026 (ADR-0084): a Leader edits only these fields of their own Team members.
 // ADR-0121 (user 02/12/2026): the Ads code too ("HR và Leader").
-export const LEADER_EDIT_FIELDS = new Set(['display_name', 'job_title', 'market', 'rank', 'ads_code'])
+export const LEADER_EDIT_FIELDS = new Set(['display_name', 'job_title', 'second_job_title', 'market', 'rank', 'ads_code'])
 
 type UserArg = RequestUser | (Record<string, any> & { isAuthenticated?: boolean; is_active?: boolean; is_superuser?: boolean; id: number | null; hasPerm?(p: string): boolean })
 
@@ -42,6 +42,10 @@ export async function visible_employee_queryset(user: UserArg): Promise<Employee
   return { where: `(${q.where}) AND ${not_admin_sql()}`, params: q.params }
 }
 
+/** SQL condition: employee `e` works in one of the Teams of this subquery, as main or second Team (ADR-0168). */
+export const works_in_sql = (teams: string, alias = 'e'): string =>
+  `(${alias}.team_id IN (${teams}) OR EXISTS (SELECT 1 FROM people_domain_extrateam wx WHERE wx.employee_id = ${alias}.uuid AND wx.team_id IN (${teams})))`
+
 async function scope_employee_queryset(user: UserArg): Promise<EmployeeQuery> {
   const actor = await get_actor_employee(user)
   if ((user as any).is_superuser || hasPerm(user, VIEW_HR_DETAIL)) {
@@ -50,11 +54,12 @@ async function scope_employee_queryset(user: UserArg): Promise<EmployeeQuery> {
   if (hasPerm(user, VIEW_COMPANY_DIRECTORY)) {
     // Leader sees only the Teams they lead (ADR-0084), plus themself.
     return {
-      where: '(e.team_id IN (SELECT tl.team_id FROM people_domain_teamleadership tl WHERE tl.leader_id = $1) OR e.uuid = $1)',
+      where: `(${works_in_sql('SELECT tl.team_id FROM people_domain_teamleadership tl WHERE tl.leader_id = $1')} OR e.uuid = $1)`,
       params: [actor.uuid],
     }
   }
-  if (actor.team_id) return { where: 'e.team_id = $1', params: [actor.team_id] }
+  // ADR-0168: the colleagues of both Teams for someone who works in two.
+  if (actor.team_id) return { where: works_in_sql('SELECT $1::uuid UNION SELECT ax.team_id FROM people_domain_extrateam ax WHERE ax.employee_id = $2'), params: [actor.team_id, actor.uuid] }
   return { where: 'e.uuid = $1', params: [actor.uuid] }
 }
 

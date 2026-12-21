@@ -2,11 +2,9 @@
 import { createHash } from 'node:crypto'
 import { isIP } from 'node:net'
 import { ANONYMOUS, type Ctx, type Middleware, type Out, currentCache, currentDb, logout, respond } from '@mrerp/core'
-import { getActorEmployee, mustChangePassword } from '../platform/identity.js'
+import { getActorEmployee, mustChangePassword, nativeSessionAlive, startNativeSession, touchNativeSession } from '../platform/identity.js'
 import { settings } from '../config/settings.js'
 
-export const MAX_AGE = 8 * 60 * 60
-export const IDLE_AGE = 30 * 60
 export const PASSWORD_PATH = '/api/v1/people/employees/me/change-password/'
 
 /** time.time() */
@@ -63,23 +61,16 @@ export async function check_login_rate(request: Ctx, username: string): Promise<
 }
 
 /** start_session(request) */
-export function start_session(request: Ctx): void {
-  const now = time()
-  request.session.set('native_started', now)
-  request.session.set('native_seen', now)
-  request.session.setExpiry(MAX_AGE)
-}
+export const start_session = (request: Ctx): void => startNativeSession(request)
 
 export const NativeSessionMiddleware: Middleware = async (request, next) => {
   if (settings().IDENTITY_MODE !== 'native' || !request.user.isAuthenticated) return next()
   const now = time()
-  const started = request.session.get('native_started') ?? 0
-  const seen = request.session.get('native_seen') ?? 0
   let actor = null
   let valid = false
   try {
     actor = await getActorEmployee(request)
-    valid = typeof started === 'number' && typeof seen === 'number' && 0 <= now - started && now - started < MAX_AGE && 0 <= now - seen && now - seen < IDLE_AGE
+    valid = nativeSessionAlive(request, now)
   } catch (e) {
     if ((e as any)?.status !== 403) throw e
     valid = false
@@ -96,10 +87,7 @@ export const NativeSessionMiddleware: Middleware = async (request, next) => {
     return respond(403, { detail: 'Cần đổi mật khẩu trước khi tiếp tục.', code: 'password_change_required' })
   }
   // Polling the session endpoint does not keep idle sessions alive.
-  if (request.path !== '/api/v1/auth/session/' && now - (seen as number) >= 60) {
-    request.session.set('native_seen', now)
-    request.session.setExpiry(Math.max(1, Math.trunc(MAX_AGE - (now - (started as number)))))
-  }
+  if (request.path !== '/api/v1/auth/session/') touchNativeSession(request, now)
   const response = await next()
   if (request.path.startsWith('/api/v1/auth/')) response.headers['cache-control'] = 'no-store'
   return response

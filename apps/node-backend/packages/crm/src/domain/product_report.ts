@@ -11,7 +11,7 @@ import { selected_unit, platform_q } from './ads_units.js'
 import { type Catalog, load_catalog, lookup, resolve_campaign, resolve_webcake } from './product_mapping.js'
 import { dates, summarize_report } from './sheet_metrics.js'
 import { sales_amount, vnd, webcake_shipping, rate_config } from './sales_amount.js'
-import { remember } from './request_memo.js'
+import { remember, request_memo } from './request_memo.js'
 import { daily_ratio_available } from './report_ratios.js'
 import { project_products, scale_value } from './mkt_sales_display.js'
 
@@ -122,6 +122,11 @@ export interface SalesRow {
 /** Only orders actually contributing to MKT; overlapping historical cells stay historical.
  * Python yields (row, reference, amount, complete[, payload]); the list is returned here. */
 export async function sales_rows(base: any, team: string, period: string[], catalog: Catalog | any[], payloads = false): Promise<any[][]> {
+  // 17/12/2026: one request memo for the whole read, so the Team's code owners are read once, not once per person.
+  return request_memo(() => _sales_rows(base, team, period, catalog, payloads))
+}
+
+async function _sales_rows(base: any, team: string, period: string[], catalog: Catalog | any[], payloads: boolean): Promise<any[][]> {
   // ADR-0128: the Team's "Chưa nhận diện" row (no person uuid) carries the orders of codes nobody holds.
   const fix = await import('./ads_code_fix.js')
   const UNASSIGNED: string = fix.UNASSIGNED
@@ -138,7 +143,9 @@ export async function sales_rows(base: any, team: string, period: string[], cata
     }
   }
   // ADR-0122: orders counted under an Ads code count for whoever holds the code now.
-  const sources: string[] = [...await fix.sources_of(team, employees)].map(String)
+  // The "Chưa nhận diện" marker is not a person uuid: its orders come in through the stand-ins sources_of adds (17/12/2026 fix).
+  const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
+  const sources: string[] = [...await fix.sources_of(team, employees)].map(String).filter(isUuid)
   const db = currentDb()
   const start = period[0], end = period[period.length - 1]
   let where = `o.state = 'accepted' AND b.reporting_enabled AND b.team_uuid = $1 AND b.employee_uuid = ANY($2::uuid[]) AND o.date BETWEEN $3 AND $4`
@@ -157,22 +164,29 @@ export async function sales_rows(base: any, team: string, period: string[], cata
     source: { organization_id: v.organization_id, display_id: v.display_id, page_name: v.page_name, pk: Number(v.source_id) },
     shipping: { normalized: { version: v.n_version ?? null, shipping: v.n_shipping ?? null }, shipping_fee: v.shipping_fee ?? null },
   }))
-  const inbox = new Map<string, any>()
-  for (const r of (await db.query<any>(
-    `SELECT organization_id, page_id, display_id, payload FROM crm_domain_webcakewebhookinbox
-      WHERE team_uuid = $1 AND employee_uuid = ANY($2::uuid[]) AND source_day BETWEEN $3 AND $4`, [team, sources, start, end])).rows) {
-    inbox.set(`${r.organization_id}\u0000${String(r.page_id)}\u0000${r.display_id}`, r.payload)
-  }
   const inbox_key = (row: SalesRow) => `${row.source.organization_id}\u0000${row.binding.page_id}\u0000${row.source.display_id}`
   const targets = new Map<string, string>()
   const target = async (e: string) => {
     if (!targets.has(e)) targets.set(e, String(await fix.target_of(team, e)))
     return targets.get(e)!
   }
-  const needed: number[] = []
-  for (const row of rows) {
-    if (active.has(cellKey(await target(row.binding.employee_uuid), row.date)) && !inbox.has(inbox_key(row))) needed.push(row.source.pk)
+  // 17/12/2026: only the orders of counted cells need a payload; the period's other webhook payloads are not loaded.
+  const counted: SalesRow[] = []
+  for (const row of rows) if (active.has(cellKey(await target(row.binding.employee_uuid), String(row.date)))) counted.push(row)
+  const inbox = new Map<string, any>()
+  for (let i = 0; i < counted.length; i += 2000) {
+    const part = counted.slice(i, i + 2000)
+    for (const r of (await db.query<any>(
+      `SELECT w.organization_id, w.page_id, w.display_id, w.payload FROM crm_domain_webcakewebhookinbox w
+         JOIN unnest($5::text[], $6::uuid[], $7::text[]) AS k(organization_id, page_id, display_id)
+           ON w.organization_id = k.organization_id AND w.page_id = k.page_id AND w.display_id = k.display_id
+        WHERE w.team_uuid = $1 AND w.employee_uuid = ANY($2::uuid[]) AND w.source_day BETWEEN $3 AND $4`,
+      [team, sources, start, end, part.map(r => String(r.source.organization_id)), part.map(r => r.binding.page_id), part.map(r => String(r.source.display_id))])).rows) {
+      inbox.set(`${r.organization_id}\u0000${String(r.page_id)}\u0000${r.display_id}`, r.payload)
+    }
   }
+  const needed: number[] = []
+  for (const row of counted) if (!inbox.has(inbox_key(row))) needed.push(row.source.pk)
   const details = new Map<number, any>()
   for (let i = 0; i < needed.length; i += 2000) {
     for (const r of (await db.query<any>('SELECT id, details FROM crm_domain_webcakesourceorder WHERE id = ANY($1::bigint[])', [needed.slice(i, i + 2000)])).rows) {
@@ -184,9 +198,8 @@ export async function sales_rows(base: any, team: string, period: string[], cata
     rates[month] = await remember(['sales-rate', String(team), month], () => rate_config(team, month))
   }
   const out: any[][] = []
-  for (const row of rows) {
-    const eid = await target(row.binding.employee_uuid), day = String(row.date)
-    if (!active.has(cellKey(eid, day))) continue
+  for (const row of counted) {
+    const day = String(row.date)
     const k = inbox_key(row)
     let payload: any
     if (inbox.has(k)) payload = inbox.get(k)

@@ -67,25 +67,31 @@ const normCode = (code: unknown) => pySplit(pyStr(code).toUpperCase()).join(' ')
 
 export type Owner = (name: string) => Promise<any>
 
-/** Name -> employee resolver with the same code rule (and historical codes) as Facebook campaigns. */
-export async function owners(ctx: any, team: unknown): Promise<Owner> {
+/** The Team's people with every Ads code they own (ERP code, history, CRM code table), and everyone readable. */
+export async function owner_references(ctx: any, team: unknown): Promise<{ people: any[]; refs: any[] }> {
   const { source_references } = await import('./campaign_identity.js')
-  const { recognizable } = await import('./campaigns.js')
-  const { canonical_name } = await ads_code_fix()
   // Plan approved 20/11/2026: people who left keep the costs of the days they ran (codes are never reissued).
   const people: any[] = [...(Object.hasOwn(ctx, 'performance_employees') ? ctx.performance_employees : (ctx.employees ?? [])), ...(ctx.former_employees ?? [])]
-  let refs = people.filter(e => pyStr(e.team_uuid ?? null) === String(team) && pyTruthy(e.code))
+  const refs = people.filter(e => pyStr(e.team_uuid ?? null) === String(team) && pyTruthy(e.code))
   const by_uuid = new Map(refs.map(e => [pyStr(e.uuid), e]))
   // User 20/11/2026: Ads codes on campaign names (TULT, DONGNT…) are mapped to the Team's people in CRM.
   const aliases = (await currentDb().query<{ code: string; team_uuid: string; employee_uuid: string }>(
     'SELECT code, team_uuid, employee_uuid FROM crm_domain_adscodealias')).rows
-  refs = [...(await source_references(refs)), ...aliases
+  return { people, refs: [...(await source_references(refs)), ...aliases
     .filter(a => String(a.team_uuid) === String(team) && by_uuid.has(String(a.employee_uuid)))
-    .map(a => ({ ...by_uuid.get(String(a.employee_uuid)), code: a.code }))]
+    .map(a => ({ ...by_uuid.get(String(a.employee_uuid)), code: a.code }))] }
+}
+
+/** Name -> employee resolver with the same code rule (and historical codes) as Facebook campaigns. */
+export async function owners(ctx: any, team: unknown): Promise<Owner> {
+  const { recognizable } = await import('./campaigns.js')
+  const { canonical_name } = await ads_code_fix()
+  const { people, refs } = await owner_references(ctx, team)
   // ERP codes (MRE…) of another Team's person: those campaigns are not this Team's (left out entirely).
   // User 26/11/2026: another Team's Ads code table no longer counts here (each Team has its own; GIANG in
   // Malaysia never hides Trend's GIANG campaigns).
-  const elsewhere = new Set(people.filter(e => pyTruthy(e.code) && pyStr(e.team_uuid ?? null) !== String(team)).map(e => normCode(e.code)))
+  const here = new Set(people.filter(e => pyStr(e.team_uuid ?? null) === String(team)).map(e => pyStr(e.uuid))) // ADR-0168: in two Teams, this one too
+  const elsewhere = new Set(people.filter(e => pyTruthy(e.code) && !here.has(pyStr(e.uuid))).map(e => normCode(e.code)))
   const cache = new Map<string, any>()
 
   return async (name: string) => {

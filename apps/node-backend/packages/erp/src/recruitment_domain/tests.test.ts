@@ -42,6 +42,27 @@ async function _create_application() {
 describe('RecruitmentApiTests', () => {
   beforeEach(setUp)
 
+  // ADR-0153: without a JD a request needs only the position name, and the approved post is public with no deadline.
+  it('test_request_without_jd_sends_with_a_name_and_is_posted', async () => {
+    await d.login('leader.demo')
+    const blank = await c().post('/api/v1/recruitment/requests/', { team_uuid: alpha.uuid, title: '', headcount: 1, submit: true })
+    expect(blank.status).toBe(400)
+    const sent = await c().post('/api/v1/recruitment/requests/', { team_uuid: alpha.uuid, title: 'Nhân viên kế toán', headcount: 2, submit: true })
+    expect(sent.status).toBe(201)
+    expect(sent.json.status).toBe('pending')
+
+    c().logout()
+    await d.login('hr.demo')
+    const reviewed = await c().post(`/api/v1/recruitment/requests/${sent.json.uuid}/review/`, { decision: 'approved', note: '' })
+    expect(reviewed.status).toBe(200)
+    c().logout()
+    const list = await c().get('/api/v1/public/recruitment/openings/')
+    expect(list.status).toBe(200)
+    const job = (list.json.results ?? list.json).find((j: any) => j.title === 'Nhân viên kế toán')
+    expect(job).toBeTruthy()
+    expect((await c().get(`/api/v1/public/recruitment/openings/${job.slug}/`)).status).toBe(200)
+  })
+
   it('test_leader_request_requires_hr_approval_and_is_team_scoped', async () => {
     await d.login('leader.demo')
     const response = await c().post('/api/v1/recruitment/requests/', { team_uuid: alpha.uuid, title: 'Content Creator', headcount: 2, justification: 'Mở rộng Team' })

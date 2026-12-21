@@ -3,6 +3,8 @@
 // detail, detail actions. Not ported: the format-suffix variants (<route>.json) the DefaultRouter also adds.
 import { type App, defineView } from '@mrerp/core'
 import { ActualAttendanceViewSet, AttendanceImportViewSet } from './actual_attendance.js'
+import { CompanyDayViewSet } from './company_days.js'
+import { RemoteGrantViewSet } from './remote.js'
 import { TeamAttendanceViewSet } from './team_attendance.js'
 import { AttendanceViewSet, LeaveRequestViewSet } from './views.js'
 
@@ -27,6 +29,13 @@ export function register(app: App): void {
   app.mount(`${P}requests/calendar/`, LeaveRequestViewSet.calendar)
   app.mount(`${P}requests/<pk>/`, LeaveRequestViewSet.detail)
   app.mount(`${P}requests/<pk>/review/`, LeaveRequestViewSet.review)
+  app.mount(`${P}requests/<pk>/cancel/`, LeaveRequestViewSet.cancel)
+  // ADR-0164: Ngày nghỉ chung (HR / CEO)
+  app.mount(`${P}company-days/`, CompanyDayViewSet.list)
+  app.mount(`${P}company-days/<pk>/`, CompanyDayViewSet.detail)
+  // ADR-0164: Làm remote (the Leader opens a day first)
+  app.mount(`${P}remote-grants/`, RemoteGrantViewSet.list)
+  app.mount(`${P}remote-grants/<pk>/`, RemoteGrantViewSet.detail)
   // router.register("attendance", AttendanceViewSet, basename="attendance")
   app.mount(`${P}attendance/`, AttendanceViewSet.list)
   app.mount(`${P}attendance/adjust/`, AttendanceViewSet.adjust)

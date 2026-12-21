@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kho · THN Solutions</title><link rel="stylesheet" href="app.css"><link rel="icon" href="logo.png?thn"></head><body>
+<div id="gate" hidden><img src="logo.png?thn" alt="" width="48" height="48"><h1>Kho</h1><p class="error" role="alert"></p><a id="erp" class="main" href="/">Mở ERP</a></div>
+<div id="app" hidden>
+  <header id="bar">
+    <div class="ps"><button id="brand" class="brand" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="products"><img src="logo.png?thn" alt="" width="32" height="32"><span><b>THN Solutions</b><small>Kho</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><nav id="products" class="ps-menu" aria-label="Sản phẩm THN" hidden><p aria-hidden="true">Sản phẩm THN</p><a class="ps-item" href="../#erp" target="_blank" rel="noopener" aria-label="THN ERP (mở tab mới)"><span class="ps-ico"><img src="cube-erp.svg" alt=""></span><span class="ps-t"><b>THN ERP</b><small>Nhân sự, yêu cầu, lịch</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a><a class="ps-item" href="../#crm" target="_blank" rel="noopener" aria-label="THN CRM (mở tab mới)"><span class="ps-ico crm"><img src="cube-erp.svg" alt=""></span><span class="ps-t"><b>THN CRM</b><small>Đơn hàng, chi phí QC</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a><a class="ps-item cur" href="./" aria-current="page"><span class="ps-ico"><img src="logo.png?thn" alt=""></span><span class="ps-t"><b>THN Kho</b><small>Tồn kho, đơn, đối soát</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></a></nav></div>
+    <select id="team" hidden></select>
+    <nav id="tabs" aria-label="Mục"></nav>
+    <span id="when"></span>
+    <div id="who"><button id="me" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="roles"><span class="av" aria-hidden="true"></span><span id="name"></span></button><div id="roles" role="menu" hidden></div></div>
+  </header>
+  <main>
+    <div class="head"><h1 id="title" class="sr"></h1><nav id="subs" aria-label="Màn"></nav><button id="add" class="main"></button></div>
+    <div class="tools"><div id="teams" class="seg" role="group" aria-label="Team"></div><span id="dates"><select id="span" aria-label="Thời gian"></select><input id="day_from" type="date" aria-label="Từ ngày"><input id="day_to" type="date" aria-label="Đến ngày"></span><label id="findbox" class="find"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 .01 0M16 16l4.5 4.5"/></svg><input id="find" type="search" aria-label="Tìm"></label></div>
+    <div id="chips"></div>
+    <form id="pos" hidden><select name="team" aria-label="Team"></select><input name="key" type="password" autocomplete="off" placeholder="Dán khóa POS" aria-label="Khóa POS" required><select name="shop" aria-label="Shop" hidden></select><button class="main"></button><button type="button" id="cancel">Hủy</button><p class="error" role="alert"></p></form>
+    <div id="top"></div>
+    <div class="box"><table><thead id="head"></thead><tbody id="rows"></tbody></table><button id="more" class="quiet" hidden></button></div>
+  </main>
+</div>
+<div id="toast" role="status" hidden></div>
+<dialog id="detail"><div></div></dialog>
+<dialog id="edit"><form><h2></h2><div></div><p class="error" role="alert"></p><footer><button type="button" class="danger"></button><button type="button" id="shut">Hủy</button><button class="main">Lưu</button></footer></form></dialog>
+<dialog id="ask"><p></p><form method="dialog"><button value="">Không</button><button value="yes" class="danger"></button></form></dialog>
+<script src="app.js"></script></body></html>

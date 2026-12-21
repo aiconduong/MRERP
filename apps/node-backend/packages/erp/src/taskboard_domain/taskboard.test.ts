@@ -11,7 +11,7 @@ import { register, runTaskDeadlineReminders } from './urls.js'
 const B = '/api/v1/taskboard'
 const SCHEMA = fileURLToPath(new URL('../../../../schema/', import.meta.url))
 const sql = (f: string) => readFileSync(SCHEMA + f, 'utf8')
-const testDb = () => pgliteDb([sql('erp.sql'), sql('erp-reference.sql'), 'SET search_path = public; ' + sql('erp-work.sql')])
+const testDb = () => pgliteDb([sql('erp.sql'), sql('erp-reference.sql'), 'SET search_path = public; ' + sql('erp-work.sql'), sql('erp-todo.sql'), sql('erp-todo-detail.sql')])
 
 function multipart(name: string, data: Buffer) {
   const boundary = 'BoUnDaRytaskboardtest'
@@ -119,6 +119,19 @@ describe('taskboard_domain', () => {
     await as('chi')
     expect((await t.client.get(up.json.url)).status).toBe(403)
     expect((await t.client.delete(`${B}/tasks/${task.id}/attachments/${up.json.id}/`)).status).toBe(403)
+  })
+
+  // Security review 18/12/2026: an assignee dropped the approval type (or the group) first, then set done with no review.
+  it('an assignee cannot drop the approval type or the group to skip review', async () => {
+    const { g, type } = await approvalGroup()
+    const task = await newTask({ group_id: g.id, type_id: type.id, assignee_ids: [emp.binh] })
+    await as('binh')
+    expect((await t.client.put(`${B}/tasks/${task.id}/`, { type_id: null })).status).toBe(403)
+    expect((await t.client.put(`${B}/tasks/${task.id}/`, { group_id: null })).status).toBe(403)
+    expect((await t.client.put(`${B}/tasks/${task.id}/`, { type_id: null, status: 'done' })).status).toBe(403)
+    expect((await t.client.put(`${B}/tasks/${task.id}/`, { status: 'done' })).json.status).toBe('review')
+    await as('anna')
+    expect((await t.client.put(`${B}/tasks/${task.id}/`, { type_id: null })).status).toBe(200)
   })
 
   it('approval type: assignee done goes to review, owner approves; members see group tasks', async () => {

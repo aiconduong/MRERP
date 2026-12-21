@@ -23,3 +23,6 @@ export const CHANGE_EMPLOYMENT_STATUS = 'people_domain.change_employment_status'
 export const IMPORT_EXPORT_EMPLOYEE = 'people_domain.import_export_employee'
 export const VIEW_ADMIN_PANEL = 'people_domain.view_people_admin_panel'
 export const MANAGE_ACCESS = 'people_domain.manage_people_access'
+// ADR-0161: HCNS work that used to check the "People HR" group name, and moving someone into a role with sensitive rights.
+export const HR_OPERATIONS = 'people_domain.hr_operations'
+export const ASSIGN_SENSITIVE_ROLE = 'people_domain.assign_sensitive_role'

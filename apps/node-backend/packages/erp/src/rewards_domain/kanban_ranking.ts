@@ -161,6 +161,9 @@ export interface TestRankingRow {
   employee_code: string
   display_name: string
   win_count: number
+  /** User 16/12/2026: same number of win codes → lower test cost per win code ranks higher. Null when no win card carries a cost. */
+  test_cost: number | null
+  cost_per_win: number | null
   rank: number
   teams: { team_uuid: string; team_name: string; win_count: number }[]
 }
@@ -174,6 +177,7 @@ export async function aggregate(data: any, config: any, month: string): Promise<
   const people = new Map((await db.query<Employee>('SELECT * FROM people_domain_employee ORDER BY employee_code')).rows.map(e => [e.uuid, e]))
   const teams = new Map((await db.query<Team>('SELECT * FROM people_domain_team ORDER BY name')).rows.map(t => [t.uuid, t]))
   const counts = new Map<string, number>() // key: JSON [employee_id, team_id]
+  const costs = new Map<string, { sum: number; cards: number }>() // key: employee_id; only win cards whose projection carries a cost
   const pending = new Map<string, number>()
   const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1)
   const seen = new Map<string, unknown>()
@@ -196,21 +200,33 @@ export async function aggregate(data: any, config: any, month: string): Promise<
     const employee_id = py_get(py_item(config, 'authors'), author)
     if (!py_in(employee_id, people)) { bump(pending, 'unmapped_employee'); continue }
     bump(counts, JSON.stringify([employee_id, team_id]))
+    // Optional "cost" (VND, read from the Trello card by MREKANBAN). Absent or null means the card states no cost.
+    const cost = (card as Record<string, unknown>).cost
+    if (cost !== undefined && cost !== null) {
+      if (typeof cost !== 'number' || !Number.isFinite(cost) || cost < 0 || cost > 1e12) throw new PyValueError('invalid cost')
+      const c = costs.get(employee_id) ?? { sum: 0, cards: 0 }
+      c.sum += cost; c.cards += 1; costs.set(employee_id, c)
+    }
   }
   const totals = new Map<string, number>()
   const pairs = [...counts.entries()].map(([k, count]) => { const [p, t] = JSON.parse(k) as [string, string]; return { p, t, count } })
   for (const { p, count } of pairs) totals.set(p, (totals.get(p) ?? 0) + count)
+  const perWin = (p: string) => { const c = costs.get(p); return c && c.cards ? Math.round(c.sum / c.cards) : null }
+  // Fewer wins lose; on equal wins the lower cost per win code wins, people without a cost come after those with one.
+  const byCost = (a: string, b: string) => { const x = perWin(a), y = perWin(b); return x === y ? 0 : x === null ? 1 : y === null ? -1 : x - y }
   const ordered = [...totals.keys()].sort((a, b) =>
-    (totals.get(b)! - totals.get(a)!) || py_cmp(people.get(a)!.employee_code, people.get(b)!.employee_code) || py_cmp(a, b))
+    (totals.get(b)! - totals.get(a)!) || byCost(a, b) || py_cmp(people.get(a)!.employee_code, people.get(b)!.employee_code) || py_cmp(a, b))
   const sortedPairs = [...pairs].sort((x, y) => py_cmp(x.p, y.p) || py_cmp(x.t, y.t))
   const rows: TestRankingRow[] = []
-  let previous: number | null = null, rank = 0
+  let previous: string | null = null, rank = 0
   for (const pk of ordered) {
-    if (totals.get(pk) !== previous) rank += 1
-    previous = totals.get(pk)!
+    const key = JSON.stringify([totals.get(pk), perWin(pk)])
+    if (key !== previous) rank += 1
+    previous = key
     const person = people.get(pk)!
     rows.push({
-      employee_uuid: pk, employee_code: person.employee_code, display_name: person.display_name, win_count: totals.get(pk)!, rank,
+      employee_uuid: pk, employee_code: person.employee_code, display_name: person.display_name, win_count: totals.get(pk)!,
+      test_cost: costs.get(pk)?.sum ?? null, cost_per_win: perWin(pk), rank,
       teams: sortedPairs.filter(x => x.p === pk).map(x => ({ team_uuid: x.t, team_name: teams.get(x.t)!.name, win_count: x.count })),
     })
   }

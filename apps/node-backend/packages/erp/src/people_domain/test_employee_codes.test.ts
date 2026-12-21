@@ -45,14 +45,14 @@ describe('EmployeeCodeTests', () => {
   })
 
   it('test_create_uses_assigned_number_and_derives_username', async () => {
-    const result = await t.client.post('/api/v1/people/employees/', { employee_code: 'mre123', create_account: true })
+    const result = await t.client.post('/api/v1/people/employees/', { employee_code: 'mre123', display_name: 'Nhân sự MRE123', create_account: true })
     expect(result.status).toBe(201)
     expect(result.json.username).toBe('MRE123')
     expect(result.json.employee_code).toBe('MRE123')
   })
 
   it('test_create_cannot_supply_unrelated_username', async () => {
-    const result = await t.client.post('/api/v1/people/employees/', { employee_code: 'MRE123', username: 'another.login' })
+    const result = await t.client.post('/api/v1/people/employees/', { employee_code: 'MRE123', display_name: 'Nhân sự MRE123', username: 'another.login' })
     expect(result.status).toBe(400)
     expect((await t.db.query(`SELECT 1 FROM people_domain_employee WHERE employee_code = 'MRE123'`)).rows).toHaveLength(0)
   })

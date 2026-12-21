@@ -22,6 +22,7 @@ export interface SessionResponse {
   csrf_cookie_name?: string
   debug_available?: boolean
   must_change_password?: boolean
+  profile_confirmed?: boolean
   authenticated: boolean
   username?: string
   employee_uuid?: string | null

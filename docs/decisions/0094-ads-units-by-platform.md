@@ -66,3 +66,14 @@ Người dùng, 01/12/2026: "Sửa theo phương án 2", rồi "Chuyển theo n�
 - Số liệu từ Sheet kế toán (các tháng trước khi chuyển sang Webcake) không có mã click, nên vẫn theo người.
 - Team không tách khối và bảng gộp cả Team: không đổi.
 - Code: `ads_units.report_order_unit` / `unit_sellers`, `webcake_reporting.apply_report_sales`, `product_report.unit_orders`, `cpqc._report_cpqc`. Test: `test_platform_sales.py`.
+
+## Bổ sung 18/12/2026 (rà soát phân quyền, người dùng: "Sửa tiếp")
+
+Bốn chỗ trước đây bỏ qua khối của người xem, nay theo đúng khối:
+
+- Chi tiết doanh số (`reports/revenue-trace/`): chỉ đơn của khối.
+- Bản ghi chi phí, xuất chi phí và báo cáo mặc định (`costs/`, `exports/costs/`, `reports/`): theo cột nền tảng; nền tảng không rõ thì theo chức danh người.
+- Hiệu suất tháng (`performance/`): đơn và chi phí theo khối; số đã xác nhận không có nền tảng nên theo chức danh.
+- Báo cáo Sheet (`report_source=sheet`): theo chức danh người, vì Sheet không có mã click.
+
+Leader, Test và CEO không đổi. Test: `ads_units.test.ts`.

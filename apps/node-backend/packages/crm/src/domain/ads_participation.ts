@@ -1,5 +1,6 @@
 // crm_domain/ads_participation.py — who of a report/ranking is an Ads person (ERP position, never CRM permissions).
 import { currentDb } from '@mrerp/core'
+import { PyDecimal } from '../../../core/src/extra/crm-sheet-a-pydecimal.js'
 
 // ERP positions (ADR-0084): platform-specific Ads titles plus the legacy label until HR re-assigns.
 export const ADS_TITLES = new Set(['Ads Facebook', 'Ads Shopee', 'Ads Google', 'Ads TikTok', 'Nhân sự chạy Ads'])
@@ -40,14 +41,69 @@ export function filter_ads_ranking(payload: any, ctx: Record<string, any> | null
 
 /** Leaders of these Teams who own a code in their Team's Ads code table. */
 export async function code_owning_leaders(ctx: Record<string, any>, teams: Set<string>): Promise<Set<string>> {
-  const leaders = new Map<string, string>()
+  const leaders = new Map<string, string>() // `${uuid}|${team}` -> uuid
   for (const e of refsOf(ctx)) {
-    if (e['rank'] === 'leader' && teams.has(String(e['team_uuid']))) leaders.set(String(e['uuid']), String(e['team_uuid']))
+    if (e['rank'] === 'leader' && teams.has(String(e['team_uuid']))) leaders.set(`${e['uuid']}|${e['team_uuid']}`, String(e['uuid']))
   }
   if (!leaders.size) return new Set()
   const owners = (await currentDb().query(`SELECT team_uuid, employee_uuid FROM crm_domain_adscodealias
-    WHERE team_uuid = ANY($1::uuid[]) AND employee_uuid = ANY($2::uuid[])`, [[...new Set(leaders.values())], [...leaders.keys()]])).rows
-  return new Set(owners.filter((r: any) => leaders.get(String(r.employee_uuid)) === String(r.team_uuid)).map((r: any) => String(r.employee_uuid)))
+    WHERE team_uuid = ANY($1::uuid[]) AND employee_uuid = ANY($2::uuid[])`, [[...teams], [...new Set(leaders.values())]])).rows
+  return new Set(owners.filter((r: any) => leaders.has(`${r.employee_uuid}|${r.team_uuid}`)).map((r: any) => String(r.employee_uuid)))
+}
+
+const truthyValue = (v: unknown) => v !== null && v !== undefined && v !== false && v !== 0 && v !== ''
+const lastKey = (r: any) => String(r['key'] ?? '').split('/').at(-1)!
+const isUnassigned = (r: any) => ['__unassigned__', 'unassigned'].includes(lastKey(r))
+const hasSales = (r: any) => Number(r['count'] ?? 0) > 0
+  || (r['value'] !== null && r['value'] !== undefined && !PyDecimal.of(String(r['value'])).isZero())
+const addValue = (a: unknown, b: unknown) => (a === null || a === undefined ? PyDecimal.of(0) : PyDecimal.of(String(a)))
+  .add(PyDecimal.of(String(b))).toString()
+
+/** User 09/12/2026 ("Làm luôn"): a whole-Team table lists every number its totals hold. An ERP person whose title is
+ * not an Ads title (e.g. "Test") but who has orders keeps a row; orders of a code no ERP profile holds (the Sheet's
+ * "Chưa nhận diện · CODE" people) join the Team's "Chưa nhận diện" row. Totals were already counting them. */
+export function keep_sales_rows(report: Record<string, any>, ctx: Record<string, any>, allowed: Set<string>): Record<string, any> {
+  const people: any[] = report['groups']?.['employee_uuid'] ?? []
+  const daily: any[] = report['groups']?.['employee_date'] ?? []
+  const erp = new Set([...refsOf(ctx), ...(ctx['former_employees'] ?? [])].map((e: any) => String(e['uuid'])))
+  const fold = new Set<string>()
+  for (const p of people) {
+    if (isUnassigned(p) || allowed.has(String((p['employee_uuid'] || p['key']) ?? 'None'))) continue
+    if (!daily.some(r => r['key'] === p['key'] && hasSales(r))) continue
+    if (p['employee_uuid'] && erp.has(String(p['employee_uuid']))) allowed.add(String(p['employee_uuid']))
+    else fold.add(String(p['key']))
+  }
+  if (!fold.size) return report
+  const groups = { ...report['groups'] }
+  const outPeople = people.map(p => ({ ...p }))
+  const outDaily = daily.map(r => ({ ...r }))
+  const unassignedOf = new Map<string, any>()
+  for (const p of outPeople) if (isUnassigned(p)) unassignedOf.set(String(p['team_uuid']), p)
+  const cellOf = new Map<string, any>()
+  for (const r of outDaily) if (isUnassigned(r)) cellOf.set(`${r['team_uuid']}\u0000${r['date']}`, r)
+  for (const r of outDaily) {
+    if (!fold.has(String(r['key'])) || !hasSales(r)) continue
+    const team = String(r['team_uuid'])
+    let person = unassignedOf.get(team)
+    if (!person) {
+      person = { key: `${team}/__unassigned__`, team_uuid: team, employee_uuid: null, name: 'Chưa nhận diện', employee_code: '', count: null, value: null }
+      unassignedOf.set(team, person)
+      outPeople.push(person)
+    }
+    let cell = cellOf.get(`${team}\u0000${r['date']}`)
+    if (!cell) {
+      cell = { key: person['key'], team_uuid: team, employee_uuid: null, name: person['name'], employee_code: '', date: r['date'], count: null, value: null, ad_cost: null }
+      cellOf.set(`${team}\u0000${r['date']}`, cell)
+      outDaily.push(cell)
+    }
+    for (const target of [cell, person]) {
+      if (r['count'] !== null && r['count'] !== undefined) target['count'] = Number(target['count'] ?? 0) + Number(r['count'])
+      if (r['value'] !== null && r['value'] !== undefined) target['value'] = addValue(target['value'], r['value'])
+    }
+  }
+  groups['employee_uuid'] = outPeople
+  groups['employee_date'] = outDaily
+  return { ...report, groups }
 }
 
 export async function filter_ads_report(report: Record<string, any>, ctx: Record<string, any> | null = null): Promise<Record<string, any>> {
@@ -64,6 +120,7 @@ export async function filter_ads_report(report: Record<string, any>, ctx: Record
     // ADR-0122: an ERP person a Leader added as a report tab keeps a row, whatever the job title.
     const { allowed_targets } = await import('./report_tabs.js')
     for (const team of teams) for (const e of await allowed_targets(ctx, team)) allowed!.add(String(e))
+    if (ctx['role'] !== 'ads' || truthyValue(ctx['team_read_access'])) report = keep_sales_rows(report, ctx, allowed!)
   }
   // Totals and per-day aggregates intentionally retain the excluded person's cost.
   const groups: Record<string, any> = { ...report['groups'] }

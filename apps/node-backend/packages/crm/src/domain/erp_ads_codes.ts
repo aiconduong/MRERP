@@ -48,7 +48,7 @@ export function wanted(ctx: any): [Set<string>, Map<string, string>] | null {
   for (const key of ['employees', 'performance_employees', 'former_employees']) {
     for (const e of (truthy(ctx?.[key]) ? ctx[key] : []) as any[]) {
       if (truthy(e?.uuid) && truthy(e?.team_uuid)) {
-        const id = pyStr(e.uuid)
+        const id = pair(pyStr(e.uuid), pyStr(e.team_uuid)) // ADR-0168: a person of two Teams holds the code in both
         if (!people.has(id)) people.set(id, e)
       }
     }

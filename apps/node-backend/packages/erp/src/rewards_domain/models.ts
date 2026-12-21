@@ -18,6 +18,9 @@ export const StarLedgerEntry_EntryType = {
   hold: 'Giữ sao đổi quà',
   refund: 'Hoàn sao đổi quà',
   gift: 'Được tặng sao',
+  gift_sent: 'Tặng sao',
+  opening: 'Sao mở ví',
+  allowance: 'Sao hằng tháng',
 } as const
 export const EntryType = StarLedgerEntry_EntryType
 
@@ -125,6 +128,7 @@ export interface StarSettings {
   monthly_give: number
   max_per_gift: number
   vnd_per_star: number
+  opening_stars: number
   updated_at: string
   updated_by_id: number | null
 }

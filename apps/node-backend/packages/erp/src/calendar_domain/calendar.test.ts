@@ -15,7 +15,7 @@ const B = '/api/v1/calendar'
 const SCHEMA = fileURLToPath(new URL('../../../../schema/', import.meta.url))
 const sql = (f: string) => readFileSync(SCHEMA + f, 'utf8')
 // erp.sql clears search_path (pg_dump); erp-work.sql uses unqualified names, so select public before it.
-const testDb = () => pgliteDb([sql('erp.sql'), sql('erp-reference.sql'), 'SET search_path = public; ' + sql('erp-work.sql'), sql('erp-calendar-repeat.sql'), sql('erp-docs.sql')])
+const testDb = () => pgliteDb([sql('erp.sql'), sql('erp-reference.sql'), 'SET search_path = public; ' + sql('erp-work.sql'), sql('erp-calendar-repeat.sql'), sql('erp-docs.sql'), sql('erp-calendar-checkin.sql'), sql('erp-calendar-checkin.sql')]) // twice: running it again changes nothing
 
 function multipart(files: { name: string; data: Buffer; type: string }[], field = 'files') {
   const boundary = 'BoUnDaRycalendartest'
@@ -76,7 +76,7 @@ describe('calendar_domain', () => {
   it('creator makes an event, invitee is notified and sees it; outsider cannot list, see, edit or delete', async () => {
     await as('anna')
     const ev = await newEvent({ attendee_ids: [emp.binh, emp.anna, emp.admin, emp.left, 'not-a-uuid'], location: ' Phòng 1 ', meeting_link: 'meet.google.com/abc' })
-    expect(Object.keys(ev)).toEqual(['id', 'title', 'description', 'type_id', 'type_name', 'type_color', 'start_at', 'end_at', 'all_day', 'location',
+    expect(Object.keys(ev)).toEqual(['id', 'title', 'description', 'type_id', 'type_name', 'type_color', 'type_kind', 'start_at', 'end_at', 'all_day', 'location',
       'meeting_link', 'reminder_minutes', 'created_by', 'creator_name', 'creator_avatar', 'attendees', 'attachments', 'attachment_count', 'is_owner',
       'can_edit', 'my_status', 'recurrence'])
     expect(ev).toMatchObject({ created_by: emp.anna, creator_name: 'Anna', is_owner: 1, can_edit: 1, my_status: 'accepted', all_day: 0,
@@ -208,7 +208,7 @@ describe('calendar_domain', () => {
   it('event types are managed by admin only', async () => {
     await as('anna')
     const types = (await t.client.get(`${B}/types/`)).json
-    expect(types.map((x: any) => x.name)).toEqual(['Họp', 'Phỏng vấn', 'Đào tạo', 'Deadline', 'Sự kiện', 'Khác'])
+    expect(types.map((x: any) => x.name)).toEqual(['Họp', 'Phỏng vấn', 'Đào tạo', 'Check-in', 'Deadline', 'Sự kiện', 'Khác'])
     expect((await t.client.post(`${B}/types/`, { name: 'Mới' })).json.detail).toBe('Không có quyền thêm loại lịch')
     expect((await t.client.put(`${B}/types/${types[0].id}/`, { name: 'Mới' })).json.detail).toBe('Không có quyền sửa loại lịch')
     expect((await t.client.delete(`${B}/types/${types[0].id}/`)).json.detail).toBe('Không có quyền xoá loại lịch')
@@ -222,7 +222,7 @@ describe('calendar_domain', () => {
     await as('hr')
     expect((await t.client.post(`${B}/types/`, { name: ' ' })).json.detail).toBe('Nhập tên loại lịch')
     const created = (await t.client.get(`${B}/types/`)).json.at(-1)
-    expect(created.sort_order).toBe(8)
+    expect(created.sort_order).toBe(9)
     expect((await t.client.put(`${B}/types/${created.id}/`, { name: '' })).json.detail).toBe('Tên loại lịch không được trống')
     expect((await t.client.put(`${B}/types/${randomUUID()}/`, { name: 'x' })).json.detail).toBe('Không tìm thấy')
     const upd = await t.client.put(`${B}/types/${created.id}/`, { color: '#112233' })
@@ -231,6 +231,28 @@ describe('calendar_domain', () => {
     const del = await t.client.delete(`${B}/types/${types[0].id}/`)
     expect(del.json).toEqual({ ok: true, affected_events: 1 })
     expect((await t.client.get(`${B}/events/${ev.id}/`)).json.type_id).toBeNull()
+  })
+
+  it('a check-in always repeats by day, week or month; its type cannot be deleted', async () => {
+    await as('anna')
+    const types = (await t.client.get(`${B}/types/`)).json, checkin = types.find((x: any) => x.kind === 'checkin')
+    expect(types.filter((x: any) => x.kind).map((x: any) => x.name)).toEqual(['Check-in'])
+    const MUST = 'Check-in phải lặp lại theo ngày, tuần hoặc tháng'
+    const base = { title: 'Check-in', start_at: '2026-12-10T09:00', end_at: '2026-12-10T10:00', type_id: checkin.id }
+    for (const recurrence of [undefined, null, { freq: 'days', days: [1, 3] }]) {
+      const r = await t.client.post(`${B}/events/`, { ...base, recurrence })
+      expect(r.status).toBe(400); expect(r.json.detail).toBe(MUST)
+    }
+    for (const freq of ['daily', 'weekly', 'monthly']) expect(await newEvent({ type_id: checkin.id, recurrence: { freq } })).toMatchObject({ type_kind: 'checkin', recurrence: { freq } })
+    const ev = await newEvent({ type_id: checkin.id, recurrence: { freq: 'weekly' } })
+    expect((await t.client.put(`${B}/events/${ev.id}/`, { recurrence: null })).json.detail).toBe(MUST)
+    expect((await t.client.put(`${B}/events/${ev.id}/`, { title: 'Đổi tên' })).status).toBe(200)
+    expect((await t.client.put(`${B}/events/${ev.id}/`, { type_id: null, recurrence: null })).json).toMatchObject({ type_kind: null, recurrence: null })
+    const plain = await newEvent()
+    expect((await t.client.put(`${B}/events/${plain.id}/`, { type_id: checkin.id })).json.detail).toBe(MUST)
+    await as('hr')
+    expect((await t.client.delete(`${B}/types/${checkin.id}/`)).json.detail).toBe('Loại Check-in đi cùng Báo cáo, không xoá được')
+    expect((await t.client.put(`${B}/types/${checkin.id}/`, { color: '#112233' })).json).toMatchObject({ color: '#112233', kind: 'checkin' })
   })
 
   it('files: creator or admin uploads, attendees download, outsiders cannot; delete removes the file', async () => {

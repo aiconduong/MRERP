@@ -11,7 +11,8 @@
 import { type DjangoCache, Out, currentCache, currentDb, respond } from '@mrerp/core'
 import { pyJsonDumps, sha256hex } from '../../../core/src/extra/crm-cpqc-py.js'
 import { fromIsoDate } from '../../../core/src/extra/crm-facebook-helpers.js'
-import { cacheGet, cacheSet, encodeValue, header, reportCacheEnabled, uuids } from '../../../core/src/extra/crm-reports-py.js'
+import { gunzipSync, gzipSync } from 'node:zlib'
+import { cacheGet as plainGet, encodeValue, header, reportCacheEnabled, uuids } from '../../../core/src/extra/crm-reports-py.js'
 import { report_snapshot } from './report_snapshot.js'
 import { remember } from './request_memo.js'
 
@@ -61,7 +62,8 @@ export const SALES_ROW_FIELDS = ['pk', 'binding_id', 'date', 'state', 'reason', 
   'source__details__normalized__version', 'source__details__normalized__shipping', 'source__details__shipping_fee'] as const
 
 /** 26/11/2026 load test: PostgreSQL digests the month's sales rows and returns one short value; any change of any row
- * still changes the key. `where`/`params` select crm_domain_webcakereportorder rows aliased `o`. */
+ * still changes the key. `where`/`params` select crm_domain_webcakereportorder rows aliased `o`. 18/12/2026: rows are
+ * joined in id order (sorting by their JSON text took 1.4 s for Thailand's month, by id 0.4 s). */
 export async function sales_fingerprint(rows: { where: string; params: unknown[] }): Promise<[string, number, string]> {
   const sql = `SELECT o.id, o.binding_id, o.date, o.state, o.reason, o.amount, o.currency, o.revision, o.updated_at,
       s.details #> '{normalized,version}' AS source__details__normalized__version,
@@ -70,9 +72,25 @@ export async function sales_fingerprint(rows: { where: string; params: unknown[]
     FROM crm_domain_webcakereportorder o JOIN crm_domain_webcakesourceorder s ON s.id = o.source_id
     WHERE ${rows.where} ORDER BY o.id`
   const r = (await currentDb().query<{ count: number; digest: string }>(
-    `SELECT count(*)::int AS count, md5(coalesce(string_agg(row_to_json(t)::text, chr(10) ORDER BY row_to_json(t)::text), '')) AS digest FROM (${sql}) t`,
+    `SELECT count(*)::int AS count, md5(coalesce(string_agg(row_to_json(t)::text, chr(10) ORDER BY t.id), '')) AS digest FROM (${sql}) t`,
     rows.params)).rows[0]
   return ['pg-md5-v1', Number(r.count), r.digest]
+}
+
+/** 18/12/2026: CRM Redis has a 96 MB cap with noeviction, and a busy Team's cost report is 2.5 MB with a key that
+ * changes every few seconds. Values above COMPRESS_FROM bytes are kept gzipped (an older image reads them as a miss). */
+const GZIP_PREFIX = 'mrerp-gz1:'
+const COMPRESS_FROM = 256 * 1024
+async function cacheGet(key: string, cache: DjangoCache = currentCache()): Promise<any> {
+  const raw = await cache.get(key)
+  if (typeof raw !== 'string' || !raw.startsWith(GZIP_PREFIX)) return plainGet(key, { ...cache, get: async () => raw })
+  let text: string
+  try { text = gunzipSync(Buffer.from(raw.slice(GZIP_PREFIX.length), 'base64')).toString('utf8') } catch { return undefined }
+  return plainGet(key, { ...cache, get: async () => text })
+}
+async function cacheSet(key: string, value: unknown, timeout: number, cache: DjangoCache = currentCache(), encoded = encodeValue(value)): Promise<void> {
+  const stored = encoded.length > COMPRESS_FROM ? GZIP_PREFIX + gzipSync(encoded, { level: 1 }).toString('base64') : encoded
+  await cache.set(key, stored, timeout)
 }
 
 /** Team readers with an identical scope may share one published result (ADR-0081). */
@@ -128,7 +146,7 @@ export function cached_report(method: ReportMethod | null | undefined, options: 
     if (!reportCacheEnabled()) return toOut(await call_method(method!, view, request))
     const ctx = request.auth ?? {}
     const kwargs = request.params ?? {}
-    const fields = ['role', 'team_uuid', 'teams', 'employees', 'performance_employees', 'former_employees', 'write_teams',
+    const fields = ['role', 'team_uuid', 'own_team_uuids', 'teams', 'employees', 'performance_employees', 'former_employees', 'write_teams',
       'team_read_access', 'can_read_contacts', 'company_scope', 'scope_version', 'mkt_sales_gross',
       'unit_scope'] // ADR-0092: a viewer limited to one Ads unit never shares a whole-Team result
     const scope: Record<string, any> = {}
@@ -239,6 +257,7 @@ export function cached_report(method: ReportMethod | null | undefined, options: 
     }
     const cache: DjangoCache = currentCache()
     const cached = (value: unknown) => respond(200, value, { 'Cache-Control': 'private, no-store' })
+    let owns_lock = false
     try {
       let value = await cacheGet(key, cache)
       if (value !== undefined && value !== null) return cached(value)
@@ -246,27 +265,37 @@ export function cached_report(method: ReportMethod | null | undefined, options: 
         const previous = await cacheGet(latest_key, cache)
         if (previous !== undefined && previous !== null) return cached({ ...previous, stale_report: true })
       }
-      if (!(await cache.add(key + ':lock', 1, 10))) {
+      if (await cache.add(key + ':lock', 1, 10)) owns_lock = true
+      else {
         const until = performance.now() + 2000
         while (performance.now() < until) {
           await sleep(50)
           value = await cacheGet(key, cache)
           if (value !== undefined && value !== null) return cached(value)
+          // The builder finished without keeping a value (too large, an error): work it out here at once.
+          if ((await cache.get(key + ':lock')) === null) break
         }
       }
     } catch {
       // An unavailable optimization never changes authorization.
     }
-    const response = toOut(await call_method(method!, view, request))
-    if (response.status === 200) {
-      try {
-        if (Buffer.byteLength(encodeValue(response.body), 'utf8') <= max_bytes) {
-          await cacheSet(key, response.body, ttl, cache)
-          if (stale_ttl > 0) await cacheSet(latest_key, response.body, stale_ttl, cache)
+    let response: Out
+    try {
+      response = toOut(await call_method(method!, view, request))
+      if (response.status === 200) {
+        try {
+          const encoded = encodeValue(response.body)
+          if (Buffer.byteLength(encoded, 'utf8') <= max_bytes) {
+            await cacheSet(key, response.body, ttl, cache, encoded)
+            if (stale_ttl > 0) await cacheSet(latest_key, response.body, stale_ttl, cache, encoded)
+          }
+        } catch {
+          // never fail a report on the cache
         }
-      } catch {
-        // never fail a report on the cache
       }
+    } finally {
+      // 18/12/2026: a lock left for its 10 s made every next reader wait 2 s when no value was kept.
+      if (owns_lock) await cache.delete(key + ':lock').catch(() => undefined)
     }
     response.headers['Cache-Control'] = 'private, no-store'
     return response
@@ -279,9 +308,13 @@ export function cached_report(method: ReportMethod | null | undefined, options: 
 }
 
 /** Only the explicitly versioned Facebook/Sheet report, not mutable CRUD reports. */
+/** 18/12/2026: Thailand's month of the cost report is 2.5 MB; under the old 512 KB budget it was never kept, not even as
+ * the viewer's last table, so every open worked it out again (3-4.6 s). */
+export const STATISTICS_MAX_BYTES = 4 * 1024 * 1024
+
 export function cached_statistics(method: ReportMethod): CachedMethod {
   // The key fingerprints every published input, so a longer ttl cannot serve old numbers.
-  const cached = cached_report(method, { ttl: 600, shared: true, stale_ttl: STALE_SECONDS, stale_opt_in: true })
+  const cached = cached_report(method, { ttl: 600, shared: true, stale_ttl: STALE_SECONDS, stale_opt_in: true, max_bytes: STATISTICS_MAX_BYTES })
   return async function read(...args: any[]): Promise<Out> {
     const [view, request] = view_request(args)
     if ((query_params(request) ?? {}).report_source !== 'facebook_sheet') return toOut(await call_method(method, view, request))

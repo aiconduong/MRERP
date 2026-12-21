@@ -138,6 +138,28 @@ export function vnd(amount: PyDecimal | null, currency: string, rate: any = null
   return null
 }
 
+export interface OrderMoney { native: PyDecimal | null; complete: boolean; converted: PyDecimal | null }
+
+/**
+ * 18/12/2026: one Webcake order's sales (goods + shipping, webcake_shipping) and its VND value at `rates[month]`,
+ * exactly as sales_amount + vnd. Orders with the same price, shipping, currency and month are worked out once
+ * (PyDecimal is immutable, so the cached result is shared).
+ */
+export function order_sales(rates: Record<string, any>): (row: { amount: unknown; currency: string; n_version: unknown; n_shipping: unknown; shipping_fee: unknown }, month: string) => OrderMoney {
+  const seen = new Map<string, OrderMoney>()
+  return (row, month) => {
+    const key = JSON.stringify([month, row.currency, row.amount, row.n_version, row.n_shipping, row.shipping_fee])
+    let hit = seen.get(key)
+    if (!hit) {
+      const shipping = webcake_shipping({ normalized: { version: row.n_version, shipping: row.n_shipping }, shipping_fee: row.shipping_fee })
+      const [native, complete] = sales_amount(row.amount, shipping)
+      hit = { native, complete, converted: vnd(native, row.currency, rates[month]) }
+      seen.set(key, hit)
+    }
+    return hit
+  }
+}
+
 /** ADR-0108: currencies the Team really uses (its ad accounts and its orders), so the rate box asks for each. */
 export async function team_currencies(team: string): Promise<string[]> {
   const db = currentDb()

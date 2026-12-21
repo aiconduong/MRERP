@@ -29,6 +29,7 @@ export const MIN_STEP = 30 * MINUTE // a busy shop (more than 20.000 updates in 
 export const _STEPS = new Map<string, [number, number]>() // shop -> [window that last worked, reads since]: x2 after 6 good reads
 export const PAGES_SIZE = 300 // LadiPage pages kept per Team, one row each
 export const LOCAL = 'Asia/Ho_Chi_Minh'
+export const ORDER_FAILED = 'CRM chưa xử lý được một đơn' // shown as is on the shop (PosKeyDialog)
 
 // ---- datetime helpers (aware datetimes only) ----
 
@@ -264,7 +265,11 @@ export async function auto_pos(now: Date | null = null): Promise<boolean> {
       }
     }
   } catch (exc) {
-    if (!isSyncError(exc)) throw exc
+    if (!isSyncError(exc)) {
+      // Never silent: the shop looked fine for three days (15-18/12/2026) while every read failed here.
+      await db.query('UPDATE crm_domain_posshop SET last_error = $1 WHERE shop_id = $2', [ORDER_FAILED, due.shop_id])
+      throw exc
+    }
     await db.query('UPDATE crm_domain_posshop SET last_error = $1 WHERE shop_id = $2', [str80(exc), due.shop_id])
     await create('Audit', { actor_uuid: actor, action: 'pos_sync.finished', kind: 'pos', object_uuid: connection.team_uuid,
       after: { shop_id: due.shop_id, error: str80(exc) } })

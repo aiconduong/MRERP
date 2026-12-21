@@ -1,6 +1,7 @@
 // crm_domain/webcake_dynamic.py — Authenticated employee connections discover pages, never owners from payloads.
 //
 // URL (crm_domain/urls.py): webcake/connections/ -> WebcakeConnectionsView.
+import { own_teams } from './people_teams.js'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { type Ctx, type Out, atomic, currentDb, defineView, now, permissionDenied, respond } from '@mrerp/core'
 import { urlsplit } from '../../../core/src/extra/crm-core-urllib.js'
@@ -366,8 +367,8 @@ export const WebcakeConnectionsView = defineView({
     } else if (role === 'ads') {
       if (!has(ctx, 'employee_uuid')) throw new Error("KeyError: 'employee_uuid'")
       if (!has(ctx, 'team_uuid')) throw new Error("KeyError: 'team_uuid'")
-      params.push(ctx['employee_uuid'], ctx['team_uuid'])
-      where = 'c.employee_uuid = $1::uuid AND c.team_uuid = $2::uuid'
+      params.push(ctx['employee_uuid'], own_teams(ctx))
+      where = 'c.employee_uuid = $1::uuid AND c.team_uuid = ANY($2::uuid[])'
     } else {
       throw permissionDenied('Không có quyền xem kết nối.')
     }

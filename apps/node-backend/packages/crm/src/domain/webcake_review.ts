@@ -1,6 +1,7 @@
 // Port of crm_domain/webcake_review.py: receipt decisions and order projection share the published Webcake ledger.
 // Querysets are WHERE fragments over crm_domain_webcakewebhookinbox (no alias), like history_access.visible and
 // review_filters. Missing modules are imported lazily, where Python imports them inside the function.
+import { own_teams } from './people_teams.js'
 import { createHash } from 'node:crypto'
 import { type Ctx, atomic, currentDb, defineView, notFound, now, permissionDenied, validationError } from '@mrerp/core'
 import { drfJsonDateTime, pyStrUtc, tsKey } from '../../../core/src/extra/crm-facebook-helpers.js'
@@ -261,7 +262,7 @@ export const WebcakeVersionView = defineView({
     const ctx = request.auth
     let qs: string
     if (pyTruthy(pyGet(ctx, 'team_read_access'))) qs = sqlUuidIn('team_uuid', (pyGet(ctx, 'teams', []) as any[]).map(t => t.uuid))
-    else if (pyGet(ctx, 'role') === 'ads') qs = `(employee_uuid = ${sqlLit(ctx.employee_uuid)}::uuid AND team_uuid = ${sqlLit(ctx.team_uuid)}::uuid)`
+    else if (pyGet(ctx, 'role') === 'ads') qs = `(employee_uuid = ${sqlLit(ctx.employee_uuid)}::uuid AND ${sqlUuidIn('team_uuid', own_teams(ctx))})`
     else qs = await scoped(ctx)
     const s = (await currentDb().query<any>(`SELECT count(uuid)::int AS count, sum(review_version)::text AS version,
       max(last_received_at) AS received, max(processed_at) AS processed FROM ${INBOX} WHERE ${qs}`)).rows[0]

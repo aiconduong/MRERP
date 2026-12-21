@@ -1,5 +1,7 @@
-// ADR-0151: two star wallets. The give wallet is monthly_give stars a month (back to full each month), at most
-// max_per_gift per gift; the receive wallet is the star ledger (star_balance). HR/CEO edit the settings.
+// ADR-0159 (replaces the two wallets of ADR-0151): one star wallet, one balance, like a bank account.
+// Balance = the star ledger (star_balance). Opening the wallet adds opening_stars once; every later month adds
+// monthly_give. Giving moves stars from my balance to the recipient (at most max_per_gift a time); redeeming holds
+// stars from the same balance. HR/CEO edit the settings.
 import { randomUUID } from 'node:crypto'
 import {
   type Errors, atomic, charField, currentDb, defineView, intField, localDate, notFound, now, respond, uuidField,
@@ -11,20 +13,98 @@ import type { Employee } from '../people_domain/models.js'
 import { audit, isIntegrityError } from '../people_domain/services.js'
 import { require_capability } from '../people_domain/views.js'
 import { GRANT_STARS_COMPANY, VIEW_REWARDS } from './capabilities.js'
+import { can_manage_funds } from './funds.js'
 import type { StarGift, StarSettings } from './models.js'
 import { ensure_mapping } from './serializers.js'
 import { _deps, star_balance } from './services.js'
 
 const ACTIVE = ['probation', 'official']
-const DEFAULTS = { monthly_give: 50, max_per_gift: 5, vnd_per_star: 1000 }
+const DEFAULTS = { monthly_give: 50, max_per_gift: 5, vnd_per_star: 1000, opening_stars: 100 }
 
 /** Current month "YYYY-MM" in company time. */
 export const current_month = (): string => localDate(now()).slice(0, 7)
 
-export async function star_settings(): Promise<Pick<StarSettings, 'monthly_give' | 'max_per_gift' | 'vnd_per_star'>> {
+type Settings = Pick<StarSettings, 'monthly_give' | 'max_per_gift' | 'vnd_per_star' | 'opening_stars'>
+
+export async function star_settings(): Promise<Settings> {
   const row = (await currentDb().query<StarSettings>('SELECT * FROM rewards_domain_starsettings WHERE id = 1')).rows[0]
-  return row ? { monthly_give: row.monthly_give, max_per_gift: row.max_per_gift, vnd_per_star: row.vnd_per_star } : { ...DEFAULTS }
+  return row
+    ? { monthly_give: row.monthly_give, max_per_gift: row.max_per_gift, vnd_per_star: row.vnd_per_star, opening_stars: row.opening_stars ?? DEFAULTS.opening_stars }
+    : { ...DEFAULTS }
 }
+
+/** "YYYY-MM" months strictly after `from`, up to and including `to`. */
+export function months_after(from: string, to: string): string[] {
+  const out: string[] = []
+  let [y, m] = from.split('-').map(Number)
+  for (;;) {
+    m += 1
+    if (m > 12) { m = 1; y += 1 }
+    const key = `${y}-${String(m).padStart(2, '0')}`
+    if (key > to) return out
+    out.push(key)
+  }
+}
+
+/**
+ * Opening stars once and the monthly stars of every month after the opening month, for a person working
+ * (Thử việc / Chính thức). Safe to call any number of times and at the same time: each entry has its own
+ * idempotency key. actor_id is the login that triggered it (the ledger needs one).
+ */
+export async function ensure_allowance(employee: Pick<Employee, 'uuid' | 'employment_status'>, actor_id: number, settings?: Settings): Promise<void> {
+  if (!ACTIVE.includes(employee.employment_status)) return
+  const db = currentDb()
+  const s = settings ?? await star_settings()
+  const month = current_month()
+  const at = now()
+  await db.query(
+    'INSERT INTO rewards_domain_starwallet (employee_id, opened_month, opened_at) VALUES ($1, $2, $3) ON CONFLICT (employee_id) DO NOTHING',
+    [employee.uuid, month, at])
+  const opened = (await db.query<{ opened_month: string }>('SELECT opened_month FROM rewards_domain_starwallet WHERE employee_id = $1', [employee.uuid])).rows[0].opened_month
+  const add = async (amount: number, entry_type: string, reason: string, key: string) => {
+    if (amount <= 0) return
+    await db.query(
+      `INSERT INTO rewards_domain_starledgerentry (uuid, amount, entry_type, reason, idempotency_key, created_at, actor_id, employee_id, allowance_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULL) ON CONFLICT (idempotency_key) DO NOTHING`,
+      [randomUUID(), amount, entry_type, reason, key, at, actor_id, employee.uuid])
+  }
+  await add(s.opening_stars, 'opening', 'Sao mở ví', `opening:${employee.uuid}`)
+  for (const m of months_after(opened, month)) await add(s.monthly_give, 'allowance', `Sao tháng ${m.slice(5)}/${m.slice(0, 4)}`, `allowance:${employee.uuid}:${m}`)
+}
+
+/** ensure_allowance for everyone working (deploy command and the HR wallets list). */
+export async function ensure_allowance_all(actor_id: number): Promise<number> {
+  // 18/12/2026: the same entries as ensure_allowance for each person (same idempotency keys), in three statements
+  // instead of ~4 per person: the HR/CEO wallet list runs this on every open.
+  const db = currentDb()
+  const s = await star_settings()
+  const month = current_month()
+  const at = now()
+  const WORKING = "e.employment_status IN ('probation', 'official')"
+  const people = (await db.query<{ n: number }>(
+    `WITH opened AS (INSERT INTO rewards_domain_starwallet (employee_id, opened_month, opened_at)
+       SELECT e.uuid, $1, $2 FROM people_domain_employee e WHERE ${WORKING} ON CONFLICT (employee_id) DO NOTHING RETURNING 1)
+     SELECT count(*)::int AS n FROM people_domain_employee e WHERE ${WORKING}`, [month, at])).rows[0].n
+  if (s.opening_stars > 0) {
+    await db.query(
+      `INSERT INTO rewards_domain_starledgerentry (uuid, amount, entry_type, reason, idempotency_key, created_at, actor_id, employee_id, allowance_id)
+       SELECT gen_random_uuid(), $1, 'opening', 'Sao mở ví', 'opening:' || e.uuid::text, $2, $3, e.uuid, NULL
+         FROM people_domain_employee e WHERE ${WORKING} ON CONFLICT (idempotency_key) DO NOTHING`, [s.opening_stars, at, actor_id])
+  }
+  if (s.monthly_give > 0) {
+    await db.query(
+      `INSERT INTO rewards_domain_starledgerentry (uuid, amount, entry_type, reason, idempotency_key, created_at, actor_id, employee_id, allowance_id)
+       SELECT gen_random_uuid(), $1, 'allowance', 'Sao tháng ' || to_char(g.m, 'MM/YYYY'),
+              'allowance:' || e.uuid::text || ':' || to_char(g.m, 'YYYY-MM'), $2, $3, e.uuid, NULL
+         FROM people_domain_employee e JOIN rewards_domain_starwallet w ON w.employee_id = e.uuid
+         CROSS JOIN LATERAL generate_series(to_date(w.opened_month, 'YYYY-MM') + interval '1 month', to_date($4, 'YYYY-MM'), interval '1 month') AS g(m)
+        WHERE ${WORKING} ON CONFLICT (idempotency_key) DO NOTHING`, [s.monthly_give, at, actor_id, month])
+  }
+  return people
+}
+
+/** First day of next month "YYYY-MM-01": when the next monthly stars arrive. */
+export const next_allowance_on = (): string => `${months_after(current_month(), '9999-12')[0]}-01`
 
 export async function given_this_month(sender: Pick<Employee, 'uuid'>, month = current_month()): Promise<number> {
   const r = await currentDb().query<{ total: string | number | null }>(
@@ -71,7 +151,7 @@ const GiftSerializer = (g: GiftRow) => ({
   sender: g.sender_id, sender_name: g.sender_name, recipient: g.recipient_id, recipient_name: g.recipient_name,
 })
 
-/** POST rewards/give/: give stars from one's own give wallet. */
+/** POST rewards/give/: move stars from my balance to a colleague. */
 export const GiveStarsView = defineView({
   async post(request) {
     const sender = await get_actor_employee(request.user)
@@ -81,7 +161,7 @@ export const GiveStarsView = defineView({
     try {
       return await atomic(async () => {
         const db = currentDb()
-        // One giver at a time: two gifts sent together cannot both pass the monthly check.
+        // One giver at a time: two gifts sent together cannot both pass the balance check.
         await db.query('SELECT 1 FROM people_domain_employee WHERE uuid = $1 FOR UPDATE', [sender.uuid])
         const old = (await db.query<StarGift>('SELECT * FROM rewards_domain_stargift WHERE request_key = $1', [d.request_key])).rows[0]
         if (old) {
@@ -94,12 +174,16 @@ export const GiveStarsView = defineView({
         const settings = await star_settings()
         if (d.amount > settings.max_per_gift) throw validationError({ amount: `Mỗi lần tặng tối đa ${settings.max_per_gift} sao.` })
         const month = current_month()
-        const used = await given_this_month(sender, month)
-        const left = Math.max(0, settings.monthly_give - used)
-        if (d.amount > left) throw validationError({ amount: `Ví tặng tháng này còn ${left} sao.` })
+        await ensure_allowance(sender, request.user.id!, settings)
+        const left = Math.max(0, await star_balance(sender))
+        if (d.amount > left) throw validationError({ amount: `Ví của bạn còn ${left} sao.` })
         const at = now()
         const ledger = randomUUID()
         const reason = `${sender.display_name || sender.employee_code} tặng${d.message ? `: ${d.message}` : ''}`
+        await db.query(
+          `INSERT INTO rewards_domain_starledgerentry (uuid, amount, entry_type, reason, idempotency_key, created_at, actor_id, employee_id, allowance_id)
+           VALUES ($1, $2, 'gift_sent', $3, $4, $5, $6, $7, NULL)`,
+          [randomUUID(), -d.amount, Array.from(`Tặng ${recipient.display_name || recipient.employee_code}${d.message ? `: ${d.message}` : ''}`).slice(0, 500).join(''), `give-sent:${d.request_key}`, at, request.user.id, sender.uuid])
         await db.query(
           `INSERT INTO rewards_domain_starledgerentry (uuid, amount, entry_type, reason, idempotency_key, created_at, actor_id, employee_id, allowance_id)
            VALUES ($1, $2, 'gift', $3, $4, $5, $6, $7, NULL)`,
@@ -111,7 +195,7 @@ export const GiveStarsView = defineView({
         await notify([recipient], {
           kind: 'reward',
           title: `${sender.display_name || sender.employee_code} tặng bạn ${d.amount} sao`,
-          body: d.message || 'Sao đã vào ví nhận của bạn.',
+          body: d.message || 'Sao đã vào ví của bạn.',
           target_type: 'star_gift',
           target_uuid: gift.uuid,
           key_prefix: `star_gift:${gift.uuid}`,
@@ -133,7 +217,7 @@ async function notify(recipients: Employee[], o: { kind: string; title: string; 
 }
 export { notify as notify_employees }
 
-/** GET rewards/wallet/: my receive wallet, give wallet and recent gifts. */
+/** GET rewards/wallet/: my one wallet (balance, held, money value) and recent gifts. */
 export const WalletView = defineView({
   async get(request) {
     const me = await get_actor_employee(request.user)
@@ -141,8 +225,10 @@ export const WalletView = defineView({
     const db = currentDb()
     const settings = await star_settings()
     const month = current_month()
+    await atomic(() => ensure_allowance(me, request.user.id!, settings))
     const used = await given_this_month(me, month)
     const balance = await star_balance(me)
+    const held = await held_stars(me)
     const sent = (await db.query<GiftRow>(`${GIFT_SELECT} WHERE g.sender_id = $1 ORDER BY g.created_at DESC LIMIT 50`, [me.uuid])).rows
     const received = (await db.query<GiftRow>(`${GIFT_SELECT} WHERE g.recipient_id = $1 ORDER BY g.created_at DESC LIMIT 50`, [me.uuid])).rows
     const positions = await finance_positions(me)
@@ -150,8 +236,11 @@ export const WalletView = defineView({
       // Which money screens this person sees: payer confirms transfers; finance (accountants, HR/CEO) sees every bill.
       can_pay: positions.has('payment_accountant'),
       sees_payments: positions.size > 0 || request.user.hasPerm(GRANT_STARS_COMPANY),
-      receive: { balance, held: await held_stars(me), vnd: balance * settings.vnd_per_star },
-      give: { month, monthly: settings.monthly_give, used, remaining: Math.max(0, settings.monthly_give - used) },
+      sees_funds: await can_manage_funds(me), // ADR-0169: shows the Quỹ tab; funds/ checks again
+      wallet: { balance, held, vnd: balance * settings.vnd_per_star, monthly: settings.monthly_give, opening: settings.opening_stars, next_on: next_allowance_on(), given_this_month: used },
+      // Older screens during the switch: the same one balance under the old names.
+      receive: { balance, held, vnd: balance * settings.vnd_per_star },
+      give: { month, monthly: settings.monthly_give, used, remaining: Math.max(0, balance) },
       max_per_gift: settings.max_per_gift,
       vnd_per_star: settings.vnd_per_star,
       sent: sent.map(GiftSerializer),
@@ -160,7 +249,7 @@ export const WalletView = defineView({
   },
 })
 
-/** GET/PUT rewards/star-settings/: HR/CEO change the monthly give wallet, the per-gift cap and the star value. */
+/** GET/PUT rewards/star-settings/: HR/CEO change the opening stars, the monthly stars, the per-gift cap and the star value. */
 export const StarSettingsView = defineView({
   async get(request) {
     await get_actor_employee(request.user)
@@ -175,13 +264,15 @@ export const StarSettingsView = defineView({
     const monthly_give = intField(data, 'monthly_give', errors, { min: 0, max: 100000 })
     const max_per_gift = intField(data, 'max_per_gift', errors, { min: 1, max: 100000 })
     const vnd_per_star = intField(data, 'vnd_per_star', errors, { min: 1, max: 100000000 })
+    const opening_given = data.opening_stars !== undefined && data.opening_stars !== null
+    const opening_stars = opening_given ? intField(data, 'opening_stars', errors, { min: 0, max: 100000 }) : undefined
     raiseIf(errors)
     return atomic(async () => {
       const before = await star_settings()
       await currentDb().query(
-        `INSERT INTO rewards_domain_starsettings (id, monthly_give, max_per_gift, vnd_per_star, updated_at, updated_by_id) VALUES (1, $1, $2, $3, $4, $5)
-         ON CONFLICT (id) DO UPDATE SET monthly_give = $1, max_per_gift = $2, vnd_per_star = $3, updated_at = $4, updated_by_id = $5`,
-        [monthly_give, max_per_gift, vnd_per_star, now(), request.user.id])
+        `INSERT INTO rewards_domain_starsettings (id, monthly_give, max_per_gift, vnd_per_star, opening_stars, updated_at, updated_by_id) VALUES (1, $1, $2, $3, $4, $5, $6)
+         ON CONFLICT (id) DO UPDATE SET monthly_give = $1, max_per_gift = $2, vnd_per_star = $3, opening_stars = $4, updated_at = $5, updated_by_id = $6`,
+        [monthly_give, max_per_gift, vnd_per_star, opening_stars ?? before.opening_stars, now(), request.user.id])
       const after = await star_settings()
       await audit({ actor: request.user, action: 'rewards.star_settings.updated', target: { _model: 'StarSettings', pk: 1 } as any, target_type: 'StarSettings', changes: { before, after } })
       return after
@@ -203,11 +294,12 @@ export const GiveAudienceView = defineView({
   },
 })
 
-/** GET rewards/wallets/: HR/CEO see every receive wallet (to adjust it). */
+/** GET rewards/wallets/: HR/CEO see every wallet (to adjust it). */
 export const WalletsAdminView = defineView({
   async get(request) {
     await get_actor_employee(request.user)
     await require_capability(request.user, GRANT_STARS_COMPANY)
+    await atomic(() => ensure_allowance_all(request.user.id!))
     const month = current_month()
     const rows = (await currentDb().query<{ uuid: string; employee_code: string; display_name: string; team_name: string | null; balance: string | null; given: string | null }>(
       `SELECT e.uuid, e.employee_code, e.display_name, t.name AS team_name,

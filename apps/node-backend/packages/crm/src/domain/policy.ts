@@ -2,6 +2,7 @@
 // scope()/performance_scope() return SQL conditions over the caller's row (Django filtered the queryset);
 // `qs` is unused, `alias` qualifies team_uuid/employee_uuid when the caller joins.
 import { permissionDenied } from '@mrerp/core'
+import { own_teams } from './people_teams.js'
 import { truthy } from '../../../core/src/extra/crm-core-urllib.js'
 
 const lit = (v: unknown) => `'${String(v).replace(/'/g, "''")}'`
@@ -26,7 +27,7 @@ export function scope(_qs: unknown, ctx: Record<string, any>, { alias }: { alias
   if (['ceo', 'accountant'].includes(ctx.role)) return 'TRUE'
   let cond = inTeams(alias, teamIds(ctx))
   if (ctx.role === 'ads') {
-    cond = `${cond} AND ${col(alias, 'employee_uuid')} = ${lit(ctx.employee_uuid)} AND ${col(alias, 'team_uuid')} = ${lit(ctx.team_uuid)}`
+    cond = `${cond} AND ${col(alias, 'employee_uuid')} = ${lit(ctx.employee_uuid)} AND ${inTeams(alias, own_teams(ctx))}`
   }
   return `(${cond})`
 }
@@ -36,7 +37,7 @@ export function performance_scope(_qs: unknown, ctx: Record<string, any>, { alia
   if (truthy(ctx.team_read_access) || ctx.scope_version === 2) return inTeams(alias, teamIds(ctx))
   if (['ceo', 'accountant'].includes(ctx.role)) return 'TRUE'
   let teams = teamIds(ctx)
-  if (ctx.role === 'ads') teams = teams.includes(ctx.team_uuid) ? [ctx.team_uuid] : []
+  if (ctx.role === 'ads') teams = own_teams(ctx).filter(t => teams.includes(t))
   return inTeams(alias, teams)
 }
 

@@ -3,6 +3,7 @@
 //
 // Leader (and CEO) of the Team: add for anyone in the Team, edit/delete every typed row of the Team.
 // Ads staff of the Team: add only for themselves, edit/delete only rows they created. Everyone else reads only.
+import { own_teams } from './people_teams.js'
 import { randomUUID } from 'node:crypto'
 import { type Ctx, atomic, currentDb, defineView, localDate, noContent, notFound, now, permissionDenied, respond, validationError } from '@mrerp/core'
 import { PyDecimal, PyInvalidOperation, pyFloatStr } from '../../../core/src/extra/crm-sheet-a-pydecimal.js'
@@ -40,7 +41,7 @@ export function access(ctx: any, team: unknown): 'manage' | 'own' | null {
   const t = String(team)
   if (!_team_ids(ctx, 'teams').has(t) || !_team_ids(ctx, 'write_teams').has(t)) return null
   if (['ceo', 'leader'].includes(ctx?.role)) return 'manage'
-  if (ctx?.role === 'ads' && pyStr(ctx?.team_uuid) === t) return 'own'
+  if (ctx?.role === 'ads' && own_teams(ctx).includes(t)) return 'own'
   return null
 }
 

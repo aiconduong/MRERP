@@ -43,6 +43,8 @@ Bảng của chúng nằm ở `apps/node-backend/schema/erp-work.sql`. File ch�
 
 **Đã chốt qua [ADR-0146](decisions/0146-notes-from-work-mrecom.md).** Domain `notes_domain` (`/api/v1/notes/`), bảng ở `apps/node-backend/schema/erp-notes.sql`. Nội dung là HTML của trình soạn thảo Tiptap, server làm sạch khi lưu. Thông báo dùng `dashboard_domain` (`target_type` `note`, `note_folder`).
 
+**Đã chốt qua [ADR-0170](decisions/0170-work-reports.md).** Domain `report_domain` (`/api/v1/reports/`), bảng ở `apps/node-backend/schema/erp-reports.sql`. Việc lặp nằm ở `report_domain_routine`, sống qua các báo cáo; danh sách gợi ý cho báo cáo mới tính khi đọc, không có việc chạy nền. Tệp nằm ở kho media chung (`reports/`) và chỉ tải được khi đọc được báo cáo. Loại lịch Check-in là `calendar_domain_eventtype.kind = 'checkin'` (`erp-calendar-checkin.sql`); trạng thái đã gửi tính khi đọc, không lưu.
+
 **Đã chốt qua [ADR-0152](decisions/0152-documents-from-work-mrecom-drop-task-screen.md).** Domain `docs_domain` (`/api/v1/docs/`), bảng ở `apps/node-backend/schema/erp-docs.sql`. Phòng ban của work là Team. Thông báo `target_type` `doc`, `doc_folder`. `documents_domain` cũ chỉ còn phục vụ JD của Tuyển dụng; `task_domain` còn backend nhưng không còn màn.
 
 ## Dữ liệu

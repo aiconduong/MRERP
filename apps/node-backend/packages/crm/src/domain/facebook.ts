@@ -1,7 +1,7 @@
 // crm_domain/facebook.py: CEO-only views over the shared (`legacy`) Facebook reader source and the
 // crm_domain.collect_facebook task. Facebook/BM is read-only: only reader GET operations are used.
 import { randomUUID } from 'node:crypto'
-import { type Ctx, atomic, currentDb, defineView, enqueue, notFound, now, permissionDenied, respond, validationError } from '@mrerp/core'
+import { type Ctx, atomic, currentCache, currentDb, defineView, enqueue, notFound, now, permissionDenied, respond, validationError } from '@mrerp/core'
 import { PyDecimal, PyInvalidOperation, pySum } from '../../../core/src/extra/crm-sheet-a-pydecimal.js'
 import { addDays, daysBetween, drfJsonDateTime, fromIsoDate, monotonic, pyStr, tsParts, validZone, writeLock, zoneDate } from '../../../core/src/extra/crm-facebook-helpers.js'
 import { MESSAGES, MetaClient, MetaError } from './facebook_client.js'
@@ -61,14 +61,20 @@ async function availableAccounts() {
 export const FacebookStatusView = defineView({
   async get(request: Ctx) {
     ceo(request)
-    let state: any
-    try {
-      state = await new MetaClient(monotonic() + 30).verify_read_only()
-    } catch (error) {
-      if (error instanceof MetaError) return respond(503, { configured: false, detail: error.message })
-      throw error
+    // 17/12/2026: the reader paces every Meta call (5-10 s), so a good answer is kept for 5 minutes; failures are not kept.
+    const KEY = 'crm:facebook-status:v1'
+    const hit = await currentCache().get(KEY)
+    let state: any = hit ? JSON.parse(hit) : null
+    if (!state) {
+      try {
+        state = await new MetaClient(monotonic() + 30).verify_read_only()
+      } catch (error) {
+        if (error instanceof MetaError) return respond(503, { configured: false, detail: error.message })
+        throw error
+      }
+      if (!('configured' in state)) throw new Error("KeyError: 'configured'")
+      await currentCache().set(KEY, JSON.stringify({ configured: state['configured'], revision: state['revision'] }), 300)
     }
-    if (!('configured' in state)) throw new Error("KeyError: 'configured'")
     const checked = (await currentDb().query('SELECT checked_at FROM crm_domain_facebookaccount ORDER BY checked_at DESC LIMIT 1')).rows[0]?.checked_at ?? null
     return { configured: state['configured'], source_id: 'legacy', revision: state['revision'], api_version: FACEBOOK_API_VERSION(), accounts_checked_at: drfJsonDateTime(checked) }
   },

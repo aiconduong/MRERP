@@ -1,4 +1,4 @@
-// ADR-0151: give wallet (monthly, per-gift cap), receive wallet, settings, and the bill → paid redemption flow.
+// ADR-0159: one star wallet (opening stars, monthly stars, giving moves stars), settings, and the ADR-0151 bill → paid flow.
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,6 +7,8 @@ import { makePassword } from '@mrerp/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { _deps as seedDeps, handle as seed_demo } from '../people_domain/management/commands/seed_demo.js'
 import { type TestApp, erpTestApp } from '../platform/testing.js'
+import { handle as grant_star_allowance } from './management/commands/grant_star_allowance.js'
+import { ensure_allowance, ensure_allowance_all, months_after } from './wallets.js'
 import { star_balance } from './services.js'
 import { register } from './urls.js'
 
@@ -29,7 +31,7 @@ function billForm(fields: Record<string, string>, files: { field: string; name: 
 
 const BANK = { bank_name: 'Vietcombank', bank_account: '0123456789', beneficiary: 'NGUYEN VAN A', bill_amount_vnd: '40000' }
 
-describe('Star wallets (ADR-0151)', () => {
+describe('Star wallet (ADR-0159)', () => {
   let t: TestApp
   let media: string
   const uid: Record<string, number> = {}
@@ -63,48 +65,104 @@ describe('Star wallets (ADR-0151)', () => {
     return t.client.post(`${R}/redemptions/${pk}/bill/`, f.body, f.headers)
   }
 
-  it('gives stars from the monthly give wallet into the receive wallet', async () => {
+  it('opening the wallet adds 100 stars once; giving moves stars from my balance to the colleague', async () => {
     await login('staff.demo')
     const w0 = (await t.client.get(`${R}/wallet/`)).json
-    expect(w0.give).toMatchObject({ monthly: 50, used: 0, remaining: 50 })
+    expect(w0.wallet).toMatchObject({ balance: 100, held: 0, vnd: 100000, monthly: 50, opening: 100 })
+    expect(w0.wallet.next_on).toMatch(/^\d{4}-\d{2}-01$/)
     expect(w0).toMatchObject({ max_per_gift: 5, vnd_per_star: 1000 })
+    expect((await t.client.get(`${R}/wallet/`)).json.wallet.balance).toBe(100)
     const r = await give('other', 5)
     expect(r.status, r.text).toBe(201)
     expect(r.json).toMatchObject({ amount: 5, message: 'Cảm ơn', recipient: emp.other.uuid, sender: emp.staff.uuid })
-    expect((await t.client.get(`${R}/wallet/`)).json.give).toMatchObject({ used: 5, remaining: 45 })
-    expect(await balance('other')).toBe(5)
-    expect(await balance('staff')).toBe(0)
+    expect((await t.client.get(`${R}/wallet/`)).json.wallet).toMatchObject({ balance: 95, given_this_month: 5 })
+    expect(await balance('staff')).toBe(95)
     const note = await t.db.query("SELECT title FROM dashboard_domain_notification WHERE recipient_id = $1 AND kind = 'reward'", [emp.other.uuid])
     expect(note.rows.length).toBe(1)
     await login('other.demo')
     const w1 = (await t.client.get(`${R}/wallet/`)).json
-    expect(w1.receive).toMatchObject({ balance: 5, held: 0, vnd: 5000 })
+    expect(w1.wallet).toMatchObject({ balance: 105, held: 0, vnd: 105000 })
     expect(w1.received[0]).toMatchObject({ amount: 5, sender_name: expect.any(String) })
-    expect((await t.client.get(`${R}/leaderboard/?period=month`)).json[0]).toMatchObject({ employee_uuid: emp.other.uuid, stars: 5 })
+    // Ngôi sao tháng counts stars received this month, never the opening or monthly stars.
+    expect((await t.client.get(`${R}/leaderboard/?period=month`)).json).toEqual([expect.objectContaining({ employee_uuid: emp.other.uuid, stars: 5 })])
   })
 
-  it('refuses self, over the per-gift cap, over the give wallet and people who left', async () => {
+  it('refuses self, over the per-gift cap, over my balance and people who left', async () => {
     await login('staff.demo')
     expect((await t.client.post(`${R}/give/`, { recipient_uuid: emp.staff.uuid, amount: 1, request_key: randomUUID() })).status).toBe(400)
     expect((await give('other', 6)).json.errors).toEqual({ amount: ['Mỗi lần tặng tối đa 5 sao.'] })
     expect((await give('other', 0)).status).toBe(400)
-    await t.db.query('UPDATE rewards_domain_starsettings SET monthly_give = 8 WHERE id = 1')
+    await t.db.query('UPDATE rewards_domain_starsettings SET opening_stars = 8 WHERE id = 1')
+    await login('leader.demo')
     expect((await give('other', 5)).status).toBe(201)
-    expect((await give('other', 4)).json.errors).toEqual({ amount: ['Ví tặng tháng này còn 3 sao.'] })
-    expect((await give('leader', 3)).status).toBe(201)
-    expect((await give('leader', 1)).status).toBe(400)
+    expect((await give('other', 4)).json.errors).toEqual({ amount: ['Ví của bạn còn 3 sao.'] })
+    expect((await give('staff', 3)).status).toBe(201)
+    expect((await give('staff', 1)).status).toBe(400)
+    expect(await balance('leader')).toBe(0)
     await t.db.query("UPDATE people_domain_employee SET employment_status = 'terminated' WHERE uuid = $1", [emp.ceo.uuid])
-    await t.db.query('UPDATE rewards_domain_starsettings SET monthly_give = 50 WHERE id = 1')
+    await login('staff.demo')
     expect((await give('ceo', 1)).json.errors).toEqual({ recipient_uuid: ['Người nhận không còn làm việc.'] })
     expect((await give('other', 1)).status).toBe(201)
   })
 
-  it('gifts of an earlier month do not use this month\'s give wallet', async () => {
-    await t.db.query(`INSERT INTO rewards_domain_stargift (uuid, created_at, month, amount, message, request_key, sender_id, recipient_id, ledger_id)
-      VALUES (gen_random_uuid(), now() - interval '40 days', '2000-01', 50, '', gen_random_uuid(), $1, $2, gen_random_uuid())`, [emp.staff.uuid, emp.other.uuid])
-    await login('staff.demo')
-    expect((await t.client.get(`${R}/wallet/`)).json.give).toMatchObject({ used: 0, remaining: 50 })
-    expect((await give('other', 5)).status).toBe(201)
+  it('every month after the opening month adds the monthly stars once', async () => {
+    expect(months_after('2026-12', '2027-02')).toEqual(['2027-01', '2027-02'])
+    expect(months_after('2026-12', '2026-12')).toEqual([])
+    const staff = (await t.db.query('SELECT * FROM people_domain_employee WHERE uuid = $1', [emp.staff.uuid])).rows[0]
+    await t.run(() => ensure_allowance(staff, uid['hr.demo']))
+    expect(await balance('staff')).toBe(100)
+    // Pretend the wallet opened three months ago: three monthly credits, and never twice.
+    const [y, m] = new Date().toISOString().slice(0, 7).split('-').map(Number)
+    const back = new Date(Date.UTC(y, m - 1 - 3, 15)).toISOString().slice(0, 7)
+    await t.db.query('UPDATE rewards_domain_starwallet SET opened_month = $2 WHERE employee_id = $1', [emp.staff.uuid, back])
+    await t.run(() => ensure_allowance(staff, uid['hr.demo']))
+    await t.run(() => ensure_allowance(staff, uid['hr.demo']))
+    expect(await balance('staff')).toBe(250)
+    expect((await t.db.query("SELECT count(*)::int AS n FROM rewards_domain_starledgerentry WHERE employee_id = $1 AND entry_type = 'allowance'", [emp.staff.uuid])).rows[0].n).toBe(3)
+    // People not working get nothing.
+    const left = { ...(await t.db.query('SELECT * FROM people_domain_employee WHERE uuid = $1', [emp.ceo.uuid])).rows[0], employment_status: 'terminated' }
+    await t.run(() => ensure_allowance(left, uid['hr.demo']))
+    expect(await balance('ceo')).toBe(0)
+  })
+
+  // 18/12/2026: the HR/CEO wallet list ran ~4 queries per person on every open (~1 s).
+  it('opening every wallet at once gives the same stars as one by one, in a few queries', async () => {
+    const working = (await t.db.query<any>("SELECT * FROM people_domain_employee WHERE employment_status IN ('probation', 'official') ORDER BY uuid")).rows
+    const [y, m] = new Date().toISOString().slice(0, 7).split('-').map(Number)
+    const back = new Date(Date.UTC(y, m - 1 - 2, 15)).toISOString().slice(0, 7)
+    // Staff opened two months ago (one by one), the rest have no wallet yet.
+    await t.run(() => ensure_allowance(working.find(e => e.uuid === emp.staff.uuid), uid['hr.demo']))
+    await t.db.query('UPDATE rewards_domain_starwallet SET opened_month = $2 WHERE employee_id = $1', [emp.staff.uuid, back])
+    const real = (t.db as any).query.bind(t.db)
+    let queries = 0
+    ;(t.db as any).query = (...a: any[]) => { queries += 1; return real(...a) }
+    try {
+      await t.run(() => ensure_allowance_all(uid['hr.demo']))
+      await t.run(() => ensure_allowance_all(uid['hr.demo']))
+    } finally { (t.db as any).query = real }
+    expect(queries).toBeLessThanOrEqual(10)
+    expect(await balance('staff')).toBe(200)
+    expect(await balance('other')).toBe(100)
+    expect(await balance('ceo')).toBe(100)
+    const keys = (await t.db.query<any>(`SELECT idempotency_key, amount, entry_type, reason FROM rewards_domain_starledgerentry
+      WHERE employee_id = $1 ORDER BY idempotency_key`, [emp.staff.uuid])).rows
+    const months = months_after(back, new Date().toISOString().slice(0, 7))
+    expect(keys).toEqual([
+      ...months.map(mm => ({ idempotency_key: `allowance:${emp.staff.uuid}:${mm}`, amount: 50, entry_type: 'allowance', reason: `Sao tháng ${mm.slice(5)}/${mm.slice(0, 4)}` })),
+      { idempotency_key: `opening:${emp.staff.uuid}`, amount: 100, entry_type: 'opening', reason: 'Sao mở ví' },
+    ].sort((a, b) => (a.idempotency_key < b.idempotency_key ? -1 : 1)))
+    expect((await t.db.query<any>('SELECT count(*)::int AS n FROM rewards_domain_starwallet')).rows[0].n).toBe(working.length)
+  })
+
+  it('grant_star_allowance: dry run writes nothing, commit opens every working wallet once', async () => {
+    const quiet = { write: () => true }
+    const working = Number((await t.db.query("SELECT count(*) AS n FROM people_domain_employee WHERE employment_status IN ('probation', 'official')")).rows[0].n)
+    const dry = await t.run(() => grant_star_allowance({ actor_user_id: uid['hr.demo'], stdout: quiet }))
+    expect(dry).toEqual({ people: working, entries: working, stars: working * 100 })
+    expect(await balance('staff')).toBe(0)
+    expect((await t.run(() => grant_star_allowance({ commit: true, actor_user_id: uid['hr.demo'], stdout: quiet }))).entries).toBe(working)
+    expect((await t.run(() => grant_star_allowance({ commit: true, actor_user_id: uid['hr.demo'], stdout: quiet }))).entries).toBe(0)
+    expect(await balance('staff')).toBe(100)
   })
 
   it('the same request key does not give twice', async () => {
@@ -127,12 +185,13 @@ describe('Star wallets (ADR-0151)', () => {
     expect((await t.client.put(`${R}/star-settings/`, { monthly_give: 100, max_per_gift: 10, vnd_per_star: 2000 })).status).toBe(403)
     await login('hr.demo')
     const r = await t.client.put(`${R}/star-settings/`, { monthly_give: 30, max_per_gift: 3, vnd_per_star: 2000 })
-    expect(r.json).toEqual({ monthly_give: 30, max_per_gift: 3, vnd_per_star: 2000 })
+    expect(r.json).toEqual({ monthly_give: 30, max_per_gift: 3, vnd_per_star: 2000, opening_stars: 100 })
+    expect((await t.client.put(`${R}/star-settings/`, { monthly_give: 30, max_per_gift: 3, vnd_per_star: 2000, opening_stars: -1 })).status).toBe(400)
     expect((await t.client.put(`${R}/star-settings/`, { monthly_give: 30, max_per_gift: 0, vnd_per_star: 2000 })).status).toBe(400)
     const wallets = (await t.client.get(`${R}/wallets/`)).json
-    expect(wallets.find((w: any) => w.uuid === emp.staff.uuid)).toMatchObject({ balance: 0, given: 0 })
+    expect(wallets.find((w: any) => w.uuid === emp.staff.uuid)).toMatchObject({ balance: 100, given: 0 })
     await login('staff.demo')
-    expect((await t.client.get(`${R}/star-settings/`)).json).toEqual({ monthly_give: 30, max_per_gift: 3, vnd_per_star: 2000 })
+    expect((await t.client.get(`${R}/star-settings/`)).json).toEqual({ monthly_give: 30, max_per_gift: 3, vnd_per_star: 2000, opening_stars: 100 })
     expect((await give('other', 4)).status).toBe(400)
   })
 
@@ -145,6 +204,7 @@ describe('Star wallets (ADR-0151)', () => {
   })
 
   it('bill → paid: the employee sends the bill, the payment accountant confirms the money', async () => {
+    await t.db.query('UPDATE rewards_domain_starsettings SET opening_stars = 0 WHERE id = 1')
     await credit('staff', 100)
     await position('other', 'payment_accountant')
     await login('staff.demo')
@@ -185,6 +245,7 @@ describe('Star wallets (ADR-0151)', () => {
   })
 
   it('a rejected bill refunds the stars once; outsiders never see bank details', async () => {
+    await t.db.query('UPDATE rewards_domain_starsettings SET opening_stars = 0 WHERE id = 1')
     await credit('staff', 100)
     await position('leader', 'payment_accountant')
     await position('ceo', 'chief_accountant')
@@ -212,6 +273,7 @@ describe('Star wallets (ADR-0151)', () => {
   })
 
   it('the payment accountant cannot confirm their own redemption; the employee may cancel a sent bill', async () => {
+    await t.db.query('UPDATE rewards_domain_starsettings SET opening_stars = 0 WHERE id = 1')
     await credit('other', 100)
     await position('other', 'payment_accountant')
     await login('other.demo')

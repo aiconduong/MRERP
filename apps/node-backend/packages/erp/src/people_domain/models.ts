@@ -25,6 +25,11 @@ export interface Team extends TimeStampedModel {
   name: string
   is_active: boolean
   ads_unit_split: boolean
+  /** ADR-0147 (schema/erp-org-chart.sql): display grouping, block split and logo for Sơ đồ tổ chức. */
+  group_name: string
+  block_split: string
+  logo_storage_key: string
+  logo_content_type: string
 }
 
 /** Employee.EmploymentStatus */
@@ -59,6 +64,8 @@ export interface Employee extends TimeStampedModel {
   joined_on: string | null
   address: string
   job_title: string
+  /** ADR-0168: the other half of an Ads + Test pair ('' = one position). */
+  second_job_title: string
   market: string
   ads_code: string
   department_id: string | null
@@ -66,11 +73,25 @@ export interface Employee extends TimeStampedModel {
   rank: string
   employment_status: string
   version: number
+  /** ADR-0147: khối chosen by HR/Leader when the job title does not decide it ('' = automatic). */
+  org_block: string
+  /** ADR-0155: link to the CV ('' = none) and where the hire came from (hire_sources.ts key, '' = none). */
+  cv_url: string
+  hire_source: string
+  /** schema/erp-employee-contact.sql (18/12/2026): contact and bank details; HR/CEO and the person only. */
+  phone: string
+  email: string
+  bank_name: string
+  bank_account: string
+  bank_qr_storage_key: string
+  bank_qr_content_type: string
+  /** When the person ticked "Tôi đã kiểm tra và xác nhận đúng" (once); null = not yet, the profile opens at login. */
+  profile_confirmed_at: string | Date | null
 }
 
 /** Employee max_length per CharField (full_clean). */
 export const EMPLOYEE_MAX_LENGTH: Record<string, number> = {
-  employee_code: 64, display_name: 160, national_id: 32, job_title: 120, market: 8, ads_code: 20, rank: 16, employment_status: 16,
+  employee_code: 64, display_name: 160, national_id: 32, phone: 32, email: 254, bank_name: 80, bank_account: 32, job_title: 120, second_job_title: 120, market: 8, ads_code: 20, rank: 16, employment_status: 16,
 }
 
 /** people_domain_teamleadership */

@@ -315,3 +315,66 @@ describe('product_report port checks', () => {
     expect(out).toEqual({ source: 'facebook_sheet', metrics: { count: 1 }, groups: { employee_uuid: [{ key: 'k', name: 'A' }], employee_date: [], date: [{ key: 'd', count: 1 }] }, coverage: { metrics: { value: 1 } } })
   })
 })
+
+describe('ProductReportUnassignedRow', () => {
+  it('Team row "Chưa nhận diện" with Webcake orders does not break Tổng hợp sản phẩm (17/12/2026)', async () => {
+    const t = await crmTestApp([])
+    const { sales_rows } = await import('./product_report.js')
+    const team = randomUUID(), day = '2026-12-10'
+    const base = { groups: { employee_date: [
+      { key: `${team}/__unassigned__`, employee_uuid: null, team_uuid: team, date: day, sales_origin: 'webcake' },
+    ] } }
+    const rows = await t.run(() => sales_rows(base, team, [day], []))
+    expect(Array.isArray(rows)).toBe(true)
+  })
+})
+
+describe('ProductReportSpeed', () => {
+  // 17/12/2026: Thailand's Tổng hợp sản phẩm took 13-18 s: the Team's code owners were read once per person and
+  // every webhook payload of the period (33 MB) was loaded while only the counted cells' orders are used.
+  it('sales_rows reads code owners once and loads payloads only for counted orders', async () => {
+    const t = await crmTestApp([])
+    const { sales_rows } = await import('./product_report.js')
+    const team = randomUUID(), [a, b, c] = [randomUUID(), randomUUID(), randomUUID()]
+    const d1 = '2026-12-10', d2 = '2026-12-11'
+    let n = 0
+    const order = async (emp: string, day: string, inboxPayload: any | null) => {
+      n++
+      const page = randomUUID()
+      const binding = (await t.db.query<any>(`INSERT INTO crm_domain_webcakereportbinding (organization_id, page_id, employee_uuid, team_uuid,
+          employee_code, date_from, new_orders_from, price_mode, currency, reporting_enabled)
+        VALUES ('org', $1, $2, $3, 'NV', '2026-12-01', '2026-12-01T00:00:00Z', 'form', 'VND', true) RETURNING id`, [page, emp, team])).rows[0].id
+      const source = (await t.db.query<any>(`INSERT INTO crm_domain_webcakesourceorder (organization_id, source_id, display_id, page_name,
+          source_created_at, source_updated_at, currency, known_test, details, last_seen_at)
+        VALUES ('org', $1, $2, 'P', now(), now(), 'VND', false, $3::jsonb, now()) RETURNING id`,
+        [randomUUID(), `D${n}`, JSON.stringify({ fields: { from: 'details', who: emp } })])).rows[0].id
+      await t.db.query(`INSERT INTO crm_domain_webcakereportorder (order_id, date, state, reason, amount, currency, business_hash, revision,
+          updated_at, binding_id, source_id) VALUES ($1::uuid, $2, 'accepted', '', 100000, 'VND', 'h', 1, now(), $3, $4)`, [null, day, binding, source])
+      if (inboxPayload) {
+        await t.db.query(`INSERT INTO crm_domain_webcakewebhookinbox (uuid, organization_id, page_id, display_id, payload, payload_hash, config_hash,
+            state, reason, receive_count, attempts, received_at, last_received_at, last_trace_id, duplicate_group, normalized_phone, product,
+            review_decision, review_version, normalized, team_uuid, employee_uuid, source_day)
+          VALUES ($1, 'org', $2, $3, $4::jsonb, 'h', 'h', 'accepted', '', 1, 1, now(), now(), '', '', '', '', '', 0, '{}'::jsonb, $5, $6, $7)`,
+          [randomUUID(), page, `D${n}`, JSON.stringify(inboxPayload), team, emp, day])
+      }
+    }
+    await order(a, d1, { fields: { from: 'inbox', who: 'a' } })
+    await order(b, d1, null)
+    await order(c, d2, { fields: { from: 'inbox', who: 'c-not-counted' } }) // c's cell on d2 is not a Webcake cell
+    const cell = (e: string, date: string) => ({ key: `${team}/${e}`, employee_uuid: e, team_uuid: team, date, sales_origin: 'webcake' })
+    const base = { groups: { employee_date: [cell(a, d1), cell(b, d1), cell(c, d1), { ...cell(c, d2), sales_origin: 'sheet' }] } }
+    const sql: string[] = [], payloads: string[] = []
+    const real = t.db.query.bind(t.db)
+    ;(t.db as any).query = async (text: string, params?: unknown[]) => {
+      sql.push(text)
+      const r = await real(text, params as any)
+      for (const row of r.rows as any[]) if (row && 'payload' in row) payloads.push(JSON.stringify(row.payload))
+      return r
+    }
+    const rows = await t.run(() => sales_rows(base, team, [d1, d2], [], true))
+    ;(t.db as any).query = real
+    expect(rows.map(r => [r[0].binding.employee_uuid, r[4].fields.from]).sort()).toEqual([[a, 'inbox'], [b, 'details']].sort())
+    expect(sql.filter(s => s.includes("attribution_key LIKE 'code:%'")).length).toBe(1)
+    expect(payloads.some(p => p.includes('c-not-counted'))).toBe(false)
+  })
+})

@@ -6,13 +6,14 @@ import { get_actor_employee } from '../people_domain/access.js'
 import { require_capability } from '../people_domain/views.js'
 import { type LeaveQuery, visible_leave_queryset } from './access.js'
 import { withPk } from './actual_attendance.js'
+import { cancel_effect, cancel_leave_request } from './cancel.js'
 import { ADJUST_COMPANY_ATTENDANCE, SUBMIT_LEAVE, VIEW_COMPANY_ATTENDANCE, VIEW_OWN_LEAVE } from './capabilities.js'
 import type { LeaveRequest } from './models.js'
 import {
   AttendanceAdjustmentSerializer, AttendanceRowSerializer, LeaveRequestCreateSerializer, LeaveRequestSerializer,
   LeaveRequestUpdateSerializer, LeaveReviewSerializer,
 } from './serializers.js'
-import { adjust_attendance, attendance_projection, create_leave_request, month_bounds, review_leave_request, update_leave_request } from './services.js'
+import { adjust_attendance, attendance_projection, create_leave_request, month_bounds, refuse_own_attendance, review_leave_request, update_leave_request } from './services.js'
 
 // ---------------------------------------------------------------- LeaveRequestViewSet
 
@@ -41,10 +42,14 @@ async function approver_options(ctx: Ctx) {
   await require_capability(ctx.user, SUBMIT_LEAVE)
   const { approval_options } = await import('./routing.js')
   const [route, candidates] = await approval_options(ctx.user)
+  const { hr_follower_options } = await import('./routing.js')
+  const hr = await hr_follower_options(ctx.user)
   return {
     route,
     approvers: candidates.map(item => ({ uuid: String(item.uuid), employee_code: item.employee_code, display_name: item.display_name })),
     default_approver_uuid: candidates.length ? String(candidates[0].uuid) : null,
+    hr_followers: hr.map(item => ({ uuid: String(item.uuid), employee_code: item.employee_code, display_name: item.display_name })),
+    default_hr_follower_uuid: hr.length ? String(hr[0].uuid) : null,
   }
 }
 
@@ -56,7 +61,7 @@ async function calendar(ctx: Ctx) {
     `SELECT lr.*, rq.display_name AS name, rq.employee_code, t.name AS team_name
      FROM leave_domain_leaverequest lr JOIN people_domain_employee rq ON rq.uuid = lr.requester_id
      LEFT JOIN people_domain_team t ON t.uuid = lr.requester_team_id
-     WHERE ${q.where} AND lr.status = 'approved' AND lr.start_date <= $${n + 1} AND lr.end_date >= $${n + 2}
+     WHERE ${q.where} AND lr.status = 'approved' AND lr.kind = 'leave' AND lr.start_date <= $${n + 1} AND lr.end_date >= $${n + 2}
      ORDER BY lr.created_at DESC`, [...q.params, end, start])).rows
   // A dedicated projection deliberately excludes leave reasons and review notes.
   return rows.map(item => ({
@@ -111,6 +116,8 @@ export const LeaveRequestViewSet = {
   calendar: defineView({ get: calendar }),
   detail: defineView({ get: withPk(retrieve), patch: withPk(partial_update) }),
   review: defineView({ post: withPk(review) }),
+  // Hủy đơn: GET = what it would change, POST {note, expected_version}
+  cancel: defineView({ get: withPk(async (ctx: Ctx) => cancel_effect(ctx, await get_object(ctx))), post: withPk(async (ctx: Ctx) => serialize(ctx, await cancel_leave_request(ctx, await get_object(ctx)))) }),
 } satisfies Record<string, ViewDef>
 
 export { shift as _shift }
@@ -131,6 +138,7 @@ export const AttendanceViewSet = {
       await get_actor_employee(ctx.user)
       if (!ctx.user.hasPerm(ADJUST_COMPANY_ATTENDANCE)) throw permissionDenied('Bạn không có capability điều chỉnh bảng công.')
       const data = AttendanceAdjustmentSerializer(ctx.data)
+      await refuse_own_attendance(ctx.user, data.employee_uuid)
       const row = await adjust_attendance({ actor: ctx.user, ...data })
       return AttendanceRowSerializer(row)
     },

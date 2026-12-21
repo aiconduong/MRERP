@@ -11,7 +11,7 @@ import { isDict, pyStr, pyUUID } from '../../../core/src/extra/crm-webcake-a-py.
 import { isoOf, localDateOf, whenUs } from '../../../core/src/extra/crm-webcake-c-time.js'
 import { create, get, get_or_create, save } from './models.js'
 import { record_publication } from './report_publication.js'
-import { rate_config, sales_amount, vnd, webcake_shipping } from './sales_amount.js'
+import { order_sales, rate_config, sales_amount, vnd, webcake_shipping } from './sales_amount.js'
 import { summarize_report } from './sheet_metrics.js'
 import { PERIOD_BINDINGS } from './report_freshness.js'
 import { FOREIGN } from './currencies.js'
@@ -242,6 +242,15 @@ export async function verified_history_submission(run: Record<string, any> | nul
   return history_status_issue(source.details) === null && await history_permits(run, source, config)
 }
 
+/** Days of `period` with a published Sheet row (crm_domain_sheetday) for `team`: on those days the Sheet owns the
+ * Team's orders and sales (user 09/12/2026). */
+export async function sheet_covered_days(team: string, period: string[]): Promise<Set<string>> {
+  const rows = (await currentDb().query<{ date: string }>(
+    'SELECT DISTINCT date::text AS date FROM crm_domain_sheetday WHERE team_uuid = $1 AND date = ANY($2::date[])',
+    [String(team), period.map(d => String(d).slice(0, 10))])).rows
+  return new Set(rows.map(r => String(r.date).slice(0, 10)))
+}
+
 export async function apply_report_sales(base: Record<string, any>, params: Record<string, any>, ctx: Record<string, any>,
   period: string[], team: string): Promise<Record<string, any>> {
   period = period.map(d => String(d).slice(0, 10))
@@ -296,15 +305,14 @@ export async function apply_report_sales(base: Record<string, any>, params: Reco
     WHERE o.binding_id = ANY($1::bigint[]) AND o.date = ANY($2::date[]) AND o.state = 'accepted' AND ${unitCond} ORDER BY o.id`,
   [bindings.map(b => b.id), period])).rows as any[]
   const cellKey = (owner: unknown, day: unknown) => JSON.stringify([owner, day])
+  const money_of = order_sales(rates)
   for (const row of orders) {
     const day = String(row.date).slice(0, 10)
     const key = cellKey(owner_of.get(Number(row.binding_id)), day)
     let cell = lookup.get(key)
     if (!cell) { cell = { orders: 0, priced: 0, sales: null }; lookup.set(key, cell) }
     cell.orders += 1
-    const shipping = webcake_shipping({ normalized: { version: row.n_version, shipping: row.n_shipping }, shipping_fee: row.shipping_fee })
-    const [native, complete] = sales_amount(row.amount, shipping)
-    const converted = vnd(native, row.currency, rates[day.slice(0, 7)]) // ADR-0108: any currency's box
+    const { native, complete, converted } = money_of(row, day.slice(0, 7)) // ADR-0108: any currency's box
     if (converted !== null) {
       cell.sales = (cell.sales !== null && !cell.sales.isZero() ? cell.sales : PyDecimal.of(0)).add(converted)
       cell.priced += Number(complete)
@@ -314,6 +322,7 @@ export async function apply_report_sales(base: Record<string, any>, params: Reco
   }
   const { daily_ratio_available } = await import('./report_ratios.js')
   const overlaps: any[] = []
+  const sheet_days = await sheet_covered_days(team, period)
   for (const row of daily) {
     const owners = by_person.get(row_id(row)) ?? []
     const cell = lookup.get(cellKey(row_id(row), row.date))
@@ -330,6 +339,10 @@ export async function apply_report_sales(base: Record<string, any>, params: Reco
       }
       continue
     }
+    // User 09/12/2026 ("Sửa đi"): a day the Sheet was published for is the Sheet's for the whole Team. Webhook
+    // orders of a row the Sheet has no number for (an unrecognised code, a person missing from the Sheet) are
+    // already inside some Sheet person's total, so adding them would count them twice.
+    if (sheet_days.has(String(row.date).slice(0, 10))) continue
     row.sales_origin = 'webcake'
     row.value = cell && cell.sales !== null ? cell.sales.toString() : null
     row.count = cell ? cell.orders : null

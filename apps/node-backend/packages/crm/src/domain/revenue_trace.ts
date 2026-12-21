@@ -9,6 +9,7 @@ import { crmSetting } from '../../../core/src/extra/crm-reports-py.js'
 import { dates, report_sheet } from './sheet_metrics.js'
 import { report_snapshot } from './report_snapshot.js'
 import { ninety } from './mkt_sales_display.js'
+import { order_unit, report_order_unit, selected_unit } from './ads_units.js'
 import { PERIOD_BINDINGS } from './report_freshness.js'
 
 const rows = async <T = any>(sql: string, params: unknown[] = []): Promise<T[]> => (await currentDb().query<T>(sql, params)).rows
@@ -56,6 +57,8 @@ export const RevenueTraceView = defineView({
     const refs: any[] = 'performance_employees' in ctx ? ctx.performance_employees : ctx.employees
     if (!refs.some(e => e.uuid === employee && e.team_uuid === team)) throw permissionDenied()
     if (ctx.role === 'ads' && !ctx.team_read_access && employee !== ctx.employee_uuid) throw permissionDenied()
+    // Permission audit 18/12/2026: the cell belongs to one Ads unit of a split Team (ADR-0094), so its list does too.
+    const unit = selected_unit(ctx, team, request.query.unit ?? null)
     const day = request.query.date
     if (!day) throw validationError('Cần chọn ngày.')
     const period = dates(day, day)
@@ -67,7 +70,7 @@ export const RevenueTraceView = defineView({
       const history = (await rows(`SELECT 1 FROM crm_domain_sheetday d JOIN crm_domain_importbatch i ON i.uuid = d.batch_id
         WHERE d.team_uuid = $1 AND d.date = $2 AND i.result -> 'history_policy' = to_jsonb($3::text) LIMIT 1`, [team, day, HISTORY_POLICY])).length > 0
       if (!bindings.length || history) {
-        const base = await report_sheet({ team, employee, from: day, to: day }, ctx)
+        const base = await report_sheet({ team, unit, employee, from: day, to: day }, ctx, true, { by_unit: true })
         const row: Record<string, any> = base.groups.employee_date[0] ?? {}
         return {
           source: 'sheet', amount: ninety(row.value ?? null), count: row.count ?? null,
@@ -76,7 +79,7 @@ export const RevenueTraceView = defineView({
         }
       }
       const bindingIds = bindings.map(b => b.id)
-      const accepted = `o.binding_id = ANY($1::bigint[]) AND o.date = $2 AND o.state = 'accepted'`
+      const accepted = `o.binding_id = ANY($1::bigint[]) AND o.date = $2 AND o.state = 'accepted'${unit ? ` AND ${report_order_unit(ctx, team, unit, { alias: 'o' })}` : ''}`
       const { sales_amount, webcake_shipping } = await import('./sales_amount.js')
       const summary: Record<string, any> = { count: 0, priced: 0, amount: null }
       const native = new Map<string, { currency: string; amount: PyDecimal | null; count: number }>()
@@ -101,7 +104,7 @@ export const RevenueTraceView = defineView({
       // Only deliveries from this person's configured pages may appear.
       const scopes = bindings.map(b => [b.organization_id, String(b.page_id)])
       const deliveryCond = `w.team_uuid = $1 AND w.employee_uuid = $2 AND w.source_day = $3
-        AND (w.organization_id, w.page_id::text) IN (SELECT x ->> 0, x ->> 1 FROM jsonb_array_elements($4::jsonb) x)`
+        AND (w.organization_id, w.page_id::text) IN (SELECT x ->> 0, x ->> 1 FROM jsonb_array_elements($4::jsonb) x)${unit ? ` AND ${order_unit(ctx, team, unit, 'WebcakeWebhookInbox', 'employee_uuid', { alias: 'w' })}` : ''}`
       const deliveryParams = [team, employee, day, JSON.stringify(scopes)]
       const metadata = await page_metadata()
       const selected = await rows(`SELECT o.id, o.amount, o.currency, o.order_id, s.organization_id, s.display_id, s.source_created_at, s.page_name, s.details,

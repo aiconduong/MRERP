@@ -8,6 +8,7 @@
 //   `accounts_in_scope_sql(ctx, team)` gives the same set as SQL for callers that filter/order further.
 // - Datetimes stay raw Postgres text in rows; responses format them like DRF's JSON encoder (drfJsonDateTime).
 // - Facebook/BM: read-only reader operations only (MetaClient).
+import { one_team } from './people_teams.js'
 import { type Ctx, type Methods, Out, type ViewDef, type ViewOptions, atomic, currentDb, defineView, enqueue, notFound, now, permissionDenied, respond, validationError } from '@mrerp/core'
 import { PyDecimal } from '../../../core/src/extra/crm-sheet-a-pydecimal.js'
 import { addDays, daysBetween, drfJsonDateTime, fromIsoDate, monotonic, pyDumps, pyIsoUtc, pyLen, pyStr, tsKey, tsParts, validZone, writeLock, zoneDate } from '../../../core/src/extra/crm-facebook-helpers.js'
@@ -144,8 +145,7 @@ export function run_info(run: CampaignReset) {
 export function visible(ctx: any, row: Record<string, any>): boolean {
   const person = row['employee_uuid']
   if (ctx['role'] === 'ceo') return true
-  const active = new Map(references(ctx).map(e => [e['uuid'], e]))
-  if (!person || !active.has(person) || active.get(person)!['team_uuid'] !== row['team_uuid']) return false
+  if (!person || !references(ctx).some(e => e['uuid'] === person && e['team_uuid'] === row['team_uuid'])) return false
   if (!(ctx['teams'] as any[]).some(t => t['uuid'] === row['team_uuid'])) return false
   return Boolean(ctx['team_read_access'] || ctx['role'] === 'leader' || person === ctx['employee_uuid'])
 }
@@ -685,7 +685,8 @@ export async function publish_ready(checked: CampaignReset & { account?: Campaig
     const fetched_iso = pyIsoUtc(job.fetched_at)!
     const observed = zoneDate(asDate(job.fetched_at!), job.timezone)
     const { source_references, repairable_history } = await import('./campaign_identity.js')
-    const refs = source_refs ?? await source_references(references(ctx))
+    // ADR-0168: a person of two Teams counts in the Team whose ad account ran the campaign.
+    const refs = one_team(source_refs ?? await source_references(references(ctx)), connection.team_uuid)
     const own_codes = new Set(references(ctx).map(e => e['code']))
     const team_ids = new Set((ctx['teams'] as any[]).map(t => t['uuid']))
     const result: Record<string, any>[] = []
@@ -710,7 +711,10 @@ export async function publish_ready(checked: CampaignReset & { account?: Campaig
           const foreign = last['team_uuid'] && !team_ids.has(last['team_uuid'])
           if (!foreign && pyStrCmp(fetched_iso, last['observed_at']) >= 0) {
             history = history.filter(h => pyStrCmp(h['from'], observed) < 0)
-            history = [...history,
+            // ADR-0168: the same person, now counted in another of their own Teams: nothing to review.
+            const same_person = owner && last['employee_uuid'] === owner['uuid'] && owner['own_teams']?.includes(last['team_uuid'])
+            if (same_person) history = [...history, { ...event, from: observed, basis: 'observed_change' }]
+            else history = [...history,
               { ...event, employee_uuid: null, team_uuid: null, employee_name: '', employee_code: '', from: observed, basis: 'review_required' },
               { ...event, from: addDays(observed, 1), basis: 'observed_change' }]
           }

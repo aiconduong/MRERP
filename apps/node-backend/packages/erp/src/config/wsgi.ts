@@ -2,11 +2,12 @@
 // Same environment variables as config/settings.py; services/erp-api can call get_wsgi_application() and listen.
 import { type App, type Db, type DjangoCache, connectPostgres, createApp, memoryCache, redisCache, runWith, sessionAuthentication } from '@mrerp/core'
 import { runCalendarReminders } from '../calendar_domain/store.js'
-import { runTaskDeadlineReminders } from '../taskboard_domain/views.js'
+import { runTaskDeadlineReminders, runTodoReminders } from '../taskboard_domain/urls.js'
 import { api_exception_handler } from './exceptions.js'
 import { erp_middleware } from './middleware.js'
 import { type Env, type ErpSettings, core_settings, erp_config, load_settings } from './settings.js'
 import { register } from './urls.js'
+import { post_due_late_fines } from '../rewards_domain/late_fines.js'
 
 export async function get_wsgi_application(env: Env = process.env, o: { reminders?: boolean } = {}): Promise<App> {
   const s = load_settings(env)
@@ -33,7 +34,8 @@ export async function get_wsgi_application(env: Env = process.env, o: { reminder
  */
 function start_reminders(rt: Parameters<typeof runWith>[0]): void {
   const pass = async () => {
-    for (const run of [runCalendarReminders, runTaskDeadlineReminders]) {
+    // ADR-0171: also adds a finished month's late fines to Quỹ trà sữa (one cheap query when nothing is due).
+    for (const run of [runCalendarReminders, runTaskDeadlineReminders, runTodoReminders, post_due_late_fines]) {
       try { await runWith(rt, () => run()) } catch (e) { console.error('reminder pass failed', run.name, e instanceof Error ? e.message : e) }
     }
   }

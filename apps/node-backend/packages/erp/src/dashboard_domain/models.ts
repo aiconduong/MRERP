@@ -12,6 +12,7 @@ export const Notification_Kind = {
   document: 'Tài liệu',
   recognition: 'Ghi nhận',
   approval: 'Yêu cầu',
+  report: 'Báo cáo',
 } as const
 export type NotificationKindValue = keyof typeof Notification_Kind
 

@@ -124,6 +124,7 @@ export const operate = conflict_response(async function operate(o: {
         await db.query('INSERT INTO auth_user_groups (user_id, group_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [user.id, group.id])
         await db.query('UPDATE people_domain_employee SET identity_user_id = $1, updated_at = $2 WHERE uuid = $3', [user.id, at(), target.uuid])
         target.identity_user_id = user.id
+        await (await import('../people_domain/roles.js')).sync_role_groups(target) // ADR-0161
         link = (await db.query<IdentityLink>(
           `INSERT INTO identity_domain_identitylink (issuer, subject, sync_state, desired_active, user_id)
            VALUES ($1, $2, 'pending', true, $3) RETURNING *`, [settings().OIDC_ISSUER, 'pending:' + target.uuid, user.id])).rows[0]

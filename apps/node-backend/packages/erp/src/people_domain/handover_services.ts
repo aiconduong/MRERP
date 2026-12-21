@@ -116,6 +116,7 @@ export async function handover_account(o: {
       })
       await db.query(`INSERT INTO people_domain_employeeaccountstate (must_change_password, revoked_group_names, previous_active_status, updated_at, employee_id)
         VALUES (false, '[]', NULL, $1, $2)`, [now(), successor.uuid]) // ADR-0089
+      await (await import('./roles.js')).sync_role_groups(successor) // ADR-0161
       const handover = await _deps.create_account_handover({
         previous_employee_id: old.uuid, successor_id: successor.uuid, username, ended_on: o.ended_on, joined_on: o.joined_on,
         actor_id: user_id_of(actor), note: py_strip(o.note),

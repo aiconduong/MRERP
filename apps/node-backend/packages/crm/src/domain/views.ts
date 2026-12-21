@@ -141,9 +141,9 @@ export async function queryset(kind: string, ctx: Record<string, any>, params: R
     validate(ctx, params)
     qs.conds.push(visible(null, ctx))
   }
-  if (kind === 'orders') {
+  if (kind === 'orders' || kind === 'costs') {
     const { unit_filter } = await import('./ads_units.js')
-    const cond = unit_filter('Order', ctx, params) // ADR-0092
+    const cond = unit_filter(MODELS[kind] as string, ctx, params) // ADR-0092; costs too (permission audit 18/12/2026)
     if (cond !== 'TRUE') qs.conds.push(cond)
   }
   return filtered(qs, params, kind, 'can_read_contacts' in ctx ? Boolean(ctx.can_read_contacts) : ctx.role !== 'ads')
@@ -242,7 +242,7 @@ export const ContextView = defineView({
     const { window } = await import('./history_access.js')
     const { can_open_connections } = await import('./webcake_manage.js' as string)
     return {
-      ...ctx, history_window: window(ctx), can_open_connections: await can_open_connections(ctx), report_employees: refs.map(person => ({
+      ...ctx, history_window: window(ctx), can_open_connections: await can_open_connections(ctx), can_open_camp_rules: await can_open_connections(ctx) || (ctx.camp_rule_teams ?? []).length > 0, report_employees: refs.map(person => ({
         // User 01/12/2026: erp_code orders the report tabs (MRE2 before MRE10); tab_label names them.
         ...person, code: labels[person.uuid].code, erp_code: 'code' in person ? person.code : '',
         tab_label: tabs[person.uuid],
@@ -583,12 +583,12 @@ async function reports_get(request: Ctx): Promise<unknown> {
     const { report_sheet } = await import('./sheet_metrics.js')
     const { filter_ads_report } = await import('./ads_participation.js')
     const { project } = await import('./mkt_sales_display.js')
-    return plain(project(await filter_ads_report(await report_sheet(query, auth), auth), auth))
+    return plain(project(await filter_ads_report(await report_sheet(query, auth, true, { by_unit: true }), auth), auth))
   }
   const oqs = await queryset('orders', auth, query)
   const orders = { where: `uuid IN (SELECT uuid FROM crm_domain_order WHERE ${where(oqs)})`, params: oqs.params }
   const cost_params: Record<string, string> = {}
-  for (const key of ['from', 'to', 'team', 'employee']) if (query[key]) cost_params[key] = query[key]
+  for (const key of ['from', 'to', 'team', 'unit', 'employee']) if (query[key]) cost_params[key] = query[key]
   const cqs = await queryset('costs', auth, cost_params)
   const costs = { where: where(cqs), params: cqs.params }
   const s = (await rows(`SELECT count(*)::int AS count, sum(value) AS total_value,

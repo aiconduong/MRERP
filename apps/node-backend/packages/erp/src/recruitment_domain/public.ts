@@ -140,7 +140,7 @@ export interface OpeningQuery { from: string; where: string; params: unknown[] }
 export const PublicOpeningViewSet = {
   get_queryset(): OpeningQuery {
     const params: unknown[] = [localDate(now())]
-    const eligible = `(hr.deadline >= $1 OR (hr.deadline IS NULL AND hr.jd_document_id IS NOT NULL AND NOT (hr.jd_url = '')))`
+    const eligible = `(hr.deadline >= $1 OR hr.deadline IS NULL)` // ADR-0153: no deadline = open until HR closes it, JD or not
     const legacy = `(hr.jd_document_id IS NULL AND hr.jd_url = '')`
     let visible_jd = `(hr.jd_document_id IS NOT NULL AND d.scope = 'company' AND d.archived_at IS NULL AND NOT (hr.jd_url = ''))`
     if (settings().MRERP_RECRUITMENT_STATIC_REQUIRED) {

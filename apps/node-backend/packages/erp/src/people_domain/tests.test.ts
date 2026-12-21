@@ -6,6 +6,7 @@ import { type AuthUser, authUser, checkPassword, makePassword, userById } from '
 import { beforeEach, describe, expect, it } from 'vitest'
 import { type TestApp, erpTestApp, makeEmployee, makeTeam } from '../platform/testing.js'
 import { ArchivedEmployeeView } from './archived_profiles.js'
+import { HireSourcesView } from './hire_sources.js'
 import { _deps as seedDeps, handle as seed_demo } from './management/commands/seed_demo.js'
 import { create_probation_employee, _deps as serviceDeps } from './services.js'
 import { register } from './urls.js'
@@ -14,7 +15,7 @@ seedDeps.make_password = raw => makePassword(raw, 'testsalt', 1000)
 const silent = { write() { return true } }
 
 async function demoApp(over: Parameters<typeof erpTestApp>[1] = {}) {
-  const t = await erpTestApp([register, app => app.mount('/api/v1/people/employees/archived/', ArchivedEmployeeView)], over)
+  const t = await erpTestApp([register, app => app.mount('/api/v1/people/employees/archived/', ArchivedEmployeeView), app => app.mount('/api/v1/people/employees/hire-sources/', HireSourcesView)], over)
   await t.run(() => seed_demo({ password: 'Test-Only-1234!', stdout: silent }))
   const rows = (await t.db.query<{ username: string; id: number }>(`SELECT username, id FROM auth_user WHERE username LIKE '%.demo'`)).rows
   const ids: Record<string, number> = Object.fromEntries(rows.map(r => [r.username.replace('.demo', ''), r.id]))
@@ -88,21 +89,21 @@ describe('PeopleApiTests', () => {
     const team = await d.team('CREATIVE')
     expect(team.department_id).toBeNull()
     expect(r.json).not.toHaveProperty('department')
-    expect(Object.keys(r.json)).toEqual(['uuid', 'code', 'name', 'is_active', 'leader_count', 'created_at', 'updated_at'])
+    expect(Object.keys(r.json)).toEqual(['uuid', 'code', 'name', 'is_active', 'leader_count', 'group_name', 'block_split', 'logo_url', 'created_at', 'updated_at'])
     const [event] = await d.audits('people.team.created', team.uuid)
     expect(event.changes).toEqual({ code: 'CREATIVE', name: 'Creative' })
   })
 
   it('test_leader_updates_team_and_change_is_audited', async () => {
-    const team = await d.team('BETA')
+    const team = await d.team('ALPHA')
     await login('leader')
-    const r = await t.client.patch(`/api/v1/people/teams/${team.uuid}/`, { code: 'BETA-OPS', name: 'Beta Operations', is_active: false })
+    const r = await t.client.patch(`/api/v1/people/teams/${team.uuid}/`, { code: 'ALPHA-OPS', name: 'Alpha Operations', is_active: false })
     expect(r.status).toBe(200)
     const after = (await t.db.query('SELECT * FROM people_domain_team WHERE uuid = $1', [team.uuid])).rows[0]
-    expect(after.code).toBe('BETA-OPS')
+    expect(after.code).toBe('ALPHA-OPS')
     expect(after.is_active).toBe(true)
     const [event] = await d.audits('people.team.updated', team.uuid)
-    expect(event.changes).toEqual({ code: { from: 'BETA', to: 'BETA-OPS' }, name: { from: 'Beta', to: 'Beta Operations' } })
+    expect(event.changes).toEqual({ code: { from: 'ALPHA', to: 'ALPHA-OPS' }, name: { from: 'Alpha', to: 'Alpha Operations' } })
   })
 
   it('test_team_archive_requires_no_members_or_leaders_and_is_audited', async () => {
@@ -121,7 +122,7 @@ describe('PeopleApiTests', () => {
 
   it('test_hr_creates_active_probation_account_and_employee', async () => {
     await login('hr')
-    const r = await t.client.post('/api/v1/people/employees/', { employee_code: 'MRE013', username: 'MRE013', employment_status: 'official' })
+    const r = await t.client.post('/api/v1/people/employees/', { employee_code: 'MRE013', display_name: 'Nhân sự MRE013', username: 'MRE013' })
     expect(r.status).toBe(201)
     const employee = (await t.db.query(`SELECT * FROM people_domain_employee WHERE employee_code = 'MRE013'`)).rows[0]
     expect(employee.employment_status).toBe('probation')
@@ -135,16 +136,87 @@ describe('PeopleApiTests', () => {
     expect(Object.keys(r.json).at(-1)).toBe('temporary_password')
   })
 
+  // ADR-0155: code + name required; joined date, CV link, hire source and status are optional and saved.
+  it('adr0155_create_saves_name_join_date_cv_source_and_chosen_status', async () => {
+    await login('hr')
+    const r = await t.client.post('/api/v1/people/employees/', {
+      employee_code: 'MRE030', display_name: 'Nguyễn Văn A', create_account: false, joined_on: '2026-12-20',
+      cv_url: 'https://drive.example.com/cv-a.pdf', hire_source: 'facebook', employment_status: 'official',
+    })
+    expect(r.status).toBe(201)
+    const e = (await t.db.query(`SELECT * FROM people_domain_employee WHERE employee_code = 'MRE030'`)).rows[0]
+    expect([e.display_name, e.employment_status, e.cv_url, e.hire_source]).toEqual(['Nguyễn Văn A', 'official', 'https://drive.example.com/cv-a.pdf', 'facebook'])
+    expect(String(e.joined_on instanceof Date ? e.joined_on.toISOString().slice(0, 10) : e.joined_on).slice(0, 10)).toBe('2026-12-20')
+    expect(r.json.hire_source_label).toBe('Facebook')
+    expect(r.json.hire_source_options.map((o: any) => o.value)).toContain('gmail')
+    const [event] = await d.audits('people.employee.created', e.uuid)
+    expect(event.changes.employment_status).toBe('official')
+    expect(JSON.stringify(event.changes)).not.toContain('drive.example.com')
+  })
+
+  it('adr0155_only_code_and_name_are_required_status_defaults_to_probation', async () => {
+    await login('hr')
+    const noName = await t.client.post('/api/v1/people/employees/', { employee_code: 'MRE031', create_account: false })
+    expect(noName.status).toBe(400)
+    expect(noName.json.errors).toHaveProperty('display_name')
+    const blank = await t.client.post('/api/v1/people/employees/', { employee_code: 'MRE031', display_name: '  ', create_account: false })
+    expect(blank.status).toBe(400)
+    const ok = await t.client.post('/api/v1/people/employees/', { employee_code: 'MRE031', display_name: 'Trần B', create_account: false })
+    expect(ok.status).toBe(201)
+    const e = (await t.db.query(`SELECT employment_status, cv_url, hire_source, joined_on FROM people_domain_employee WHERE employee_code = 'MRE031'`)).rows[0]
+    expect([e.employment_status, e.cv_url, e.hire_source, e.joined_on]).toEqual(['probation', '', '', null])
+  })
+
+  it('adr0155_rejects_bad_cv_link_unknown_source_and_terminated_status', async () => {
+    await login('hr')
+    const base = { employee_code: 'MRE032', display_name: 'Lê C', create_account: false }
+    for (const [extra, field] of [
+      [{ cv_url: 'javascript:alert(1)' }, 'cv_url'], [{ cv_url: 'not a link' }, 'cv_url'], [{ cv_url: 'https://x.vn/' + 'a'.repeat(500) }, 'cv_url'],
+      [{ hire_source: 'tiktok-unknown' }, 'hire_source'], [{ employment_status: 'terminated' }, 'employment_status'],
+    ] as const) {
+      const r = await t.client.post('/api/v1/people/employees/', { ...base, ...extra })
+      expect(r.status, field).toBe(400)
+      expect(r.json.errors).toHaveProperty(field)
+    }
+    expect((await t.db.query(`SELECT 1 FROM people_domain_employee WHERE employee_code = 'MRE032'`)).rows).toHaveLength(0)
+  })
+
+  it('adr0155_cv_and_source_are_hr_only_and_hr_can_edit_them', async () => {
+    await login('hr')
+    await t.client.post('/api/v1/people/employees/', { employee_code: 'MRE033', display_name: 'Phạm D', create_account: false, cv_url: 'https://cv.example.com/d', hire_source: 'gmail' })
+    const uuid = (await t.db.query(`SELECT uuid, version FROM people_domain_employee WHERE employee_code = 'MRE033'`)).rows[0]
+    const edited = await t.client.patch(`/api/v1/people/employees/${uuid.uuid}/`, { hire_source: 'zalo', cv_url: '', expected_version: uuid.version })
+    expect(edited.status).toBe(200)
+    expect([edited.json.hire_source, edited.json.cv_url]).toEqual(['zalo', ''])
+    const badEdit = await t.client.patch(`/api/v1/people/employees/${uuid.uuid}/`, { hire_source: 'nope', expected_version: edited.json.version })
+    expect(badEdit.status).toBe(400)
+    await t.db.query(`UPDATE people_domain_employee SET cv_url = 'https://cv.example.com/x' WHERE uuid = $1`, [uuid.uuid])
+    for (const key of ['staff', 'leader']) {
+      const r = await list(key)
+      for (const row of r.json.results) { expect(row).not.toHaveProperty('cv_url'); expect(row).not.toHaveProperty('hire_source') }
+    }
+  })
+
+  it('adr0155_hire_sources_catalog_for_people_who_add_employees_only', async () => {
+    await login('hr')
+    const r = await t.client.get('/api/v1/people/employees/hire-sources/')
+    expect(r.status).toBe(200)
+    expect(r.json.sources.slice(0, 2)).toEqual([{ value: 'facebook', label: 'Facebook' }, { value: 'gmail', label: 'Gmail' }])
+    expect(r.json.statuses.map((s: any) => s.value)).toEqual(['probation', 'official', 'paused'])
+    await login('staff')
+    expect((await t.client.get('/api/v1/people/employees/hire-sources/')).status).toBe(403)
+  })
+
   it('test_non_hr_cannot_create_employee', async () => {
     await login('staff')
-    const r = await t.client.post('/api/v1/people/employees/', { employee_code: 'MRE014', username: 'MRE014' })
+    const r = await t.client.post('/api/v1/people/employees/', { employee_code: 'MRE014', display_name: 'Nhân sự MRE014', username: 'MRE014' })
     expect(r.status).toBe(403)
     expect(r.json.detail).toBe('Bạn không có capability phù hợp.')
   })
 
   it('test_hr_can_create_employee_without_identity_account', async () => {
     await login('hr')
-    const r = await t.client.post('/api/v1/people/employees/', { employee_code: 'MRE015', create_account: false })
+    const r = await t.client.post('/api/v1/people/employees/', { employee_code: 'MRE015', display_name: 'Nhân sự MRE015', create_account: false })
     expect(r.status).toBe(201)
     const employee = (await t.db.query(`SELECT * FROM people_domain_employee WHERE employee_code = 'MRE015'`)).rows[0]
     expect(employee.identity_user_id).toBeNull()
@@ -157,7 +229,7 @@ describe('PeopleApiTests', () => {
   it('test_duplicate_employee_code_is_rejected', async () => {
     await t.db.query(`UPDATE people_domain_employee SET employee_code = 'MRE017' WHERE employee_code = 'STF01'`)
     await login('hr')
-    const r = await t.client.post('/api/v1/people/employees/', { employee_code: 'mre017', create_account: false })
+    const r = await t.client.post('/api/v1/people/employees/', { employee_code: 'mre017', display_name: 'Nhân sự MRE017', create_account: false })
     expect(r.status).toBe(400)
     expect(r.json.code).toBe('validation_error')
     expect(r.json.errors).toHaveProperty('employee_code')
@@ -246,6 +318,7 @@ describe('PeopleApiTests', () => {
 
   it('test_leader_can_move_employee_to_one_team', async () => {
     const target = await d.emp('other')
+    await t.db.query('UPDATE people_domain_employee SET team_id = NULL WHERE uuid = $1', [target.uuid])
     const alpha = await d.team('ALPHA')
     await login('leader')
     const r = await t.client.put(`/api/v1/people/employees/${target.uuid}/membership/`, { team_uuid: alpha.uuid })
@@ -338,6 +411,105 @@ describe('PeopleApiTests', () => {
     expect(r.status).toBe(403)
   })
 
+  // Security review 18/12/2026: a Leader moved anyone (CEO, HR) into the Team they lead, then reset that password.
+  it('a Leader cannot move a CEO, HR or Leader into their Team', async () => {
+    const alpha = await d.team('ALPHA')
+    await t.db.query(`UPDATE people_domain_employee SET rank = 'leader' WHERE uuid = $1`, [(await d.emp('other')).uuid])
+    await login('leader')
+    for (const key of ['ceo', 'hr', 'other']) {
+      const r = await t.client.put(`/api/v1/people/employees/${(await d.emp(key)).uuid}/membership/`, { team_uuid: alpha.uuid })
+      expect(r.status).toBe(403)
+      expect((await d.emp(key)).team_id).not.toBe(alpha.uuid)
+    }
+    await login('hr')
+    expect((await t.client.put(`/api/v1/people/employees/${(await d.emp('other')).uuid}/membership/`, { team_uuid: alpha.uuid })).status).toBe(200)
+  })
+
+  it('a Leader never resets the password of a CEO, HR, Leader or the admin login in their Team', async () => {
+    const alpha = await d.team('ALPHA')
+    await login('leader')
+    for (const key of ['ceo', 'hr']) {
+      await t.db.query('UPDATE people_domain_employee SET team_id = $1 WHERE uuid = $2', [alpha.uuid, (await d.emp(key)).uuid])
+      const r = await t.client.post(`/api/v1/people/employees/${(await d.emp(key)).uuid}/account/reset-password/`, {})
+      expect(r.status).toBe(403)
+    }
+    await t.db.query('UPDATE auth_user SET is_superuser = true WHERE id = $1', [d.ids.staff])
+    expect((await t.client.post(`/api/v1/people/employees/${(await d.emp('staff')).uuid}/account/reset-password/`, {})).status).toBe(403)
+  })
+
+  // Permission audit 18/12/2026 (user: "Sửa 3 lỗi").
+  it('a Leader cannot take ordinary staff out of a Team they do not lead, so cannot reset that password', async () => {
+    const alpha = await d.team('ALPHA'), beta = await d.team('BETA')
+    const other = await d.emp('other')
+    expect(other.team_id).toBe(beta.uuid)
+    await login('leader')
+    for (const team_uuid of [alpha.uuid, null]) {
+      const r = await t.client.put(`/api/v1/people/employees/${other.uuid}/membership/`, { team_uuid })
+      expect(r.status).toBe(403)
+      expect(r.json.detail).toBe('Leader chỉ chuyển được người chưa có Team hoặc thuộc Team mình. Hãy nhờ HCNS.')
+    }
+    expect((await d.emp('other')).team_id).toBe(beta.uuid)
+    expect((await t.client.post(`/api/v1/people/employees/${other.uuid}/account/reset-password/`, {})).status).toBe(403)
+    // their own member still moves
+    expect((await t.client.put(`/api/v1/people/employees/${(await d.emp('staff')).uuid}/membership/`, { team_uuid: null })).status).toBe(200)
+  })
+
+  it('HR never resets, locks, pauses or terminates a CEO or the admin login; a CEO can', async () => {
+    const ceo = await d.emp('ceo'), staff = await d.emp('staff')
+    await t.db.query('UPDATE auth_user SET is_superuser = true WHERE id = $1', [d.ids.staff]) // stands for the admin login
+    const before = (await t.db.query('SELECT id, password, is_active FROM auth_user ORDER BY id')).rows
+    await login('hr')
+    for (const target of [ceo, staff]) {
+      const url = `/api/v1/people/employees/${target.uuid}/`
+      const calls = [
+        await t.client.post(`${url}account/reset-password/`, {}),
+        await t.client.post(`${url}account/lock/`, {}),
+        await t.client.post(`${url}account/unlock/`, {}),
+        await t.client.post(`${url}employment/`, { command: 'pause', note: 'QA' }),
+        await t.client.post(`${url}employment/`, { command: 'terminate', note: 'QA' }),
+      ]
+      expect(calls.map(r => r.status)).toEqual([403, 403, 403, 403, 403])
+      expect(calls.every(r => !JSON.stringify(r.json).includes('temporary_password'))).toBe(true)
+    }
+    const shown = (await t.client.get(`/api/v1/people/employees/${ceo.uuid}/`)).json
+    expect([shown.can_reset_password, shown.can_manage_account, shown.can_change_employment]).toEqual([false, false, false])
+    expect((await t.db.query('SELECT id, password, is_active FROM auth_user ORDER BY id')).rows).toEqual(before)
+    // ordinary people: HR works as before
+    const other = await d.emp('other')
+    expect((await t.client.post(`/api/v1/people/employees/${other.uuid}/account/reset-password/`, {})).status).toBe(200)
+    expect((await t.client.post(`/api/v1/people/employees/${other.uuid}/account/lock/`, {})).status).toBe(200)
+    // a CEO resets another CEO
+    await t.db.query(`UPDATE people_domain_employee SET rank = 'ceo' WHERE uuid = $1`, [(await d.emp('leader')).uuid])
+    await login('ceo')
+    expect((await t.client.post(`/api/v1/people/employees/${(await d.emp('leader')).uuid}/account/reset-password/`, {})).status).toBe(200)
+  })
+
+  it('a Leader cannot edit a Team they do not lead', async () => {
+    const beta = await d.team('BETA')
+    await login('leader')
+    for (const method of ['patch', 'put'] as const) {
+      const r = await t.client[method](`/api/v1/people/teams/${beta.uuid}/`, { code: 'TAKEN', name: 'Taken' })
+      expect(r.status).toBe(403)
+      expect(r.json.detail).toBe('Chỉ CEO hoặc Leader của Team được sửa Team.')
+    }
+    expect((await d.team('BETA')).name).toBe('Beta')
+    await login('ceo')
+    expect((await t.client.patch(`/api/v1/people/teams/${beta.uuid}/`, { name: 'Beta 2' })).status).toBe(200)
+  })
+
+  it('a Leader adds or removes Leaders only in Teams they lead', async () => {
+    const beta = await d.team('BETA')
+    const other = await d.emp('other')
+    await t.db.query(`UPDATE people_domain_employee SET rank = 'leader' WHERE uuid = $1`, [other.uuid])
+    await login('leader')
+    expect((await t.client.post(`/api/v1/people/teams/${beta.uuid}/leaders/`, { employee_uuid: other.uuid })).status).toBe(403)
+    await login('hr')
+    expect((await t.client.post(`/api/v1/people/teams/${beta.uuid}/leaders/`, { employee_uuid: other.uuid })).status).toBe(201)
+    await login('leader')
+    expect((await t.client.delete(`/api/v1/people/teams/${beta.uuid}/leaders/${other.uuid}/`)).status).toBe(403)
+    expect((await t.db.query('SELECT 1 FROM people_domain_teamleadership WHERE team_id = $1 AND leader_id = $2', [beta.uuid, other.uuid])).rows).toHaveLength(1)
+  })
+
   it('test_leader_cannot_add_or_remove_own_leadership', async () => {
     const alpha = await d.team('ALPHA'), beta = await d.team('BETA')
     const leader = await d.emp('leader')
@@ -369,7 +541,7 @@ describe('PeopleApiTests', () => {
   it('test_membership_and_leadership_removal_are_audited', async () => {
     const alpha = await d.team('ALPHA')
     const target = await d.emp('other')
-    await login('leader')
+    await login('hr')
     const moved = await t.client.put(`/api/v1/people/employees/${target.uuid}/membership/`, { team_uuid: alpha.uuid })
     expect(moved.status).toBe(200)
     const [membership] = await d.audits('people.membership.changed', target.uuid)
@@ -493,7 +665,7 @@ describe('PeopleApiTests', () => {
   it('test_membership_change_creates_effective_history', async () => {
     const target = await d.emp('other')
     const alpha = await d.team('ALPHA')
-    await login('leader')
+    await login('hr')
     expect((await t.client.put(`/api/v1/people/employees/${target.uuid}/membership/`, { team_uuid: alpha.uuid })).status).toBe(200)
     const history = (await t.db.query('SELECT h.*, f.code AS from_code FROM people_domain_teammembershiphistory h JOIN people_domain_team f ON f.uuid = h.from_team_id WHERE h.employee_id = $1', [target.uuid])).rows
     expect(history).toHaveLength(1)
@@ -516,7 +688,7 @@ describe('PeopleApiTests', () => {
 
   it('test_ceo_can_assign_new_leader_without_team_membership', async () => {
     await login('ceo')
-    const created = await t.client.post('/api/v1/people/employees/', { employee_code: 'MRE017', username: 'MRE017' })
+    const created = await t.client.post('/api/v1/people/employees/', { employee_code: 'MRE017', display_name: 'Nhân sự MRE017', username: 'MRE017' })
     expect(created.status).toBe(201)
     const uid = created.json.uuid
     await login('hr')

@@ -151,11 +151,23 @@ describe('LeaveAttendanceApiTests', () => {
     })).status).toBe(403)
   })
 
+  // Permission audit 18/12/2026: the older route let HR add days to their own month.
+  it('HR never adjusts their own month; the CEO may', async () => {
+    const own = (employee_uuid: string) => s.t.client.post('/api/v1/leave/attendance/adjust/', { employee_uuid, month: '2026-09', days: 2, reason: 'Cộng công cho mình' })
+    await s.as(s.users.hr)
+    expect((await own(s.employees.hr)).status).toBe(403)
+    expect((await s.t.db.query('SELECT 1 FROM leave_domain_attendanceadjustment')).rows.length).toBe(0)
+    expect((await own(s.employees.ceo)).status).toBe(200)
+    await s.as(s.users.ceo)
+    expect((await own(s.employees.ceo)).status).toBe(200)
+  })
+
   it('test_hr_monitors_but_does_not_review_team_leave', async () => {
     const created = await create_request()
     await s.as(s.users.hr)
-    expect((await s.t.client.get('/api/v1/leave/requests/')).json.count).toBe(0)
-    expect((await s.t.client.post(`/api/v1/leave/requests/${created.json.uuid}/review/`, { decision: 'approved' })).status).toBe(404)
+    // 14/12/2026: HR is the request's follower, so HR reads it but still cannot review it.
+    expect((await s.t.client.get('/api/v1/leave/requests/')).json.count).toBe(1)
+    expect((await s.t.client.post(`/api/v1/leave/requests/${created.json.uuid}/review/`, { decision: 'approved' })).status).toBe(403)
   })
 
   it('test_staff_cannot_view_company_attendance', async () => {

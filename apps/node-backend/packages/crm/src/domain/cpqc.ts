@@ -303,6 +303,60 @@ export async function unknown_code(name: unknown): Promise<string> {
 }
 
 /** The Team's Ads code table (Kết nối Google → Mã Ads) as sorted [code, employee] pairs, read once per request. */
+/** ADR-0128 (user 09/12/2026, ADR-0148): a Sheet row published under an Ads code nobody held then ("Chưa nhận diện ·
+ * HUNGTHAID") counts for the ERP person who holds the code now. Its numbers join that person's row, day by day. */
+export async function sheet_codes_to_people(sheet: any, ctx: any, team: string): Promise<void> {
+  const groups = sheet?.['groups']
+  if (!groups?.['employee_uuid']?.length) return
+  const owners = new Map((await team_code_owners(team)).map(([code, owner]) => [String(code).toUpperCase(), owner]))
+  if (!owners.size) return
+  const erp = new Map<string, any>()
+  for (const e of [...(ctx?.employees ?? []), ...(ctx?.former_employees ?? []), ...(ctx?.performance_employees ?? [])]) erp.set(String(e['uuid']), e)
+  const moved = new Map<string, string>() // stand-in uuid -> owner uuid
+  for (const p of groups['employee_uuid']) {
+    const id = String(p['employee_uuid'] ?? '')
+    const owner = owners.get(String(p['employee_code'] ?? '').trim().toUpperCase())
+    if (id && owner && owner !== id && !erp.has(id) && pyStrTeam(p['team_uuid'], team)) moved.set(id, owner)
+  }
+  if (!moved.size) return
+  const prefix = (uuid: string) => `${team}/${uuid}`
+  const person_of = new Map<string, any>(groups['employee_uuid'].map((p: any) => [String(p['employee_uuid']), p]))
+  const cells = new Map<string, any>(groups['employee_date'].map((r: any) => [`${r['employee_uuid']}\u0000${r['date']}`, r]))
+  const add = (a: unknown, b: unknown) => (a === null || a === undefined ? b
+    : b === null || b === undefined ? a : PyDecimal.of(String(a)).add(PyDecimal.of(String(b))).toString())
+  const keep: any[] = []
+  for (const r of groups['employee_date']) {
+    const owner = moved.get(String(r['employee_uuid']))
+    if (!owner) { keep.push(r); continue }
+    const target = cells.get(`${owner}\u0000${r['date']}`)
+    if (target) {
+      target['count'] = r['count'] === null || r['count'] === undefined ? target['count'] : Number(target['count'] ?? 0) + Number(r['count'])
+      target['value'] = add(target['value'], r['value'])
+      continue
+    }
+    const who = erp.get(owner) ?? {}
+    const cell = { ...r, employee_uuid: owner, key: prefix(owner), name: who['name'] ?? r['name'], employee_code: who['code'] ?? r['employee_code'] }
+    cells.set(`${owner}\u0000${r['date']}`, cell)
+    keep.push(cell)
+  }
+  groups['employee_date'] = keep
+  const people: any[] = []
+  const seen = new Set<string>()
+  for (const p of groups['employee_uuid']) {
+    const id = String(p['employee_uuid'])
+    const owner = moved.get(id) ?? id
+    if (seen.has(owner)) continue
+    seen.add(owner)
+    if (owner === id) { people.push(p); continue }
+    const existing = person_of.get(owner)
+    const who = erp.get(owner) ?? {}
+    people.push(existing ?? { ...p, employee_uuid: owner, key: prefix(owner), name: who['name'] ?? p['name'], employee_code: who['code'] ?? p['employee_code'] })
+  }
+  groups['employee_uuid'] = people
+}
+
+const pyStrTeam = (a: unknown, team: string) => a === null || a === undefined || String(a) === String(team)
+
 export async function team_code_owners(team: unknown): Promise<[string, string][]> {
   const id = pyUuidOrNull(team)
   if (id === null) return [] // not a Team UUID: no code table
@@ -587,6 +641,7 @@ export async function _report_cpqc(params: Record<string, any>, ctx: Record<stri
   const start = period[0], end = period[period.length - 1]
   // Sheet CHI PHÍ details are never used by the CPQC report (it builds its own product costs).
   const sheet = await report_sheet(params, ctx, false)
+  await sheet_codes_to_people(sheet, ctx, team)
   // ADR-0094: FB = the Team's whole Facebook source (null: no narrowing); ADR-0096: GG = the Team's whole Google source.
   const unit_members: Set<string> | null = google ? null : await unit_people(ctx, team, params['unit'] ?? null)
   const readsTeam = Boolean(ctx['team_read_access']) || ['ceo', 'leader', 'rewards_reader'].includes(ctx['role'])
@@ -678,6 +733,17 @@ export async function _report_cpqc(params: Record<string, any>, ctx: Record<stri
     const keep = google ? (eid: string) => google_staff.has(eid) || kept.has(eid) : (eid: string) => !google_staff.has(eid) || kept.has(eid)
     for (const key of ['employee_uuid', 'employee_date']) {
       sheet['groups'][key] = sheet['groups'][key].filter((r: any) => keep(String(r['employee_uuid'] ?? 'None')))
+    }
+    // User 09/12/2026: a Sheet number has no platform, so it belongs to the person's own table only (GG staff by
+    // title in GG, everyone else in FB). Kept in the other table for its costs or orders, the row shows no Sheet sales.
+    const { sheet_covered_days } = await import('./webcake_reporting.js')
+    const sheet_days = await sheet_covered_days(team, period)
+    for (const r of sheet['groups']['employee_date']) {
+      const own = google_staff.has(String(r['employee_uuid'] ?? 'None'))
+      if (own !== google && sheet_days.has(String(r['date']).slice(0, 10))) {
+        r['count'] = null
+        r['value'] = null
+      }
     }
   }
   const { daily_ratio_available } = await import('./report_ratios.js')

@@ -225,6 +225,10 @@ export async function convert_application(o: {
     const employee = (await db.query<Employee>(
       'UPDATE people_domain_employee SET display_name = $1, job_title = $2, team_id = $3, updated_at = $4 WHERE uuid = $5 RETURNING *',
       [candidate.full_name, lockedOpening.title, lockedOpening.team_id, now(), created.uuid])).rows[0]
+    // ADR-0161: the opening title is the person's job title, and a job title carries rights.
+    const { assert_may_give_roles, sync_role_groups } = await import('../people_domain/roles.js')
+    await assert_may_give_roles(actor_user, { ...employee, job_title: '' }, employee)
+    await sync_role_groups(employee)
     const updated = (await db.query<Application>(
       'UPDATE recruitment_domain_application SET converted_employee_id = $1, version = $2, updated_at = $3 WHERE uuid = $4 RETURNING *',
       [employee.uuid, locked.version + 1, now(), locked.uuid])).rows[0]
@@ -295,7 +299,8 @@ export async function anonymize_expired_candidates(): Promise<number> {
 }
 
 export async function validate_publishable(item: HiringRequest): Promise<void> {
-  let required = ['title', 'location', 'employment_type', 'description', 'requirements', 'benefits', 'deadline']
+  // ADR-0153: without a JD the position name is enough; the other fields stay optional and show on the post when filled.
+  let required = ['title']
   if (item.jd_document_id && item.jd_url) {
     const doc = await jdDocument(item.jd_document_id)
     if (doc.archived_at || doc.scope !== 'company' || doc.category !== 'JD MRECOM') {

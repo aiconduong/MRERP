@@ -15,6 +15,7 @@ import { GRANT_STARS_COMPANY, MANAGE_GIFT_CATALOG, VIEW_REWARDS } from './capabi
 import { type RewardGift, type RewardRedemption, RewardRedemption_Status, choice_display } from './models.js'
 import { ensure_mapping } from './serializers.js'
 import { star_balance } from './services.js'
+import { ensure_allowance } from './wallets.js'
 import { finance_positions, notify_employees } from './wallets.js'
 
 export async function actor(request: Ctx, management = false): Promise<Employee> {
@@ -239,6 +240,7 @@ export const RedemptionsView = defineView({
       const gift = (await db.query<RewardGift>('SELECT * FROM rewards_domain_rewardgift WHERE uuid = $1 AND active FOR UPDATE', [d.gift_uuid])).rows[0]
       if (!gift) throw notFound()
       if (gift.cost !== d.expected_cost) throw validationError('Mức sao đã thay đổi. Tải lại danh mục trước khi đổi.')
+      await ensure_allowance(employee, request.user.id!)
       if (gift.stock < 1 || (await star_balance(employee)) < gift.cost) throw validationError('Quà hết số lượng hoặc bạn chưa đủ sao khả dụng.')
       const at = now()
       const redemption = (await db.query<RewardRedemption>(

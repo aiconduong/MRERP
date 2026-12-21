@@ -338,19 +338,19 @@ describe('people_domain services', () => {
   // ---------------------------------------------------------------- serializers
   it('basic projection keeps the Django key order and skips team_name without a Team', async () => {
     const ceoRow = await run(async () => EmployeeBasicSerializer.to_representation(await emp('ceo.demo'), { request: { user: await user('staff.demo') } }))
-    expect(Object.keys(ceoRow)).toEqual(['uuid', 'employee_code', 'display_name', 'job_title', 'job_title_options', 'market', 'market_options', 'ads_code', 'can_edit', 'team'])
+    expect(Object.keys(ceoRow)).toEqual(['uuid', 'employee_code', 'display_name', 'job_title', 'job_title_options', 'second_job_title', 'market', 'market_options', 'ads_code', 'org_block', 'can_edit', 'team', 'extra_teams', 'can_view_career'])
   })
 
   // Leader/HR projections call account_services.can_reset_password, which another agent ports.
   it.skipIf(!existsSync(new URL('./account_services.ts', import.meta.url)))('employee projections: team_name skipped without Team, HR-only fields', async () => {
     const hr = await user('hr.demo')
     const ceoRow = await run(async () => EmployeeBasicSerializer.to_representation(await emp('ceo.demo'), { request: { user: await user('staff.demo') } }))
-    expect(Object.keys(ceoRow)).toEqual(['uuid', 'employee_code', 'display_name', 'job_title', 'job_title_options', 'market', 'market_options', 'ads_code', 'can_edit', 'team'])
+    expect(Object.keys(ceoRow)).toEqual(['uuid', 'employee_code', 'display_name', 'job_title', 'job_title_options', 'second_job_title', 'market', 'market_options', 'ads_code', 'org_block', 'can_edit', 'team', 'extra_teams', 'can_view_career'])
     const staffAsLeader = await run(async () => EmployeeLeaderSerializer.to_representation(await emp('staff.demo'), { request: { user: await user('leader.demo') } }))
     expect(staffAsLeader).toMatchObject({ team_name: 'Alpha', can_edit: true, employment_status_label: 'Chính thức', can_manage_account: false, can_promote: false })
     const asHr = await run(async () => EmployeeHRSerializer.to_representation(await emp('staff.demo'), { request: { user: hr } }))
-    expect(Object.keys(asHr).slice(-12)).toEqual(['can_provision_account', 'joined_on', 'can_handover_account', 'account_handovers', 'attendance_code', 'username',
-      'national_id', 'date_of_birth', 'address', 'version', 'created_at', 'updated_at'])
+    expect(Object.keys(asHr).slice(-22)).toEqual(['can_provision_account', 'joined_on', 'cv_url', 'hire_source', 'hire_source_label', 'hire_source_options', 'can_handover_account', 'account_handovers', 'attendance_code', 'username',
+      'national_id', 'date_of_birth', 'address', 'phone', 'email', 'bank_name', 'bank_account', 'bank_qr_url', 'profile_confirmed_at', 'version', 'created_at', 'updated_at'])
     expect(asHr).toMatchObject({ username: 'staff.demo', has_account: true, account_active: true, attendance_code: '', account_handovers: [], identity_sync_state: null })
     expect(asHr.created_at).toMatch(/\+07:00$/)
   })

@@ -14,7 +14,7 @@ import { MAX_BYTES, METRICS, parse_workbook } from './attendance_parser.js'
 import { FIELDS, type SummaryRecord, revision, summary_values, workday_limit } from './attendance_summary.js'
 import { attach_hr_summary, casefold, name_key, timing } from './hr_month_parser.js'
 import type { AttendanceEmployeeMapping, AttendanceImport, AttendanceRecord } from './models.js'
-import { month_bounds } from './services.js'
+import { month_bounds, refuse_own_attendance } from './services.js'
 
 export { MAX_BYTES, METRICS, parse_workbook }
 
@@ -618,6 +618,7 @@ async function month_summary(ctx: Ctx) {
     const employee = (await db.query<Employee>(
       `SELECT * FROM people_domain_employee WHERE uuid = $1 AND employment_status IN ('official', 'probation') FOR UPDATE`, [pk])).rows[0]
     if (!employee) throw new ApiError(404, 'No Employee matches the given query.', 'not_found')
+    await refuse_own_attendance(ctx.user, employee.uuid)
     const records = (await db.query<AttendanceRecord>(
       'SELECT * FROM leave_domain_attendancerecord WHERE employee_id = $1 AND date BETWEEN $2 AND $3 ORDER BY date FOR UPDATE',
       [employee.uuid, start, end])).rows as (AttendanceRecord & SummaryRecord)[]
@@ -818,7 +819,7 @@ async function import_list(ctx: Ctx) {
   await require_import(ctx.user)
   const batches = (await currentDb().query<Batch>(
     `SELECT b.*, u.username AS imported_by_username FROM leave_domain_attendanceimport b JOIN auth_user u ON u.id = b.imported_by_id
-     WHERE b.committed_at IS NOT NULL ORDER BY b.created_at DESC LIMIT 100`)).rows
+     WHERE b.committed_at IS NOT NULL AND b.sha256 NOT LIKE 'phone-clock-%' ORDER BY b.created_at DESC LIMIT 100`)).rows // ADR-0154: phone months are not file imports
   const out = []
   for (const b of batches) out.push(await import_summary(b))
   return out

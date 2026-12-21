@@ -9,6 +9,7 @@ import {
 import { pyIsoUtc } from '../../../core/src/extra/crm-facebook-helpers.js'
 import { not_admin_sql } from './access.js'
 import { can_handover, display_username, is_retired } from './handover_services.js'
+import type { NewEmployeeDetails } from './services.js'
 import {
   type AccountHandover, type AuditEvent, type Department, type Employee, type EmploymentTransition, type Team, type TeamLeadership,
   type TeamMembershipHistory, employee_profile, get_employment_status_display, Employee_Rank, Employee_EmploymentStatus,
@@ -56,11 +57,13 @@ export const DepartmentSerializer = {
 }
 
 export const TeamSerializer = {
-  fields: ['uuid', 'code', 'name', 'is_active', 'leader_count', 'created_at', 'updated_at'],
+  fields: ['uuid', 'code', 'name', 'is_active', 'leader_count', 'group_name', 'block_split', 'logo_url', 'created_at', 'updated_at'],
   async to_representation(t: Team): Promise<Row> {
     const n = (await currentDb().query<{ n: number }>(`SELECT count(*)::int AS n FROM people_domain_teamleadership tl JOIN people_domain_employee e ON e.uuid = tl.leader_id
        WHERE tl.team_id = $1 AND ${not_admin_sql()}`, [t.uuid])).rows[0].n
-    return { uuid: String(t.uuid), code: t.code, name: t.name, is_active: t.is_active, leader_count: n, created_at: drfDateTime(t.created_at), updated_at: drfDateTime(t.updated_at) }
+    // ADR-0147: the logo link carries the update time so a new logo is not served from the browser cache.
+    const logo_url = t.logo_storage_key ? `/api/v1/people/teams/${t.uuid}/logo/?v=${new Date(t.updated_at).getTime()}` : null
+    return { uuid: String(t.uuid), code: t.code, name: t.name, is_active: t.is_active, leader_count: n, group_name: t.group_name ?? '', block_split: t.block_split ?? '', logo_url, created_at: drfDateTime(t.created_at), updated_at: drfDateTime(t.updated_at) }
   },
   async many(rows: Team[]) { const out = []; for (const r of rows) out.push(await this.to_representation(r)); return out },
 }
@@ -76,24 +79,41 @@ export const TeamLeadershipSerializer = {
 
 // ---------------------------------------------------------------- employee projections
 
-const BASIC_FIELDS = ['uuid', 'employee_code', 'display_name', 'job_title', 'job_title_options', 'market', 'market_options', 'ads_code', 'can_edit', 'team', 'team_name']
+const BASIC_FIELDS = ['uuid', 'employee_code', 'display_name', 'job_title', 'job_title_options', 'second_job_title', 'market', 'market_options', 'ads_code', 'org_block', 'can_edit', 'team', 'team_name',
+  'extra_teams', 'can_view_career']
 const LEADER_FIELDS = [...BASIC_FIELDS, 'identity_sync_state', 'employment_status', 'employment_status_label', 'rank', 'can_promote', 'has_account',
   'account_active', 'can_reset_password', 'can_manage_account', 'can_change_employment', 'can_provision_account']
-const HR_FIELDS = [...LEADER_FIELDS, 'joined_on', 'can_handover_account', 'account_handovers', 'attendance_code', 'username', 'national_id',
-  'date_of_birth', 'address', 'version', 'created_at', 'updated_at']
-const SELF_FIELDS = [...LEADER_FIELDS, 'joined_on', 'username', 'date_of_birth', 'address', 'version', 'created_at', 'updated_at', 'must_change_password']
+/** 18/12/2026: contact and bank details, seen by HR/CEO and the person only (never in the Leader projection). */
+const CONTACT_FIELDS = ['phone', 'email', 'bank_name', 'bank_account', 'bank_qr_url', 'profile_confirmed_at']
+const HR_FIELDS = [...LEADER_FIELDS, 'joined_on', 'cv_url', 'hire_source', 'hire_source_label', 'hire_source_options', 'can_handover_account', 'account_handovers', 'attendance_code', 'username', 'national_id',
+  'date_of_birth', 'address', ...CONTACT_FIELDS, 'version', 'created_at', 'updated_at']
+const SELF_FIELDS = [...LEADER_FIELDS, 'joined_on', 'username', 'date_of_birth', 'address', ...CONTACT_FIELDS, 'version', 'created_at', 'updated_at', 'must_change_password']
+
+/** Contact block of the HR and self projections. The QR picture is served by employees/<uuid>/bank-qr/ (HR/CEO and self). */
+function contactOut(e: Employee, data: Row): void {
+  data.phone = e.phone ?? ''
+  data.email = e.email ?? ''
+  data.bank_name = e.bank_name ?? ''
+  data.bank_account = e.bank_account ?? ''
+  data.bank_qr_url = e.bank_qr_storage_key ? `/api/v1/people/employees/${e.uuid}/bank-qr/?v=${encodeURIComponent(e.bank_qr_storage_key.split('/').pop() ?? '')}` : null
+  data.profile_confirmed_at = e.profile_confirmed_at ? drfDateTime(e.profile_confirmed_at as any) : null
+}
 
 async function basicFields(e: Employee, context?: SerializerContext): Promise<Row> {
   const { job_title_options } = await import('./job_titles.js')
   const { market_options } = await import('./markets.js')
   const { can_edit_employee } = await import('./access.js')
+  const { extra_teams_of } = await import('./extra_teams.js')
+  const { can_view_career } = await import('./career.js')
   const user = userOf(context)
   const team = await teamOf(e.team_id)
   const data: Row = {
     uuid: String(e.uuid), employee_code: e.employee_code, display_name: e.display_name, job_title: e.job_title,
-    job_title_options: await job_title_options(e), market: e.market, market_options: await market_options(e), ads_code: e.ads_code,
+    job_title_options: await job_title_options(e), second_job_title: e.second_job_title ?? '', market: e.market, market_options: await market_options(e), ads_code: e.ads_code, org_block: e.org_block ?? '',
     can_edit: !!(user && user.isAuthenticated && await can_edit_employee(user, e)),
     team: e.team_id ? String(e.team_id) : null,
+    extra_teams: await extra_teams_of(e.uuid),
+    can_view_career: !!(user && user.isAuthenticated && await can_view_career(user, e)),
   }
   // CharField(source="team.name"): skipped (not null) when the employee has no Team.
   if (team) data.team_name = team.name
@@ -135,8 +155,10 @@ async function leaderFields(e: Employee, context?: SerializerContext): Promise<R
   data.has_account = seeAccount ? !!e.identity_user_id : null
   data.account_active = seeAccount ? !!(e.identity_user_id && accountUser?.is_active) : null
   data.can_reset_password = !!(user && user.isAuthenticated && await can_reset_password(user, e))
-  data.can_manage_account = !!(user && user.hasPerm('people_domain.manage_employee_account') && (await requireProfile(user)).uuid !== e.uuid && !(await is_retired(e)))
-  data.can_change_employment = !!(user && user.hasPerm('people_domain.change_employment_status') && (await requireProfile(user)).uuid !== e.uuid && !(await is_retired(e)))
+  const { can_control_account } = await import('./account_services.js')
+  const controls = !!(user && user.isAuthenticated && await can_control_account(user, e))
+  data.can_manage_account = !!(controls && user && user.hasPerm('people_domain.manage_employee_account') && (await requireProfile(user)).uuid !== e.uuid && !(await is_retired(e)))
+  data.can_change_employment = !!(controls && user && user.hasPerm('people_domain.change_employment_status') && (await requireProfile(user)).uuid !== e.uuid && !(await is_retired(e)))
   data.can_provision_account = !!(user && user.hasPerm('people_domain.provision_employee_account') && !e.identity_user_id)
   return data
 }
@@ -193,6 +215,11 @@ async function hrFields(e: Employee, context?: SerializerContext): Promise<Row> 
   const data = await leaderFields(e, context)
   const user = userOf(context)
   data.joined_on = DATE(e.joined_on)
+  const { HIRE_SOURCES, hire_source_label } = await import('./hire_sources.js')
+  data.cv_url = e.cv_url ?? ''
+  data.hire_source = e.hire_source ?? ''
+  data.hire_source_label = hire_source_label(e.hire_source ?? '')
+  data.hire_source_options = HIRE_SOURCES.map(s => ({ ...s }))
   data.can_handover_account = !!(user && await can_handover(user as any, e))
   data.account_handovers = await accountHandovers(e)
   data.attendance_code = await attendanceCode(e)
@@ -200,6 +227,7 @@ async function hrFields(e: Employee, context?: SerializerContext): Promise<Row> 
   data.national_id = e.national_id
   data.date_of_birth = DATE(e.date_of_birth)
   data.address = e.address
+  contactOut(e, data)
   data.version = e.version
   data.created_at = drfDateTime(e.created_at)
   data.updated_at = drfDateTime(e.updated_at)
@@ -225,6 +253,7 @@ export const EmployeeSelfSerializer = {
       : null
     data.date_of_birth = DATE(e.date_of_birth)
     data.address = e.address
+    contactOut(e, data)
     data.version = e.version
     data.created_at = drfDateTime(e.created_at)
     data.updated_at = drfDateTime(e.updated_at)
@@ -324,6 +353,30 @@ export const AccessAccountSerializer = {
 
 const raise = (errors: Errors) => { if (Object.keys(errors).length) throw validationError(errors as Record<string, unknown>) }
 const put = (out: Row, name: string, value: unknown) => { if (value !== undefined) out[name] = value }
+
+/** Contact fields shared by the HR edit and the self edit (18/12/2026). Blank always allowed: the person fills them in. */
+export function contactInput(data: any, errors: Errors, partial: boolean, out: Row): void {
+  const phone = charField(data, 'phone', errors, { required: false, allowBlank: true, maxLength: 32, partial })
+  if (typeof phone === 'string' && !errors.phone) {
+    const v = phone.trim()
+    if (v && (!/^[0-9+ ().-]+$/.test(v) || v.replace(/[^0-9]/g, '').length < 8)) errors.phone = ['Số điện thoại chỉ gồm số (ít nhất 8 số), dấu +, cách, chấm hoặc gạch.']
+    else out.phone = v
+  }
+  const email = charField(data, 'email', errors, { required: false, allowBlank: true, maxLength: 254, partial })
+  if (typeof email === 'string' && !errors.email) {
+    const v = email.trim()
+    if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) errors.email = ['Email không hợp lệ.']
+    else out.email = v
+  }
+  const bank = charField(data, 'bank_name', errors, { required: false, allowBlank: true, maxLength: 80, partial })
+  if (typeof bank === 'string' && !errors.bank_name) out.bank_name = bank.trim()
+  const account = charField(data, 'bank_account', errors, { required: false, allowBlank: true, maxLength: 40, partial })
+  if (typeof account === 'string' && !errors.bank_account) {
+    const v = account.replace(/[\s.-]/g, '')
+    if (v && !/^[0-9]{4,32}$/.test(v)) errors.bank_account = ['Số tài khoản chỉ gồm 4–32 chữ số.']
+    else out.bank_account = v
+  }
+}
 /** A field validator raising ValidationError(dict) nests the dict under the field name (DRF to_internal_value). */
 function detailOf(e: unknown): unknown {
   const data = (e as any)?.data
@@ -331,8 +384,9 @@ function detailOf(e: unknown): unknown {
 }
 
 export const EmployeeCreateSerializer = {
-  async validate(data: any): Promise<{ employee_code: string; create_account: boolean; username: string }> {
+  async validate(data: any): Promise<{ employee_code: string; create_account: boolean; username: string } & NewEmployeeDetails> {
     const errors: Errors = {}, out: Row = {}
+    const { CREATE_STATUSES, check_cv_url, check_hire_source } = await import('./hire_sources.js')
     let code = charField(data, 'employee_code', errors, { maxLength: 64 })
     if (code !== undefined && code !== null && !errors.employee_code) {
       const { normalize_employee_code } = await import('./employee_codes.js')
@@ -348,11 +402,19 @@ export const EmployeeCreateSerializer = {
     }
     put(out, 'create_account', boolField(data, 'create_account', errors, { default: true }))
     put(out, 'username', charField(data, 'username', errors, { required: false, allowBlank: true, maxLength: 150 }))
+    // ADR-0155: only the code and the name are required; status is HR's choice (Thử việc by default).
+    put(out, 'display_name', charField(data, 'display_name', errors, { maxLength: 160 }))
+    put(out, 'joined_on', dateField(data, 'joined_on', errors, { required: false, allowNull: true }))
+    const cv = charField(data, 'cv_url', errors, { required: false, allowBlank: true, maxLength: 500 })
+    if (typeof cv === 'string' && !errors.cv_url) { const bad = check_cv_url(cv); if (bad) errors.cv_url = [bad]; else out.cv_url = cv }
+    const source = charField(data, 'hire_source', errors, { required: false, allowBlank: true, maxLength: 32 })
+    if (typeof source === 'string' && !errors.hire_source) { const bad = check_hire_source(source); if (bad) errors.hire_source = [bad]; else out.hire_source = source }
+    put(out, 'employment_status', choiceField(data, 'employment_status', errors, [...CREATE_STATUSES], { required: false }))
     raise(errors)
     const { account_username } = await import('./employee_codes.js')
     if (out.create_account ?? true) out.username = account_username(out.employee_code, (out.username as string | undefined) ?? '')
     else out.username = ''
-    return out as { employee_code: string; create_account: boolean; username: string }
+    return out as unknown as { employee_code: string; create_account: boolean; username: string } & NewEmployeeDetails
   },
 }
 
@@ -360,11 +422,18 @@ const NATIONAL_ID_UNIQUE = 'employee có national id đã tồn tại.'
 
 /** EmployeeUpdateSerializer(employee, data=request.data, partial=True) */
 export const EmployeeUpdateSerializer = {
-  fields: ['joined_on', 'attendance_code', 'employee_code', 'display_name', 'national_id', 'date_of_birth', 'address', 'job_title', 'market', 'ads_code', 'rank', 'expected_version'],
+  fields: ['joined_on', 'cv_url', 'hire_source', 'attendance_code', 'employee_code', 'display_name', 'national_id', 'date_of_birth', 'address', 'phone', 'email', 'bank_name', 'bank_account', 'job_title', 'second_job_title', 'market', 'ads_code', 'rank', 'expected_version'],
   async validate(data: any, opts: { instance?: Employee | null; partial?: boolean } = {}): Promise<Record<string, any>> {
     const partial = opts.partial ?? true
     const errors: Errors = {}, out: Row = {}
     put(out, 'joined_on', dateField(data, 'joined_on', errors, { required: false, allowNull: true, partial }))
+    {
+      const { check_cv_url, check_hire_source } = await import('./hire_sources.js')
+      const cv = charField(data, 'cv_url', errors, { required: false, allowBlank: true, maxLength: 500, partial })
+      if (typeof cv === 'string' && !errors.cv_url) { const bad = check_cv_url(cv); if (bad) errors.cv_url = [bad]; else out.cv_url = cv }
+      const source = charField(data, 'hire_source', errors, { required: false, allowBlank: true, maxLength: 32, partial })
+      if (typeof source === 'string' && !errors.hire_source) { const bad = check_hire_source(source); if (bad) errors.hire_source = [bad]; else out.hire_source = source }
+    }
     put(out, 'attendance_code', charField(data, 'attendance_code', errors, { required: false, allowBlank: true, maxLength: 64, partial }))
     let code = charField(data, 'employee_code', errors, { required: false, maxLength: 64, partial })
     if (code !== undefined && code !== null && !errors.employee_code) {
@@ -387,7 +456,9 @@ export const EmployeeUpdateSerializer = {
     }
     put(out, 'date_of_birth', dateField(data, 'date_of_birth', errors, { required: false, allowNull: true, partial }))
     put(out, 'address', charField(data, 'address', errors, { required: false, allowBlank: true, partial }))
+    contactInput(data, errors, partial, out)
     put(out, 'job_title', charField(data, 'job_title', errors, { required: false, allowBlank: true, maxLength: 120, partial }))
+    put(out, 'second_job_title', charField(data, 'second_job_title', errors, { required: false, allowBlank: true, maxLength: 120, partial }))
     put(out, 'market', charField(data, 'market', errors, { required: false, allowBlank: true, maxLength: 8, partial }))
     const ads = charField(data, 'ads_code', errors, { required: false, allowBlank: true, maxLength: 20, partial })
     if (ads !== undefined && ads !== null && !errors.ads_code) {
@@ -405,13 +476,14 @@ export const EmployeeUpdateSerializer = {
 
 /** EmployeeSelfUpdateSerializer(employee, data=request.data, partial=True) */
 export const EmployeeSelfUpdateSerializer = {
-  fields: ['display_name', 'date_of_birth', 'address', 'expected_version'],
+  fields: ['display_name', 'date_of_birth', 'address', 'phone', 'email', 'bank_name', 'bank_account', 'expected_version'],
   validate(data: any, opts: { partial?: boolean } = {}): Record<string, any> {
     const partial = opts.partial ?? true
     const errors: Errors = {}, out: Row = {}
     put(out, 'display_name', charField(data, 'display_name', errors, { required: false, allowBlank: true, maxLength: 160, partial }))
     put(out, 'date_of_birth', dateField(data, 'date_of_birth', errors, { required: false, allowNull: true, partial }))
     put(out, 'address', charField(data, 'address', errors, { required: false, allowBlank: true, partial }))
+    contactInput(data, errors, partial, out)
     put(out, 'expected_version', intField(data, 'expected_version', errors, { min: 1, partial }))
     raise(errors)
     return out
@@ -504,6 +576,17 @@ export const MembershipSerializer = {
   validate(data: any): { team_uuid: string | null } {
     const errors: Errors = {}, out: Row = {}
     put(out, 'team_uuid', uuidField(data, 'team_uuid', errors, { allowNull: true }))
+    raise(errors)
+    return out as any
+  },
+}
+
+/** ADR-0168: the second Team and the market worked there; team_uuid null takes it away. */
+export const ExtraTeamSerializer = {
+  validate(data: any): { team_uuid: string | null; market: string } {
+    const errors: Errors = {}, out: Row = {}
+    put(out, 'team_uuid', uuidField(data, 'team_uuid', errors, { allowNull: true }))
+    put(out, 'market', charField(data, 'market', errors, { required: false, allowBlank: true, maxLength: 8, default: '' }))
     raise(errors)
     return out as any
   },

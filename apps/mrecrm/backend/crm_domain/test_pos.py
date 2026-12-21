@@ -1,4 +1,5 @@
 """ADR-0111: LadiPage orders read from Pancake POS. POS is never called: pos_client is mocked (synthetic data)."""
+import copy
 import tempfile
 from urllib.parse import urlencode
 from datetime import timedelta, timezone as dt_timezone
@@ -837,10 +838,11 @@ class FixPosMinorUnitsTests(PosFlowTests):
         marked them content_conflict. Once the order equals the newest POS read it is no conflict; a sale that changed
         the package on POS (฿470 -> ฿940) still is, and its counted money is not changed silently."""
         self.connect()
-        self.orders['1021'] = [cod_order(1, 'THB', 47000), cod_order(3, 'THB', 47000, phone='09171000007')]
+        kept = cod_order(1, 'THB', 47000)  # built once: inserted_at is in seconds, a rebuild may land in the next second
+        self.orders['1021'] = [kept, cod_order(3, 'THB', 47000, phone='09171000007')]
         self.old_read()
         self.assertEqual(WebcakeReportOrder.objects.filter(state='accepted', amount=47000).count(), 2)
-        self.orders['1021'] = [cod_order(1, 'THB', 47000), cod_order(3, 'THB', 94000, phone='09171000007')]
+        self.orders['1021'] = [copy.deepcopy(kept), cod_order(3, 'THB', 94000, phone='09171000007')]
         self.tick(); self.process()  # the fixed reader, before the correction ran
         rows = list(WebcakeWebhookInbox.objects.filter(normalized__currency='THB').order_by('pk'))
         self.assertEqual([(r.state, r.reason) for r in rows], [('accepted', 'content_conflict')] * 2)

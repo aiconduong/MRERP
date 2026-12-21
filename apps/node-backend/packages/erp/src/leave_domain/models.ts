@@ -2,10 +2,25 @@
 // raw Postgres text, uuids lowercase strings). Django defaults live here because the database has none.
 
 /** LeaveRequest.Status */
-export const LeaveRequest_Status = { PENDING: 'pending', APPROVED: 'approved', REJECTED: 'rejected' } as const
+export const LeaveRequest_Status = { PENDING: 'pending', APPROVED: 'approved', REJECTED: 'rejected', CANCELLED: 'cancelled' } as const
 /** LeaveRequest.Status choices {value: label} */
-export const LEAVE_STATUS_LABELS: Record<string, string> = { pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối' }
+export const LEAVE_STATUS_LABELS: Record<string, string> = { pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối', cancelled: 'Đã hủy' }
 export const PERIOD_CHOICES: Record<string, string> = { am: 'Sáng', pm: 'Chiều' }
+
+/** Kinds of request in the one Xin nghỉ form (17/12/2026). Same fields, routing, HR follow-up and review for all;
+ *  only 'leave' is leave in Bảng công and phép. A time request ('late', 'early') is one day with minutes and never
+ *  changes Bảng công: the day stays late / early whatever the answer. Add a kind here, in the schema CHECK and the form. */
+export type RequestKind = 'leave' | 'late' | 'early' | 'out' | 'remote'
+export const REQUEST_KINDS: Record<RequestKind, { noun: string; reviewed: string; minutes: string | null; period: 'am' | 'pm' | null; clash: string; many?: boolean; oneDay?: boolean }> = {
+  leave: { noun: 'Đơn xin nghỉ', reviewed: 'Đơn nghỉ', minutes: null, period: null, clash: 'Khoảng nghỉ bị trùng với một đơn đang chờ hoặc đã duyệt.' },
+  late: { noun: 'Đơn xin đi muộn', reviewed: 'Đơn xin đi muộn', minutes: 'muộn', period: 'am', clash: 'Ngày này đã có đơn xin đi muộn đang chờ hoặc đã duyệt.' },
+  early: { noun: 'Đơn xin về sớm', reviewed: 'Đơn xin về sớm', minutes: 'về sớm', period: 'pm', clash: 'Ngày này đã có đơn xin về sớm đang chờ hoặc đã duyệt.' },
+  // 18/12/2026: going out during the day, minutes away; several a day (user's choice), the whole day as its span
+  out: { noun: 'Đơn xin ra ngoài', reviewed: 'Đơn xin ra ngoài', minutes: 'ra ngoài', period: null, clash: '', many: true },
+  // ADR-0164: one day, or one half of it, working away from the office, only on a day the Leader opened (remote.ts); approved at once
+  remote: { noun: 'Đơn làm remote', reviewed: 'Đơn làm remote', minutes: null, period: null, clash: 'Ngày này đã xác nhận làm remote.', oneDay: true },
+}
+export const kindOf = (lr: { kind?: string | null }) => REQUEST_KINDS[(lr.kind ?? 'leave') as RequestKind] ?? REQUEST_KINDS.leave
 
 /** leave_domain_leaverequest (Meta.ordering = ['-created_at']) */
 export interface LeaveRequest {
@@ -20,11 +35,21 @@ export interface LeaveRequest {
   end_period: string
   reason: string
   assigned_approver_id: string | null
+  /** schema/erp-leave-hr-follower.sql: HR person who is notified and can read the request (never reviews it). */
+  hr_follower_id?: string | null
+  /** schema/erp-leave-late.sql + erp-leave-early.sql (17/12/2026) + erp-leave-out.sql (18/12/2026) + erp-leave-company-remote.sql: one of REQUEST_KINDS. */
+  kind?: string
+  /** minutes of a time request (late: arrive late by, early: leave early by); null for leave */
+  late_minutes?: number | null
   status: string
   reviewer_id: number | null
   review_note: string
   reviewed_at: string | null
   version: number
+  /** schema/erp-leave-cancel.sql: Hủy đơn (cancel.ts) */
+  cancelled_by_id?: string | null
+  cancelled_at?: string | null
+  cancel_note?: string
 }
 export const LeaveRequest_ordering = 'created_at DESC'
 
@@ -130,5 +155,5 @@ export const TeamAttendancePublication_ordering = 'published_at DESC, created_at
 export const PERMISSIONS = [
   'submit_leave_request', 'view_own_leave_request', 'review_team_leave_request', 'review_leader_leave_request',
   'view_company_attendance', 'adjust_company_attendance', 'import_attendance', 'view_own_actual_attendance',
-  'view_team_actual_attendance', 'view_team_attendance_board', 'view_company_attendance_board', 'publish_team_attendance_board',
+  'view_team_actual_attendance', 'view_team_attendance_board', 'view_company_attendance_board', 'publish_team_attendance_board', 'manage_company_days',
 ] as const

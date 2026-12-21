@@ -1,4 +1,5 @@
 // crm_domain/campaign_identity.py: preserve exact source codes already bound to an ERP UUID, never guess names.
+import { works_in } from './people_teams.js'
 import { currentDb } from '@mrerp/core'
 
 /** ' '.join(s.upper().split()) */
@@ -37,8 +38,6 @@ export async function report_display_references(refs: Record<string, any>[]): Pr
 }
 
 export async function source_references(refs: Record<string, any>[]): Promise<Record<string, any>[]> {
-  const current = new Map<string, Record<string, any>>()
-  for (const e of refs) current.set(e['uuid'], e)
   const owners = new Map<string, Map<string, [string, string]>>()
   const add = (code: string, uuid: string, team: string) => {
     if (!owners.has(code)) owners.set(code, new Map())
@@ -54,10 +53,12 @@ export async function source_references(refs: Record<string, any>[]): Promise<Re
   const result = [...refs]
   const current_codes = new Set(refs.map(e => squash(e['code'])))
   for (const [code, bindings] of owners) {
-    if (bindings.size !== 1 || current_codes.has(code)) continue
-    const [uuid, team] = [...bindings.values()][0]
-    const employee = current.get(uuid)
-    if (employee && employee['team_uuid'] === team) result.push({ ...employee, code })
+    if (current_codes.has(code)) continue
+    const held = [...bindings.values()]
+    const uuid = held[0][0]
+    // ADR-0168: a person of two Teams may have run the code in both; it is still theirs alone, in each Team they work in.
+    const rows = refs.filter(e => e['uuid'] === uuid && held.every(([u, t]) => u === uuid && works_in(e).includes(t)))
+    result.push(...rows.map(e => ({ ...e, code })))
   }
   return result
 }

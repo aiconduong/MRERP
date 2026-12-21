@@ -279,7 +279,13 @@ export async function takes_webcake(team: unknown): Promise<boolean> {
   return r.rows.length > 0
 }
 
+/** A Webcake preview page (https://www.webcake.me/preview/<page uuid>), whatever source POS names for the order. */
+function preview_page(link: unknown): string | null {
+  return /^https:\/\/www\.webcake\.me\/preview\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/?(?:[?#]|$)/i.exec(pyStrip(strOr(link)))?.[1].toLowerCase() ?? null
+}
+
 export function is_webcake(order: Record<string, any>, fields: Record<string, string>): boolean {
+  if (preview_page(pyTruthy(fields.link) ? fields.link : order.link)) return true
   const source = ['order_sources_name', 'order_sources', 'account_name'].map(k => strOr(order[k])).join(' ').toLowerCase()
   return source.includes('webcake') || Object.keys(fields).some(k => WEBCAKE_FIELD.test(k))
 }
@@ -365,6 +371,10 @@ export async function to_payload(order: Order, shop_id: unknown, field_map: Fiel
   if (reason) return [null, reason]
   const [payload, error] = ladipage.to_webcake(data)
   if (error) return [null, error]
+  // The page's own uuid, as the Webcake webhook sends it: any other page_id is refused (conflicting_page_identity),
+  // and one refused order stopped the Malaysia and Trend Ads shops from 15/12 to 18/12/2026.
+  const page = preview_page(payload!.location)
+  if (page) payload!.page_id = page
   payload!.display_id = ladipage.order_number('pos', pyStr(shop_id), pyStr(pyTruthy(order.system_id) ? order.system_id : order.id), '')
   if (typeof order.status === 'number' && Number.isInteger(order.status) && order.status === CANCELED_STATUS) payload!.status = CANCELED
   return [payload!, null]

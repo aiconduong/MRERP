@@ -57,4 +57,28 @@ describe.skipIf(!ready)('PosSyncTests', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('shows an unexpected failure on the shop instead of leaving it looking fine', async () => {
+    const client = await import('./pos_client.js')
+    const sync = await import('./pos_sync.js')
+    const t = await crmTestApp([])
+    const { _impl } = await import('./webcake_test.js')
+    const dir = mkdtempSync(join(tmpdir(), 'pos-keys-'))
+    t.config.extra.POS_KEYS_DIR = dir
+    try {
+      t.rt.now = () => new Date('2026-12-04T05:00:00Z')
+      await t.run(() => client.save_key(TEAM, KEY))
+      await t.db.query(`INSERT INTO crm_domain_poskey (uuid, team_uuid, key_hint, key_revision, shops_revision, shops_seen, counts_from, last_error, created_at)
+        VALUES ($1, $1, '0123', 'rev1', 'rev1', '[]', '2026-11-04 17:00:00+00', '', now())`, [TEAM])
+      await t.db.query(`INSERT INTO crm_domain_posshop (shop_id, team_uuid, name, currency, enabled, key_id, last_error, orders_seen, updated_at)
+        VALUES ('501', $1, 'Shop', 'PHP', true, $1, '', 0, now())`, [TEAM])
+      _impl.config = async () => { throw new Error('boom') }
+      await expect(t.run(() => sync.auto_pos())).rejects.toThrow('boom')
+      const shop = (await t.db.query('SELECT last_error, last_ok_at, cursor_until FROM crm_domain_posshop')).rows[0]
+      expect(shop).toEqual({ last_error: sync.ORDER_FAILED, last_ok_at: null, cursor_until: null })
+      expect(await t.run(() => sync.auto_pos())).toBe(false) // waits the normal 10 minutes
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })

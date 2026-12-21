@@ -54,6 +54,33 @@ describe('KanbanRankingTests', () => {
     expect(mine.teams.length).toBe(2)
   })
 
+  it('test_equal_wins_lower_cost_per_win_ranks_first', async () => {
+    // User 16/12/2026: "nếu cùng mã win thì phân dựa trên chi phí thấp" — cost per win code from the Trello card.
+    data.cards = [{ ...card('1'), cost: 3_000_000 }, { ...card('1'), cost: 1_000_000 }, { ...card('2'), cost: 1_500_000 }, { ...card('2'), cost: 500_000 }]
+    const result: any = await t.run(() => aggregate(data, config, '2026-10'))
+    expect(result.results.map((r: any) => [r.employee_uuid, r.rank, r.cost_per_win, r.test_cost])).toEqual([
+      [other.uuid, 1, 1_000_000, 2_000_000], [employee.uuid, 2, 2_000_000, 4_000_000]])
+  })
+
+  it('test_more_wins_beat_lower_cost_and_missing_cost_goes_last_on_ties', async () => {
+    data.cards = [card('1'), card('1'), { ...card('2'), cost: 1 }]
+    let result: any = await t.run(() => aggregate(data, config, '2026-10'))
+    expect(result.results.map((r: any) => [r.employee_uuid, r.rank, r.cost_per_win])).toEqual([[employee.uuid, 1, null], [other.uuid, 2, 1]])
+    data.cards = [card('1'), { ...card('2'), cost: 900 }]
+    result = await t.run(() => aggregate(data, config, '2026-10'))
+    expect(result.results.map((r: any) => [r.employee_uuid, r.rank])).toEqual([[other.uuid, 1], [employee.uuid, 2]])
+    data.cards = [card('1'), card('2')]
+    result = await t.run(() => aggregate(data, config, '2026-10'))
+    expect(result.results.map((r: any) => r.rank)).toEqual([1, 1])
+  })
+
+  it('test_invalid_cost_is_rejected', async () => {
+    for (const cost of [-1, 'a', Number.NaN, 2e12]) {
+      data.cards = [{ ...card('1'), cost }]
+      await expect(t.run(() => aggregate(data, config, '2026-10'))).rejects.toThrow('invalid cost')
+    }
+  })
+
   it('test_pending_not_counted_and_source_team_not_current_team', async () => {
     data.cards = [card(), card('1', null, 'multiple_authors'), card('unknown'), card('1', randomUUID())]
     const result: any = await t.run(() => aggregate(data, config, '2026-10'))

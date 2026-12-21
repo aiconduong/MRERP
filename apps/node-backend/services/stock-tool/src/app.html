@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kho MR ECOM</title><link rel="stylesheet" href="/app.css"><link rel="icon" href="/logo.png"></head><body>
+<div id="gate" hidden><form id="login">
+  <div class="brand"><img src="/logo.png" alt="" width="30" height="30"><b>MR ECOM Kho</b></div>
+  <h1>Đăng nhập</h1>
+  <label>Tài khoản ERP<input name="username" autocomplete="username" required></label>
+  <label>Mật khẩu<input name="password" type="password" autocomplete="current-password" required></label>
+  <p class="error" role="alert"></p><button class="main">Đăng nhập</button><div id="quick"></div></form></div>
+<div id="app" hidden>
+  <aside id="side"><div class="brand"><img src="/logo.png" alt="" width="24" height="24"><b>MR ECOM Kho</b></div>
+    <select id="team" hidden></select><nav id="tabs"></nav>
+    <div id="who"><span id="name"></span><button id="out" class="quiet">Thoát</button></div></aside>
+  <div id="scrim"></div>
+  <main>
+    <header><button id="menu" class="quiet" aria-label="Mở menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><h1 id="title"></h1><span id="when"></span><span id="dates"><select id="span" aria-label="Thời gian"></select><input id="day_from" type="date" aria-label="Từ ngày"><input id="day_to" type="date" aria-label="Đến ngày"></span><input id="find" type="search" aria-label="Tìm"><button id="add" class="main"></button></header>
+    <div id="teams" role="group" aria-label="Team"></div>
+    <div id="chips"></div>
+    <form id="pos" hidden><select name="team" aria-label="Team"></select><input name="key" type="password" autocomplete="off" placeholder="Dán khóa POS" aria-label="Khóa POS" required><select name="shop" aria-label="Shop" hidden></select><button class="main"></button><button type="button" id="cancel">Hủy</button><p class="error" role="alert"></p></form>
+    <div id="top"></div>
+    <div class="box"><table><thead id="head"></thead><tbody id="rows"></tbody></table><button id="more" class="quiet" hidden></button></div>
+  </main>
+</div>
+<div id="toast" role="status" hidden></div>
+<dialog id="detail"><div></div></dialog>
+<dialog id="edit"><form><h2></h2><div></div><p class="error" role="alert"></p><footer><button type="button" class="danger"></button><button type="button" id="shut">Hủy</button><button class="main">Lưu</button></footer></form></dialog>
+<dialog id="ask"><p></p><form method="dialog"><button value="">Không</button><button value="yes" class="danger"></button></form></dialog>
+<script src="/app.js"></script></body></html>

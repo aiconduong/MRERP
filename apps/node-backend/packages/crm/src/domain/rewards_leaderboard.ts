@@ -1,7 +1,8 @@
 // crm_domain/rewards_leaderboard.py — company Ads projection, with no order, customer or campaign source fields.
-import { type Ctx, MSG, currentCache, defineView, localDate, now, validationError } from '@mrerp/core'
+import { by_person } from './people_teams.js'
+import { type Ctx, MSG, currentCache, defineView, localDate, money_tier, now, tier_ranking, validationError } from '@mrerp/core'
 import { PyDecimal } from '../../../core/src/extra/crm-sheet-a-pydecimal.js'
-import { pyDiv } from '../../../core/src/extra/crm-cpqc-py.js'
+import { pyDiv, pyJsonDumps, sha256hex } from '../../../core/src/extra/crm-cpqc-py.js'
 import { cacheGet, cacheSet } from '../../../core/src/extra/crm-reports-py.js'
 import { pyDateFromIso } from '../../../core/src/extra/crm-sheet-a-pyio.js'
 import { RewardsSessionBridge } from './identity.js'
@@ -75,8 +76,62 @@ export async function ranking(params: Record<string, any>, ctx: any): Promise<Re
   } catch {
     throw validationError('Tháng không hợp lệ.')
   }
-  const end = lastDay(start)
   const source = values.report_source, mode = values.sort
+  const people = await ranking_people(start, source, ctx)
+  const P = 50
+  const scored = people.map(row => {
+    const sales = row.sales !== null ? PyDecimal.of(String(row.sales)) : null
+    const cost = row.ad_cost !== null ? PyDecimal.of(String(row.ad_cost)) : null
+    const valid = sales !== null && cost !== null && cost.gt(0)
+    const ratio_valid = valid && sales!.gt(0)
+    let score: Frac | null = mode === 'ratio'
+      ? (ratio_valid ? Frac.of(cost!).div(Frac.of(sales!)) : null)
+      : (valid ? Frac.of(sales!.sub(cost!, P)) : null)
+    if (mode === 'revenue') score = sales !== null ? Frac.of(sales) : null
+    return { ...row, rank: null, _score: score }
+  })
+  scored.sort((a, b) => {
+    const an = a._score === null, bn = b._score === null
+    if (an !== bn) return an ? 1 : -1
+    if (!an) {
+      const c = mode === 'ratio' ? (a._score as Frac).cmp(b._score) : (b._score as Frac).cmp(a._score)
+      if (c) return c
+    }
+    return strCmp(a.employee_code, b.employee_code) || strCmp(a.employee_uuid, b.employee_uuid)
+  })
+  let previous: Frac | null = null, rank = 0
+  const result: Record<string, any>[] = []
+  for (const row of scored) {
+    const { _score: score, ...out } = row
+    if (score !== null) {
+      if (rank === 0 || score.cmp(previous!) !== 0) rank += 1
+      out.rank = rank
+      previous = score
+    }
+    result.push(out)
+  }
+  return { month: start.slice(0, 7), source, sort: mode, results: result }
+}
+
+export const RANKING_SECONDS = 60
+
+/**
+ * The month's per-person totals before any sort. 18/12/2026: each tab of Bảng xếp hạng (and Top doanh số, and the
+ * ERP sync) ran report_cpqc for every Team again (5-8.6 s per click). The totals are kept for 60 seconds under the
+ * month, the source and the viewer's whole context, so switching tabs reuses them and new orders show within a
+ * minute. (A per-Team data stamp was tried: busy Teams receive orders every few seconds, so it never matched.)
+ */
+async function ranking_people(start: string, source: string, ctx: any): Promise<Record<string, any>[]> {
+  const end = lastDay(start)
+  const key = 'rewards-ranking:v1:' + sha256hex(pyJsonDumps([start, source, ctx], { sort_keys: true }))
+  const hit = await cacheGet(key, currentCache())
+  if (Array.isArray(hit)) return hit
+  const people = await work_out_people(start, end, source, ctx)
+  await cacheSet(key, people, RANKING_SECONDS)
+  return people
+}
+
+async function work_out_people(start: string, end: string, source: string, ctx: any): Promise<Record<string, any>[]> {
   const period = { from: start, to: end }
   const daily: Record<string, any>[] = []
   const references = new Map<string, any>((ctx.employees as any[]).map(e => [e.uuid, e]))
@@ -114,14 +169,13 @@ export async function ranking(params: Record<string, any>, ctx: any): Promise<Re
     const [total, coverage] = observed_totals(rows)
     const sales = total.value !== null ? PyDecimal.of(String(total.value)) : null
     const cost = total.ad_cost !== null ? PyDecimal.of(String(total.ad_cost)) : null
-    const valid = sales !== null && cost !== null && Boolean(total.ratio_applicable)
+    // ADR-0160: profit and %CPQC whenever both totals exist (user 16/12/2026: "doanh số - cpqc hãy cập nhật dữ liệu luôn").
+    // When the cost days and sales days differ or today's cost is not final, the row is an estimate: complete is false.
+    // Prod 16/12/2026: a 0đ cost means CRM has not read that Team's cost yet, not free ads; no profit or %CPQC rank.
+    const valid = sales !== null && cost !== null && cost.gt(0)
     const profit = valid ? sales!.sub(cost!, P) : null
     const ratio_valid = valid && sales!.gt(0)
     const ratio = ratio_valid ? pyDiv(cost!, sales!, P).mul(100, P) : null
-    let score: Frac | null = mode === 'ratio'
-      ? (ratio_valid ? Frac.of(cost!).div(Frac.of(sales!)) : null)
-      : (valid ? Frac.of(profit!) : null)
-    if (mode === 'revenue') score = sales !== null ? Frac.of(sales) : null
     const contributions: Record<string, any>[] = []
     for (const team of [...new Set(rows.map(r => r.team_uuid))].sort(strCmp)) {
       const [part_total] = observed_totals(rows.filter(r => r.team_uuid === team))
@@ -130,35 +184,16 @@ export async function ranking(params: Record<string, any>, ctx: any): Promise<Re
       contributions.push({ team_uuid: team, team_name: teams.get(team), sales: part_total.value, ad_cost: part_total.ad_cost })
     }
     const person = references.get(uid)
-    const complete = Object.values(coverage).every((v: any) => v.known === v.expected) && rows.every(r => !('cost_complete' in r) || pyTruthy(r.cost_complete))
+    const complete = Boolean(total.ratio_applicable) && Object.values(coverage).every((v: any) => v.known === v.expected) && rows.every(r => !('cost_complete' in r) || pyTruthy(r.cost_complete))
     result.push({
       employee_uuid: uid, employee_code: person.code, display_name: person.name,
       teams: contributions, sales: total.value, ad_cost: total.ad_cost,
       profit: valid ? profit!.toFixedPy() : null,
       ratio: ratio_valid ? ratio!.quantize('.01', 'ROUND_HALF_EVEN', P).toFixedPy() : null,
-      complete, rank: null, _score: score,
+      complete, rank: null,
     })
   }
-  result.sort((a, b) => {
-    const an = a._score === null, bn = b._score === null
-    if (an !== bn) return an ? 1 : -1
-    if (!an) {
-      const c = mode === 'ratio' ? (a._score as Frac).cmp(b._score) : (b._score as Frac).cmp(a._score)
-      if (c) return c
-    }
-    return strCmp(a.employee_code, b.employee_code) || strCmp(a.employee_uuid, b.employee_uuid)
-  })
-  let previous: Frac | null = null, rank = 0
-  for (const row of result) {
-    const score: Frac | null = row._score
-    delete row._score
-    if (score !== null) {
-      if (rank === 0 || score.cmp(previous!) !== 0) rank += 1
-      row.rank = rank
-      previous = score
-    }
-  }
-  return { month: start.slice(0, 7), source, sort: mode, results: result }
+  return result
 }
 
 export const TOP_SECONDS = 600
@@ -191,11 +226,11 @@ export function TopQuery(params: Record<string, any>) {
 export async function top_sellers(params: Record<string, any>, ctx: any): Promise<Record<string, any>> {
   const values = TopQuery(params)
   const month = values.month ?? localDate(now()).slice(0, 7)
-  const key = `rewards-top:v2:${month}:${values.report_source}`
+  const key = `rewards-top:v3:${month}:${values.report_source}`
   let rows: any[] | undefined = await cacheGet(key, currentCache())
   if (rows === undefined || rows === null) {
     const full = await ranking({ month, report_source: values.report_source, sort: 'revenue' }, ctx)
-    const homes = new Map<string, any>((ctx.employees as any[]).map(e => [e.uuid, e.team_uuid ?? null]))
+    const homes = new Map<string, any>([...by_person<any>(ctx.employees)].map(([uuid, e]) => [uuid, e.team_uuid ?? null]))
     const names = new Map<string, string>((ctx.teams as any[]).map(t => [t.uuid, t.name]))
     rows = []
     for (const row of full.results) {
@@ -207,7 +242,7 @@ export async function top_sellers(params: Record<string, any>, ctx: any): Promis
         for (const t of sold.slice(1)) if (PyDecimal.of(String(t.sales)).gt(PyDecimal.of(String(top.sales)))) top = t
         best = top.team_name
       } else best = names.get(homes.get(row.employee_uuid)) ?? null
-      rows.push({ employee_uuid: row.employee_uuid, employee_code: row.employee_code, display_name: row.display_name, team_name: best, rank: row.rank })
+      rows.push({ employee_uuid: row.employee_uuid, employee_code: row.employee_code, display_name: row.display_name, team_name: best, rank: row.rank, sales_tier: money_tier(row.sales) })
       if (rows.length === 5) break
     }
     await cacheSet(key, rows, TOP_SECONDS)
@@ -218,6 +253,7 @@ export async function top_sellers(params: Record<string, any>, ctx: any): Promis
 export const RewardsLeaderboardView = defineView({
   async get(request: Ctx) {
     if ('top' in request.query) return top_sellers(request.query, request.auth)
-    return ranking(request.query, request.auth)
+    // ADR-0160: readers get 100M tiers, never the exact sales, cost or profit (sync and KPI read ranking() directly).
+    return tier_ranking(await ranking(request.query, request.auth))
   },
 }, { authenticate: RewardsSessionBridge })

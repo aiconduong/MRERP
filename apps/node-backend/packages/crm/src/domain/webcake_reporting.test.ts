@@ -115,6 +115,27 @@ describe('ReportSalesTests', () => {
     expect(String(again['metrics']['value'])).toBe(String(result['metrics']['value']))
   })
 
+  it('test_sheet_day_owns_the_whole_team (user 09/12/2026: no webhook orders added on a Sheet day)', async () => {
+    const s = await setUp(); const t = s.t
+    await s.run_rows([[[s.row], 1]])
+    const days = ['2026-11-04']
+    const person = { key: 'person', employee_uuid: s.uid, team_uuid: s.team, name: 'Synthetic', employee_code: 'LINHTX' }
+    const base = summarize_report(days.map(d => ({ ...person, date: d, value: null, count: null, ad_cost: '25', cost_complete: true })),
+      [person], days, { [s.team]: true }, 'facebook_sheet')
+    // No Sheet for the day: the row without a Sheet number takes the webhook order.
+    const live: any = await apply(t, deepcopy(base), s.ctx, days, s.team)
+    expect(live['groups']['employee_date'][0]['count']).toBe(1)
+    // A Sheet published for the day (for anyone in the Team): the webhook order is not added on top.
+    const saved: any = await t.run(() => create('ImportBatch', { kind: 'sheet_metrics', actor_uuid: randomUUID(),
+      filename: 'synthetic', storage_key: '', sha256: 'a'.repeat(64), expires_at: new Date(Date.parse('2026-11-06T00:00:00Z')),
+      team_uuids: [s.team], baseline: {}, committed_at: new Date(Date.parse('2026-11-05T00:00:00Z')), result: {} }))
+    await t.db.query(`INSERT INTO crm_domain_sheetday (team_uuid, date, people, batch_id) VALUES ($1, '2026-11-04', '[]'::jsonb, $2)`, [s.team, saved.uuid])
+    const covered: any = await apply(t, deepcopy(base), s.ctx, days, s.team)
+    expect(covered['groups']['employee_date'][0]['count']).toBe(null)
+    expect(covered['groups']['employee_date'][0]['value']).toBe(null)
+    expect(D(covered['metrics']['ad_cost']).eq(25)).toBe(true)
+  })
+
   it.skip('test_php_sales_convert_to_vnd_without_mutating_native_order (stale tail: USD has a default box since 20/11/2026)', () => {})
 
   it('test_php_sales_convert_to_vnd_without_mutating_native_order (unknown currency EUR)', async () => {

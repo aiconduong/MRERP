@@ -158,8 +158,62 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 
 **Cập nhật được duyệt 08/12/2026:** [ADR-0146](docs/decisions/0146-notes-from-work-mrecom.md): thêm "Ghi chú" ở nhóm Làm việc, chép từ work.mrecom.vn (thư mục, chia sẻ Xem/Sửa, trình soạn thảo); ghi chú là của riêng người tạo; chưa có link công khai.
 
+**Cập nhật được duyệt 09/12/2026:** [ADR-0147](docs/decisions/0147-org-chart-blocks-logo-views.md): Sơ đồ tổ chức chỉ hiện người đang làm việc, theo Thị trường → Nhóm → khối (Nhóm gộp Team như Trend; chia Ads/Test hoặc Google/Facebook), logo Team do Leader/HR/CEO đặt ở bánh răng, 4 kiểu xem như Lark; Bảng tin chọn được từng người.
+
+**Cập nhật được duyệt 09/12/2026:** [ADR-0148](docs/decisions/0148-page-holder-backend-and-unheld-codes.md): đơn không mã hoặc mã không ai giữ trên ERP tính cho người giữ page (gắn bằng lệnh, chưa có màn); áp cả tháng 12; homepana.top/homemelo.top cho MRE015.
+
 **Cập nhật được duyệt 10/12/2026:** [ADR-0149](docs/decisions/0149-shopee-ads-and-orders-reader.md): CRM đọc chi phí Shopee Ads và đơn Shopee qua app công ty (bộ đọc riêng, chỉ đọc); Team cấu hình thì Team nhận; mỗi shop gắn một nhân sự; mở lại Team Sàn; đọc từ 01/12; chỉ bật worker Shopee.
+
+**Cập nhật được duyệt 11/12/2026:** [ADR-0150](docs/decisions/0150-stock-tool-outside-crm-first.md): tool tồn kho là chương trình riêng ngoài CRM (chỉ đọc POS, gộp nhiều Team, trang web riêng đăng nhập bằng ERP, Team nào xem Team đó), sau này nhập vào CRM; ngoại lệ của quy tắc không chia microservice, chưa lên prod.
 
 **Cập nhật được duyệt 15/12/2026:** [ADR-0151](docs/decisions/0151-two-star-wallets-and-bill-redemption.md): Sao có ví tặng (50 sao/tháng, tối đa 5 sao mỗi lần, sang tháng về đủ) và ví nhận; 1 sao = 1.000đ; bỏ hạn mức sao Team; đổi quà bằng bill, Kế toán thanh toán xác nhận chuyển tiền.
 
 **Cập nhật được duyệt 15/12/2026:** [ADR-0152](docs/decisions/0152-documents-from-work-mrecom-drop-task-screen.md): bỏ màn "Giao việc & Tiến độ"; "Tài liệu" thay bằng bản của work.mrecom.vn (soạn văn bản, nhúng Google Sheet, chia sẻ người hoặc Team); JD Tuyển dụng vẫn ở kho cũ.
+
+**Cập nhật được duyệt 15/12/2026:** [ADR-0153](docs/decisions/0153-hiring-request-without-jd.md): yêu cầu tuyển không có JD chỉ cần tên vị trí để gửi và duyệt; tin không có hạn vẫn công khai. Form giữ nguyên.
+
+**Cập nhật được duyệt 15/12/2026:** [ADR-0154](docs/decisions/0154-phone-clock-in-from-work-mrecom.md): chấm công bằng điện thoại và màn Duyệt chấm công chép từ work.mrecom.vn (từ MRE003); giờ chấm tự vào bảng công, không đè ngày từ Excel; HR/CEO duyệt, Leader xem Team. Máy chấm công và payroll vẫn ngoài phạm vi.
+
+**Cập nhật được duyệt 15/12/2026:** [ADR-0155](docs/decisions/0155-add-employee-name-join-date-cv-source.md): Thêm nhân sự chỉ bắt buộc mã + họ tên; thêm ngày nhận việc, link CV, nguồn tuyển (danh mục) và chọn trạng thái Thử việc/Chính thức/Tạm nghỉ.
+
+**Cập nhật được duyệt 16/12/2026:** [ADR-0156](docs/decisions/0156-person-sales-targets-week-month.md): Báo cáo chi phí có nút Mục tiêu tuần / Mục tiêu tháng cho từng nhân sự (Leader/CEO đặt; tuần mặc định chia từ tháng; chưa đặt thì hiện gợi ý).
+
+**Cập nhật được duyệt 16/12/2026:** [ADR-0157](docs/decisions/0157-test-ranking-cost-tie-break-and-trello-name.md): bảng Test xếp theo số mã win, cùng mã thì chi phí mỗi mã thấp hơn xếp trên; bục xếp hạng ở Ads và Test; app Trello công ty hiện tên MRE Trello. API chung hệ sinh thái chưa quyết định.
+
+**Cập nhật được duyệt 16/12/2026:** [ADR-0158](docs/decisions/0158-feed-rail-newest-codes-top3-stars.md): cột phải Bảng tin: người mới là 2 mã MRE cao nhất, sinh nhật từ hồ sơ, Ghi nhận chỉ 3 người (bỏ MRE0/MRE001/MRE002).
+
+**Cập nhật được duyệt 16/12/2026:** [ADR-0159](docs/decisions/0159-one-star-wallet-opening-and-monthly-stars.md): Sao còn một ví một số dư (mở ví 100 sao, mỗi tháng +50; tặng chuyển sao từ số dư, đổi quà trừ cùng số dư); khối Bảng tin đổi thành "Ngôi sao tháng" (sao nhận trong tháng).
+
+**Cập nhật được duyệt 16/12/2026:** [ADR-0160](docs/decisions/0160-ads-ranking-money-tiers-and-estimated-profit.md): Bảng xếp hạng Ads và Top doanh số hiện tiền theo mốc 100M (máy chủ chỉ trả mốc); tab Doanh số − CPQC có số tạm tính.
+
+**Cập nhật được duyệt 16/12/2026:** [ADR-0161](docs/decisions/0161-admin-panel-permission-matrix.md): trang Quản trị hệ thống có ma trận phân quyền (cột cấp bậc và chức danh, bấm ô đổi thật, có nhật ký); CEO, Quản trị và HR mới đưa người vào vai trò có quyền nhạy cảm.
+
+**Cập nhật được duyệt 17/12/2026:** [ADR-0162](docs/decisions/0162-late-arrival-request.md): một form chung Nghỉ / Đến muộn / Về sớm (công tắc 3 loại; ngày + buổi hoặc số phút; duyệt và HR theo dõi như đơn nghỉ); đơn muộn/sớm không bao giờ là nghỉ, bảng công vẫn tính muộn/sớm dù duyệt hay không.
+
+**Cập nhật được duyệt 18/12/2026:** [ADR-0163](docs/decisions/0163-profile-contact-bank-and-first-login-confirm.md): hồ sơ có SĐT, email, ngân hàng, số tài khoản, ảnh QR (chỉ HCNS/CEO và chính người đó); mỗi người xác nhận hồ sơ một lần khi đăng nhập; HCNS sửa ngày ở Bảng công phải ghi lý do.
+
+**Cập nhật được duyệt 18/12/2026:** [ADR-0164](docs/decisions/0164-company-days-remote-unpermitted-carry-leave.md): HR/CEO khai Ngày nghỉ chung (Thử việc / Chính thức; 1, 1,5, 2 công hoặc trừ phép); Leader mở trước thì nhân sự mới có nút Làm remote; Lịch sử chấm công có M/S KP và Nghỉ KP; phép cộng dồn từ 01/2027, về 0 đầu năm. Ngày nghỉ chung chọn được cả từng nhân sự (chỉ chọn người thì người khác đi làm bình thường). Remote mở và xin được cả ngày, buổi sáng hoặc buổi chiều.
+
+**Cập nhật được duyệt 18/12/2026:** [ADR-0165](docs/decisions/0165-phone-stays-signed-in.md): đăng nhập trên điện thoại giữ tới khi đăng xuất (đổi mật khẩu, khóa hoặc nghỉ việc thì hết ngay); máy tính vẫn 8 giờ / 30 phút không dùng.
+
+**Cập nhật được duyệt 18/12/2026:** [ADR-0166](docs/decisions/0166-pause-crm-switch.md): Quản trị hệ thống có nút Tạm dừng CRM; mọi người trừ CEO và Admin thấy CRM mờ và "CRM tạm khóa"; việc chạy nền vẫn chạy.
+
+**Cập nhật được duyệt 18/12/2026:** [ADR-0167](docs/decisions/0167-campaign-name-rules.md): Cấu hình kết nối có tab Tên camp (mỗi Team đặt rule tên camp; Kế toán, Leader, CEO, Admin sửa; chỉ kiểm tên, không đổi cách tính chi phí); Nhân sự có thẻ lọc Ads Google / Ads Facebook / Tester / Vị trí khác.
+
+**Cập nhật được duyệt 18/12/2026:** [ADR-0168](docs/decisions/0168-second-team-ads-and-test-career-log.md): một người có Team thứ hai (HR/CEO đặt; chấm công, nghỉ, duyệt vẫn theo Team chính; CRM tính đơn và chi phí ở Team nào cho người đó ở Team ấy); Ads + Test cùng lúc; hồ sơ có Nhật ký sự nghiệp (tự ghi, giai đoạn cũ HR/CEO nhập tay).
+
+**Cập nhật được duyệt 18/12/2026:** [ADR-0162](docs/decisions/0162-late-arrival-request.md): Nghỉ phép có nút Hủy đơn: người gửi tự hủy đơn của mình (chờ hoặc đã duyệt, từ đầu tháng này); người duyệt và HCNS theo dõi hủy đơn đã duyệt, phải ghi lý do.
+
+**Cập nhật được duyệt 19/12/2026:** [ADR-0169](docs/decisions/0169-reward-funds.md): Đánh giá & Đổi thưởng có tab Quỹ (tên, còn lại, người giữ, ngân sách, kỳ cấp, nguồn tiền, dùng cho, chi tối đa, trạng thái, ghi chú, ảnh; thêm/sửa/xóa); chỉ CEO, HCNS, Kế toán và Leader của BackOffice thấy; sẵn Quỹ trà sữa 0đ; không có sổ thu chi.
+
+**Cập nhật được duyệt 19/12/2026:** [ADR-0170](docs/decisions/0170-work-reports.md): menu Làm việc có Báo cáo ngày / tuần / tháng cho mọi nhân sự (danh sách việc tích được, lặp lại được, kế hoạch, vấn đề + tệp; mỗi kỳ một báo cáo); chia sẻ y như Tài liệu, chưa chia sẻ thì Leader, HCNS, CEO cũng không thấy. Lịch có loại Check-in bắt buộc lặp ngày / tuần / tháng, mỗi lần kèm báo cáo của kỳ đó gửi người tạo.
+
+**Cập nhật được duyệt 19/12/2026:** [ADR-0171](docs/decisions/0171-late-fines-into-milk-tea-fund.md): tiền phạt đi muộn của tháng tự cộng vào Quỹ trà sữa ngày 1 tháng sau (lần 1–2 không phạt, lần 3 là 80.000đ, mỗi lần sau gấp đôi tới lần 10; mọi lần muộn đều tính; chỉ Quỹ trà sữa nhận); không trừ lương.
+
+**Cập nhật được duyệt 19/12/2026:** [ADR-0172](docs/decisions/0172-reports-owed-to-leader-from-task-board.md): báo cáo ngày / tuần / tháng là việc phải gửi Leader (Leader gửi CEO), hạn là giờ hết ca; danh sách việc lấy thẳng từ Quản lý Task, hoặc chọn Viết tự do; Leader thấy ai chưa gửi và nhắc. Thay phần báo cáo của ADR-0170, giữ Check-in.
+
+**Cập nhật được duyệt 19/12/2026:** [ADR-0173](docs/decisions/0173-todo-view-in-task-board.md): Quản lý Task có thêm kiểu xem To do (việc nhỏ, tích là xong); không hiện ở Trello/Danh sách nhưng có trong Báo cáo; chỉ người làm tích được; người nhận báo cáo xem việc đã hoàn thành và giao việc. Bấm vào việc mở chi tiết (bước, nhắc, hạn, lặp, tệp, ghi chú, quan trọng); màn có hai tab To do / Task, Trello và Danh sách là cách xem của Task.
+
+**Cập nhật được duyệt 19/12/2026:** [ADR-0174](docs/decisions/0174-ads-and-test-daily-report.md): màn Báo cáo có tab Báo cáo Ads / Báo cáo Test theo vị trí trên hồ sơ (ảnh + chữ, mỗi ngày làm việc một báo cáo, nghỉ cả ngày thì không phải gửi, cả Team và Leader đọc); báo cáo ngày / tuần / tháng gom vào Báo cáo khác và không còn bắt buộc.
+
+**Cập nhật được duyệt 19/12/2026:** [ADR-0175](docs/decisions/0175-one-report-list-for-leaders.md): Leader và CEO xem báo cáo trong một danh sách chung (Chưa gửi / Đã gửi / Nghỉ, gộp Ads, Test và vị trí khác, có lọc theo vị trí); nhắc được cả người chưa gửi báo cáo không bắt buộc, lời nhắc không ghi hạn. Màn viết của nhân sự giữ nguyên.

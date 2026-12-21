@@ -19,6 +19,8 @@ import { AdsCodeFixView, AdsCodeFixesView, GoogleAdsCodesView, GoogleAdsCodeView
 import { ShopeeAuthLinkView, ShopeeAuthorizeView, ShopeeConfigurationView, ShopeeShopOwnerView, ShopeeSourcesView } from './shopee_ads.js'
 import { ShopeeReportView } from './shopee_report_view.js'
 import { SalesTargetView } from './sales_target.js'
+import { CampRulesView } from './camp_rules.js'
+import { PersonTargetView } from './person_target.js'
 import { RevenueTraceView } from './revenue_trace.js'
 import { BlacklistView } from './webcake_blacklist.js'
 import { WebcakeReviewView, WebcakeReviewDetailView, WebcakeVersionView } from './webcake_review.js'
@@ -84,6 +86,7 @@ export function crm_domain_urls(app: App): void {
   app.mount('/api/v1/crm/shopee/sources/', ShopeeSourcesView)
   app.mount('/api/v1/crm/shopee/report/', ShopeeReportView)
   app.mount('/api/v1/crm/reports/sales-target/', SalesTargetView)
+  app.mount('/api/v1/crm/reports/person-targets/', PersonTargetView) // User 16/12/2026: Mục tiêu tuần / tháng
   app.mount('/api/v1/crm/webcake/connections/', WebcakeConnectionsView)
   app.mount('/api/v1/crm/webcake/setup/', WebcakeSetupView)
   app.mount('/api/v1/crm/webcake/manage/rejections/', WebcakeRejectionLogView)
@@ -135,6 +138,7 @@ export function crm_domain_urls(app: App): void {
   app.mount('/api/v1/crm/ads/manual-costs/<uuid:uuid>/', ManualAdCostView)
   app.mount('/api/v1/crm/cpqc/refresh/', EmployeeRefreshView)
   app.mount('/api/v1/crm/campaigns/connections/', ConnectionsView)
+  app.mount('/api/v1/crm/campaigns/name-rules/', CampRulesView) // ADR-0167
   app.mount('/api/v1/crm/campaigns/source/', CampaignSourceView)
   app.mount('/api/v1/crm/campaigns/source/accounts/', ManualAccountsView)
   app.mount('/api/v1/crm/connections/search/', ConnectionSearchView)

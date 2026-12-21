@@ -1,0 +1,1 @@
+{ "erp_url": "http://127.0.0.1:8000", "erp_origin": "https://mrecom.vn", "port": 4321, "secure_cookie": true, "every_minutes": 30, "low_days": 7 }

@@ -31,7 +31,7 @@ const isValidation = (e: unknown) => e instanceof ApiError && e.status === 400 &
 
 export async function search(ctx: Record<string, any>, team: string, query: string): Promise<Record<string, any>[]> {
   const { accounts_in_scope } = await import('./campaigns.js')
-  const { page_rows, read_people, runtime } = await import('./webcake_manage.js')
+  const { page_rows, read_rows, runtime } = await import('./webcake_manage.js')
   const db = currentDb()
   const out: Record<string, any>[] = []
   // Ad accounts: the CPQC tab, Facebook then Google.
@@ -60,7 +60,7 @@ export async function search(ctx: Record<string, any>, team: string, query: stri
     if (!isValidation(e)) throw e
     pages = [] // Webcake not set up on this server: nothing to find there
   }
-  const people: Record<string, any> = await read_people(ctx)
+  const people: Record<string, any> = Object.fromEntries(read_rows(ctx).filter(e => String(e['team_uuid']) === String(team)).map(e => [e['uuid'], e]))
   for (const p of pages) {
     const names = [...(p['order_people'] || []).map((r: any) => r['name']), p['employee_name'] || '']
     if (matches(query, p['name'], p['location'], p['page_id'], ...names)) {
@@ -77,7 +77,6 @@ export async function search(ctx: Record<string, any>, team: string, query: stri
   }
   const ordered = Object.entries(people).sort(([, a], [, b]) => byText(a['code'] || '', b['code'] || ''))
   for (const [uuid, person] of ordered) {
-    if (String(person['team_uuid']) !== String(team)) continue
     const ads = codes.get(uuid) ?? []
     if (!matches(query, person['code'], person['name'], ...ads)) continue
     const theirs = pages.filter(p => (p['order_people'] || []).some((r: any) => r['uuid'] === uuid) || p['employee_uuid'] === uuid)

@@ -1,6 +1,7 @@
 // Port of leave_domain/access.py: which leave requests a user sees, reviews and edits.
-import { currentDb } from '@mrerp/core'
+import { currentDb, now } from '@mrerp/core'
 import { get_actor_employee } from '../people_domain/access.js'
+import { HR_OPERATIONS } from '../people_domain/capabilities.js'
 import { REVIEW_LEADER_LEAVE, REVIEW_TEAM_LEAVE } from './capabilities.js'
 import { type LeaveRequest, LeaveRequest_Status } from './models.js'
 import { leader_ids_sql } from './routing.js'
@@ -14,7 +15,7 @@ export interface LeaveQuery { where: string; params: unknown[] }
 export async function visible_leave_queryset(user: UserArg): Promise<LeaveQuery> {
   const actor = await get_actor_employee(user)
   const params: unknown[] = [actor.uuid]
-  const scope = ['lr.requester_id = $1']
+  const scope = ['lr.requester_id = $1', 'lr.hr_follower_id = $1']
   const usesLeaders = hasPerm(user, REVIEW_TEAM_LEAVE) || hasPerm(user, REVIEW_LEADER_LEAVE)
   if (usesLeaders) params.push(REVIEW_TEAM_LEAVE)
   if (hasPerm(user, REVIEW_TEAM_LEAVE)) {
@@ -26,6 +27,9 @@ export async function visible_leave_queryset(user: UserArg): Promise<LeaveQuery>
   }
   if (hasPerm(user, REVIEW_LEADER_LEAVE)) {
     scope.push(`(lr.requester_id IN ${leader_ids_sql('$2')} AND (lr.assigned_approver_id = $1 OR lr.assigned_approver_id IS NULL))`)
+    // ADR-0162: a Team with no Leader sends its requests straight to the CEO.
+    scope.push(`(lr.requester_team_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM people_domain_teamleadership tl WHERE tl.team_id = lr.requester_team_id)
+        AND (lr.assigned_approver_id = $1 OR lr.assigned_approver_id IS NULL))`)
   }
   return { where: `(${scope.join(' OR ')})`, params }
 }
@@ -51,11 +55,27 @@ export async function can_review_request(user: UserArg, leave_request: LeaveLike
   const isLeader = (await db.query(`SELECT 1 FROM people_domain_employee WHERE uuid = $1 AND uuid IN ${leader_ids_sql('$2')}`,
     [leave_request.requester_id, REVIEW_TEAM_LEAVE])).rows.length > 0
   if (isLeader) return hasPerm(user, REVIEW_LEADER_LEAVE)
+  if (hasPerm(user, REVIEW_LEADER_LEAVE) && leave_request.requester_team_id && (await db.query(
+    'SELECT 1 FROM people_domain_teamleadership WHERE team_id = $1 LIMIT 1', [leave_request.requester_team_id])).rows.length === 0) return true
   if (!hasPerm(user, REVIEW_TEAM_LEAVE) || leave_request.requester_id === actor.uuid || !leave_request.requester_team_id) return false
   const team = (await db.query<{ is_active: boolean }>('SELECT is_active FROM people_domain_team WHERE uuid = $1', [leave_request.requester_team_id])).rows[0]
   if (!team?.is_active || requester.team_id !== leave_request.requester_team_id) return false
   return (await db.query('SELECT 1 FROM people_domain_teamleadership WHERE team_id = $1 AND leader_id = $2 LIMIT 1',
     [leave_request.requester_team_id, actor.uuid])).rows.length > 0
+}
+
+const vnToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(now())
+/** Hủy đơn (18/12/2026): the sender, waiting or approved; the approver or the HR follower, approved only. From the first
+ *  day of this month on, and a remote day only before it comes. `reviewer` = can_review_request when already known. */
+export async function can_cancel_request(user: UserArg, leave_request: LeaveRequest, reviewer?: boolean): Promise<boolean> {
+  const { status, kind, start_date } = leave_request, today = vnToday()
+  if (status !== LeaveRequest_Status.PENDING && status !== LeaveRequest_Status.APPROVED) return false
+  if (start_date < `${today.slice(0, 7)}-01` || (kind === 'remote' && start_date <= today)) return false
+  const actor = await get_actor_employee(user)
+  if (leave_request.requester_id === actor.uuid) return true
+  if (status !== LeaveRequest_Status.APPROVED) return false
+  if (leave_request.hr_follower_id === actor.uuid && hasPerm(user, HR_OPERATIONS)) return true
+  return reviewer ?? can_review_request(user, leave_request)
 }
 
 export async function can_edit_request(user: UserArg, leave_request: Pick<LeaveRequest, 'requester_id' | 'status'>): Promise<boolean> {

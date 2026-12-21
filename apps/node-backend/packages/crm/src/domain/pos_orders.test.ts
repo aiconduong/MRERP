@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { PyDecimal } from '../../../core/src/extra/crm-sheet-a-pydecimal.js'
 import { crmTestApp } from '../platform/testing.js'
 import * as pos from './pos_orders.js'
+import { page_identity } from './webcake_dynamic.js'
 
 describe('PosOrderTextRules', () => {
   it('test_utm_code_reads_code_then_campaign_then_nickname', () => {
@@ -83,6 +84,21 @@ describe('PosOrderTextRules', () => {
 })
 
 describe('PosOrderDatabaseRules', () => {
+  // 18/12/2026: one order of a Webcake preview page stopped the Malaysia and Trend Ads shops from 15/12.
+  it('treats a Webcake preview link as a Webcake order: left to the webhook, or read from POS under the page uuid', async () => {
+    const t = await crmTestApp([])
+    const team = randomUUID(), page = randomUUID()
+    const order = { system_id: '42', inserted_at: '2026-12-14T00:00:00', link: `https://www.webcake.me/preview/${page}?utm_source=x`,
+      money_to_collect: 5900, order_currency: 'MYR' }
+    await t.db.query(`INSERT INTO crm_domain_posconnection (team_uuid, key_hint, key_revision, shops_revision, shops_seen, only_ladipage, field_map,
+      preview, note_fields, last_error, updated_at) VALUES ($1, '', '', '', '[]', true, '{}', '[]', '[]', '', now())`, [team])
+    expect(await t.run(() => pos.to_payload(order, 9, null, team))).toEqual([null, 'pos_webcake_order'])
+    await t.db.query('UPDATE crm_domain_posconnection SET only_ladipage = false WHERE team_uuid = $1', [team])
+    const [payload, reason] = await t.run(() => pos.to_payload(order, 9, null, team))
+    expect(reason).toBeNull()
+    expect(page_identity(payload!)).toEqual([page, null])
+  })
+
   it('test_takes_webcake_only_when_only_ladipage_is_off', async () => {
     const t = await crmTestApp([])
     const team = randomUUID()

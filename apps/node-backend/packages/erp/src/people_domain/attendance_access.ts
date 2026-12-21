@@ -1,6 +1,7 @@
 // Port of people_domain/attendance_access.py
 import { currentDb } from '@mrerp/core'
-import { HR_GROUP } from './capabilities.js'
+import { HR_OPERATIONS } from './capabilities.js'
+import { explicit_permission_sql } from './roles.js'
 import { employee_profile, type UserLike, user_id_of } from './models.js'
 
 export async function can_view_attendance_code(user: UserLike): Promise<boolean> {
@@ -9,12 +10,9 @@ export async function can_view_attendance_code(user: UserLike): Promise<boolean>
   if (!employee || !['official', 'probation'].includes(employee.employment_status)) return false
   // Explicit grant only: CEO/superuser does not implicitly receive this field.
   const id = user_id_of(user)
+  // ADR-0161: HCNS work (hr_operations) or the attendance-code row itself, through a group or a direct grant.
   const r = await currentDb().query(
-    `SELECT 1 FROM auth_user_groups ug JOIN auth_group g ON g.id = ug.group_id WHERE ug.user_id = $1 AND g.name = $2
-     UNION ALL
-     SELECT 1 FROM auth_user_user_permissions up JOIN auth_permission p ON p.id = up.permission_id
-       JOIN django_content_type ct ON ct.id = p.content_type_id
-     WHERE up.user_id = $1 AND ct.app_label = 'people_domain' AND p.codename = 'view_attendance_code'
-     LIMIT 1`, [id, HR_GROUP])
+    `SELECT 1 WHERE ${explicit_permission_sql('$1::int', '$2')} OR ${explicit_permission_sql('$1::int', '$3')}`,
+    [id, HR_OPERATIONS, 'people_domain.view_attendance_code'])
   return r.rows.length > 0
 }

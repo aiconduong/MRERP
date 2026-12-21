@@ -25,6 +25,8 @@ export const GROUP_PERMISSIONS: Record<string, string[]> = {
     'change_own_profile', 'change_own_password', 'provision_employee_account',
     'manage_employee_account', 'reset_employee_password', 'change_employment_status',
     'import_export_employee', 'view_people_audit',
+    // ADR-0161: HCNS work (leave follower, attendance codes, clock notices) and moving people into sensitive roles.
+    'hr_operations', 'assign_sensitive_role',
     // ADR-0084: HCNS edits every employee like CEO (status, Team).
     'promote_employee', 'promote_any_employee', 'manage_membership', 'view_company_directory',
     'view_post', 'add_post', 'add_comment', 'add_postreaction', 'share_post',
@@ -105,6 +107,7 @@ export const GROUP_PERMISSIONS: Record<string, string[]> = {
     'import_export_employee',
     'view_people_admin_panel',
     'manage_people_access',
+    'assign_sensitive_role',
     'view_post', 'add_post', 'add_comment', 'add_postreaction', 'share_post',
     'moderate_post', 'publish_official_post',
     'view_task', 'add_task', 'update_task_progress', 'accept_task', 'view_team_tasks',
