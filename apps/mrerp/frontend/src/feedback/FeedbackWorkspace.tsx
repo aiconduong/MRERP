@@ -52,8 +52,9 @@ function StatusBadge({ status }: { status: Status }) {
 export function FeedbackWorkspace({ session, target, onTargetUsed }: { session: Session; target?: { uuid: string; revision: number } | null; onTargetUsed?: () => void }) {
   const [state, setState] = useState<'open' | 'closed'>('open')
   const [kind, setKind] = useState<'' | Kind>('')
-  const [mine, setMine] = useState(false)
-  const [sort, setSort] = useState<'new' | 'votes'>('new')
+  const [view, setView] = useState<'new' | 'votes' | 'mine'>('new')
+  const mine = view === 'mine'
+  const sort = view === 'votes' ? 'votes' : 'new'
   const [q, setQ] = useState('')
   const debouncedQ = useDebounced(q, 300)
   const [page, setPage] = useState(1)
@@ -139,8 +140,7 @@ export function FeedbackWorkspace({ session, target, onTargetUsed }: { session: 
 
   const changeState = (next: 'open' | 'closed') => { setState(next); setPage(1) }
   const changeKind = (next: '' | Kind) => { setKind(next); setPage(1) }
-  const changeSort = (next: 'new' | 'votes') => { setSort(next); setPage(1) }
-  const toggleMine = () => { setMine(v => !v); setPage(1) }
+  const changeView = (next: 'new' | 'votes' | 'mine') => { setView(next); setPage(1) }
   const changeQ = (next: string) => { setQ(next); setPage(1) }
 
   const toggleListVote = async (item: IssueSummary) => {
@@ -211,26 +211,15 @@ export function FeedbackWorkspace({ session, target, onTargetUsed }: { session: 
           <option value="improvement">Cải thiện</option>
         </Select>
         <Select
-          aria-label="Sắp xếp"
-          value={sort}
-          onChange={(e) => changeSort(e.target.value as 'new' | 'votes')}
+          aria-label="Sắp xếp và lọc"
+          value={view}
+          onChange={(e) => changeView(e.target.value as 'new' | 'votes' | 'mine')}
           className="w-auto min-w-[140px]"
         >
           <option value="new">Mới nhất</option>
           <option value="votes">Nhiều người gặp</option>
+          <option value="mine">Của tôi</option>
         </Select>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={mine}
-          onClick={toggleMine}
-          className={cx(
-            'inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-ctl border px-3 text-sm font-medium transition-colors',
-            mine ? 'border-primary bg-primary-transparent text-primary' : 'border-line-2 bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink',
-          )}
-        >
-          Của tôi
-        </button>
         <Button variant="primary" icon="plus" className="ml-auto" onClick={() => setCreateOpen(true)}>
           Gửi góp ý
         </Button>
