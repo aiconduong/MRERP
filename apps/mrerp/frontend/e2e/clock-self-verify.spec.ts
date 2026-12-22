@@ -72,3 +72,42 @@ test('Menu trên điện thoại đóng sẵn và đóng lại sau khi chọn m�
   await openClock(page, { status: 'none' })
   await expect(page.locator('#erp-sidebar')).not.toBeInViewport()
 })
+
+// 22/12/2026: an iPhone with Face ID on was told "Máy chưa cài khoá màn hình" and had no button to go on.
+test.describe('Trình duyệt trả lời không dùng được khoá', () => {
+  const noKey = (page: Page) => page.addInitScript(() => { const c: any = (window as any).PublicKeyCredential ?? function () {}; c.isUserVerifyingPlatformAuthenticatorAvailable = async () => false; (window as any).PublicKeyCredential = c })
+  const zalo = { ios: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148', android: 'Mozilla/5.0 (Linux; Android 14; K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36 Zalo android/1' }
+
+  test('Safari: không khẳng định máy chưa có khoá, vẫn bấm Tạo khoá được và thấy lỗi thật', async ({ page }) => {
+    await noKey(page)
+    await openClock(page, { status: 'approved', label: 'iPhone Safari' }, ['NotAllowedError', 'x'])
+    await expect(page.getByText('Trình duyệt báo chưa dùng được khoá của máy')).toBeVisible()
+    await expect(page.getByText('Máy chưa cài khoá màn hình')).toHaveCount(0)
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/khoa-safari.png` })
+    await page.waitForTimeout(500)
+    await page.getByRole('button', { name: 'Tạo khoá' }).click()
+    await expect(page.getByText(/Bạn đã huỷ hoặc mở khoá không thành công/)).toBeVisible()
+  })
+
+  for (const [os, browser] of [['ios', 'Safari'], ['android', 'Chrome']] as const) test.describe(os, () => {
+    test.use({ userAgent: zalo[os] })
+    for (const status of ['none', 'approved']) test(`Mở trong app khác, máy ${status}: chỉ sang ${browser}, không cho đăng ký ở đây`, async ({ page }) => {
+      await noKey(page)
+      await openClock(page, { status, label: 'iPhone' })
+      await expect(page.getByText(`Mở bằng ${browser} để chấm công`)).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Sao chép link' })).toBeVisible()
+      await expect(page.getByRole('button', { name: /Tạo khoá|Đổi sang máy này|Đăng ký máy này/ })).toHaveCount(0)
+      if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/app-khac-${os}-${status}.png` })
+    })
+  })
+
+  test.describe('biểu tượng ở màn hình chính', () => {
+    test.use({ userAgent: zalo.ios })
+    test('vẫn chấm và tạo khoá như thường', async ({ page }) => {
+      await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+      await openClock(page, { status: 'approved' })
+      await expect(page.getByRole('button', { name: 'Tạo khoá' })).toBeVisible()
+      await expect(page.getByText('Mở bằng Safari để chấm công')).toHaveCount(0)
+    })
+  })
+})
