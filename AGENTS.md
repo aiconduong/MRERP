@@ -227,3 +227,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 22/12/2026:** [ADR-0178](docs/decisions/0178-personal-permission-grants-and-tech-title.md): thêm chức danh `Tech` cho Team `EDU` (quyền "Xử lý góp ý") và cho phép cấp thêm quyền riêng từng người có hạn/thu hồi mềm (`people_domain_permissiongrant`, thay một phần ADR-0161).
 
 **Cập nhật được duyệt 22/12/2026:** [ADR-0180](docs/decisions/0180-screen-lock-key-and-one-phone-wifi-clock.md): máy không vân tay / Face ID chấm công bằng mã hình hoặc PIN của máy; không được thì HR cho chấm wifi, chỉ trên một điện thoại và trình duyệt đã đăng ký cho người đó (không ảnh, không máy chung).
+
+**Cập nhật được duyệt 22/12/2026:** [ADR-0181](docs/decisions/0181-start-screen.md): Hồ sơ của tôi có ô "Màn hình khi mở app" (10 màn ai cũng có, mặc định Bảng tin), lưu theo tài khoản cho mọi thiết bị.

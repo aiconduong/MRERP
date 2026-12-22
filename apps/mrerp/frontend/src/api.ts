@@ -238,6 +238,7 @@ export const api = {
   createRecurrence: (payload: { title: string; description: string; assignee_uuid: string; goal_uuid: string | null; frequency: 'daily' | 'weekly' | 'monthly'; interval: number; start_at: string; deadline_offset_minutes: number; end_date: string | null }) => request<Recurrence>('/api/v1/tasks/recurrences/', { method: 'POST', body: JSON.stringify(payload) }),
   recurrenceCommand: (uuid: string, command: 'pause' | 'resume' | 'stop') => request<Recurrence>(`/api/v1/tasks/recurrences/${uuid}/${command}/`, { method: 'POST' }),
   preferences: () => request<PersonalPreferences>('/api/v1/settings/me/'),
+  updateStartScreen: (start_screen: string) => request<{ start_screen: string }>('/api/v1/settings/me/start-screen/', { method: 'PUT', body: JSON.stringify({ start_screen }) }),
   updatePreferences: (social_notifications_enabled: boolean) => request<PersonalPreferences>('/api/v1/settings/me/', {
     method: 'PATCH', body: JSON.stringify({ social_notifications_enabled }),
   }),

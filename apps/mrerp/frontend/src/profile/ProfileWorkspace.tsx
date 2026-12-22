@@ -4,16 +4,32 @@ import type { Employee, Session } from '../types'
 import { initials, rankLabels, titleOf } from '../people/presentation'
 import { CareerLog } from '../people/CareerLog'
 import { AppIcon } from '../components/AppIcon'
-import { Avatar, Badge, Button, buttonClass, Card, control, Notice, Segmented, Skeleton, surface } from '../ui/kit'
+import { Avatar, Badge, Button, buttonClass, Card, control, Notice, Segmented, Select, Skeleton, surface, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { useAvatarRemovedReason } from '../ui/avatarPhotos'
 import { AvatarEditor } from './AvatarEditor'
 import { Fact } from '../settings/ui'
+import { startScreenOf, startScreens } from './startScreens'
 
 const label = 'grid gap-1.5 text-[13px] font-medium text-ink'
 const readOnly = 'bg-surface-2! text-ink-2'
 
-export function ProfileWorkspace({ session, onProfileUpdated }: { session: Session; onProfileUpdated: (employee: Employee) => void }) {
+/** User 22/12/2026: pick the screen the app opens on; saved at once, for this account on every device. */
+function StartScreenPicker({ session, onSaved }: { session: Session; onSaved: (screen: string) => void }) {
+  const [saving, setSaving] = useState(false)
+  async function pick(screen: string) {
+    setSaving(true)
+    try { onSaved((await api.updateStartScreen(screen)).start_screen); toast('Đã lưu màn hình mở đầu.') }
+    catch (reason) { toast(reason instanceof Error ? reason.message : 'Không lưu được.', 'danger') } finally { setSaving(false) }
+  }
+  return <label className={cx(surface, 'flex items-center gap-3 px-5 py-3 max-sm:px-4')}>
+    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary-transparent text-primary" aria-hidden="true"><AppIcon name="home" size={16}/></span>
+    <span className="min-w-0 flex-1 text-sm font-medium text-ink">Màn hình khi mở app</span>
+    <Select value={startScreenOf(session.start_screen)} disabled={saving} onChange={(event) => void pick(event.target.value)}>{startScreens.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</Select>
+  </label>
+}
+
+export function ProfileWorkspace({ session, onProfileUpdated, onStartScreen }: { session: Session; onProfileUpdated: (employee: Employee) => void; onStartScreen: (screen: string) => void }) {
   const [employee, setEmployee] = useState<Employee | null>(null)
   const [form, setForm] = useState({ display_name: '', date_of_birth: '', address: '', phone: '', email: '', bank_name: '', bank_account: '' })
   const [checked, setChecked] = useState(false)
@@ -124,6 +140,8 @@ export function ProfileWorkspace({ session, onProfileUpdated }: { session: Sessi
         </dl>
       </div>
     </section>
+
+    <StartScreenPicker session={session} onSaved={onStartScreen}/>
 
     <div><Segmented label="Các phần của hồ sơ" value={tab} onChange={setTab} options={[['info', 'Thông tin', 'people'], ['career', 'Nhật ký sự nghiệp', 'progress']] as const}/></div>
 
