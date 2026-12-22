@@ -343,7 +343,6 @@ function CreateFeedbackModal({
   onCreated: (issue: IssueDetail) => void
 }) {
   const [kind, setKind] = useState<Kind>('bug')
-  const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -351,7 +350,7 @@ function CreateFeedbackModal({
 
   const handleClose = async () => {
     if (submitting) return
-    if (title.trim() || body.trim() || images.items.length > 0) {
+    if (body.trim() || images.items.length > 0) {
       const ok = await confirm('Bạn có nội dung chưa gửi. Bỏ góp ý này?', { confirmLabel: 'Bỏ nội dung', danger: true })
       if (!ok) return
     }
@@ -361,11 +360,14 @@ function CreateFeedbackModal({
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!title.trim() || !body.trim() || submitting) return
+    const trimmedBody = body.trim()
+    if (!trimmedBody || submitting) return
+    const firstLine = (trimmedBody.split(/\r?\n/).find((l) => l.trim()) ?? '').trim()
+    const title = firstLine.length > 100 ? `${firstLine.slice(0, 99)}…` : firstLine
     setSubmitting(true)
     setError('')
     try {
-      const created = await feedbackApi.create({ kind, title: title.trim(), body: body.trim() }, images.files)
+      const created = await feedbackApi.create({ kind, title, body: trimmedBody }, images.files)
       images.clear()
       onCreated(created)
     } catch (err) {
@@ -388,35 +390,21 @@ function CreateFeedbackModal({
           </Select>
         </label>
         <label className="grid gap-1.5 text-xs font-medium text-ink-2">
-          <span>Tiêu đề</span>
-          <input
-            type="text"
-            className={control}
-            maxLength={200}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            onPaste={images.onPaste}
-            placeholder="Tóm tắt ngắn gọn vấn đề hoặc đề xuất"
-            disabled={submitting}
-            autoFocus
-          />
-        </label>
-        <label className="grid gap-1.5 text-xs font-medium text-ink-2">
           <span>Mô tả</span>
           <textarea
-            className={cx(control, 'h-auto min-h-[140px] py-2')}
+            className={cx(control, 'h-auto min-h-[140px] resize-y py-2')}
             maxLength={5000}
             value={body}
             onChange={(e) => setBody(e.target.value)}
             onPaste={images.onPaste}
             placeholder="Bạn đang làm gì, thấy gì, mong muốn thế nào?"
             disabled={submitting}
+            autoFocus
           />
         </label>
         <ImagePicker items={images.items} onAdd={images.addFiles} onRemove={images.remove} disabled={submitting}/>
-        <div className="flex justify-end gap-2 pt-1">
-          <Button variant="secondary" onClick={() => void handleClose()} disabled={submitting}>Hủy</Button>
-          <Button type="submit" variant="primary" busy={submitting} disabled={!title.trim() || !body.trim() || submitting}>Gửi góp ý</Button>
+        <div className="flex justify-end pt-1">
+          <Button type="submit" variant="primary" busy={submitting} disabled={!body.trim() || submitting}>Gửi góp ý</Button>
         </div>
       </form>
     </Modal>
@@ -579,10 +567,12 @@ function FeedbackDetailView({
 
           {/* Body, timeline & comment form */}
           <div className="grid gap-4 lg:col-start-1">
-            <div className={cx(surface, 'p-4 sm:p-5')}>
-              <p className="m-0 text-sm text-ink whitespace-pre-wrap break-words">{detail.body}</p>
-              <AttachmentGrid attachments={detail.attachments} onOpen={setPreview}/>
-            </div>
+            {(detail.body.trim() !== detail.title || detail.attachments.length > 0) && (
+              <div className={cx(surface, 'p-4 sm:p-5')}>
+                {detail.body.trim() !== detail.title && <p className="m-0 text-sm text-ink whitespace-pre-wrap break-words">{detail.body}</p>}
+                <AttachmentGrid attachments={detail.attachments} onOpen={setPreview}/>
+              </div>
+            )}
 
             {detail.comments.length > 0 && (
               <div className="grid gap-2.5">
@@ -619,7 +609,7 @@ function FeedbackDetailView({
 
             <form onSubmit={submitComment} className={cx(surface, 'grid gap-3 p-4')}>
               <textarea
-                className={cx(control, 'h-auto min-h-[88px] py-2')}
+                className={cx(control, 'h-auto min-h-[88px] resize-y py-2')}
                 maxLength={5000}
                 value={commentText}
                 onChange={(e) => setCommentText(e.target.value)}
@@ -651,7 +641,7 @@ function FeedbackDetailView({
             <label className="grid gap-1.5 text-xs font-medium text-ink-2">
               <span>Lý do từ chối</span>
               <textarea
-                className={cx(control, 'h-auto min-h-[110px] py-2')}
+                className={cx(control, 'h-auto min-h-[110px] resize-y py-2')}
                 maxLength={5000}
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
