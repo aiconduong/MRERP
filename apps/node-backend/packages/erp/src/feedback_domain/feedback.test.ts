@@ -1,7 +1,9 @@
-// ADR-0177: Góp ý & Báo lỗi (feedback_domain) — phase 1 API, permissions, state transitions, filters.
-import { readFileSync } from 'node:fs'
+// ADR-0177: Góp ý & Báo lỗi (feedback_domain) — phase 1 & 3a API, permissions, state transitions, filters, attachments.
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { pgliteDb } from '@mrerp/core'
 import { type TestApp, erpTestApp, makeEmployee, makeTeam, makeUser } from '../platform/testing.js'
 import { HANDLE_FEEDBACK } from '../people_domain/capabilities.js'
@@ -10,9 +12,29 @@ import { register } from './urls.js'
 
 const B = '/api/v1/feedback'
 const SCHEMA = fileURLToPath(new URL('../../../../schema/', import.meta.url))
+const GIF_BYTES = Buffer.from('GIF89a\x01\x00\x01\x00\x00\x00\x00;', 'binary')
+const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
+
+interface Upload { name: string; data: Buffer; type: string }
+
+function multipart(fields: Record<string, unknown>, files: Upload[] = []) {
+  const boundary = 'BoUnDaRyFeedbackTest'
+  const parts: Buffer[] = []
+  for (const [k, v] of Object.entries(fields)) {
+    if (v === null || v === undefined) continue
+    parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${String(v)}\r\n`))
+  }
+  for (const f of files) {
+    parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="attachments"; filename="${f.name}"\r\nContent-Type: ${f.type}\r\n\r\n`))
+    parts.push(f.data, Buffer.from('\r\n'))
+  }
+  parts.push(Buffer.from(`--${boundary}--\r\n`))
+  return { body: Buffer.concat(parts), headers: { 'content-type': `multipart/form-data; boundary=${boundary}` } }
+}
 
 describe('feedback_domain', () => {
   let t: TestApp
+  let media: string
   const uid: Record<string, number> = {}
   const emp: Record<string, string> = {}
 
@@ -28,7 +50,8 @@ describe('feedback_domain', () => {
   }
 
   beforeEach(async () => {
-    t = await erpTestApp([register])
+    media = mkdtempSync(join(tmpdir(), 'mrerp-feedback-'))
+    t = await erpTestApp([register], { config: { extra: { MEDIA_ROOT: media } } })
     const teamA = await makeTeam(t.db, { code: 'TEAM_A' })
     const teamB = await makeTeam(t.db, { code: 'TEAM_B' })
     await make('ceo', 'CEO01', { rank: 'ceo', groups: ['People CEO'], teamId: teamA })
@@ -39,6 +62,10 @@ describe('feedback_domain', () => {
     await make('paused', 'PAU01', { status: 'suspended', teamId: teamA })
     await make('left', 'TER01', { status: 'terminated', teamId: teamA })
     uid.nobody = await makeUser(t.db, { username: 'nobody', groups: ['People Staff'] })
+  })
+
+  afterEach(() => {
+    rmSync(media, { recursive: true, force: true })
   })
 
   it('allows probation and official across teams; rejects unauthenticated, suspended, terminated, unlinked', async () => {
@@ -241,5 +268,66 @@ describe('feedback_domain', () => {
       `SELECT 1 FROM auth_group_permissions gp JOIN auth_permission p ON p.id = gp.permission_id WHERE p.codename = 'handle_feedback'`,
     )
     expect(handleGrants.rows).toHaveLength(0)
+  })
+
+  it('uploads and downloads image attachments on issues and image-only comments', async () => {
+    await as('anna')
+    const m = multipart({ kind: 'bug', title: 'Lỗi màn hình', body: 'Xem ảnh' }, [{ name: 'shot.gif', data: GIF_BYTES, type: 'image/gif' }])
+    const created = await t.client.post(`${B}/`, m.body, m.headers)
+    expect(created.status, created.text).toBe(200)
+    expect(created.json.attachments).toHaveLength(1)
+    const att = created.json.attachments[0]
+    expect(att.name).toBe('shot.gif')
+    expect(att.size).toBe(GIF_BYTES.length)
+    expect(att.url).toBe(`${B}/attachments/${att.uuid}/download/`)
+
+    // Another active employee can download exact bytes
+    await as('bob')
+    const dl = await t.client.get(att.url)
+    expect(dl.status).toBe(200)
+    expect(dl.text).toBe(GIF_BYTES.toString('binary'))
+
+    // Non-employee / unauthenticated / terminated cannot download
+    for (const k of ['nobody', 'left']) {
+      await as(k)
+      expect((await t.client.get(att.url)).status, k).toBe(403)
+    }
+    t.client.logout()
+    expect((await t.client.get(att.url)).status).toBe(403)
+
+    // Comment with image only (empty body) succeeds; empty comment without image is 400
+    await as('anna')
+    expect((await t.client.post(`${B}/${created.json.uuid}/comments/`, { body: '   ' })).status).toBe(400)
+    const mc = multipart({ body: '   ' }, [{ name: 'pasted.png', data: PNG_BYTES, type: 'image/png' }])
+    const c = await t.client.post(`${B}/${created.json.uuid}/comments/`, mc.body, mc.headers)
+    expect(c.status, c.text).toBe(200)
+    expect(c.json.body).toBe('')
+    expect(c.json.attachments).toHaveLength(1)
+
+    const detail = await t.client.get(`${B}/${created.json.uuid}/`)
+    expect(detail.json.comments[0].attachments).toHaveLength(1)
+    expect((await t.client.get(c.json.attachments[0].url)).status).toBe(200)
+  })
+
+  it('rejects >5 images, >5MB, non-image extensions, and fake PNG without leaving DB rows', async () => {
+    await as('anna')
+    const countRows = async () => {
+      const i = Number((await t.db.query<{ c: string }>('SELECT COUNT(*) AS c FROM feedback_domain_issue')).rows[0].c)
+      const c = Number((await t.db.query<{ c: string }>('SELECT COUNT(*) AS c FROM feedback_domain_comment')).rows[0].c)
+      const a = Number((await t.db.query<{ c: string }>('SELECT COUNT(*) AS c FROM feedback_domain_attachment')).rows[0].c)
+      return { i, c, a }
+    }
+
+    const six = Array.from({ length: 6 }, (_, idx) => ({ name: `${idx}.png`, data: PNG_BYTES, type: 'image/png' }))
+    const over5MB = [{ name: 'big.png', data: Buffer.concat([PNG_BYTES, Buffer.alloc(5 * 1024 * 1024)]), type: 'image/png' }]
+    const pdf = [{ name: 'doc.pdf', data: Buffer.from('%PDF-1.4\n'), type: 'application/pdf' }]
+    const fakePng = [{ name: 'fake.png', data: Buffer.from('not a real png'), type: 'image/png' }]
+
+    for (const files of [six, over5MB, pdf, fakePng]) {
+      const m = multipart({ kind: 'bug', title: 'Bad', body: 'Bad' }, files)
+      const res = await t.client.post(`${B}/`, m.body, m.headers)
+      expect(res.status, res.text).toBe(400)
+      expect(await countRows()).toEqual({ i: 0, c: 0, a: 0 })
+    }
   })
 })

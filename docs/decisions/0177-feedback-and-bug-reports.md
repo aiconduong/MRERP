@@ -66,8 +66,9 @@ Chọn **Option A**: triển khai `feedback_domain` trong MRERP Core (`apps/node
 
 ## Data and contract impact
 
-- MRERP Core sở hữu `feedback_domain_issue` và `feedback_domain_comment`.
+- MRERP Core sở hữu `feedback_domain_issue`, `feedback_domain_comment` và `feedback_domain_attachment`.
 - API `/api/v1/feedback/` trả JSON chuẩn DRF-style của node-backend.
+- **Ảnh đính kèm (đợt 3a):** bảng mới `feedback_domain_attachment` (`erp-feedback-attachments.sql`) lưu metadata ảnh gắn với góp ý hoặc bình luận; chỉ nhận `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, tối đa 5 ảnh/lần gửi và 5 MB/ảnh; mọi nhân sự đang làm việc (`probation`, `official`) được tải qua `protected_file_response` tại `/api/v1/feedback/attachments/<uuid>/download/`.
 
 ## Rollout and rollback
 

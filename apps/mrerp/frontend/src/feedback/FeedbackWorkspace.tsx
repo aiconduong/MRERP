@@ -3,7 +3,8 @@ import { AppIcon } from '../components/AppIcon'
 import { Modal, ModalHeader, initials, useConfirm, useDebounced } from '../taskboard/shared'
 import { Avatar, Badge, Button, EmptyState, Notice, SearchField, Segmented, Select, Skeleton, control, surface, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
-import { type Action, type IssueDetail, type Kind, type ListResult, type Status, feedbackApi } from './api'
+import { type Action, type Attachment, type IssueDetail, type Kind, type ListResult, type Status, feedbackApi } from './api'
+import { AttachmentGrid, ImageLightbox, ImagePicker, useImageAttachments } from './Attachments'
 
 const KIND_LABEL: Record<Kind, string> = { bug: 'Lỗi', improvement: 'Cải thiện' }
 const KIND_TONE: Record<Kind, string> = { bug: 'terminated', improvement: 'primary' }
@@ -288,13 +289,15 @@ function CreateFeedbackModal({
   const [body, setBody] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const images = useImageAttachments()
 
   const handleClose = async () => {
     if (submitting) return
-    if (title.trim() || body.trim()) {
+    if (title.trim() || body.trim() || images.items.length > 0) {
       const ok = await confirm('Bạn có nội dung chưa gửi. Bỏ góp ý này?', { confirmLabel: 'Bỏ nội dung', danger: true })
       if (!ok) return
     }
+    images.clear()
     onClose()
   }
 
@@ -304,7 +307,8 @@ function CreateFeedbackModal({
     setSubmitting(true)
     setError('')
     try {
-      const created = await feedbackApi.create({ kind, title: title.trim(), body: body.trim() })
+      const created = await feedbackApi.create({ kind, title: title.trim(), body: body.trim() }, images.files)
+      images.clear()
       onCreated(created)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không gửi được góp ý.')
@@ -333,6 +337,7 @@ function CreateFeedbackModal({
             maxLength={200}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
+            onPaste={images.onPaste}
             placeholder="Tóm tắt ngắn gọn vấn đề hoặc đề xuất"
             disabled={submitting}
             autoFocus
@@ -345,10 +350,12 @@ function CreateFeedbackModal({
             maxLength={5000}
             value={body}
             onChange={(e) => setBody(e.target.value)}
+            onPaste={images.onPaste}
             placeholder="Bạn đang làm gì, thấy gì, mong muốn thế nào?"
             disabled={submitting}
           />
         </label>
+        <ImagePicker items={images.items} onAdd={images.addFiles} onRemove={images.remove} disabled={submitting}/>
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="secondary" onClick={() => void handleClose()} disabled={submitting}>Hủy</Button>
           <Button type="submit" variant="primary" busy={submitting} disabled={!title.trim() || !body.trim() || submitting}>Gửi góp ý</Button>
@@ -378,6 +385,8 @@ function FeedbackDetailView({
   const [acting, setActing] = useState(false)
   const [rejectOpen, setRejectOpen] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
+  const [preview, setPreview] = useState<Attachment | null>(null)
+  const commentImages = useImageAttachments()
 
   const runAction = async (action: Action, reason?: string) => {
     if (!detail || acting) return
@@ -400,11 +409,12 @@ function FeedbackDetailView({
 
   const submitComment = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!detail || !commentText.trim() || commenting) return
+    if (!detail || (!commentText.trim() && commentImages.items.length === 0) || commenting) return
     setCommenting(true)
     try {
-      const created = await feedbackApi.comment(detail.uuid, commentText.trim())
+      const created = await feedbackApi.comment(detail.uuid, commentText.trim(), commentImages.files)
       setCommentText('')
+      commentImages.clear()
       onUpdated({
         ...detail,
         comment_count: detail.comment_count + 1,
@@ -482,6 +492,7 @@ function FeedbackDetailView({
           <div className="grid gap-4 lg:col-start-1">
             <div className={cx(surface, 'p-4 sm:p-5')}>
               <p className="m-0 text-sm text-ink whitespace-pre-wrap break-words">{detail.body}</p>
+              <AttachmentGrid attachments={detail.attachments} onOpen={setPreview}/>
             </div>
 
             {detail.comments.length > 0 && (
@@ -495,7 +506,8 @@ function FeedbackDetailView({
                         <span>•</span>
                         <span>{fmtDate(c.created_at)}</span>
                       </div>
-                      <p className="m-0 text-sm text-ink whitespace-pre-wrap break-words">{c.body}</p>
+                      {c.body && <p className="m-0 text-sm text-ink whitespace-pre-wrap break-words">{c.body}</p>}
+                      <AttachmentGrid attachments={c.attachments} onOpen={setPreview}/>
                     </div>
                   ) : (
                     <div key={c.uuid} className="grid gap-1 px-2 py-1 text-xs text-ink-3">
@@ -522,11 +534,13 @@ function FeedbackDetailView({
                 maxLength={5000}
                 value={commentText}
                 onChange={(e) => setCommentText(e.target.value)}
+                onPaste={commentImages.onPaste}
                 placeholder="Viết bình luận…"
                 disabled={commenting}
               />
+              <ImagePicker items={commentImages.items} onAdd={commentImages.addFiles} onRemove={commentImages.remove} disabled={commenting}/>
               <div className="flex justify-end">
-                <Button type="submit" variant="primary" size="sm" busy={commenting} disabled={!commentText.trim() || commenting}>
+                <Button type="submit" variant="primary" size="sm" busy={commenting} disabled={(!commentText.trim() && commentImages.items.length === 0) || commenting}>
                   Bình luận
                 </Button>
               </div>
@@ -564,6 +578,7 @@ function FeedbackDetailView({
           </form>
         </Modal>
       )}
+      <ImageLightbox attachment={preview} onClose={() => setPreview(null)}/>
     </div>
   )
 }

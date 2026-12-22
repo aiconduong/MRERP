@@ -9,7 +9,8 @@ export type Status = 'pending' | 'approved' | 'in_progress' | 'done' | 'rejected
 export type Action = 'approve' | 'reject' | 'start' | 'done' | 'close' | 'reopen'
 
 export type Author = { uuid: string; name: string }
-export type Comment = { uuid: string; author: Author; action: '' | Action; body: string; created_at: string }
+export type Attachment = { uuid: string; name: string; size: number; url: string }
+export type Comment = { uuid: string; author: Author; action: '' | Action; body: string; attachments: Attachment[]; created_at: string }
 
 export type IssueSummary = {
   uuid: string
@@ -26,6 +27,7 @@ export type IssueSummary = {
 
 export type IssueDetail = IssueSummary & {
   body: string
+  attachments: Attachment[]
   actions: Action[]
   comments: Comment[]
 }
@@ -47,6 +49,13 @@ export type ListParams = {
   page?: number
 }
 
+function withImages(fields: Record<string, string>, files: File[]): FormData {
+  const fd = new FormData()
+  for (const [k, v] of Object.entries(fields)) fd.append(k, v)
+  for (const f of files) fd.append('attachments', f)
+  return fd
+}
+
 export const feedbackApi = {
   list: (params: ListParams) => {
     const qs = new URLSearchParams()
@@ -58,9 +67,11 @@ export const feedbackApi = {
     const query = qs.toString()
     return request<ListResult>(`${B}/${query ? `?${query}` : ''}`)
   },
-  create: (body: { kind: Kind; title: string; body: string }) => request<IssueDetail>(`${B}/`, json('POST', body)),
+  create: (body: { kind: Kind; title: string; body: string }, files: File[] = []) =>
+    request<IssueDetail>(`${B}/`, files.length ? { method: 'POST', body: withImages(body, files) } : json('POST', body)),
   detail: (uuid: string) => request<IssueDetail>(`${B}/${uuid}/`),
-  comment: (uuid: string, body: string) => request<Comment>(`${B}/${uuid}/comments/`, json('POST', { body })),
+  comment: (uuid: string, body: string, files: File[] = []) =>
+    request<Comment>(`${B}/${uuid}/comments/`, files.length ? { method: 'POST', body: withImages({ body }, files) } : json('POST', { body })),
   action: (uuid: string, action: Action, reason?: string) =>
     request<IssueDetail>(`${B}/${uuid}/actions/`, json('POST', reason === undefined ? { action } : { action, reason })),
 }

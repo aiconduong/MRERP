@@ -1,11 +1,15 @@
 // ADR-0177: Góp ý & Báo lỗi (backend API, phase 1).
 import { randomUUID } from 'node:crypto'
-import { type Ctx, type ViewDef, apiError, atomic, currentDb, defineView, drfDateTime, notFound, now, permissionDenied } from '@mrerp/core'
+import { type Ctx, type UploadedFile, type ViewDef, apiError, atomic, currentDb, defineView, drfDateTime, notFound, now, permissionDenied, validationError } from '@mrerp/core'
+import { FileNotFoundError, delete_stored_file, protected_file_response, save_upload } from '../config/file_storage.js'
 import { get_actor_employee } from '../people_domain/access.js'
 import { HANDLE_FEEDBACK, REVIEW_FEEDBACK } from '../people_domain/capabilities.js'
 
 export const PREFIX = '/api/v1/feedback/'
 const PAGE_SIZE = 20
+const MAX_IMAGES = 5
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif'])
 const KINDS = new Set(['bug', 'improvement'])
 const STATES = new Set(['open', 'closed'])
 const ACTIONS = ['approve', 'reject', 'start', 'done', 'close', 'reopen'] as const
@@ -94,6 +98,47 @@ function allowedActions(issue: { status: string; author_id: string; closed_at: s
   return ACTIONS.filter(a => canPerform(a, issue, actorId, canReview, canHandle) && stateAllows(a, issue))
 }
 
+interface AttachmentRow {
+  uuid: string
+  comment_id: string | null
+  original_name: string
+  storage_key: string
+  content_type: string
+  size: number
+}
+
+const attachmentOut = (a: AttachmentRow) => ({
+  uuid: a.uuid,
+  name: a.original_name,
+  size: Number(a.size),
+  url: `${PREFIX}attachments/${a.uuid}/download/`,
+})
+
+function checkImageUploads(uploads: UploadedFile[]): void {
+  if (uploads.length > MAX_IMAGES) throw validationError({ attachments: `Mỗi lần gửi tối đa ${MAX_IMAGES} ảnh.` })
+  for (const f of uploads) {
+    const dot = f.filename.lastIndexOf('.')
+    const ext = dot > 0 ? f.filename.slice(dot).toLowerCase() : ''
+    if (!IMAGE_EXTS.has(ext)) throw validationError({ attachments: 'Chỉ hỗ trợ ảnh PNG, JPG, JPEG, WebP, GIF.' })
+  }
+}
+
+async function saveAttachments(uploads: UploadedFile[], issueId: string, commentId: string | null, stored: string[]) {
+  const saved: ReturnType<typeof attachmentOut>[] = []
+  for (const f of uploads) {
+    const meta = await save_upload(f, 'feedback', { max_file_size: MAX_IMAGE_BYTES })
+    stored.push(meta.storage_key)
+    const uuid = randomUUID()
+    await db().query(
+      `INSERT INTO feedback_domain_attachment (uuid, issue_id, comment_id, original_name, storage_key, content_type, size, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [uuid, issueId, commentId, meta.original_name, meta.storage_key, meta.content_type, meta.size, now()],
+    )
+    saved.push({ uuid, name: meta.original_name, size: meta.size, url: `${PREFIX}attachments/${uuid}/download/` })
+  }
+  return saved
+}
+
 async function loadDetail(uuid: string, actorId: string, canReview: boolean, canHandle: boolean) {
   const issue = (await db().query<IssueRow>(`${ISSUE_SELECT} WHERE i.uuid = $1`, [uuid])).rows[0]
   if (!issue) return null
@@ -106,15 +151,33 @@ async function loadDetail(uuid: string, actorId: string, canReview: boolean, can
      ORDER BY c.created_at ASC, c.uuid ASC`,
     [uuid],
   )).rows
+  const atts = (await db().query<AttachmentRow>(
+    `SELECT uuid, comment_id, original_name, storage_key, content_type, size
+     FROM feedback_domain_attachment WHERE issue_id = $1 ORDER BY created_at ASC, uuid ASC`,
+    [uuid],
+  )).rows
+  const issueAtts: ReturnType<typeof attachmentOut>[] = []
+  const commentAtts = new Map<string, ReturnType<typeof attachmentOut>[]>()
+  for (const a of atts) {
+    const out = attachmentOut(a)
+    if (!a.comment_id) issueAtts.push(out)
+    else {
+      const list = commentAtts.get(a.comment_id) ?? []
+      list.push(out)
+      commentAtts.set(a.comment_id, list)
+    }
+  }
   return {
     ...issueSummary(issue),
     body: issue.body,
+    attachments: issueAtts,
     actions: allowedActions(issue, actorId, canReview, canHandle),
     comments: comments.map(c => ({
       uuid: c.uuid,
       author: { uuid: c.author_id, name: c.author_name },
       action: c.action,
       body: c.body,
+      attachments: commentAtts.get(c.uuid) ?? [],
       created_at: drfDateTime(c.created_at),
     })),
   }
@@ -180,13 +243,24 @@ async function issue_create(ctx: Ctx) {
   const kind = checkKind(d.kind)
   const title = trimmed(d.title, 200, 'Tiêu đề')
   const body = trimmed(d.body, 5000, 'Nội dung')
+  const uploads = ctx.files.filter(f => f.field === 'attachments')
+  checkImageUploads(uploads)
   const uuid = randomUUID()
   const t = now()
-  await db().query(
-    `INSERT INTO feedback_domain_issue (uuid, kind, title, body, status, author_id, closed_at, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, 'pending', $5, NULL, $6, $6)`,
-    [uuid, kind, title, body, actor.uuid, t],
-  )
+  const stored: string[] = []
+  try {
+    await atomic(async () => {
+      await db().query(
+        `INSERT INTO feedback_domain_issue (uuid, kind, title, body, status, author_id, closed_at, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, 'pending', $5, NULL, $6, $6)`,
+        [uuid, kind, title, body, actor.uuid, t],
+      )
+      await saveAttachments(uploads, uuid, null, stored)
+    })
+  } catch (e) {
+    for (const key of stored) await delete_stored_file(key)
+    throw e
+  }
   return (await loadDetail(uuid, actor.uuid, ctx.user.hasPerm(REVIEW_FEEDBACK), ctx.user.hasPerm(HANDLE_FEEDBACK)))!
 }
 
@@ -199,24 +273,45 @@ async function issue_detail(ctx: Ctx) {
 
 async function issue_comment_create(ctx: Ctx) {
   const actor = await get_actor_employee(ctx.user)
-  const body = trimmed(ctx.data?.body, 5000, 'Bình luận')
+  const uploads = ctx.files.filter(f => f.field === 'attachments')
+  checkImageUploads(uploads)
+  const rawBody = ctx.data?.body
+  let body = ''
+  if (uploads.length > 0) {
+    if (rawBody !== undefined && rawBody !== null) {
+      if (typeof rawBody !== 'string') throw bad('Bình luận không hợp lệ')
+      body = rawBody.trim()
+      if (body.length > 5000) throw bad('Bình luận tối đa 5000 ký tự')
+    }
+  } else {
+    body = trimmed(rawBody, 5000, 'Bình luận')
+  }
   const uuid = randomUUID()
   const t = now()
-  await atomic(async () => {
-    const issue = (await db().query<{ uuid: string }>('SELECT uuid FROM feedback_domain_issue WHERE uuid = $1 FOR UPDATE', [ctx.params.issue_uuid])).rows[0]
-    if (!issue) throw notFound('Không tìm thấy góp ý')
-    await db().query(
-      `INSERT INTO feedback_domain_comment (uuid, issue_id, author_id, action, body, created_at)
-       VALUES ($1, $2, $3, '', $4, $5)`,
-      [uuid, issue.uuid, actor.uuid, body, t],
-    )
-    await db().query('UPDATE feedback_domain_issue SET updated_at = $1 WHERE uuid = $2', [t, issue.uuid])
-  })
+  const stored: string[] = []
+  let attachments: ReturnType<typeof attachmentOut>[] = []
+  try {
+    await atomic(async () => {
+      const issue = (await db().query<{ uuid: string }>('SELECT uuid FROM feedback_domain_issue WHERE uuid = $1 FOR UPDATE', [ctx.params.issue_uuid])).rows[0]
+      if (!issue) throw notFound('Không tìm thấy góp ý')
+      await db().query(
+        `INSERT INTO feedback_domain_comment (uuid, issue_id, author_id, action, body, created_at)
+         VALUES ($1, $2, $3, '', $4, $5)`,
+        [uuid, issue.uuid, actor.uuid, body, t],
+      )
+      attachments = await saveAttachments(uploads, issue.uuid, uuid, stored)
+      await db().query('UPDATE feedback_domain_issue SET updated_at = $1 WHERE uuid = $2', [t, issue.uuid])
+    })
+  } catch (e) {
+    for (const key of stored) await delete_stored_file(key)
+    throw e
+  }
   return {
     uuid,
     author: { uuid: actor.uuid, name: actor.display_name || actor.employee_code },
     action: '',
     body,
+    attachments,
     created_at: drfDateTime(t.toISOString()),
   }
 }
@@ -269,14 +364,31 @@ async function issue_action(ctx: Ctx) {
   return (await loadDetail(ctx.params.issue_uuid, actor.uuid, canReview, canHandle))!
 }
 
+async function attachment_download(ctx: Ctx) {
+  await get_actor_employee(ctx.user)
+  const att = (await db().query<AttachmentRow>(
+    'SELECT uuid, comment_id, original_name, storage_key, content_type, size FROM feedback_domain_attachment WHERE uuid = $1',
+    [ctx.params.attachment_uuid],
+  )).rows[0]
+  if (!att) throw notFound('Không tìm thấy tệp đính kèm')
+  try {
+    return await protected_file_response(att.storage_key, att.original_name, att.content_type)
+  } catch (e) {
+    if (e instanceof FileNotFoundError) throw notFound('Không tìm thấy tệp đính kèm')
+    throw e
+  }
+}
+
 export const IssueListView = defineView({ get: issue_list, post: issue_create })
 export const IssueDetailView = defineView({ get: issue_detail })
 export const IssueCommentView = defineView({ post: issue_comment_create })
 export const IssueActionView = defineView({ post: issue_action })
+export const AttachmentDownloadView = defineView({ get: attachment_download })
 
 export const views: [string, ViewDef][] = [
   ['', IssueListView],
   ['<uuid:issue_uuid>/', IssueDetailView],
   ['<uuid:issue_uuid>/comments/', IssueCommentView],
   ['<uuid:issue_uuid>/actions/', IssueActionView],
+  ['attachments/<uuid:attachment_uuid>/download/', AttachmentDownloadView],
 ]
