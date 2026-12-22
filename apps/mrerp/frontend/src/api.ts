@@ -1,4 +1,4 @@
-import type { AdminOverview, MatrixData, PermissionGrant, RoleMember, ApprovalArchive, ApprovalCategory, ApprovalFormOptions, ApprovalPositions, ApprovalRequest, ApprovalRequestDetail, ApprovalResourceType, AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, CareerInput, CareerLog, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedHighlights, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask } from './types'
+import type { AdminOverview, MatrixData, PermissionGrant, RoleMember, ApprovalArchive, ApprovalCategory, ApprovalFormOptions, ApprovalPositions, ApprovalRequest, ApprovalRequestDetail, ApprovalResourceType, AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, CareerInput, CareerLog, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedHighlights, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask, ReactionPerson } from './types'
 import { fetchAllPages } from './pages'
 
 let csrfCookieName = import.meta.env.VITE_CSRF_COOKIE_NAME || 'csrftoken'
@@ -213,6 +213,8 @@ export const api = {
   commentPost: (uuid: string, content: string, parent_uuid?: string) => request<FeedComment>(`/api/v1/feed/posts/${uuid}/comments/`, { method: 'POST', body: JSON.stringify({ content, parent_uuid }) }),
   deleteFeedComment: (uuid: string) => request<void>(`/api/v1/feed/comments/${uuid}/`, { method: 'DELETE' }),
   reactPost: (uuid: string, kind: ReactionKind | null) => request<void>(`/api/v1/feed/posts/${uuid}/reaction/`, kind ? { method: 'PUT', body: JSON.stringify({ kind }) } : { method: 'DELETE' }),
+  postReactions: (uuid: string) => request<{ results: ReactionPerson[] }>(`/api/v1/feed/posts/${uuid}/reaction/`),
+  commentReactions: (uuid: string) => request<{ results: ReactionPerson[] }>(`/api/v1/feed/comments/${uuid}/reaction/`),
   reactComment: (uuid: string, kind: ReactionKind | null) => request<void>(`/api/v1/feed/comments/${uuid}/reaction/`, kind ? { method: 'PUT', body: JSON.stringify({ kind }) } : { method: 'DELETE' }),
   sharePost: (uuid: string, payload: { content: string; company_scope: boolean; employee_uuids: string[]; team_uuids: string[] }) => request<FeedPost>(`/api/v1/feed/posts/${uuid}/share/`, { method: 'POST', body: JSON.stringify(payload) }),
   tasks: () => request<Page<WorkTask>>('/api/v1/tasks/tasks/'),
