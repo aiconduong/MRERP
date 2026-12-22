@@ -66,6 +66,7 @@ Mất cookie máy (mở từ biểu tượng màn hình chính, xóa dữ liệu
 - `status/` trả thêm `device.can_recover` để màn Chấm công hiện nút xác minh.
 - Vẫn chờ HR: máy chưa từng tạo khoá và máy không có khoá cũ. Máy HR đã từ chối thì không tự xác minh được.
 - Giới hạn đã chấp nhận: khoá có thể đồng bộ qua iCloud, nên iPhone khác dùng chung Apple ID cũng có thể xác minh được.
+- Bỏ giới hạn 3 lần mỗi ngày khi gửi yêu cầu đổi máy và nhờ HR đặt lại (người dùng: "yêu cầu bao nhiêu lần cũng được"). Mỗi người vẫn chỉ có một yêu cầu đổi máy đang chờ, HR vẫn duyệt từng yêu cầu.
 
 ## Trade-offs và giới hạn
 
