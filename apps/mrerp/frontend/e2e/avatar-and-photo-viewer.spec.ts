@@ -138,6 +138,9 @@ test('HCNS gỡ ảnh đại diện của nhân sự phải ghi lý do', async (
   await page.goto('/?workspace=people')
   await page.getByText('Lê Minh An').first().click()
   const sheet = page.getByRole('dialog', { name: 'Hồ sơ nhân sự' })
+  // The photo sits in the middle of its white circle.
+  const gaps = await sheet.locator('header img').evaluate((img) => { const a = img.getBoundingClientRect(), b = img.parentElement!.getBoundingClientRect(); return [a.top - b.top, b.bottom - a.bottom, a.left - b.left, b.right - a.right].map(Math.round) })
+  expect(gaps).toEqual([4, 4, 4, 4])
   await sheet.getByRole('button', { name: 'Gỡ ảnh đại diện' }).click()
   await expect(sheet.getByRole('button', { name: 'Gỡ ảnh', exact: true })).toBeDisabled()
   await sheet.getByLabel('Lý do gỡ ảnh').fill('Không rõ mặt')

@@ -132,7 +132,7 @@ export function EmployeeDrawer({ employee, teams, teamMarket = {}, canEdit, canP
       <header className="relative shrink-0 overflow-hidden border-b border-line bg-surface">
         <div className="h-16 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_srgb,var(--color-primary)_22%,transparent),transparent_60%),radial-gradient(100%_140%_at_100%_0%,color-mix(in_srgb,var(--color-info)_16%,transparent),transparent_60%)]" aria-hidden="true"/>
         <div className="flex flex-wrap items-end gap-4 px-6 pb-4">
-          <span className="-mt-9 rounded-full bg-surface p-1 shadow-card"><Avatar name={initials(employee)} seed={employee.employee_code} size={64}/></span>
+          <span className="-mt-9 grid rounded-full bg-surface p-1 shadow-card"><Avatar name={initials(employee)} seed={employee.employee_code} size={64}/></span>
           <div className="grid min-w-0 flex-1 gap-1">
             <nav aria-label="Đường dẫn" className="text-xs text-ink-3">Nhân sự <span aria-hidden="true">›</span> <span className="text-ink-2">{employee.display_name || 'Hồ sơ mới'}</span></nav>
             <h2 className="truncate text-xl leading-tight font-semibold text-ink">{employee.display_name || 'Chưa bổ sung họ tên'}</h2>
