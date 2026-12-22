@@ -11,15 +11,19 @@ const D0 = () => PyDecimal.of('0')
 
 export interface ShopeeDay { employee_uuid: string | null; date: string; cost: string; currency: string; orders: number; revenue: string }
 
-export async function shopee_table(ctx: Record<string, any>, team: string, period: string[]) {
+export interface ShopeeCell { cost: PyDecimal; orders: number; revenue: PyDecimal; complete: boolean }
+
+/** The Team's Shopee numbers per `${employee_uuid ?? ''}|${day}`, in VND at the Team's month rate box (full revenue,
+ * not the 90% shown). A currency with no month rate leaves the cell incomplete: its money is not counted. Shared by
+ * the Shopee table and the main CPQC table (cpqc_shopee.ts, ADR-0176). */
+export async function shopee_cells(team: string, period: string[]): Promise<{ cells: Map<string, ShopeeCell>; issues: string[] }> {
   const { shopee_days } = await import('./shopee_report.js')
   const { rate_config } = await import('./sales_amount.js')
-  const { ninety } = await import('./mkt_sales_display.js')
   const start = period[0], end = period[period.length - 1]
   const rows: ShopeeDay[] = await shopee_days(team, start, end)
   const rates = new Map<string, Record<string, string>>()
   const issues = new Set<string>()
-  const cells = new Map<string, { cost: PyDecimal; orders: number; revenue: PyDecimal; complete: boolean }>()
+  const cells = new Map<string, ShopeeCell>()
   for (const r of rows) {
     const month = String(r.date).slice(0, 7)
     if (!rates.has(month)) rates.set(month, { ...(await rate_config(team, month)).rates })
@@ -36,6 +40,12 @@ export async function shopee_table(ctx: Record<string, any>, team: string, perio
     cell.orders += Number(r.orders || 0)
     cells.set(key, cell)
   }
+  return { cells, issues: [...issues].sort() }
+}
+
+export async function shopee_table(ctx: Record<string, any>, team: string, period: string[]) {
+  const { ninety } = await import('./mkt_sales_display.js')
+  const { cells, issues } = await shopee_cells(team, period)
   const everyone: any[] = [...(ctx['performance_employees'] ?? ctx['employees'] ?? []), ...(ctx['former_employees'] ?? [])]
   const named = new Map<string, any>(everyone.map(e => [String(e['uuid']), e]))
   const ids = [...new Set([...cells.keys()].map(k => k.split('|')[0]))]
@@ -53,7 +63,7 @@ export async function shopee_table(ctx: Record<string, any>, team: string, perio
       value: c.complete ? ninety(round(c.revenue)) : null,
       cpqc: c.complete && c.orders ? round(pyDiv(c.cost, PyDecimal.of(String(c.orders)), 50)) : null, complete: c.complete })
   }
-  return { people, daily, issues: [...issues].sort(),
+  return { people, daily, issues,
     definitions: 'CPQC Shopee = chi phí Dịch vụ Hiển thị của shop × tỷ giá tháng ÷ số đơn Shopee (theo ngày đặt, bỏ đơn huỷ) của người giữ shop. Doanh số hiển thị 90%.' }
 }
 

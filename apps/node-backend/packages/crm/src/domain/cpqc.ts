@@ -831,7 +831,14 @@ export async function _report_cpqc(params: Record<string, any>, ctx: Record<stri
   const { apply_report_sales } = await import('./webcake_reporting.js')
   result = await apply_report_sales(result, params, ctx, period, team)
   const { apply: apply_history } = await import('./sheet_history.js')
-  return apply_history(result, sheet, params, team, period)
+  result = await apply_history(result, sheet, params, team, period)
+  // ADR-0176: Shopee Ads cost and Shopee orders of each shop holder count in this table (whole Team and FB unit),
+  // hence in the Team total and the ranking. Not in the GG unit, nor when one Facebook account is selected.
+  const { apply_shopee } = await import('./cpqc_shopee.js')
+  const own = ctx['role'] === 'ads' && !ctx['team_read_access'] ? ctx['employee_uuid'] : params['employee']
+  let exclude: Set<string> | undefined
+  if (unit === 'FB') exclude = (await import('./ads_units.js')).title_people(ctx, team, 'GG')
+  return apply_shopee(result, period, { team, unit, selected_account, show_unassigned, only_employee: own ? String(own) : null, named, exclude })
 }
 
 /** Conservative grouping, not a canonical Product mapping or spelling correction. */

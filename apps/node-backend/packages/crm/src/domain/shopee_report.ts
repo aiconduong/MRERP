@@ -1,4 +1,4 @@
-// ADR-0149: Shopee numbers of a Team per holder and day, for the Shopee block of the report (not wired into cpqc.ts yet).
+// ADR-0149: Shopee numbers of a Team per holder and day, for the Shopee block of the report (also added into the main CPQC table by cpqc_shopee.ts, ADR-0176).
 //
 // Each shop-day goes to the shop's holder valid that day (latest valid_from <= day); no holder = null ("Chưa nhận
 // diện"). Cost is the shop's "Chi phí Dịch vụ Hiển thị" in the shop's currency (conversion to VND is the caller's,

@@ -87,6 +87,13 @@ services:
     command: [*tsx, services/workers/src/main.ts, google-sync-worker]
     environment: *crm-db
 
+  # ADR-0149: đọc chi phí Shopee Ads và đơn Shopee theo lịch. Định nghĩa gốc (mạng, chứng chỉ, profile shopee) ở
+  # compose.shopee.yaml; không có profile shopee thì container này không lên.
+  shopee-sync-worker:
+    <<: *node
+    command: [*tsx, services/workers/src/main.ts, shopee-sync-worker]
+    environment: *crm-db
+
   report-warmer:
     <<: *node
     command: [*tsx, services/workers/src/main.ts, report-warmer]
@@ -103,4 +110,10 @@ services:
     <<: *node
     user: "65532:65532"
     command: [*tsx, services/google-ads-reader/src/server.ts]
+    tmpfs: [/tmp]
+
+  shopee-reader:
+    <<: *node
+    user: "65532:65532"
+    command: [*tsx, services/shopee-reader/src/server.ts]
     tmpfs: [/tmp]
