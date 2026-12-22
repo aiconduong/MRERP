@@ -1,0 +1,65 @@
+# ADR-0149: bộ đọc Shopee (shopee-reader) và worker đọc theo lịch (shopee-sync-worker). Cùng khuôn Google
+# (ADR-0091, ADR-0096, compose.google-sync.yaml). Nạp sau các file prod, trước compose.node.yaml, và bật profile:
+#   docker compose -p mrerp-prod --env-file deploy.env <các -f prod> -f compose.shopee.yaml \
+#     -f apps/node-backend/deploy/compose.node.yaml --profile shopee ... up -d shopee-reader shopee-sync-worker crm-backend
+# Chuẩn bị trên VPS (một lần, xem docs/guides/shopee-len-prod.md):
+#   .secrets/shopee-reader-tls/{server,client}: chứng chỉ mTLS (server.crt/key + ca.crt; client.crt/key + ca.crt)
+#   .secrets/shopee-source: thư mục trống, chủ 65532, quyền 700. Bộ đọc giữ partner_key và token shop ở đây.
+# Bộ đọc không có CSDL, không có mã nguồn mount, chỉ ra Internet qua reader-egress. CRM không cầm khóa Shopee.
+services:
+  shopee-reader:
+    image: ${NODE_VPS_IMAGE:?Set versioned Node image}
+    profiles: [shopee]
+    user: "65532:65532"
+    networks: [reader-private, reader-egress]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    cpus: 0.2
+    mem_limit: 192m
+    restart: unless-stopped
+    environment:
+      SHOPEE_KEY_DIR: /run/shopee-keys
+      SHOPEE_REDIRECT_PREFIX: https://${PUBLIC_DOMAIN:-mrecom.vn}/
+      SHOPEE_TIME_ZONE: Asia/Ho_Chi_Minh
+    volumes:
+      - ./.secrets/shopee-source:/run/shopee-keys
+      - ./.secrets/shopee-reader-tls/server:/run/tls:ro
+      # Cổng cấu hình 8444 dùng cùng chứng chỉ: CRM chỉ có một thư mục client (/run/shopee-reader-client).
+      - ./.secrets/shopee-reader-tls/server:/run/config-tls:ro
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  shopee-sync-worker:
+    extends:
+      file: compose.webcake-test.yaml
+      service: webcake-webhook-worker
+    image: ${NODE_VPS_IMAGE:?Set versioned Node image}
+    profiles: [shopee]
+    user: "${VPS_CONFIG_UID:-1001}:${VPS_CONFIG_GID:-1001}"
+    networks: [crm-data, reader-private]
+    cpus: 0.2
+    mem_limit: 192m
+    restart: unless-stopped
+    environment:
+      CRM_ENV: production
+      CRM_REDIS_URL: redis://crm-redis:6379/0
+      CRM_REPORT_CACHE_ENABLED: "true"
+      CRM_REPORT_CACHE_URL: redis://report-cache:6379/0
+      CRM_ALLOWED_HOSTS: ${PUBLIC_DOMAIN},crm-backend,localhost,127.0.0.1
+      MRERP_CONTEXT_URL: http://backend:8000/api/v1/integrations/crm/context/
+    volumes:
+      - ./config-private/crm-session/client:/run/crm-session:ro
+      - ./.secrets/shopee-reader-tls/client:/run/shopee-reader-client:ro
+    depends_on: [shopee-reader]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  # Màn Cấu hình kết nối → Shopee Ads (nhập khóa, link uỷ quyền, danh sách shop) gọi bộ đọc từ crm-backend.
+  crm-backend:
+    volumes:
+      - ./.secrets/shopee-reader-tls/client:/run/shopee-reader-client:ro

@@ -58,6 +58,16 @@ Người dùng yêu cầu (18/12): "HR có thể import/export excel hoặc PNG"
 - Không có nhập Excel vào bảng công.
 - Cùng đợt: Nhật ký bảng công gọn lại (nhóm theo ngày, mỗi dòng: giờ, người, ô đổi). Dòng ký hiệu dưới bảng gom thành nhóm.
 
+## Bổ sung 22/12/2026: Máy đã có khoá tự xác minh lại (người dùng duyệt)
+
+Mất cookie máy (mở từ biểu tượng màn hình chính, xóa dữ liệu trang, tab ẩn danh) thì máy cũ bị coi là máy mới. Người dùng chọn "Cho tự xác minh", không phải chờ HR.
+
+- Trình duyệt chưa được nhận ra, đang chờ duyệt hoặc đã bị thay: nếu người đó có máy đã duyệt và đã tạo khoá thì xác minh bằng khoá đó để dùng tiếp (`device/rekey/`, `recover`). Yêu cầu đổi máy mà chính trình duyệt này đã gửi được rút lại. Có nhật ký `device_recovered`.
+- `status/` trả thêm `device.can_recover` để màn Chấm công hiện nút xác minh.
+- Vẫn chờ HR: máy chưa từng tạo khoá và máy không có khoá cũ. Máy HR đã từ chối thì không tự xác minh được.
+- Giới hạn đã chấp nhận: khoá có thể đồng bộ qua iCloud, nên iPhone khác dùng chung Apple ID cũng có thể xác minh được.
+- Bỏ giới hạn 3 lần mỗi ngày khi gửi yêu cầu đổi máy và nhờ HR đặt lại (người dùng: "yêu cầu bao nhiêu lần cũng được"). Mỗi người vẫn chỉ có một yêu cầu đổi máy đang chờ, HR vẫn duyệt từng yêu cầu.
+
 ## Trade-offs và giới hạn
 
 Passkey gắn theo tên miền: máy đã đăng ký ở work.mrecom.vn phải đăng ký lại trên mrecom.vn. Ảnh selfie lưu trong CSDL, xóa sau 90 ngày. Không trừ tiền, không tính lương, không đổi công thức công từ Excel.

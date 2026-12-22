@@ -1,4 +1,4 @@
-# Một image cho mọi dịch vụ Node (ADR-0140/0143): erp-api, crm-api, workers và hai bộ đọc.
+# Một image cho mọi dịch vụ Node (ADR-0140/0143): erp-api, crm-api, workers và ba bộ đọc (Facebook, Google, Shopee).
 # Mỗi container chọn dịch vụ bằng `command:` trong compose (xem compose.node.yaml).
 # Build từ thư mục apps/node-backend:
 #   docker build -f deploy/Dockerfile -t mrerp-node:<tag> .
@@ -21,6 +21,7 @@ COPY services/crm-api/package.json services/crm-api/
 COPY services/workers/package.json services/workers/
 COPY services/facebook-reader/package.json services/facebook-reader/
 COPY services/google-ads-reader/package.json services/google-ads-reader/
+COPY services/shopee-reader/package.json services/shopee-reader/
 # tsx nằm ở devDependencies và cần lúc chạy, nên cài đủ (không --omit=dev).
 RUN npm ci --no-audit --include=dev && npm cache clean --force
 

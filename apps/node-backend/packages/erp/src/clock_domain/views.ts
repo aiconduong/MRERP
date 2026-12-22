@@ -285,7 +285,7 @@ async function status(ctx: Ctx) {
   const { device, conflict, orphan, owner } = await resolveDevice(ctx, e.uuid, ctx.query.device_id)
   const rule = await personRule(e.uuid, cfg), mode = rule.mode, ip = clientIp(ctx), net = ipAllowed(ip, cfg.ip_prefixes), rev = isReviewer(ctx, e)
   await seen(ip, e.uuid)
-  const approvedRows = (await db().query<{ label: string }>("SELECT label FROM clock_domain_device WHERE employee_id = $1 AND status = 'approved' ORDER BY id DESC", [e.uuid])).rows
+  const approvedRows = (await db().query<{ label: string; has_key: boolean }>("SELECT label, credential_id IS NOT NULL AS has_key FROM clock_domain_device WHERE employee_id = $1 AND status = 'approved' ORDER BY id DESC", [e.uuid])).rows
   const approved = approvedRows.length
   const hasIn = events.some(v => v.type === 'in' && v.status !== 'rejected')
   const lastOut = [...events].reverse().find(v => v.type === 'out' && v.status !== 'rejected')
@@ -295,7 +295,10 @@ async function status(ctx: Ctx) {
     device: {
       status: conflict ? 'conflict' : (device?.status ?? (orphan ? 'lost' : 'none')), label: device?.label ?? null, method: methodOf(device?.label ?? null),
       registered_at: device?.first_seen ?? null, passkey_at: device?.passkey_at ?? null, has_passkey: !!device?.credential_id, reason: device?.reason ?? null,
-      employee_has_approved: approved > 0, current_label: device?.status === 'approved' ? null : approvedRows[0]?.label ?? null,
+      employee_has_approved: approved > 0,
+      // This browser is not the approved phone's one, but the person has an approved phone with a key: offer device/rekey/ "recover".
+      can_recover: !conflict && ['none', 'lost', 'pending', 'replaced'].includes(device?.status ?? 'none') && approvedRows.some(d => d.has_key),
+      current_label: device?.status === 'approved' ? null : approvedRows[0]?.label ?? null,
       // HR / CEO see whose phone it is, so they know which one to remove; staff only see "someone else"
       owner: conflict && owner && rev ? (await db().query<{ code: string; name: string }>('SELECT employee_code AS code, display_name AS name FROM people_domain_employee WHERE uuid = $1', [owner])).rows[0] ?? null : null,
     },
@@ -320,8 +323,6 @@ async function registerDevice(ctx: Ctx) {
   if (!photo && cfg.selfie_required) return msg(400, 'Cần ảnh selfie chụp từ camera để đăng ký thiết bị')
   const mine = (await db().query<{ status: string }>("SELECT status FROM clock_domain_device WHERE employee_id = $1 AND status IN ('approved','pending')", [e.uuid])).rows
   if (mine.some(d => d.status === 'pending')) return msg(409, 'Bạn đã gửi yêu cầu đăng ký / đổi thiết bị, đang chờ HR duyệt.')
-  if (Number((await db().query<{ n: string }>("SELECT COUNT(*) n FROM clock_domain_device WHERE employee_id = $1 AND first_seen > now() - interval '1 day'", [e.uuid])).rows[0].n) >= 3)
-    return msg(429, 'Đăng ký thiết bị quá nhiều lần hôm nay. Liên hệ HR.')
   const approvedCount = mine.filter(d => d.status === 'approved').length
   const reason = String(b.reason ?? '').trim().slice(0, 300)
   if (approvedCount > 0 && reason.length < 5) return msg(400, 'Bạn đã có thiết bị đang dùng. Hãy nhập lý do đổi thiết bị (ví dụ: đổi máy mới).')
@@ -392,7 +393,8 @@ async function challenge(ctx: Ctx) {
 
 /** "Đổi" on a registered phone (user, 16/12/2026), proven by that phone's own key (Face ID / fingerprint / screen code):
  *  - rekey: drop the key; the device stays approved and makes a new key at once (same phone, whatever unlock it has now);
- *  - recover: the browser lost its device cookie (site data cleared) → the key gets the cookie back, no HR needed.
+ *  - recover: the browser lost its device cookie (site data cleared, home-screen icon) → the key gets the cookie back, no HR
+ *    needed. A change request this same browser already sent is withdrawn (user, 22/12/2026). A phone HR blocked stays blocked.
  *  Another phone still goes through register + HR approval. No key at all → device/help/ asks HR to reset. */
 async function deviceRekey(ctx: Ctx) {
   const e = await actor(ctx), u = ua(ctx), b = ctx.data ?? {}
@@ -410,6 +412,7 @@ async function deviceRekey(ctx: Ctx) {
   if (dev.status !== 'approved') return msg(403, 'Thiết bị này không còn được dùng để chấm công.')
   const tok = await deviceByToken(ctx)
   if (tok && tok.employee_id !== e.uuid) return msg(403, 'Trình duyệt này đang gắn với thiết bị của nhân viên khác.')
+  if (tok?.status === 'blocked') return msg(403, 'Máy này bị HR từ chối. Liên hệ HR.')
   try { WA.verifyAuthentication(a, { challenge: ch.wa_challenge, origin, rpID, publicKey: dev.public_key!, alg: dev.alg!, counter: Number(dev.counter) }) }
   catch { return msg(403, 'Xác minh Face ID / vân tay không thành công.') }
   if (!await useChallenge(ch.nonce)) return msg(400, 'Phiên xác minh đã hết hạn. Hãy thử lại.')
@@ -418,19 +421,24 @@ async function deviceRekey(ctx: Ctx) {
     await audit({ employee: e.uuid, action: 'passkey_reset_self', json: { device: dev.label }, by: e })
   } else {
     const cid = DEVICE_ID_RE.test(String(b.device_id ?? '')) ? String(b.device_id) : null
-    if (cid && (await db().query('SELECT 1 FROM clock_domain_device WHERE device_id = $1 AND id <> $2', [cid, dev.id])).rows.length) return msg(409, 'Mã trình duyệt đang gắn với thiết bị khác.')
-    if (cid) await db().query('UPDATE clock_domain_device SET device_id = $2 WHERE id = $1', [dev.id, cid])
+    const holders = cid ? (await db().query<{ id: string; employee_id: string; status: string }>('SELECT id, employee_id, status FROM clock_domain_device WHERE device_id = $1 AND id <> $2', [cid, dev.id])).rows : []
+    if (holders.some(h => h.employee_id !== e.uuid || !['pending', 'replaced'].includes(h.status))) return msg(409, 'Mã trình duyệt đang gắn với thiết bị khác.')
+    const mine = [...holders.map(h => h.id), ...(tok && tok.id !== dev.id ? [tok.id] : [])]
+    await atomic(async () => {
+      // This browser's own open request goes away; a replaced row stays for the history but gives up the browser id.
+      await db().query("DELETE FROM clock_domain_device WHERE id = ANY($1::bigint[]) AND employee_id = $2 AND status = 'pending'", [mine, e.uuid])
+      await db().query("UPDATE clock_domain_device SET device_id = 'replaced-' || id, token_hash = NULL WHERE id = ANY($1::bigint[]) AND employee_id = $2 AND status = 'replaced'", [mine, e.uuid])
+      if (cid) await db().query('UPDATE clock_domain_device SET device_id = $2 WHERE id = $1', [dev.id, cid])
+    })
     await audit({ employee: e.uuid, action: 'device_recovered', json: { device: dev.label }, by: e })
   }
   await issueDeviceCookie(ctx, dev.id)
   return { ok: true, action: b.action }
 }
 
-/** The phone has no working key (phone reset, key deleted): ask HR to reset the device. Three times a day at most. */
+/** The phone has no working key (phone reset, key deleted): ask HR to reset the device. */
 async function deviceHelp(ctx: Ctx) {
   const e = await actor(ctx), reason = String(ctx.data?.reason ?? '').trim().slice(0, 200)
-  const n = Number((await db().query<{ n: string }>("SELECT COUNT(*) n FROM clock_domain_audit WHERE employee_id = $1 AND action = 'device_help' AND at > now() - interval '1 day'", [e.uuid])).rows[0].n)
-  if (n >= 3) return msg(429, 'Bạn đã gửi HR hôm nay. Vui lòng đợi HR xử lý.')
   await audit({ employee: e.uuid, action: 'device_help', reason, by: e })
   await notifyReviewers(`📱 ${e.display_name || e.employee_code} cần đặt lại thiết bị chấm công`, reason || 'Không xác minh được khoá trên điện thoại', e.uuid)
   return { ok: true }
