@@ -643,3 +643,16 @@ export type MatrixRole = { key: string; label: string; kind: 'rank' | 'title' | 
 export type MatrixData = { adopted: boolean; modules: string[]; rows: CatalogRow[]; hidden_count: number; roles: MatrixRole[]; locked: { role_key: string; code: string }[] }
 export type AdminOverview = { working: number; active_accounts: number; teams: number; roles: number; last_change: { at: string; actor_name: string } | null }
 export type RoleMember = { employee_uuid: string; employee_code: string; display_name: string; team_name: string | null; via: 'profile' | 'extra' }
+export type PermissionGrant = {
+  uuid: string
+  employee: { uuid: string; employee_code: string; display_name: string; team_name: string }
+  code: string
+  label: string
+  module: string
+  expires_on: string | null
+  note: string
+  status: 'active' | 'expired' | 'revoked'
+  granted_by: string
+  created_at: string
+  revoked_at: string | null
+}
