@@ -43,6 +43,33 @@ describe('FeedPinEditTests', () => {
   })
   afterEach(() => rmSync(media, { recursive: true, force: true }))
 
+  // User 22/12/2026: "phải xem được những ai react".
+  it('lists who reacted to a post and a comment, only for people who can see the post', async () => {
+    await login_as('staff.demo')
+    const mine = await employee('staff.demo')
+    const post = await create_post('Chỉ cho HR', { company_scope: 'false', employee_uuids: JSON.stringify([(await employee('hr.demo')).uuid]) })
+    const url = `/api/v1/feed/posts/${post}/reaction/`
+    expect((await t.client.get(url)).json).toEqual({ results: [] })
+    await t.client.put(url, { kind: 'love' })
+    const comment = (await t.client.post(`/api/v1/feed/posts/${post}/comments/`, { content: 'Chào' })).json.uuid
+    const commentUrl = `/api/v1/feed/comments/${comment}/reaction/`
+    await login_as('hr.demo')
+    await t.client.put(url, { kind: 'like' })
+    await t.client.put(commentUrl, { kind: 'celebrate' })
+    const seen = await t.client.get(url)
+    expect(seen.status).toBe(200)
+    expect(seen.json.results.map((r: { kind: string }) => r.kind)).toEqual(['like', 'love'])
+    const row = (await t.db.query<{ employee_code: string; display_name: string; name: string | null }>('SELECT e.employee_code, e.display_name, t.name FROM people_domain_employee e LEFT JOIN people_domain_team t ON t.uuid = e.team_id WHERE e.uuid = $1', [mine.uuid])).rows[0]
+    expect(seen.json.results[1]).toEqual({ kind: 'love', employee_code: row.employee_code, display_name: row.display_name, team_name: row.name })
+    expect((await t.client.get(commentUrl)).json.results.map((r: { kind: string }) => r.kind)).toEqual(['celebrate'])
+    await login_as('other.demo')
+    expect((await t.client.get(url)).status).toBe(404)
+    expect((await t.client.get(commentUrl)).status).toBe(404)
+    await login_as('staff.demo')
+    await t.client.delete(`/api/v1/feed/comments/${comment}/`)
+    expect((await t.client.get(commentUrl)).status).toBe(404)
+  })
+
   it('test_hr_pins_post_and_it_comes_first_for_everyone', async () => {
     await login_as('staff.demo')
     const older = await create_post('Bài cũ')

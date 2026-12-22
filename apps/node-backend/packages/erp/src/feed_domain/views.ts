@@ -10,8 +10,8 @@ import { COMMENT, CREATE_POST, REACT, SHARE, VIEW_FEED } from './capabilities.js
 import { feed_highlights } from './highlights.js'
 import type { Comment, Post, PostAttachment } from './models.js'
 import {
-  CommentCreateSerializer, CommentSerializer, PostCreateSerializer, PostEditSerializer, PostSerializer, ReactionSerializer, type SerializerContext,
-  ShareSerializer,
+  CommentCreateSerializer, CommentSerializer, PostCreateSerializer, PostEditSerializer, PostSerializer, ReactionSerializer, reaction_people,
+  type SerializerContext, ShareSerializer,
 } from './serializers.js'
 import { add_comment, create_post, edit_post, set_pinned, set_reaction, share_post, soft_delete } from './services.js'
 
@@ -132,6 +132,10 @@ async function post_reaction(ctx: Ctx) {
   return { kind: reaction.kind }
 }
 
+async function post_reaction_people(ctx: Ctx) {
+  return { results: await reaction_people('feed_domain_postreaction', 'post_id', (await get_object(ctx)).uuid) }
+}
+
 async function post_share(ctx: Ctx) {
   await require_capability(ctx.user, SHARE)
   const original = await get_object(ctx)
@@ -148,7 +152,7 @@ export const PostViewSet = {
   detail: defineView({ get: withPk(post_retrieve), patch: withPk(post_partial_update), delete: withPk(post_destroy) }),
   comments: defineView({ post: withPk(post_comments) }),
   pin: defineView({ put: withPk(post_pin), delete: withPk(post_pin) }),
-  reaction: defineView({ put: withPk(post_reaction), delete: withPk(post_reaction) }),
+  reaction: defineView({ get: withPk(post_reaction_people), put: withPk(post_reaction), delete: withPk(post_reaction) }),
   share: defineView({ post: withPk(post_share) }),
 } satisfies Record<string, ViewDef>
 
@@ -172,6 +176,11 @@ export const CommentDetailView = defineView({
 })
 
 export const CommentReactionView = defineView({
+  async get(ctx) {
+    const comment = await _comment(ctx, ctx.params.comment_uuid)
+    if (comment.deleted_at) throw notFound()
+    return { results: await reaction_people('feed_domain_commentreaction', 'comment_id', comment.uuid) }
+  },
   async put(ctx) {
     await require_capability(ctx.user, REACT)
     const comment = await _comment(ctx, ctx.params.comment_uuid)

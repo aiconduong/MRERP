@@ -37,6 +37,14 @@ async function reaction_summary(table: 'feed_domain_postreaction' | 'feed_domain
   return { counts: summary, mine: my_reaction }
 }
 
+/** User 22/12/2026: who reacted, latest first. Callers check that the reader may see the post. */
+export async function reaction_people(table: 'feed_domain_postreaction' | 'feed_domain_commentreaction', column: 'post_id' | 'comment_id', pk: string) {
+  return (await currentDb().query<{ kind: string; employee_code: string; display_name: string; team_name: string | null }>(
+    `SELECT r.kind, e.employee_code, e.display_name, t.name AS team_name FROM ${table} r
+       JOIN people_domain_employee e ON e.uuid = r.actor_id LEFT JOIN people_domain_team t ON t.uuid = e.team_id
+      WHERE r.${column} = $1 ORDER BY r.updated_at DESC, e.employee_code`, [pk])).rows
+}
+
 async function employee(pk: string): Promise<Employee> {
   return (await currentDb().query<Employee>('SELECT * FROM people_domain_employee WHERE uuid = $1', [pk])).rows[0]
 }

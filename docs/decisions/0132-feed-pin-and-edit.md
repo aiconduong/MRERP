@@ -53,3 +53,11 @@
   - nhân sự đã nghỉ việc bị chặn;
   - audit không chứa nội dung bài.
 - Test E2E `feed-pin-edit.spec.ts` kiểm menu "⋯", khung sửa, và hộp xác nhận xóa trong app (Esc hủy, không bật hộp của trình duyệt).
+
+## Bổ sung 22/12/2026: xem ai đã thả cảm xúc
+
+Người dùng: "phải xem được những ai react".
+
+- Bấm cụm biểu tượng cảm xúc ở bài viết hoặc bình luận để mở danh sách: ảnh, tên, Team, loại cảm xúc; lọc theo từng loại.
+- Ai xem được bài thì xem được danh sách.
+- API: `GET /api/v1/feed/posts/{uuid}/reaction/` và `GET /api/v1/feed/comments/{uuid}/reaction/`. Bình luận đã xóa trả 404.

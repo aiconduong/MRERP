@@ -7,6 +7,8 @@ import { ChristmasFrame } from '../components/WinterEffect'
 import { loadTopSales, type TopSeller } from './topSales'
 import { tierLabel } from '../rewards/ranking-utils'
 import { LocalThumb, PostImages, isPhoto } from './PostImages'
+import { ReactionPeople } from './ReactionPeople'
+import { reactionOf, reactions } from './reactions'
 import { cx } from '../ui/tw'
 import { Avatar as KitAvatar, Button, EmptyState, Notice, PageHeader, Segmented, Skeleton, surface } from '../ui/kit'
 import './birthday.css'
@@ -17,11 +19,6 @@ import './birthday.css'
 // User 04/12/2026 (ADR-0135): "Bảng điểm" look, full width, and a "Top doanh số" block on the scoreboard.
 // Local Tailwind kit pass: the classes fd, fd-head, fd-seg and fd-rail stay because theme/winter.css (snowman header,
 // garland on the right card) targets them; fd-compose, fd-post, fd-acts and fd-share stay for the e2e suites.
-const reactions: Array<{ value: ReactionKind; label: string; emoji: string }> = [
-  { value: 'like', label: 'Thích', emoji: '👍' }, { value: 'love', label: 'Yêu thích', emoji: '❤️' }, { value: 'celebrate', label: 'Chúc mừng', emoji: '🎉' },
-  { value: 'support', label: 'Ủng hộ', emoji: '🤝' }, { value: 'insightful', label: 'Hữu ích', emoji: '💡' },
-]
-const reactionOf = (kind: ReactionKind | null) => reactions.find((item) => item.value === kind)
 type Filter = '' | 'official' | 'team'
 type AudienceValue = { company: boolean; employees: string[]; teams: string[] }
 
@@ -135,6 +132,7 @@ function CommentItem({ post, comment, onRefresh, depth = 0 }: { post: FeedPost; 
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const [people, setPeople] = useState(false)
   const mine = reactionOf(comment.reaction_summary.mine)
   const total = Object.values(comment.reaction_summary.counts).reduce((sum, value) => sum + value, 0)
   async function run(action: () => Promise<unknown>) { setBusy(true); try { await action(); await onRefresh() } finally { setBusy(false) } }
@@ -145,7 +143,8 @@ function CommentItem({ post, comment, onRefresh, depth = 0 }: { post: FeedPost; 
     <div className="min-w-0">
       <div className="inline-block max-w-full rounded-2xl rounded-tl-md bg-surface-2 px-3 py-1.5 ring-1 ring-line ring-inset"><b className="block text-[12.5px] font-semibold text-ink">{comment.author_name}</b><p className={cx('text-[13.5px] break-words whitespace-pre-wrap', comment.deleted_at ? 'text-ink-3 italic' : 'text-ink-2')}>{comment.deleted_at ? 'Bình luận đã bị xóa.' : comment.content}</p></div>
       {!comment.deleted_at && <div className="mt-1 ml-2.5 flex items-center gap-3 text-[11.5px] text-ink-3">
-        <button type="button" className={cx(meta, mine && 'text-primary hover:text-primary')} disabled={busy} onClick={() => run(() => api.reactComment(comment.uuid, mine ? null : 'like'))}>{mine ? mine.label : 'Thích'}{total ? ` · ${total}` : ''}</button>
+        <button type="button" className={cx(meta, mine && 'text-primary hover:text-primary')} disabled={busy} onClick={() => run(() => api.reactComment(comment.uuid, mine ? null : 'like'))}>{mine ? mine.label : 'Thích'}</button>
+        {total > 0 && <button type="button" className={cx(meta, 'inline-flex items-center gap-1')} aria-label={`Xem ${total} người đã thả cảm xúc`} onClick={() => setPeople(true)}><span aria-hidden="true">{reactions.filter((item) => comment.reaction_summary.counts[item.value] > 0).map((item) => item.emoji).join('')}</span><span className="tabular-nums">{total}</span></button>}
         {depth === 0 && <button type="button" className={meta} onClick={() => setReplying((value) => !value)}>Trả lời</button>}
         {comment.can_delete && <button type="button" className={cx(meta, 'hover:text-danger')} disabled={busy} onClick={() => setConfirming(true)}>Xóa</button>}
         <span>{ago(comment.created_at)}</span>
@@ -153,6 +152,7 @@ function CommentItem({ post, comment, onRefresh, depth = 0 }: { post: FeedPost; 
       {replying && <div className="mt-1.5 flex items-center gap-2"><input autoFocus aria-label="Viết trả lời" className={pillInput} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void sendReply() }} placeholder="Viết trả lời…"/><Button size="sm" variant="ghost" className="text-primary!" disabled={busy || !text.trim()} onClick={sendReply}>Gửi</Button></div>}
       {comment.replies.map((reply) => <CommentItem key={reply.uuid} post={post} comment={reply} onRefresh={onRefresh} depth={1}/>)}
     </div>
+    {people && <ReactionPeople load={() => api.commentReactions(comment.uuid)} onClose={() => setPeople(false)}/>}
     {confirming && <ConfirmDialog title="Xóa bình luận?" message="Bình luận sẽ hiện là “Bình luận đã bị xóa” với mọi người." confirmLabel="Xóa bình luận" busy={busy} onCancel={() => setConfirming(false)} onConfirm={() => void run(() => api.deleteFeedComment(comment.uuid)).finally(() => setConfirming(false))}/>}
   </div>
 }
@@ -162,6 +162,7 @@ function PostCard({ post, options, me, meUuid, onRefresh }: { post: FeedPost; op
   const [showComments, setShowComments] = useState(false)
   const [allComments, setAllComments] = useState(false)
   const [menu, setMenu] = useState(false)
+  const [people, setPeople] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(post.content)
@@ -239,7 +240,7 @@ function PostCard({ post, options, me, meUuid, onRefresh }: { post: FeedPost; op
           <ReactionButton mine={post.reaction_summary.mine} count={totalReactions} summary={reactionSummary} disabled={busy} onPick={(kind) => run(() => api.reactPost(post.uuid, kind))}/>
           <button type="button" className={act} aria-label="Bình luận" onClick={() => { setShowComments(true); if (commentCount > 0) setAllComments(true); window.setTimeout(() => commentInput.current?.focus(), 0) }}><span className={cx(actIcon, 'hover:bg-surface-2')}><AppIcon name="comment" size={18}/></span>{commentCount > 0 && <span className="tabular-nums">{commentCount}</span>}</button>
           <button type="button" className={act} aria-label="Chia sẻ" aria-expanded={sharing} onClick={() => setSharing((value) => !value)}><span className={cx(actIcon, 'hover:bg-surface-2', sharing && 'bg-surface-2')}><AppIcon name="share" size={18}/></span></button>
-          {totalReactions > 0 && <span className="ml-auto inline-flex pr-0.5" aria-hidden="true">{top.map((item) => <i key={item.value} className="-ml-1.5 grid size-[22px] place-items-center rounded-full border-2 border-surface bg-surface-2 text-xs not-italic">{item.emoji}</i>)}</span>}
+          {totalReactions > 0 && <button type="button" className="ml-auto inline-flex cursor-pointer items-center rounded-full! py-1 pr-1 pl-2.5 transition-colors hover:bg-surface-2 focus-visible:shadow-ring focus-visible:outline-none!" aria-label={`Xem ${totalReactions} người đã thả cảm xúc`} title="Xem ai đã thả cảm xúc" onClick={() => setPeople(true)}>{top.map((item) => <i key={item.value} className="-ml-1.5 grid size-[22px] place-items-center rounded-full border-2 border-surface bg-surface-2 text-xs not-italic">{item.emoji}</i>)}</button>}
         </div>
       </div>
     </div>
@@ -254,6 +255,7 @@ function PostCard({ post, options, me, meUuid, onRefresh }: { post: FeedPost; op
       {visibleComments.map((item) => <CommentItem key={item.uuid} post={post} comment={item} onRefresh={onRefresh}/>)}
       <div className="flex items-center gap-2"><Avatar small name={me} seed={meUuid}/><input ref={commentInput} aria-label="Viết bình luận" className={pillInput} value={comment} onChange={(event) => setComment(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void submitComment() }} placeholder="Viết bình luận…"/><Button size="sm" variant="ghost" className="text-primary!" disabled={busy || !comment.trim()} onClick={submitComment}>Gửi</Button></div>
     </div>}
+    {people && <ReactionPeople load={() => api.postReactions(post.uuid)} onClose={() => setPeople(false)}/>}
     {confirming && <ConfirmDialog title="Xóa bài viết?" message="Bài viết, bình luận và tệp đính kèm sẽ bị ẩn khỏi Bảng tin của mọi người." confirmLabel="Xóa bài viết" busy={busy} onCancel={() => setConfirming(false)} onConfirm={() => void run(() => api.deleteFeedPost(post.uuid)).finally(() => setConfirming(false))}/>}
   </article>
 }

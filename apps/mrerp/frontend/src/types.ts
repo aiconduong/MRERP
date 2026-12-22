@@ -252,6 +252,7 @@ export type DashboardData = {
 }
 
 export type ReactionKind = 'like' | 'love' | 'celebrate' | 'support' | 'insightful'
+export type ReactionPerson = { kind: ReactionKind; employee_code: string; display_name: string; team_name: string | null }
 export type ReactionSummary = { counts: Record<ReactionKind, number>; mine: ReactionKind | null }
 
 export type FeedAttachment = {
