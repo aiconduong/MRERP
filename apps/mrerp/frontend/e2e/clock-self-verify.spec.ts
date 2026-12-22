@@ -76,7 +76,7 @@ test('Menu trên điện thoại đóng sẵn và đóng lại sau khi chọn m�
 
 // 22/12/2026: an iPhone with Face ID on was told "Máy chưa cài khoá màn hình" and had no button to go on.
 test.describe('Trình duyệt trả lời không dùng được khoá', () => {
-  const noKey = (page: Page) => page.addInitScript(() => { const c: any = (window as any).PublicKeyCredential ?? function () {}; c.isUserVerifyingPlatformAuthenticatorAvailable = async () => false; (window as any).PublicKeyCredential = c })
+  const noKey = (page: Page) => page.addInitScript(() => { const c: any = (window as any).PublicKeyCredential ?? function () {}; Object.defineProperty(c, 'isUserVerifyingPlatformAuthenticatorAvailable', { get: () => async () => false, set: () => {} }); /* openClock may set its own answer */ (window as any).PublicKeyCredential = c })
   const zalo = { ios: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148', android: 'Mozilla/5.0 (Linux; Android 14; K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36 Zalo android/1' }
 
   test('Safari: không khẳng định máy chưa có khoá, vẫn bấm Tạo khoá được và thấy lỗi thật', async ({ page }) => {
