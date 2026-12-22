@@ -17,6 +17,8 @@
 
 ## Decision
 
+**Bổ sung 22/12/2026 (người dùng: "ở chỗ xin nghỉ đang không xin nghỉ được nhiều ngày"):** đơn Nghỉ có **Từ ngày** và **Đến ngày** (tối đa 366 ngày). Nghỉ một ngày thì chọn **Buổi** như cũ; nghỉ nhiều ngày thì chọn riêng **Ngày đầu** (Cả ngày / Chỉ buổi chiều) và **Ngày cuối** (Cả ngày / Chỉ buổi sáng). Đến muộn, Về sớm, Ra ngoài và Làm remote vẫn chỉ một ngày.
+
 **Bổ sung cùng ngày (17/12/2026), thay cách trình bày ở mục 1–2 bên dưới:**
 
 - Một form chung có công tắc 3 lựa chọn **Nghỉ | Đến muộn | Về sớm**, tô màu nhạt: nghỉ đỏ, muộn vàng, sớm xanh.

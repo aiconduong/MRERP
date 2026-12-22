@@ -108,6 +108,9 @@ function splitReason(text: string, list: readonly string[] = REASONS): [string, 
   return hit ? [hit, text.slice(hit.length + 2)] : text ? ['Khác', text] : ['', '']
 }
 type Draft = { start_date: string; end_date: string; start_period: 'am' | 'pm'; end_period: 'am' | 'pm'; reason: string }
+const END_FIRST = 'Đến ngày phải từ ngày bắt đầu trở đi.'
+/** New dates for a leave; the halves start over when it turns from one day into several or back. */
+const withDates = (f: Draft, start_date: string, end_date: string): Draft => ({ ...f, start_date, end_date, ...((start_date === end_date) !== (f.start_date === f.end_date) ? { start_period: 'am' as const, end_period: 'pm' as const } : {}) })
 const empty: Draft = { start_date: '', end_date: '', start_period: 'am', end_period: 'pm', reason: '' }
 
 export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }: { session: Session; target?: { uuid: string; revision: number } | null; newAt?: number; newKind?: Kind }) {
@@ -127,7 +130,6 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
   const [form, setForm] = useState<Draft | null>(null)
   const [editing, setEditing] = useState<LeaveRequest | null>(null)
   const [timeError, setTimeError] = useState('')
-  const [half, setHalf] = useState(false)
   const [kind, setKind] = useState('')
   const [type, setType] = useState<Kind>('leave')
   const [arrive, setArrive] = useState('')
@@ -220,18 +222,19 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
   // "Xin nghỉ" / "Xin đến muộn" pressed on Chấm công: open the form once the approvers are known
   const [newDone, setNewDone] = useState(0)
   useEffect(() => { if (newAt && newAt !== newDone && approvers) { setNewDone(newAt); openNew(newKind) } }, [newAt, newDone, approvers]) // eslint-disable-line react-hooks/exhaustive-deps
-  function openNew(start: Kind = 'leave') { const day = dayNow(); setType(start); setArrive(String(KINDS[start].preset ?? '')); setEditing(null); setTimeError(''); setHalf(false); setKind(KINDS[start].usual ?? ''); setNote(''); setForm({ ...empty, start_date: day, end_date: day }); setApprover(approvers?.default_approver_uuid ?? ''); setHr(approvers?.default_hr_follower_uuid ?? '') }
-  function openEdit(l: LeaveRequest) { setType(kindOf(l)); setArrive(String(l.late_minutes ?? '')); setEditing(l); setTimeError(''); setHalf(l.start_date === l.end_date && l.start_period === l.end_period); { const [k, n] = splitReason(l.reason, KINDS[kindOf(l)].reasons); setKind(k); setNote(n) } setForm({ start_date: l.start_date, end_date: l.end_date, start_period: l.start_period, end_period: l.end_period, reason: l.reason }); setApprover(l.approver_uuid ?? approvers?.default_approver_uuid ?? ''); setHr((approvers?.hr_followers?.some(a => a.uuid === l.hr_follower_uuid) ? l.hr_follower_uuid : approvers?.default_hr_follower_uuid) ?? '') }
+  function openNew(start: Kind = 'leave') { const day = dayNow(); setType(start); setArrive(String(KINDS[start].preset ?? '')); setEditing(null); setTimeError(''); setKind(KINDS[start].usual ?? ''); setNote(''); setForm({ ...empty, start_date: day, end_date: day }); setApprover(approvers?.default_approver_uuid ?? ''); setHr(approvers?.default_hr_follower_uuid ?? '') }
+  function openEdit(l: LeaveRequest) { setType(kindOf(l)); setArrive(String(l.late_minutes ?? '')); setEditing(l); setTimeError(''); { const [k, n] = splitReason(l.reason, KINDS[kindOf(l)].reasons); setKind(k); setNote(n) } setForm({ start_date: l.start_date, end_date: l.end_date, start_period: l.start_period, end_period: l.end_period, reason: l.reason }); setApprover(l.approver_uuid ?? approvers?.default_approver_uuid ?? ''); setHr((approvers?.hr_followers?.some(a => a.uuid === l.hr_follower_uuid) ? l.hr_follower_uuid : approvers?.default_hr_follower_uuid) ?? '') }
   async function send(event: React.FormEvent) {
     event.preventDefault()
     if (!form) return
     const k = KINDS[type], timed = !!k.minutes
     if (!k.today && (!form.start_date || !form.end_date)) { setTimeError('Chọn ngày.'); return }
     if (timed && !(Number(arrive) > 0)) { setTimeError('Ghi số phút.'); return }
+    if (type === 'leave' && form.end_date < form.start_date) { setTimeError(END_FIRST); return }
     if (!kind) { setTimeError('Chọn lý do.'); return }
     const reason = kind === 'Khác' ? note.trim() : note.trim() ? `${kind}: ${note.trim()}` : kind
     if (!reason) { setTimeError('Ghi lý do.'); return }
-    const payload = k.today ? { ...form, start_date: dayNow(), end_date: dayNow(), start_period: 'am' as const, end_period: 'pm' as const, reason, kind: type, late_minutes: Number(arrive) } : timed ? { ...form, end_date: form.start_date, start_period: k.period!, end_period: k.period!, reason, kind: type, late_minutes: Number(arrive) } : type === 'remote' ? { ...form, end_date: form.start_date, reason, kind: type } : { ...form, end_date: form.start_date, reason }
+    const payload = k.today ? { ...form, start_date: dayNow(), end_date: dayNow(), start_period: 'am' as const, end_period: 'pm' as const, reason, kind: type, late_minutes: Number(arrive) } : timed ? { ...form, end_date: form.start_date, start_period: k.period!, end_period: k.period!, reason, kind: type, late_minutes: Number(arrive) } : type === 'remote' ? { ...form, end_date: form.start_date, reason, kind: type } : { ...form, reason }
     setBusy(true)
     try {
       if (editing) await api.updateLeave(editing.uuid, { ...payload, approver_uuid: approver, hr_follower_uuid: hr, expected_version: editing.version })
@@ -400,12 +403,19 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
             {openDays.map(g => <option key={g.uuid} value={g.date}>{dayLong(g.date)}</option>)}</select></label>
             <label className={fieldLabel}>Buổi<select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.start_period === form.end_period ? form.start_period : 'all'} onChange={e => { const v = e.target.value as Part; setForm(f => f && { ...f, ...span(v) }) }}>
               {PARTS.filter(([p]) => { const only = openDays.find(g => g.date === form.start_date)?.period ?? 'all'; return only === 'all' || only === p }).map(([p, label]) => <option key={p} value={p}>{label}</option>)}</select></label></>
+          : type === 'leave' ? <>
+            <label className={fieldLabel}>Từ ngày<input type="date" className={input} required disabled={busy} value={form.start_date} onChange={e => { const v = e.target.value; setTimeError(''); setForm(f => f && withDates(f, v, f.end_date === f.start_date || f.end_date < v ? v : f.end_date)) }} /></label>
+            <label className={fieldLabel}>Đến ngày<input type="date" className={input} required disabled={busy} min={form.start_date} value={form.end_date} onChange={e => { const v = e.target.value; setTimeError(v && v < form.start_date ? END_FIRST : ''); setForm(f => f && withDates(f, f.start_date, v)) }} /></label></>
           : !KINDS[type].today && <label className={fieldLabel}>Ngày<input type="date" className={input} required disabled={busy} value={form.start_date} onChange={e => { const v = e.target.value; setTimeError(''); setForm(f => f && { ...f, start_date: v, end_date: v }) }} /></label>}
           {type === 'remote' ? null : KINDS[type].minutes
             ? <label className={cx(fieldLabel, KINDS[type].today && 'col-span-2')}>{KINDS[type].minutes}<span className="relative"><input type="number" inputMode="numeric" min={KINDS[type].least ?? 1} max={480} step={1} placeholder={String(KINDS[type].preset)} className={cx(input, 'pr-12')} required disabled={busy} value={arrive} onChange={e => { setArrive(e.target.value); setTimeError('') }} /><span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm font-normal text-ink-3">phút</span></span></label>
-            : <label className={fieldLabel}>Buổi<select className={cx(input, 'cursor-pointer')} disabled={busy} value={half ? form.start_period : 'all'}
-                onChange={e => { const v = e.target.value; setHalf(v !== 'all'); setForm(f => f && (v === 'all' ? { ...f, start_period: 'am', end_period: 'pm' } : { ...f, end_date: f.start_date, start_period: v as 'am' | 'pm', end_period: v as 'am' | 'pm' })) }}>
-                <option value="all">Cả ngày</option><option value="am">Buổi sáng</option><option value="pm">Buổi chiều</option></select></label>}
+            : form.start_date === form.end_date ? <label className={cx(fieldLabel, 'col-span-2')}>Buổi<select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.start_period === form.end_period ? form.start_period : 'all'}
+                onChange={e => { const v = e.target.value as Part; setForm(f => f && { ...f, ...span(v) }) }}>
+                <option value="all">Cả ngày</option><option value="am">Buổi sáng</option><option value="pm">Buổi chiều</option></select></label>
+            : <><label className={fieldLabel}>Ngày đầu<select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.start_period} onChange={e => { const v = e.target.value as 'am' | 'pm'; setForm(f => f && { ...f, start_period: v }) }}>
+                <option value="am">Cả ngày</option><option value="pm">Chỉ buổi chiều</option></select></label>
+              <label className={fieldLabel}>Ngày cuối<select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.end_period} onChange={e => { const v = e.target.value as 'am' | 'pm'; setForm(f => f && { ...f, end_period: v }) }}>
+                <option value="pm">Cả ngày</option><option value="am">Chỉ buổi sáng</option></select></label></>}
         </div>
         {timeError && <p role="alert" className="text-[13px] text-danger">{timeError}</p>}
         <div className="grid gap-2"><span className="text-[13px] font-medium text-ink">Lý do</span>
