@@ -74,6 +74,7 @@ Mất cookie máy (mở từ biểu tượng màn hình chính, xóa dữ liệu
 - Chrome trên Android báo `NotSupportedError: Not implemented` khi thiếu Google Play Services hoặc bản quá cũ: hiện cách xử lý bằng tiếng Việt.
 - "Nhân sự & thiết bị" có nút "Cho chấm bằng wifi" cho từng người (API "Chỉ cần wifi" đã có từ 16/12 nhưng chưa có nút): lý do, ngày hết hạn, ghi nhật ký ai bật và đến ngày nào.
 - Chấm bằng wifi trên máy đã đăng ký cho người khác có cờ `other_device` và chờ HR duyệt. Giới hạn: chỉ nhận ra khi trình duyệt còn cookie máy của người kia.
+- Bổ sung 22/12/2026 (người dùng duyệt mockup): điện thoại đi qua iCloud Private Relay hoặc Cloudflare 1.1.1.1 / WARP thì màn Chấm công báo "Máy đang ẩn địa chỉ mạng" và chỉ cách tắt, thay cho "Không phải wifi công ty". Chỉ đổi lời báo: vẫn phải đúng wifi công ty mới chấm được. VPN khác có thể không nhận ra.
 - Giao diện biên dịch CSS cho Safari 15 (`build.cssTarget`): iPhone dưới iOS 16.4 không đọc được media query dạng `width >= 1024px`, nên menu luôn che trang.
 
 ## Trade-offs và giới hạn

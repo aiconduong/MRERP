@@ -24,6 +24,21 @@ export async function get_actor_employee(user: UserArg): Promise<Employee> {
 }
 
 /**
+ * SQL subquery (team_id, head_id): who decides the requests of each active Team (ADR-0182, user 22/12/2026). Its Leaders;
+ * a Team with no Leader (Trend Ads, Trend Test) has its working Trưởng nhóm (rank captain) instead. This is about requests
+ * only: a Trưởng nhóm gets none of the other rights of a Leader.
+ */
+export const TEAM_HEADS_SQL = `(SELECT tl.team_id, tl.leader_id AS head_id FROM people_domain_teamleadership tl JOIN people_domain_team t ON t.uuid = tl.team_id WHERE t.is_active
+  UNION ALL SELECT c.team_id, c.uuid FROM people_domain_employee c JOIN people_domain_team t ON t.uuid = c.team_id
+    WHERE t.is_active AND c.rank = 'captain' AND c.employment_status IN ('official', 'probation')
+      AND NOT EXISTS (SELECT 1 FROM people_domain_teamleadership x WHERE x.team_id = c.team_id))`
+
+/** The Teams whose requests this person decides. */
+export async function headed_team_ids(employee_uuid: string): Promise<string[]> {
+  return (await currentDb().query<{ team_id: string }>(`SELECT h.team_id FROM ${TEAM_HEADS_SQL} h WHERE h.head_id = $1`, [employee_uuid])).rows.map(r => r.team_id)
+}
+
+/**
  * visible_employee_queryset(user) as an SQL condition on people_domain_employee aliased `e`
  * ({ where, params }, params numbered from $1). TRUE means every employee (Meta.ordering employee_code applies).
  */

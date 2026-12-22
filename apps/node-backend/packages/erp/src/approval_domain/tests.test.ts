@@ -288,6 +288,15 @@ describe('approval_domain tests.py', () => {
       expect(beta.json.errors.stand_in[0]).toContain('Leader xác nhận')
     })
 
+    it('ADR-0182: a Team with no Leader: its Trưởng nhóm takes the Leader step', async () => {
+      const team = (await b.t.db.query('SELECT team_id FROM people_domain_employee WHERE uuid = $1', [b.emp.other])).rows[0].team_id
+      await b.t.db.query("UPDATE people_domain_employee SET rank = 'captain', team_id = $2 WHERE uuid = $1", [b.emp.ngoc, team])
+      const made = await b.create('other')
+      expect([made.status, made.json.current_step], made.text).toEqual([201, 0])
+      const done = await b.decide('ngoc', made.json.uuid)
+      expect([done.status, done.json.current_step], done.text).toEqual([200, 1])
+    })
+
     it('test_ceo_and_admin_requests_skip_leader_and_ceo', async () => {
       for (const who of ['ceo', 'admin']) {
         const uuid = (await b.create(who)).json.uuid

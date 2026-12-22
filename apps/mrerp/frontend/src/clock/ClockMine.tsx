@@ -215,6 +215,7 @@ function ClockToday({ onLate }: { onLate?: () => void }) {
   const punchWith = (t: 'in' | 'out') => (quick || wifiOnly ? quickPunch(t) : selfie ? beginPunch(t) : fingerPunch(t))
   const act: 'in' | 'out' = st.checked_in ? 'out' : 'in'
   const wifiBad = st.wifi.required && (!st.wifi.configured || !st.wifi.ok)
+  const hiddenIp = mobile && wifiBad && !!st.wifi.hidden
   const canPunch = mobile && canUse && ready && st.wifi.ok && !busy
   const live = st.events.filter(e => e.status !== 'rejected')
   const firstIn = live.find(e => e.type === 'in')?.local_time.slice(0, 5) ?? null
@@ -225,7 +226,7 @@ function ClockToday({ onLate }: { onLate?: () => void }) {
     : dv.status === 'lost' ? 'Trình duyệt không còn nhận ra máy này' : 'Máy này chưa đăng ký'
   const [d, m] = st.today.split('-').reverse()
   const dow = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'][new Date(`${st.today}T00:00:00Z`).getUTCDay()]
-  const why = !mobile ? 'Chấm trên điện thoại' : inApp ? '' : !canUse ? 'Trình duyệt chưa hỗ trợ khoá' : !ready ? '' : wifiBad ? 'Nối wifi công ty' : ''
+  const why = !mobile ? 'Chấm trên điện thoại' : inApp ? '' : !canUse ? 'Trình duyệt chưa hỗ trợ khoá' : !ready ? '' : wifiBad && !hiddenIp ? 'Nối wifi công ty' : ''
 
   return (
     <div className="space-y-3">
@@ -250,9 +251,9 @@ function ClockToday({ onLate }: { onLate?: () => void }) {
             <div className="text-sm text-ink-3">{dow}, {d}/{m} · {st.employee.remote_half ? `Remote${HALF[st.employee.remote_half]}` : st.employee.work_mode === 'remote' ? 'Remote' : 'Văn phòng'}</div>
             {st.wifi.required && (
               <button type="button" onClick={load} title="Kiểm tra lại"
-                className={cx('mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-full! border-0 px-3 py-1 text-xs font-medium', wifiBad ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700')}>
-                <span className={cx('size-1.5 rounded-full', wifiBad ? 'bg-red-500' : 'bg-emerald-500')} />
-                {!st.wifi.configured ? 'Chưa đặt wifi văn phòng' : st.wifi.ok ? 'Wifi công ty' : 'Không phải wifi công ty'}
+                className={cx('mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-full! border-0 px-3 py-1 text-xs font-medium', hiddenIp ? 'bg-amber-50 text-amber-800' : wifiBad ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700')}>
+                <span className={cx('size-1.5 rounded-full', hiddenIp ? 'bg-amber-500' : wifiBad ? 'bg-red-500' : 'bg-emerald-500')} />
+                {!st.wifi.configured ? 'Chưa đặt wifi văn phòng' : st.wifi.ok ? 'Wifi công ty' : hiddenIp ? 'Máy đang ẩn địa chỉ mạng' : 'Không phải wifi công ty'}
 
               </button>
             )}
@@ -275,6 +276,17 @@ function ClockToday({ onLate }: { onLate?: () => void }) {
               ))}
             </div>
           </section>
+
+          {hiddenIp && !inApp && (
+            <section role="alert" className={cx(CARD, 'grid gap-3 p-4')}>
+              <h3 className="m-0 text-[15px] font-semibold text-ink">{isIos() ? 'Tắt ẩn địa chỉ IP để chấm công' : 'Tắt VPN để chấm công'}</h3>
+              <p className="m-0 text-sm text-ink-2">Máy đang ẩn địa chỉ mạng nên không nhận ra wifi công ty.</p>
+              <ol className="m-0 grid list-decimal gap-1.5 pl-5 text-sm text-ink">{(isIos()
+                ? ['Cài đặt → Wi-Fi, bấm chữ (i) cạnh wifi công ty', 'Tắt “Giới hạn theo dõi địa chỉ IP”', 'Có 1.1.1.1 hoặc VPN thì tắt luôn']
+                : ['Tắt app 1.1.1.1 hoặc VPN đang bật', 'Nối wifi công ty']).map(s => <li key={s}>{s}</li>)}</ol>
+              <Button variant="primary" className="h-11 w-full" onClick={load}>Kiểm tra lại</Button>
+            </section>
+          )}
 
           {inApp && (
             <section role="alert" className={cx(CARD, 'space-y-3 p-4')}>
