@@ -60,7 +60,7 @@ export function register(app: App, s?: ErpSettings): void {
   clock_domain(app) // api/v1/attendance-clock/ (ADR-0154)
   docs_domain(app) // api/v1/docs/ (ADR-0152)
   report_domain(app) // api/v1/reports/ (ADR-0170)
-  feedback_domain(app) // api/v1/feedback/ (ADR-0176)
+  feedback_domain(app) // api/v1/feedback/ (ADR-0177)
 }
 
 /** The same map as a list of module registrations (for createApp callers that take register functions). */

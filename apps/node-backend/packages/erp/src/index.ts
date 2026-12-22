@@ -65,5 +65,5 @@ export const modules: ((app: App) => void)[] = [
   clock_domain, // api/v1/attendance-clock/ (ADR-0154)
   docs_domain, // api/v1/docs/ (ADR-0152)
   report_domain, // api/v1/reports/ (ADR-0170)
-  feedback_domain, // api/v1/feedback/ (ADR-0176)
+  feedback_domain, // api/v1/feedback/ (ADR-0177)
 ]

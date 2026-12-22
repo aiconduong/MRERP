@@ -1,4 +1,4 @@
-# ADR-0176: Góp ý & Báo lỗi (Feedback & Bug Reports)
+# ADR-0177: Góp ý & Báo lỗi (Feedback & Bug Reports)
 
 - Status: `Accepted`
 - Date: `2026-12-22`
@@ -80,7 +80,7 @@ Chọn **Option A**: triển khai `feedback_domain` trong MRERP Core (`apps/node
 
 ## Documentation updates
 
-- `AGENTS.md`, `docs/glossary.md`, `docs/decisions/0176-feedback-and-bug-reports.md`.
+- `AGENTS.md`, `docs/glossary.md`, `docs/decisions/0177-feedback-and-bug-reports.md`.
 
 ## Approval record
 

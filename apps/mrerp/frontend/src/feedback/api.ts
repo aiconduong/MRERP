@@ -1,0 +1,66 @@
+import { request } from '../api'
+
+// ADR-0177: Góp ý & Báo lỗi (/api/v1/feedback/).
+const B = '/api/v1/feedback'
+const json = (method: string, body?: unknown): RequestInit => ({ method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+
+export type Kind = 'bug' | 'improvement'
+export type Status = 'pending' | 'approved' | 'in_progress' | 'done' | 'rejected'
+export type Action = 'approve' | 'reject' | 'start' | 'done' | 'close' | 'reopen'
+
+export type Author = { uuid: string; name: string }
+export type Comment = { uuid: string; author: Author; action: '' | Action; body: string; created_at: string }
+
+export type IssueSummary = {
+  uuid: string
+  number: number
+  kind: Kind
+  title: string
+  status: Status
+  closed: boolean
+  author: Author
+  comment_count: number
+  created_at: string
+  updated_at: string
+}
+
+export type IssueDetail = IssueSummary & {
+  body: string
+  actions: Action[]
+  comments: Comment[]
+}
+
+export type ListResult = {
+  count: number
+  page: number
+  page_size: number
+  open_count: number
+  closed_count: number
+  results: IssueSummary[]
+}
+
+export type ListParams = {
+  state?: 'open' | 'closed'
+  kind?: '' | Kind
+  mine?: boolean
+  q?: string
+  page?: number
+}
+
+export const feedbackApi = {
+  list: (params: ListParams) => {
+    const qs = new URLSearchParams()
+    if (params.state) qs.set('state', params.state)
+    if (params.kind) qs.set('kind', params.kind)
+    if (params.mine) qs.set('mine', '1')
+    if (params.q?.trim()) qs.set('q', params.q.trim())
+    if (params.page && params.page > 1) qs.set('page', String(params.page))
+    const query = qs.toString()
+    return request<ListResult>(`${B}/${query ? `?${query}` : ''}`)
+  },
+  create: (body: { kind: Kind; title: string; body: string }) => request<IssueDetail>(`${B}/`, json('POST', body)),
+  detail: (uuid: string) => request<IssueDetail>(`${B}/${uuid}/`),
+  comment: (uuid: string, body: string) => request<Comment>(`${B}/${uuid}/comments/`, json('POST', { body })),
+  action: (uuid: string, action: Action, reason?: string) =>
+    request<IssueDetail>(`${B}/${uuid}/actions/`, json('POST', reason === undefined ? { action } : { action, reason })),
+}

@@ -53,4 +53,4 @@ Tên product chuẩn trong tài liệu là **MRERP Core**, **MRECRM**, **ASSETCO
 
 **Quy tắc tên camp (Rule):** cách một Team đặt tên camp quảng cáo, gồm các ô Mã Ads, Chữ cố định, Sản phẩm, Ngày, Nhãn (ADR-0167). Chỉ để kiểm tên; không quyết định chi phí thuộc về ai.
 
-**Góp ý (FeedbackIssue):** bài báo lỗi hoặc đề xuất cải thiện web do nhân sự gửi trong `feedback_domain` (ADR-0176), có luồng trạng thái (`pending`, `approved`, `in_progress`, `done`, `rejected`) và luồng bình luận/hành động công khai trong công ty.
+**Góp ý (FeedbackIssue):** bài báo lỗi hoặc đề xuất cải thiện web do nhân sự gửi trong `feedback_domain` (ADR-0177), có luồng trạng thái (`pending`, `approved`, `in_progress`, `done`, `rejected`) và luồng bình luận/hành động công khai trong công ty.

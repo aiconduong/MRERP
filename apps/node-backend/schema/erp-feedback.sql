@@ -1,4 +1,4 @@
--- ADR-0176 (22/12/2026): Góp ý & Báo lỗi (kiểu GitHub Issues). Chạy lại nhiều lần vẫn an toàn.
+-- ADR-0177 (22/12/2026): Góp ý & Báo lỗi (kiểu GitHub Issues). Chạy lại nhiều lần vẫn an toàn.
 SET search_path = public;
 
 CREATE TABLE IF NOT EXISTS feedback_domain_issue (

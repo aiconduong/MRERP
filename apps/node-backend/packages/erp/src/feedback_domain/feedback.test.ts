@@ -1,10 +1,11 @@
-// ADR-0176: Góp ý & Báo lỗi (feedback_domain) — phase 1 API, permissions, state transitions, filters.
+// ADR-0177: Góp ý & Báo lỗi (feedback_domain) — phase 1 API, permissions, state transitions, filters.
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { pgliteDb } from '@mrerp/core'
 import { type TestApp, erpTestApp, makeEmployee, makeTeam, makeUser } from '../platform/testing.js'
-import { HANDLE_FEEDBACK, REVIEW_FEEDBACK } from '../people_domain/capabilities.js'
+import { HANDLE_FEEDBACK } from '../people_domain/capabilities.js'
+import { seed_roles, sync_role_groups } from '../people_domain/roles.js'
 import { register } from './urls.js'
 
 const B = '/api/v1/feedback'
@@ -187,6 +188,37 @@ describe('feedback_domain', () => {
     expect((await t.client.post(`${B}/`, { kind: 'bug', title: 'a'.repeat(201), body: 'b' })).status).toBe(400)
     expect((await t.client.post(`${B}/`, { kind: 'bug', title: 'a', body: 'b'.repeat(5001) })).status).toBe(400)
     expect((await t.client.get(`${B}/?state=invalid`)).status).toBe(400)
+    expect((await t.client.get(`${B}/?page=10001`)).status).toBe(400)
+  })
+
+  it('returns viewer-specific actions on pending issue and allows rank:ceo role to approve', async () => {
+    await as('anna')
+    const issue = await create({ title: 'Kiểm tra actions' })
+
+    // Author on pending: can close
+    expect((await t.client.get(`${B}/${issue.uuid}/`)).json.actions).toEqual(['close'])
+
+    // Other user on pending: no actions
+    await as('bob')
+    expect((await t.client.get(`${B}/${issue.uuid}/`)).json.actions).toEqual([])
+
+    // Reviewer (CEO) on pending: approve, reject
+    await as('ceo')
+    expect((await t.client.get(`${B}/${issue.uuid}/`)).json.actions).toEqual(['approve', 'reject'])
+
+    // rank:ceo role from people_domain_role also grants review_feedback and can approve
+    await t.run(() => seed_roles())
+    const ceo2Uid = await makeUser(t.db, { username: 'ceo2', groups: ['People Staff'] })
+    const ceo2EmpId = await makeEmployee(t.db, { code: 'CEO02', userId: ceo2Uid, rank: 'ceo' })
+    const ceo2Emp = (await t.db.query<any>('SELECT * FROM people_domain_employee WHERE uuid = $1', [ceo2EmpId])).rows[0]
+    await t.run(() => sync_role_groups(ceo2Emp))
+
+    await t.client.login(ceo2Uid)
+    const d = await t.client.get(`${B}/${issue.uuid}/`)
+    expect(d.json.actions).toEqual(['approve', 'reject'])
+    const appRes = await t.client.post(`${B}/${issue.uuid}/actions/`, { action: 'approve' })
+    expect(appRes.status).toBe(200)
+    expect(appRes.json.status).toBe('approved')
   })
 
   it('erp-feedback.sql is idempotent and grants only review_feedback to CEO by default', async () => {

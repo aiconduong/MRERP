@@ -1,0 +1,569 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { AppIcon } from '../components/AppIcon'
+import { Modal, ModalHeader, initials, useConfirm, useDebounced } from '../taskboard/shared'
+import { Avatar, Badge, Button, EmptyState, Notice, SearchField, Segmented, Select, Skeleton, control, surface, toast } from '../ui/kit'
+import { cx } from '../ui/tw'
+import { type Action, type IssueDetail, type Kind, type ListResult, type Status, feedbackApi } from './api'
+
+const KIND_LABEL: Record<Kind, string> = { bug: 'Lỗi', improvement: 'Cải thiện' }
+const KIND_TONE: Record<Kind, string> = { bug: 'terminated', improvement: 'primary' }
+
+const STATUS_META: Record<Status, { label: string; tone: string; cls?: string; dotCls?: string }> = {
+  pending: { label: 'Chờ duyệt', tone: 'probation' },
+  approved: { label: 'Đã duyệt', tone: 'paused' },
+  in_progress: { label: 'Đang làm', tone: 'neutral', cls: 'bg-purple-transparent text-purple ring-0', dotCls: 'bg-purple' },
+  done: { label: 'Đã xong', tone: 'official' },
+  rejected: { label: 'Từ chối', tone: 'terminated' },
+}
+
+const ACTION_TEXT: Record<Action, string> = {
+  approve: 'đã duyệt',
+  reject: 'đã từ chối',
+  start: 'bắt đầu làm',
+  done: 'đánh dấu đã xong',
+  close: 'đã đóng',
+  reopen: 'đã mở lại',
+}
+
+const ACTION_BTN: Record<Action, { label: string; variant: 'primary' | 'secondary' | 'danger-soft' }> = {
+  approve: { label: 'Duyệt', variant: 'primary' },
+  reject: { label: 'Từ chối', variant: 'danger-soft' },
+  start: { label: 'Bắt đầu làm', variant: 'primary' },
+  done: { label: 'Đã xong', variant: 'primary' },
+  close: { label: 'Đóng', variant: 'secondary' },
+  reopen: { label: 'Mở lại', variant: 'secondary' },
+}
+
+function fmtDate(iso: string) {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+function StatusBadge({ status }: { status: Status }) {
+  const m = STATUS_META[status]
+  if (m.cls) {
+    return <Badge tone="neutral" dot={false} className={m.cls}><span className={cx('size-1.5 rounded-full', m.dotCls)} aria-hidden="true"/>{m.label}</Badge>
+  }
+  return <Badge tone={m.tone}>{m.label}</Badge>
+}
+
+export function FeedbackWorkspace() {
+  const [state, setState] = useState<'open' | 'closed'>('open')
+  const [kind, setKind] = useState<'' | Kind>('')
+  const [mine, setMine] = useState(false)
+  const [q, setQ] = useState('')
+  const debouncedQ = useDebounced(q, 300)
+  const [page, setPage] = useState(1)
+
+  const [listData, setListData] = useState<ListResult | null>(null)
+  const [listLoading, setListLoading] = useState(true)
+  const [listError, setListError] = useState('')
+  const reqIdRef = useRef(0)
+
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const selectedIdRef = useRef<string | null>(null)
+  const [detail, setDetail] = useState<IssueDetail | null>(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [detailError, setDetailError] = useState('')
+  const detailReqIdRef = useRef(0)
+
+  const [createOpen, setCreateOpen] = useState(false)
+  const [confirm, confirmDialog] = useConfirm()
+
+  const loadList = useCallback(async () => {
+    const id = ++reqIdRef.current
+    let redirected = false
+    setListLoading(true)
+    setListError('')
+    try {
+      const res = await feedbackApi.list({ state, kind, mine, q: debouncedQ, page })
+      if (id !== reqIdRef.current) return
+      if (res.results.length === 0 && res.count > 0 && page > 1) {
+        redirected = true
+        setPage(Math.ceil(res.count / res.page_size))
+        return
+      }
+      setListData(res)
+    } catch (err) {
+      if (id !== reqIdRef.current) return
+      setListError(err instanceof Error ? err.message : 'Không tải được danh sách góp ý.')
+    } finally {
+      if (id === reqIdRef.current && !redirected) setListLoading(false)
+    }
+  }, [state, kind, mine, debouncedQ, page])
+
+  useEffect(() => {
+    if (selectedId === null) void loadList()
+  }, [selectedId, loadList])
+
+  const loadDetail = useCallback(async (uuid: string) => {
+    const id = ++detailReqIdRef.current
+    setDetailLoading(true)
+    setDetailError('')
+    try {
+      const res = await feedbackApi.detail(uuid)
+      if (id !== detailReqIdRef.current) return
+      setDetail(res)
+    } catch (err) {
+      if (id !== detailReqIdRef.current) return
+      setDetailError(err instanceof Error ? err.message : 'Không tải được chi tiết góp ý.')
+    } finally {
+      if (id === detailReqIdRef.current) setDetailLoading(false)
+    }
+  }, [])
+
+  const openDetail = (uuid: string, preloaded?: IssueDetail) => {
+    selectedIdRef.current = uuid
+    setSelectedId(uuid)
+    setDetailError('')
+    if (preloaded) {
+      detailReqIdRef.current++
+      setDetail(preloaded)
+      setDetailLoading(false)
+    } else {
+      setDetail(null)
+      void loadDetail(uuid)
+    }
+  }
+
+  const changeState = (next: 'open' | 'closed') => { setState(next); setPage(1) }
+  const changeKind = (next: '' | Kind) => { setKind(next); setPage(1) }
+  const toggleMine = () => { setMine(v => !v); setPage(1) }
+  const changeQ = (next: string) => { setQ(next); setPage(1) }
+
+  if (selectedId !== null) {
+    return (
+      <div className="tw grid gap-4">
+        <FeedbackDetailView
+          detail={detail}
+          loading={detailLoading}
+          error={detailError}
+          onBack={() => { detailReqIdRef.current++; selectedIdRef.current = null; setSelectedId(null); setDetail(null); setDetailLoading(false); setDetailError('') }}
+          onRetry={(uuid) => { const target = uuid ?? selectedIdRef.current; if (target && target === selectedIdRef.current) void loadDetail(target) }}
+          onUpdated={(next) => { if (next.uuid === selectedIdRef.current) setDetail(next) }}
+        />
+        {confirmDialog}
+      </div>
+    )
+  }
+
+  const isFiltered = state !== 'open' || !!kind || mine || !!debouncedQ.trim()
+  const totalPages = listData ? Math.max(1, Math.ceil(listData.count / listData.page_size)) : 1
+
+  return (
+    <div className="tw grid gap-4">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Segmented
+          label="Trạng thái góp ý"
+          value={state}
+          onChange={changeState}
+          options={[
+            ['open', `Đang mở (${listData?.open_count ?? 0})`],
+            ['closed', `Đã đóng (${listData?.closed_count ?? 0})`],
+          ]}
+        />
+        <SearchField
+          value={q}
+          onChange={(e) => changeQ(e.target.value)}
+          placeholder="Tìm tiêu đề, mô tả…"
+          wrapperClassName="w-full sm:w-56"
+        />
+        <Select
+          aria-label="Loại góp ý"
+          value={kind}
+          onChange={(e) => changeKind(e.target.value as '' | Kind)}
+          className="w-auto min-w-[120px]"
+        >
+          <option value="">Tất cả</option>
+          <option value="bug">Lỗi</option>
+          <option value="improvement">Cải thiện</option>
+        </Select>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={mine}
+          onClick={toggleMine}
+          className={cx(
+            'inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-ctl border px-3 text-sm font-medium transition-colors',
+            mine ? 'border-primary bg-primary-transparent text-primary' : 'border-line-2 bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink',
+          )}
+        >
+          Của tôi
+        </button>
+        <Button variant="primary" icon="plus" className="ml-auto" onClick={() => setCreateOpen(true)}>
+          Gửi góp ý
+        </Button>
+      </div>
+
+      {listError ? (
+        <Notice tone="danger">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{listError}</span>
+            <Button size="xs" variant="secondary" onClick={() => void loadList()}>Thử lại</Button>
+          </div>
+        </Notice>
+      ) : listLoading && !listData ? (
+        <div className={cx(surface, 'grid gap-3 p-4')}>
+          {Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-14 w-full"/>)}
+        </div>
+      ) : !listData?.results.length ? (
+        <div className={surface}>
+          <EmptyState
+            icon="comment"
+            title={isFiltered ? 'Không tìm thấy góp ý phù hợp' : 'Chưa có góp ý nào'}
+            action={!isFiltered ? <Button variant="primary" icon="plus" onClick={() => setCreateOpen(true)}>Gửi góp ý</Button> : undefined}
+          />
+        </div>
+      ) : (
+        <>
+          <div className={cx(surface, 'divide-y divide-line overflow-hidden', listLoading && 'opacity-60 transition-opacity')}>
+            {listData.results.map((item) => (
+              <button
+                key={item.uuid}
+                type="button"
+                onClick={() => openDetail(item.uuid)}
+                className="flex w-full cursor-pointer flex-col gap-1.5 px-4 py-3 text-left transition-colors hover:bg-surface-2 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-ink break-words">{item.title}</span>
+                    <span className="text-xs text-ink-3 tabular-nums">#{item.number}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
+                    <Badge tone={KIND_TONE[item.kind]} dot={false}>{KIND_LABEL[item.kind]}</Badge>
+                    <StatusBadge status={item.status}/>
+                    {item.closed && item.status !== 'done' && item.status !== 'rejected' && <Badge tone="neutral">Đã đóng</Badge>}
+                    <span className="text-ink-2">{item.author.name}</span>
+                    <span>•</span>
+                    <span>{fmtDate(item.created_at)}</span>
+                  </div>
+                </div>
+                <span className="inline-flex shrink-0 items-center gap-1 text-xs text-ink-3 tabular-nums">
+                  <AppIcon name="comment" size={14}/>
+                  {item.comment_count}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {listData.count > listData.page_size && (
+            <div className="flex items-center justify-between text-xs text-ink-3 tabular-nums">
+              <span>Trang {page} / {totalPages} ({listData.count} góp ý)</span>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="secondary" disabled={page <= 1 || listLoading} onClick={() => setPage(p => Math.max(1, p - 1))}>Trước</Button>
+                <Button size="sm" variant="secondary" disabled={page >= totalPages || listLoading} onClick={() => setPage(p => p + 1)}>Sau</Button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {createOpen && (
+        <CreateFeedbackModal
+          confirm={confirm}
+          onClose={() => setCreateOpen(false)}
+          onCreated={(created) => {
+            setCreateOpen(false)
+            toast('Đã gửi góp ý')
+            openDetail(created.uuid, created)
+          }}
+        />
+      )}
+      {confirmDialog}
+    </div>
+  )
+}
+
+function CreateFeedbackModal({
+  confirm,
+  onClose,
+  onCreated,
+}: {
+  confirm: (message: string, options?: { confirmLabel?: string; danger?: boolean }) => Promise<boolean>
+  onClose: () => void
+  onCreated: (issue: IssueDetail) => void
+}) {
+  const [kind, setKind] = useState<Kind>('bug')
+  const [title, setTitle] = useState('')
+  const [body, setBody] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+
+  const handleClose = async () => {
+    if (submitting) return
+    if (title.trim() || body.trim()) {
+      const ok = await confirm('Bạn có nội dung chưa gửi. Bỏ góp ý này?', { confirmLabel: 'Bỏ nội dung', danger: true })
+      if (!ok) return
+    }
+    onClose()
+  }
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!title.trim() || !body.trim() || submitting) return
+    setSubmitting(true)
+    setError('')
+    try {
+      const created = await feedbackApi.create({ kind, title: title.trim(), body: body.trim() })
+      onCreated(created)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không gửi được góp ý.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <Modal onClose={() => void handleClose()} className="max-w-lg">
+      <ModalHeader title="Gửi góp ý & báo lỗi" onClose={() => void handleClose()}/>
+      <form onSubmit={submit} className="grid gap-4 p-5">
+        {error && <Notice tone="danger">{error}</Notice>}
+        <label className="grid gap-1.5 text-xs font-medium text-ink-2">
+          <span>Loại</span>
+          <Select value={kind} onChange={(e) => setKind(e.target.value as Kind)} disabled={submitting}>
+            <option value="bug">Lỗi</option>
+            <option value="improvement">Cải thiện</option>
+          </Select>
+        </label>
+        <label className="grid gap-1.5 text-xs font-medium text-ink-2">
+          <span>Tiêu đề</span>
+          <input
+            type="text"
+            className={control}
+            maxLength={200}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Tóm tắt ngắn gọn vấn đề hoặc đề xuất"
+            disabled={submitting}
+            autoFocus
+          />
+        </label>
+        <label className="grid gap-1.5 text-xs font-medium text-ink-2">
+          <span>Mô tả</span>
+          <textarea
+            className={cx(control, 'h-auto min-h-[140px] py-2')}
+            maxLength={5000}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            placeholder="Bạn đang làm gì, thấy gì, mong muốn thế nào?"
+            disabled={submitting}
+          />
+        </label>
+        <div className="flex justify-end gap-2 pt-1">
+          <Button variant="secondary" onClick={() => void handleClose()} disabled={submitting}>Hủy</Button>
+          <Button type="submit" variant="primary" busy={submitting} disabled={!title.trim() || !body.trim() || submitting}>Gửi góp ý</Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function FeedbackDetailView({
+  detail,
+  loading,
+  error,
+  onBack,
+  onRetry,
+  onUpdated,
+}: {
+  detail: IssueDetail | null
+  loading: boolean
+  error: string
+  onBack: () => void
+  onRetry: (uuid?: string) => void
+  onUpdated: (next: IssueDetail) => void
+}) {
+  const [commentText, setCommentText] = useState('')
+  const [commenting, setCommenting] = useState(false)
+  const [acting, setActing] = useState(false)
+  const [rejectOpen, setRejectOpen] = useState(false)
+  const [rejectReason, setRejectReason] = useState('')
+
+  const runAction = async (action: Action, reason?: string) => {
+    if (!detail || acting) return
+    setActing(true)
+    try {
+      const next = await feedbackApi.action(detail.uuid, action, reason)
+      onUpdated(next)
+      if (action === 'reject') {
+        setRejectOpen(false)
+        setRejectReason('')
+      }
+    } catch (err) {
+      const status = (err as { status?: number })?.status
+      toast(err instanceof Error ? err.message : 'Không thực hiện được hành động.', 'danger')
+      if (status === 409) onRetry(detail.uuid)
+    } finally {
+      setActing(false)
+    }
+  }
+
+  const submitComment = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!detail || !commentText.trim() || commenting) return
+    setCommenting(true)
+    try {
+      const created = await feedbackApi.comment(detail.uuid, commentText.trim())
+      setCommentText('')
+      onUpdated({
+        ...detail,
+        comment_count: detail.comment_count + 1,
+        comments: [...detail.comments, created],
+      })
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Không gửi được bình luận.', 'danger')
+    } finally {
+      setCommenting(false)
+    }
+  }
+
+  return (
+    <div className="grid gap-4">
+      <div>
+        <Button size="sm" variant="secondary" icon="chevronLeft" onClick={onBack}>Quay lại</Button>
+      </div>
+
+      {error ? (
+        <Notice tone="danger">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{error}</span>
+            <Button size="xs" variant="secondary" onClick={() => onRetry()}>Thử lại</Button>
+          </div>
+        </Notice>
+      ) : loading || !detail ? (
+        <div className={cx(surface, 'grid gap-3 p-5')}>
+          <Skeleton className="h-7 w-2/3"/>
+          <Skeleton className="h-24 w-full"/>
+        </div>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-[1fr_280px] lg:items-start">
+          {/* Header */}
+          <div className={cx(surface, 'p-4 sm:p-5 lg:col-start-1')}>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <h2 className="m-0 text-base font-semibold text-ink break-words sm:text-lg">{detail.title}</h2>
+              <span className="text-sm text-ink-3 tabular-nums">#{detail.number}</span>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-3">
+              <Avatar name={initials(detail.author.name)} seed={detail.author.uuid} size={22}/>
+              <span className="font-medium text-ink-2">{detail.author.name}</span>
+              <span>•</span>
+              <span>{fmtDate(detail.created_at)}</span>
+            </div>
+          </div>
+
+          {/* Right column (under header on narrow screens) */}
+          <aside className={cx(surface, 'grid gap-3 p-4 lg:col-start-2 lg:row-start-1 lg:row-span-2')}>
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge status={detail.status}/>
+              <Badge tone={KIND_TONE[detail.kind]} dot={false}>{KIND_LABEL[detail.kind]}</Badge>
+              {detail.closed && detail.status !== 'done' && detail.status !== 'rejected' && <Badge tone="neutral">Đã đóng</Badge>}
+            </div>
+            {detail.actions.length > 0 && (
+              <div className="grid gap-2 border-t border-line pt-3">
+                {detail.actions.map((act) => {
+                  const cfg = ACTION_BTN[act]
+                  return (
+                    <Button
+                      key={act}
+                      size="sm"
+                      variant={cfg.variant}
+                      disabled={acting}
+                      onClick={() => (act === 'reject' ? setRejectOpen(true) : void runAction(act))}
+                    >
+                      {cfg.label}
+                    </Button>
+                  )
+                })}
+              </div>
+            )}
+          </aside>
+
+          {/* Body, timeline & comment form */}
+          <div className="grid gap-4 lg:col-start-1">
+            <div className={cx(surface, 'p-4 sm:p-5')}>
+              <p className="m-0 text-sm text-ink whitespace-pre-wrap break-words">{detail.body}</p>
+            </div>
+
+            {detail.comments.length > 0 && (
+              <div className="grid gap-2.5">
+                {detail.comments.map((c) => (
+                  c.action === '' ? (
+                    <div key={c.uuid} className={cx(surface, 'p-4')}>
+                      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-ink-3">
+                        <Avatar name={initials(c.author.name)} seed={c.author.uuid} size={22}/>
+                        <span className="font-semibold text-ink">{c.author.name}</span>
+                        <span>•</span>
+                        <span>{fmtDate(c.created_at)}</span>
+                      </div>
+                      <p className="m-0 text-sm text-ink whitespace-pre-wrap break-words">{c.body}</p>
+                    </div>
+                  ) : (
+                    <div key={c.uuid} className="grid gap-1 px-2 py-1 text-xs text-ink-3">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-medium text-ink-2">{c.author.name}</span>
+                        <span>{ACTION_TEXT[c.action]}</span>
+                        <span>•</span>
+                        <span>{fmtDate(c.created_at)}</span>
+                      </div>
+                      {c.action === 'reject' && c.body && (
+                        <div className="rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink whitespace-pre-wrap break-words">
+                          Lý do: {c.body}
+                        </div>
+                      )}
+                    </div>
+                  )
+                ))}
+              </div>
+            )}
+
+            <form onSubmit={submitComment} className={cx(surface, 'grid gap-3 p-4')}>
+              <textarea
+                className={cx(control, 'h-auto min-h-[88px] py-2')}
+                maxLength={5000}
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                placeholder="Viết bình luận…"
+                disabled={commenting}
+              />
+              <div className="flex justify-end">
+                <Button type="submit" variant="primary" size="sm" busy={commenting} disabled={!commentText.trim() || commenting}>
+                  Bình luận
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {rejectOpen && (
+        <Modal onClose={() => { if (!acting) { setRejectOpen(false); setRejectReason('') } }} className="max-w-md">
+          <ModalHeader title="Từ chối góp ý" onClose={() => { if (!acting) { setRejectOpen(false); setRejectReason('') } }}/>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (rejectReason.trim()) void runAction('reject', rejectReason.trim())
+            }}
+            className="grid gap-4 p-5"
+          >
+            <label className="grid gap-1.5 text-xs font-medium text-ink-2">
+              <span>Lý do từ chối</span>
+              <textarea
+                className={cx(control, 'h-auto min-h-[110px] py-2')}
+                maxLength={5000}
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="Nhập lý do từ chối…"
+                disabled={acting}
+                autoFocus
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" disabled={acting} onClick={() => { setRejectOpen(false); setRejectReason('') }}>Hủy</Button>
+              <Button type="submit" variant="danger" busy={acting} disabled={!rejectReason.trim() || acting}>Xác nhận từ chối</Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </div>
+  )
+}

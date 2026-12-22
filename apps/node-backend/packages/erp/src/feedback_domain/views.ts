@@ -1,4 +1,4 @@
-// ADR-0176: Góp ý & Báo lỗi (backend API, phase 1).
+// ADR-0177: Góp ý & Báo lỗi (backend API, phase 1).
 import { randomUUID } from 'node:crypto'
 import { type Ctx, type ViewDef, apiError, atomic, currentDb, defineView, drfDateTime, notFound, now, permissionDenied } from '@mrerp/core'
 import { get_actor_employee } from '../people_domain/access.js'
@@ -144,7 +144,7 @@ async function issue_list(ctx: Ctx) {
   let page = 1
   if (q.page !== undefined && q.page !== '') {
     const n = Number(q.page)
-    if (!Number.isInteger(n) || n < 1) throw bad('Trang không hợp lệ')
+    if (!Number.isInteger(n) || n < 1 || n > 10000) throw bad('Trang không hợp lệ')
     page = n
   }
 
