@@ -14,6 +14,7 @@ async function openClock(page: Page, device: Device, createError?: [string, stri
     const key = { id: 'k', rawId: buf, type: 'public-key', response: { clientDataJSON: buf, authenticatorData: buf, signature: buf, userHandle: null } }
     Object.defineProperty(navigator, 'credentials', { value: { get: async () => key, create: async () => { if (createError) throw new DOMException(createError[1], createError[0]); return key } } })
     ;(window as any).PublicKeyCredential ??= function () {}
+    ;(window as any).PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = async () => true // the phone has a screen lock (ADR-0180)
   }, createError)
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url())
