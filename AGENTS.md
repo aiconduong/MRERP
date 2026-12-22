@@ -218,7 +218,7 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 
 **Cập nhật được duyệt 19/12/2026:** [ADR-0175](docs/decisions/0175-one-report-list-for-leaders.md): Leader và CEO xem báo cáo trong một danh sách chung (Chưa gửi / Đã gửi / Nghỉ, gộp Ads, Test và vị trí khác, có lọc theo vị trí); nhắc được cả người chưa gửi báo cáo không bắt buộc, lời nhắc không ghi hạn. Màn viết của nhân sự giữ nguyên.
 
-**Cập nhật được duyệt 22/12/2026:** [ADR-0177](docs/decisions/0177-feedback-and-bug-reports.md): thêm "Góp ý & Báo lỗi" cho mọi nhân sự; CEO duyệt theo quyền "Duyệt góp ý", quyền "Xử lý góp ý" đổi trạng thái; ai cũng thấy góp ý ngay khi gửi.
+**Cập nhật được duyệt 22/12/2026:** [ADR-0177](docs/decisions/0177-feedback-and-bug-reports.md): thêm "Góp ý & Báo lỗi" cho mọi nhân sự; CEO duyệt theo quyền "Duyệt góp ý", quyền "Xử lý góp ý" đổi trạng thái; mọi người chỉ thấy góp ý sau khi được duyệt (trước đó chỉ người gửi và người duyệt).
 
 **Cập nhật được duyệt 22/12/2026:** [ADR-0162](docs/decisions/0162-late-arrival-request.md): form Nghỉ / Đến muộn / Về sớm / Ra ngoài điền sẵn hôm nay và số phút (muộn 20; về sớm 30 và ra ngoài 15, cũng là mức ít nhất); ô Hành chính nhân sự lấy người từ bảng `leave_domain_hrfollower`; Chấm công có nút Xin đến muộn.
 

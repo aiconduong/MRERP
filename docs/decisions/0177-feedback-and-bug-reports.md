@@ -14,7 +14,7 @@
 Công ty chưa có kênh tập trung để nhân viên báo lỗi hoặc đề xuất cải thiện web trong hệ thống ERP.
 
 - **Đã chốt:**
-  - Mọi nhân sự đang làm việc (thử việc, chính thức) đều gửi và xem được toàn bộ góp ý ngay khi gửi; tên người gửi công khai.
+  - Mọi nhân sự đang làm việc (thử việc, chính thức) đều gửi được góp ý; tên người gửi công khai. **Đổi ngày 22/12/2026:** chỉ góp ý đã được duyệt (`approved`, `in_progress`, `done`) mới công khai với mọi người; bài `pending` và `rejected` chỉ người gửi và người có quyền Duyệt góp ý thấy (trả 404 với người khác). Bài `rejected` tự xóa hẳn (cùng bình luận, vote, tệp ảnh) sau 7 ngày kể từ lúc bị từ chối (`closed_at`).
   - Hai quyền mới trong ma trận phân quyền: **Duyệt góp ý** (`people_domain.review_feedback`, mặc định cấp cho CEO) và **Xử lý góp ý** (`people_domain.handle_feedback`, không cấp mặc định cho ai).
   - Duyệt / từ chối cần quyền Duyệt góp ý; chuyển Đang làm / Đã xong cần quyền Xử lý góp ý; từ chối bắt buộc ghi lý do và đóng bài; người gửi tự đóng/mở lại được bài của mình (trừ bài bị từ chối chỉ người có quyền duyệt mới mở lại được).
   - Chia 3 đợt: Đợt 1 (database, API, 2 quyền mới), Đợt 2 (màn danh sách, gửi góp ý, chi tiết), Đợt 3 (nút ▲ "Tôi cũng bị", ảnh đính kèm, thông báo).

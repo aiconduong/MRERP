@@ -392,7 +392,8 @@ function CreateFeedbackModal({
           />
         </label>
         <ImagePicker items={images.items} onAdd={images.addFiles} onRemove={images.remove} disabled={submitting}/>
-        <div className="flex justify-end pt-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <span className="text-xs text-ink-3">Góp ý chỉ hiện với mọi người sau khi được duyệt.</span>
           <Button type="submit" variant="primary" busy={submitting} disabled={!body.trim() || submitting}>Gửi góp ý</Button>
         </div>
       </form>
@@ -524,6 +525,7 @@ function FeedbackDetailView({
               <Badge tone={KIND_TONE[detail.kind]} dot={false}>{KIND_LABEL[detail.kind]}</Badge>
               {detail.closed && detail.status !== 'done' && detail.status !== 'rejected' && <Badge tone="neutral">Đã đóng</Badge>}
             </div>
+            {detail.status === 'rejected' && <p className="m-0 text-xs text-ink-3">Góp ý bị từ chối sẽ tự xóa sau 7 ngày.</p>}
             <Button
               size="sm"
               variant={detail.voted ? 'primary' : 'secondary'}

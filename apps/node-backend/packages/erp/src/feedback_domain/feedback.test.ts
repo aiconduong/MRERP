@@ -1,5 +1,5 @@
 // ADR-0177: Góp ý & Báo lỗi (feedback_domain) — phase 1 & 3a API, permissions, state transitions, filters, attachments.
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -8,6 +8,7 @@ import { pgliteDb } from '@mrerp/core'
 import { type TestApp, erpTestApp, makeEmployee, makeTeam, makeUser } from '../platform/testing.js'
 import { HANDLE_FEEDBACK } from '../people_domain/capabilities.js'
 import { seed_roles, sync_role_groups } from '../people_domain/roles.js'
+import { settings } from '../config/settings.js'
 import { register } from './urls.js'
 
 const B = '/api/v1/feedback'
@@ -85,7 +86,14 @@ describe('feedback_domain', () => {
     expect(p.closed).toBe(false)
     expect(p.author).toEqual({ uuid: emp.prob, name: 'Thử việc' })
 
-    await as('bob') // different team
+    // Pending issue is hidden from other teams until approved
+    await as('bob')
+    expect((await t.client.get(`${B}/`)).json.results.map((x: any) => x.uuid)).not.toContain(p.uuid)
+
+    await as('ceo')
+    expect((await t.client.post(`${B}/${p.uuid}/actions/`, { action: 'approve' })).status).toBe(200)
+
+    await as('bob') // different team sees after approval
     const list = await t.client.get(`${B}/`)
     expect(list.status).toBe(200)
     expect(list.json.results.map((x: any) => x.uuid)).toContain(p.uuid)
@@ -96,33 +104,39 @@ describe('feedback_domain', () => {
     const issue = await create()
     const id = issue.uuid
 
-    // Non-reviewer cannot approve/reject; non-handler cannot start/done; non-author cannot close
+    // Pending issue: outsider & handler-only get 404
+    await as('bob')
+    for (const action of ['approve', 'start', 'done', 'close']) {
+      expect((await t.client.post(`${B}/${id}/actions/`, { action })).status, action).toBe(404)
+    }
+    await as('handler')
+    expect((await t.client.post(`${B}/${id}/actions/`, { action: 'approve' })).status).toBe(404)
+
+    // CEO approves -> now public: bob gets 403 on all actions, handler gets 403 on approve/reject
+    await as('ceo')
+    let res = await t.client.post(`${B}/${id}/actions/`, { action: 'approve' })
+    expect(res.status).toBe(200)
+    expect(res.json.status).toBe('approved')
+
     await as('bob')
     for (const action of ['approve', 'start', 'done', 'close']) {
       expect((await t.client.post(`${B}/${id}/actions/`, { action })).status, action).toBe(403)
     }
     expect((await t.client.post(`${B}/${id}/actions/`, { action: 'reject', reason: 'no' })).status).toBe(403)
 
-    // Handler cannot approve/reject, and cannot start while pending (409)
-    await as('handler')
-    expect((await t.client.post(`${B}/${id}/actions/`, { action: 'approve' })).status).toBe(403)
-    const startPending = await t.client.post(`${B}/${id}/actions/`, { action: 'start' })
-    expect(startPending.status).toBe(409)
-    expect(startPending.json.code).toBe('conflict')
-
-    // CEO approves -> handler starts -> handler done (closed) -> author reopens -> status becomes approved
-    await as('ceo')
-    let res = await t.client.post(`${B}/${id}/actions/`, { action: 'approve' })
-    expect(res.status).toBe(200)
-    expect(res.json.status).toBe('approved')
-
     // Approving again -> 409
+    await as('ceo')
     expect((await t.client.post(`${B}/${id}/actions/`, { action: 'approve' })).status).toBe(409)
 
     await as('handler')
+    expect((await t.client.post(`${B}/${id}/actions/`, { action: 'approve' })).status).toBe(403)
     res = await t.client.post(`${B}/${id}/actions/`, { action: 'start' })
     expect(res.status).toBe(200)
     expect(res.json.status).toBe('in_progress')
+    // Starting again while in_progress -> 409
+    const startAgain = await t.client.post(`${B}/${id}/actions/`, { action: 'start' })
+    expect(startAgain.status).toBe(409)
+    expect(startAgain.json.code).toBe('conflict')
 
     res = await t.client.post(`${B}/${id}/actions/`, { action: 'done' })
     expect(res.status).toBe(200)
@@ -157,7 +171,7 @@ describe('feedback_domain', () => {
     await as('anna')
     expect((await t.client.post(`${B}/${issue2.uuid}/actions/`, { action: 'reopen' })).status).toBe(403)
     await as('handler')
-    expect((await t.client.post(`${B}/${issue2.uuid}/actions/`, { action: 'reopen' })).status).toBe(403)
+    expect((await t.client.post(`${B}/${issue2.uuid}/actions/`, { action: 'reopen' })).status).toBe(404)
 
     await as('ceo')
     const reo = await t.client.post(`${B}/${issue2.uuid}/actions/`, { action: 'reopen' })
@@ -180,7 +194,11 @@ describe('feedback_domain', () => {
   it('filters by state, kind, mine, literal q, pagination, and counts', async () => {
     await as('anna')
     const a1 = await create({ kind: 'bug', title: 'Lỗi 100% ở bảng', body: 'Chi tiết' })
-    await create({ kind: 'improvement', title: 'Góp ý foo_bar', body: 'Nội dung' })
+    const a2 = await create({ kind: 'improvement', title: 'Góp ý foo_bar', body: 'Nội dung' })
+    await as('ceo')
+    await t.client.post(`${B}/${a1.uuid}/actions/`, { action: 'approve' })
+    await t.client.post(`${B}/${a2.uuid}/actions/`, { action: 'approve' })
+    await as('anna')
     await t.client.post(`${B}/${a1.uuid}/actions/`, { action: 'close' })
 
     await as('bob')
@@ -225,9 +243,9 @@ describe('feedback_domain', () => {
     // Author on pending: can close
     expect((await t.client.get(`${B}/${issue.uuid}/`)).json.actions).toEqual(['close'])
 
-    // Other user on pending: no actions
+    // Other user on pending: 404 (not public yet)
     await as('bob')
-    expect((await t.client.get(`${B}/${issue.uuid}/`)).json.actions).toEqual([])
+    expect((await t.client.get(`${B}/${issue.uuid}/`)).status).toBe(404)
 
     // Reviewer (CEO) on pending: approve, reject
     await as('ceo')
@@ -281,7 +299,10 @@ describe('feedback_domain', () => {
     expect(att.size).toBe(GIF_BYTES.length)
     expect(att.url).toBe(`${B}/attachments/${att.uuid}/download/`)
 
-    // Another active employee can download exact bytes
+    await as('ceo')
+    await t.client.post(`${B}/${created.json.uuid}/actions/`, { action: 'approve' })
+
+    // Another active employee can download exact bytes once approved
     await as('bob')
     const dl = await t.client.get(att.url)
     expect(dl.status).toBe(200)
@@ -305,7 +326,7 @@ describe('feedback_domain', () => {
     expect(c.json.attachments).toHaveLength(1)
 
     const detail = await t.client.get(`${B}/${created.json.uuid}/`)
-    expect(detail.json.comments[0].attachments).toHaveLength(1)
+    expect(detail.json.comments[1].attachments).toHaveLength(1)
     expect((await t.client.get(c.json.attachments[0].url)).status).toBe(200)
   })
 
@@ -335,6 +356,10 @@ describe('feedback_domain', () => {
     await as('anna')
     const i1 = await create({ title: 'Ít người gặp' })
     const i2 = await create({ title: 'Nhiều người gặp' })
+    await as('ceo')
+    await t.client.post(`${B}/${i1.uuid}/actions/`, { action: 'approve' })
+    await t.client.post(`${B}/${i2.uuid}/actions/`, { action: 'approve' })
+    await as('anna')
     expect(i1.vote_count).toBe(0)
     expect(i1.voted).toBe(false)
 
@@ -360,6 +385,8 @@ describe('feedback_domain', () => {
     // Wait: i2 was created after i1, so let's vote i1 by bob & prob so i1 has 2 votes? Even simpler: i2 has 2, create i3 (newest, 0 votes)
     await as('anna')
     const i3 = await create({ title: 'Mới nhất 0 vote' })
+    await as('ceo')
+    await t.client.post(`${B}/${i3.uuid}/actions/`, { action: 'approve' })
     await as('bob')
     const byNew = await t.client.get(`${B}/?sort=new`)
     expect(byNew.json.results.map((x: any) => x.uuid)).toEqual([i3.uuid, i2.uuid, i1.uuid])
@@ -447,5 +474,98 @@ describe('feedback_domain', () => {
     await t.client.post(`${B}/${i2.uuid}/actions/`, { action: 'reject', reason: 'Không phù hợp' })
     expect(await notifs('anna')).toHaveLength(1)
     expect((await notifs('anna'))[0].body).toContain('Không phù hợp')
+  })
+
+  it('hides pending/rejected issues (404) from outsiders and handler-only, and scopes list counts and non-public comment notifications', async () => {
+    await as('anna')
+    const mp = multipart({ kind: 'bug', title: 'Chưa duyệt', body: 'Chi tiết' }, [{ name: 's.png', data: PNG_BYTES, type: 'image/png' }])
+    const pendingIssue = (await t.client.post(`${B}/`, mp.body, mp.headers)).json
+    const attUrl = pendingIssue.attachments[0].url
+
+    const pendingClosed = await create({ title: 'Tự đóng khi chờ duyệt' })
+    await t.client.post(`${B}/${pendingClosed.uuid}/actions/`, { action: 'close' })
+
+    const rejectedIssue = await create({ title: 'Bị từ chối' })
+    await as('ceo')
+    await t.client.post(`${B}/${rejectedIssue.uuid}/actions/`, { action: 'reject', reason: 'Không làm' })
+
+    // Outsider (bob) and handler-only get 404 everywhere and see 0 counts
+    for (const k of ['bob', 'handler']) {
+      await as(k)
+      const openList = await t.client.get(`${B}/?state=open`)
+      expect(openList.json.open_count).toBe(0)
+      expect(openList.json.closed_count).toBe(0)
+      expect(openList.json.results).toHaveLength(0)
+
+      for (const id of [pendingIssue.uuid, pendingClosed.uuid, rejectedIssue.uuid]) {
+        expect((await t.client.get(`${B}/${id}/`)).status, `${k} detail`).toBe(404)
+        expect((await t.client.post(`${B}/${id}/comments/`, { body: 'hi' })).status, `${k} comment`).toBe(404)
+        expect((await t.client.post(`${B}/${id}/actions/`, { action: 'close' })).status, `${k} action`).toBe(404)
+        expect((await t.client.post(`${B}/${id}/vote/`, { voted: true })).status, `${k} vote`).toBe(404)
+      }
+      expect((await t.client.get(attUrl)).status, `${k} attachment`).toBe(404)
+    }
+
+    // Author and reviewer see pending/rejected; non-public comment notifies only author/reviewer
+    await as('anna')
+    expect((await t.client.get(`${B}/${pendingIssue.uuid}/`)).status).toBe(200)
+    expect((await t.client.get(`${B}/${rejectedIssue.uuid}/`)).status).toBe(200)
+
+    // Non-public comment: reviewer comments -> author notified; author replies -> reviewer (in priorCommenters) notified
+    await t.db.query('DELETE FROM dashboard_domain_notification')
+    await as('ceo')
+    await t.client.post(`${B}/${pendingIssue.uuid}/comments/`, { body: 'Cần thêm thông tin' })
+    expect((await t.db.query('SELECT recipient_id FROM dashboard_domain_notification WHERE target_uuid = $1', [pendingIssue.uuid])).rows.map(r => r.recipient_id)).toEqual([emp.anna])
+
+    await t.db.query('DELETE FROM dashboard_domain_notification')
+    await as('anna')
+    await t.client.post(`${B}/${pendingIssue.uuid}/comments/`, { body: 'Nhờ duyệt' })
+    expect((await t.db.query('SELECT recipient_id FROM dashboard_domain_notification WHERE target_uuid = $1', [pendingIssue.uuid])).rows.map(r => r.recipient_id)).toEqual([emp.ceo])
+
+    // Once approved, everyone sees it and can download attachment
+    await as('ceo')
+    await t.client.post(`${B}/${pendingIssue.uuid}/actions/`, { action: 'approve' })
+    await as('bob')
+    expect((await t.client.get(`${B}/${pendingIssue.uuid}/`)).status).toBe(200)
+    expect((await t.client.get(attUrl)).status).toBe(200)
+  })
+
+  it('purges rejected issues older than 7 days (with comments, votes, attachments, files) while keeping recent, reopened, and done issues', async () => {
+    await as('anna')
+    const m = multipart({ kind: 'bug', title: 'Từ chối cũ', body: 'Xóa' }, [{ name: 'old.png', data: PNG_BYTES, type: 'image/png' }])
+    const oldRej = (await t.client.post(`${B}/`, m.body, m.headers)).json
+    const keyRow = (await t.db.query<{ storage_key: string }>('SELECT storage_key FROM feedback_domain_attachment WHERE issue_id = $1', [oldRej.uuid])).rows[0]
+    const filePath = join(settings().MEDIA_ROOT, keyRow.storage_key)
+    expect(existsSync(filePath)).toBe(true)
+
+    const recentRej = await create({ title: 'Từ chối 6 ngày' })
+    const reopenedRej = await create({ title: 'Từ chối rồi mở lại' })
+    const oldDone = await create({ title: 'Đã xong 10 ngày' })
+
+    await as('ceo')
+    await t.client.post(`${B}/${oldRej.uuid}/actions/`, { action: 'reject', reason: 'Cũ' })
+    await t.client.post(`${B}/${recentRej.uuid}/actions/`, { action: 'reject', reason: 'Mới' })
+    await t.client.post(`${B}/${reopenedRej.uuid}/actions/`, { action: 'reject', reason: 'Mở lại' })
+    await t.client.post(`${B}/${reopenedRej.uuid}/actions/`, { action: 'reopen' })
+    await t.client.post(`${B}/${oldDone.uuid}/actions/`, { action: 'approve' })
+    await as('handler')
+    await t.client.post(`${B}/${oldDone.uuid}/actions/`, { action: 'done' })
+
+    await t.db.query(`UPDATE feedback_domain_issue SET closed_at = now() - interval '8 days' WHERE uuid = $1`, [oldRej.uuid])
+    await t.db.query(`UPDATE feedback_domain_issue SET closed_at = now() - interval '6 days' WHERE uuid = $1`, [recentRej.uuid])
+    await t.db.query(`UPDATE feedback_domain_issue SET closed_at = now() - interval '10 days' WHERE uuid = $1`, [oldDone.uuid])
+
+    await as('ceo')
+    await t.client.get(`${B}/?state=closed`)
+
+    const exists = async (id: string) => (await t.db.query('SELECT 1 FROM feedback_domain_issue WHERE uuid = $1', [id])).rows.length > 0
+    expect(await exists(oldRej.uuid)).toBe(false)
+    expect((await t.db.query('SELECT 1 FROM feedback_domain_comment WHERE issue_id = $1', [oldRej.uuid])).rows).toHaveLength(0)
+    expect((await t.db.query('SELECT 1 FROM feedback_domain_attachment WHERE issue_id = $1', [oldRej.uuid])).rows).toHaveLength(0)
+    expect(existsSync(filePath)).toBe(false)
+
+    expect(await exists(recentRej.uuid)).toBe(true)
+    expect(await exists(reopenedRej.uuid)).toBe(true)
+    expect(await exists(oldDone.uuid)).toBe(true)
   })
 })
