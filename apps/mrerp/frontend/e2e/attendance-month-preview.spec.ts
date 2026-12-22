@@ -43,7 +43,7 @@ for (const width of [1440, 390]) {
         window.$RefreshReg$ = () => {}; window.$RefreshSig$ = () => type => type; window.__vite_plugin_react_preamble_installed__ = true;
         const {default: React} = await import('/node_modules/.vite/deps/react.js');
         const {default: ReactDOM} = await import('/node_modules/.vite/deps/react-dom_client.js');
-        await import('/src/index.css'); await import('/src/App.css');
+        await import('/src/index.css'); await import('/src/App.css'); await import('/src/theme/tailwind.css');
         const {UnifiedAttendance} = await import('/src/leave/UnifiedAttendance.tsx');
         ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(UnifiedAttendance, {session: {employee_uuid: 'person-1', capabilities: ['leave_domain.import_attendance', 'leave_domain.view_company_attendance']}}));
       </script></body></html>` }))

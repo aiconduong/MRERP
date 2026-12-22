@@ -1,15 +1,19 @@
+import { JobCards, jobsOf, type Job } from './JobCards'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import type { Employee, Session, Team, TeamLeader } from '../types'
 import { CreateEmployeeModal } from './CreateEmployeeModal'
 import { EmployeeDrawer } from './EmployeeDrawer'
-import { CreateTeamForm, OrganizationChart } from './OrganizationViews'
-import { byRank, initials, matches } from './presentation'
+import { CreateTeamForm } from './OrganizationViews'
+import { OrgChart } from './OrgChart'
+import { byRank, initials, inTeam, marketsOf, matches, placesOf, teamMarkets, titleOf } from './presentation'
 import { AppIcon } from '../components/AppIcon'
-import './people.css'
+import { cx } from '../ui/tw'
+import { Avatar, AvatarStack, Badge, Button, EmptyState, Notice, PageHeader, SearchField, Segmented, Select, Skeleton, SortHeader, StatCard, surface, td, th, toast, type Sort } from '../ui/kit'
 
 type View = 'directory' | 'chart'
 type Status = '' | 'official' | 'probation'
+type SortKey = 'name' | 'joined' | 'status'
 
 // User 03/12/2026 (ADR-0129, phương án C): Nhân sự keeps "Danh bạ" (grouped by Team) and "Sơ đồ tổ chức" (a tree:
 // CEO → Team → people). The old "Team" tab moved into the chart, "Nhật ký" was removed, the profile opens as a dialog.
@@ -22,6 +26,7 @@ export function PeopleWorkspace({ session }: { session: Session }) {
   const canManage = capabilities.has('people_domain.manage_organization') && capabilities.has('people_domain.manage_membership')
   const canManageMembership = capabilities.has('people_domain.manage_membership')
   const canImportExport = capabilities.has('people_domain.import_export_employee')
+  // Prototype Phòng ban: display-only grouping. HR/CEO manage it; Leaders only see the grouping; Staff never ask.
   const [employees, setEmployees] = useState<Employee[]>([])
   const [teams, setTeams] = useState<Team[]>([])
   const [leaders, setLeaders] = useState<Record<string, TeamLeader[]>>({})
@@ -33,9 +38,16 @@ export function PeopleWorkspace({ session }: { session: Session }) {
   const [search, setSearch] = useState('')
   const [teamFilter, setTeamFilter] = useState('')
   const [status, setStatus] = useState<Status>('')
+  const [job, setJob] = useState<Job>('')
   const [error, setError] = useState('')
+  const [sort, setSort] = useState<Sort<SortKey>>(null)
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const fileInput = useRef<HTMLInputElement>(null)
-  const closeEmployee = useCallback(() => setSelected(null), [])
+  const searchInput = useRef<HTMLInputElement>(null)
+  // Counts every open, close and save, so an answer that arrives late never reopens or overwrites a newer profile.
+  const opening = useRef(0)
+  const [revision, setRevision] = useState(0)
+  const closeEmployee = useCallback(() => { opening.current += 1; setSelected(null) }, [])
 
   const loadLeaders = useCallback(async (items: Team[]) => {
     const entries = await Promise.all(items.map(async (team) => [team.uuid, await api.teamLeaders(team.uuid)] as const))
@@ -58,16 +70,40 @@ export function PeopleWorkspace({ session }: { session: Session }) {
 
   useEffect(() => { void load() }, [load])
 
+  // "/" jumps to search, as in most admin tools; ignored while typing in a field.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || target?.closest('input, textarea, select, [contenteditable=true]')) return
+      event.preventDefault(); searchInput.current?.focus()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   async function openEmployee(employee: Employee) {
+    // User 18/12/2026 ("hiện ra rất chậm"): the list row already carries the whole profile (same server projection), so
+    // the sheet opens at once; the server's copy replaces it when it differs.
+    const turn = ++opening.current
     setError('')
-    try { setSelected(await api.employee(employee.uuid)) }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'Không mở được hồ sơ.') }
+    setSelected(employee)
+    try {
+      const fresh = await api.employee(employee.uuid)
+      if (turn !== opening.current || JSON.stringify(fresh) === JSON.stringify(employee)) return
+      setSelected(fresh)
+      setRevision((value) => value + 1) // the form starts again from the newer data
+    } catch (reason) {
+      if (turn !== opening.current) return
+      const message = reason instanceof Error ? reason.message : 'Không mở được hồ sơ.'
+      if ([401, 403, 404].includes((reason as { status?: number }).status ?? 0)) { closeEmployee(); setError(message) }
+      toast(message, 'danger')
+    }
   }
 
   async function importCsv(file?: File) {
     if (!file) return
     setError('')
-    try { const result = await api.importEmployees(file); await load(); window.alert(`Đã tạo ${result.created} hồ sơ thử việc. Không tài khoản nào được tự động tạo.`) }
+    try { const result = await api.importEmployees(file); await load(); toast(`Đã tạo ${result.created} hồ sơ thử việc. Không tài khoản nào được tự động tạo.`) }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Không nhập được CSV.') }
     finally { if (fileInput.current) fileInput.current.value = '' }
   }
@@ -79,75 +115,147 @@ export function PeopleWorkspace({ session }: { session: Session }) {
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a'); link.href = url; link.download = 'mrerp-employees.csv'; link.click()
       URL.revokeObjectURL(url)
+      toast('Đã xuất danh bạ ra CSV.')
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Không xuất được CSV.') }
   }
 
   const term = search.trim().toLocaleLowerCase('vi')
+  const today = useMemo(() => new Date(), [])
+  const isNew = (item: Employee) => !!item.joined_on && (today.getTime() - new Date(item.joined_on).getTime()) / 86400000 <= 30
   const counts = useMemo(() => ({
     all: employees.length,
     official: employees.filter((item) => item.employment_status === 'official').length,
     probation: employees.filter((item) => item.employment_status === 'probation').length,
+    fresh: employees.filter(isNew).length,
+    noAccount: employees.filter((item) => item.has_account === false).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [employees])
-  const shown = employees.filter((item) => matches(item, term) && (!teamFilter || item.team === teamFilter) && (!status || item.employment_status === status))
+  const statusOrder: Record<string, number> = { probation: 0, official: 1, paused: 2, terminated: 3 }
+  const compare = (a: Employee, b: Employee) => {
+    if (!sort) return byRank(a, b)
+    const sign = sort.dir === 'asc' ? 1 : -1
+    if (sort.key === 'joined') return sign * ((a.joined_on ?? '9999').localeCompare(b.joined_on ?? '9999')) || byRank(a, b)
+    if (sort.key === 'status') return sign * ((statusOrder[a.employment_status ?? ''] ?? 9) - (statusOrder[b.employment_status ?? ''] ?? 9)) || byRank(a, b)
+    return sign * (a.display_name || a.employee_code).localeCompare(b.display_name || b.employee_code, 'vi')
+  }
+  const shown = employees.filter((item) => matches(item, term) && (!teamFilter || inTeam(item, teamFilter)) && (!status || item.employment_status === status) && (!job || jobsOf(item).includes(job)))
   const groups = [
-    ...teams.map((team) => ({ key: team.uuid, team, people: shown.filter((item) => item.team === team.uuid).sort(byRank) })),
-    { key: 'none', team: null as Team | null, people: shown.filter((item) => !item.team || !teams.some((team) => team.uuid === item.team)).sort(byRank) },
+    ...teams.filter((team) => !teamFilter || team.uuid === teamFilter).map((team) => ({ key: team.uuid, team, people: shown.filter((item) => inTeam(item, team.uuid)).sort(compare) })),
+    { key: 'none', team: null as Team | null, people: shown.filter((item) => !placesOf(item).some((place) => teams.some((team) => team.uuid === place.team))).sort(compare) },
   ].filter((group) => group.people.length > 0)
-  const leaderNames = (uuid: string) => (leaders[uuid] ?? []).map((link) => link.leader_name || link.leader_code).join(', ')
-  const kpis: [Status, string, number][] = [['', 'hồ sơ', counts.all], ['official', 'chính thức', counts.official], ['probation', 'thử việc', counts.probation]]
+  const leaderLinks = (uuid: string) => leaders[uuid] ?? []
+  const leaderNames = (uuid: string) => leaderLinks(uuid).map((link) => link.leader_name || link.leader_code).join(', ')
+  const filtered = !!(term || teamFilter || status || job)
+  const clearFilters = () => { setSearch(''); setTeamFilter(''); setStatus(''); setJob('') }
+  const toggleGroup = (key: string) => setCollapsed((current) => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next })
 
-  return <section className="pp">
-    <header className="pp-head">
-      <div className="pp-head__title">
-        <h1>Nhân sự</h1>
-        <div className="pp-kpis" role="group" aria-label="Lọc theo trạng thái">
-          {kpis.map(([key, label, value]) => <button key={label} type="button" aria-pressed={status === key} onClick={() => { setStatus(key); setView('directory') }}><b>{loading ? '–' : value}</b>{label}</button>)}
-          <span><b>{loading ? '–' : teams.length}</b>Team</span>
-        </div>
-      </div>
-      <div className="pp-head__tools">
-        <label className="pp-search"><AppIcon name="search" /><input aria-label="Tìm nhân sự" placeholder="Tìm theo tên hoặc mã" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-        {teams.length > 1 && <select className="pp-select" aria-label="Lọc theo Team" value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)}><option value="">Tất cả Team</option>{teams.map((team) => <option key={team.uuid} value={team.uuid}>{team.name}</option>)}</select>}
-        {canManage && <button className="secondary-button pp-btn" aria-expanded={creatingTeam} onClick={() => { setCreatingTeam((value) => !value); setView('chart') }}><AppIcon name="plus" />Thêm Team</button>}
-        {canCreate && <button className="primary-button pp-btn" onClick={() => setShowCreate(true)}><AppIcon name="plus" />Thêm nhân sự</button>}
-      </div>
-    </header>
+  const roleOf = (employee: Employee) => ['leader', 'ceo', 'manager'].includes(employee.rank ?? '') ? ({ leader: 'Leader', ceo: 'CEO', manager: 'Manager' } as Record<string, string>)[employee.rank ?? ''] : titleOf(employee)
+  const dateText = (value?: string | null) => value ? new Date(value).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : ''
+  const share = (value: number) => counts.all ? value / counts.all : 0
 
-    <div className="pp-bar">
-      <div className="pp-tabs" role="tablist" aria-label="Các chế độ xem Nhân sự">
-        <button role="tab" aria-selected={view === 'directory'} onClick={() => setView('directory')}>Danh bạ</button>
-        <button role="tab" aria-selected={view === 'chart'} onClick={() => setView('chart')}>Sơ đồ tổ chức</button>
+  return <section className="tw grid gap-5 pb-12">
+    <PageHeader title="Nhân sự" crumbs={['MRERP', 'Con người']}
+      actions={<>
+        {canManage && <Button variant="secondary" icon="plus" aria-expanded={creatingTeam} onClick={() => { setCreatingTeam((value) => !value); setView('chart') }}>Thêm Team</Button>}
+        {canCreate && <Button variant="primary" icon="plus" onClick={() => setShowCreate(true)}>Thêm nhân sự</Button>}
+      </>}/>
+
+    <div className="grid grid-cols-4 gap-4 max-xl:grid-cols-2 max-sm:gap-2.5">
+      <div className="contents" role="group" aria-label="Lọc theo trạng thái">
+        <StatCard icon="people" label="Tổng hồ sơ" srLabel="hồ sơ" tone="primary" loading={loading} value={counts.all} active={status === ''} onClick={() => { setStatus(''); setView('directory') }}
+          hint={loading ? ' ' : counts.fresh ? <><b className="font-semibold text-success">+{counts.fresh}</b> người vào trong 30 ngày</> : 'Không có người mới trong 30 ngày'}/>
+        <StatCard icon="check" label="Chính thức" srLabel="chính thức" tone="success" loading={loading} value={counts.official} share={share(counts.official)} active={status === 'official'} onClick={() => { setStatus('official'); setView('directory') }}
+          hint={`${Math.round(share(counts.official) * 100)}% tổng số`}/>
+        <StatCard icon="progress" label="Thử việc" srLabel="thử việc" tone="warning" loading={loading} value={counts.probation} share={share(counts.probation)} active={status === 'probation'} onClick={() => { setStatus('probation'); setView('directory') }}
+          hint={`${Math.round(share(counts.probation) * 100)}% tổng số`}/>
       </div>
-      {view === 'directory' && canImportExport && <div className="pp-csv">
-        <input ref={fileInput} className="visually-hidden" type="file" accept=".csv,text/csv" onChange={(event) => void importCsv(event.target.files?.[0])} />
-        <button className="secondary-button" onClick={() => fileInput.current?.click()}>Nhập CSV</button>
-        <button className="secondary-button" onClick={exportCsv}>Xuất CSV</button>
-      </div>}
+      <StatCard icon="building" label="Team" tone="info" loading={loading} value={teams.length}
+        hint={counts.noAccount ? `${counts.noAccount} người chưa có tài khoản` : 'Mọi người đều có tài khoản'}/>
     </div>
 
-    {error && <div className="pp-alert" role="alert">{error}</div>}
-    {creatingTeam && <CreateTeamForm onDone={async () => { setCreatingTeam(false); await load() }} onCancel={() => setCreatingTeam(false)} />}
+    <JobCards people={employees} loading={loading} value={job} onPick={(next) => { setJob(next); setView('directory') }}/>
+    {error && <Notice onClose={() => setError('')}>{error}</Notice>}
+    {creatingTeam && <div className="animate-pop-in"><CreateTeamForm onDone={async () => { setCreatingTeam(false); await load() }} onCancel={() => setCreatingTeam(false)} /></div>}
 
-    {view === 'directory' && <>
-      {/* User 04/12/2026: no "chờ xác nhận chính thức" box here; each profile still has its confirm button. */}
-      <section className="pp-dir" aria-label="Danh bạ" aria-busy={loading}>
-        {loading ? <div className="pp-empty">Đang tải danh bạ…</div> : groups.length === 0 ? <div className="pp-empty">Không có nhân sự phù hợp.</div>
-          : groups.map(({ key, team, people }) => <div className="pp-group" key={key} role="group" aria-label={team ? `Team ${team.name}` : 'Chưa vào Team'}>
-            <div className="pp-group__head"><strong>{team ? team.name : 'Chưa vào Team'}</strong><small>{people.length} người{team ? ` · Leader ${leaderNames(team.uuid) || 'chưa gán'}` : ''}</small></div>
-            {people.map((employee) => <button key={employee.uuid} className={`pp-row ${employee.can_promote ? 'pp-row--action' : ''}`} aria-pressed={selected?.uuid === employee.uuid} onClick={() => openEmployee(employee)}>
-              <span className="pp-person"><span className={`pp-avatar ${employee.rank === 'leader' ? 'pp-avatar--lead' : ''}`}>{initials(employee)}</span><span><strong>{employee.display_name || 'Chưa có họ tên'}</strong><small>{employee.employee_code}</small></span></span>
-              <span className="pp-cell">{['leader', 'ceo', 'manager'].includes(employee.rank ?? '') ? ({ leader: 'Leader', ceo: 'CEO', manager: 'Manager' } as Record<string, string>)[employee.rank ?? ''] : employee.job_title || 'Chưa có vị trí'}</span>
-              <span><b className={`pp-status pp-status--${employee.employment_status ?? 'neutral'}`}>{employee.employment_status_label ?? 'Trong phạm vi'}</b></span>
-              <span className="pp-go">{employee.can_promote ? 'Duyệt' : ''}<AppIcon name="chevronRight" /></span>
-            </button>)}
-          </div>)}
-      </section>
-    </>}
+    <div className={cx(surface, 'min-w-0 overflow-hidden')}>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Segmented label="Các chế độ xem Nhân sự" value={view} onChange={setView} options={[['directory', 'Danh bạ', 'people'], ['chart', 'Sơ đồ tổ chức', 'building']] as const}/>
+          <SearchField ref={searchInput} wrapperClassName="w-72 max-sm:w-full" aria-label="Tìm nhân sự" placeholder="Tìm theo tên, mã hoặc vị trí" shortcut="/" value={search} onChange={(event) => setSearch(event.target.value)}/>
+          {teams.length > 1 && <Select aria-label="Lọc theo Team" value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)} className="w-44"><option value="">Tất cả Team</option>{teams.map((team) => <option key={team.uuid} value={team.uuid}>{team.name}</option>)}</Select>}
+          {filtered && <Button variant="ghost" size="sm" icon="close" onClick={clearFilters}>Xóa lọc</Button>}
+        </div>
+        {view === 'directory' && canImportExport && <div className="flex items-center gap-2">
+          <input ref={fileInput} className="visually-hidden" type="file" accept=".csv,text/csv" onChange={(event) => void importCsv(event.target.files?.[0])} />
+          <Button size="sm" icon="upload" onClick={() => fileInput.current?.click()}>Nhập CSV</Button>
+          <Button size="sm" icon="download" onClick={exportCsv}>Xuất CSV</Button>
+        </div>}
+      </div>
 
-    {view === 'chart' && (loading ? <div className="pp-empty pp-empty--panel">Đang dựng sơ đồ…</div>
-      : <OrganizationChart teams={teams} employees={employees} leaders={leaders} search={term} teamFilter={teamFilter} selectedUuid={selected?.uuid ?? ''} currentEmployeeUuid={session.employee_uuid ?? ''} canManage={canManage} onLeadersChanged={() => loadLeaders(teams)} onTeamChanged={load} onSelectEmployee={openEmployee} />)}
+      {view === 'directory' && <section aria-label="Danh bạ" aria-busy={loading} className="min-h-80 overflow-auto md:max-h-[calc(100vh-330px)]">
+        <table className="w-full border-separate md:min-w-[860px] border-spacing-0">
+          <thead><tr>
+            <SortHeader label="Nhân sự" column="name" sort={sort} onSort={setSort} className="w-[30%] pl-5"/>
+            <th scope="col" className={cx(th, 'max-md:hidden')}>Vị trí</th>
+            <th scope="col" className={cx(th, 'max-lg:hidden')}>Thị trường · Mã Ads</th>
+            <SortHeader label="Ngày vào" column="joined" sort={sort} onSort={setSort} className="max-md:hidden"/>
+            <th scope="col" className={cx(th, 'max-md:hidden')}>Tài khoản</th>
+            <SortHeader label="Trạng thái" column="status" sort={sort} onSort={setSort}/>
+            <th scope="col" className={cx(th, 'w-12 max-md:hidden')}><span className="sr-only">Mở</span></th>
+          </tr></thead>
+          {loading ? <tbody>{Array.from({ length: 8 }, (_, index) => <tr key={index}>
+              <td className={cx(td, 'pl-5')}><span className="flex items-center gap-3"><Skeleton className="size-8 rounded-full"/><span className="grid gap-1.5"><Skeleton className="h-3 w-36"/><Skeleton className="h-2.5 w-16"/></span></span></td>
+              {['w-24', 'w-28', 'w-20', 'w-16', 'w-20', ''].map((width, cell) => <td key={cell} className={td}>{width && <Skeleton className={cx('h-3', width)}/>}</td>)}
+            </tr>)}</tbody>
+            : groups.length === 0 ? <tbody><tr><td colSpan={7}><EmptyState title={filtered ? 'Không có nhân sự phù hợp' : 'Chưa có nhân sự'} description={filtered ? 'Thử đổi từ khóa, Team hoặc trạng thái đang lọc.' : 'Thêm người đầu tiên để bắt đầu danh bạ.'}
+                action={filtered ? <Button size="sm" onClick={clearFilters}>Xóa bộ lọc</Button> : canCreate ? <Button size="sm" variant="primary" icon="plus" onClick={() => setShowCreate(true)}>Thêm nhân sự</Button> : undefined}/></td></tr></tbody>
+            : groups.map(({ key, team, people }) => {
+              const open = !collapsed.has(key)
+              const links = team ? leaderLinks(team.uuid) : []
+              return <tbody key={key} role="group" aria-label={team ? `Team ${team.name}` : 'Chưa vào Team'}>
+                <tr><td colSpan={7} className="sticky top-10 z-[1] border-b border-line bg-surface px-5 py-2">
+                  <div className="flex items-center gap-3">
+                    <button type="button" aria-expanded={open} aria-label={`${open ? 'Thu gọn' : 'Mở'} ${team ? team.name : 'Chưa vào Team'}`} onClick={() => toggleGroup(key)} className="grid size-6 cursor-pointer place-items-center rounded-md! text-ink-3 hover:bg-surface-2 hover:text-ink"><span className={cx('transition-transform duration-150', open && 'rotate-90')}><AppIcon name="chevronRight" size={14}/></span></button>
+                    <strong className="text-[13px] font-semibold text-ink">{team ? team.name : 'Chưa vào Team'}</strong>
+                    <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-2 tabular-nums ring-1 ring-line ring-inset">{people.length}</span>
+                    {team && <span className="ml-auto flex items-center gap-2 text-xs text-ink-3">{links.length > 0 && <AvatarStack people={links.map((link) => ({ name: (link.leader_name || link.leader_code || '?').split(' ').map((part) => part[0]).join('').slice(-2).toUpperCase(), seed: link.leader_code || link.leader_name || '' }))}/>}<span className="max-sm:hidden">Leader {leaderNames(team.uuid) || 'chưa gán'}</span></span>}
+                  </div>
+                </td></tr>
+                {open && people.map((employee) => {
+                  const picked = selected?.uuid === employee.uuid
+                  const also = !!team && employee.team !== team.uuid // their main Team lists them too
+                  // User 18/12/2026 ("bấm không hiện"): the row itself takes the press. A press area stretched from the button shrank
+                  // while pressed (skins.css moves a pressed button by 1px), so a press beside the name was lost.
+                  return <tr key={employee.uuid} onClick={() => openEmployee(employee)} className={cx('group relative cursor-pointer transition-colors duration-100 hover:bg-surface-2', picked && 'bg-primary-transparent hover:bg-primary-transparent')}>
+                    <td className={cx(td, 'pl-5 max-md:pl-4')}>
+                      <button type="button" aria-pressed={picked} className="flex min-w-0 cursor-pointer items-center gap-3 text-left outline-none after:pointer-events-none after:absolute after:inset-0 after:content-[''] focus-visible:after:shadow-[inset_0_0_0_2px_var(--color-primary)]">
+                        <Avatar name={initials(employee)} seed={employee.employee_code} size={34}/>
+                        <span className="grid min-w-0">
+                          <span className="flex items-center gap-1.5"><strong className="truncate text-sm font-semibold text-ink">{employee.display_name || 'Chưa có họ tên'}</strong>{isNew(employee) && <span className="rounded bg-primary-transparent px-1.5 text-[10px] font-semibold tracking-wide text-primary uppercase">Mới</span>}{also && <span className="rounded bg-surface-2 px-1.5 text-[10.5px] font-semibold text-ink-2 ring-1 ring-line ring-inset" title={`Team chính: ${employee.team_name}`}>Kiêm</span>}</span>
+                          <small className="font-mono text-xs text-ink-3">{employee.employee_code}</small>
+                        </span>
+                      </button>
+                    </td>
+                    <td className={cx(td, 'max-md:hidden')}>{roleOf(employee) ? <span className={cx('truncate', ['leader', 'ceo', 'manager'].includes(employee.rank ?? '') && 'font-medium text-ink')}>{roleOf(employee)}</span> : <span className="text-ink-3">—</span>}</td>
+                    <td className={cx(td, 'max-lg:hidden')}>{marketsOf(employee).length || employee.ads_code ? <span className="flex items-center gap-1.5">{marketsOf(employee).length > 0 && <span>{marketsOf(employee).join(' + ')}</span>}{employee.ads_code && <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs text-ink ring-1 ring-line ring-inset">{employee.ads_code}</code>}</span> : <span className="text-ink-3">—</span>}</td>
+                    <td className={cx(td, 'tabular-nums max-md:hidden')}>{dateText(employee.joined_on) || <span className="text-ink-3">—</span>}</td>
+                    <td className={cx(td, 'max-md:hidden')}>{employee.has_account === false ? <span className="text-ink-3">Chưa cấp</span> : employee.account_active === false ? <Badge tone="locked">Đã khóa</Badge> : <span className="inline-flex items-center gap-1.5 text-ink-2"><span className="size-1.5 rounded-full bg-success"/>Hoạt động</span>}</td>
+                    <td className={td}><span className="flex items-center gap-2"><Badge tone={employee.employment_status ?? 'neutral'}>{employee.employment_status_label ?? 'Trong phạm vi'}</Badge>{employee.can_promote && <span className="text-xs font-medium text-primary max-sm:hidden">Duyệt</span>}</span></td>
+                    <td className={cx(td, 'pr-4 text-right max-md:hidden')}><span className="inline-grid size-7 place-items-center rounded-md text-ink-3 transition-colors group-hover:bg-surface group-hover:text-ink group-hover:shadow-xs"><AppIcon name="chevronRight" size={16}/></span></td>
+                  </tr>
+                })}
+              </tbody>
+            })}
+        </table>
+      </section>}
+      {view === 'directory' && !loading && <footer className="flex items-center justify-between gap-3 px-5 py-2.5 text-xs text-ink-3"><span>Hiển thị <b className="font-semibold text-ink-2 tabular-nums">{shown.length}</b> / {counts.all} hồ sơ</span><span className="max-sm:hidden">Bấm <kbd className="rounded border border-line bg-surface-2 px-1 font-sans">/</kbd> để tìm nhanh</span></footer>}
 
-    {showCreate && <CreateEmployeeModal teams={teams} onClose={() => setShowCreate(false)} onCreated={async (employee) => { setShowCreate(false); await load(); setSelected(employee) }} />}
-    {selected && <EmployeeDrawer employee={selected} teams={teams} canEdit={canEdit} canPromote={canPromote} canManageMembership={canManageMembership} onClose={closeEmployee} onChanged={async () => { const refreshed = await api.employee(selected.uuid); setSelected(refreshed); await load() }} />}
+      {view === 'chart' && <div className="p-4">{loading ? <div className="grid gap-3 p-6"><Skeleton className="mx-auto h-9 w-40 rounded-full"/><div className="grid grid-cols-3 gap-3 max-md:grid-cols-1">{[0, 1, 2].map((item) => <Skeleton key={item} className="h-40 rounded-xl"/>)}</div></div>
+        // ADR-0147 (09/12/2026): Thị trường → Nhóm → khối → people, four views; replaces the ADR-0142 market tree.
+        : <OrgChart teams={teams} employees={employees} leaders={leaders} search={term} teamFilter={teamFilter} selectedUuid={selected?.uuid ?? ''} currentEmployeeUuid={session.employee_uuid ?? ''} canManage={canManage} onLeadersChanged={() => loadLeaders(teams)} onTeamChanged={load} onSelectEmployee={(employee) => void openEmployee(employee)} />}</div>}
+    </div>
+
+    {showCreate && <CreateEmployeeModal teams={teams} onClose={() => setShowCreate(false)} onCreated={async (employee) => { setShowCreate(false); await load(); setSelected(employee); toast('Đã tạo hồ sơ nhân sự.') }} />}
+    {selected && <EmployeeDrawer key={`${selected.uuid}:${revision}`} employee={selected} teams={teams} teamMarket={teamMarkets(employees)} canEdit={canEdit} canPromote={canPromote} canManageMembership={canManageMembership} onClose={closeEmployee} onChanged={async () => { const turn = ++opening.current; const refreshed = await api.employee(selected.uuid); if (turn === opening.current) setSelected(refreshed); await load() }} />}
   </section>
 }

@@ -1,0 +1,16 @@
+/*
+ * crm-ops bridge (local Dreams + Tailwind branch). The CRM shell styles bare elements unlayered
+ * (crm-app.css: `.crm-app button`, `.crm-app input`, `.crm-app th` …; index.css: `button{border-radius}`), and an
+ * unlayered rule beats every Tailwind utility. Inside a rewritten CRM screen (root carries data-kit="crm-ops") every
+ * element is rolled back to the layered cascade — the scoped preflight plus the utilities on the element — so the
+ * kit classes are the only styling. A legacy block still nested in a rewritten screen opts out with .crm-legacy
+ * (scope boundary); a rewritten piece inside it starts its own scope again. Pseudo-elements are reset too, so legacy
+ * ::before dots on kept marker classes (.wc-state, .cx-state…) disappear. SVG keeps its presentation attributes.
+ * `:not(#\#)` lifts the reset above any class-based legacy rule (e.g. `.crm-app .ow-table td`).
+ */
+@scope ([data-kit=crm-ops]) to (.crm-legacy) {
+  :scope:not(#\#),
+  :not(svg, svg *):not(#\#),
+  :not(svg, svg *):not(#\#)::before,
+  :not(svg, svg *):not(#\#)::after { all: revert-layer; }
+}

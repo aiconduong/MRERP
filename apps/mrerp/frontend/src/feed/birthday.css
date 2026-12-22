@@ -1,0 +1,25 @@
+/* User 16/12/2026: on the viewer's own calendar day, the birthday person is framed and moved to the top of Sinh nhật. */
+.bd-today {
+  position: relative;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background:
+    linear-gradient(var(--color-surface), var(--color-surface)) padding-box,
+    linear-gradient(115deg, #ff5fa2, #ffb347, #ffd84d, #6cc6ff, #b48cff, #ff5fa2) border-box;
+  background-size: 100% 100%, 300% 100%;
+  box-shadow: 0 2px 10px color-mix(in srgb, #ff5fa2 22%, transparent);
+  animation: bd-shimmer 7s linear infinite;
+}
+.bd-today::after {
+  content: '🎂';
+  position: absolute;
+  top: -11px;
+  right: 10px;
+  font-size: 16px;
+  line-height: 1;
+  filter: drop-shadow(0 1px 1px color-mix(in srgb, var(--color-ink) 25%, transparent));
+}
+@keyframes bd-shimmer { to { background-position: 0 0, 300% 0; } }
+@media (prefers-reduced-motion: reduce) { .bd-today { animation: none; } }
+/* Pink text that stays readable: darker on light themes, lighter on dark themes (mixes toward the theme's ink). */
+.bd-today .bd-ink { color: color-mix(in srgb, var(--color-pink) 62%, var(--color-ink)); }

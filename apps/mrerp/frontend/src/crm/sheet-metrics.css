@@ -1,4 +1,8 @@
-.sheet-import { margin: 12px 0; padding: 20px; border: 1px solid var(--line, #d9d9cf); background: var(--surface, #fff); }
+/* kit-layered */
+/* Local Dreams + Tailwind branch: layered under Tailwind utilities and retuned to the kit tokens, so the rule set
+   works inside rewritten (data-kit) panels and follows dark mode. */
+@layer components {
+.sheet-import { margin: 12px 0; padding: 20px; border: 1px solid var(--color-line); background: var(--surface, var(--color-surface)); }
 .sheet-import-heading, .sheet-import-filters, .sheet-source-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .sheet-import-heading { justify-content: space-between; }
 .sheet-import h2, .sheet-import h3 { margin: 0 0 8px; }
@@ -24,5 +28,7 @@
   .crm-app .ads-report-footer > div { flex-wrap: wrap; }
 }
 
-.sheet-selected-file { padding: 14px; background: var(--mineral, #f4f4f6); overflow-wrap: anywhere; }
-.sheet-import input[type=checkbox] { accent-color: #45474d; }
+.sheet-selected-file { padding: 14px; background: var(--color-surface-2); overflow-wrap: anywhere; }
+.sheet-import input[type=checkbox] { accent-color: var(--color-ink-2); }
+
+}

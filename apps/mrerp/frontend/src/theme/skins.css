@@ -1,0 +1,212 @@
+/* User 16/12/2026 ("sửa cả hệ thống như thế này", bộ giao diện bàn giao + ảnh mẫu): the gear picks
+     html[data-ui]       basic | inv (Invenza) | nex (Nexora)   — Basic is the look before that day, untouched;
+     html[data-palette]  goc (each look's own colour) | vd (Vàng đen, MR ECOM) | bien (Xanh biển);
+     html[data-theme]    light | dark (the gear's Sáng / Tối / Theo hệ thống resolves to one of these).
+   Loaded last. Everything goes through the shared tokens (tailwind.css @theme) and the legacy variables, so each
+   module follows without being edited. Utilities sit in a layer, so these plain rules win without !important.
+   Accent text on a light page must stay readable: --brand is the fill, --brand-ink the text colour, --on-brand the
+   text on a filled control (dark on yellow, dark on the light accents of dark mode). */
+
+:root { --on-primary: #fff; }
+
+/* ---------- 1. Neutrals of each look ---------- */
+:root[data-ui=inv] {
+  --color-canvas: #F7F9FB; --color-surface: #FFFFFF; --color-surface-2: #F5F7FA; --color-ink: #17212B; --color-ink-2: #5B6B7F; --color-ink-3: #94A3B8;
+  --color-line: #E8EDF1; --color-line-2: #D5DDE5; --color-title: #0F172A; --color-default: #5B6B7F; --color-border-color: #E8EDF1; --color-light: #F1F5F9;
+  --radius-card: 16px; --radius-ctl: 10px;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, .04), 0 1px 3px rgba(15, 23, 42, .04);
+}
+:root[data-ui=inv][data-theme=dark] {
+  --color-canvas: #0F172A; --color-surface: #1E293B; --color-surface-2: #243247; --color-ink: #E2E8F0; --color-ink-2: #94A3B8; --color-ink-3: #64748B;
+  --color-line: #334155; --color-line-2: #475569; --color-title: #F8FAFC; --color-default: #94A3B8; --color-border-color: #334155; --color-light: #273449;
+}
+:root[data-ui=nex] {
+  --color-canvas: #FAFAFA; --color-surface: #FFFFFF; --color-surface-2: #F4F4F5; --color-ink: #18181B; --color-ink-2: #71717A; --color-ink-3: #A1A1AA;
+  --color-line: #E8E8EB; --color-line-2: #D4D4D8; --color-title: #09090B; --color-default: #71717A; --color-border-color: #E8E8EB; --color-light: #F4F4F5;
+  --radius-card: 14px; --radius-ctl: 8px;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, .04);
+}
+:root[data-ui=nex][data-theme=dark] {
+  --color-canvas: #141414; --color-surface: #171717; --color-surface-2: #202022; --color-ink: #E7E7EA; --color-ink-2: #A1A1AA; --color-ink-3: #71717A;
+  --color-line: #2B2B2E; --color-line-2: #3F3F46; --color-title: #FAFAFA; --color-default: #A1A1AA; --color-border-color: #2B2B2E; --color-light: #202022;
+}
+/* Vàng đen warms the neutrals of whichever look carries it. */
+:root[data-palette=vd]:not([data-theme=dark]) {
+  --color-canvas: #F8F7F3; --color-surface-2: #FAF8F2; --color-ink: #231F20; --color-ink-2: #6C655B; --color-ink-3: #A39B8E;
+  --color-line: #E9E5DA; --color-line-2: #D9D3C4; --color-title: #191516; --color-default: #6C655B; --color-border-color: #E9E5DA; --color-light: #F3F0E8;
+}
+:root[data-palette=vd][data-theme=dark] {
+  --color-canvas: #0F0D0C; --color-surface: #1A1716; --color-surface-2: #241F1D; --color-ink: #EFE9DD; --color-ink-2: #A89F92; --color-ink-3: #7A7166;
+  --color-line: #332D29; --color-line-2: #463E38; --color-title: #FFFAF0; --color-default: #A89F92; --color-border-color: #332D29; --color-light: #241F1D;
+}
+
+/* ---------- 2. Accent of each look and colour ---------- */
+:root[data-ui=inv] { --brand: #15804F; --brand-hover: #106B42; --brand-ink: #15804F; --brand-soft: #EAF6EF; --on-brand: #fff; }
+:root[data-ui=inv][data-theme=dark] { --brand: #34D38C; --brand-hover: #5EE0A6; --brand-ink: #34D38C; --brand-soft: #123527; --on-brand: #06281A; }
+:root[data-ui=nex] { --brand: #18181B; --brand-hover: #000; --brand-ink: #18181B; --brand-soft: #F4F4F5; --on-brand: #fff; }
+:root[data-ui=nex][data-theme=dark] { --brand: #E7E7EA; --brand-hover: #fff; --brand-ink: #FAFAFA; --brand-soft: #27272A; --on-brand: #18181B; }
+:root[data-palette=vd] { --brand: #FEC90A; --brand-hover: #EBB600; --brand-ink: #7A5A00; --brand-soft: #FFF5CF; --on-brand: #231F20; }
+:root[data-palette=vd][data-theme=dark] { --brand: #FEC90A; --brand-hover: #FFD640; --brand-ink: #FEC90A; --brand-soft: #3A2F08; --on-brand: #231F20; }
+:root[data-palette=bien] { --brand: #2563EB; --brand-hover: #1D4ED8; --brand-ink: #1D4ED8; --brand-soft: #EAF0FE; --on-brand: #fff; --color-secondary: #0E7490; }
+:root[data-palette=bien][data-theme=dark] { --brand: #60A5FA; --brand-hover: #93C5FD; --brand-ink: #60A5FA; --brand-soft: #172A46; --on-brand: #0B1730; }
+
+/* Every look except Basic + Màu gốc points the shared tokens and the legacy variables at the accent above. */
+:root:is([data-ui=inv], [data-ui=nex], [data-palette=vd], [data-palette=bien]) {
+  --color-primary: var(--brand); --color-primary-hover: var(--brand-hover); --color-primary-transparent: var(--brand-soft); --on-primary: var(--on-brand);
+  --color-primary-ink: var(--brand-ink);
+  --shadow-ring: 0 0 0 4px color-mix(in srgb, var(--brand) 18%, transparent);
+}
+:root:is([data-ui=inv], [data-ui=nex], [data-palette=vd], [data-palette=bien]),
+:root:is([data-ui=inv], [data-ui=nex], [data-palette=vd], [data-palette=bien]) :is(.crm-app, .fd, .rewards-store, .cx-workspace) {
+  --accent: var(--brand-ink); --accent-soft: var(--brand-soft); --focus: var(--brand); --yellow: var(--brand-ink); --lime: var(--brand-ink);
+  --sel-bg: var(--brand-soft); --mint: var(--brand-soft);
+  --fd-yellow: var(--brand-ink); --rw-yellow: var(--brand-ink); --rw-yellow-soft: var(--brand-soft); --cx-accent: var(--brand-ink); --cx-accent-bg: var(--brand-soft);
+}
+/* Legacy neutrals follow the look too (dreams-skin.css sets them on :root and again on .crm-app). */
+:root:is([data-ui=inv], [data-ui=nex], [data-palette=vd]),
+:root:is([data-ui=inv], [data-ui=nex], [data-palette=vd]) .crm-app {
+  --ink: var(--color-ink); --ink-2: var(--color-ink-2); --muted: var(--color-ink-2); --faint: var(--color-ink-3);
+  --line: var(--color-line); --line-2: var(--color-line-2); --border: var(--color-line);
+  --paper: var(--color-surface); --mineral: var(--color-surface-2); --head-bg: var(--color-surface-2); --hover: var(--color-surface-2);
+}
+/* ---------- 3. Fonts ---------- */
+:root[data-ui=inv], :root[data-ui=inv] :is(.crm-app, .fd) { --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
+
+/* ---------- 4. Menu items (ERP and CRM share .dx-nav-item) ---------- */
+/* Basic keeps its dark tile; with a colour the tile takes it. */
+:root[data-ui=basic][data-palette=bien] .dx-nav-item[aria-current=page] { background: var(--brand); color: var(--on-brand); box-shadow: none; }
+:root[data-ui=basic][data-palette=vd]:not([data-theme=dark]) .dx-nav-item[aria-current=page] { background: #231F20; color: #FEC90A; }
+:root[data-ui=basic][data-palette][data-theme=dark]:not([data-palette=goc]) .dx-nav-item[aria-current=page] { background: var(--brand-soft); color: var(--brand-ink); box-shadow: none; }
+
+/* Invenza: a tinted row with accent text, as in the handover. */
+:root[data-ui=inv] .dx-nav-item { padding-block: 9px; border-radius: 10px; }
+:root[data-ui=inv] .dx-nav-item:not([aria-current=page]):hover { background: var(--color-surface-2); color: var(--color-ink); }
+:root[data-ui=inv] .dx-nav-item[aria-current=page] { background: var(--brand-soft); color: var(--brand-ink); font-weight: 600; box-shadow: none; }
+
+/* Nexora: quiet list, the open item is a small raised white tab. */
+:root[data-ui=nex] .dx-nav-title { text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 500; }
+:root[data-ui=nex] .dx-nav-item { padding-block: 6px; border: 1px solid transparent; border-radius: 8px; }
+:root[data-ui=nex] .dx-nav-item:not([aria-current=page]):hover { background: var(--color-surface-2); color: var(--color-ink); }
+:root[data-ui=nex] .dx-nav-item[aria-current=page] { background: var(--color-surface); border-color: var(--color-line); color: var(--color-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
+:root[data-ui=nex][data-theme=dark] .dx-nav-item[aria-current=page] { background: #27272A; border-color: #3F3F46; }
+:root[data-ui=nex][data-palette=vd]:not([data-theme=dark]) .dx-nav-item[aria-current=page] { background: #231F20; border-color: #231F20; color: #FEC90A; }
+:root[data-ui=nex][data-palette=bien] .dx-nav-item[aria-current=page] { color: var(--brand-ink); }
+
+/* ---------- 5. Frame of each look (wide screens; phones keep the sliding menu) ---------- */
+@media (min-width: 1024px) {
+  /* Invenza: full-height white menu with a hairline, a 64 px top bar across the page. */
+  :root[data-ui=inv] .dx-sidebar { top: 0; bottom: 0; left: 0; border-width: 0 1px 0 0; border-radius: 0; box-shadow: 2px 0 8px rgba(15, 23, 42, .03); }
+  :root[data-ui=inv] .dx-sidebar .dx-logo { height: 64px; }
+  :root[data-ui=inv] .dx-topbar { top: 0; height: 64px; margin: 0 0 0 242px; padding-inline: 24px; border-width: 0 0 1px; border-radius: 0; box-shadow: none; }
+  :root[data-ui=inv] :is(.dx-app.dx-rail, .dx-crm.dx-rail) .dx-topbar { margin-left: 56px; }
+  :root[data-ui=inv] .dx-app > .workspace { margin-left: 242px; padding: 24px 24px 40px; }
+  :root[data-ui=inv] .dx-app > .workspace.dx-main--rail { margin-left: 56px; }
+  :root[data-ui=inv] .crm-app.dx-crm .shell { margin-left: 242px; }
+  :root[data-ui=inv] .crm-app.dx-crm.dx-rail .shell { margin-left: 56px; }
+
+  /* Nexora: the menu sits on the page colour; top bar and page share one raised card. */
+  :root[data-ui=nex] .dx-sidebar { top: 0; bottom: 0; left: 0; border: 0; border-radius: 0; background: var(--color-canvas); box-shadow: none; }
+  :root[data-ui=nex] .dx-sidebar .dx-logo, :root[data-ui=nex] .dx-sidebar .dx-user { border-color: transparent; }
+  :root[data-ui=nex] .dx-topbar { top: 8px; margin: 8px 8px 0 242px; border: 1px solid var(--color-line); border-radius: 14px 14px 0 0; background: var(--color-surface); box-shadow: none; backdrop-filter: none; }
+  /* The strip above the sticky bar hides the page scrolling under it. */
+  :root[data-ui=nex] .dx-topbar::before { content: ''; position: absolute; left: -9px; right: -9px; top: -9px; height: 8px; background: var(--color-canvas); }
+  :root[data-ui=nex] :is(.dx-app.dx-rail, .dx-crm.dx-rail) .dx-topbar { margin-left: 56px; }
+  :root[data-ui=nex] .dx-app > .workspace, :root[data-ui=nex] .crm-app.dx-crm .shell {
+    margin: 0 8px 8px 242px; min-height: calc(100vh - 72px); background: var(--color-surface); border: 1px solid var(--color-line); border-top: 0; border-radius: 0 0 14px 14px;
+  }
+  :root[data-ui=nex][data-theme=dark] .dx-app > .workspace, :root[data-ui=nex][data-theme=dark] .crm-app.dx-crm .shell { background: #0A0A0A; }
+  :root[data-ui=nex] .dx-app > .workspace { padding: 18px 16px 32px; }
+  :root[data-ui=nex] .dx-app > .workspace.dx-main--rail, :root[data-ui=nex] .crm-app.dx-crm.dx-rail .shell { margin-left: 56px; }
+}
+/* Invenza + Vàng đen (light): the menu turns carbon with yellow, as in the handover. Popovers that open from it keep the page colours. */
+:root[data-ui=inv][data-palette=vd]:not([data-theme=dark]) .dx-sidebar {
+  background: #231F20; border-color: #3A3431;
+  --color-ink: #EFE9DD; --color-ink-2: #C9C1B4; --color-ink-3: #8F877B; --color-title: #FFFFFF; --color-surface-2: #332D2B; --color-line: #3A3431; --color-border-color: #3A3431;
+  --color-gray-900: #C9C1B4; --color-gray-500: #A89F92; --color-gray-400: #8F877B; --color-light: #332D2B; --brand-soft: #3D3310; --brand-ink: #FEC90A;
+}
+:root[data-ui=inv][data-palette=vd]:not([data-theme=dark]) .dx-sidebar :is(.chrome-popover, .ps-menu, [role=menu], [role=dialog]) {
+  --color-ink: #231F20; --color-ink-2: #6C655B; --color-ink-3: #756C60; --color-title: #191516; --color-surface-2: #FAF8F2; --color-line: #E9E5DA; --color-border-color: #E9E5DA;
+  --color-gray-900: #2F3A4B; --color-gray-500: #6C655B; --color-gray-400: #A39B8E; --color-light: #F3F0E8; --brand-soft: #FFF5CF; --brand-ink: #7A5A00;
+}
+
+/* ---------- 6. Inside the utilities layer ----------
+   The CRM kits isolate themselves with `[data-kit] … { all: revert-layer }`, which wipes every unlayered rule inside
+   them. Rules that must reach inside (accent text, text on accent fills, look details, hover and press) live in the
+   utilities layer, after Tailwind's own utilities and more specific than them. */
+@layer utilities {
+  /* Text in the accent colour and text on an accent fill. */
+  :root:is([data-ui=inv], [data-ui=nex], [data-palette=vd], [data-palette=bien]) :is(.text-primary, .hover\:text-primary:hover) { color: var(--brand-ink); }
+  :root:is([data-ui=inv], [data-ui=nex], [data-palette=vd], [data-palette=bien]) :is(.bg-primary, .hover\:bg-primary:hover, .hover\:bg-primary-hover:hover),
+  :root:is([data-ui=inv], [data-ui=nex], [data-palette=vd], [data-palette=bien]) .bg-primary :where(.text-white) { color: var(--on-primary); }
+
+  /* Look details. */
+  /* Báo cáo chi phí "Mới" sits in a rounded card with a margin, like the final handover (BAN-CUOI). */
+  :root:is([data-ui=inv], [data-ui=nex]) .ro:is([data-view=people], [data-view=products]):not(.ro-amis) { margin: 12px; border: 1px solid var(--color-line); border-radius: 14px; overflow: hidden; background: var(--color-surface); box-shadow: 0 1px 2px rgb(0 0 0 / .04); }
+  :root:is([data-ui=inv], [data-ui=nex]) .ro[data-view] > .ro-strip { border-top: 0; background: var(--color-surface); padding-block: 10px; }
+  @media (max-width: 700px) { :root:is([data-ui=inv], [data-ui=nex]) .ro:is([data-view=people], [data-view=products]):not(.ro-amis) { margin: 8px; } }
+  :root[data-ui=inv] .ro-kpi-label { text-transform: uppercase; letter-spacing: .05em; font-size: 11.5px; font-weight: 500; }
+  :root[data-ui=nex] .ro-kpi { background-image: radial-gradient(var(--color-line) 1px, transparent 1px); background-size: 14px 14px; }
+
+  /* ---------- 7. Hover and press, every look (user: "một chút interactive khi hover và press button") ---------- */
+  :where(.dx-app, .dx-crm, .login-shell, .settings-popover) :where(button, [role=button], summary, a.primary-button, a.secondary-button):not(:disabled, [aria-disabled=true]) {
+    transition-property: background-color, border-color, color, box-shadow, opacity, scale, translate;
+    transition-duration: .15s; transition-timing-function: cubic-bezier(.2, .8, .2, 1);
+  }
+  :where(.primary-button, .crm-primary, button.primary, button.bg-primary, a.bg-primary):not(:disabled, [aria-disabled=true]):hover {
+    box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--color-primary) 55%, transparent);
+  }
+  /* Cards that open something lift their edge a little. */
+  :where(.dx-app, .dx-crm) :where(a, button)[class*=rounded-card]:not(:disabled):hover { border-color: color-mix(in srgb, var(--color-primary) 35%, var(--color-line)); box-shadow: 0 6px 18px -10px rgba(16, 24, 40, .22); }
+  /* Movement only for people who have not asked the system to reduce it. */
+  @media (prefers-reduced-motion: no-preference) {
+    :where(.primary-button, .crm-primary, button.primary, button.bg-primary, a.bg-primary):not(:disabled, [aria-disabled=true], [class*=translate]):hover { translate: 0 -1px; }
+    :where(.dx-app, .dx-crm, .login-shell, .settings-popover) :where(button, [role=button], summary, a.primary-button, a.secondary-button):not(:disabled, [aria-disabled=true], [class*=translate], [role=switch], .dx-nav-item):active { translate: 0 1px; }
+    :where(.primary-button, .crm-primary, button.primary, button.bg-primary, a.bg-primary):not(:disabled, [aria-disabled=true]):active { box-shadow: none; }
+    :where(.chrome-icon-button, .dx-icon-btn, .primary-button, .secondary-button, .crm-primary, .crm-secondary, button.primary):not(:disabled):active { scale: .96; }
+    :where(.dx-nav-item):active { scale: .985; }
+  }
+}
+/* Outside the kits, legacy unlayered `button { transition: … }` rules would beat the layered one above. */
+:where(.dx-app, .dx-crm, .login-shell, .settings-popover) :where(button, [role=button], summary, a.primary-button, a.secondary-button):not(:disabled, [aria-disabled=true]) {
+  transition-property: background-color, border-color, color, box-shadow, opacity, scale, translate;
+  transition-duration: .15s; transition-timing-function: cubic-bezier(.2, .8, .2, 1);
+}
+/* Phones: the Báo cáo chi phí filters wrap onto their own row instead of overlapping "Đồng bộ" (same fix the 20-giao-dien mockup used). */
+@media (max-width: 760px) {
+  .crm-report-topline .report-quick-controls { flex: 1 1 100%; flex-wrap: wrap; gap: 8px; order: 5; }
+  .crm-report-topline .report-quick-controls > * { flex: 1 1 auto; min-width: 0; }
+  .crm-report-topline .report-quick-employee { width: auto !important; min-width: 140px; }
+}
+/* Legacy fills read --accent, which these looks set to the readable text colour (dark gold for Vàng đen). Fills use the
+   fill colour and the text that goes on it, so "Đăng nhập" and the other primary buttons stay readable. */
+:root:is([data-ui=inv], [data-ui=nex], [data-palette=vd], [data-palette=bien]) :is(.primary-button, .crm-primary, .crm-app .crm-primary) { background: var(--color-primary) !important; color: var(--on-primary) !important; }
+:root:is([data-ui=inv], [data-ui=nex], [data-palette=vd], [data-palette=bien]) :is(.primary-button, .crm-primary):hover:not(:disabled) { background: var(--color-primary-hover) !important; }
+:root:is([data-ui=inv], [data-ui=nex], [data-palette=vd], [data-palette=bien]) :is(.pp .pp-avatar--lead, .app-shell .product-user .avatar) { background: var(--color-primary); color: var(--on-primary); }
+
+/* ---------- Numbers stay readable ----------
+   User 16/12/2026 ("số hiện tại quá mờ, không hợp lí, số liệu phải luôn rõ ràng dù là giao diện, màu sắc, hiệu ứng hay
+   hệ thống nào"): every text colour a number can take reaches 4.5:1 on its own surface in every look, colour and mode.
+   - the faint grey (ink-3) used for "0,00%", weekdays and small labels is darker on light pages and lighter on dark;
+   - red / amber / green text (the %CPQC levels) uses a deeper shade on light pages and a light shade on dark pages;
+   - accent text (Tổng kỳ, links) on Basic + Màu gốc dark uses a light teal instead of the dark fill teal.
+   :not(#_) only lifts these above the per-look tokens above; it matches every page. */
+:root:not(#_) { --color-ink-3: #667085; --num-danger: #B42318; --num-warning: #B54708; --num-success: #067647; }
+:root[data-palette=vd]:not(#_) { --color-ink-3: #756C60; }
+:root[data-theme=dark]:not(#_) { --color-ink-3: #9AA6B6; --num-danger: #FF8A80; --num-warning: #FDBA4D; --num-success: #5EE29A; }
+:root[data-theme=dark][data-ui=nex]:not(#_) { --color-ink-3: #A9A9B2; }
+:root[data-ui=nex]:not([data-theme=dark]):not(#_) { --color-ink-2: #5F5F68; }
+:root[data-theme=dark][data-palette=vd]:not(#_) { --color-ink-3: #B0A799; }
+:root[data-theme=dark]:not([data-ui=inv]):not([data-ui=nex]):not([data-palette=vd]):not([data-palette=bien]):not(#_) { --color-primary-ink: #5EEAD4; }
+@layer utilities {
+  :root :is(.text-danger, .hover\:text-danger:hover) { color: var(--num-danger); }
+  :root :is(.text-warning, .hover\:text-warning:hover) { color: var(--num-warning); }
+  :root :is(.text-success, .hover\:text-success:hover) { color: var(--num-success); }
+  :root[data-theme=dark] :is(.text-primary, .hover\:text-primary:hover) { color: var(--color-primary-ink, var(--brand-ink)); }
+  /* A faded accent or grey (text-primary/75, text-ink-3/70) is still a number or its label: full strength. */
+  :root [class*="text-primary/"] { color: var(--color-primary-ink, var(--color-primary)); }
+  :root [class*="text-ink-3/"] { color: var(--color-ink-3); }
+}
+/* Legacy report CSS outside the Tailwind kit paints %CPQC levels and weekday labels itself. */
+:root .crm-app :is(.ads-red, .ads-ratio.ads-red) { color: var(--num-danger); }
+:root .crm-app :is(.ads-amber, .ads-ratio.ads-amber) { color: var(--num-warning); }
+:root .crm-app :is(.ads-blue, .ads-ratio.ads-blue) { color: var(--num-success); }

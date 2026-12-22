@@ -1,11 +1,15 @@
-import { memo, useContext, useMemo, type ComponentProps } from 'react'
+import { memo, useContext, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import { CRMAdsLedger } from './CRMAdsLedger'
 import { money, sheetMoney } from './crm-api'
 import { cpqcRatio } from './cpqc-ratio'
 import { rankSales } from './sales-ranking'
 import { ReportView } from './report-view'
 import { LeaderBadge } from './LeaderBadge'
+import { ReportGoals } from './ReportGoals'
 import { isLeader } from './leader'
+import { Badge } from '../ui/kit'
+import { cx } from '../ui/tw'
+import { ReportEmpty, kit, toneBg, toneChip } from './report-ui'
 import './report-overview.css'
 
 // "Mới" view of Báo cáo chi phí (user 02/12/2026, mockup output/mockups/ui-v2.html). It reads the same report the
@@ -30,9 +34,27 @@ const plus = (a: number | null, b: number | null) => a == null ? b : b == null ?
 const fixed = (v: number | null) => v == null ? null : (Math.round(v * 100) / 100).toFixed(2)
 const sumOf = (cells: (Cell | undefined)[], key: 'value' | 'ad_cost' | 'count') => cells.reduce<number | null>((total, cell) => plus(total, num(cell?.[key])), null)
 const tones: Record<string, Tone> = { blue: 'g', amber: 'w', red: 'b' }
+const badgeTone: Record<Tone, string> = { b: 'terminated', w: 'probation', g: 'official', n: 'neutral' }
+
+// Table pieces: header and first column stay put; month columns carry a light primary wash. Each cell gets exactly one
+// alignment, one background and one z-index, so no two utilities fight.
+type Look = { align?: 'left' | 'right' | 'center'; team?: boolean; month?: boolean; fixed?: boolean; sep?: boolean }
+const align = { left: 'text-left', right: 'text-right', center: 'text-center' }
+function cell({ align: a = 'right', team, month, fixed, sep }: Look = {}) {
+  return cx('h-9 border-b border-line px-2.5 align-middle text-[12.5px] whitespace-nowrap text-ink tabular-nums', align[fixed ? 'left' : a],
+    month ? (team ? 'bg-primary-transparent' : 'bg-primary-transparent/60') : team ? 'bg-surface-2' : 'bg-surface group-hover/row:bg-surface-2',
+    team || fixed ? 'font-semibold' : 'font-normal', fixed && 'sticky left-0 z-[1] min-w-[150px] border-r', sep && 'border-l')
+}
+function head({ align: a = 'right', month, fixed, sep }: Look = {}) {
+  return cx('sticky top-0 h-9 border-b border-line bg-surface-2 px-2.5 align-middle text-[11px] font-medium whitespace-nowrap', align[fixed ? 'left' : a],
+    month ? 'text-primary' : 'text-ink-2', fixed ? 'left-0 z-[3] min-w-[150px] border-r' : 'z-[2]', sep && 'border-l')
+}
+const empty = <ReportEmpty title="Chưa có dữ liệu bán hàng phù hợp"><p>Kiểm tra bộ lọc hoặc nhập và xác nhận đơn, chi phí.</p></ReportEmpty>
+const none = <span className="text-ink-3/70">—</span>
 
 export const ReportOverview = memo(function ReportOverview({ report, context, from, to, sort = 'revenue', groupLabel = 'Nhân sự', onEmployee }: Props) {
   const link = useContext(ReportView)
+  const [query, setQuery] = useState('')
   const sheet = ['sheet', 'facebook_sheet'].includes(report.source || '')
   const products = groupLabel === 'Sản phẩm'
   const text = (v: number | string | null | undefined) => v == null ? '—' : (sheet ? sheetMoney(v) : money(v)).replace(/\s*₫$/, '')
@@ -56,11 +78,11 @@ export const ReportOverview = memo(function ReportOverview({ report, context, fr
 
   const chip = (cost: number | string | null | undefined, sales: number | string | null | undefined, small = false) => {
     const r = cpqcRatio({ ad_cost: cost, value: sales })
-    return <span className={`ro-pct ${small ? 'ro-pct-s' : ''} ${r.fallback ? 'ro-n' : `ro-${tones[r.tone] ?? 'n'}`}`} title={r.level}>{r.fallback && num(cost) == null && num(sales) == null ? '—' : r.text}</span>
+    return <span className={cx('inline-block rounded text-center font-semibold tabular-nums', small ? 'px-1.5 text-[10.5px]' : 'min-w-[54px] px-1.5 py-px text-[11.5px]', toneChip[r.fallback ? 'n' : tones[r.tone] ?? 'n'])} title={r.level}>{r.fallback && num(cost) == null && num(sales) == null ? '—' : r.text}</span>
   }
   const pair = (cells: (Cell | undefined)[]) => {
     const sales = sumOf(cells, 'value'), cost = sumOf(cells, 'ad_cost')
-    return sales == null && cost == null ? <span className="ro-none">—</span> : <span className="ro-two"><span>{text(fixed(sales))}</span>{chip(fixed(cost), fixed(sales), true)}</span>
+    return sales == null && cost == null ? none : <span className="inline-grid justify-items-end gap-0.5 leading-tight"><span>{text(fixed(sales))}</span>{chip(fixed(cost), fixed(sales), true)}</span>
   }
   const cellsOf = (key: string) => days.map(day => index.get(`${key}/${dayISO(day)}`))
   const identity = (person: Person) => {
@@ -77,9 +99,13 @@ export const ReportOverview = memo(function ReportOverview({ report, context, fr
     if (r.fallback) return ['n', 'Chưa đủ số', 4]
     return r.tone === 'red' ? ['b', 'Vượt ngưỡng', 0] : r.tone === 'amber' ? ['w', 'Cần xem', 2] : ['g', 'Tốt', 3]
   }
-  const month = (data: Cell) => <><td className="ro-mo">{text(data.value)}</td><td className="ro-mo">{text(data.ad_cost)}</td><td className="ro-mo">{chip(data.ad_cost, data.value)}</td><td className="ro-mo">{count(data.count)}</td></>
-  const monthHead = <><th className="ro-mo" scope="col">Doanh số</th><th className="ro-mo" scope="col">CPQC</th><th className="ro-mo" scope="col">%CPQC</th><th className="ro-mo" scope="col">Số đơn</th></>
-  const empty = !people.length
+  // One row of cells: the sticky first column keeps its own background so it stays opaque while scrolling.
+  const month = (data: Cell, team = false) => { const c = cell({ month: true, team }); return <><td className={c}>{text(data.value)}</td><td className={c}>{text(data.ad_cost)}</td><td className={c}>{chip(data.ad_cost, data.value)}</td><td className={c}>{count(data.count)}</td></> }
+  const monthHead = <>{['Doanh số', 'CPQC', '%CPQC', 'Số đơn'].map(label => <th key={label} className={head({ month: true })} scope="col">{label}</th>)}</>
+  const small = (children: ReactNode) => <small className="block text-[10.5px] font-normal text-ink-3">{children}</small>
+  const isEmpty = !people.length
+  const frame = 'flex flex-1 flex-col overflow-hidden border-t border-line bg-surface max-[900px]:h-[60dvh]'
+  const scroller = 'relative min-h-0 flex-1 overflow-auto outline-none [scrollbar-width:thin] focus-visible:shadow-ring'
 
   if (products) {
     const top = (() => { const max = Math.max(1, ...totalCells.map(c => num(c?.value) ?? 0)); const p = Math.pow(10, Math.floor(Math.log10(max))), m = max / p; return ([1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(step => m <= step) ?? 10) * p })()
@@ -89,70 +115,124 @@ export const ReportOverview = memo(function ReportOverview({ report, context, fr
     const segments: string[][] = []; let run: string[] = []
     totalCells.forEach((cell, i) => { const x = ratioOf(cell); if (x != null) run.push(`${i + .5},${(100 - y(x)).toFixed(2)}`); else { if (run.length > 1) segments.push(run); run = [] } })
     if (run.length > 1) segments.push(run)
-    return <div className="ro" data-view="products">
-      {!empty && <figure className="ro-chart" aria-label="Doanh số và %CPQC theo ngày">
-        <figcaption><b>Theo ngày</b><span><i className="ro-key-bar"/>Doanh số (cột)</span><span><i className="ro-key-dot"/>%CPQC (chấm)</span><span><i className="ro-key-line"/>ngưỡng 30–33%</span></figcaption>
-        <div className="ro-plotw">
-          <div className="ro-yax"><span>{short(top)}</span><span>{short(top / 2)}</span><span>0</span></div>
-          <div className="ro-plot"><div className="ro-gl" style={{ top: 0 }}/><div className="ro-gl" style={{ top: '50%' }}/><div className="ro-thr ro-thr-w" style={{ bottom: `${y(30)}%` }}/><div className="ro-thr ro-thr-b" style={{ bottom: `${y(33)}%` }}/>
-            <div className="ro-cols">{totalCells.map((cell, i) => { const sales = num(cell?.value), x = ratioOf(cell), r = cpqcRatio(cell ?? {})
-              return <div className="ro-col" key={days[i]} title={`${dayLabel(days[i])} · Doanh số ${text(cell?.value)} · CPQC ${text(cell?.ad_cost)}${x == null ? '' : ` · ${r.text}`}`}><div className="ro-bar" style={{ height: `${(sales ?? 0) / top * 100}%` }}/>{x != null && <i className={`ro-dot ro-${tones[r.tone] ?? 'n'}`} style={{ bottom: `${y(x)}%` }}/>}</div> })}</div>
-            <svg className="ro-line" viewBox={`0 0 ${days.length} 100`} preserveAspectRatio="none" aria-hidden="true">{segments.map((points, i) => <polyline key={i} points={points.join(' ')} fill="none" vectorEffect="non-scaling-stroke"/>)}</svg></div>
-          <div className="ro-rax"><span style={{ bottom: `${y(31.5)}%` }}>30–33%</span><span style={{ bottom: 0 }}>0%</span></div>
-          <div className="ro-xax">{days.map(day => { const dow = new Date(day * dayMs).getUTCDay(); return <span key={day} className={dow === 0 || dow === 6 ? 'ro-we' : dow === 1 ? 'ro-mon' : undefined}>{dayISO(day).slice(8)}</span> })}</div>
+    return <div {...kit} className="ro tw flex min-h-0 min-w-0 flex-1 flex-col" data-view="products">
+      {!isEmpty && <figure className="m-0 border-t border-line bg-surface px-3 pt-2.5 pb-2" aria-label="Doanh số và %CPQC theo ngày">
+        <figcaption className="mb-2.5 flex flex-wrap items-center gap-x-[18px] gap-y-1 text-[11.5px] text-ink-3">
+          <b className="text-xs font-semibold text-ink">Theo ngày</b>
+          <span className="inline-flex items-center gap-1.5"><i className="inline-block size-2.5 rounded-sm bg-primary/25"/>Doanh số (cột)</span>
+          <span className="inline-flex items-center gap-1.5"><i className="inline-block size-2 rounded-full bg-ink-3"/>%CPQC (chấm)</span>
+          <span className="inline-flex items-center gap-1.5"><i className="inline-block w-4 border-t border-dashed border-danger"/>ngưỡng 30–33%</span>
+        </figcaption>
+        <div className="grid grid-cols-[54px_minmax(0,1fr)_50px] gap-x-2">
+          <div className="-mt-1.5 flex h-[140px] flex-col justify-between text-right text-[10.5px] text-ink-3 tabular-nums"><span>{short(top)}</span><span>{short(top / 2)}</span><span>0</span></div>
+          <div className="relative h-[140px] border-b border-line">
+            <div className="absolute inset-x-0 top-0 border-t border-line/70"/><div className="absolute inset-x-0 top-1/2 border-t border-line/70"/>
+            <div className="absolute inset-x-0 border-t border-dashed border-warning/60" style={{ bottom: `${y(30)}%` }}/><div className="absolute inset-x-0 border-t border-dashed border-danger/60" style={{ bottom: `${y(33)}%` }}/>
+            <div className="absolute inset-0 flex">{totalCells.map((cell, i) => { const sales = num(cell?.value), x = ratioOf(cell), r = cpqcRatio(cell ?? {})
+              return <div className="group/col relative flex flex-1 items-end justify-center rounded-t-sm hover:bg-surface-2" key={days[i]} title={`${dayLabel(days[i])} · Doanh số ${text(cell?.value)} · CPQC ${text(cell?.ad_cost)}${x == null ? '' : ` · ${r.text}`}`}>
+                <div className="w-[58%] max-w-6 rounded-t-[3px] bg-primary/25 transition-colors group-hover/col:bg-primary/60" style={{ height: `${(sales ?? 0) / top * 100}%` }}/>
+                {x != null && <i className={cx('absolute left-1/2 z-[2] -mb-1 -ml-1 size-2 rounded-full ring-[1.5px] ring-surface', toneBg[tones[r.tone] ?? 'n'])} style={{ bottom: `${y(x)}%` }}/>}
+              </div> })}</div>
+            <svg className="pointer-events-none absolute inset-0 z-[1] size-full stroke-ink-3" viewBox={`0 0 ${days.length} 100`} preserveAspectRatio="none" aria-hidden="true">{segments.map((points, i) => <polyline key={i} points={points.join(' ')} fill="none" strokeWidth={1.2} vectorEffect="non-scaling-stroke"/>)}</svg>
+          </div>
+          <div className="relative h-[140px] text-[10.5px] text-ink-3"><span className="absolute left-0 translate-y-1/2 whitespace-nowrap text-danger" style={{ bottom: `${y(31.5)}%` }}>30–33%</span><span className="absolute bottom-0 left-0 translate-y-1/2">0%</span></div>
+          <div className="col-start-2 flex pt-1 text-[10.5px] text-ink-3 tabular-nums">{days.map(day => { const dow = new Date(day * dayMs).getUTCDay(); return <span key={day} className={cx('flex-1 text-center', (dow === 0 || dow === 6) && 'text-danger', dow === 1 && 'font-semibold text-ink')}>{dayISO(day).slice(8)}</span> })}</div>
         </div>
       </figure>}
-      <div className="ro-wrap table-wrap" tabIndex={0} role="region" aria-label="Bảng sản phẩm theo tuần">
-        <table><thead><tr><th className="ro-fx" scope="col">Sản phẩm</th>{monthHead}{weeks.map(([a, b], i) => <th className="ro-sep" key={a} scope="col">Tuần {i + 1}<small>{dayLabel(days[a])}–{dayLabel(days[b])}</small></th>)}</tr></thead>
-          <tbody>
-            <tr className="ro-team"><th className="ro-fx" scope="row">Tổng cộng<small>{people.length} sản phẩm</small></th>{month(report.metrics)}{weeks.map(([a, b]) => <td className="ro-sep" key={a}>{pair(totalCells.slice(a, b + 1))}</td>)}</tr>
-            {people.map(person => { const cells = cellsOf(person.key), name = person.name || 'Sản phẩm'
-              return <tr key={person.key}><th className="ro-fx" scope="row">{name}{person.key.endsWith('/unknown') && <button className="ro-detail" type="button" aria-label={`Xem chi tiết ${name}`} onClick={() => onEmployee(person.key)}>Xem chi tiết</button>}</th>{month(person)}{weeks.map(([a, b]) => <td className="ro-sep" key={a}>{pair(cells.slice(a, b + 1))}</td>)}</tr> })}
-          </tbody></table>
-        {empty && <div className="empty"><h3>Chưa có dữ liệu bán hàng phù hợp</h3><p>Kiểm tra bộ lọc hoặc nhập và xác nhận đơn, chi phí.</p></div>}
+      <div className={cx(frame, 'h-[calc(100dvh-440px)] min-h-[220px]')}>
+        <div className={scroller} tabIndex={0} role="region" aria-label="Bảng sản phẩm theo tuần">
+          <table className="w-full border-separate border-spacing-0"><thead><tr><th className={head({ fixed: true })} scope="col">Sản phẩm</th>{monthHead}{weeks.map(([a, b], i) => <th className={head({ sep: true })} key={a} scope="col">Tuần {i + 1}{small(`${dayLabel(days[a])}–${dayLabel(days[b])}`)}</th>)}</tr></thead>
+            <tbody>
+              <tr className="group/row"><th className={cell({ fixed: true, team: true })} scope="row">Tổng cộng{small(`${people.length} sản phẩm`)}</th>{month(report.metrics, true)}{weeks.map(([a, b]) => <td className={cell({ sep: true, team: true })} key={a}>{pair(totalCells.slice(a, b + 1))}</td>)}</tr>
+              {people.map(person => { const cells = cellsOf(person.key), name = person.name || 'Sản phẩm'
+                return <tr key={person.key} className="group/row"><th className={cell({ fixed: true })} scope="row">{name}{person.key.endsWith('/unknown') && <button className="ml-2 inline-flex h-[22px] items-center rounded-md border border-line-2 bg-surface px-2 text-[11px] font-medium text-primary hover:bg-primary-transparent" type="button" aria-label={`Xem chi tiết ${name}`} onClick={() => onEmployee(person.key)}>Xem chi tiết</button>}</th>{month(person)}{weeks.map(([a, b]) => <td className={cell({ sep: true })} key={a}>{pair(cells.slice(a, b + 1))}</td>)}</tr> })}
+            </tbody></table>
+          {isEmpty && empty}
+        </div>
       </div>
-      <p className="ro-legend">Mỗi ô tuần: doanh số và %CPQC của tuần đó.<Legend/></p>
+      <Footer>Mỗi ô tuần: doanh số và %CPQC của tuần đó.</Footer>
     </div>
   }
 
   const rows = people.map((person, order) => { const cells = cellsOf(person.key); return { person, cells, order, state: status(person, cells), ...identity(person) } })
     .sort((a, b) => a.state[2] - b.state[2] || a.order - b.order)
   const tally = (tone: Tone, label?: string) => rows.filter(r => r.state[0] === tone && (!label || r.state[1] === label)).length
-  const bars = (cells: (Cell | undefined)[]) => { const w = 4, gap = 1, h = 24, max = Math.max(1, ...cells.map(c => num(c?.value) ?? 0))
-    return <svg className="ro-bars" width={cells.length * (w + gap)} height={h} role="img" aria-label="Doanh số từng ngày, màu theo %CPQC">{cells.map((cell, i) => { const sales = num(cell?.value) ?? 0, r = cpqcRatio(cell ?? {}), hh = sales ? Math.max(3, sales / max * h) : 2
-      return <rect key={i} x={i * (w + gap)} y={h - hh} width={w} height={hh} rx={1} className={sales ? `ro-${r.fallback ? 'n' : tones[r.tone] ?? 'n'}` : 'ro-off'}><title>{`${dayLabel(days[i])} · ${text(cell?.value)} · ${sales ? r.text : 'không có số'}`}</title></rect> })}</svg> }
   const change = (cells: (Cell | undefined)[]) => {
-    if (latest < 13) return <span className="ro-none">—</span>
+    if (latest < 13) return none
     const now = sumOf(cells.slice(latest - 6, latest + 1), 'value') ?? 0, before = sumOf(cells.slice(latest - 13, latest - 6), 'value') ?? 0
-    if (!before) return <span className="ro-none">—</span>
+    if (!before) return none
     const delta = (now - before) / before * 100
-    return <span className={delta >= 0 ? 'ro-up' : 'ro-down'}>{delta >= 0 ? '▲' : '▼'} {Math.abs(delta).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%</span>
+    return <span className={cx('font-medium', delta >= 0 ? 'text-success' : 'text-danger')}>{delta >= 0 ? '▲' : '▼'} {Math.abs(delta).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%</span>
   }
   const latestHead = latest >= 0 ? `Ngày ${dayLabel(days[latest])}` : 'Ngày gần nhất'
-  return <div className="ro" data-view="people">
-    <p className="ro-strip" role="status"><span>Doanh số<b>{text(report.metrics.value)}</b></span><span>CPQC<b>{text(report.metrics.ad_cost)}</b></span><span>%CPQC {chip(report.metrics.ad_cost, report.metrics.value)}</span><span>Số đơn<b>{count(report.metrics.count)}</b></span>
-      <span className="ro-tally"><span className="ro-tag ro-b">{tally('b')} vượt ngưỡng</span><span className="ro-tag ro-w">{tally('w')} cần xem</span><span className="ro-tag ro-n">{tally('n', 'Ngừng 2 ngày')} ngừng chạy</span><span className="ro-tag ro-g">{tally('g')} tốt</span></span></p>
-    <div className="ro-wrap table-wrap" tabIndex={0} role="region" aria-label="Bảng tình trạng nhân sự">
-      <table><thead><tr><th className="ro-fx" scope="col">{groupLabel}</th><th className="ro-c" scope="col">Tình trạng</th>{monthHead}<th scope="col">So 7 ngày trước</th><th className="ro-c ro-sep" scope="col">{days.length} ngày<small>cột cao = doanh số, màu = %CPQC</small></th><th className="ro-sep" scope="col">{latestHead}</th></tr></thead>
-        <tbody>
-          <tr className="ro-team"><th className="ro-fx" scope="row">Tổng cộng<small>{people.length} nhóm nhân sự</small></th><td/>{month(report.metrics)}<td>{change(totalCells)}</td><td className="ro-c ro-sep">{bars(totalCells)}</td><td className="ro-sep">{latest >= 0 ? pair([totalCells[latest]]) : <span className="ro-none">—</span>}</td></tr>
-          {rows.map(({ person, cells, state, owner, name, code }) => <tr key={person.key}>
-            <th className="ro-fx" scope="row">{owner && link.openable.has(owner) ? <a className="ro-open" href={link.href(owner)} title={`Mở báo cáo của ${name}`} onClick={e => link.open(e, owner)}>{name}</a> : <span>{name}</span>}{isLeader(context, owner) && <LeaderBadge/>}<small>{code || (person.key.endsWith('/__unassigned__') || person.key === 'unassigned' ? 'Chờ xác nhận nhân sự' : 'Chưa có mã ERP')}</small></th>
-            <td className="ro-c"><span className={`ro-tag ro-${state[0]}`}>{state[1]}</span></td>{month(person)}<td>{change(cells)}</td><td className="ro-c ro-sep">{bars(cells)}</td><td className="ro-sep">{latest >= 0 ? pair([cells[latest]]) : <span className="ro-none">—</span>}</td>
-          </tr>)}
-        </tbody></table>
-      {empty && <div className="empty"><h3>Chưa có dữ liệu bán hàng phù hợp</h3><p>Kiểm tra bộ lọc hoặc nhập và xác nhận đơn, chi phí.</p></div>}
+  const tag = (tone: Tone, children: ReactNode) => <span className={cx('inline-flex h-[22px] items-center rounded-full px-2 text-[11px] font-medium whitespace-nowrap', toneChip[tone])}>{children}</span>
+  // User 16/12/2026 (twice, the second time after the boss's final handover): "Mới" on Tổng hợp MKT follows the MISA AMIS direction (mockup 5-giao-dien, hướng 2) without its
+  // chart row: four KPI widgets, then one dense grid with grouped headers, row numbers and a pinned total row.
+  const weekSum = (cells: (Cell | undefined)[], key: 'value' | 'ad_cost') => latest >= 0 ? sumOf(cells.slice(Math.max(0, latest - 6), latest + 1), key) : null
+  const latestCell = latest >= 0 ? totalCells[latest] : undefined
+  const avg = num(report.metrics.count) ? (num(report.metrics.value) ?? 0) / Number(report.metrics.count) : null
+  const needle = query.trim().toLocaleLowerCase('vi')
+  const shown = needle ? rows.filter(r => `${r.name} ${r.code}`.toLocaleLowerCase('vi').includes(needle)) : rows
+  const th = 'sticky z-[2] border-b border-r border-line bg-surface-2 px-2.5 text-[11.5px] font-semibold whitespace-nowrap text-ink-2 last:border-r-0'
+  const td = 'h-10 border-b border-r border-line px-2.5 text-right text-[12.5px] whitespace-nowrap tabular-nums text-ink last:border-r-0 bg-surface transition-colors duration-150 group-hover/r:bg-surface-2'
+  const tdl = td.replace('text-right', 'text-left'), tdc = td.replace('text-right', 'text-center')
+  const tf = 'sticky bottom-0 z-[2] h-10 border-t-2 border-r border-line-2 bg-[color-mix(in_srgb,var(--color-primary)_7%,var(--color-surface))] px-2.5 text-right text-[12.5px] font-semibold whitespace-nowrap tabular-nums text-ink last:border-r-0'
+  const widget = (icon: ReactNode, tint: string, label: string, value: ReactNode, foot: ReactNode) => <div className="ro-kpi flex gap-3.5 rounded-card border border-line bg-surface p-4 shadow-card max-[560px]:p-3">
+    <span className={cx('grid size-10 flex-none place-items-center rounded-lg max-[560px]:hidden', tint)}><svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{icon}</svg></span>
+    <div className="grid min-w-0 gap-1"><span className="ro-kpi-label text-[12px] text-ink-2">{label}</span><b className="text-[20px] leading-tight font-semibold tracking-tight text-ink tabular-nums max-[560px]:text-[16px]">{value}</b><span className="text-[11.5px] text-ink-3">{foot}</span></div>
+  </div>
+  return <div {...kit} className="ro ro-amis tw flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-auto border-t border-line bg-canvas p-3 [scrollbar-width:thin]" data-view="people">
+    <div className="grid grid-cols-4 gap-3 max-[1100px]:grid-cols-2">
+      {widget(<path d="M4 19V9m6 10V5m6 14v-7m4 7H2"/>, 'bg-primary-transparent text-primary', 'Doanh số tháng', text(report.metrics.value), <>7 ngày gần nhất {change(totalCells)} so với 7 ngày trước</>)}
+      {widget(<><circle cx="12" cy="12" r="8"/><path d="M12 8v8m-3-5.5c0-1 1.3-1.8 3-1.8s3 .8 3 1.8-1.3 1.6-3 1.7-3 .8-3 1.8 1.3 1.8 3 1.8 3-.8 3-1.8"/></>, 'bg-secondary/10 text-secondary', 'Chi phí quảng cáo', text(report.metrics.ad_cost), <>{latestHead}: {text(latestCell?.ad_cost)}</>)}
+      {widget(<><path d="m5 19 14-14"/><circle cx="7" cy="7" r="2.2"/><circle cx="17" cy="17" r="2.2"/></>, 'bg-warning-transparent text-warning', '%CPQC / Doanh số', chip(report.metrics.ad_cost, report.metrics.value), <>{tally('b')} người vượt 33% · {tally('w')} người 30–33%</>)}
+      {widget(<><path d="M5 7h14l-1.2 11.2a1 1 0 0 1-1 .8H7.2a1 1 0 0 1-1-.8z"/><path d="M9 7a3 3 0 0 1 6 0"/></>, 'bg-success-transparent text-success', 'Số đơn', count(report.metrics.count), <>Giá trị TB/đơn {text(fixed(avg))}</>)}
     </div>
-    <p className="ro-legend">Người cần chú ý nằm trên cùng. Bấm tên nhân sự để mở báo cáo riêng của người đó.<Legend/></p>
+    <section className="flex min-h-[360px] flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface shadow-card">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
+        <b className="mr-auto text-[13.5px] font-semibold text-ink">Chi tiết theo {groupLabel.toLocaleLowerCase('vi')}</b>
+        <span className="flex flex-wrap gap-1.5 max-[700px]:hidden">{tag('b', `${tally('b')} vượt ngưỡng`)}{tag('w', `${tally('w')} cần xem`)}{tag('n', `${tally('n', 'Ngừng 2 ngày')} ngừng chạy`)}{tag('g', `${tally('g')} tốt`)}</span>
+        <label className="relative max-[560px]:order-last max-[560px]:w-full"><span className="sr-only">Tìm nhân sự</span><input value={query} onChange={e => setQuery(e.target.value)} className="h-8 w-[220px] rounded-ctl border border-line-2 bg-surface pr-2.5 pl-8 text-[12.5px] text-ink outline-none transition-[border-color,box-shadow] duration-150 focus:border-primary focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-primary)_16%,transparent)] max-[560px]:h-10 max-[560px]:w-full max-[560px]:text-[16px]" placeholder="Tìm theo tên, mã"/><svg viewBox="0 0 24 24" className="pointer-events-none absolute top-2 left-2.5 size-4 text-ink-3 max-[560px]:top-3" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></label>
+      </div>
+      <div className={scroller} tabIndex={0} role="region" aria-label="Bảng chi tiết theo nhân sự">
+        <table className="w-full min-w-[1080px] border-separate border-spacing-0">
+          <thead>
+            <tr><th rowSpan={2} className={cx(th, 'top-0 left-0 z-[4] w-11 text-center')} scope="col">STT</th><th rowSpan={2} className={cx(th, 'top-0 left-11 z-[4] min-w-[190px] text-left')} scope="col">{groupLabel}</th><th rowSpan={2} className={cx(th, 'top-0 text-center')} scope="col">Tình trạng</th>
+              <th colSpan={4} className={cx(th, 'top-0 h-8 bg-primary-transparent text-center text-primary')} scope="colgroup">Lũy kế tháng</th><th colSpan={3} className={cx(th, 'top-0 h-8 text-center')} scope="colgroup">7 ngày gần nhất</th><th colSpan={2} className={cx(th, 'top-0 h-8 text-center')} scope="colgroup">{latestHead}</th></tr>
+            <tr>{['Doanh số', 'CPQC', '%CPQC', 'Số đơn'].map(l => <th key={l} className={cx(th, 'top-8 h-8 bg-primary-transparent text-right text-primary')} scope="col">{l}</th>)}{['Doanh số', 'So 7 ngày trước', '%CPQC'].map(l => <th key={l} className={cx(th, 'top-8 h-8 text-right')} scope="col">{l}</th>)}{['Doanh số', '%CPQC'].map(l => <th key={l} className={cx(th, 'top-8 h-8 text-right')} scope="col">{l}</th>)}</tr>
+          </thead>
+          <tbody>{shown.map(({ person, cells, state, owner, name, code }, i) => { const day = latest >= 0 ? cells[latest] : undefined
+            return <tr key={person.key} className="group/r">
+              <td className={cx(tdc, 'sticky left-0 z-[1] text-ink-3')}>{i + 1}</td>
+              <th scope="row" className={cx(tdl, 'sticky left-11 z-[1] font-normal')}><span className="grid leading-tight"><span className="inline-flex items-center gap-1.5">{owner && link.openable.has(owner) ? <a className="font-medium text-ink transition-colors hover:text-primary hover:underline" href={link.href(owner)} title={`Mở báo cáo của ${name}`} onClick={e => link.open(e, owner)}>{name}</a> : <span className="font-medium">{name}</span>}{isLeader(context, owner) && <span className="crm-legacy"><LeaderBadge/></span>}</span><small className="text-[11px] text-ink-3">{code || (person.key.endsWith('/__unassigned__') || person.key === 'unassigned' ? 'Chờ xác nhận nhân sự' : 'Chưa có mã ERP')}</small></span></th>
+              <td className={tdc}><Badge tone={badgeTone[state[0]]} className="min-w-[96px] justify-center">{state[1]}</Badge></td>
+              <td className={td}>{text(person.value)}</td><td className={td}>{text(person.ad_cost)}</td><td className={td}>{chip(person.ad_cost, person.value)}</td><td className={td}>{count(person.count)}</td>
+              <td className={td}>{text(fixed(weekSum(cells, 'value')))}</td><td className={td}>{change(cells)}</td><td className={td}>{chip(fixed(weekSum(cells, 'ad_cost')), fixed(weekSum(cells, 'value')))}</td>
+              <td className={td}>{text(day?.value)}</td><td className={td}>{chip(day?.ad_cost, day?.value)}</td>
+            </tr> })}</tbody>
+          {!isEmpty && <tfoot><tr><td className={cx(tf, 'left-0 z-[3]')}/><th scope="row" className={cx(tf.replace('text-right', 'text-left'), 'left-11 z-[3]')}>Tổng cộng · {people.length} dòng</th><td className={tf}/>
+            <td className={tf}>{text(report.metrics.value)}</td><td className={tf}>{text(report.metrics.ad_cost)}</td><td className={tf}>{chip(report.metrics.ad_cost, report.metrics.value)}</td><td className={tf}>{count(report.metrics.count)}</td>
+            <td className={tf}>{text(fixed(weekSum(totalCells, 'value')))}</td><td className={tf}>{change(totalCells)}</td><td className={tf}>{chip(fixed(weekSum(totalCells, 'ad_cost')), fixed(weekSum(totalCells, 'value')))}</td>
+            <td className={tf}>{text(latestCell?.value)}</td><td className={tf}>{chip(latestCell?.ad_cost, latestCell?.value)}</td></tr></tfoot>}
+        </table>
+        {isEmpty && empty}
+        {!isEmpty && !shown.length && <p className="px-4 py-8 text-center text-[13px] text-ink-3">Không có nhân sự khớp "{query}".</p>}
+      </div>
+      
+    </section>
   </div>
 })
 
-function Legend() {
-  return <span className="ro-keys"><span><i className="ro-g"/>đến 30%</span><span><i className="ro-w"/>30–33%</span><span><i className="ro-b"/>trên 33%</span></span>
+function Footer({ children }: { children: ReactNode }) {
+  return <p className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line bg-surface px-3 py-1.5 text-[11.5px] text-ink-3">{children}
+    <span className="flex gap-3.5 min-[901px]:ml-auto">{([['g', 'đến 30%'], ['w', '30–33%'], ['b', 'trên 33%']] as const).map(([tone, label]) => <span key={tone} className="inline-flex items-center gap-1.5"><i className={cx('inline-block size-2.5 rounded-[3px]', toneBg[tone])}/>{label}</span>)}</span>
+  </p>
 }
 
 /** The report table of Báo cáo chi phí: day-by-day ledger ("Cũ") or the overview ("Mới"), per the viewer's switch. */
 export const ReportLedger = memo(function ReportLedger(props: Props) {
   const { view } = useContext(ReportView)
-  return view === 'new' && props.groupLabel !== 'Team' ? <ReportOverview {...props}/> : <CRMAdsLedger {...props}/>
+  if (props.groupLabel === 'Team' || view === 'old') return <CRMAdsLedger {...props}/>
+  // Targets are per person: a product screen keeps the overview.
+  return (view === 'week' || view === 'month') && props.groupLabel !== 'Sản phẩm' ? <ReportGoals {...props} mode={view}/> : <ReportOverview {...props}/>
 })

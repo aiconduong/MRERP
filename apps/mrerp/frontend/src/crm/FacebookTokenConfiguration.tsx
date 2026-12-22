@@ -44,7 +44,7 @@ export function FacebookTokenConfiguration({team,mode='rotate',permissions,onSav
     {message && <p role={failed?'alert':'status'}>{message}</p>}
     {failed && mode==='rotate' && <button disabled={busy} onClick={()=>void save(true)}>Kiểm tra lại kết nối đã lưu</button>}
     <details><summary>Hướng dẫn</summary><p>{mode==='create'
-      ?'Dán token của tài khoản nguồn (tài khoản Facebook hoặc System User) có quyền ads_read và đã được cấp các tài khoản quảng cáo của Team. CRM tự lấy danh sách tài khoản theo quyền của token. Lưu token không tự lấy dữ liệu.'
-      :'Dán token có quyền ads_read. Giữ quyền đọc các tài khoản đã cấp. Lưu token không tự lấy dữ liệu.'}</p></details>
+      ?'Token có quyền ads_read, đã được cấp tài khoản quảng cáo của Team.'
+      :'Token có quyền ads_read.'}</p></details>
   </div>
 }

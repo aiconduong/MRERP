@@ -1,14 +1,18 @@
 import type { ReactNode } from 'react'
 
-type IconName = 'trend' | 'snow' | 'search' | 'folder' | 'edit' | 'home' | 'progress' | 'profile' | 'people' | 'leave' | 'admin' | 'feed' | 'tasks' | 'bell' | 'check' | 'paperclip' | 'comment' | 'share' | 'trash' | 'plus' | 'calendar' | 'goal' | 'close' | 'lock' | 'settings' | 'sun' | 'moon' | 'logout' | 'recruitment' | 'documents' | 'rewards' | 'external' | 'requests' | 'archive' | 'upload' | 'download' | 'zoom' | 'chevronLeft' | 'chevronRight' | 'coins' | 'receipt' | 'signature' | 'more' | 'returned' | 'plug' | 'menu' | 'building' | 'chart' | 'kanban' | 'shield' | 'selector' | 'thumb' | 'pin' | 'cake' | 'sparkle' | 'star'
+type IconName = 'trend' | 'snow' | 'blossom' | 'monitor' | 'search' | 'folder' | 'edit' | 'home' | 'progress' | 'profile' | 'people' | 'leave' | 'admin' | 'feed' | 'tasks' | 'bell' | 'repeat' | 'check' | 'paperclip' | 'comment' | 'share' | 'trash' | 'plus' | 'calendar' | 'goal' | 'close' | 'lock' | 'settings' | 'sun' | 'moon' | 'logout' | 'recruitment' | 'documents' | 'rewards' | 'external' | 'requests' | 'archive' | 'upload' | 'download' | 'zoom' | 'chevronLeft' | 'chevronRight' | 'coins' | 'receipt' | 'signature' | 'more' | 'returned' | 'plug' | 'menu' | 'building' | 'chart' | 'kanban' | 'shield' | 'selector' | 'thumb' | 'pin' | 'cake' | 'sparkle' | 'star' | 'note'
 
 const paths: Record<IconName, ReactNode> = {
   search: <><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></>,
+  // User 16/12/2026: spring effect switch (five petals) and the "Theo hệ thống" choice (a screen).
+  blossom: <><path d="M12 9.2c-1.9-2.4-1.4-5 0-6.2 1.4 1.2 1.9 3.8 0 6.2Z"/><path d="M14.7 11.1c2.9-1 5.2.3 5.6 2.1-1.8.6-4.3-.1-5.6-2.1Z"/><path d="M13.6 14.4c1.7 2.6.9 5.1-.8 6-1.1-1.5-.9-4.2.8-6Z"/><path d="M10.4 14.4c-1.7 2.6-.9 5.1.8 6 1.1-1.5.9-4.2-.8-6Z"/><path d="M9.3 11.1c-2.9-1-5.2.3-5.6 2.1 1.8.6 4.3-.1 5.6-2.1Z"/><circle cx="12" cy="12.2" r="1.3"/></>,
+  monitor: <><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></>,
   snow: <path d="M12 2v20M4.2 6.5l15.6 9M4.2 17.5l15.6-9M9.5 3.8 12 6l2.5-2.2M9.5 20.2 12 18l2.5 2.2"/>,
   trend: <><path d="M4 19h16"/><path d="M5 15l4-4 3 3 6-7"/><path d="M14 7h4v4"/></>,
   cake: <><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M4 15.5c1.3 1 2.7 1 4 0s2.7-1 4 0 2.7 1 4 0 2.7-1 4 0"/><path d="M12 11V7.5"/><path d="M12 3.5c1 1 1 2 0 3-1-1-1-2 0-3z"/></>,
   sparkle: <><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/></>,
   star: <><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></>,
+  note: <><path d="M5 3h14a1 1 0 0 1 1 1v11l-6 6H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 21v-5a1 1 0 0 1 1-1h5M8 8h8M8 12h5"/></>,
   pin: <><path d="M9 4h6l-1 6 4 4H6l4-4z"/><path d="M12 14v7"/></>,
   thumb: <><path d="M7 10v10H4V10z"/><path d="M7 10l4-7c1.5 0 2.5 1 2.2 2.6L12.5 9H19a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 20H7"/></>,
   folder: <path d="M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Z"/>,
@@ -22,6 +26,7 @@ const paths: Record<IconName, ReactNode> = {
   feed: <><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 13h7M7 17h4"/></>,
   tasks: <><rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 9 1.5 1.5L12 8m-4 7 1.5 1.5L12 14m2-5h3m-3 6h3"/></>,
   bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.7 21h-3.4"/></>,
+  repeat: <path d="M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/>,
   check: <path d="m5 12 4 4L19 6"/>,
   paperclip: <path d="m21.4 11.6-8.9 8.9a6 6 0 0 1-8.5-8.5l9.6-9.6a4 4 0 0 1 5.7 5.7l-9.6 9.6a2 2 0 0 1-2.8-2.8l8.9-8.9"/>,
   comment: <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z"/>,

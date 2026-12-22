@@ -1,0 +1,23 @@
+/* Plain CSS kept for legacy components shown by the report screens (CpqcSettings, data panel, NewCodePicker). */
+.ads-coverage-note { margin: 8px 0; color: var(--text-muted, #5b5b54); font-size: 12px; }
+.ads-coverage-note p { margin: 3px 0; }
+.cpqc-settings { margin: 8px 0; }
+.cpqc-settings > div { border: 1px solid #d8d8ce; padding: 16px; margin-top: 8px; max-width: 960px; }
+.cpqc-settings fieldset { border: 0; padding: 0; display: grid; gap: 12px; }
+.cpqc-settings label { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cpqc-settings textarea { width: 100%; min-height: 72px; }
+.cpqc-account { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.cpqc-settings button { justify-self: start; }
+.crm-app .report-data-panel{border:1px solid var(--color-line);border-radius:var(--radius-card,12px);padding:12px;margin:0 0 12px;background:var(--color-surface);box-shadow:var(--shadow-card)}
+.crm-app .report-data-panel[hidden]{display:none}
+.crm-app .report-data-panel>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.crm-app .report-data-actions{display:flex;align-items:start;flex-wrap:wrap;gap:8px}
+.ads-new-tag{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:9px;background:var(--color-warning-transparent);color:var(--color-warning);margin-bottom:3px}
+.ncp{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:6px}
+.ncp select{width:100%;max-width:190px;font-size:12px;padding:5px 6px;border:1px solid #E8E9EC;border-radius:5px;background:#fff}
+.ncp button{font-size:12px;padding:5px 10px}
+.ncp-hint{color:#a96900;font-size:11px;white-space:normal}
+.ncp-error{color:#B91C1C;font-size:11px;white-space:normal}
+.ncp-done{display:block;margin-top:6px;color:#287345;font-size:12px}
+/* ADR-0118: fix a typo'd code in place (pencil, Enter). Scoped to the ledger so global button styles never apply. */
+.ncp-fixed{display:block;color:#287345;font-size:11px;white-space:normal}

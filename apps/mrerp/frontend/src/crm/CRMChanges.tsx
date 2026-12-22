@@ -13,6 +13,8 @@ function display(key: string, value: unknown): string {
 }
 export function CRMChanges({ before, after }: { before: Record<string, unknown>; after: Record<string, unknown> }) {
   const keys = Object.keys(fields).filter(k => (k in before || k in after) && JSON.stringify(before[k]) !== JSON.stringify(after[k]))
-  if (!keys.length) return <p>Thông tin giữ nguyên.</p>
-  return <div className="table-wrap"><table className="crm-changes"><thead><tr><th>Thông tin</th><th>Hiện tại</th><th>Sau cập nhật</th></tr></thead><tbody>{keys.map(key => <tr key={key}><th scope="row">{fields[key]}</th><td>{display(key, before[key])}</td><td>{display(key, after[key])}</td></tr>)}</tbody></table></div>
+  if (!keys.length) return <p className="text-[13px] text-ink-3">Thông tin giữ nguyên.</p>
+  // Tailwind classes apply in rewritten (kit) screens; inside legacy CRM screens their own CSS still wins.
+  const head = 'border-b border-line bg-surface-2 px-3 py-2 text-left text-xs font-medium text-ink-2', cell = 'border-b border-line px-3 py-2 align-top text-[13px] whitespace-pre-line [overflow-wrap:anywhere]'
+  return <div className="table-wrap overflow-auto rounded-xl border border-line"><table className="crm-changes w-full border-separate border-spacing-0"><thead><tr><th className={head}>Thông tin</th><th className={head}>Hiện tại</th><th className={head}>Sau cập nhật</th></tr></thead><tbody>{keys.map(key => <tr key={key}><th scope="row" className={`${cell} font-medium text-ink`}>{fields[key]}</th><td className={`${cell} text-ink-3`}>{display(key, before[key])}</td><td className={`${cell} text-ink`}>{display(key, after[key])}</td></tr>)}</tbody></table></div>
 }

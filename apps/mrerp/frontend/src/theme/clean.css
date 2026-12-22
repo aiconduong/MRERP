@@ -5,18 +5,18 @@
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap');
 
 :root, .crm-app {
-  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --clean-side: 240px;
   --clean-bar: 48px;
 }
 :root:not([data-theme=dark]), :root:not([data-theme=dark]) .crm-app {
   color-scheme: light;
-  --ink: #1b1c1f; --ink-2: #45474d; --muted: #475467; --faint: #667085;
-  --line: #e6e6ea; --line-2: #dcdce1; --paper: #fcfcfd; --mineral: #f4f4f6;
-  --thread: #1b1c1f; --carbon: #1b1c1f; --yellow: #1b1c1f; --lime: #1b1c1f; --nav: #f7f7f8;
-  --green: #45474d; --mint: #f4f4f6; --danger: #b42318;
-  --sel-bg: #efeff2; --head-bg: #fafafb; --hover: #f4f4f6; --side: #f7f7f8; --focus: #3b6ef5;
-  --pos: #0f7a4a; --pos-bg: #e8f5ee; --neg: #b42318; --neg-bg: #fdeceb; --warn: #9a6700; --warn-bg: #fdf4dc;
+  --ink: #1E293B; --ink-2: #414B5B; --muted: #67707D; --faint: #7B838F;
+  --line: #E8E9EC; --line-2: #D1D4D8; --paper: #F8F9FA; --mineral: #F3F4F6;
+  --thread: #1E293B; --carbon: #1E293B; --yellow: #1E293B; --lime: #1E293B; --nav: #f7f7f8;
+  --green: #414B5B; --mint: #F3F4F6; --danger: #B91C1C;
+  --sel-bg: #EEF2F6; --head-bg: #F8F9FA; --hover: #F3F4F6; --side: #f7f7f8; --focus: #3b6ef5;
+  --pos: #059669; --pos-bg: #ECF5F1; --neg: #B91C1C; --neg-bg: #FCECEA; --warn: #D97706; --warn-bg: #FDF3EC;
 }
 [data-theme=dark], [data-theme=dark] .crm-app { --sel-bg: #2a2a26; --head-bg: #1c1c19; --side: #141412; --focus: #7aa2ff; }
 
@@ -72,7 +72,7 @@ td, th, .number, .num { font-variant-numeric: tabular-nums; }
 .app-shell > .sidebar .product-switcher { gap: 1px; }
 .app-shell .product-switcher__item .app-icon { display: none; }
 .nav-group { margin: 12px 8px 4px; font-size: 12px; font-weight: 500; color: var(--faint); }
-.app-shell .nav-link { position: relative; display: flex; align-items: center; gap: 9px; width: 100%; height: 30px; min-height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-2, #45474d); font: 450 13px var(--font); text-align: left; letter-spacing: 0; text-transform: none; cursor: pointer; }
+.app-shell .nav-link { position: relative; display: flex; align-items: center; gap: 9px; width: 100%; height: 30px; min-height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-2, #414B5B); font: 450 13px var(--font); text-align: left; letter-spacing: 0; text-transform: none; cursor: pointer; }
 .app-shell .nav-link:hover { background: var(--sel-bg); color: var(--ink); }
 :root:not([data-theme=dark]) .app-shell .nav-link.active { background: #e9e9ed; color: var(--ink); font-weight: 500; box-shadow: none; }
 .app-shell .nav-link.active:before, .app-shell .nav-link:before { display: none !important; }
@@ -109,7 +109,7 @@ td, th, .number, .num { font-variant-numeric: tabular-nums; }
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; min-height: 32px; padding: 0 12px;
   border: 0 !important; border-radius: 6px !important; font: 500 13px var(--font) !important; letter-spacing: 0 !important; text-transform: none !important; box-shadow: none !important;
 }
-:root:not([data-theme=dark]) .primary-button, :root:not([data-theme=dark]) .crm-app .crm-primary, :root:not([data-theme=dark]) .crm-primary { background: #1b1c1f !important; color: #fff !important; }
+:root:not([data-theme=dark]) .primary-button, :root:not([data-theme=dark]) .crm-app .crm-primary, :root:not([data-theme=dark]) .crm-primary { background: #1E293B !important; color: #fff !important; }
 :root:not([data-theme=dark]) .primary-button:hover:not(:disabled), :root:not([data-theme=dark]) .crm-primary:hover:not(:disabled) { background: #2b2c31 !important; }
 .secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; min-height: 32px; padding: 0 12px; border-radius: 6px !important; font: 500 13px var(--font) !important; letter-spacing: 0; text-transform: none; }
 :root:not([data-theme=dark]) .secondary-button { background: #fff !important; color: var(--ink) !important; border: 1px solid var(--line-2) !important; box-shadow: 0 1px 0 rgba(16,17,20,.03); }
@@ -149,7 +149,7 @@ th { font-weight: 500; }
 .crm-app .shell > .sidebar { padding: 10px; border-right: 1px solid var(--line); min-height: calc(100vh - var(--clean-bar)); }
 :root:not([data-theme=dark]) .crm-app .shell > .sidebar { background: var(--side); color: var(--ink); }
 .crm-app .sidebar nav { display: flex; flex-direction: column; gap: 1px; }
-.crm-app .sidebar nav a { display: flex; align-items: center; height: 30px; min-height: 30px; padding: 0 8px; border: 0 !important; border-radius: 6px; background: transparent; color: var(--ink-2, #45474d); font: 450 13px var(--font); text-decoration: none; box-shadow: none; }
+.crm-app .sidebar nav a { display: flex; align-items: center; height: 30px; min-height: 30px; padding: 0 8px; border: 0 !important; border-radius: 6px; background: transparent; color: var(--ink-2, #414B5B); font: 450 13px var(--font); text-decoration: none; box-shadow: none; }
 .crm-app .sidebar nav a:hover { background: var(--sel-bg); color: var(--ink); }
 :root:not([data-theme=dark]) .crm-app .sidebar nav a.selected { background: #e9e9ed !important; color: var(--ink) !important; font-weight: 500; }
 .crm-app .sidebar nav a.selected:before, .crm-app .sidebar nav a:before { display: none !important; }
@@ -219,11 +219,11 @@ th { font-weight: 500; }
 
 /* ================= Bảng màu "Sáng" đã chốt 02/12/2026 (mockup output/mockups/ui-v2.html) =================
    IBM Plex Sans, màu nhấn xanh, menu bên trong mờ trên nền có ánh xanh xám rất nhạt, bo góc 5px, menu thu gọn được. */
-:root, .crm-app { --font: 'IBM Plex Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; --clean-side: 216px; }
+:root, .crm-app { --font: 'Geist', 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif; --clean-side: 216px; }
 :root:not([data-theme=dark]), :root:not([data-theme=dark]) .crm-app {
-  --accent: #2563eb; --accent-soft: #e9f0ff; --focus: #2563eb; --ink: #101828; --ink-2: #1d2939; --muted: #475467; --line: #e1e5eb; --line-2: #d5dae2;
+  --accent: var(--color-primary); --accent-soft: var(--color-primary-transparent); --focus: var(--color-primary); --ink: #2F3A4B; --ink-2: #414B5B; --muted: #67707D; --line: #E8E9EC; --line-2: #D1D4D8;
   --head-bg: #f1f3f6; --sel-bg: #eef1f6; --hover: #f4f6f9; --side: rgba(255,255,255,.5);
-  --pos: #067647; --pos-bg: #e3f5ea; --neg: #b42318; --neg-bg: #fde5e2; --warn: #b54708; --warn-bg: #fdecc8;
+  --pos: #059669; --pos-bg: #ECF5F1; --neg: #B91C1C; --neg-bg: #fde5e2; --warn: #D97706; --warn-bg: #FDF3EC;
 }
 :root:not([data-theme=dark]) body { background: linear-gradient(120deg, #e6ecf7 0%, #eef0f4 38%, #f4f5f7 62%, #ece9f5 100%) fixed; }
 :root:not([data-theme=dark]) .crm-app { background: transparent; }
@@ -231,15 +231,15 @@ th { font-weight: 500; }
 :root:not([data-theme=dark]) .app-shell > .product-bar, :root:not([data-theme=dark]) .crm-app .product-bar { background: rgba(255,255,255,.72); backdrop-filter: blur(12px); }
 :root:not([data-theme=dark]) .app-shell .nav-link.active, :root:not([data-theme=dark]) .crm-app .sidebar nav a.selected { background: color-mix(in srgb, var(--accent) 10%, transparent) !important; color: var(--accent) !important; font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
 :root:not([data-theme=dark]) .app-shell .nav-link.active > .app-icon { color: var(--accent); }
-:root:not([data-theme=dark]) .primary-button, :root:not([data-theme=dark]) .crm-app .crm-primary, :root:not([data-theme=dark]) .crm-primary { background: var(--accent) !important; color: #fff !important; border-radius: 5px !important; font-weight: 600 !important; }
+:root:not([data-theme=dark]) .primary-button, :root:not([data-theme=dark]) .crm-app .crm-primary, :root:not([data-theme=dark]) .crm-primary { background: var(--accent) !important; color: var(--on-primary, #fff) !important; border-radius: 5px !important; font-weight: 600 !important; }
 :root:not([data-theme=dark]) .primary-button:hover:not(:disabled), :root:not([data-theme=dark]) .crm-primary:hover:not(:disabled) { background: #1d4ed8 !important; }
 .secondary-button { border-radius: 5px !important; }
 :root:not([data-theme=dark]) .app-shell .product-user .avatar { background: var(--accent); }
 :root:not([data-theme=dark]) .crm-app .crm-report-topline .crm-report-tabs a[aria-current=page] { border-bottom-color: var(--accent); color: var(--accent); background: transparent; }
 .nav-group { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin-top: 14px; }
 /* Thu gọn menu bên thành dải biểu tượng */
-.clean-collapse { all: unset; box-sizing: border-box; margin-top: auto; display: flex; align-items: center; gap: 9px; width: 100%; height: 30px; padding: 0 8px; border-radius: 6px; color: var(--ink-2, #344054); font: 400 12px var(--font); cursor: pointer; white-space: nowrap; }
-.clean-collapse:hover { background: color-mix(in srgb, var(--accent, #2563eb) 10%, transparent); color: var(--accent, #2563eb); }
+.clean-collapse { all: unset; box-sizing: border-box; margin-top: auto; display: flex; align-items: center; gap: 9px; width: 100%; height: 30px; padding: 0 8px; border-radius: 6px; color: var(--ink-2, #414B5B); font: 400 12px var(--font); cursor: pointer; white-space: nowrap; }
+.clean-collapse:hover { background: color-mix(in srgb, var(--accent, #0F766E) 10%, transparent); color: var(--accent, #0F766E); }
 .clean-collapse svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; transition: transform .15s; }
 .app-shell .clean-collapse + .sidebar-foot { margin-top: 6px; }
 @media (min-width: 901px) {
@@ -305,11 +305,13 @@ th { font-weight: 500; }
 @media (max-width: 900px) { :root:not([data-theme=dark]) .app-shell > .sidebar { background: #f5f7fa; backdrop-filter: none; -webkit-backdrop-filter: none; } }
 
 /* Chữ đầu mục và chữ phụ đậm hơn (đang nhợt): tiêu đề cột, nhãn nhỏ, ghi chú. */
-:root:not([data-theme=dark]), :root:not([data-theme=dark]) .crm-app { --muted: #475467; --faint: #667085; --ink-2: #1d2939; }
-.crm-app .ads-ledger thead th, .crm-app .ads-ledger thead small, .crm-app .ro thead th, .crm-app .ro th small { color: #344054 !important; }
+:root:not([data-theme=dark]), :root:not([data-theme=dark]) .crm-app { --muted: #67707D; --faint: #7B838F; --ink-2: #414B5B; }
+/* User 16/12/2026: header text follows the theme tokens, so it stays readable on dark pages too. */
+.crm-app .ads-ledger thead th, .crm-app .ads-ledger thead small, .crm-app .ro thead th, .crm-app .ro th small { color: var(--color-ink-2) !important; }
 .crm-app .ads-ledger thead small, .crm-app .ro th small { font-weight: 500; }
-.crm-app .ads-ledger thead .ads-period-total, .crm-app .ads-ledger thead .ads-period-total small { color: #1b1c1f !important; }
-.crm-app .ads-ledger .ads-metric { color: #1d2939; }
+.crm-app .ads-ledger thead .ads-period-total, .crm-app .ads-ledger thead .ads-period-total small { color: var(--color-ink) !important; }
+:root[data-theme=dark] .crm-app .ads-ledger thead .ads-period-total small { color: var(--color-primary-ink, var(--color-ink)) !important; }
+.crm-app .ads-ledger .ads-metric { color: #414B5B; }
 
 /* Menu bên ERP (người dùng 02/12/2026): chữ to hơn; logo MR ECOM có viền tròn vàng phát sáng nhẹ; nhãn "ERP" thay "MRERP". */
 .app-shell > .sidebar .product-brand { height: 44px; gap: 11px; margin-bottom: 4px; }
@@ -343,8 +345,8 @@ html[data-theme="dark"] .ps-menu { background: #1c1c1a; border-color: #34342f; }
 .ps-item b { font: 600 14.5px var(--font); }
 .ps-item small { font: 400 12.5px var(--font); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ps-item > .app-icon { flex: none; color: var(--muted); }
-.ps-item--current { background: color-mix(in srgb, var(--accent, #2563eb) 9%, transparent); }
-.ps-item--current b, .ps-item--current > .app-icon { color: var(--accent, #2563eb); }
+.ps-item--current { background: color-mix(in srgb, var(--accent, #0F766E) 9%, transparent); }
+.ps-item--current b, .ps-item--current > .app-icon { color: var(--accent, #0F766E); }
 @media (min-width: 901px) {
   .app-shell.clean-rail > .sidebar .ps { padding-bottom: 6px; }
   .app-shell.clean-rail > .sidebar .ps-trigger { justify-content: center; padding: 0; }

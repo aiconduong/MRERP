@@ -39,7 +39,7 @@ export function CpqcSettings({ team, from, to, onSaved }: { team: string; from: 
   return <section className="cpqc-settings">
     <button onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="cpqc-settings-body">{open ? 'Đóng quy tắc CPQC' : 'Quy tắc CPQC · CEO'}</button>
     {open && <div id="cpqc-settings-body">
-      <p>Áp dụng cho Team và kỳ đang chọn: <strong>{from} – {to}</strong>. Chỉ quy đổi chi phí Facebook; số đơn và doanh số giữ nguồn Sheet.</p>
+      <p>Áp dụng cho Team và kỳ đang chọn: <strong>{from} – {to}</strong>.</p>
       {!team ? <p>Chọn Team trước.</p> : <>
         <fieldset disabled={busy}><legend>Nguồn và căn cứ tính</legend>
           {accounts.length === 0 && <p>Chưa có tài khoản Facebook được cấp cho Team. Cấp nguồn trong Campaign Facebook trước.</p>}
@@ -47,7 +47,7 @@ export function CpqcSettings({ team, from, to, onSaved }: { team: string; from: 
           <label>Campaign được tính<select value={mode} onChange={e => { setMode(e.target.value); edited() }}><option value="">Chọn quy tắc đã đối chiếu</option><option value="all_recognized">Tất cả campaign đã nhận diện nhân sự</option><option value="selected">Danh sách campaign đã đối chiếu với Sheet</option><option value="vit_only">Chỉ campaign VIT, bỏ TEST (giống Sheet)</option></select></label>
           {mode === 'selected' && <label>Khóa campaign hợp lệ, mỗi dòng một khóa<textarea value={campaigns} onChange={e => { setCampaigns(e.target.value); edited() }} placeholder="act_123/456"/></label>}
           <label>Căn cứ tỷ giá, điều kiện lọc và nguồn Sheet<textarea value={evidence} maxLength={2000} onChange={e => { setEvidence(e.target.value); edited() }} placeholder="Ghi trang/ô Sheet, kỳ áp dụng, người xác nhận; không nhập token."/></label>
-          <label><input type="checkbox" checked={complete} onChange={e => { setComplete(e.target.checked); edited() }}/>Đã xác minh đủ toàn bộ nguồn Facebook của Team trong kỳ. Bỏ chọn nếu mới đối chiếu một phần.</label>
+          <label><input type="checkbox" checked={complete} onChange={e => { setComplete(e.target.checked); edited() }}/>Đã xác minh đủ nguồn Facebook. Bỏ chọn nếu mới đối chiếu một phần.</label>
           <button onClick={inspect} disabled={!mode || !Object.keys(rates).length || evidence.trim().length < 10}>Xem trước chênh lệch</button>
         </fieldset>
         {preview && <div><div className="table-wrap"><table><caption>CPQC theo dữ liệu hiện có · VND</caption><thead><tr><th>Sheet đã nhập</th><th>Facebook hiện tại</th><th>Sau áp dụng</th></tr></thead><tbody><tr><td>{sheetMoney(preview.sheet.ad_cost)}</td><td>{sheetMoney(preview.before.ad_cost)}</td><td>{sheetMoney(preview.after.ad_cost)}</td></tr></tbody></table></div>

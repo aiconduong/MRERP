@@ -42,3 +42,8 @@
 :root[data-effect=winter][data-theme=dark] :is(.fd .fd-head, .rewards-store .store-heading) { background: linear-gradient(180deg, #1d2530, #1a1d22 70%, transparent); }
 @media (max-width: 760px) { :root[data-effect=winter] :is(.fd .fd-head, .rewards-store .store-heading) { min-height: 0; padding: 20px 16px; } :root[data-effect=winter] :is(.fd .fd-head, .rewards-store .store-heading)::before { left: auto; right: -40px; opacity: .5; } }
 @media print { :root[data-effect=winter] :is(.fd .fd-head, .rewards-store .store-heading)::before { display: none; } }
+/* User 16/12/2026: frost creeping in from the two top corners, very light, light pages only (on dark it would glow). */
+.winter-frost { position: absolute; inset: 0; pointer-events: none; opacity: .8;
+  background: radial-gradient(60% 42% at 0 0, rgba(225, 236, 250, .55), rgba(225, 236, 250, .18) 38%, transparent 62%),
+              radial-gradient(48% 36% at 100% 0, rgba(225, 236, 250, .5), rgba(225, 236, 250, .15) 38%, transparent 62%); }
+:root[data-theme=dark] .winter-frost { display: none; }

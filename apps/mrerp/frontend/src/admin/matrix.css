@@ -1,0 +1,39 @@
+/* ADR-0161: Ma trận phân quyền. Header rows and the right-name column stay put while the box scrolls both ways;
+   tokens only so every look (Basic / Invenza / Nexora) and dark mode follow. */
+.pm-box { max-height: calc(100vh - 260px); min-height: 320px; overflow: auto; border: 1px solid var(--color-line); border-radius: var(--radius-card, 14px); background: var(--color-surface); }
+.pm-box.oc-scroll::-webkit-scrollbar { width: 12px; }
+.pm-table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 13px; color: var(--color-ink); }
+.pm-table th, .pm-table td { border-bottom: 1px solid var(--color-line); background: var(--color-surface); }
+.pm-table thead th { position: sticky; z-index: 2; background: var(--color-surface-2); font-weight: 500; color: var(--color-ink); }
+.pm-group th { top: 0; height: 30px; padding: 0 10px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--color-ink-2) !important; text-align: left; }
+.pm-roles th { top: 30px; height: 46px; width: 76px; min-width: 76px; max-width: 76px; padding: 6px 6px; vertical-align: bottom; text-align: center; }
+.pm-roles th span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.25; text-align: center; }
+.pm-corner { left: 0; z-index: 4 !important; min-width: 300px; width: 300px; padding: 0 14px; text-align: left; vertical-align: bottom; padding-bottom: 10px !important; }
+.pm-name { position: sticky; left: 0; z-index: 1; min-width: 300px; width: 300px; max-width: 300px; padding: 7px 14px; text-align: left; font-weight: 400; border-right: 1px solid var(--color-line-2); }
+.pm-corner { border-right: 1px solid var(--color-line-2); }
+.pm-label { display: flex; align-items: baseline; gap: 6px; color: var(--color-ink); line-height: 1.35; }
+.pm-warn { color: color-mix(in srgb, var(--color-warning) 72%, var(--color-ink)); font-weight: 600; flex: none; }
+.pm-also { display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.35; color: var(--color-ink-2); }
+.pm-gl { border-left: 1px solid var(--color-line-2); }
+.pm-table td { text-align: center; padding: 0; height: 40px; }
+.pm-module th { position: sticky; left: 0; z-index: 1; padding: 0; background: var(--color-surface-2); text-align: left; color: var(--color-ink); }
+.pm-module button { position: sticky; left: 0; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; font-weight: 600; font-size: 12.5px; color: var(--color-ink); background: none; border: 0; cursor: pointer; }
+.pm-module small { font-weight: 500; color: var(--color-ink-2); }
+.pm-cell { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; border: 1.5px solid var(--color-line-2); background: var(--color-surface); color: #fff; cursor: pointer; transition: background-color .12s, border-color .12s, transform .08s; }
+.pm-cell:hover:enabled { border-color: var(--color-primary); }
+.pm-cell:active:enabled { transform: scale(.92); }
+.pm-cell:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.pm-cell.is-on { background: var(--color-primary); border-color: var(--color-primary); }
+.pm-cell.is-locked { cursor: not-allowed; background: var(--color-surface-2); border-style: dashed; color: var(--color-ink-2); }
+.pm-cell.is-locked.is-on { background: color-mix(in srgb, var(--color-primary) 55%, var(--color-surface)); color: #fff; }
+.pm-cell:disabled:not(.is-locked) { cursor: default; }
+.pm-cell.is-busy { opacity: .55; }
+.pm-table tbody tr:not(.pm-module):hover > * { background: color-mix(in srgb, var(--color-primary) 5%, var(--color-surface)); }
+.pm-table tfoot th, .pm-table tfoot td { position: sticky; bottom: 0; z-index: 2; background: var(--color-surface-2); border-top: 1px solid var(--color-line-2); border-bottom: 0; font-weight: 500; }
+.pm-table tfoot th { z-index: 3; }
+.pm-count { min-width: 30px; height: 26px; padding: 0 6px; border-radius: 7px; border: 1px solid var(--color-line-2); background: var(--color-surface); color: var(--color-ink); font: 600 12px/1 inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
+.pm-count:hover { border-color: var(--color-primary); color: var(--color-primary); }
+.pm-undo { position: fixed; left: 50%; bottom: 24px; translate: -50% 0; z-index: 950; display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 16px; border-radius: 12px; background: var(--color-ink); color: var(--color-surface); font-size: 13px; box-shadow: 0 10px 30px rgb(0 0 0 / .25); }
+.pm-undo button { border: 0; background: none; color: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; padding: 4px 6px; }
+/* Nexora gives table headers a lighter ink; the matrix headers are the labels people read, so keep them full ink. */
+.pm-box .pm-table .pm-roles th, .pm-box .pm-table .pm-roles th span, .pm-box .pm-table .pm-corner { color: var(--color-ink); }

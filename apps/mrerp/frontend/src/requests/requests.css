@@ -1,6 +1,6 @@
 /* ADR-0093 Yêu cầu: Yellow Thread ledger (carbon chrome, white ledger, one yellow path). Operate mode: VARIANCE 3 / MOTION 2 / DENSITY 6. */
-.rq{--rq-ok:#1f7a3a;--rq-ok-bg:#e7f3ea;--rq-warn:#a85a00;--rq-warn-bg:#fff1df;--rq-bad:var(--danger);--rq-bad-bg:#fbeceb;--rq-wash:#f4f4f6;--rq-field:#dcdce1;--rq-surface:#fff;font-size:13px;color:var(--ink)}
-html[data-theme="dark"] .rq{--rq-ok:#6fcf8f;--rq-ok-bg:#16301f;--rq-warn:#f0b35c;--rq-warn-bg:#33270f;--rq-bad:#f08a80;--rq-bad-bg:#3a1916;--rq-wash:#2a2412;--rq-field:#44443d;--rq-surface:#171715}
+.rq{--rq-ok:#059669;--rq-ok-bg:#ECF5F1;--rq-warn:#D97706;--rq-warn-bg:#FDF3EC;--rq-bad:var(--danger);--rq-bad-bg:#FCECEA;--rq-wash:#F3F4F6;--rq-field:#D1D4D8;--rq-surface:#fff;font-size:13px;color:var(--ink)}
+html[data-theme="dark"] .rq{--rq-ok:#6fcf8f;--rq-ok-bg:#16301f;--rq-warn:#f0b35c;--rq-warn-bg:#33270f;--rq-bad:#f08a80;--rq-bad-bg:#3a1916;--rq-wash:#2a2412;--rq-field:#44443d;--rq-surface:#1E293B}
 .rq .num,.rq-table td,.rq-sum strong,.rq-money{font-variant-numeric:tabular-nums}
 .rq-head{display:flex;align-items:flex-end;gap:16px;margin-bottom:12px}
 .rq-head h1{margin:0;font:800 44px/.95 var(--font);letter-spacing:-.02em;text-transform:uppercase}
@@ -99,7 +99,7 @@ html[data-theme="dark"] .rq{--rq-ok:#6fcf8f;--rq-ok-bg:#16301f;--rq-warn:#f0b35c
 .rq-flow-row.skip strong{color:var(--muted);font-weight:600}
 .rq-flow-row p{margin:6px 0 0;padding:6px 8px;background:var(--mineral);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .rq-flow-row time,.rq-flow-row em{padding-top:1px;font-size:11px;font-style:normal;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
-.rq-flow-row em{font-weight:700;color:var(--warm-ochre-text,#45474d)}
+.rq-flow-row em{font-weight:700;color:var(--warm-ochre-text,#414B5B)}
 @media(max-width:640px){.rq-flow-row em{display:none}}
 /* fields */
 .rq-field{display:grid;gap:6px;margin:0}
@@ -136,7 +136,7 @@ html[data-theme="dark"] .rq{--rq-ok:#6fcf8f;--rq-ok-bg:#16301f;--rq-warn:#f0b35c
 .rq-drop.over{border-color:var(--ink);background:var(--rq-wash)}
 .rq-drop strong{color:var(--ink)}
 .rq-drop input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-.rq-drop:focus-within{outline:3px solid rgba(255,196,0,.36);outline-offset:2px}
+.rq-drop:focus-within{outline:3px solid color-mix(in srgb,var(--color-primary) 36%,transparent);outline-offset:2px}
 .rq-attached{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
 .rq-attached li{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 6px 0 10px;background:var(--mineral);font-size:12px;max-width:100%}
 .rq-attached span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -283,5 +283,5 @@ html[data-theme="dark"] .rq{--rq-ok:#6fcf8f;--rq-ok-bg:#16301f;--rq-warn:#f0b35c
 .rq-standins select{max-width:360px}
 /* User 01/12/2026: Đề nghị thanh toán picks the people of each position, laid out like Cài đặt */
 .rq-handlers .rq-line{padding:10px 0}
-.rq-handlers .rq-line.err select{border-color:#a83b32}
+.rq-handlers .rq-line.err select{border-color:#B91C1C}
 .rq-handlers>.rq-msg{display:block;margin-top:8px}

@@ -1,5 +1,5 @@
 import { RequiredPasswordChange } from './components/RequiredPasswordChange'
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import './App.css'
 import { api } from './api'
 import { Login } from './components/Login'
@@ -10,40 +10,57 @@ import { ProfileWorkspace } from './profile/ProfileWorkspace'
 import { AdminWorkspace } from './admin/AdminWorkspace'
 import { ProductSwitcher } from './components/ProductSwitcher'
 import { FeedWorkspace } from './feed/FeedWorkspace'
-import { TaskWorkspace } from './tasks/TaskWorkspace'
+import { CalendarWorkspace } from './calendar/CalendarWorkspace'
+import { TaskBoardWorkspace } from './taskboard/TaskBoardWorkspace'
 import { AppIcon } from './components/AppIcon'
 import { GlobalNotifications } from './components/GlobalNotifications'
 import { ViewAsBanner, ViewAsControl } from './components/ViewAsControl'
 import { SettingsMenu, type Theme } from './components/SettingsMenu'
 import { WinterEffect } from './components/WinterEffect'
+import { SpringEffect } from './components/SpringEffect'
+import { setMode, useAppearance } from './theme/appearance'
 import { EFFECT_KEY, readEffect, type Effect } from './components/effect'
 import { UserMenu } from './components/UserMenu'
+import { Toaster } from './ui/kit'
 import { SettingsWorkspace } from './settings/SettingsWorkspace'
 import { RecruitmentWorkspace } from './recruitment/RecruitmentWorkspace'
-import { DocumentsWorkspace } from './documents/DocumentsWorkspace'
 import { RewardsWorkspace } from './rewards/RewardsWorkspace'
 import { RequestsWorkspace } from './requests/RequestsWorkspace'
 import './crm/crm.css'
 import { CRMApp } from './crm/CRMApp'
 import type { Session } from './types'
+// ADR-0146: Ghi chú carries the Tiptap editor, so it loads only when opened.
+const DocsWorkspace = lazy(() => import('./docs/DocsWorkspace').then((m) => ({ default: m.DocsWorkspace })))
+const ClockMine = lazy(() => import('./clock/ClockMine').then((m) => ({ default: m.ClockMine })))
+const ClockReview = lazy(() => import('./clock/ClockReview').then((m) => ({ default: m.ClockReview })))
+import type { ReportGoal } from './reports/CheckinPanel'
+import { deskApi, type DeskRole } from './reports/deskApi'
+const ReportDesk = lazy(() => import('./reports/ReportDesk').then((m) => ({ default: m.ReportDesk })))
+const NotesWorkspace = lazy(() => import('./notes/NotesWorkspace').then((m) => ({ default: m.NotesWorkspace })))
 
 function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }: { session: Session; theme: Theme; onThemeChange: (theme: Theme) => void; onLogout: () => void; onSwitchSession: (session: Session) => void }) {
   // User 04/12/2026: the winter effect is a per-browser choice beside the theme, on until switched off.
   const [effect, setEffect] = useState<Effect>(readEffect)
   const changeEffect = (next: Effect) => { setEffect(next); try { window.localStorage.setItem(EFFECT_KEY, next) } catch { /* this page only */ } }
-  const winter = effect === 'winter' ? <WinterEffect /> : null
+  // User 16/12/2026: spring (falling cherry petals) is the other season; one at a time.
+  const winter = effect === 'winter' ? <WinterEffect /> : effect === 'spring' ? <SpringEffect /> : null
   useEffect(() => { document.documentElement.dataset.effect = effect }, [effect])
-  const [tab, setTab] = useState<'feed' | 'tasks' | 'people' | 'leave' | 'progress' | 'profile' | 'admin' | 'settings' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests'>(() => { const view = new URLSearchParams(window.location.search).get('workspace'); return view === 'profile' || view === 'settings' || view === 'people' ? view : 'feed' })
+  const [tab, setTab] = useState<'feed' | 'tasks' | 'people' | 'leave' | 'progress' | 'profile' | 'admin' | 'settings' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests' | 'calendar' | 'taskboard' | 'notes' | 'reports' | 'clock' | 'clockreview'>(() => { const view = new URLSearchParams(window.location.search).get('workspace'); if (session.profile_confirmed === false && !session.view_as) return 'profile'; return view === 'profile' || view === 'settings' || view === 'people' || view === 'calendar' || view === 'taskboard' || view === 'notes' || view === 'reports' || view === 'documents' ? view : 'feed' })
   const isCRM = /^\/crm(?:\/|$)/.test(window.location.pathname)
   const [switchingPersona, setSwitchingPersona] = useState(false)
   const [personaError, setPersonaError] = useState('')
   const [leaveTarget, setLeaveTarget] = useState<{uuid:string;revision:number}|null>(null)
+  const [leaveNew, setLeaveNew] = useState(0) // "Xin nghỉ" from Chấm công → open the leave form
   const [requestTarget, setRequestTarget] = useState<{uuid:string;revision:number}|null>(null)
+  const [docTarget, setDocTarget] = useState<{uuid:string;revision:number}|null>(null)
+  const [reportTarget, setReportTarget] = useState<(ReportGoal&{revision:number})|null>(null)
   // User 02/12/2026: Đánh giá nhân sự is a tab of "Đánh giá & Đổi thưởng"; links to it open that tab.
   const [reviewTarget, setReviewTarget] = useState(0)
-  const reviews = !!session.capabilities?.some(c => c.startsWith('performance_domain.'))
   const rewards = !!session.capabilities?.includes('rewards_domain.view_rewards')
-  const openTab = (next: typeof tab) => { if (next === 'performance') { setReviewTarget(Date.now()); setTab('rewards') } else { if (next === 'rewards') setReviewTarget(0); setTab(next) } }
+  // ADR-0154: HR/CEO review phone clock-ins; Leaders see their Teams' "Hôm nay" (the server re-checks both).
+  const clockReviewer = session.rank === 'ceo' || !!session.capabilities?.includes('people_domain.view_hr_detail')
+  const clockViewer = clockReviewer || !!session.capabilities?.includes('leave_domain.view_team_actual_attendance')
+  const openTab = (next: typeof tab) => { if (next === 'tasks') { setTab('taskboard'); return } if (next === 'performance') { setReviewTarget(Date.now()); setTab('rewards') } else { if (next === 'rewards') setReviewTarget(0); setTab(next) } }
 
   async function switchPersona(username: string) {
     if (!username || username === session.username) return
@@ -58,7 +75,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
     }
   }
 
-  const pageTitle = tab === 'performance' ? 'Đánh giá nhân sự' : tab === 'feed' ? 'Bảng tin' : tab === 'tasks' ? 'Giao việc & Tiến độ' : tab === 'people' ? 'Nhân sự' : tab === 'leave' ? 'Nghỉ & Công' : tab === 'profile' ? 'Hồ sơ của tôi' : tab === 'admin' ? 'Quản trị' : tab === 'settings' ? 'Cài đặt cá nhân' : tab === 'recruitment' ? 'Tuyển dụng' : tab === 'documents' ? 'Tài liệu' : tab === 'rewards' ? 'Đánh giá & Đổi thưởng' : tab === 'requests' ? 'Yêu cầu' : 'Tiến độ dự án'
+  const pageTitle = tab === 'performance' ? 'Đánh giá nhân sự' : tab === 'feed' ? 'Bảng tin' : tab === 'tasks' ? 'Giao việc & Tiến độ' : tab === 'people' ? 'Nhân sự' : tab === 'leave' ? 'Nghỉ & Công' : tab === 'profile' ? 'Hồ sơ của tôi' : tab === 'admin' ? 'Quản trị' : tab === 'settings' ? 'Cài đặt cá nhân' : tab === 'recruitment' ? 'Tuyển dụng' : tab === 'documents' ? 'Tài liệu' : tab === 'rewards' ? 'Đánh giá & Đổi thưởng' : tab === 'requests' ? 'Yêu cầu' : tab === 'calendar' ? 'Lịch' : tab === 'taskboard' ? 'Quản lý Task' : tab === 'reports' ? 'Báo cáo' : tab === 'notes' ? 'Ghi chú' : tab === 'clock' ? 'Chấm công' : tab === 'clockreview' ? 'Quản lý chấm công' : 'Tiến độ dự án'
   // These workspaces draw their own heading; the others get the page title as the bar's <h1>.
   const titled = !['feed', 'people', 'performance', 'rewards', 'recruitment', 'documents', 'requests'].includes(tab)
   const [navOpen, setNavOpen] = useState(false)
@@ -66,56 +83,72 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
   const [rail, setRail] = useState(() => { try { return window.localStorage.getItem('erp-sidebar-rail') === '1' } catch { return false } })
   const toggleRail = () => setRail(v => { try { window.localStorage.setItem('erp-sidebar-rail', v ? '0' : '1') } catch { /* this page only */ } return !v })
   const go = (next: typeof tab) => { openTab(next); setNavOpen(false) }
+  // Dreams ERP template (local branch only): menu items as in the template's sidebar, dark tile when open.
+  // Báo cáo: what it is for this person, and how many reports are still owed today (the menu keeps the number until sent).
+  const [role, setRole] = useState<DeskRole>({ count: 0, owes: session.rank !== 'ceo', leads: session.rank === 'leader' || session.rank === 'ceo', reads: false })
+  const countDue = () => { deskApi.role().then(setRole).catch(() => {}) }
+  useEffect(countDue, [])
   const navButton = (key: typeof tab, icon: Parameters<typeof AppIcon>[0]['name'], label: string) =>
-    <button key={key} className={`nav-link ${tab === key ? 'active' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => go(key)}><AppIcon name={icon}/>{label}</button>
+    <button key={key} type="button" title={rail ? label : undefined} className={`dx-nav-item relative flex w-full items-center gap-2 rounded-lg border-0 px-[10px] py-[7px] text-left text-sm font-medium transition-colors duration-150 ${tab === key ? 'bg-ink text-white shadow-xs dark:bg-surface-2 dark:text-ink dark:ring-1 dark:ring-line' : 'bg-transparent text-ink-2 hover:bg-surface-2 hover:text-ink'} ${rail ? 'justify-center px-0' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => go(key)}><AppIcon name={icon} size={18}/>{!rail && <span className="truncate">{label}</span>}{key === 'reports' && role.count > 0 && <span className={rail ? 'absolute top-1 right-1 size-2 rounded-full bg-danger' : 'ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white tabular-nums'} aria-label={`${role.count} báo cáo chưa gửi`}>{!rail && role.count}</span>}</button>
+  const navTitle = (label: string) => rail ? <hr className="dx-nav-title mx-2 my-3 border-0 border-t border-line"/> : <p className="dx-nav-title mt-5 mb-1.5 px-[10px] text-[11px] font-semibold tracking-[0.06em] text-ink-3 uppercase first:mt-0">{label}</p>
 
   if (isCRM) return <>{winter}<CRMApp session={session} theme={theme} onThemeChange={onThemeChange} effect={effect} onEffectChange={changeEffect} onLogout={onLogout} /></>
 
-  return <div className={`app-shell app-shell--${isCRM ? 'crm' : tab} ${session.view_as ? 'app-shell--view-as' : ''} ${rail ? 'clean-rail' : ''}`} aria-busy={switchingPersona}>
+  return <div className={`dx-app app-shell--${tab} ${session.view_as ? 'app-shell--view-as' : ''} ${rail ? 'dx-rail' : ''}`} aria-busy={switchingPersona}>
     {winter}
     <ViewAsBanner session={session}/>
-    {/* UI overhaul phase 1 (user approved 02/12/2026): a light top bar with the page title and account actions;
-        products and navigation live in the left sidebar (mockup output/mockups/ui-stripe-linear.html). */}
-    <header className="product-bar" inert={switchingPersona}>
-      <button className="clean-menu" aria-label={navOpen ? 'Đóng menu' : 'Mở menu'} aria-expanded={navOpen} aria-controls="erp-sidebar" onClick={() => setNavOpen(v => !v)}><AppIcon name="menu" size={18}/></button>
-      {titled ? <h1 className="clean-title">{pageTitle}</h1> : <strong className="clean-title">{pageTitle}</strong>}
-      <div className="product-bar__actions">
+    <aside id="erp-sidebar" className={`dx-sidebar fixed inset-y-0 left-0 z-[70] flex flex-col border border-line bg-surface shadow-card transition-[width,transform] duration-200 lg:inset-y-3 lg:left-3 lg:rounded-card ${rail ? 'w-[56px]' : 'w-[242px]'} ${navOpen ? 'translate-x-0' : 'max-lg:-translate-x-full'}`} inert={switchingPersona}>
+      <div className={`dx-logo flex h-14 shrink-0 items-center border-b border-border-color ${rail ? 'justify-center px-1' : 'px-3'}`}>
+        <ProductSwitcher assets={!!session.product_entitlements?.includes('assetcontrol')} kanban={!!session.product_entitlements?.includes('kanban')} onHome={() => go('feed')}/>
+      </div>
+      <nav aria-label="Chức năng MRERP" className={`dx-nav flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto ${rail ? 'p-2' : 'p-4'}`}>
+        {navTitle('Làm việc')}
+        {navButton('feed', 'feed', 'Bảng tin')}
+        {navButton('taskboard', 'kanban', 'Quản lý Task')}
+        {navButton('calendar', 'calendar', 'Lịch')}
+        {navButton('reports', 'progress', 'Báo cáo')}
+        {navButton('notes', 'note', 'Ghi chú')}
+        {navButton('requests', 'requests', 'Yêu cầu')}
+        {/* Local 05/12/2026 (user: "làm hết, làm trên local trước"): features brought over from work.mrecom.vn. */}
+        {navTitle('Nhân sự')}
+        {navButton('people', 'people', 'Nhân sự')}
+        {navButton('leave', 'leave', 'Nghỉ & Công')}
+        {navButton('clock', 'check', 'Chấm công')}
+        {clockViewer && navButton('clockreview', 'shield', 'Quản lý chấm công')}
+        {session.capabilities?.includes('recruitment_domain.view_scoped_recruitment') && navButton('recruitment', 'recruitment', 'Tuyển dụng')}
+        {navTitle('Công ty')}
+        {navButton('documents', 'documents', 'Tài liệu')}
+        {rewards && navButton('rewards', 'rewards', 'Đánh giá & Đổi thưởng')}
+        {/* ADR-0161: Quản trị hệ thống (overview, permission matrix, change log); the server checks every read and change. */}
+        {session.capabilities?.includes('people_domain.view_people_admin_panel') && navButton('admin', 'admin', 'Quản trị hệ thống')}
+      </nav>
+      {/* ADR-0135: the account card sits at the foot of the menu; it opens upward. */}
+      <div className="dx-user shrink-0 border-t border-border-color p-2"><UserMenu name={session.display_name} code={session.employee_code} onOpenProfile={() => go('profile')} onOpenSettings={() => go('settings')} onLogout={onLogout} /></div>
+    </aside>
+    {navOpen && <button className="fixed inset-0 z-[65] border-0 bg-black/30 lg:hidden" aria-label="Đóng menu" onClick={() => setNavOpen(false)}/>}
+    <header className={`dx-topbar sticky top-0 z-50 flex h-14 items-center gap-3 border-b border-line bg-surface/85 px-3 backdrop-blur-md backdrop-saturate-150 lg:top-3 lg:mt-3 lg:mr-3 lg:rounded-card lg:border lg:shadow-card ${rail ? 'lg:ml-[80px]' : 'lg:ml-[266px]'}`} inert={switchingPersona}>
+      <button type="button" className="dx-icon-btn flex size-9 shrink-0 items-center justify-center rounded-ctl border border-line bg-surface text-ink hover:bg-surface-2 lg:hidden" aria-label={navOpen ? 'Đóng menu' : 'Mở menu'} aria-expanded={navOpen} aria-controls="erp-sidebar" onClick={() => setNavOpen(v => !v)}><AppIcon name="menu" size={18}/></button>
+      <button type="button" className="dx-icon-btn hidden size-9 shrink-0 items-center justify-center rounded-full border-0 bg-light text-gray-900 hover:bg-light-600 lg:flex" aria-pressed={rail} aria-label={rail ? 'Mở rộng menu' : 'Thu gọn menu'} title={rail ? 'Mở rộng menu' : 'Thu gọn menu'} onClick={toggleRail}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={rail ? 'rotate-180' : ''}><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+      {titled ? <h1 className="dx-title m-0 truncate text-base font-semibold text-title">{pageTitle}</h1> : <strong className="dx-title truncate text-base font-semibold text-title">{pageTitle}</strong>}
+      <div className="dx-actions ml-auto flex items-center gap-2">
         {session.mock_identity && (session.debug_personas?.length ?? 0) > 0 && <label className="debug-role-switcher debug-role-switcher--dark"><span><i className="live-dot" />Vai trò</span><select aria-label="Xem theo vai trò debug" value={session.username} disabled={switchingPersona} onChange={(event) => switchPersona(event.target.value)}>{session.debug_personas?.map((persona) => <option key={persona.username} value={persona.username}>{persona.label}</option>)}</select></label>}
         <ViewAsControl session={session}/>
-        {!isCRM && <GlobalNotifications key={session.employee_uuid} refreshKey={tab} onNavigate={(target,uuid) => {openTab(target);if(target==='leave'&&uuid)setLeaveTarget({uuid,revision:Date.now()});if(target==='requests'&&uuid)setRequestTarget({uuid,revision:Date.now()})}} />}
+        <Toaster />
+        <GlobalNotifications key={session.employee_uuid} refreshKey={tab} onNavigate={(target,uuid) => {openTab(target);if(target==='leave'&&uuid)setLeaveTarget({uuid,revision:Date.now()});if(target==='requests'&&uuid)setRequestTarget({uuid,revision:Date.now()});if(target==='documents'&&uuid)setDocTarget({uuid,revision:Date.now()});if(target==='reports'&&uuid)setReportTarget({uuid,revision:Date.now()})}} />
         <SettingsMenu theme={theme} onThemeChange={onThemeChange} effect={effect} onEffectChange={changeEffect} />
       </div>
     </header>
-    {!isCRM && <aside id="erp-sidebar" className={`sidebar ${navOpen ? 'clean-open' : ''}`} inert={switchingPersona}>
-      <ProductSwitcher assets={!!session.product_entitlements?.includes('assetcontrol')} onHome={() => go('feed')}/>
-      <nav aria-label="Chức năng MRERP">
-        <p className="nav-group">Làm việc</p>
-        {navButton('feed', 'feed', 'Bảng tin')}
-        {navButton('tasks', 'tasks', 'Giao việc & Tiến độ')}
-        {navButton('requests', 'requests', 'Yêu cầu')}
-        <p className="nav-group">Nhân sự</p>
-        {navButton('people', 'people', 'Nhân sự')}
-        {navButton('leave', 'leave', 'Nghỉ & Công')}
-        {session.capabilities?.includes('recruitment_domain.view_scoped_recruitment') && navButton('recruitment', 'recruitment', 'Tuyển dụng')}
-        {(session.capabilities?.includes('documents_domain.view_documents') || rewards || reviews) && <p className="nav-group">Công ty</p>}
-        {session.capabilities?.includes('documents_domain.view_documents') && navButton('documents', 'documents', 'Tài liệu')}
-        {(rewards || reviews) && navButton('rewards', 'rewards', 'Đánh giá & Đổi thưởng')}
-      </nav>
-      <button type="button" className="clean-collapse" aria-pressed={rail} aria-label={rail ? 'Mở rộng menu' : 'Thu gọn menu'} title={rail ? 'Mở rộng menu' : 'Thu gọn menu'} onClick={toggleRail}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6M19 5v14"/></svg><span>Thu gọn menu</span></button>
-      {/* ADR-0135: the account card sits at the foot of the menu; it opens upward. */}
-      <div className="sidebar-user"><UserMenu name={session.display_name} code={session.employee_code} onOpenProfile={() => go('profile')} onOpenSettings={() => go('settings')} onLogout={onLogout} /></div>
-    </aside>}
-    {navOpen && <button className="clean-scrim" aria-label="Đóng menu" onClick={() => setNavOpen(false)}/>}
-    <main className="workspace" inert={switchingPersona}>
+    <main className={`workspace dx-main ${rail ? 'dx-main--rail' : ''}`} inert={switchingPersona}>
       {personaError && <div className="alert alert--error persona-error">{personaError}</div>}
-      {tab === 'feed' ? <FeedWorkspace session={session} /> : tab === 'tasks' ? <TaskWorkspace session={session} /> : tab === 'progress' ? <ProjectProgress /> : tab === 'leave' ? <LeaveWorkspace session={session} target={leaveTarget} /> : tab === 'profile' ? <ProfileWorkspace session={session} onProfileUpdated={(employee) => onSwitchSession({ ...session, display_name: employee.display_name })} /> : tab === 'settings' ? <SettingsWorkspace session={session} /> : tab === 'recruitment' ? <RecruitmentWorkspace session={session} /> : tab === 'documents' ? <DocumentsWorkspace session={session} /> : tab === 'rewards' ? <RewardsWorkspace key={reviewTarget} session={session} reviewTarget={reviewTarget} /> : tab === 'requests' ? <RequestsWorkspace session={session} target={requestTarget} /> : tab === 'admin' ? <AdminWorkspace session={session} /> : <PeopleWorkspace session={session} />}
+      {tab === 'feed' ? <FeedWorkspace session={session} /> : tab === 'progress' ? <ProjectProgress /> : tab === 'calendar' ? <CalendarWorkspace session={session} onReport={(goal) => { openTab('reports'); setReportTarget({ ...goal, revision: Date.now() }) }} /> : tab === 'taskboard' ? <TaskBoardWorkspace session={session} /> : tab === 'reports' ? <Suspense fallback={null}><ReportDesk session={session} role={role} target={reportTarget} onSent={countDue} onBoard={() => openTab('taskboard')}/></Suspense> : tab === 'notes' ? <Suspense fallback={null}><NotesWorkspace session={session} /></Suspense> : tab === 'clock' ? <Suspense fallback={null}><ClockMine onLeave={() => { openTab('leave'); setLeaveNew(Date.now()) }} /></Suspense> : tab === 'clockreview' ? <Suspense fallback={null}><ClockReview canReview={clockReviewer} /></Suspense> : tab === 'leave' ? <LeaveWorkspace session={session} target={leaveTarget} newAt={leaveNew} /> : tab === 'profile' ? <ProfileWorkspace session={session} onProfileUpdated={(employee) => onSwitchSession({ ...session, display_name: employee.display_name, profile_confirmed: session.profile_confirmed || !!employee.profile_confirmed_at })} /> : tab === 'settings' ? <SettingsWorkspace session={session} /> : tab === 'recruitment' ? <RecruitmentWorkspace session={session} /> : tab === 'documents' ? <Suspense fallback={null}><DocsWorkspace session={session} target={docTarget} /></Suspense> : tab === 'rewards' ? <RewardsWorkspace key={reviewTarget} session={session} reviewTarget={reviewTarget} /> : tab === 'requests' ? <RequestsWorkspace session={session} target={requestTarget} /> : tab === 'admin' ? <AdminWorkspace session={session} /> : <PeopleWorkspace session={session} />}
     </main>
   </div>
 }
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
-  const [theme, setTheme] = useState<Theme>(() => window.localStorage.getItem('mrerp-theme') === 'dark' ? 'dark' : 'light')
+  // User 16/12/2026: the look (Basic / Invenza / Nexora, colour, light / dark / system) lives in theme/appearance.ts.
+  const { theme } = useAppearance()
   const [loading, setLoading] = useState(true)
   const [sessionError, setSessionError] = useState('')
   useEffect(() => { api.session().then(setSession).catch((error) => setSessionError(error instanceof Error ? error.message : 'Không thể kiểm tra phiên đăng nhập.')).finally(() => setLoading(false)) }, [])
@@ -135,10 +168,9 @@ export default function App() {
     window.addEventListener('mrerp:verify-session', verify)
     return () => { disposed = true; window.removeEventListener('mrerp:verify-session', verify) }
   }, [])
-  useEffect(() => { document.documentElement.dataset.theme = theme; document.documentElement.style.colorScheme = theme; window.localStorage.setItem('mrerp-theme', theme) }, [theme])
   if (loading) return <div className="boot-screen"><img className="boot-brand-logo" src="/brand/mr-ecom-logo.png" alt="MR ECOM" /><p>Đang khởi tạo workspace…</p></div>
   if (sessionError) return <main className="boot-screen"><h1>Chưa kiểm tra được phiên đăng nhập</h1><p role="alert">{sessionError}</p><button className="primary-button" onClick={() => window.location.reload()}>Thử lại</button><button className="secondary-button" onClick={() => { void api.logout().then(() => window.location.reload()) }}>Đăng xuất</button></main>
   if (!session?.authenticated) return <Login onLogin={setSession} session={session} />
   if (session.auth_method === 'native' && session.must_change_password) return <RequiredPasswordChange onDone={async () => setSession(await api.session())} onLogout={async () => { await api.logout(); setSession(await api.session()) }} />
-  return <Workspace key={session.username} session={session} theme={theme} onThemeChange={setTheme} onSwitchSession={setSession} onLogout={async () => { await api.logout(); setSession({ authenticated: false, auth_method: session.auth_method, csrf_cookie_name: session.csrf_cookie_name }) }} />
+  return <Workspace key={session.username} session={session} theme={theme} onThemeChange={setMode} onSwitchSession={setSession} onLogout={async () => { await api.logout(); setSession({ authenticated: false, auth_method: session.auth_method, csrf_cookie_name: session.csrf_cookie_name }) }} />
 }

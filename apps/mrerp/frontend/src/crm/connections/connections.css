@@ -1,4 +1,8 @@
-.cx-workspace{--cx-line:var(--border,#e6e6ea);--cx-muted:var(--muted,#6b6b63);--cx-paper:var(--paper,#fff);--cx-sunk:#faf9f6;--cx-accent:#1f5fae;--cx-accent-bg:#eaf2fc;display:grid;grid-template-columns:240px minmax(0,1fr);gap:20px;align-items:start}
+/* kit-layered */
+/* Local Dreams + Tailwind branch: layered under Tailwind utilities and retuned to the kit tokens, so the rule set
+   works inside rewritten (data-kit) panels and follows dark mode. */
+@layer components {
+.cx-workspace{--cx-line:var(--border,var(--color-line));--cx-muted:var(--color-ink-3);--cx-paper:var(--color-surface);--cx-sunk:#faf9f6;--cx-accent:var(--color-primary);--cx-accent-bg:#EBF2F1;display:grid;grid-template-columns:240px minmax(0,1fr);gap:20px;align-items:start}
 .cx-main{min-width:0}
 .cx-teams{position:sticky;top:12px;display:flex;flex-direction:column;border:1px solid var(--cx-line);border-radius:10px;background:var(--cx-paper);overflow:hidden;max-height:calc(100dvh - 120px);overflow-y:auto}
 .cx-team{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px!important;border:0!important;border-top:1px solid var(--cx-line)!important;border-radius:0!important;background:none!important;text-align:left;cursor:pointer;min-height:0!important}
@@ -91,3 +95,5 @@
 .cx-mcc .cx-callout{margin:0}
 .cx-mcc .cx-muted{margin:0}
 .crm-app .cx-chip{margin:0 0 0 6px;padding:2px 8px;min-height:0;font-size:12px;border-radius:999px}
+
+}

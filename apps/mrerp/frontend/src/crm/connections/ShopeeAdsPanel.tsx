@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { kitRoot } from '../ops-ui'
 import { request } from '../../api'
 
 /** ADR-0149: one Shopee app (partner_id + partner_key) per Team; the Leader authorises shops; each shop belongs to one person. */
@@ -95,12 +96,12 @@ export function ShopeeAdsPanel({ team, onChanged }: { team: string; onChanged?: 
       <label>Partner Key<input type="password" autoComplete="off" value={key} onChange={e => { setKey(e.target.value); setFormError('') }}/></label>
       <label>Môi trường<select value={environment} onChange={e => setEnvironment(e.target.value)}><option value="live">Live (số thật)</option><option value="test">Test (thử)</option></select></label>
     </div>
-    <p className="cx-muted">Khóa được mã hóa ngay trên trình duyệt và chuyển thẳng cho bộ đọc; CRM không lưu khóa. Bộ đọc chỉ đọc, không sửa gì trên Shopee.</p>
+    
     {formError && <p role="alert" className="crm-error">{formError}</p>}
     <div className="cx-actions"><button className="crm-primary" disabled={busy} onClick={() => void save()}>{busy ? 'Đang lưu…' : 'Lưu khóa'}</button>{config.configured && <button disabled={busy} onClick={() => { setEditing(false); setFormError('') }}>Hủy</button>}</div>
   </div>
   if (!config.configured) return config.can_configure ? form : <p className="cx-muted">Team chưa có app Shopee. CEO hoặc Leader của Team thêm khóa tại đây.</p>
-  return <div className="cx-google">
+  return <div {...kitRoot} className="tw kit-auto cx-google">
     {notice && <p role="status" className="cx-callout ok">{notice}</p>}
     {error && <p role="alert" className="crm-error">{error}</p>}
     {config.can_configure && <div className="cx-actions"><button className="crm-primary" disabled={busy} onClick={() => void authorize()}>Uỷ quyền shop</button><button onClick={() => { setEditing(v => !v); setConfirm(''); setNotice('') }}>Đổi khóa</button>{config.can_restore && <button onClick={() => setConfirm('restore')}>Quay lại khóa trước</button>}<button onClick={() => setConfirm('remove')}>Xóa khóa</button></div>}

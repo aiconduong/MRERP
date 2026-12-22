@@ -1,4 +1,5 @@
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
 import { resolve } from 'node:path'
 import { staticCareers } from './static-careers.mjs'
@@ -10,7 +11,7 @@ export default defineConfig({
     root: process.env.MRERP_STATIC_JD_ROOT ?? resolve(import.meta.dirname, '../../../config-private/recruitment-static'),
     apiTarget,
     required: !!process.env.MRERP_STATIC_JD_ROOT,
-  }), react()],
+  }), react(), tailwindcss()],
   server: {
     host: '127.0.0.1',
     port: 4173,

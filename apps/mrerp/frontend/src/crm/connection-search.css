@@ -1,17 +1,4 @@
-/* ADR-0116: search box on Cấu hình kết nối (Team on screen only) */
-.cs-search{position:relative;width:340px;max-width:100%;margin-left:auto;align-self:center}
-.cs-search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:#475467;pointer-events:none}
-.cs-search input{width:100%;box-sizing:border-box;font:inherit;padding:9px 12px 9px 36px!important;border:1px solid #cfcfc8;background:#fff;min-width:0}
-.cs-results{position:absolute;top:calc(100% + 4px);left:0;right:0;background:#fff;border:1px solid #cfcfc8;box-shadow:0 12px 32px rgba(0,0,0,.14);z-index:30;max-height:420px;overflow:auto;min-width:300px}
-.cs-results h3{margin:0;padding:8px 12px 4px;font-size:11px!important;line-height:1.4;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#475467;background:#fafafb;border-top:1px solid #ecece6}
-.cs-results h3:first-child{border-top:0}
-.cs-search .cs-results button{white-space:normal!important;display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:2px 10px;width:100%;min-height:0;height:auto;text-align:left;border:0!important;background:none;padding:9px 12px!important;cursor:pointer;font:inherit;border-radius:0;box-shadow:none}
-.cs-search .cs-results button.active{background:#eef3ff}
-.cs-results b{display:block;white-space:normal;grid-column:1;grid-row:1;font-weight:600;overflow-wrap:anywhere;min-width:0}
-.cs-results small{display:block;white-space:normal;grid-column:1;grid-row:2;color:#475467;font-size:12px;overflow-wrap:anywhere;min-width:0}
-.cs-where{grid-row:1/span 2;grid-column:2;align-self:center;font-size:11px;font-weight:600;color:#55554d;background:#efefea;padding:2px 7px;white-space:nowrap}
-.cs-none{margin:0;padding:14px 12px;color:#475467;font-size:13px}
-.cs-results mark{background:#ffe680;padding:0}
+/* ADR-0116: the row a search result points to flashes once. Legacy rows (CPQC panels) use this rule; rewritten
+   tables (ops-kit scope) add the same animation through a Tailwind arbitrary variant on their rows. */
 tr.cs-hit>td,tr.cs-hit>th{animation:cs-hit 2.4s ease}
-@keyframes cs-hit{0%,45%{background:#f4f4f6}100%{background:transparent}}
-@media (max-width:760px){.cs-search{width:100%;margin-left:0;order:3;flex:1 1 100%}.cs-results{min-width:0}}
+@keyframes cs-hit{0%,45%{background:var(--color-warning-transparent,#FEF3C7)}100%{background:transparent}}

@@ -40,7 +40,7 @@ export function CampaignSchedule({ team }: { team: string }) {
         <p>{mode === 'selective' ? 'Chọn lọc nguồn · 5 mốc giờ Việt Nam' : mode === 'interval' ? 'Hôm nay + hôm qua · Tự lấy bù ngày thiếu' : 'Từ đầu tháng đến hết hôm qua'}</p>
         <p>{labels[saved.state] || saved.state} · Lần tới: {date(saved.next_run_at)} · Lần bắt đầu gần nhất: {date(saved.last_run_at)}</p>
         <p>Lấy thành công: {date(saved.last_fetched_at || null)} · Công bố: {date(saved.last_success_at || null)}</p>
-        <small>Máy chủ/Docker cần chạy. Nếu bỏ lỡ lịch, hệ thống lấy bù một đợt khi hoạt động lại.</small>
+        
       </>}
       {!saved && !error && <p role="status">Đang đọc lịch…</p>}
       {error && <p role="alert">{error}</p>}

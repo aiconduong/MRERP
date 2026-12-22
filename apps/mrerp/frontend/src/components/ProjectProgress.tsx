@@ -1,45 +1,71 @@
-import type { CSSProperties } from 'react'
-import { projectStatus } from '../projectStatus'
+import { projectStatus, type ProgressTone } from '../projectStatus'
+import { Badge, Card, StatCard, surface } from '../ui/kit'
+import { cx } from '../ui/tw'
+import { ScreenHeader } from '../settings/ui'
+
+const badgeTone: Record<ProgressTone, string> = { done: 'official', active: 'primary', planned: 'neutral', blocked: 'terminated', prototype: 'probation' }
+const barTone: Record<ProgressTone, string> = { done: 'bg-success', active: 'bg-primary', planned: 'bg-ink-3', blocked: 'bg-danger', prototype: 'bg-warning' }
+
+function Bar({ percent, tone = 'active', className }: { percent: number; tone?: ProgressTone; className?: string }) {
+  return <span className={cx('block h-1.5 overflow-hidden rounded-full bg-surface-2 ring-1 ring-line ring-inset', className)} aria-hidden="true"><span className={cx('block h-full rounded-full', barTone[tone])} style={{ width: `${percent}%` }}/></span>
+}
 
 export function ProjectProgress() {
   const completedModules = projectStatus.modules.filter((module) => module.percent === 100).length
-  return <div className="progress-dashboard">
-    <section className="progress-hero">
-      <div className="progress-hero__copy">
-        <p className="eyebrow">PROJECT DELIVERY · CẬP NHẬT {projectStatus.updatedAt}</p>
-        <h2>MRERP đang được xây đến đâu?</h2>
-        <p>Tiến độ được đối chiếu với roadmap, story, code và bằng chứng kiểm thử. Prototype không được tính như một tính năng production đã hoàn thành.</p>
-        <div className="phase-chip"><span className="live-dot" />{projectStatus.currentPhase} · {projectStatus.currentPhaseName}</div>
+  const overall = projectStatus.overallPercent
+  return <div className="tw grid gap-5 pb-12">
+    <section className={cx(surface, 'grid items-center gap-6 p-6 md:grid-cols-[minmax(0,1fr)_auto] max-sm:p-4')}>
+      <div className="grid gap-3">
+        <ScreenHeader eyebrow={<>Project delivery · Cập nhật <span className="tabular-nums">{projectStatus.updatedAt}</span></>} title="MRERP đang được xây đến đâu?" description="Tiến độ được đối chiếu với roadmap, story, code và bằng chứng kiểm thử. Prototype không được tính như một tính năng production đã hoàn thành."/>
+        <span className="inline-flex w-max max-w-full items-center gap-2 rounded-full bg-primary-transparent px-3 py-1 text-[13px] font-medium text-primary"><span className="size-1.5 animate-pulse rounded-full bg-primary" aria-hidden="true"/>{projectStatus.currentPhase} · {projectStatus.currentPhaseName}</span>
       </div>
-      <div className="progress-orbit" style={{ '--progress': `${projectStatus.overallPercent * 3.6}deg` } as CSSProperties}>
-        <div><strong>{projectStatus.overallPercent}%</strong><span>toàn dự án</span></div>
+      <div className="relative grid size-36 place-items-center justify-self-center rounded-full max-sm:size-28" style={{ background: `conic-gradient(var(--color-primary) ${overall * 3.6}deg, var(--color-surface-2) 0)` }}>
+        <div className="grid size-[calc(100%-18px)] place-content-center rounded-full bg-surface text-center ring-1 ring-line">
+          <strong className="text-3xl leading-none font-semibold tracking-tight text-ink tabular-nums max-sm:text-2xl">{overall}%</strong>
+          <span className="mt-1 text-xs text-ink-3">toàn dự án</span>
+        </div>
       </div>
     </section>
-    <section className="progress-summary-grid">
-      <article><span>Modules theo kế hoạch</span><strong>{projectStatus.modules.length}</strong><small>{completedModules} module hoàn tất 100%</small></article>
-      <article><span>Quyết định đã giải quyết</span><strong>{projectStatus.decisions.resolved}</strong><small>{projectStatus.decisions.open} open decisions còn lại</small></article>
-      <article><span>Backend tests tự động</span><strong>{projectStatus.automatedTestCount}</strong><small>6 luồng E2E chạy riêng trên Chromium</small></article>
-      <article><span>Ưu tiên quyết định</span><strong>OD-13</strong><small>Policy công, phép và lương vẫn mở</small></article>
+
+    <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Tóm tắt">
+      <StatCard icon="kanban" tone="primary" label="Modules theo kế hoạch" value={projectStatus.modules.length} share={completedModules / projectStatus.modules.length} hint={`${completedModules} module hoàn tất 100%`}/>
+      <StatCard icon="check" tone="success" label="Quyết định đã giải quyết" value={projectStatus.decisions.resolved} share={projectStatus.decisions.resolved / (projectStatus.decisions.resolved + projectStatus.decisions.open)} hint={`${projectStatus.decisions.open} open decisions còn lại`}/>
+      <StatCard icon="shield" tone="info" label="Backend tests tự động" value={projectStatus.automatedTestCount} hint="6 luồng E2E chạy riêng trên Chromium"/>
+      <StatCard icon="lock" tone="warning" label="Ưu tiên quyết định" value="OD-13" hint="Policy công, phép và lương vẫn mở"/>
     </section>
-    <section className="progress-section">
-      <div className="progress-section__head"><div><p className="eyebrow">ROADMAP</p><h3>Tiến độ theo phase</h3></div><small>{projectStatus.calculation}</small></div>
-      <div className="phase-track">{projectStatus.phases.map((phase) => <article className={`phase-card phase-card--${phase.tone}`} key={phase.id}>
-        <div><span>{phase.id}</span><b>{phase.percent}%</b></div><strong>{phase.name}</strong><small>{phase.state}</small><div className="mini-progress"><i style={{ width: `${phase.percent}%` }} /></div>
-      </article>)}</div>
-    </section>
-    <section className="progress-layout">
-      <div className="progress-section">
-        <div className="progress-section__head"><div><p className="eyebrow">12 MODULES</p><h3>Bản đồ hoàn thiện</h3></div><span className="legend"><i /> Production slice <i /> Prototype/kế hoạch</span></div>
-        <div className="module-progress-grid">{projectStatus.modules.map((module) => <article className="module-progress-card" key={module.name}>
-          <div className="module-progress-card__top"><span className={`progress-state progress-state--${module.tone}`}>{module.state}</span><b>{module.percent}%</b></div>
-          <h4>{module.name}</h4><small>{module.phase}</small><div className="mini-progress"><i className={`tone--${module.tone}`} style={{ width: `${module.percent}%` }} /></div><p>{module.next}</p>
-        </article>)}</div>
-      </div>
-      <aside className="progress-side">
-        <section className="progress-section"><p className="eyebrow">QUALITY SIGNALS</p><h3>Bằng chứng hiện tại</h3><div className="quality-list">{projectStatus.quality.map((item) => <div key={item.label}><span><b>{item.label}</b><em>{item.state}</em></span><strong>{item.value}%</strong><div className="mini-progress"><i style={{ width: `${item.value}%` }} /></div></div>)}</div></section>
-        <section className="progress-section next-gates"><p className="eyebrow">NEXT GATES</p><h3>Việc cần làm tiếp</h3><ol>{projectStatus.nextGates.map((gate) => <li key={gate}>{gate}</li>)}</ol><div className="decision-note"><span>Decision debt ưu tiên</span><strong>{projectStatus.decisions.priority}</strong></div></section>
+
+    <Card title="Tiến độ theo phase" description={projectStatus.calculation} bodyClassName="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+      {projectStatus.phases.map((phase) => <article key={phase.id} className="grid content-start gap-2 rounded-lg border border-line bg-surface-2 p-3.5">
+        <div className="flex items-center justify-between gap-2"><span className="rounded-md bg-surface px-1.5 py-0.5 text-[11px] font-semibold text-ink-2 ring-1 ring-line">{phase.id}</span><b className="text-sm font-semibold text-ink tabular-nums">{phase.percent}%</b></div>
+        <strong className="text-[13px] font-semibold text-ink">{phase.name}</strong>
+        <Bar percent={phase.percent} tone={phase.tone}/>
+        <small className="text-xs text-ink-3">{phase.state}</small>
+      </article>)}
+    </Card>
+
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <Card title="Bản đồ hoàn thiện" description={`${projectStatus.modules.length} modules`} actions={<span className="flex items-center gap-3 text-xs text-ink-3"><span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full bg-primary"/>Production slice</span><span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full bg-ink-3"/>Prototype/kế hoạch</span></span>} bodyClassName="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+        {projectStatus.modules.map((module) => <article key={module.name} className="grid content-start gap-2 rounded-lg border border-line p-3.5 transition-colors hover:border-line-2">
+          <div className="flex items-center justify-between gap-2"><Badge tone={badgeTone[module.tone]} className="max-w-[80%] truncate">{module.state}</Badge><b className="text-sm font-semibold text-ink tabular-nums">{module.percent}%</b></div>
+          <h3 className="text-sm font-semibold text-ink">{module.name}</h3>
+          <small className="-mt-1 text-xs text-ink-3">{module.phase}</small>
+          <Bar percent={module.percent} tone={module.tone}/>
+          <p className="text-xs text-ink-2">{module.next}</p>
+        </article>)}
+      </Card>
+      <aside className="grid gap-5">
+        <Card title="Bằng chứng hiện tại" description="Quality signals" bodyClassName="grid gap-3.5">
+          {projectStatus.quality.map((item) => <div key={item.label} className="grid gap-1.5">
+            <div className="flex items-baseline justify-between gap-3"><span className="grid min-w-0"><b className="text-[13px] font-medium text-ink">{item.label}</b><em className="text-xs not-italic text-ink-3">{item.state}</em></span><strong className="text-[13px] font-semibold text-ink tabular-nums">{item.value}%</strong></div>
+            <Bar percent={item.value} tone={item.value === 100 ? 'done' : item.value === 0 ? 'blocked' : 'active'}/>
+          </div>)}
+        </Card>
+        <Card title="Việc cần làm tiếp" description="Next gates" bodyClassName="grid gap-4">
+          <ol className="grid gap-2.5">{projectStatus.nextGates.map((gate, index) => <li key={gate} className="flex gap-2.5 text-[13px] text-ink-2"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-surface-2 text-[11px] font-semibold text-ink-2 ring-1 ring-line tabular-nums">{index + 1}</span><span>{gate}</span></li>)}</ol>
+          <div className="grid gap-0.5 rounded-lg border border-warning/25 bg-warning-transparent px-3.5 py-2.5"><span className="text-xs text-warning">Decision debt ưu tiên</span><strong className="text-[13px] font-semibold text-ink">{projectStatus.decisions.priority}</strong></div>
+        </Card>
       </aside>
-    </section>
-    <p className="progress-disclaimer">Màn hình Tiến độ là công cụ quản trị tạm thời và sẽ tự ẩn khi tổng tiến độ đạt 100%.</p>
+    </div>
+    <p className="text-center text-xs text-ink-3">Màn hình Tiến độ là công cụ quản trị tạm thời và sẽ tự ẩn khi tổng tiến độ đạt 100%.</p>
   </div>
 }

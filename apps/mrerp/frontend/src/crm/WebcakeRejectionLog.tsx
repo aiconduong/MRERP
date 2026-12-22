@@ -16,7 +16,7 @@ function why(r:RejectionRow,limit:number){
  if(r.reason==='bad_key'){
   const key=r.key_hint?`khóa đuôi …${r.key_hint}`:'khóa không hợp lệ'
   const where=r.key_config?` Khóa này là của “${r.key_config}”.`:' Khóa này không có trong CRM (có thể là khóa cũ đã xóa, hoặc dán nhầm).'
-  if(!known(r))return `Lượt gửi chỉ ${r.size} byte, không có trang, mã đơn hay mã Ads, gửi bằng ${key}. CRM không biết của Team nào. Thường gặp khi cài webhook dạng “JSON tự chọn” hoặc bấm “Kiểm tra kết nối” bằng khóa sai.`
+  if(!known(r))return `Lượt gửi chỉ ${r.size} byte, không có trang, mã đơn hay mã Ads, gửi bằng ${key}. Thường gặp khi cài webhook dạng “JSON tự chọn” hoặc bấm “Kiểm tra kết nối” bằng khóa sai.`
   return `Trang gửi bằng ${key}.${where}`
  }
  return `CRM không đọc được đơn này (mã lỗi ${r.code||r.status}).`
@@ -110,7 +110,7 @@ export function WebcakeRejectionLog({team}:{team:string}){
   {!data&&!error&&<p role="status">Đang tải nhật ký…</p>}
   {progress}
   {data&&kind==='gap'&&<>
-   <p className="rl-hint">Đơn có trên Webcake nhưng trang không gửi về CRM. Chọn đơn rồi bấm “Lấy về CRM”: đơn hợp lệ vào doanh số, đơn vướng quy định sang Đơn cần kiểm tra. Danh sách chung cho cả workspace Webcake.</p>
+   <p className="rl-hint">Đơn có trên Webcake nhưng chưa về CRM. Chọn đơn rồi bấm “Lấy về CRM”.</p>
    {pullError&&<p role="alert" className="crm-error">{pullError}</p>}
    {gaps.length?<div className="table-wrap">
     {bar}
@@ -131,7 +131,7 @@ export function WebcakeRejectionLog({team}:{team:string}){
    :<div className="wc-empty">Trong ngày này Webcake không bỏ sót đơn nào.</div>}
   </>}
   {data&&kind==='ref'&&pullError&&<p role="alert" className="crm-error">{pullError}</p>}
-  {data&&kind==='ref'&&!!data.results.length&&<p className="rl-hint">Đơn có mã đơn Webcake chọn được để “Lấy về CRM”. Lượt gửi không có mã đơn không lấy lại được: cần sửa webhook.</p>}
+  
   {data&&kind==='ref'&&(data.results.length?<div className="table-wrap">{bar}<table className="rl-table rl-ref">
    <colgroup><col className="c-pick"/><col className="c-time"/><col className="c-order"/><col className="c-team"/><col className="c-ads"/><col/><col className="c-why"/><col className="c-state"/><col className="c-more"/></colgroup>
    <thead><tr><th><span className="sr-only">Chọn</span></th><th>Lúc</th><th>Đơn · Page</th><th>Team</th><th>Nhân sự Ads</th><th>Camp</th><th>Lý do</th><th>Tình trạng</th><th><span className="sr-only">Chi tiết</span></th></tr></thead>

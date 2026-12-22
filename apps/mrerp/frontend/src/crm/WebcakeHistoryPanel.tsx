@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react'
 import {request} from '../api'
+import {kitRoot} from './ops-ui'
 
 type Count={code:string;label:string;count:number}
 type Run={uuid:string;state:string;error_code:string;date_from:string;until:string;expected:number|null;scanned:number;processed:number;counts:Count[];can_import:boolean;results:{reason:string;page_name?:string;display_id?:string;date?:string;employee?:string}[];result_count:number}
@@ -16,11 +17,11 @@ export function WebcakeHistoryPanel({team,onClose}:{team:string;onClose:()=>void
  async function act(action:'scan'|'import'|'resume'|'pause'){if(busy)return;setBusy(true);setError('');try{const run=await request<Run>(url,{method:'POST',body:JSON.stringify({team_uuid:team,action,...(action==='scan'?{}:{run_uuid:data?.run?.uuid})})});setData({configured:true,run});setRevision(v=>v+1)}catch(e){setError(e instanceof Error?e.message:'Chưa thực hiện được.')}finally{setBusy(false)}}
  const run=data?.run,running=run&&['queued','scanning','importing'].includes(run.state),paused=run?.state==='paused'
  const pending=run?.results.filter(r=>!['existing','imported','ready'].includes(r.reason))??[]
- return <section className="wc-history" aria-label="Lấy đơn lịch sử">
+ return <section {...kitRoot} className="tw kit-auto wc-history" aria-label="Lấy đơn lịch sử">
   <header className="wc-heading"><h2>Lấy đơn lịch sử</h2><button onClick={onClose}>Đóng</button></header>
   {error&&<p className="crm-error" role="alert">{error} <button onClick={()=>setRevision(v=>v+1)}>Thử lại</button></p>}
   {!data&&!error&&<p role="status">Đang tải…</p>}
-  {data&&!data.configured&&<p>Chưa kết nối quyền đọc lịch sử cho Team. API nhận đơn mới không có quyền đọc đơn cũ.</p>}
+  {data&&!data.configured&&<p>Team chưa kết nối quyền đọc lịch sử.</p>}
   {data?.configured&&<div className="wc-actions"><button disabled={busy||!!running||paused} onClick={()=>act('scan')}>Kiểm tra tháng này</button>{run?.can_import&&<button className="crm-primary" disabled={busy} onClick={()=>act('import')}>Nhập đơn còn thiếu</button>}{run?.state==='failed'&&!['configuration_changed','source_changed_during_scan','duplicate_page','auth_required','permission_denied'].includes(run.error_code)&&<button disabled={busy} onClick={()=>act('resume')}>Tiếp tục</button>}{running&&<button disabled={busy} onClick={()=>act('pause')}>Tạm dừng</button>}{paused&&<button className="crm-primary" disabled={busy} onClick={()=>act('resume')}>Tiếp tục</button>}</div>}
   {run&&<>
    <p role="status"><strong>{states[run.state]??run.state}</strong> · {new Date(run.date_from+'T00:00:00').toLocaleDateString('vi-VN')} – {new Date(run.until).toLocaleDateString('vi-VN')}{(running||paused)&&` · ${run.state==='importing'||(paused&&run.processed>0)?`đã nhập ${run.processed}`:`đã đọc ${run.scanned}/${run.expected??'…'}`} đơn`}</p>
@@ -28,7 +29,7 @@ export function WebcakeHistoryPanel({team,onClose}:{team:string;onClose:()=>void
    {run.error_code&&<p className="crm-error" role="alert">{errors[run.error_code]??'Lượt đối chiếu chưa hoàn tất; số cũ được giữ nguyên.'}</p>}
    {run.counts.length>0&&<dl className="wc-history-counts">{run.counts.map(c=><div key={c.code}><dt>{c.label}</dt><dd>{c.count}</dd></div>)}</dl>}
    {!!pending.length&&<details><summary>Cần kiểm tra ({pending.length}{run.result_count>200?' · 200 dòng đầu':''})</summary><div className="table-wrap"><table><thead><tr><th>Page / đơn</th><th>Ngày</th><th>Nhân sự</th><th>Lý do</th></tr></thead><tbody>{pending.map((r,i)=><tr key={i}><td>{r.page_name||'Page chưa gắn Team'}{r.display_id&&<small>#{r.display_id}</small>}</td><td>{r.date??'—'}</td><td>{r.employee||'—'}</td><td>{run.counts.find(c=>c.code===r.reason)?.label??r.reason}</td></tr>)}</tbody></table></div></details>}
-   <p className="wc-history-note">Chỉ gồm workspace đã kết nối. Đơn thử, khoản trùng Sheet và đơn chưa đủ thông tin chưa được cộng.</p>
+   
   </>}
  </section>
 }

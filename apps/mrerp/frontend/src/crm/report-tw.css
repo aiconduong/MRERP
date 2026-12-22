@@ -1,0 +1,11 @@
+/*
+ * crm-reports bridge (local Dreams + Tailwind branch), the same mechanism as ops-kit.css for the report and advertising
+ * screens. crm-app.css styles bare elements unlayered (`.crm-app button`, `.crm-app th` …), which beats every Tailwind
+ * utility. Inside a rewritten report piece (root carries data-kit="crm-reports" + `tw`) every element rolls back to the
+ * layered cascade, so the kit classes are the only styling. The dense day-by-day ledgers keep their own CSS and are not
+ * inside a scope; a legacy piece nested in a rewritten one (e.g. LeaderBadge) opts out with .crm-legacy.
+ */
+@scope ([data-kit=crm-reports]) to (.crm-legacy) {
+  :scope:not(#\#),
+  :not(svg, svg *):not(#\#) { all: revert-layer; }
+}

@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
 import type { ApprovalFormOptions, ApprovalKind, ApprovalRequest, ApprovalRequestDetail, Session } from '../types'
+import { Button, Notice, PageHeader, Skeleton, StatCard, surface } from '../ui/kit'
+import { cx } from '../ui/tw'
 import { RequestArchive } from './RequestArchive'
 import { RequestDrawer } from './RequestDrawer'
 import { RequestForm } from './RequestForm'
 import { RequestLedger } from './RequestLedger'
 import { RequestSettings } from './RequestSettings'
-import { errorText } from './format'
-import './requests.css'
+import { errorText, short } from './format'
+import { ListSkeleton } from './ui'
 
 type View = 'todo' | 'list' | 'arc' | 'set' | 'new'
 
@@ -61,43 +63,69 @@ export function RequestsWorkspace({ session, target }: { session: Session; targe
     void loadRows(next.uuid)
   }
 
-  if (error && !options) return <section className="rq"><div className="alert alert--error" role="alert">{error}<button className="secondary-button" onClick={() => void loadOptions()}>Thử lại</button></div></section>
-  if (!options) return <section className="rq"><div className="phase3-loading" role="status"><span className="visually-hidden">Đang tải…</span><span/><span/><span/></div></section>
+  const header = (actions?: ReactNode) => <PageHeader title="Yêu cầu" crumbs={['MRERP', 'Văn phòng']} actions={actions}/>
+
+  if (error && !options) return <section className="tw grid gap-5 pb-12">{header()}<Notice><span className="flex flex-wrap items-center justify-between gap-3">{error}<Button size="sm" variant="secondary" onClick={() => void loadOptions()}>Thử lại</Button></span></Notice></section>
+  if (!options) return <section className="tw grid gap-5 pb-12">{header()}
+    <div role="status" className="grid gap-4"><span className="sr-only">Đang tải…</span>
+      <div className="grid grid-cols-4 gap-4 max-xl:grid-cols-2">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-[104px] rounded-card"/>)}</div>
+      <Skeleton className="h-[420px] rounded-card"/></div>
+  </section>
 
   const tabs: [View, string, number?][] = [['todo', 'Cần tôi xử lý', options.todo_count], ['list', options.sees_others ? 'Yêu cầu' : 'Yêu cầu của tôi']]
   if (options.can_view_archive) tabs.push(['arc', 'Lưu trữ'])
   if (options.can_manage_settings) tabs.push(['set', 'Cài đặt'])
   const dueToday = view === 'todo' ? (rows ?? []).filter(r => r.status === 'in_review' && r.due_date && new Date(`${r.due_date}T23:59:59`) <= new Date(new Date().setHours(23, 59, 59))) : []
+  const listing = view === 'todo' || view === 'list'
+  const list = rows ?? []
+  const inReview = list.filter(r => r.status === 'in_review').length
+  const overdue = list.filter(r => r.status === 'in_review' && r.due_date && r.due_date < new Date().toLocaleDateString('sv-SE')).length
+  const total = list.reduce((sum, r) => sum + (r.amount ?? 0), 0)
 
-  return <section className="rq">
-    <header className="rq-head">
-      <h1>Yêu cầu</h1>
-      <button className="primary-button rq-new" onClick={() => { setDraft(null); setView('new') }} aria-label="Tạo yêu cầu"><AppIcon name="plus" size={16}/><span>Tạo yêu cầu</span></button>
-    </header>
-    <div className="rq-tabs" role="tablist" aria-label="Yêu cầu">
-      {tabs.map(([key, label, count]) => <button key={key} role="tab" aria-selected={view === key} onClick={() => { setView(key); setSelected(null); setNotice('') }}>{label}{count ? <b>{count}</b> : null}</button>)}
+  return <section className="tw grid gap-5 pb-12">
+    {header(<Button variant="primary" icon="plus" onClick={() => { setDraft(null); setView('new') }} aria-label="Tạo yêu cầu"><span className="max-sm:hidden">Tạo yêu cầu</span></Button>)}
+
+    {listing && <div className="grid grid-cols-4 gap-4 max-xl:grid-cols-2 max-sm:gap-2.5">
+      <StatCard icon="bell" label="Chờ tôi" tone="warning" value={options.todo_count} hint={options.todo_count ? 'Tới lượt bạn hoặc bị trả về' : 'Không còn việc chờ'}/>
+      <StatCard icon="progress" label="Đang duyệt" tone="primary" loading={!rows} value={inReview} share={list.length ? inReview / list.length : 0} hint={rows ? `${list.length} yêu cầu trong danh sách` : ' '}/>
+      <StatCard icon="calendar" label="Quá ngày" tone={overdue ? 'danger' : 'neutral'} loading={!rows} value={overdue} hint={overdue ? 'Đang duyệt mà đã qua ngày cần' : 'Không có yêu cầu trễ'}/>
+      <StatCard icon="coins" label="Tổng số tiền" tone="info" loading={!rows} value={short(total)} hint={options.pending_lock ? `${options.pending_lock} đề nghị đã chi chưa khoá` : 'Theo danh sách đang xem'}/>
+    </div>}
+
+    <div role="tablist" aria-label="Yêu cầu" className="flex gap-1 overflow-x-auto border-b border-line">
+      {tabs.map(([key, label, count]) => <button key={key} role="tab" type="button" aria-selected={view === key} onClick={() => { setView(key); setSelected(null); setNotice('') }}
+        className={cx('relative -mb-px inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 border-b-2 px-3 text-sm font-medium whitespace-nowrap transition-colors duration-150', view === key ? 'border-primary text-ink' : 'border-transparent text-ink-2 hover:text-ink')}>
+        {label}{count ? <b className="grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-white tabular-nums">{count}</b> : null}</button>)}
     </div>
-    {error && <div className="alert alert--error" role="alert">{error}</div>}
-    {notice && <div className="alert alert--success" role="status">{notice}<button className="text-button" onClick={() => setNotice('')}>Đóng</button></div>}
+
+    {error && <Notice onClose={() => setError('')}>{error}</Notice>}
+    {notice && <div role="status" className="flex animate-pop-in items-start gap-2 rounded-ctl border border-success/20 bg-success-transparent px-3.5 py-2.5 text-sm text-success">
+      <span className="mt-0.5"><AppIcon name="check" size={16}/></span><span className="min-w-0 flex-1">{notice}</span>
+      <button type="button" className="cursor-pointer text-[13px] font-medium underline-offset-2 hover:underline" onClick={() => setNotice('')}>Đóng</button></div>}
+
     {view === 'new' && <RequestForm key={draft?.parent ?? draft?.kind ?? 'blank'} options={options} initial={draft} onCancel={() => setView('list')} onCreated={item => { setView('list'); setMineOnly(options.sees_others); void loadOptions(); setSelected(item); setNotice(`${item.code} đã gửi. Đã báo cả luồng duyệt.`) }}/>}
     {view === 'arc' && <RequestArchive/>}
     {view === 'set' && <RequestSettings canDelegate={options.can_delegate}/>}
-    {(view === 'todo' || view === 'list') && <>
-      <div className="rq-crumb"><strong>{rows ? `${rows.length} yêu cầu` : 'Đang tải…'}</strong>
-        {view === 'list' && options.sees_others && <div className="rq-only" role="group" aria-label="Lọc">{[[false, 'Tất cả'], [true, 'Do tôi tạo']].map(([v, l]) => <button key={String(v)} aria-pressed={mineOnly === v} onClick={() => setMineOnly(Boolean(v))}>{l}</button>)}</div>}
-      </div>
-      <div className="rq-layout">
-        <div className="rq-ledger">
-          {options.pending_lock > 0 && <p className="rq-banner bad"><AppIcon name="lock" size={16}/>{options.pending_lock} đề nghị thanh toán đã chi nhưng chưa khoá. Việc này tính là chưa xử lý cho tới khi bạn khoá.</p>}
-          {dueToday.length > 0 && <p className={`rq-banner ${dueToday.some(r => r.due_date! < new Date().toISOString().slice(0, 10)) ? 'bad' : ''}`}><AppIcon name="calendar" size={16}/>{dueToday.length} yêu cầu cần xử lý hôm nay hoặc đã quá ngày</p>}
-          {rows ? <RequestLedger rows={rows} selected={selected?.uuid ?? null} onSelect={select}
-            empty={view === 'todo' ? { title: 'Không có việc chờ bạn', text: 'Khi có yêu cầu tới lượt bạn duyệt, hoặc yêu cầu của bạn bị từ chối, nó sẽ hiện ở đây.' } : { title: 'Chưa có yêu cầu', text: 'Bấm "Tạo yêu cầu" để gửi yêu cầu đầu tiên.' }}/>
-            : <div className="phase3-loading" role="status"><span className="visually-hidden">Đang tải…</span><span/><span/><span/></div>}
+    {listing && <div className={cx(surface, 'grid min-h-[520px] min-w-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_420px]')}>
+      <div className="flex min-w-0 flex-col">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
+          <strong className="text-sm font-semibold text-ink tabular-nums">{rows ? `${rows.length} yêu cầu` : 'Đang tải…'}</strong>
+          {view === 'list' && options.sees_others && <div role="group" aria-label="Lọc" className="inline-flex h-8 items-center gap-0.5 rounded-ctl border border-line bg-surface-2 p-0.5">
+            {[[false, 'Tất cả'], [true, 'Do tôi tạo']].map(([v, l]) => <button key={String(v)} type="button" aria-pressed={mineOnly === v} onClick={() => setMineOnly(Boolean(v))}
+              className={cx('inline-flex h-full cursor-pointer items-center rounded-md! px-3 text-[13px] font-medium transition-colors', mineOnly === v ? 'bg-surface text-ink shadow-xs ring-1 ring-line' : 'text-ink-2 hover:text-ink')}>{l}</button>)}
+          </div>}
         </div>
-        <RequestDrawer key={`${selected?.uuid ?? 'none'}:${selected?.version ?? 0}`} item={selected} session={session} onChanged={changed}
-          onOpen={uuid => void select(uuid)} onPay={parent => { setDraft({ kind: 'payment', parent }); setView('new') }}
-          onDeleted={code => { setSelected(null); setNotice(`${code} đã xoá.`); void loadOptions(); void loadRows() }}/>
+        {options.pending_lock > 0 && <p className="flex items-center gap-2 border-b border-danger/15 bg-danger-transparent px-5 py-2.5 text-[13px] font-medium text-danger"><AppIcon name="lock" size={16}/>{options.pending_lock} đề nghị thanh toán đã chi nhưng chưa khoá. Việc này tính là chưa xử lý cho tới khi bạn khoá.</p>}
+        {dueToday.length > 0 && <p className={cx('flex items-center gap-2 border-b px-5 py-2.5 text-[13px] font-medium', dueToday.some(r => r.due_date! < new Date().toISOString().slice(0, 10)) ? 'border-danger/15 bg-danger-transparent text-danger' : 'border-warning/20 bg-warning-transparent text-warning')}><AppIcon name="calendar" size={16}/>{dueToday.length} yêu cầu cần xử lý hôm nay hoặc đã quá ngày</p>}
+        <div className="min-h-0 flex-1 overflow-auto lg:max-h-[calc(100vh-330px)]">
+          {rows ? <RequestLedger rows={rows} selected={selected?.uuid ?? null} onSelect={select}
+            empty={view === 'todo' ? { title: 'Không có việc chờ bạn', text: '' } : { title: 'Chưa có yêu cầu', text: 'Bấm "Tạo yêu cầu" để gửi yêu cầu đầu tiên.' }}/>
+            : <ListSkeleton/>}
+        </div>
       </div>
-    </>}
+      <RequestDrawer key={`${selected?.uuid ?? 'none'}:${selected?.version ?? 0}`} item={selected} session={session} onChanged={changed}
+        onOpen={uuid => void select(uuid)} onPay={parent => { setDraft({ kind: 'payment', parent }); setView('new') }}
+        onDeleted={code => { setSelected(null); setNotice(`${code} đã xoá.`); void loadOptions(); void loadRows() }}/>
+    </div>}
   </section>
 }

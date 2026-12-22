@@ -23,7 +23,7 @@ test('ERP shortcut opens independent CRM, preserving entitlement and route histo
  const popup=context.waitForEvent('page');await page.getByRole('link',{name:'CRM (mở tab mới)',exact:true}).click();const crm=await popup
  await expect(crm).toHaveURL(/\/crm\/orders(\?|$)/);await expect(page).not.toHaveURL(/\/crm/)
  expect(await crm.evaluate(()=>window.opener===null)).toBe(true)
- await expect(crm.locator('.ps')).toHaveCount(0);await expect(crm.locator('.crm-app .sidebar')).toContainText('Quản lý đơn hàng');await expect(crm.getByText(/^1 đơn khách gửi( · Theo bộ lọc hiện tại)?$/)).toBeVisible()
+ await expect(crm.locator('.ps')).toHaveCount(0);await expect(crm.locator('#crm-sidebar')).toContainText('Quản lý đơn hàng');await expect(crm.getByText(/^1 đơn khách gửi( · Theo bộ lọc hiện tại)?$/)).toBeVisible()
  await crm.getByRole('link',{name:'Báo cáo chi phí',exact:true}).click();await expect(crm.getByRole('region',{name:'Kết quả bán hàng'})).toBeVisible()
  await crm.reload();await expect(crm.getByRole('region',{name:'Kết quả bán hàng'})).toBeVisible();await crm.goBack();await expect(crm).toHaveURL(/\/crm\/orders(\?|$)/);await crm.goForward();await expect(crm).toHaveURL(/\/crm\/reports(\?|$)/)
  await crm.getByRole('link',{name:'Về MRERP'}).click();await expect(crm.locator('.ps')).toBeVisible()
@@ -31,25 +31,26 @@ test('ERP shortcut opens independent CRM, preserving entitlement and route histo
 test('direct CRM requires login, retains requested route, theme and logout',async({page,context})=>{
  await identity(context,false);await page.goto('/crm/reports');await expect(page.getByRole('button',{name:'Đăng nhập MRERP'})).toBeVisible();await expect(page.locator('.crm-app')).toHaveCount(0)
  await page.getByLabel('Tài khoản',{exact:true}).fill('crm.fixture');await page.getByLabel('Mật khẩu',{exact:true}).fill('fixture-only');await page.getByRole('button',{name:'Đăng nhập MRERP'}).click();/* the report may add its default filters to the URL */await expect(page).toHaveURL(/\/crm\/reports(\?|$)/)
- await page.getByRole('button',{name:'Cài đặt',exact:true}).click();await page.locator('.theme-toggle',{hasText:'Nền tối'}).click();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');await page.locator('.theme-toggle',{hasText:'Nền tối'}).click();await page.keyboard.press('Escape');await page.getByRole('button',{name:/^Tài khoản của/}).click();await page.getByRole('menuitem',{name:'Đăng xuất'}).click();await expect(page.locator('.crm-app')).toHaveCount(0);await expect(page.getByRole('button',{name:'Đăng nhập MRERP'})).toBeVisible()
+ await page.getByRole('button',{name:'Cài đặt',exact:true}).click();await page.locator('.theme-toggle').first().click();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');await page.locator('.theme-toggle').first().click();await page.keyboard.press('Escape');await page.getByRole('button',{name:/^Tài khoản của/}).click();await page.getByRole('menuitem',{name:'Đăng xuất'}).click();await expect(page.locator('.crm-app')).toHaveCount(0);await expect(page.getByRole('button',{name:'Đăng nhập MRERP'})).toBeVisible()
 })
 test('orders detail, empty state and mobile keyboard work',async({page,context})=>{
  await identity(context);await page.goto('/crm/orders');await page.getByRole('button',{name:'Chưa có tên campaign',exact:true}).click();await expect(page.locator('.detail')).toContainText('Sản phẩm giả');await page.keyboard.press('Escape');await expect(page.getByRole('button',{name:'Chưa có tên campaign',exact:true})).toBeFocused()
  // Orders workspace: search box "Tìm đơn hàng"; clearing it is the reset.
  await page.getByLabel('Tìm đơn hàng',{exact:true}).fill('nonexistent');await expect(page.locator('.empty')).toHaveText('Không có đơn phù hợp.');await page.getByLabel('Tìm đơn hàng',{exact:true}).fill('');await expect(page.getByRole('button',{name:'Chưa có tên campaign',exact:true})).toBeVisible()
- for(const [slug,title] of [['ads','Quảng cáo'],['accounting','Đối soát COD']]){await page.goto(`/crm/${slug}`);await expect(page.getByRole('heading',{name:title,exact:true})).toBeVisible()}
+ for(const [slug,title] of [['ads','Quảng cáo'],['accounting','Đối soát COD']]){await page.goto(`/crm/${slug}`);await expect(page.getByRole('heading',{name:title,exact:true}).first()).toBeVisible()}
  await page.goto('/crm/unknown');await expect(page.getByRole('heading',{name:'Không tìm thấy trang CRM'})).toBeVisible()
  await page.goto('/crm/orders');await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.getByRole('button',{name:'Chưa có tên campaign',exact:true}).click();await expect(page.getByRole('dialog')).toBeVisible();await page.keyboard.press('Tab');await expect(page.getByRole('button',{name:'Đóng',exact:true})).toBeFocused();await page.keyboard.press('Escape');await expect(page.locator('.detail')).toHaveCount(0)
 })
 test('CRM menu collapses on every screen and the choice survives navigation and reload',async({page,context})=>{
  await identity(context);await page.goto('/crm/orders')
- const sidebar=page.locator('.crm-app .sidebar')
- await expect(sidebar).toBeVisible()
- await page.getByRole('button',{name:'Thu gọn menu',exact:true}).click()
- await expect(sidebar).toBeHidden()
- await page.reload();await expect(page.locator('.crm-app')).toBeVisible();await expect(sidebar).toBeHidden()
- await page.getByRole('button',{name:'Mở menu CRM'}).click()
- await expect(sidebar).toBeVisible()
+ // Dreams shell (local branch): collapsing folds the menu to an icon rail, so the labels hide, not the menu.
+ const label=page.locator('#crm-sidebar').getByText('Quản lý đơn hàng',{exact:true})
+ await expect(label).toBeVisible()
+ await page.getByRole('button',{name:'Thu gọn menu CRM',exact:true}).click()
+ await expect(label).toBeHidden()
+ await page.reload();await expect(page.locator('.crm-app')).toBeVisible();await expect(label).toBeHidden()
+ await page.getByRole('button',{name:'Mở rộng menu CRM'}).click()
+ await expect(label).toBeVisible()
  await page.getByRole('link',{name:'Đối soát COD',exact:true}).click()
- await page.getByRole('button',{name:'Thu gọn menu',exact:true}).click();await expect(sidebar).toBeHidden()
+ await page.getByRole('button',{name:'Thu gọn menu CRM',exact:true}).click();await expect(label).toBeHidden()
 })

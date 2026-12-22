@@ -1,0 +1,4 @@
+/* Local Dreams + Tailwind branch. The e2e suites still locate `.document-row` and `.document-composer`, and App.css
+   (unlayered) still styles those names. Inside the rewritten screen they fall back to the Tailwind layers. SVG icons
+   keep their presentation attributes. */
+.tw.tw :is(.document-row, .document-row *:not(svg, svg *), .document-composer, .document-composer *:not(svg, svg *)) { all: revert-layer; }

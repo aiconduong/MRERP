@@ -1,0 +1,71 @@
+/* ADR-0144: "Hạn mức API" tab in Cấu hình kết nối → Team → CPQC. Plain CSS on theme tokens (no generated utility classes). */
+/* Layered (08/12/2026): Cấu hình kết nối is a crm-ops kit screen whose bridge (ops-kit.css) rolls every unlayered rule back with
+   `all: revert-layer`; only layered styles survive it, so this file lives in the components layer like the kit. */
+@layer components {
+.aq-tabs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin:0 0 14px}
+.aq-tabs button{display:inline-flex;align-items:center;gap:6px;padding:8px 0 10px;border:0;border-bottom:2px solid transparent;background:none;font:600 13px var(--font,inherit);color:var(--muted);cursor:pointer;margin-bottom:-1px}
+.aq-tabs button[aria-pressed=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.aq-tabs button:hover{color:var(--ink)}
+.aq-tabs button:focus-visible{outline:2px solid var(--focus,#2563eb);outline-offset:2px}
+.aq-dot{display:inline-block;width:7px;height:7px;border-radius:50%;flex:none;background:var(--faint,#667085)}
+.aq-dot.aq-pos{background:var(--pos)}.aq-dot.aq-warn{background:var(--warn)}.aq-dot.aq-neg{background:var(--neg)}
+.aq{display:grid;gap:14px;color:var(--ink)}
+.aq-head h2{margin:0;font-size:15px;font-weight:650}.aq-head small{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
+.aq h3{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 8px;font-size:14px;font-weight:650}
+.aq h3 small{font-size:12px;font-weight:400;color:var(--muted)}
+.aq h4{margin:16px 0 8px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.aq-muted{color:var(--muted)}.aq-note{margin:0;font-size:12px;color:var(--muted)}.aq-dim{opacity:.55}
+.aq-loading{display:grid;gap:8px}
+.aq-table{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+.aq-table table{width:100%;border-collapse:collapse;font-size:13px}
+.aq-table th,.aq-table td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+.aq-table tbody tr:last-child>*{border-bottom:0}
+.aq-table thead th{font-size:12px;font-weight:600;color:var(--muted);background:var(--head-bg,var(--mineral))}
+.aq-table tbody th{font-weight:600}.aq-table tbody th small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
+.aq-table td{font-variant-numeric:tabular-nums}
+.aq-mini{display:inline-flex;align-items:center;gap:8px;min-width:150px}.aq-mini .aq-meter{display:block;flex:1;height:6px}.aq-mini b{min-width:40px;text-align:right}
+.aq-meter{position:relative;height:8px;border-radius:4px;background:var(--mineral)}
+.aq-fill{position:absolute;inset:0 auto 0 0;border-radius:4px;transition:width .4s cubic-bezier(.2,.8,.2,1)}
+.aq-fill.aq-pos{background:var(--pos)}.aq-fill.aq-warn{background:var(--warn)}.aq-fill.aq-neg{background:var(--neg)}
+.aq-tick{position:absolute;top:-3px;bottom:-3px;width:1px;background:var(--ink-2);opacity:.35}
+.aq-t-pos{color:var(--pos)}.aq-t-warn{color:var(--warn)}.aq-t-neg{color:var(--neg)}
+.aq-shared{border:1px solid var(--line);border-radius:8px;padding:0 14px}
+.aq-shared>summary{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 0;cursor:pointer;font-size:13px;font-weight:600}
+.aq-shared>summary span{font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
+.aq-shared[open]>summary{border-bottom:1px solid var(--line);margin-bottom:12px}
+.aq-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:20px;padding-bottom:14px}
+.aq-meter-row{display:grid;grid-template-columns:150px minmax(0,1fr) 48px;gap:14px;align-items:center;padding:8px 0}
+.aq-meter-row+.aq-meter-row{border-top:1px solid var(--line)}
+.aq-meter-label{display:grid;gap:2px}.aq-meter-label b{font-size:13px;font-weight:600}.aq-meter-label small{font-size:11.5px;color:var(--muted)}
+.aq-pct{text-align:right;font-weight:650;font-variant-numeric:tabular-nums;font-size:14px}
+.aq-ladder{display:grid;grid-template-columns:repeat(4,1fr);margin:0;padding:0;list-style:none;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.aq-ladder li{display:grid;gap:2px;padding:8px 10px;font-size:12px;color:var(--muted)}
+.aq-ladder li+li{border-left:1px solid var(--line)}
+.aq-ladder b{font-size:13px;color:var(--ink-2);font-weight:600;font-variant-numeric:tabular-nums}
+.aq-ladder li[aria-current]{background:var(--ink);color:#d0d2d8}.aq-ladder li[aria-current] b{color:#fff}
+.aq-wait{margin:10px 0 0;font-size:13px;color:var(--neg)}
+.aq-chart{margin:0}
+.aq-chart figcaption{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin-bottom:12px;font-size:13px}
+.aq-chart figcaption span{color:var(--muted)}
+.aq-plot{position:relative;height:160px;margin-right:44px;cursor:crosshair;touch-action:pan-y}
+.aq-plot svg{display:block;width:100%;height:100%;overflow:visible}
+.aq-band-neg{fill:var(--neg-bg)}.aq-band-warn{fill:var(--warn-bg);opacity:.6}
+.aq-thr{stroke:var(--line-2);stroke-dasharray:3 3}
+.aq-line{fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linejoin:round}
+.aq-cross{stroke:var(--ink-2);stroke-width:1}
+.aq-yax{position:absolute;inset:0 -44px 0 auto;width:40px;pointer-events:none}
+.aq-yax span{position:absolute;left:0;transform:translateY(-50%);font-size:11px;color:var(--muted)}
+.aq-readout{position:absolute;top:-6px;transform:translate(-50%,-100%);padding:3px 8px;border-radius:6px;background:var(--ink);color:#fff;font-size:12px;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}
+.aq-xax{display:flex;justify-content:space-between;margin:6px 44px 0 0;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+@media (max-width:900px){.aq-cols{grid-template-columns:1fr}}
+@media (max-width:640px){
+  .aq-meter-row{grid-template-columns:1fr 44px;gap:6px 10px}.aq-meter-label{grid-column:1/-1}
+  .aq-ladder{grid-template-columns:repeat(2,1fr)}.aq-ladder li:nth-child(3){border-left:0}.aq-ladder li:nth-child(n+3){border-top:1px solid var(--line)}
+  .aq-plot,.aq-xax{margin-right:0}.aq-yax{display:none}
+  .aq-table{border:0}.aq-table thead{display:none}.aq-table table,.aq-table tbody,.aq-table tr{display:block}
+  .aq-table tr{padding:8px 0;border-bottom:1px solid var(--line)}.aq-table tbody th{display:block;border:0;padding:4px 0}
+  .aq-table td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}
+  .aq-table td::before{content:attr(data-label);color:var(--muted)}.aq-mini{min-width:0}
+}
+@media (prefers-reduced-motion:reduce){.aq-fill{transition:none}}
+}

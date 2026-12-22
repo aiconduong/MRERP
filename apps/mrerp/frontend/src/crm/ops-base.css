@@ -1,0 +1,74 @@
+/*
+ * crm-ops kit defaults (local Dreams + Tailwind branch). A rewritten CRM panel whose root carries `kit-auto` (and
+ * data-kit="crm-ops", see ops-kit.css) gets the kit's look for plain elements and for the CRM's old semantic classes
+ * (.crm-primary, .crm-error, .badge, .table-wrap, .muted …), so every control in a dense panel matches the kit without
+ * a class list on each one. Layered in `components`: any Tailwind utility on the element still wins.
+ */
+@layer components {
+  @scope (.kit-auto) to (.crm-legacy) {
+    :scope { font-family: var(--font); font-size: 14px; line-height: 1.5; color: var(--color-ink-2); min-width: 0; }
+    h2 { font-size: 15px; line-height: 1.35; font-weight: 600; color: var(--color-ink); }
+    h3 { font-size: 13px; line-height: 1.4; font-weight: 600; color: var(--color-ink); }
+    h4 { font-size: 13px; font-weight: 600; color: var(--color-ink-2); }
+    strong, b { font-weight: 600; color: var(--color-ink); }
+    small { font-size: 12px; color: var(--color-ink-3); }
+    p { font-size: 13px; }
+    a { color: var(--color-primary-ink, var(--color-primary)); font-weight: 500; text-underline-offset: 2px; }
+    a:hover { text-decoration: underline; }
+    code, kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--color-surface-2); border: 1px solid var(--color-line); border-radius: 4px; padding: 0 4px; color: var(--color-ink); }
+    pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--color-surface-2); border: 1px solid var(--color-line); border-radius: 8px; padding: 10px 12px; overflow: auto; white-space: pre-wrap; color: var(--color-ink); }
+    mark { background: var(--color-warning-transparent); color: inherit; border-radius: 2px; }
+    ol { list-style: decimal; padding-left: 20px; display: grid; gap: 4px; font-size: 13px; }
+    hr { border: 0; border-top: 1px solid var(--color-line); margin: 0; }
+
+    button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--color-line-2); border-radius: 8px; background: var(--color-surface); color: var(--color-ink); font-size: 13px; font-weight: 500; white-space: nowrap; box-shadow: var(--shadow-xs); cursor: pointer; transition: background-color .15s, border-color .15s, box-shadow .15s; }
+    button:hover:not(:disabled) { background: var(--color-surface-2); }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    button:focus-visible, summary:focus-visible, a:focus-visible { outline: none; box-shadow: var(--shadow-ring); }
+    button[aria-pressed=true], button[aria-selected=true] { background: var(--color-primary-transparent); border-color: color-mix(in srgb, var(--color-primary) 40%, transparent); color: var(--color-primary-ink, var(--color-primary)); }
+    button.crm-primary, button.primary { background: var(--color-primary); border-color: var(--color-primary); color: var(--on-primary, #fff); }
+    button.crm-primary:hover:not(:disabled), button.primary:hover:not(:disabled) { background: var(--color-primary-hover); border-color: var(--color-primary-hover); }
+    button.danger, button.crm-danger { background: var(--color-surface); border-color: color-mix(in srgb, var(--color-danger) 30%, transparent); color: var(--color-danger); }
+    button.link, button.wc-link, button.text-button { height: auto; padding: 0; border: 0; background: none; box-shadow: none; color: var(--color-primary-ink, var(--color-primary)); }
+    button.link:hover:not(:disabled), button.wc-link:hover:not(:disabled), button.text-button:hover:not(:disabled) { background: none; text-decoration: underline; }
+
+    input:not([type=checkbox], [type=radio], [type=file], [type=range]), select, textarea { height: 36px; max-width: 100%; min-width: 0; padding: 0 10px; border: 1px solid var(--color-line-2); border-radius: 8px; background: var(--color-surface); color: var(--color-ink); font-size: 14px; box-shadow: var(--shadow-xs); outline: none; transition: border-color .15s, box-shadow .15s; }
+    select { padding-right: 28px; cursor: pointer; }
+    textarea { width: 100%; height: auto; min-height: 72px; padding: 8px 10px; resize: vertical; }
+    input:focus, select:focus, textarea:focus { border-color: var(--color-primary); box-shadow: var(--shadow-ring); }
+    input:disabled, select:disabled, textarea:disabled, input:read-only:not([type=checkbox], [type=radio], [type=file]) { background: var(--color-surface-2); color: var(--color-ink-3); }
+    input::placeholder, textarea::placeholder { color: var(--color-ink-3); }
+    input[type=checkbox], input[type=radio] { width: 16px; height: 16px; accent-color: var(--color-primary); cursor: pointer; flex: none; }
+    input[type=file] { max-width: 100%; font-size: 13px; color: var(--color-ink-2); }
+    input[type=file]::file-selector-button { margin-right: 10px; height: 30px; padding: 0 10px; border: 1px solid var(--color-line-2); border-radius: 8px; background: var(--color-surface); color: var(--color-ink); font: 500 13px var(--font); cursor: pointer; }
+    label { display: grid; gap: 6px; font-size: 13px; font-weight: 500; color: var(--color-ink); min-width: 0; }
+    label:has(> input[type=checkbox], > input[type=radio]) { display: inline-flex; align-items: center; gap: 8px; font-weight: 400; color: var(--color-ink-2); }
+
+    table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+    caption { text-align: left; }
+    th { position: sticky; top: 0; z-index: 1; height: 36px; padding: 6px 12px; border-bottom: 1px solid var(--color-line); background: var(--color-surface-2); color: var(--color-ink-2); font-size: 12px; font-weight: 500; text-align: left; vertical-align: middle; white-space: nowrap; }
+    tbody th, tfoot th { position: static; background: var(--color-surface); color: var(--color-ink); font-size: 13px; font-weight: 500; white-space: normal; }
+    td { padding: 8px 12px; border-bottom: 1px solid var(--color-line); color: var(--color-ink-2); vertical-align: top; }
+    tbody tr:last-child > td, tbody tr:last-child > th { border-bottom: 0; }
+    tbody tr:hover > td { background: color-mix(in srgb, var(--color-surface-2) 70%, transparent); }
+    tfoot td, tfoot th, tr.tot > td, tr.tot > th { background: var(--color-surface-2); font-weight: 600; color: var(--color-ink); }
+    td small, th small { display: block; margin-top: 2px; }
+    :is(td, th):is(.number, .num, .lp-num, .money) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .table-wrap { overflow: auto; max-width: 100%; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-surface); }
+
+    details > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--color-ink); border-radius: 6px; }
+    dl { display: grid; gap: 10px; }
+    dt { font-size: 12px; color: var(--color-ink-3); }
+    dd { margin: 0; font-size: 13px; color: var(--color-ink); }
+
+    .crm-error, .error, .bad-note { display: block; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--color-danger) 20%, transparent); border-radius: 8px; background: var(--color-danger-transparent); color: var(--color-danger); font-size: 13px; }
+    .crm-success, .success-note { display: block; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--color-success) 20%, transparent); border-radius: 8px; background: var(--color-success-transparent); color: var(--color-success); font-size: 13px; }
+    .crm-warning, .warning-note { display: block; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--color-warning) 25%, transparent); border-radius: 8px; background: var(--color-warning-transparent); color: var(--color-warning); font-size: 13px; }
+    .badge { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; background: var(--color-surface-2); box-shadow: inset 0 0 0 1px var(--color-line); color: var(--color-ink-2); font-size: 12px; font-weight: 500; white-space: nowrap; }
+    .badge:is(.good, .ok, .active) { background: var(--color-success-transparent); box-shadow: none; color: var(--color-success); }
+    .badge:is(.warning, .warn) { background: var(--color-warning-transparent); box-shadow: none; color: var(--color-warning); }
+    .badge:is(.bad, .err, .danger) { background: var(--color-danger-transparent); box-shadow: none; color: var(--color-danger); }
+    .muted, .wc-muted, .cx-muted, .source-note, .hint { font-size: 13px; color: var(--color-ink-3); }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  }
+}

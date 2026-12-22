@@ -21,7 +21,7 @@ export function AddAdAccounts({ team, onClose, onAdded }: { team: string; onClos
       if (r.added) onAdded()
     } catch (e) { setError(e instanceof Error ? e.message : 'Chưa thêm được tài khoản.') } finally { setBusy(false) }
   }
-  return <OrderOverlay title="Thêm tài khoản quảng cáo" onClose={() => { if (!busy) onClose() }}>
+  return <OrderOverlay kit="auto" title="Thêm tài khoản quảng cáo" onClose={() => { if (!busy) onClose() }}>
     <form className="aa-form" onSubmit={e => { e.preventDefault(); void submit() }}>
       <label>ID tài khoản<span className="aa-hint">Mỗi dòng một ID, có hoặc không có "act_". Dán được cả cột từ Sheet, tối đa 20 ID.</span>
         <textarea value={ids} onChange={e => setIds(e.target.value)} rows={6} disabled={busy} autoFocus spellCheck={false}/></label>

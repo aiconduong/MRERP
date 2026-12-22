@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 560 300">
+  <!-- Drawn for MRERP 16/12/2026 (spring effect page-header branch). Own drawing, no third-party artwork. -->
+  <defs>
+    <linearGradient id="pt" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#E98AA8"/><stop offset=".5" stop-color="#F7C3D2"/><stop offset="1" stop-color="#FFEFF3"/>
+    </linearGradient>
+    <linearGradient id="bark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6B4A3F"/><stop offset="1" stop-color="#4A3129"/>
+    </linearGradient>
+    <path id="petal" d="M0 0 C-9 -6 -10 -19 -3 -24 L0 -21 L3 -24 C10 -19 9 -6 0 0Z" fill="url(#pt)"/>
+    <g id="flower">
+      <use href="#petal" xlink:href="#petal"/>
+      <use href="#petal" xlink:href="#petal" transform="rotate(72)"/>
+      <use href="#petal" xlink:href="#petal" transform="rotate(144)"/>
+      <use href="#petal" xlink:href="#petal" transform="rotate(216)"/>
+      <use href="#petal" xlink:href="#petal" transform="rotate(288)"/>
+      <circle r="4.2" fill="#D9668C" opacity=".75"/>
+      <g stroke="#C8577F" stroke-width=".9" opacity=".8">
+        <path d="M0 0 L0 -9 M0 0 L8 -4 M0 0 L6 6 M0 0 L-6 6 M0 0 L-8 -4 M0 0 L4 -8 M0 0 L-4 -8"/>
+      </g>
+      <g fill="#F2B95B"><circle cx="0" cy="-9" r="1.4"/><circle cx="8" cy="-4" r="1.4"/><circle cx="6" cy="6" r="1.4"/><circle cx="-6" cy="6" r="1.4"/><circle cx="-8" cy="-4" r="1.4"/><circle cx="4" cy="-8" r="1.2"/><circle cx="-4" cy="-8" r="1.2"/></g>
+    </g>
+    <g id="bud"><path d="M0 0 C-5 -4 -5 -11 0 -14 C5 -11 5 -4 0 0Z" fill="#EE9BB5"/><path d="M0 0 L-3 3 M0 0 L3 3" stroke="#6E8B4E" stroke-width="1.6" stroke-linecap="round"/></g>
+    <filter id="soft" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#7A3A52" flood-opacity=".18"/></filter>
+  </defs>
+  <g filter="url(#soft)">
+    <path d="M560 6 C480 18 430 40 380 74 C330 108 280 126 214 138 C170 146 128 162 92 190" fill="none" stroke="url(#bark)" stroke-width="9" stroke-linecap="round"/>
+    <path d="M410 56 C400 92 404 120 420 150" fill="none" stroke="url(#bark)" stroke-width="5" stroke-linecap="round"/>
+    <path d="M300 112 C292 80 300 52 322 32" fill="none" stroke="url(#bark)" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M214 138 C200 168 204 196 222 222" fill="none" stroke="url(#bark)" stroke-width="4" stroke-linecap="round"/>
+    <path d="M150 150 C136 128 132 108 140 88" fill="none" stroke="url(#bark)" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M492 24 C488 48 494 66 510 82" fill="none" stroke="url(#bark)" stroke-width="4" stroke-linecap="round"/>
+    <use href="#flower" xlink:href="#flower" transform="translate(470 30) scale(1.15) rotate(12)"/>
+    <use href="#flower" xlink:href="#flower" transform="translate(510 84) scale(.95) rotate(-20)"/>
+    <use href="#flower" xlink:href="#flower" transform="translate(420 152) scale(1.05) rotate(30)"/>
+    <use href="#flower" xlink:href="#flower" transform="translate(398 98) scale(.85) rotate(-8)"/>
+    <use href="#flower" xlink:href="#flower" transform="translate(322 32) scale(1) rotate(18)"/>
+    <use href="#flower" xlink:href="#flower" transform="translate(352 92) scale(1.2) rotate(-14)"/>
+    <use href="#flower" xlink:href="#flower" transform="translate(262 128) scale(.9) rotate(40)"/>
+    <use href="#flower" xlink:href="#flower" transform="translate(222 222) scale(1.05) rotate(-24)"/>
+    <use href="#flower" xlink:href="#flower" transform="translate(180 148) scale(.8) rotate(10)"/>
+    <use href="#flower" xlink:href="#flower" transform="translate(140 88) scale(.9) rotate(-30)"/>
+    <use href="#flower" xlink:href="#flower" transform="translate(98 186) scale(.85) rotate(22)"/>
+    <use href="#bud" xlink:href="#bud" transform="translate(296 70) rotate(-30)"/>
+    <use href="#bud" xlink:href="#bud" transform="translate(446 120) rotate(40)"/>
+    <use href="#bud" xlink:href="#bud" transform="translate(206 186) rotate(-50)"/>
+    <use href="#bud" xlink:href="#bud" transform="translate(120 170) rotate(60)"/>
+    <use href="#bud" xlink:href="#bud" transform="translate(540 14) rotate(-70)"/>
+  </g>
+</svg>

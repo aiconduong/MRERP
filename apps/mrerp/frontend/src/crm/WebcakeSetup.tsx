@@ -26,7 +26,7 @@ export function WebcakeSetup(){
  const rows=data?.results.filter(p=>`${p.name} ${p.code} ${p.source_code}`.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().includes(needle))??[]
  return <section className="wc-setup">
   <div className="wc-setup-tools"><input type="search" aria-label="Tìm nhân sự Webcake" placeholder="Tìm tên hoặc mã nhân sự…" value={search} onChange={e=>setSearch(e.target.value)}/><button onClick={()=>setRevision(v=>v+1)}>Làm mới</button></div>
-  <p className="wc-setup-note">Mỗi người một cấu hình. Dùng lại cho mọi page trong tài khoản Webcake của mình.</p>
+  
   {error?<p role="alert" className="crm-error">{error}</p>:!data?<p role="status">Đang tải kết nối…</p>:!rows.length?<p>Chưa có nhân sự phù hợp trong Team đã cấu hình.</p>:<div className="table-wrap"><table><thead><tr><th>Nhân sự</th><th>Trạng thái</th><th>Page đã nhận</th><th><span className="sr-only">Cấu hình</span></th></tr></thead><tbody>{rows.map(p=><tr key={p.uuid}><td><strong>{p.source_code}</strong><small>{p.name} · {p.code}</small></td><td>{labels[p.state]}{p.date_from&&<small>Từ {p.date_from.split('-').reverse().join('/')}</small>}</td><td>{p.pages}</td><td>{p.state==='ready'?<button onClick={()=>open(p)}>Lấy cấu hình</button>:p.state==='unconfigured'&&data.can_create?<button className="crm-primary" onClick={()=>open(p)}>Cấp cấu hình</button>:p.state==='unconfigured'?<span>Liên hệ CEO/Leader</span>:<span>Liên hệ quản trị</span>}</td></tr>)}</tbody></table></div>}
   {selected&&<OrderOverlay title={`Webcake · ${selected.source_code}`} onClose={close}>
    <div className="ow-panel wc-configuration">

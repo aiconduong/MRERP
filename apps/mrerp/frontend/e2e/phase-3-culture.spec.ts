@@ -8,7 +8,7 @@ async function login(page: import('@playwright/test').Page, username: string) {
   await page.getByLabel('Tài khoản').fill(username)
   await page.getByLabel('Mật khẩu', { exact: true }).fill(demoPassword)
   await page.getByRole('button', { name: 'Đăng nhập MRERP' }).click()
-  await expect(page.getByRole('button', { name: /^Tài khoản của/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Mở hồ sơ của/ })).toBeVisible()
 }
 
 test('HR chạy pipeline tuyển dụng và chuyển ứng viên thành Employee thử việc', async ({ page }) => {
