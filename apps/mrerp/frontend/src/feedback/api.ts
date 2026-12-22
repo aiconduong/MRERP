@@ -21,6 +21,8 @@ export type IssueSummary = {
   closed: boolean
   author: Author
   comment_count: number
+  vote_count: number
+  voted: boolean
   created_at: string
   updated_at: string
 }
@@ -46,6 +48,7 @@ export type ListParams = {
   kind?: '' | Kind
   mine?: boolean
   q?: string
+  sort?: 'new' | 'votes'
   page?: number
 }
 
@@ -63,6 +66,7 @@ export const feedbackApi = {
     if (params.kind) qs.set('kind', params.kind)
     if (params.mine) qs.set('mine', '1')
     if (params.q?.trim()) qs.set('q', params.q.trim())
+    if (params.sort && params.sort !== 'new') qs.set('sort', params.sort)
     if (params.page && params.page > 1) qs.set('page', String(params.page))
     const query = qs.toString()
     return request<ListResult>(`${B}/${query ? `?${query}` : ''}`)
@@ -74,4 +78,6 @@ export const feedbackApi = {
     request<Comment>(`${B}/${uuid}/comments/`, files.length ? { method: 'POST', body: withImages({ body }, files) } : json('POST', { body })),
   action: (uuid: string, action: Action, reason?: string) =>
     request<IssueDetail>(`${B}/${uuid}/actions/`, json('POST', reason === undefined ? { action } : { action, reason })),
+  vote: (uuid: string, voted: boolean) =>
+    request<{ vote_count: number; voted: boolean }>(`${B}/${uuid}/vote/`, json('POST', { voted })),
 }

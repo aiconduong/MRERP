@@ -5,7 +5,7 @@ import { AppIcon } from './AppIcon'
 import { popover } from '../settings/ui'
 import { cx } from '../ui/tw'
 
-type Destination = 'profile' | 'feed' | 'tasks' | 'leave' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests' | 'calendar' | 'taskboard' | 'notes' | 'reports'
+type Destination = 'profile' | 'feed' | 'tasks' | 'leave' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests' | 'calendar' | 'taskboard' | 'notes' | 'reports' | 'feedback'
 
 function destinationFor(notification: DashboardNotification): Destination {
   if (notification.target_type === 'calendar') return 'calendar'
@@ -21,12 +21,13 @@ function destinationFor(notification: DashboardNotification): Destination {
   if (notification.target_type === 'document') return 'documents'
   if (notification.target_type === 'performance') return 'performance'
   if (notification.target_type === 'recognition') return 'performance'
+  if (notification.target_type === 'feedback') return 'feedback'
   return 'profile'
 }
 
 type NotificationIcon = Parameters<typeof AppIcon>[0]['name']
 function notificationIcon(kind: string): NotificationIcon {
-  return kind === 'calendar' ? 'calendar' : kind === 'task' ? 'tasks' : kind === 'goal' ? 'goal' : kind === 'leave' ? 'leave' : kind === 'account' ? 'profile' : kind === 'recruitment' ? 'recruitment' : kind === 'report' ? 'progress' : kind === 'document' ? 'documents' : kind === 'recognition' ? 'rewards' : kind === 'approval' ? 'requests' : 'feed'
+  return kind === 'calendar' ? 'calendar' : kind === 'task' ? 'tasks' : kind === 'goal' ? 'goal' : kind === 'leave' ? 'leave' : kind === 'account' ? 'profile' : kind === 'recruitment' ? 'recruitment' : kind === 'report' ? 'progress' : kind === 'document' ? 'documents' : kind === 'recognition' ? 'rewards' : kind === 'approval' ? 'requests' : kind === 'feedback' ? 'comment' : 'feed'
 }
 
 function when(value: string) {

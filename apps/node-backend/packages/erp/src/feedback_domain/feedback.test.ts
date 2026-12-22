@@ -330,4 +330,122 @@ describe('feedback_domain', () => {
       expect(await countRows()).toEqual({ i: 0, c: 0, a: 0 })
     }
   })
+
+  it('supports voting, vote errors (400/403/404/409), and sorting by votes', async () => {
+    await as('anna')
+    const i1 = await create({ title: 'Ít người gặp' })
+    const i2 = await create({ title: 'Nhiều người gặp' })
+    expect(i1.vote_count).toBe(0)
+    expect(i1.voted).toBe(false)
+
+    // Author cannot vote own issue (403); invalid voted (400); missing issue (404)
+    expect((await t.client.post(`${B}/${i1.uuid}/vote/`, { voted: true })).status).toBe(403)
+    expect((await t.client.post(`${B}/${i1.uuid}/vote/`, { voted: 'yes' })).status).toBe(400)
+    expect((await t.client.post(`${B}/00000000-0000-4000-8000-000000000000/vote/`, { voted: true })).status).toBe(404)
+    expect((await t.client.get(`${B}/?sort=bad`)).status).toBe(400)
+
+    // Bob and handler vote i2; bob votes i1 then unvotes; repeat is idempotent
+    await as('bob')
+    let v = await t.client.post(`${B}/${i2.uuid}/vote/`, { voted: true })
+    expect(v.status).toBe(200)
+    expect(v.json).toEqual({ vote_count: 1, voted: true })
+    v = await t.client.post(`${B}/${i2.uuid}/vote/`, { voted: true })
+    expect(v.json).toEqual({ vote_count: 1, voted: true })
+
+    await as('handler')
+    v = await t.client.post(`${B}/${i2.uuid}/vote/`, { voted: true })
+    expect(v.json).toEqual({ vote_count: 2, voted: true })
+
+    // Sort by votes puts i2 first; sort=new puts i2 first too if created after, so test i1 having 1 vote vs i2 having 0?
+    // Wait: i2 was created after i1, so let's vote i1 by bob & prob so i1 has 2 votes? Even simpler: i2 has 2, create i3 (newest, 0 votes)
+    await as('anna')
+    const i3 = await create({ title: 'Mới nhất 0 vote' })
+    await as('bob')
+    const byNew = await t.client.get(`${B}/?sort=new`)
+    expect(byNew.json.results.map((x: any) => x.uuid)).toEqual([i3.uuid, i2.uuid, i1.uuid])
+    const byVotes = await t.client.get(`${B}/?sort=votes`)
+    expect(byVotes.json.results.map((x: any) => x.uuid)).toEqual([i2.uuid, i3.uuid, i1.uuid])
+    expect(byVotes.json.results[0].voted).toBe(true)
+    expect(byVotes.json.results[0].vote_count).toBe(2)
+
+    // Unvote
+    v = await t.client.post(`${B}/${i2.uuid}/vote/`, { voted: false })
+    expect(v.json).toEqual({ vote_count: 1, voted: false })
+
+    // Closed issue -> 409
+    await as('anna')
+    await t.client.post(`${B}/${i1.uuid}/actions/`, { action: 'close' })
+    await as('bob')
+    expect((await t.client.post(`${B}/${i1.uuid}/vote/`, { voted: true })).status).toBe(409)
+  })
+
+  it('sends deduplicated web notifications to exact recipients without notifying the actor', async () => {
+    const notifs = async (key: string) => (await t.db.query<{ kind: string; title: string; body: string; target_type: string; target_uuid: string }>(
+      'SELECT kind, title, body, target_type, target_uuid FROM dashboard_domain_notification WHERE recipient_id = $1 ORDER BY created_at',
+      [emp[key]],
+    )).rows
+    const clearNotifs = () => t.db.query('DELETE FROM dashboard_domain_notification')
+
+    // 1. New issue -> REVIEW_FEEDBACK (ceo), not author (anna)
+    await as('anna')
+    const issue = await create({ title: 'Lỗi xuất Excel' })
+    expect(await notifs('ceo')).toHaveLength(1)
+    expect((await notifs('ceo'))[0]).toMatchObject({ kind: 'feedback', target_type: 'feedback', target_uuid: issue.uuid, body: 'Lỗi xuất Excel' })
+    expect(await notifs('anna')).toHaveLength(0)
+
+    // Vote does NOT create notification
+    await clearNotifs()
+    await as('bob')
+    await t.client.post(`${B}/${issue.uuid}/vote/`, { voted: true })
+    expect((await t.db.query('SELECT 1 FROM dashboard_domain_notification')).rows).toHaveLength(0)
+
+    // 2. Approve -> author (anna) + HANDLE_FEEDBACK (handler), not ceo
+    await as('ceo')
+    await t.client.post(`${B}/${issue.uuid}/actions/`, { action: 'approve' })
+    expect(await notifs('anna')).toHaveLength(1)
+    expect(await notifs('handler')).toHaveLength(1)
+    expect(await notifs('ceo')).toHaveLength(0)
+
+    // 3. start, done -> author (anna)
+    await clearNotifs()
+    await as('handler')
+    await t.client.post(`${B}/${issue.uuid}/actions/`, { action: 'start' })
+    await t.client.post(`${B}/${issue.uuid}/actions/`, { action: 'done' })
+    expect(await notifs('anna')).toHaveLength(2)
+    expect(await notifs('handler')).toHaveLength(0)
+
+    // 4. Author reopens/closes own issue -> author does NOT self-notify
+    await clearNotifs()
+    await as('anna')
+    await t.client.post(`${B}/${issue.uuid}/actions/`, { action: 'reopen' })
+    await t.client.post(`${B}/${issue.uuid}/actions/`, { action: 'close' })
+    expect(await notifs('anna')).toHaveLength(0)
+
+    // 5. Comment -> author + prior commenters, deduplicated, excluding commenter; image-only -> 'Đã gửi ảnh'
+    await clearNotifs()
+    await as('bob')
+    await t.client.post(`${B}/${issue.uuid}/comments/`, { body: 'Mình cũng gặp' })
+    expect(await notifs('anna')).toHaveLength(1)
+    expect((await notifs('anna'))[0].body).toBe('Mình cũng gặp')
+    expect(await notifs('bob')).toHaveLength(0)
+
+    await clearNotifs()
+    await as('prob')
+    const mc = multipart({ body: '' }, [{ name: 'img.png', data: PNG_BYTES, type: 'image/png' }])
+    await t.client.post(`${B}/${issue.uuid}/comments/`, mc.body, mc.headers)
+    expect(await notifs('anna')).toHaveLength(1)
+    expect((await notifs('anna'))[0].body).toBe('Đã gửi ảnh')
+    expect(await notifs('bob')).toHaveLength(1)
+    expect(await notifs('prob')).toHaveLength(0)
+
+    // 6. Reject -> author with reason in body
+    await clearNotifs()
+    await as('anna')
+    const i2 = await create({ title: 'Đề xuất 2' })
+    await clearNotifs()
+    await as('ceo')
+    await t.client.post(`${B}/${i2.uuid}/actions/`, { action: 'reject', reason: 'Không phù hợp' })
+    expect(await notifs('anna')).toHaveLength(1)
+    expect((await notifs('anna'))[0].body).toContain('Không phù hợp')
+  })
 })

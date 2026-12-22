@@ -232,7 +232,7 @@ export type DashboardNotification = {
   kind_label: string
   title: string
   body: string
-  target_type: 'post' | 'task' | 'goal' | 'leave' | 'profile' | 'recruitment' | 'document' | 'recognition' | 'performance' | 'approval' | 'calendar' | 'note' | 'award' | 'payslip' | 'overtime' | 'web_clock' | 'calendar' | 'taskboard_task' | 'taskboard_todo' | 'taskboard_group' | 'note_folder'
+  target_type: 'post' | 'task' | 'goal' | 'leave' | 'profile' | 'recruitment' | 'document' | 'recognition' | 'performance' | 'approval' | 'calendar' | 'note' | 'award' | 'payslip' | 'overtime' | 'web_clock' | 'calendar' | 'taskboard_task' | 'taskboard_todo' | 'taskboard_group' | 'note_folder' | 'feedback'
   target_uuid: string | null
   is_read: boolean
   read_at: string | null

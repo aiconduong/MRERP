@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppIcon } from '../components/AppIcon'
 import { Modal, ModalHeader, initials, useConfirm, useDebounced } from '../taskboard/shared'
+import type { Session } from '../types'
 import { Avatar, Badge, Button, EmptyState, Notice, SearchField, Segmented, Select, Skeleton, control, surface, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
-import { type Action, type Attachment, type IssueDetail, type Kind, type ListResult, type Status, feedbackApi } from './api'
+import { type Action, type Attachment, type IssueDetail, type IssueSummary, type Kind, type ListResult, type Status, feedbackApi } from './api'
 import { AttachmentGrid, ImageLightbox, ImagePicker, useImageAttachments } from './Attachments'
 
 const KIND_LABEL: Record<Kind, string> = { bug: 'Lỗi', improvement: 'Cải thiện' }
@@ -48,10 +49,11 @@ function StatusBadge({ status }: { status: Status }) {
   return <Badge tone={m.tone}>{m.label}</Badge>
 }
 
-export function FeedbackWorkspace() {
+export function FeedbackWorkspace({ session, target, onTargetUsed }: { session: Session; target?: { uuid: string; revision: number } | null; onTargetUsed?: () => void }) {
   const [state, setState] = useState<'open' | 'closed'>('open')
   const [kind, setKind] = useState<'' | Kind>('')
   const [mine, setMine] = useState(false)
+  const [sort, setSort] = useState<'new' | 'votes'>('new')
   const [q, setQ] = useState('')
   const debouncedQ = useDebounced(q, 300)
   const [page, setPage] = useState(1)
@@ -59,6 +61,7 @@ export function FeedbackWorkspace() {
   const [listData, setListData] = useState<ListResult | null>(null)
   const [listLoading, setListLoading] = useState(true)
   const [listError, setListError] = useState('')
+  const [votingId, setVotingId] = useState<string | null>(null)
   const reqIdRef = useRef(0)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -77,7 +80,7 @@ export function FeedbackWorkspace() {
     setListLoading(true)
     setListError('')
     try {
-      const res = await feedbackApi.list({ state, kind, mine, q: debouncedQ, page })
+      const res = await feedbackApi.list({ state, kind, mine, sort, q: debouncedQ, page })
       if (id !== reqIdRef.current) return
       if (res.results.length === 0 && res.count > 0 && page > 1) {
         redirected = true
@@ -91,7 +94,7 @@ export function FeedbackWorkspace() {
     } finally {
       if (id === reqIdRef.current && !redirected) setListLoading(false)
     }
-  }, [state, kind, mine, debouncedQ, page])
+  }, [state, kind, mine, sort, debouncedQ, page])
 
   useEffect(() => {
     if (selectedId === null) void loadList()
@@ -113,7 +116,7 @@ export function FeedbackWorkspace() {
     }
   }, [])
 
-  const openDetail = (uuid: string, preloaded?: IssueDetail) => {
+  const openDetail = useCallback((uuid: string, preloaded?: IssueDetail) => {
     selectedIdRef.current = uuid
     setSelectedId(uuid)
     setDetailError('')
@@ -125,23 +128,51 @@ export function FeedbackWorkspace() {
       setDetail(null)
       void loadDetail(uuid)
     }
-  }
+  }, [loadDetail])
+
+  useEffect(() => {
+    if (target?.uuid) {
+      openDetail(target.uuid)
+      onTargetUsed?.()
+    }
+  }, [target?.uuid, target?.revision, openDetail, onTargetUsed])
 
   const changeState = (next: 'open' | 'closed') => { setState(next); setPage(1) }
   const changeKind = (next: '' | Kind) => { setKind(next); setPage(1) }
+  const changeSort = (next: 'new' | 'votes') => { setSort(next); setPage(1) }
   const toggleMine = () => { setMine(v => !v); setPage(1) }
   const changeQ = (next: string) => { setQ(next); setPage(1) }
+
+  const toggleListVote = async (item: IssueSummary) => {
+    if (votingId || item.closed || item.author.uuid === session.employee_uuid) return
+    setVotingId(item.uuid)
+    try {
+      const res = await feedbackApi.vote(item.uuid, !item.voted)
+      setListData((cur) => cur ? { ...cur, results: cur.results.map(x => x.uuid === item.uuid ? { ...x, ...res } : x) } : cur)
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Không thể bình chọn.', 'danger')
+    } finally {
+      setVotingId(null)
+    }
+  }
 
   if (selectedId !== null) {
     return (
       <div className="tw grid gap-4">
         <FeedbackDetailView
+          key={selectedId}
+          employeeUuid={session.employee_uuid}
           detail={detail}
           loading={detailLoading}
           error={detailError}
           onBack={() => { detailReqIdRef.current++; selectedIdRef.current = null; setSelectedId(null); setDetail(null); setDetailLoading(false); setDetailError('') }}
           onRetry={(uuid) => { const target = uuid ?? selectedIdRef.current; if (target && target === selectedIdRef.current) void loadDetail(target) }}
           onUpdated={(next) => { if (next.uuid === selectedIdRef.current) setDetail(next) }}
+          onVoted={(uuid, res) => {
+            if (uuid === selectedIdRef.current) {
+              setDetail((cur) => (cur && cur.uuid === uuid ? { ...cur, ...res } : cur))
+            }
+          }}
         />
         {confirmDialog}
       </div>
@@ -178,6 +209,15 @@ export function FeedbackWorkspace() {
           <option value="">Tất cả</option>
           <option value="bug">Lỗi</option>
           <option value="improvement">Cải thiện</option>
+        </Select>
+        <Select
+          aria-label="Sắp xếp"
+          value={sort}
+          onChange={(e) => changeSort(e.target.value as 'new' | 'votes')}
+          className="w-auto min-w-[140px]"
+        >
+          <option value="new">Mới nhất</option>
+          <option value="votes">Nhiều người gặp</option>
         </Select>
         <button
           type="button"
@@ -218,33 +258,51 @@ export function FeedbackWorkspace() {
       ) : (
         <>
           <div className={cx(surface, 'divide-y divide-line overflow-hidden', listLoading && 'opacity-60 transition-opacity')}>
-            {listData.results.map((item) => (
-              <button
-                key={item.uuid}
-                type="button"
-                onClick={() => openDetail(item.uuid)}
-                className="flex w-full cursor-pointer flex-col gap-1.5 px-4 py-3 text-left transition-colors hover:bg-surface-2 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-ink break-words">{item.title}</span>
-                    <span className="text-xs text-ink-3 tabular-nums">#{item.number}</span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
-                    <Badge tone={KIND_TONE[item.kind]} dot={false}>{KIND_LABEL[item.kind]}</Badge>
-                    <StatusBadge status={item.status}/>
-                    {item.closed && item.status !== 'done' && item.status !== 'rejected' && <Badge tone="neutral">Đã đóng</Badge>}
-                    <span className="text-ink-2">{item.author.name}</span>
-                    <span>•</span>
-                    <span>{fmtDate(item.created_at)}</span>
-                  </div>
+            {listData.results.map((item) => {
+              const isOwn = item.author.uuid === session.employee_uuid
+              return (
+                <div key={item.uuid} className="flex items-stretch gap-2.5 px-3 py-2.5 transition-colors hover:bg-surface-2 sm:px-4">
+                  <button
+                    type="button"
+                    aria-pressed={item.voted}
+                    disabled={isOwn || item.closed || votingId === item.uuid}
+                    onClick={() => void toggleListVote(item)}
+                    className={cx(
+                      'inline-flex min-w-[54px] shrink-0 cursor-pointer items-center justify-center gap-1 self-center rounded-ctl border px-2 py-1.5 text-xs font-semibold tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                      item.voted
+                        ? 'border-primary bg-primary-transparent text-primary'
+                        : 'border-line-2 bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink',
+                    )}
+                  >
+                    ▲ {item.vote_count}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openDetail(item.uuid)}
+                    className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1.5 py-0.5 text-left sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-ink break-words">{item.title}</span>
+                        <span className="text-xs text-ink-3 tabular-nums">#{item.number}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
+                        <Badge tone={KIND_TONE[item.kind]} dot={false}>{KIND_LABEL[item.kind]}</Badge>
+                        <StatusBadge status={item.status}/>
+                        {item.closed && item.status !== 'done' && item.status !== 'rejected' && <Badge tone="neutral">Đã đóng</Badge>}
+                        <span className="text-ink-2">{item.author.name}</span>
+                        <span>•</span>
+                        <span>{fmtDate(item.created_at)}</span>
+                      </div>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs text-ink-3 tabular-nums">
+                      <AppIcon name="comment" size={14}/>
+                      {item.comment_count}
+                    </span>
+                  </button>
                 </div>
-                <span className="inline-flex shrink-0 items-center gap-1 text-xs text-ink-3 tabular-nums">
-                  <AppIcon name="comment" size={14}/>
-                  {item.comment_count}
-                </span>
-              </button>
-            ))}
+              )
+            })}
           </div>
 
           {listData.count > listData.page_size && (
@@ -366,27 +424,48 @@ function CreateFeedbackModal({
 }
 
 function FeedbackDetailView({
+  employeeUuid,
   detail,
   loading,
   error,
   onBack,
   onRetry,
   onUpdated,
+  onVoted,
 }: {
+  employeeUuid: string | null | undefined
   detail: IssueDetail | null
   loading: boolean
   error: string
   onBack: () => void
   onRetry: (uuid?: string) => void
   onUpdated: (next: IssueDetail) => void
+  onVoted: (uuid: string, res: { vote_count: number; voted: boolean }) => void
 }) {
   const [commentText, setCommentText] = useState('')
   const [commenting, setCommenting] = useState(false)
   const [acting, setActing] = useState(false)
+  const [voting, setVoting] = useState(false)
   const [rejectOpen, setRejectOpen] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
   const [preview, setPreview] = useState<Attachment | null>(null)
   const commentImages = useImageAttachments()
+
+  const toggleVote = async () => {
+    if (!detail || voting || detail.closed || detail.author.uuid === employeeUuid) return
+    const targetUuid = detail.uuid
+    setVoting(true)
+    try {
+      const res = await feedbackApi.vote(targetUuid, !detail.voted)
+      onVoted(targetUuid, res)
+    } catch (err) {
+      const status = (err as { status?: number })?.status
+      toast(err instanceof Error ? err.message : 'Không thể bình chọn.', 'danger')
+      if (status === 409) onRetry(targetUuid)
+    } finally {
+      setVoting(false)
+    }
+  }
 
   const runAction = async (action: Action, reason?: string) => {
     if (!detail || acting) return
@@ -468,6 +547,16 @@ function FeedbackDetailView({
               <Badge tone={KIND_TONE[detail.kind]} dot={false}>{KIND_LABEL[detail.kind]}</Badge>
               {detail.closed && detail.status !== 'done' && detail.status !== 'rejected' && <Badge tone="neutral">Đã đóng</Badge>}
             </div>
+            <Button
+              size="sm"
+              variant={detail.voted ? 'primary' : 'secondary'}
+              aria-pressed={detail.voted}
+              busy={voting}
+              disabled={detail.author.uuid === employeeUuid || detail.closed || voting}
+              onClick={() => void toggleVote()}
+            >
+              ▲ Tôi cũng bị ({detail.vote_count})
+            </Button>
             {detail.actions.length > 0 && (
               <div className="grid gap-2 border-t border-line pt-3">
                 {detail.actions.map((act) => {

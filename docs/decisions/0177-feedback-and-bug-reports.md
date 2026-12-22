@@ -69,6 +69,14 @@ Chọn **Option A**: triển khai `feedback_domain` trong MRERP Core (`apps/node
 - MRERP Core sở hữu `feedback_domain_issue`, `feedback_domain_comment` và `feedback_domain_attachment`.
 - API `/api/v1/feedback/` trả JSON chuẩn DRF-style của node-backend.
 - **Ảnh đính kèm (đợt 3a):** bảng mới `feedback_domain_attachment` (`erp-feedback-attachments.sql`) lưu metadata ảnh gắn với góp ý hoặc bình luận; chỉ nhận `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, tối đa 5 ảnh/lần gửi và 5 MB/ảnh; mọi nhân sự đang làm việc (`probation`, `official`) được tải qua `protected_file_response` tại `/api/v1/feedback/attachments/<uuid>/download/`.
+- **Nút ▲ "Tôi cũng bị" & thông báo (đợt 3b):**
+  - Bảng `feedback_domain_vote` (`erp-feedback-votes.sql`, khóa chính `(issue_id, employee_id)`). Không tự ▲ bài của mình, không ▲ bài đã đóng; hỗ trợ sắp xếp `sort=new|votes`.
+  - Thông báo trong web (`kind: 'feedback'`, `target_type: 'feedback'`, không tự gửi cho người thực hiện, gửi sau transaction):
+    - Gửi mới → người có `REVIEW_FEEDBACK`.
+    - `approve` → người gửi + người có `HANDLE_FEEDBACK`.
+    - `reject` (kèm lý do), `start`, `done`, `close`, `reopen` → người gửi.
+    - Bình luận → người gửi + những người đã bình luận trước đó.
+    - ▲ không tạo thông báo.
 
 ## Rollout and rollback
 

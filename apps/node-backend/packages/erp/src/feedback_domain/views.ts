@@ -2,6 +2,9 @@
 import { randomUUID } from 'node:crypto'
 import { type Ctx, type UploadedFile, type ViewDef, apiError, atomic, currentDb, defineView, drfDateTime, notFound, now, permissionDenied, validationError } from '@mrerp/core'
 import { FileNotFoundError, delete_stored_file, protected_file_response, save_upload } from '../config/file_storage.js'
+import { Kind } from '../dashboard_domain/models.js'
+import { notify_many } from '../dashboard_domain/services.js'
+import { employees_with_permission } from '../leave_domain/routing.js'
 import { get_actor_employee } from '../people_domain/access.js'
 import { HANDLE_FEEDBACK, REVIEW_FEEDBACK } from '../people_domain/capabilities.js'
 
@@ -12,6 +15,7 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif'])
 const KINDS = new Set(['bug', 'improvement'])
 const STATES = new Set(['open', 'closed'])
+const SORTS = new Set(['new', 'votes'])
 const ACTIONS = ['approve', 'reject', 'start', 'done', 'close', 'reopen'] as const
 type Action = (typeof ACTIONS)[number]
 
@@ -32,6 +36,8 @@ interface IssueRow {
   created_at: string
   updated_at: string
   comment_count: number
+  vote_count: number
+  voted: boolean
 }
 
 interface CommentRow {
@@ -65,18 +71,39 @@ const issueSummary = (r: IssueRow) => ({
   closed: r.closed_at !== null,
   author: { uuid: r.author_id, name: r.author_name },
   comment_count: Number(r.comment_count),
+  vote_count: Number(r.vote_count),
+  voted: Boolean(r.voted),
   created_at: drfDateTime(r.created_at),
   updated_at: drfDateTime(r.updated_at),
 })
 
-const ISSUE_SELECT = `
+const issueSelect = (actorParam: string) => `
   SELECT i.uuid, i.number, i.kind, i.title, i.body, i.status, i.author_id,
     COALESCE(NULLIF(e.display_name, ''), e.employee_code) AS author_name,
     i.closed_at, i.created_at, i.updated_at,
-    (SELECT COUNT(*)::int FROM feedback_domain_comment c WHERE c.issue_id = i.uuid AND c.action = '') AS comment_count
+    (SELECT COUNT(*)::int FROM feedback_domain_comment c WHERE c.issue_id = i.uuid AND c.action = '') AS comment_count,
+    (SELECT COUNT(*)::int FROM feedback_domain_vote v WHERE v.issue_id = i.uuid) AS vote_count,
+    EXISTS (SELECT 1 FROM feedback_domain_vote v WHERE v.issue_id = i.uuid AND v.employee_id = ${actorParam}) AS voted
   FROM feedback_domain_issue i
   JOIN people_domain_employee e ON e.uuid = i.author_id
 `
+
+async function sendFeedbackNotification(o: { recipientIds: string[]; actorId: string; title: string; body: string; issueUuid: string }) {
+  const unique = [...new Set(o.recipientIds)].filter(id => id && id !== o.actorId)
+  if (!unique.length) return
+  try {
+    await notify_many({
+      recipients: unique.map(uuid => ({ uuid })),
+      kind: Kind.FEEDBACK,
+      title: o.title,
+      body: o.body,
+      target_type: 'feedback',
+      target_uuid: o.issueUuid,
+    })
+  } catch (e) {
+    console.error('feedback notification failed', e)
+  }
+}
 
 function canPerform(action: Action, issue: { status: string; author_id: string }, actorId: string, canReview: boolean, canHandle: boolean): boolean {
   if (action === 'approve' || action === 'reject') return canReview
@@ -140,7 +167,7 @@ async function saveAttachments(uploads: UploadedFile[], issueId: string, comment
 }
 
 async function loadDetail(uuid: string, actorId: string, canReview: boolean, canHandle: boolean) {
-  const issue = (await db().query<IssueRow>(`${ISSUE_SELECT} WHERE i.uuid = $1`, [uuid])).rows[0]
+  const issue = (await db().query<IssueRow>(`${issueSelect('$2')} WHERE i.uuid = $1`, [uuid, actorId])).rows[0]
   if (!issue) return null
   const comments = (await db().query<CommentRow>(
     `SELECT c.uuid, c.author_id, COALESCE(NULLIF(e.display_name, ''), e.employee_code) AS author_name,
@@ -188,6 +215,8 @@ async function issue_list(ctx: Ctx) {
   const q = ctx.query ?? {}
   const state = q.state === undefined || q.state === '' ? 'open' : String(q.state)
   if (!STATES.has(state)) throw bad('Trạng thái lọc không hợp lệ')
+  const sort = q.sort === undefined || q.sort === '' ? 'new' : String(q.sort)
+  if (!SORTS.has(sort)) throw bad('Kiểu sắp xếp không hợp lệ')
 
   const where: string[] = ['TRUE']
   const params: unknown[] = []
@@ -220,11 +249,13 @@ async function issue_list(ctx: Ctx) {
   )).rows[0]
 
   const stateSql = state === 'open' ? 'i.closed_at IS NULL' : 'i.closed_at IS NOT NULL'
-  const limitP = params.length + 1
-  const offsetP = params.length + 2
+  const orderSql = sort === 'votes' ? 'vote_count DESC, i.created_at DESC, i.number DESC' : 'i.created_at DESC, i.number DESC'
+  const actorP = params.length + 1
+  const limitP = params.length + 2
+  const offsetP = params.length + 3
   const rows = (await db().query<IssueRow>(
-    `${ISSUE_SELECT} WHERE ${baseWhere} AND ${stateSql} ORDER BY i.created_at DESC, i.number DESC LIMIT $${limitP} OFFSET $${offsetP}`,
-    [...params, PAGE_SIZE, (page - 1) * PAGE_SIZE],
+    `${issueSelect(`$${actorP}`)} WHERE ${baseWhere} AND ${stateSql} ORDER BY ${orderSql} LIMIT $${limitP} OFFSET $${offsetP}`,
+    [...params, actor.uuid, PAGE_SIZE, (page - 1) * PAGE_SIZE],
   )).rows
 
   return {
@@ -261,7 +292,15 @@ async function issue_create(ctx: Ctx) {
     for (const key of stored) await delete_stored_file(key)
     throw e
   }
-  return (await loadDetail(uuid, actor.uuid, ctx.user.hasPerm(REVIEW_FEEDBACK), ctx.user.hasPerm(HANDLE_FEEDBACK)))!
+  const detail = (await loadDetail(uuid, actor.uuid, ctx.user.hasPerm(REVIEW_FEEDBACK), ctx.user.hasPerm(HANDLE_FEEDBACK)))!
+  await sendFeedbackNotification({
+    recipientIds: await employees_with_permission(REVIEW_FEEDBACK),
+    actorId: actor.uuid,
+    title: `Góp ý #${detail.number} mới`,
+    body: detail.title,
+    issueUuid: uuid,
+  })
+  return detail
 }
 
 async function issue_detail(ctx: Ctx) {
@@ -290,10 +329,20 @@ async function issue_comment_create(ctx: Ctx) {
   const t = now()
   const stored: string[] = []
   let attachments: ReturnType<typeof attachmentOut>[] = []
+  let issueInfo!: { uuid: string; number: number; author_id: string }
+  let priorCommenters: string[] = []
   try {
     await atomic(async () => {
-      const issue = (await db().query<{ uuid: string }>('SELECT uuid FROM feedback_domain_issue WHERE uuid = $1 FOR UPDATE', [ctx.params.issue_uuid])).rows[0]
+      const issue = (await db().query<{ uuid: string; number: number; author_id: string }>(
+        'SELECT uuid, number, author_id FROM feedback_domain_issue WHERE uuid = $1 FOR UPDATE',
+        [ctx.params.issue_uuid],
+      )).rows[0]
       if (!issue) throw notFound('Không tìm thấy góp ý')
+      issueInfo = issue
+      priorCommenters = (await db().query<{ author_id: string }>(
+        "SELECT DISTINCT author_id FROM feedback_domain_comment WHERE issue_id = $1 AND action = ''",
+        [issue.uuid],
+      )).rows.map(r => r.author_id)
       await db().query(
         `INSERT INTO feedback_domain_comment (uuid, issue_id, author_id, action, body, created_at)
          VALUES ($1, $2, $3, '', $4, $5)`,
@@ -306,6 +355,13 @@ async function issue_comment_create(ctx: Ctx) {
     for (const key of stored) await delete_stored_file(key)
     throw e
   }
+  await sendFeedbackNotification({
+    recipientIds: [issueInfo.author_id, ...priorCommenters],
+    actorId: actor.uuid,
+    title: `Bình luận mới ở góp ý #${issueInfo.number}`,
+    body: body ? body.slice(0, 180) : 'Đã gửi ảnh',
+    issueUuid: issueInfo.uuid,
+  })
   return {
     uuid,
     author: { uuid: actor.uuid, name: actor.display_name || actor.employee_code },
@@ -325,15 +381,17 @@ async function issue_action(ctx: Ctx) {
 
   const canReview = ctx.user.hasPerm(REVIEW_FEEDBACK)
   const canHandle = ctx.user.hasPerm(HANDLE_FEEDBACK)
+  let issueInfo!: { uuid: string; number: number; title: string; author_id: string }
 
   await atomic(async () => {
-    const issue = (await db().query<{ uuid: string; status: string; author_id: string; closed_at: string | null }>(
-      'SELECT uuid, status, author_id, closed_at FROM feedback_domain_issue WHERE uuid = $1 FOR UPDATE',
+    const issue = (await db().query<{ uuid: string; number: number; title: string; status: string; author_id: string; closed_at: string | null }>(
+      'SELECT uuid, number, title, status, author_id, closed_at FROM feedback_domain_issue WHERE uuid = $1 FOR UPDATE',
       [ctx.params.issue_uuid],
     )).rows[0]
     if (!issue) throw notFound('Không tìm thấy góp ý')
     if (!canPerform(action, issue, actor.uuid, canReview, canHandle)) throw permissionDenied('Không có quyền thực hiện hành động này')
     if (!stateAllows(action, issue)) throw conflict('Trạng thái góp ý không hợp lệ cho hành động này')
+    issueInfo = issue
 
     const t = now()
     let nextStatus = issue.status
@@ -361,7 +419,51 @@ async function issue_action(ctx: Ctx) {
     )
   })
 
+  const actionTitle: Record<Action, string> = {
+    approve: `Góp ý #${issueInfo.number} đã được duyệt`,
+    reject: `Góp ý #${issueInfo.number} đã bị từ chối`,
+    start: `Góp ý #${issueInfo.number} đang được xử lý`,
+    done: `Góp ý #${issueInfo.number} đã hoàn thành`,
+    close: `Góp ý #${issueInfo.number} đã đóng`,
+    reopen: `Góp ý #${issueInfo.number} đã được mở lại`,
+  }
+  const recipientIds = action === 'approve'
+    ? [issueInfo.author_id, ...(await employees_with_permission(HANDLE_FEEDBACK))]
+    : [issueInfo.author_id]
+  await sendFeedbackNotification({
+    recipientIds,
+    actorId: actor.uuid,
+    title: actionTitle[action],
+    body: action === 'reject' ? `${issueInfo.title} — Lý do: ${reason}` : issueInfo.title,
+    issueUuid: issueInfo.uuid,
+  })
+
   return (await loadDetail(ctx.params.issue_uuid, actor.uuid, canReview, canHandle))!
+}
+
+async function issue_vote(ctx: Ctx) {
+  const actor = await get_actor_employee(ctx.user)
+  const voted = ctx.data?.voted
+  if (typeof voted !== 'boolean') throw bad('Giá trị voted không hợp lệ')
+  const vote_count = await atomic(async () => {
+    const issue = (await db().query<{ uuid: string; author_id: string; closed_at: string | null }>(
+      'SELECT uuid, author_id, closed_at FROM feedback_domain_issue WHERE uuid = $1 FOR UPDATE',
+      [ctx.params.issue_uuid],
+    )).rows[0]
+    if (!issue) throw notFound('Không tìm thấy góp ý')
+    if (issue.author_id === actor.uuid) throw permissionDenied('Không thể tự bình chọn góp ý của mình')
+    if (issue.closed_at !== null) throw conflict('Góp ý đã đóng, không thể bình chọn')
+    if (voted) {
+      await db().query(
+        'INSERT INTO feedback_domain_vote (issue_id, employee_id, created_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+        [issue.uuid, actor.uuid, now()],
+      )
+    } else {
+      await db().query('DELETE FROM feedback_domain_vote WHERE issue_id = $1 AND employee_id = $2', [issue.uuid, actor.uuid])
+    }
+    return (await db().query<{ c: number }>('SELECT COUNT(*)::int AS c FROM feedback_domain_vote WHERE issue_id = $1', [issue.uuid])).rows[0].c
+  })
+  return { vote_count: Number(vote_count), voted }
 }
 
 async function attachment_download(ctx: Ctx) {
@@ -383,6 +485,7 @@ export const IssueListView = defineView({ get: issue_list, post: issue_create })
 export const IssueDetailView = defineView({ get: issue_detail })
 export const IssueCommentView = defineView({ post: issue_comment_create })
 export const IssueActionView = defineView({ post: issue_action })
+export const IssueVoteView = defineView({ post: issue_vote })
 export const AttachmentDownloadView = defineView({ get: attachment_download })
 
 export const views: [string, ViewDef][] = [
@@ -390,5 +493,6 @@ export const views: [string, ViewDef][] = [
   ['<uuid:issue_uuid>/', IssueDetailView],
   ['<uuid:issue_uuid>/comments/', IssueCommentView],
   ['<uuid:issue_uuid>/actions/', IssueActionView],
+  ['<uuid:issue_uuid>/vote/', IssueVoteView],
   ['attachments/<uuid:attachment_uuid>/download/', AttachmentDownloadView],
 ]
