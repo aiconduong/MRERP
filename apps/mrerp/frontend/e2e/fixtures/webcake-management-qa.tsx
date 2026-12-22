@@ -1,6 +1,7 @@
 import {createRoot} from 'react-dom/client'
 import {WebcakeWorkspace} from '../../src/crm/WebcakeWorkspace'
 import '../../src/index.css'
+import '../../src/theme/tailwind.css'
 import '../../src/App.css'
 import '../../src/crm/crm.css'
 import '../../src/crm/crm-app.css'

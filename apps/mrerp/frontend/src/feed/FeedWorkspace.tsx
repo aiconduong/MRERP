@@ -3,14 +3,20 @@ import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import type { FeedAudienceOptions, FeedComment, FeedHighlights, FeedPost, LeaderboardRow, ReactionKind, Session } from '../types'
-import './feed.css'
 import { ChristmasFrame } from '../components/WinterEffect'
 import { loadTopSales, type TopSeller } from './topSales'
+import { tierLabel } from '../rewards/ranking-utils'
+import { LocalThumb, PostImages, isPhoto } from './PostImages'
+import { cx } from '../ui/tw'
+import { Avatar as KitAvatar, Button, EmptyState, Notice, PageHeader, Segmented, Skeleton, surface } from '../ui/kit'
+import './birthday.css'
 
 // User 03/12/2026 (ADR-0131): Bảng tin redesigned after the tz newsfeed — compact composer, reaction bar on "Thích",
 // bubble comments, a side column with birthdays, newcomers and the star ranking, and "Chính thức" / "Team của tôi"
 // filters. Same rules as before: audience, official posts for HR/CEO only, one reply level, no mention.
 // User 04/12/2026 (ADR-0135): "Bảng điểm" look, full width, and a "Top doanh số" block on the scoreboard.
+// Local Tailwind kit pass: the classes fd, fd-head, fd-seg and fd-rail stay because theme/winter.css (snowman header,
+// garland on the right card) targets them; fd-compose, fd-post, fd-acts and fd-share stay for the e2e suites.
 const reactions: Array<{ value: ReactionKind; label: string; emoji: string }> = [
   { value: 'like', label: 'Thích', emoji: '👍' }, { value: 'love', label: 'Yêu thích', emoji: '❤️' }, { value: 'celebrate', label: 'Chúc mừng', emoji: '🎉' },
   { value: 'support', label: 'Ủng hộ', emoji: '🤝' }, { value: 'insightful', label: 'Hữu ích', emoji: '💡' },
@@ -22,10 +28,8 @@ type AudienceValue = { company: boolean; employees: string[]; teams: string[] }
 function initials(name: string) {
   return (name || 'MR').split(' ').filter(Boolean).map((part) => part[0]).join('').slice(-2).toUpperCase()
 }
-const tones = ['t1', 't2', 't3', 't4', 't5']
-function tone(seed: string) { let sum = 0; for (const char of seed) sum += char.charCodeAt(0); return tones[sum % tones.length] }
 function Avatar({ name, seed, small = false }: { name: string; seed?: string; small?: boolean }) {
-  return <span className={`fd-av fd-av--${tone(seed || name)} ${small ? 'fd-av--sm' : ''}`} aria-hidden="true">{initials(name)}</span>
+  return <KitAvatar name={initials(name)} seed={seed || name} size={small ? 30 : 40}/>
 }
 
 function ago(value: string) {
@@ -46,6 +50,12 @@ function audienceLabel(value: AudienceValue, options: FeedAudienceOptions) {
   return names.length ? (names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ')) : 'Chọn người nhận'
 }
 
+/* class strings shared inside this screen */
+const chip = 'relative inline-flex h-8 max-w-[280px] min-w-0 cursor-pointer items-center gap-1.5 rounded-full! border border-line-2 bg-surface px-3 text-[13px] font-medium whitespace-nowrap text-ink-2 shadow-xs transition-colors hover:border-ink-3 hover:text-ink aria-expanded:border-primary aria-expanded:text-ink max-[520px]:max-w-full'
+const textArea = 'w-full resize-y rounded-xl! border border-line-2! bg-surface px-3.5 py-2.5 text-[14.5px] leading-relaxed text-ink shadow-xs outline-none! placeholder:text-ink-3 focus:border-primary! focus:shadow-ring'
+const pillInput = 'h-9 min-w-0 flex-1 rounded-full! border border-transparent! bg-surface-2 px-3.5 text-[13.5px] text-ink outline-none! ring-1 ring-line ring-inset placeholder:text-ink-3 focus:border-primary! focus:bg-surface focus:shadow-ring'
+const railHead = 'mb-2 flex items-center gap-2 text-[14px] font-semibold text-ink'
+
 // User 04/12/2026: the recipient picker is a grouped list like a dropdown — "Team tôi" (my Team and its people) and
 // "Toàn công ty" (everyone, other Teams; other people appear when searching). Server rules are unchanged.
 type Allowed = { company: boolean; employees: Set<string>; teams: Set<string> }
@@ -60,33 +70,46 @@ function AudiencePicker({ options, value, onChange, allowed, meUuid }: { options
   const team = myTeam && teamOk(myTeam) ? options.teams.find((item) => item.uuid === myTeam) : undefined
   const teammates = options.employees.filter((item) => myTeam && item.team_uuid === myTeam && personOk(item.uuid) && match(`${item.display_name} ${item.employee_code}`))
   const otherTeams = options.teams.filter((item) => item.uuid !== myTeam && teamOk(item.uuid) && match(item.name))
-  const others = term ? options.employees.filter((item) => item.team_uuid !== myTeam && personOk(item.uuid) && match(`${item.display_name} ${item.employee_code} ${item.team_name ?? ''}`)) : []
+  // User 09/12/2026: anyone can be picked one by one, not only after typing a name — "Cá nhân" lists everyone else.
+  const others = options.employees.filter((item) => item.team_uuid !== myTeam && personOk(item.uuid) && match(`${item.display_name} ${item.employee_code} ${item.team_name ?? ''}`))
+    .sort((a, b) => (a.team_name ?? '~').localeCompare(b.team_name ?? '~', 'vi') || a.display_name.localeCompare(b.display_name, 'vi'))
   const toggle = (list: string[], uuid: string) => list.includes(uuid) ? list.filter((item) => item !== uuid) : [...list, uuid]
   const pickTeam = (uuid: string) => onChange({ company: false, employees: value.employees, teams: toggle(value.teams, uuid) })
   const pickPerson = (uuid: string) => onChange({ company: false, teams: value.teams, employees: toggle(value.employees, uuid) })
-  const row = (key: string, selected: boolean, onPick: () => void, icon: ReactNode, label: string, hint?: string | null) =>
-    <button key={key} type="button" role="option" aria-selected={selected} className="fd-aud__row" onClick={onPick}>
-      {icon}<span className="fd-aud__name">{label}{hint && <small>{hint}</small>}</span>{selected && <AppIcon name="check"/>}
+  const icon = (name: 'people' | 'building', on: boolean) => <span className={cx('grid size-[30px] shrink-0 place-items-center rounded-full', on ? 'bg-primary text-white' : 'bg-surface-2 text-ink-2 ring-1 ring-line ring-inset')}><AppIcon name={name} size={15}/></span>
+  const row = (key: string, selected: boolean, onPick: () => void, lead: ReactNode, label: string, hint?: string | null) =>
+    <button key={key} type="button" role="option" aria-selected={selected} onClick={onPick}
+      className={cx('flex min-h-[42px] w-full cursor-pointer items-center gap-2.5 rounded-lg! px-2 py-1.5 text-left text-[13.5px] text-ink transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none!', selected ? 'bg-primary-transparent font-semibold hover:bg-primary-transparent' : 'font-medium')}>
+      {lead}<span className="grid min-w-0"><span className="truncate">{label}</span>{hint && <small className="truncate text-[11.5px] font-normal text-ink-3">{hint}</small>}</span>{selected && <span className="ml-auto text-primary"><AppIcon name="check" size={16}/></span>}
     </button>
   const people = (item: FeedAudienceOptions['employees'][number], hint?: string | null) => row(item.uuid, value.employees.includes(item.uuid), () => pickPerson(item.uuid), <Avatar small name={item.display_name} seed={item.employee_code}/>, item.display_name, hint)
   const empty = !team && !teammates.length && !otherTeams.length && !others.length && !(companyOk && match('Tất cả nhân viên toàn công ty'))
-  return <div className="fd-aud">
-    <label className="fd-aud__search"><AppIcon name="search"/><input aria-label="Tìm người nhận" placeholder="Tìm Team hoặc người" value={query} onChange={(event) => setQuery(event.target.value)}/></label>
-    <div className="fd-aud__list" role="listbox" aria-label="Người nhận" aria-multiselectable="true">
-      {(team || teammates.length > 0) && <div role="group" aria-label="Team tôi"><p className="fd-aud__head">Team tôi</p>
-        {team && match(team.name) && row(team.uuid, value.teams.includes(team.uuid), () => pickTeam(team.uuid), <span className="fd-aud__ico fd-aud__ico--team"><AppIcon name="people"/></span>, `Cả Team ${team.name}`)}
+  const head = 'mx-2 mt-2.5 mb-1 text-[11px] font-semibold tracking-[0.08em] text-ink-3 uppercase'
+  const tip = 'mx-2 mt-1.5 mb-1 text-xs text-ink-3'
+  return <div className="grid">
+    <label className="relative m-2 block">
+      <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3"><AppIcon name="search" size={15}/></span>
+      <input aria-label="Tìm người nhận" placeholder="Tìm Team hoặc người" value={query} onChange={(event) => setQuery(event.target.value)} className={cx(pillInput, 'w-full pl-9')}/>
+    </label>
+    <div className="max-h-[340px] overflow-auto overscroll-contain px-1.5 pb-1.5" role="listbox" aria-label="Người nhận" aria-multiselectable="true">
+      {(team || teammates.length > 0) && <div role="group" aria-label="Team tôi"><p className={head}>Team tôi</p>
+        {team && match(team.name) && row(team.uuid, value.teams.includes(team.uuid), () => pickTeam(team.uuid), icon('people', value.teams.includes(team.uuid)), `Cả Team ${team.name}`)}
         {teammates.map((item) => people(item))}
       </div>}
-      <div role="group" aria-label="Toàn công ty"><p className="fd-aud__head">Toàn công ty</p>
-        {companyOk && match('Tất cả nhân viên toàn công ty') && row('company', value.company, () => onChange({ company: !value.company, employees: [], teams: [] }), <span className="fd-aud__ico fd-aud__ico--all"><AppIcon name="building"/></span>, 'Tất cả nhân viên')}
-        {otherTeams.map((item) => row(item.uuid, value.teams.includes(item.uuid), () => pickTeam(item.uuid), <span className="fd-aud__ico"><AppIcon name="people"/></span>, `Team ${item.name}`))}
-        {others.map((item) => people(item, item.team_name ?? 'Chưa vào Team'))}
-        {!term && <p className="fd-aud__tip">Gõ tên để gửi cho người ở Team khác.</p>}
+      <div role="group" aria-label="Toàn công ty"><p className={head}>Toàn công ty</p>
+        {companyOk && match('Tất cả nhân viên toàn công ty') && row('company', value.company, () => onChange({ company: !value.company, employees: [], teams: [] }), icon('building', value.company), 'Tất cả nhân viên')}
+        {otherTeams.map((item) => row(item.uuid, value.teams.includes(item.uuid), () => pickTeam(item.uuid), icon('people', value.teams.includes(item.uuid)), `Team ${item.name}`))}
       </div>
-      {empty && <p className="fd-aud__tip">Không tìm thấy “{query.trim()}”.</p>}
+      {others.length > 0 && <div role="group" aria-label="Cá nhân"><p className={head}>Cá nhân</p>
+        {others.map((item) => people(item, item.team_name ?? 'Chưa vào Team'))}
+      </div>}
+      {empty && <p className={tip}>Không tìm thấy “{query.trim()}”.</p>}
     </div>
   </div>
 }
+
+const act = 'inline-flex h-8 cursor-pointer items-center gap-1 rounded-full! pr-2.5 pl-1 text-[13px] font-semibold text-ink-3 transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none! focus-visible:shadow-ring aria-expanded:text-ink'
+const actIcon = 'grid size-8 place-items-center rounded-full transition-colors'
 
 function ReactionButton({ mine, disabled, onPick, count = 0, summary = '' }: { mine: ReactionKind | null; disabled: boolean; onPick: (kind: ReactionKind | null) => void; count?: number; summary?: string }) {
   const [open, setOpen] = useState(false)
@@ -95,10 +118,14 @@ function ReactionButton({ mine, disabled, onPick, count = 0, summary = '' }: { m
   const show = () => { window.clearTimeout(timer.current); setOpen(true) }
   const hide = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setOpen(false), 250) }
   useEffect(() => () => window.clearTimeout(timer.current), [])
-  return <div className="fd-react" onMouseEnter={show} onMouseLeave={hide}>
-    {open && <div className="fd-react__bar" role="group" aria-label="Chọn cảm xúc">{reactions.map((item) => <button key={item.value} aria-pressed={mine === item.value} disabled={disabled} onClick={() => { setOpen(false); onPick(mine === item.value ? null : item.value) }}><span aria-hidden="true">{item.emoji}</span><small>{item.label}</small></button>)}</div>}
-    <button className={`fd-act fd-act--like ${current ? 'fd-act--on' : ''}`} disabled={disabled} aria-label={current ? `Bỏ cảm xúc ${current.label}` : 'Thích'} title={summary || undefined} onClick={() => onPick(current ? null : 'like')} onFocus={show} onBlur={hide}>
-      <span className="fd-act__ico">{current ? <span className="fd-act__emoji" aria-hidden="true">{current.emoji}</span> : <AppIcon name="thumb"/>}</span>{count > 0 && <span className="fd-act__n">{count}</span>}
+  return <div className="relative" onMouseEnter={show} onMouseLeave={hide}>
+    {open && <div className="absolute bottom-10 -left-1 z-[6] flex animate-pop-in gap-0.5 rounded-full border border-line bg-surface px-1.5 py-1 shadow-pop" role="group" aria-label="Chọn cảm xúc">{reactions.map((item) =>
+      <button key={item.value} type="button" aria-pressed={mine === item.value} disabled={disabled} onClick={() => { setOpen(false); onPick(mine === item.value ? null : item.value) }}
+        className="group/emo grid min-w-[52px] cursor-pointer justify-items-center gap-px rounded-xl! py-0.5 aria-pressed:bg-primary-transparent max-[520px]:min-w-11">
+        <span aria-hidden="true" className="text-[22px] leading-[30px] transition-transform duration-150 group-hover/emo:-translate-y-[3px] group-hover/emo:scale-110">{item.emoji}</span><small className="text-[10.5px] font-medium text-ink-3">{item.label}</small>
+      </button>)}</div>}
+    <button type="button" className={cx(act, current && 'text-primary hover:text-primary')} disabled={disabled} aria-label={current ? `Bỏ cảm xúc ${current.label}` : 'Thích'} title={summary || undefined} onClick={() => onPick(current ? null : 'like')} onFocus={show} onBlur={hide}>
+      <span className={cx(actIcon, current ? 'bg-primary-transparent' : 'hover:bg-surface-2')}>{current ? <span className="text-[17px] leading-none" aria-hidden="true">{current.emoji}</span> : <AppIcon name="thumb" size={18}/>}</span>{count > 0 && <span className="tabular-nums">{count}</span>}
     </button>
   </div>
 }
@@ -112,17 +139,18 @@ function CommentItem({ post, comment, onRefresh, depth = 0 }: { post: FeedPost; 
   const total = Object.values(comment.reaction_summary.counts).reduce((sum, value) => sum + value, 0)
   async function run(action: () => Promise<unknown>) { setBusy(true); try { await action(); await onRefresh() } finally { setBusy(false) } }
   async function sendReply() { if (!text.trim()) return; await run(() => api.commentPost(post.uuid, text, comment.uuid)); setText(''); setReplying(false) }
-  return <div className={`fd-cm ${depth ? 'fd-cm--reply' : ''}`}>
+  const meta = 'cursor-pointer text-[11.5px] font-semibold text-ink-3 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50'
+  return <div className={cx('flex items-start gap-2', depth > 0 && 'mt-2')}>
     <Avatar small name={comment.author_name} seed={comment.author_code}/>
-    <div className="fd-cm__main">
-      <div className={`fd-bubble ${comment.deleted_at ? 'fd-bubble--gone' : ''}`}><b>{comment.author_name}</b><p>{comment.deleted_at ? 'Bình luận đã bị xóa.' : comment.content}</p></div>
-      {!comment.deleted_at && <div className="fd-cm__meta">
-        <button className={mine ? 'on' : ''} disabled={busy} onClick={() => run(() => api.reactComment(comment.uuid, mine ? null : 'like'))}>{mine ? mine.label : 'Thích'}{total ? ` · ${total}` : ''}</button>
-        {depth === 0 && <button onClick={() => setReplying((value) => !value)}>Trả lời</button>}
-        {comment.can_delete && <button className="danger" disabled={busy} onClick={() => setConfirming(true)}>Xóa</button>}
+    <div className="min-w-0">
+      <div className="inline-block max-w-full rounded-2xl rounded-tl-md bg-surface-2 px-3 py-1.5 ring-1 ring-line ring-inset"><b className="block text-[12.5px] font-semibold text-ink">{comment.author_name}</b><p className={cx('text-[13.5px] break-words whitespace-pre-wrap', comment.deleted_at ? 'text-ink-3 italic' : 'text-ink-2')}>{comment.deleted_at ? 'Bình luận đã bị xóa.' : comment.content}</p></div>
+      {!comment.deleted_at && <div className="mt-1 ml-2.5 flex items-center gap-3 text-[11.5px] text-ink-3">
+        <button type="button" className={cx(meta, mine && 'text-primary hover:text-primary')} disabled={busy} onClick={() => run(() => api.reactComment(comment.uuid, mine ? null : 'like'))}>{mine ? mine.label : 'Thích'}{total ? ` · ${total}` : ''}</button>
+        {depth === 0 && <button type="button" className={meta} onClick={() => setReplying((value) => !value)}>Trả lời</button>}
+        {comment.can_delete && <button type="button" className={cx(meta, 'hover:text-danger')} disabled={busy} onClick={() => setConfirming(true)}>Xóa</button>}
         <span>{ago(comment.created_at)}</span>
       </div>}
-      {replying && <div className="fd-cin fd-cin--reply"><input autoFocus aria-label="Viết trả lời" value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void sendReply() }} placeholder="Viết trả lời…"/><button disabled={busy || !text.trim()} onClick={sendReply}>Gửi</button></div>}
+      {replying && <div className="mt-1.5 flex items-center gap-2"><input autoFocus aria-label="Viết trả lời" className={pillInput} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void sendReply() }} placeholder="Viết trả lời…"/><Button size="sm" variant="ghost" className="text-primary!" disabled={busy || !text.trim()} onClick={sendReply}>Gửi</Button></div>}
       {comment.replies.map((reply) => <CommentItem key={reply.uuid} post={post} comment={reply} onRefresh={onRefresh} depth={1}/>)}
     </div>
     {confirming && <ConfirmDialog title="Xóa bình luận?" message="Bình luận sẽ hiện là “Bình luận đã bị xóa” với mọi người." confirmLabel="Xóa bình luận" busy={busy} onCancel={() => setConfirming(false)} onConfirm={() => void run(() => api.deleteFeedComment(comment.uuid)).finally(() => setConfirming(false))}/>}
@@ -174,93 +202,134 @@ function PostCard({ post, options, me, meUuid, onRefresh }: { post: FeedPost; op
 
   const audienceText = post.company_scope ? 'Toàn công ty' : [...post.audience_team_names.map((name) => `Team ${name}`), ...post.audience_employee_names].join(', ')
   const reactionSummary = reactions.filter((item) => counts[item.value] > 0).map((item) => `${item.emoji} ${counts[item.value]}`).join('  ')
+  const menuItem = 'flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg! px-2.5 text-[13.5px] font-medium whitespace-nowrap text-ink-2 hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50'
 
-  return <article className={`fd-card fd-post ${post.is_official ? 'fd-post--official' : ''} ${post.pinned ? 'fd-post--pinned' : ''}`} aria-label={`Bài của ${post.author_name}`}>
-    {(post.pinned || post.is_official) && <p className="fd-post__ctx">
-      {post.pinned && <span className="fd-ctx fd-ctx--pin"><AppIcon name="pin"/>Bài được ghim</span>}
-      {post.is_official && <span className="fd-ctx fd-ctx--official"><AppIcon name="bell"/>Thông báo chính thức</span>}
+  return <article className={cx('fd-post', surface, 'px-5 pt-4 pb-1.5 max-[520px]:px-3.5 max-[520px]:pt-3', post.is_official && 'ring-1 ring-primary/25', post.pinned && 'border-warning/40')} aria-label={`Bài của ${post.author_name}`}>
+    {(post.pinned || post.is_official) && <p className="mb-2 ml-[52px] flex flex-wrap items-center gap-2 max-[520px]:ml-[46px]">
+      {post.pinned && <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-warning"><AppIcon name="pin" size={14}/>Bài được ghim</span>}
+      {post.is_official && <span className="inline-flex h-[22px] items-center gap-1 rounded-full bg-primary px-2.5 text-xs font-semibold text-white"><AppIcon name="bell" size={13}/>Thông báo chính thức</span>}
     </p>}
-    <div className="fd-post__grid">
+    <div className="grid grid-cols-[40px_minmax(0,1fr)] gap-3 max-[520px]:grid-cols-[36px_minmax(0,1fr)] max-[520px]:gap-2.5">
       <Avatar name={post.author_name} seed={post.author_code}/>
-      <div className="fd-post__main">
-        <header className="fd-post__head">
-          <div className="fd-post__who">
-            <p className="fd-post__line"><b>{post.author_name}</b><span aria-hidden="true">·</span><time dateTime={post.created_at} title={new Date(post.created_at).toLocaleString('vi-VN')}>{ago(post.created_at)}</time>{post.edited_at && <span className="fd-post__edited" title={new Date(post.edited_at).toLocaleString('vi-VN')}>· Đã chỉnh sửa</span>}</p>
-            <small className="fd-post__aud"><AppIcon name={post.company_scope ? 'building' : 'people'}/><span>{audienceText}</span></small>
+      <div className="min-w-0">
+        <header className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="flex items-baseline gap-1.5 text-[13px] whitespace-nowrap text-ink-3"><b className="truncate text-[15px] font-semibold tracking-[-0.01em] text-ink">{post.author_name}</b><span aria-hidden="true">·</span><time className="shrink-0" dateTime={post.created_at} title={new Date(post.created_at).toLocaleString('vi-VN')}>{ago(post.created_at)}</time>{post.edited_at && <span className="shrink-0" title={new Date(post.edited_at).toLocaleString('vi-VN')}>· Đã chỉnh sửa</span>}</p>
+            <small className="mt-px flex items-center gap-1 text-[12.5px] text-ink-3"><AppIcon name={post.company_scope ? 'building' : 'people'} size={13}/><span className="truncate">{audienceText}</span></small>
           </div>
-          {hasMenu && <div className="fd-menu" ref={menuRef}>
-            <button className="fd-icon" aria-label="Tùy chọn bài viết" aria-expanded={menu} onClick={() => setMenu((value) => !value)}><AppIcon name="more"/></button>
-            {menu && <div className="fd-menu__list" role="menu">
-              {post.can_pin && <button role="menuitem" disabled={busy} onClick={() => { setMenu(false); void run(() => api.pinFeedPost(post.uuid, !post.pinned)) }}><AppIcon name="pin"/>{post.pinned ? 'Bỏ ghim' : 'Ghim bài viết'}</button>}
-              {post.can_edit && <button role="menuitem" disabled={busy} onClick={() => { setMenu(false); setDraft(post.content); setEditing(true) }}><AppIcon name="edit"/>Chỉnh sửa bài viết</button>}
-              {post.can_delete && <button role="menuitem" className="danger" disabled={busy} onClick={() => { setMenu(false); setConfirming(true) }}><AppIcon name="trash"/>Xóa bài viết</button>}
+          {hasMenu && <div className="relative -mt-1 -mr-1.5" ref={menuRef}>
+            <Button variant="ghost" size="sm" square icon="more" aria-label="Tùy chọn bài viết" aria-expanded={menu} className="rounded-full! aria-expanded:bg-surface-2 aria-expanded:text-ink" onClick={() => setMenu((value) => !value)}/>
+            {menu && <div className="absolute top-9 right-0 z-[5] min-w-[200px] animate-pop-in rounded-xl border border-line bg-surface p-1.5 shadow-pop" role="menu">
+              {post.can_pin && <button type="button" role="menuitem" className={menuItem} disabled={busy} onClick={() => { setMenu(false); void run(() => api.pinFeedPost(post.uuid, !post.pinned)) }}><AppIcon name="pin" size={16}/>{post.pinned ? 'Bỏ ghim' : 'Ghim bài viết'}</button>}
+              {post.can_edit && <button type="button" role="menuitem" className={menuItem} disabled={busy} onClick={() => { setMenu(false); setDraft(post.content); setEditing(true) }}><AppIcon name="edit" size={16}/>Chỉnh sửa bài viết</button>}
+              {post.can_delete && <button type="button" role="menuitem" className={cx(menuItem, 'text-danger! hover:bg-danger-transparent')} disabled={busy} onClick={() => { setMenu(false); setConfirming(true) }}><AppIcon name="trash" size={16}/>Xóa bài viết</button>}
             </div>}
           </div>}
         </header>
-        {editing ? <div className="fd-edit">
-          <textarea aria-label="Sửa nội dung bài viết" autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} rows={Math.min(10, Math.max(3, draft.split('\n').length + 1))}/>
-          <small>Chỉ sửa được chữ. Người nhận, ảnh/tệp và loại thông báo giữ nguyên.</small>
-          <div className="fd-edit__acts"><button className="secondary-button" disabled={busy} onClick={() => { setEditing(false); setCardError('') }}>Hủy</button><button className="primary-button" disabled={busy || draft.trim() === post.content} onClick={() => void saveEdit()}>{busy ? 'Đang lưu…' : 'Lưu'}</button></div>
-        </div> : post.content && <p className="fd-post__body">{post.content}</p>}
-        {cardError && <p className="fd-card-error" role="alert">{cardError}</p>}
-        {post.shared_post && <div className={`fd-shared ${post.shared_post.available ? '' : 'fd-shared--gone'}`}><b>{post.shared_post.available ? post.shared_post.author_name : 'Nội dung gốc không còn khả dụng'}</b>{post.shared_post.content && <p>{post.shared_post.content}</p>}</div>}
-        {post.attachments.length > 0 && <div className="fd-files">{post.attachments.map((file) => <a key={file.uuid} className="fd-file" href={file.download_url}><span className="fd-file__kind">{fileKind(file.original_name)}</span><span><b>{file.original_name}</b><small>{bytes(file.size)}</small></span></a>)}</div>}
-        <div className="fd-acts">
+        {editing ? <div className="mt-2 grid gap-1.5">
+          <textarea aria-label="Sửa nội dung bài viết" autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} rows={Math.min(10, Math.max(3, draft.split('\n').length + 1))} className={cx(textArea, 'border-primary!')}/>
+          <small className="text-xs text-ink-3">Chỉ sửa được chữ.</small>
+          <div className="flex justify-end gap-2"><Button size="sm" disabled={busy} onClick={() => { setEditing(false); setCardError('') }}>Hủy</Button><Button size="sm" variant="primary" disabled={busy || draft.trim() === post.content} onClick={() => void saveEdit()}>{busy ? 'Đang lưu…' : 'Lưu'}</Button></div>
+        </div> : post.content && <p className="mt-2 text-[15px] leading-relaxed break-words whitespace-pre-wrap text-ink">{post.content}</p>}
+        {cardError && <div className="mt-2"><Notice>{cardError}</Notice></div>}
+        {post.shared_post && <div className="mt-2.5 rounded-xl border-l-[3px] border-line-2 bg-surface-2 px-3.5 py-2.5"><b className={cx('text-[13px] font-semibold', post.shared_post.available ? 'text-ink' : 'text-ink-3')}>{post.shared_post.available ? post.shared_post.author_name : 'Nội dung gốc không còn khả dụng'}</b>{post.shared_post.content && <p className="mt-1 whitespace-pre-wrap text-ink-2">{post.shared_post.content}</p>}</div>}
+        <PostImages images={post.attachments.filter(isPhoto)}/>
+        {post.attachments.some((file) => !isPhoto(file)) && <div className="mt-2.5 flex flex-wrap gap-2">{post.attachments.filter((file) => !isPhoto(file)).map((file) => <a key={file.uuid} href={file.download_url} className="flex max-w-full min-w-0 items-center gap-2.5 rounded-xl border border-line bg-surface-2 py-2 pr-3.5 pl-2 text-ink transition-colors hover:border-line-2 hover:bg-surface"><span className="grid size-[34px] shrink-0 place-items-center rounded-lg bg-danger-transparent text-[9.5px] font-bold text-danger">{fileKind(file.original_name)}</span><span className="grid min-w-0"><b className="truncate text-[13px] font-semibold">{file.original_name}</b><small className="text-[11.5px] text-ink-3 tabular-nums">{bytes(file.size)}</small></span></a>)}</div>}
+        <div className="fd-acts mt-2 -ml-1 flex items-center gap-1">
           <ReactionButton mine={post.reaction_summary.mine} count={totalReactions} summary={reactionSummary} disabled={busy} onPick={(kind) => run(() => api.reactPost(post.uuid, kind))}/>
-          <button className="fd-act fd-act--comment" aria-label="Bình luận" onClick={() => { setShowComments(true); if (commentCount > 0) setAllComments(true); window.setTimeout(() => commentInput.current?.focus(), 0) }}><span className="fd-act__ico"><AppIcon name="comment"/></span>{commentCount > 0 && <span className="fd-act__n">{commentCount}</span>}</button>
-          <button className="fd-act fd-act--share" aria-label="Chia sẻ" aria-expanded={sharing} onClick={() => setSharing((value) => !value)}><span className="fd-act__ico"><AppIcon name="share"/></span></button>
-          {totalReactions > 0 && <span className="fd-acts__emos" aria-hidden="true">{top.map((item) => <i key={item.value}>{item.emoji}</i>)}</span>}
+          <button type="button" className={act} aria-label="Bình luận" onClick={() => { setShowComments(true); if (commentCount > 0) setAllComments(true); window.setTimeout(() => commentInput.current?.focus(), 0) }}><span className={cx(actIcon, 'hover:bg-surface-2')}><AppIcon name="comment" size={18}/></span>{commentCount > 0 && <span className="tabular-nums">{commentCount}</span>}</button>
+          <button type="button" className={act} aria-label="Chia sẻ" aria-expanded={sharing} onClick={() => setSharing((value) => !value)}><span className={cx(actIcon, 'hover:bg-surface-2', sharing && 'bg-surface-2')}><AppIcon name="share" size={18}/></span></button>
+          {totalReactions > 0 && <span className="ml-auto inline-flex pr-0.5" aria-hidden="true">{top.map((item) => <i key={item.value} className="-ml-1.5 grid size-[22px] place-items-center rounded-full border-2 border-surface bg-surface-2 text-xs not-italic">{item.emoji}</i>)}</span>}
         </div>
       </div>
     </div>
-    {sharing && <div className="fd-share">
-      <div className="fd-share__head"><b>Chia sẻ trong phạm vi bài gốc</b><button className="fd-link" onClick={() => setSharing(false)}>Đóng</button></div>
-      <textarea aria-label="Lời dẫn khi chia sẻ" value={shareText} onChange={(event) => setShareText(event.target.value)} placeholder="Thêm lời dẫn (không bắt buộc)"/>
-      <AudiencePicker options={options} meUuid={meUuid} value={shareAudience} allowed={allowed} onChange={setShareAudience}/>
-      <div className="fd-share__foot"><button className="primary-button fd-btn" disabled={busy || (!shareAudience.company && !shareAudience.employees.length && !shareAudience.teams.length)} onClick={submitShare}>Chia sẻ</button></div>
+    {sharing && <div className="fd-share mt-1.5 mb-2.5 ml-[52px] grid animate-pop-in gap-2.5 rounded-xl border border-line bg-surface-2 p-3 max-[520px]:ml-0">
+      <div className="flex items-center justify-between"><b className="text-[13px] font-semibold text-ink">Chia sẻ trong phạm vi bài gốc</b><Button size="xs" variant="ghost" onClick={() => setSharing(false)}>Đóng</Button></div>
+      <textarea aria-label="Lời dẫn khi chia sẻ" value={shareText} onChange={(event) => setShareText(event.target.value)} placeholder="Thêm lời dẫn (không bắt buộc)" className={cx(textArea, 'min-h-[60px] text-[13.5px]')}/>
+      <div className="rounded-xl border border-line bg-surface"><AudiencePicker options={options} meUuid={meUuid} value={shareAudience} allowed={allowed} onChange={setShareAudience}/></div>
+      <div className="flex justify-end"><Button variant="primary" size="sm" disabled={busy || (!shareAudience.company && !shareAudience.employees.length && !shareAudience.teams.length)} onClick={submitShare}>Chia sẻ</Button></div>
     </div>}
-    {open && <div className="fd-comments">
-      {!allComments && post.comments.length > 2 && <button className="fd-more" onClick={() => setAllComments(true)}>Xem {post.comments.length - 2} bình luận trước</button>}
+    {open && <div className="-mx-5 mt-1.5 grid gap-2.5 border-t border-line py-3 pr-5 pl-[72px] max-[520px]:-mx-3.5 max-[520px]:px-3.5">
+      {!allComments && post.comments.length > 2 && <button type="button" className="cursor-pointer justify-self-start text-[13px] font-semibold text-ink-3 hover:text-ink hover:underline" onClick={() => setAllComments(true)}>Xem {post.comments.length - 2} bình luận trước</button>}
       {visibleComments.map((item) => <CommentItem key={item.uuid} post={post} comment={item} onRefresh={onRefresh}/>)}
-      <div className="fd-cin"><Avatar small name={me}/><input ref={commentInput} aria-label="Viết bình luận" value={comment} onChange={(event) => setComment(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void submitComment() }} placeholder="Viết bình luận…"/><button disabled={busy || !comment.trim()} onClick={submitComment}>Gửi</button></div>
+      <div className="flex items-center gap-2"><Avatar small name={me}/><input ref={commentInput} aria-label="Viết bình luận" className={pillInput} value={comment} onChange={(event) => setComment(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void submitComment() }} placeholder="Viết bình luận…"/><Button size="sm" variant="ghost" className="text-primary!" disabled={busy || !comment.trim()} onClick={submitComment}>Gửi</Button></div>
     </div>}
     {confirming && <ConfirmDialog title="Xóa bài viết?" message="Bài viết, bình luận và tệp đính kèm sẽ bị ẩn khỏi Bảng tin của mọi người." confirmLabel="Xóa bài viết" busy={busy} onCancel={() => setConfirming(false)} onConfirm={() => void run(() => api.deleteFeedPost(post.uuid)).finally(() => setConfirming(false))}/>}
   </article>
 }
 
+function RankNumber({ rank }: { rank: number }) {
+  return <span className={cx('w-6 shrink-0 text-center leading-none font-semibold tabular-nums', rank === 1 ? 'text-[22px] text-warning' : rank <= 3 ? 'text-[19px] text-ink-2' : 'text-[16px] text-ink-3')}>{rank}</span>
+}
+
+/**
+ * User 16/12/2026: "ghi nhận nhiều sao thì chỉ lấy 3 người cao nhất (không tính MRE0, MRE001 và MRE002)". The company
+ * accounts are left out before ranking, so the three shown are numbered 1–3 (equal stars share a number).
+ */
+const STAR_RAIL_SKIP = new Set(['MRE0', 'MRE00', 'MRE000', 'MRE001', 'MRE002'])
+function topStars(rows: LeaderboardRow[]): LeaderboardRow[] {
+  const kept = rows.filter(row => !STAR_RAIL_SKIP.has((row.employee_code || '').trim().toUpperCase())).sort((a, b) => b.stars - a.stars).slice(0, 3)
+  return kept.map((row, i) => ({ ...row, rank: i > 0 && row.stars === kept[i - 1].stars ? kept.findIndex(r => r.stars === row.stars) + 1 : i + 1 }))
+}
+
 function SideColumn({ highlights, ranking, sales, onGreet }: { highlights: FeedHighlights | null; ranking: LeaderboardRow[] | null; sales: TopSeller[] | 'loading' | null; onGreet: (text: string) => void }) {
   const month = new Date().getMonth() + 1
   const ddmm = (day: number, monthValue: number) => `${String(day).padStart(2, '0')}/${String(monthValue).padStart(2, '0')}`
-  const today = highlights?.birthdays.filter((person) => person.is_today) ?? []
-  const later = highlights?.birthdays.filter((person) => !person.is_today) ?? []
-  return <aside className="fd-rail" aria-label="Tin nhanh"><ChristmasFrame />
-    <section className="fd-wg" aria-label="Sinh nhật">
-      <h2><span className="fd-wg__ico fd-wg__ico--cake"><AppIcon name="cake"/></span>Sinh nhật<em>Tháng {month}</em></h2>
-      {!highlights ? <p className="fd-wg__empty">Đang tải…</p> : highlights.birthdays.length === 0 ? <p className="fd-wg__empty">Tháng này chưa có sinh nhật.</p> : <>
-        {today.map((person) => <div className="fd-bday" key={person.employee_uuid}>
-          <Avatar name={person.display_name} seed={person.employee_uuid}/>
-          <div><span className="fd-bday__tag">Hôm nay · {ddmm(person.day, person.month)}</span><b>{person.display_name}</b>{person.team_name && <small>Team {person.team_name}</small>}</div>
-          <button className="fd-pillbtn" onClick={() => onGreet(`Chúc mừng sinh nhật ${person.display_name}! 🎂`)}>Chúc mừng</button>
+  // User 16/12/2026: "hôm nay" is the viewer's computer date, not the server's; those people go first, framed.
+  const now = new Date()
+  const isToday = (person: { day: number; month: number }) => person.day === now.getDate() && person.month === now.getMonth() + 1
+  const today = highlights?.birthdays.filter(isToday) ?? []
+  const later = highlights?.birthdays.filter((person) => !isToday(person)) ?? []
+  // Desktop: one card, sections split by hairlines. Below 1100px: a row of cards that scrolls sideways above the feed.
+  const section = 'min-w-0 px-4 pt-3.5 pb-3 [&+&]:border-t [&+&]:border-line max-[1100px]:flex-[0_0_min(300px,86%)] max-[1100px]:snap-start max-[1100px]:rounded-card max-[1100px]:border max-[1100px]:border-line max-[1100px]:bg-surface max-[1100px]:shadow-card'
+  const em = 'ml-auto text-xs font-medium text-ink-3 not-italic'
+  const ico = (name: 'cake' | 'sparkle' | 'star' | 'trend', tone: string) => <span className={cx('grid size-7 place-items-center rounded-lg', tone)}><AppIcon name={name} size={15}/></span>
+  const loading = <div className="grid gap-2.5 py-1">{[0, 1].map((key) => <span key={key} className="flex items-center gap-2.5"><Skeleton className="size-[30px] rounded-full"/><span className="grid flex-1 gap-1.5"><Skeleton className="h-3 w-2/3"/><Skeleton className="h-2.5 w-1/3"/></span></span>)}<span className="sr-only">Đang tải…</span></div>
+  const empty = (text: string) => <p className="pt-0.5 pb-1 text-[13px] text-ink-3">{text}</p>
+  const person = (key: string, name: string, seed: string, hint: ReactNode, lead?: ReactNode, end?: ReactNode) =>
+    <div className="flex items-center gap-2.5 py-1.5" key={key}>{lead}<Avatar small name={name} seed={seed}/><div className="grid min-w-0 flex-1"><b className="truncate text-[13.5px] font-semibold text-ink">{name}</b>{hint && <small className="truncate text-xs text-ink-3">{hint}</small>}</div>{end}</div>
+  return <aside className={cx('fd-rail sticky top-[calc(var(--clean-bar,48px)+16px)] grid min-w-0', surface, 'py-1 max-[1100px]:static max-[1100px]:order-first max-[1100px]:flex max-[1100px]:snap-x max-[1100px]:snap-mandatory max-[1100px]:gap-2.5 max-[1100px]:overflow-x-auto max-[1100px]:rounded-none max-[1100px]:border-0 max-[1100px]:bg-transparent max-[1100px]:p-0 max-[1100px]:pb-1 max-[1100px]:shadow-none')} aria-label="Tin nhanh"><ChristmasFrame />
+    <section className={section} aria-label="Sinh nhật">
+      <h2 className={railHead}>{ico('cake', 'bg-pink-transparent text-pink')}Sinh nhật<em className={em}>Tháng {month}</em></h2>
+      {!highlights ? loading : highlights.birthdays.length === 0 ? empty('Tháng này chưa có sinh nhật.') : <>
+        {today.map((item) => <div className="bd-today mt-2.5 mb-2 px-2.5 py-2" key={item.employee_uuid} data-testid="birthday-today">
+          <div className="flex items-center gap-2.5">
+            <Avatar small name={item.display_name} seed={item.employee_uuid}/>
+            <div className="grid min-w-0 flex-1"><b className="truncate text-[13.5px] font-semibold text-ink">{item.display_name}</b><small className="truncate text-xs font-semibold bd-ink">Sinh nhật hôm nay{item.team_name ? ` · Team ${item.team_name}` : ''}</small></div>
+            <span className="shrink-0 rounded-md bg-pink-transparent px-1.5 py-0.5 text-xs font-bold bd-ink tabular-nums">{ddmm(item.day, item.month)}</span>
+          </div>
+          <Button size="xs" variant="primary" className="mt-2 w-full rounded-full!" onClick={() => onGreet(`Chúc mừng sinh nhật ${item.display_name}! 🎂`)}>Chúc mừng sinh nhật</Button>
         </div>)}
-        {later.map((person) => <div className="fd-wg__row" key={person.employee_uuid}><Avatar small name={person.display_name} seed={person.employee_uuid}/><div><b>{person.display_name}</b>{person.team_name && <small>Team {person.team_name}</small>}</div><span className="fd-date">{ddmm(person.day, person.month)}</span></div>)}
+        {later.map((item) => person(item.employee_uuid, item.display_name, item.employee_uuid, item.team_name ? `Team ${item.team_name}` : '', undefined, <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-semibold text-ink-2 tabular-nums ring-1 ring-line ring-inset">{ddmm(item.day, item.month)}</span>))}
       </>}
     </section>
-    <section className="fd-wg" aria-label="Chào mừng người mới">
-      <h2><span className="fd-wg__ico fd-wg__ico--new"><AppIcon name="sparkle"/></span>Người mới<em>Mới nhất</em></h2>
-      {!highlights ? <p className="fd-wg__empty">Đang tải…</p> : highlights.newcomers.length === 0 ? <p className="fd-wg__empty">Chưa có người mới.</p>
-        : highlights.newcomers.map((person) => <div className="fd-wg__row" key={person.employee_uuid}><Avatar small name={person.display_name} seed={person.employee_uuid}/><div><b>{person.display_name}</b><small>{[person.job_title, person.team_name && `Team ${person.team_name}`, `vào ${person.joined_on.slice(8, 10)}/${person.joined_on.slice(5, 7)}`].filter(Boolean).join(' · ')}</small></div><button className="fd-pillbtn fd-pillbtn--ghost" onClick={() => onGreet(`Chào mừng ${person.display_name}${person.team_name ? ` đến với Team ${person.team_name}` : ''}! 👋`)}>Chào</button></div>)}
+    <section className={section} aria-label="Chào mừng người mới">
+      <h2 className={railHead}>{ico('sparkle', 'bg-info-transparent text-info')}Người mới<em className={em}>Mới nhất</em></h2>
+      {!highlights ? loading : highlights.newcomers.length === 0 ? empty('Chưa có người mới.')
+        : highlights.newcomers.map((item) => person(item.employee_uuid, item.display_name, item.employee_uuid, [item.job_title, item.team_name && `Team ${item.team_name}`, item.joined_on && `vào ${item.joined_on.slice(8, 10)}/${item.joined_on.slice(5, 7)}`].filter(Boolean).join(' · '), undefined,
+          <Button size="xs" className="rounded-full! px-3" onClick={() => onGreet(`Chào mừng ${item.display_name}${item.team_name ? ` đến với Team ${item.team_name}` : ''}! 👋`)}>Chào</Button>))}
     </section>
-    {ranking && <section className="fd-wg" aria-label="Ghi nhận nhiều nhất">
-      <h2><span className="fd-wg__ico fd-wg__ico--star"><AppIcon name="star"/></span>Ghi nhận nhiều nhất<em>Tháng {month}</em></h2>
-      {ranking.length === 0 ? <p className="fd-wg__empty">Tháng này chưa có ai được ghi nhận.</p>
-        : ranking.slice(0, 5).map((row) => <div className="fd-wg__row" key={row.employee_uuid}><span className={`fd-rank fd-rank--${Math.min(row.rank, 4)}`}>{row.rank}</span><Avatar small name={row.display_name || row.employee_code} seed={row.employee_uuid}/><div><b>{row.display_name || row.employee_code}</b><small>{row.team_name ? `Team ${row.team_name}` : 'Chưa vào Team'}</small></div><span className="fd-stars" aria-label={`${row.stars} sao`}><AppIcon name="star"/>{row.stars}</span></div>)}
+    {/* ADR-0159 (user 16/12/2026): "Ngôi sao tháng" = most stars received this month (gifts and HR/CEO grants). */}
+    {ranking && <section className={section} aria-label="Ngôi sao tháng">
+      <h2 className={railHead}>{ico('star', 'bg-warning-transparent text-warning')}Ngôi sao tháng<em className={em}>Tháng {month}</em></h2>
+      {topStars(ranking).length === 0 ? empty('Tháng này chưa ai được tặng sao.')
+        : topStars(ranking).map((row) => person(row.employee_uuid, row.display_name || row.employee_code, row.employee_uuid, row.team_name ? `Team ${row.team_name}` : 'Chưa vào Team', <RankNumber rank={row.rank}/>,
+          <span className="inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold text-warning tabular-nums" aria-label={`${row.stars} sao`}><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>{row.stars}</span>))}
     </section>}
-    {sales && <section className="fd-wg" aria-label="Top doanh số">
-      <h2><span className="fd-wg__ico"><AppIcon name="trend"/></span>Top doanh số<em>Tháng {month}</em></h2>
-      {sales === 'loading' ? <p className="fd-wg__empty">Đang tải…</p> : sales.length === 0 ? <p className="fd-wg__empty">Tháng này chưa có doanh số Ads.</p>
-        : sales.map((row) => <div className="fd-wg__row" key={row.employee_uuid}><span className={`fd-rank fd-rank--${Math.min(row.rank, 4)}`}>{row.rank}</span><Avatar small name={row.display_name || row.employee_code} seed={row.employee_uuid}/><div><b>{row.display_name || row.employee_code}</b><small>{row.team_name ? `Team ${row.team_name}` : 'Chưa vào Team'}</small></div></div>)}
+    {sales && <section className={section} aria-label="Top doanh số">
+      <h2 className={railHead}>{ico('trend', 'bg-success-transparent text-success')}Top doanh số<em className={em}>Tháng {month}</em></h2>
+      {sales === 'loading' ? loading : sales.length === 0 ? empty('Tháng này chưa có doanh số Ads.')
+        : sales.map((row) => person(row.employee_uuid, row.display_name || row.employee_code, row.employee_uuid, row.team_name ? `Team ${row.team_name}` : 'Chưa vào Team', <RankNumber rank={row.rank}/>,
+          row.sales_tier ? <span className="shrink-0 text-[13px] font-semibold text-success tabular-nums">{tierLabel(row.sales_tier)}</span> : undefined))}
     </section>}
   </aside>
+}
+
+function PostSkeleton() {
+  return <div className={cx(surface, 'grid gap-3 p-5')} aria-hidden="true">
+    <span className="flex items-center gap-3"><Skeleton className="size-10 rounded-full"/><span className="grid flex-1 gap-1.5"><Skeleton className="h-3.5 w-48 max-w-full"/><Skeleton className="h-2.5 w-24"/></span></span>
+    <Skeleton className="ml-[52px] h-3 w-[70%]"/><Skeleton className="ml-[52px] h-3 w-[45%]"/>
+  </div>
 }
 
 export function FeedWorkspace({ session }: { session: Session }) {
@@ -277,12 +346,27 @@ export function FeedWorkspace({ session }: { session: Session }) {
   const [content, setContent] = useState('')
   const [official, setOfficial] = useState(false)
   const [files, setFiles] = useState<File[]>([])
+  // Ctrl+V / dán ảnh từ clipboard (ảnh chụp màn hình, ảnh copy) vào bài viết; tối đa 5 tệp như nút "Ảnh / tệp".
+  function pasteImages(event: React.ClipboardEvent) {
+    const items = Array.from(event.clipboardData?.items ?? []).filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
+    if (!items.length) return
+    event.preventDefault()
+    const stamp = Date.now()
+    const pasted = items.map((item, i) => {
+      const file = item.getAsFile()
+      if (!file) return null
+      const ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg')
+      return new File([file], `anh-dan-${stamp}-${i + 1}.${ext}`, { type: file.type, lastModified: stamp + i })
+    }).filter((file): file is File => !!file)
+    setFiles((current) => [...current, ...pasted].slice(0, 5))
+    setWriting(true)
+  }
   const [loading, setLoading] = useState(true)
   const [publishing, setPublishing] = useState(false)
   const [error, setError] = useState('')
   const fileInput = useRef<HTMLInputElement>(null)
   const pickerRef = useRef<HTMLDivElement>(null)
-  const textArea = useRef<HTMLTextAreaElement>(null)
+  const composerText = useRef<HTMLTextAreaElement>(null)
   const capabilities = session.capabilities ?? []
   const canPost = capabilities.includes('feed_domain.add_post')
   const canOfficial = capabilities.includes('feed_domain.publish_official_post')
@@ -333,7 +417,7 @@ export function FeedWorkspace({ session }: { session: Session }) {
   function startWriting(text = '') {
     setWriting(true)
     if (text) setContent(text)
-    window.setTimeout(() => { textArea.current?.focus(); textArea.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }, 0)
+    window.setTimeout(() => { composerText.current?.focus(); composerText.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }, 0)
   }
   function resetComposer() {
     setContent(''); setFiles([]); setOfficial(false); setWriting(false); setPicking(false)
@@ -352,42 +436,42 @@ export function FeedWorkspace({ session }: { session: Session }) {
 
   const tooBig = files.some((file) => file.size > 10 * 1024 * 1024)
   const valid = (content.trim() || files.length) && (audience.company || audience.employees.length || audience.teams.length) && files.length <= 5 && !tooBig
-  const filters: Array<[Filter, string]> = [['', 'Tất cả'], ['official', 'Thông báo chính thức'], ['team', 'Team của tôi']]
+  const filters = [['', 'Tất cả'], ['official', 'Thông báo chính thức'], ['team', 'Team của tôi']] as const
 
-  return <section className="fd">
-    <header className="fd-head">
-      <div><h1>Bảng tin</h1><p>Tin của công ty và các Team bạn thuộc về</p></div>
-      <div className="fd-seg" role="tablist" aria-label="Lọc bài viết">{filters.map(([key, label]) => <button key={key || 'all'} role="tab" aria-selected={filter === key} onClick={() => { if (filter !== key) { setLoading(true); setFilter(key) } }}>{label}</button>)}</div>
-    </header>
-    <div className="fd-grid">
-      <div className="fd-col">
-        {canPost && <section className={`fd-card fd-compose ${writing ? 'fd-compose--open' : ''}`} aria-label="Đăng bài">
-          <div className="fd-compose__row">
+  return <section className="tw fd grid content-start gap-5 pb-12">
+    <div className="fd-head flex flex-col justify-end">
+      <PageHeader title="Bảng tin" crumbs={['MRERP', 'Bảng tin']}
+        actions={<div className="fd-seg max-w-full overflow-x-auto rounded-ctl"><Segmented<Filter> label="Lọc bài viết" value={filter} options={filters} onChange={(key) => { if (filter !== key) { setLoading(true); setFilter(key) } }}/></div>}/>
+    </div>
+    <div className="grid grid-cols-[minmax(0,1fr)_clamp(316px,27vw,400px)] items-start gap-6 max-[1100px]:grid-cols-1 max-[1100px]:gap-4">
+      <div className="grid min-w-0 gap-3.5">
+        {canPost && <section className={cx('fd-compose relative grid gap-3', surface, 'p-4 max-[520px]:p-3', writing && 'ring-1 ring-primary/20')} aria-label="Đăng bài" onPaste={pasteImages}>
+          <div className="flex items-start gap-3">
             <Avatar name={me}/>
-            {writing ? <textarea ref={textArea} aria-label="Nội dung bài viết" value={content} onChange={(event) => setContent(event.target.value)} placeholder="Thông báo, cập nhật công việc hoặc điều cần cả Team biết…"/>
-              : <button className="fd-compose__prompt" onClick={() => startWriting()}>Bạn muốn chia sẻ gì với mọi người?</button>}
+            {writing ? <textarea ref={composerText} aria-label="Nội dung bài viết" value={content} onChange={(event) => setContent(event.target.value)} placeholder="Thông báo, cập nhật công việc hoặc điều cần cả Team biết…" className={cx(textArea, 'min-h-24 flex-1 animate-pop-in')}/>
+              : <button type="button" className="h-10 flex-1 cursor-text rounded-full! bg-surface-2 px-4 text-left text-sm text-ink-3 ring-1 ring-line ring-inset transition-colors hover:bg-surface hover:text-ink-2" onClick={() => startWriting()}>Bạn muốn chia sẻ gì với mọi người?</button>}
           </div>
-          {files.length > 0 && <div className="fd-picked">{files.map((file) => <span key={`${file.name}-${file.lastModified}`} className={file.size > 10 * 1024 * 1024 ? 'bad' : ''}><AppIcon name="paperclip"/>{file.name}<small>{bytes(file.size)}</small><button aria-label={`Bỏ ${file.name}`} onClick={() => setFiles((current) => current.filter((item) => item !== file))}><AppIcon name="close"/></button></span>)}</div>}
-          {tooBig && <p className="fd-note">Mỗi tệp tối đa 10 MB.</p>}
-          <div className="fd-compose__tools">
-            <label className="fd-chip"><AppIcon name="paperclip"/>Ảnh / tệp<input ref={fileInput} type="file" multiple accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.txt,.csv,.docx,.xlsx,.pptx,.zip" onChange={(event) => { setFiles(Array.from(event.target.files ?? []).slice(0, 5)); setWriting(true) }}/></label>
-            <div className="fd-aud-pop" ref={pickerRef}>
-              <button className="fd-chip" aria-haspopup="listbox" aria-expanded={picking} onClick={() => { setPicking((value) => !value); setWriting(true) }}><AppIcon name={audience.company ? 'building' : 'people'}/>{audienceLabel(audience, options)}<AppIcon name="selector"/></button>
-              {picking && <div className="fd-aud-pop__panel"><AudiencePicker options={options} meUuid={session.employee_uuid} value={audience} onChange={(value) => { setAudience(value); if (!value.company) setOfficial(false) }}/></div>}
+          {files.length > 0 && <div className="flex flex-wrap gap-1.5 pl-[52px] max-[520px]:pl-0">{files.map((file) => <span key={`${file.name}-${file.lastModified}`} className={cx('inline-flex h-[30px] max-w-full items-center gap-1.5 rounded-lg pr-1 pl-2.5 text-[12.5px] font-medium', file.size > 10 * 1024 * 1024 ? 'bg-danger-transparent text-danger' : 'bg-surface-2 text-ink ring-1 ring-line ring-inset')}>{isPhoto(file) ? <LocalThumb file={file}/> : <AppIcon name="paperclip" size={13}/>}<span className="truncate">{file.name}</span><small className="text-ink-3 tabular-nums">{bytes(file.size)}</small><button type="button" aria-label={`Bỏ ${file.name}`} className="grid size-[22px] cursor-pointer place-items-center rounded-full! text-ink-3 hover:bg-surface hover:text-ink" onClick={() => setFiles((current) => current.filter((item) => item !== file))}><AppIcon name="close" size={13}/></button></span>)}</div>}
+          {tooBig && <p className="pl-[52px] text-[12.5px] text-danger max-[520px]:pl-0">Mỗi tệp tối đa 10 MB.</p>}
+          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+            <label className={chip}><AppIcon name="paperclip" size={15}/>Ảnh / tệp<input ref={fileInput} type="file" multiple className="pointer-events-none absolute size-px opacity-0" accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.txt,.csv,.docx,.xlsx,.pptx,.zip" onChange={(event) => { setFiles(Array.from(event.target.files ?? []).slice(0, 5)); setWriting(true) }}/></label>
+            <div className="relative min-w-0 max-[520px]:static" ref={pickerRef}>
+              <button type="button" className={chip} aria-haspopup="listbox" aria-expanded={picking} onClick={() => { setPicking((value) => !value); setWriting(true) }}><AppIcon name={audience.company ? 'building' : 'people'} size={15}/><span className="truncate">{audienceLabel(audience, options)}</span><span className="text-ink-3"><AppIcon name="selector" size={14}/></span></button>
+              {picking && <div className="absolute top-[calc(100%+6px)] left-0 z-20 w-80 animate-pop-in rounded-xl border border-line bg-surface shadow-pop max-[520px]:right-3 max-[520px]:left-3 max-[520px]:w-auto"><AudiencePicker options={options} meUuid={session.employee_uuid} value={audience} onChange={(value) => { setAudience(value); if (!value.company) setOfficial(false) }}/></div>}
             </div>
-            {canOfficial && audience.company && <label className="fd-check"><input type="checkbox" checked={official} onChange={(event) => setOfficial(event.target.checked)}/>Thông báo chính thức</label>}
-            <span className="fd-compose__end">
-              {writing && <button className="fd-link" onClick={resetComposer}>Hủy</button>}
-              <button className="primary-button fd-btn" disabled={!valid || publishing} onClick={publish}>{publishing ? 'Đang đăng…' : 'Đăng bài'}</button>
+            {canOfficial && audience.company && <label className="inline-flex cursor-pointer items-center gap-1.5 text-[13px] font-medium text-ink-2"><input type="checkbox" className="size-[15px] accent-primary" checked={official} onChange={(event) => setOfficial(event.target.checked)}/>Thông báo chính thức</label>}
+            <span className="ml-auto inline-flex items-center gap-1.5 max-[520px]:w-full max-[520px]:justify-end">
+              {writing && <Button variant="ghost" size="sm" onClick={resetComposer}>Hủy</Button>}
+              <Button variant="primary" size="sm" className="px-4" disabled={!valid || publishing} onClick={publish}>{publishing ? 'Đang đăng…' : 'Đăng bài'}</Button>
             </span>
           </div>
         </section>}
-        {error && <div className="fd-alert" role="alert">{error}</div>}
-        {loading ? <div className="fd-card fd-empty">Đang tải Bảng tin…</div>
-          : posts.length === 0 ? <div className="fd-card fd-empty"><b>{filter === 'official' ? 'Chưa có thông báo chính thức' : filter === 'team' ? 'Team của bạn chưa có bài' : 'Bảng tin đang trống'}</b><span>{filter ? 'Chọn "Tất cả" để xem mọi bài.' : 'Hãy đăng cập nhật đầu tiên cho Team hoặc công ty.'}</span></div>
-          : <div className="fd-list">
+        {error && <Notice>{error}</Notice>}
+        {loading ? <div className="grid gap-3.5" role="status"><span className="sr-only">Đang tải Bảng tin…</span><PostSkeleton/><PostSkeleton/><PostSkeleton/></div>
+          : posts.length === 0 ? <div className={surface}><EmptyState icon={filter === 'official' ? 'bell' : filter === 'team' ? 'people' : 'feed'} title={filter === 'official' ? 'Chưa có thông báo chính thức' : filter === 'team' ? 'Team của bạn chưa có bài' : 'Bảng tin đang trống'} description={filter ? 'Chọn "Tất cả" để xem mọi bài.' : undefined}/></div>
+          : <div className="grid min-w-0 gap-3.5">
             {posts.map((post) => <PostCard key={post.uuid} post={post} options={options} me={me} meUuid={session.employee_uuid} onRefresh={refresh}/>)}
-            {next && <button className="secondary-button fd-loadmore" onClick={() => void loadPosts(filter, next).catch(() => setError('Không tải thêm được bài.'))}>Xem thêm bài</button>}
+            {next && <Button className="justify-self-center rounded-full! px-5" onClick={() => void loadPosts(filter, next).catch(() => setError('Không tải thêm được bài.'))}>Xem thêm bài</Button>}
           </div>}
       </div>
       <SideColumn highlights={highlights} ranking={ranking} sales={sales} onGreet={startWriting}/>

@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
 import type { PersonalPreferences, Session } from '../types'
+import { Badge, Card, EmptyState, Notice, Skeleton, surface } from '../ui/kit'
+import { cx } from '../ui/tw'
+import { ScreenHeader, SwitchTrack, switchInput } from './ui'
 
 const mandatoryLabels: Record<string, string> = {
-  account: 'Tài khoản', security: 'Bảo mật', task: 'Giao việc & Tiến độ', leave: 'Nghỉ phép', recruitment: 'Tuyển dụng',
+  account: 'Tài khoản', security: 'Bảo mật', task: 'Quản lý Task', leave: 'Nghỉ phép', recruitment: 'Tuyển dụng',
 }
 
 export function SettingsWorkspace({ session }: { session: Session }) {
@@ -36,36 +39,43 @@ export function SettingsWorkspace({ session }: { session: Session }) {
     }
   }
 
-  if (loading) return <div className="phase3-loading" role="status"><span className="visually-hidden">Đang tải Cài đặt…</span><span /><span /><span /></div>
-  if (!preferences) return <div className="state-panel state-panel--error"><strong>Chưa tải được cài đặt</strong><p>{error}</p></div>
+  if (loading) return <div className="tw grid gap-5" role="status" aria-busy="true"><span className="sr-only">Đang tải Cài đặt…</span>
+    <div className="grid gap-2"><Skeleton className="h-3 w-28"/><Skeleton className="h-6 w-80 max-w-full"/><Skeleton className="h-4 w-96 max-w-full"/></div>
+    <div className="grid gap-5 lg:grid-cols-2">{[0, 1].map((key) => <div key={key} className={cx(surface, 'grid gap-3 p-5')}><Skeleton className="h-4 w-40"/><Skeleton className="h-3 w-64 max-w-full"/><Skeleton className="mt-2 h-14 w-full"/><Skeleton className="h-14 w-full"/></div>)}</div>
+  </div>
+  if (!preferences) return <div className="tw"><div className={surface}><EmptyState icon="settings" title="Chưa tải được cài đặt" description={<span role="alert">{error}</span>}/></div></div>
 
-  return <section className="settings-workspace phase3-workspace" aria-busy={saving}>
-    <header className="phase3-intro">
-      <div><h2>Cài đặt của bạn,<br />không ảnh hưởng người khác.</h2><p>Quản lý tín hiệu xã hội và kiểm tra nhanh trạng thái bảo mật của phiên hiện tại.</p></div>
-      <span className="phase3-index">P3 · SETTINGS</span>
-    </header>
-    {error && <div className="alert alert--error" role="alert">{error}</div>}
-    {saved && <div className="alert alert--success" role="status">Đã lưu cài đặt thông báo.</div>}
-    <div className="settings-ledger">
-      <section className="settings-ledger__section">
-        <header><div><h3>Thông báo xã hội</h3><p>Áp dụng cho tương tác Bảng tin và lời ghi nhận mới.</p></div><AppIcon name="bell" /></header>
-        <label className="preference-row">
-          <span><strong>Nhận thông báo xã hội</strong><small>Tắt để giảm reaction, comment và Recognition trong Trung tâm thông báo.</small></span>
-          <input aria-label="Nhận thông báo xã hội" type="checkbox" checked={preferences.social_notifications_enabled} disabled={saving} onChange={(event) => void updateSocial(event.target.checked)} />
-          <i aria-hidden="true" />
+  const security: [string, string, string][] = [
+    ['Tài khoản', preferences.account_active ? 'Đang hoạt động' : 'Đã khóa', preferences.account_active ? 'active' : 'locked'],
+    ['Trạng thái công việc', preferences.employment_status_label, 'neutral'],
+    ['Mật khẩu', preferences.must_change_password ? 'Cần đổi mật khẩu' : 'Không có cảnh báo', preferences.must_change_password ? 'probation' : 'active'],
+    ['Phiên hiện tại', session.mock_identity ? 'Mock Identity · Local only' : 'Identity session', 'neutral'],
+  ]
+
+  return <section className="tw grid gap-5 pb-12" aria-busy={saving}>
+    <ScreenHeader eyebrow="Cài đặt cá nhân" title="Cài đặt của bạn, không ảnh hưởng người khác." description="Quản lý tín hiệu xã hội và kiểm tra nhanh trạng thái bảo mật của phiên hiện tại."/>
+    {error && <Notice tone="danger">{error}</Notice>}
+    {saved && <Notice tone="success">Đã lưu cài đặt thông báo.</Notice>}
+    <div className="grid items-start gap-5 lg:grid-cols-2">
+      <Card title="Thông báo xã hội" description="Áp dụng cho tương tác Bảng tin và lời ghi nhận mới." actions={<span className="grid size-8 place-items-center rounded-lg bg-primary-transparent text-primary"><AppIcon name="bell" size={16}/></span>} bodyClassName="grid gap-4">
+        <label className="relative flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-line p-4 transition-colors hover:border-line-2 hover:bg-surface-2 has-[:focus-visible]:border-primary has-[:focus-visible]:shadow-ring">
+          <span className="grid min-w-0 gap-1"><strong className="text-sm font-semibold text-ink">Nhận thông báo xã hội</strong><small className="text-[13px] text-ink-3">Tắt để giảm reaction, comment và Recognition trong Trung tâm thông báo.</small></span>
+          <input className={switchInput} aria-label="Nhận thông báo xã hội" type="checkbox" checked={preferences.social_notifications_enabled} disabled={saving} onChange={(event) => void updateSocial(event.target.checked)} />
+          <SwitchTrack/>
         </label>
-        <div className="mandatory-notice"><AppIcon name="lock" /><div><strong>Thông báo bắt buộc luôn được giữ</strong><p>{preferences.mandatory_notifications.map((item) => mandatoryLabels[item] ?? item).join(' · ')}</p></div></div>
-      </section>
-      <section className="settings-ledger__section settings-security">
-        <header><div><h3>Trạng thái bảo mật</h3><p>Dữ liệu từ account và employment gate của server.</p></div><AppIcon name="settings" /></header>
-        <dl>
-          <div><dt>Tài khoản</dt><dd className={preferences.account_active ? 'signal-ok' : 'signal-danger'}>{preferences.account_active ? 'Đang hoạt động' : 'Đã khóa'}</dd></div>
-          <div><dt>Trạng thái công việc</dt><dd>{preferences.employment_status_label}</dd></div>
-          <div><dt>Mật khẩu</dt><dd className={preferences.must_change_password ? 'signal-warning' : 'signal-ok'}>{preferences.must_change_password ? 'Cần đổi mật khẩu' : 'Không có cảnh báo'}</dd></div>
-          <div><dt>Phiên hiện tại</dt><dd>{session.mock_identity ? 'Mock Identity · Local only' : 'Identity session'}</dd></div>
+        <div className="flex items-start gap-3 rounded-lg bg-surface-2 p-4 ring-1 ring-line ring-inset">
+          <span className="mt-0.5 text-ink-3"><AppIcon name="lock" size={16}/></span>
+          <div className="grid min-w-0 gap-2"><strong className="text-[13px] font-semibold text-ink">Thông báo bắt buộc luôn được giữ</strong>
+            <p className="flex flex-wrap gap-1.5">{preferences.mandatory_notifications.map((item) => <Badge key={item} dot={false}>{mandatoryLabels[item] ?? item}</Badge>)}</p>
+          </div>
+        </div>
+      </Card>
+      <Card title="Trạng thái bảo mật" description="Dữ liệu từ account và employment gate của server." actions={<span className="grid size-8 place-items-center rounded-lg bg-surface-2 text-ink-2 ring-1 ring-line ring-inset"><AppIcon name="settings" size={16}/></span>} flush>
+        <dl className="divide-y divide-line">
+          {security.map(([label, value, tone]) => <div key={label} className="flex items-center justify-between gap-4 px-5 py-3.5"><dt className="text-[13px] text-ink-2">{label}</dt><dd className="m-0">{tone === 'neutral' ? <span className="text-sm font-medium text-ink">{value}</span> : <Badge tone={tone}>{value}</Badge>}</dd></div>)}
         </dl>
-        <p className="settings-security__note">Identity Provider production vẫn chưa được chọn. Trang này không tự tạo quản lý phiên SSO hoặc MFA.</p>
-      </section>
+        <p className="flex items-start gap-2 border-t border-line bg-surface-2 px-5 py-3 text-xs text-ink-3"><AppIcon name="shield" size={14}/>Identity Provider production vẫn chưa được chọn. Trang này không tự tạo quản lý phiên SSO hoặc MFA.</p>
+      </Card>
     </div>
   </section>
 }

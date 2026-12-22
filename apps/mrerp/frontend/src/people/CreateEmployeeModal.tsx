@@ -1,11 +1,16 @@
-import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, request } from '../api'
 import type { Employee, Team } from '../types'
 import { AppIcon } from '../components/AppIcon'
+import { alert, btn, cx, field } from '../ui/tw'
 
 export function CreateEmployeeModal({ onClose, onCreated, teams = [] }: { onClose: () => void; onCreated: (employee: Employee) => Promise<void>; teams?: Team[] }) {
-  const [form, setForm] = useState({ employee_code: '', create_account: true, username: '' })
+  // ADR-0155: only the code and the name are required; status is HR's choice.
+  const [form, setForm] = useState({ employee_code: '', display_name: '', create_account: true, username: '', joined_on: '', cv_url: '', hire_source: '', employment_status: 'probation' })
+  const [catalog, setCatalog] = useState<{ sources: { value: string; label: string }[]; statuses: { value: string; label: string }[] }>({ sources: [], statuses: [{ value: 'probation', label: 'Thử việc' }] })
+  useEffect(() => { api.hireSources().then(setCatalog).catch(() => undefined) }, [])
   // Plan approved 20/11/2026: a former employee (left, never had a profile) is recorded with no account so reports keep their costs.
   const [mode, setMode] = useState<'new' | 'archived'>('new')
   const [archived, setArchived] = useState({ employee_code: '', display_name: '', team: '', job_title: '', left_on: '' })
@@ -22,7 +27,7 @@ export function CreateEmployeeModal({ onClose, onCreated, teams = [] }: { onClos
         await onCreated(await request<Employee>('/api/v1/people/employees/archived/', { method: 'POST', body: JSON.stringify({ ...archived, employee_code: archived.employee_code.trim().toUpperCase() }) }))
         return
       }
-      await onCreated(await api.createEmployee({ ...form, username: form.employee_code.trim().toUpperCase() }))
+      await onCreated(await api.createEmployee({ ...form, display_name: form.display_name.trim(), cv_url: form.cv_url.trim(), joined_on: form.joined_on || null, username: form.employee_code.trim().toUpperCase() }))
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Không thể tạo nhân sự.')
     } finally {
@@ -30,25 +35,32 @@ export function CreateEmployeeModal({ onClose, onCreated, teams = [] }: { onClos
     }
   }
 
-  return <div className="modal-backdrop pp-modal-backdrop" onMouseDown={onClose}><form className="modal pp-modal" aria-label="Thêm nhân sự" onSubmit={submit} onMouseDown={(event) => event.stopPropagation()}>
-    <div className="modal-head"><div><h2>{mode === 'archived' ? 'Hồ sơ đã nghỉ (lưu trữ)' : 'Thêm nhân sự thử việc'}</h2></div><button type="button" className="pp-icon-btn" aria-label="Đóng" onClick={onClose}><AppIcon name="close" /></button></div>
-    <div className="pp-tabs pp-tabs--pill" role="group" aria-label="Loại hồ sơ"><button type="button" aria-pressed={mode === 'new'} className={mode === 'new' ? 'active' : ''} onClick={() => { setMode('new'); setError('') }}>Nhân sự mới</button><button type="button" aria-pressed={mode === 'archived'} className={mode === 'archived' ? 'active' : ''} onClick={() => { setMode('archived'); setError('') }}>Hồ sơ đã nghỉ (lưu trữ)</button></div>
+  const L = field.label, I = field.input
+  return createPortal(<div className="tw fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-ink/40 p-4 backdrop-blur-[2px]" onMouseDown={onClose}><form aria-label="Thêm nhân sự" onSubmit={submit} onMouseDown={(event) => event.stopPropagation()} className="grid w-full max-w-xl gap-4 animate-pop-in rounded-2xl border border-line bg-surface p-6 shadow-pop">
+    <div className="flex items-center justify-between gap-3"><h2 className="text-base font-semibold text-ink">{mode === 'archived' ? 'Hồ sơ đã nghỉ (lưu trữ)' : 'Thêm nhân sự'}</h2><button type="button" className={btn.icon} aria-label="Đóng" onClick={onClose}><AppIcon name="close" size={16}/></button></div>
+    <div className="inline-flex justify-self-start rounded-[8px] border border-line bg-surface-2 p-0.5" role="group" aria-label="Loại hồ sơ">{([['new', 'Nhân sự mới'], ['archived', 'Hồ sơ đã nghỉ (lưu trữ)']] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={mode === key} className={cx('h-7 cursor-pointer rounded-md! px-3 text-[13px] font-medium', mode === key ? 'bg-surface text-ink shadow-xs ring-1 ring-line' : 'text-ink-2 hover:text-ink')} onClick={() => { setMode(key); setError('') }}>{label}</button>)}</div>
     {mode === 'archived' ? <>
-      <p className="muted">Dành cho người đã nghỉ nhưng chưa từng có hồ sơ, để báo cáo giữ đúng chi phí của họ. Không tạo tài khoản, không cấp quyền. Mã nhân sự giữ vĩnh viễn: người nghỉ thì mã bị xóa sổ, không cấp cho người khác.</p>
-      <label>Mã nhân sự<input placeholder="VD: MRE020" value={archived.employee_code} onChange={(event) => setArchived({ ...archived, employee_code: event.target.value })} required /></label>
-      <label>Họ tên<input value={archived.display_name} onChange={(event) => setArchived({ ...archived, display_name: event.target.value })} required /></label>
-      <label>Team<select value={archived.team} onChange={(event) => setArchived({ ...archived, team: event.target.value })} required><option value="">Chọn Team</option>{teams.map((team) => <option key={team.uuid} value={team.uuid}>{team.name}</option>)}</select></label>
-      <label>Chức danh<input placeholder="VD: Ads Google" value={archived.job_title} onChange={(event) => setArchived({ ...archived, job_title: event.target.value })} /></label>
-      <label>Ngày nghỉ<input type="date" value={archived.left_on} onChange={(event) => setArchived({ ...archived, left_on: event.target.value })} required /></label>
-      <label>Trạng thái<input value="Nghỉ việc · không tài khoản" disabled /></label>
+      <p className="text-sm text-ink-2">Không tạo tài khoản. Mã đã dùng không cấp lại cho người khác.</p>
+      <label className={L}>Mã nhân sự<input className={I} placeholder="VD: MRE020" value={archived.employee_code} onChange={(event) => setArchived({ ...archived, employee_code: event.target.value })} required /></label>
+      <label className={L}>Họ tên<input className={I} value={archived.display_name} onChange={(event) => setArchived({ ...archived, display_name: event.target.value })} required /></label>
+      <label className={L}>Team<select className={field.select} value={archived.team} onChange={(event) => setArchived({ ...archived, team: event.target.value })} required><option value="">Chọn Team</option>{teams.map((team) => <option key={team.uuid} value={team.uuid}>{team.name}</option>)}</select></label>
+      <label className={L}>Chức danh<input className={I} placeholder="VD: Ads Google" value={archived.job_title} onChange={(event) => setArchived({ ...archived, job_title: event.target.value })} /></label>
+      <label className={L}>Ngày nghỉ<input className={I} type="date" value={archived.left_on} onChange={(event) => setArchived({ ...archived, left_on: event.target.value })} required /></label>
+      <label className={L}>Trạng thái<input className={I} value="Nghỉ việc · không tài khoản" disabled /></label>
     </> : <>
-    <p className="muted">Employee luôn được tạo ở trạng thái Thử việc. Nếu tạo account, hệ thống sinh mật khẩu tạm và chỉ hiển thị một lần.</p>
-    <label>Mã nhân sự<input placeholder="VD: MRE001" value={form.employee_code} onChange={(event) => setForm({ ...form, employee_code: event.target.value })} required /></label>
-    <label className="checkbox-row"><input type="checkbox" checked={form.create_account} onChange={(event) => setForm({ ...form, create_account: event.target.checked })} /><span><strong>Tạo tài khoản đăng nhập</strong><small>Bỏ chọn nếu hiện tại chỉ cần tạo hồ sơ nhân sự.</small></span></label>
-    {form.create_account && <label>Tài khoản<input value={form.employee_code.trim().toUpperCase()} readOnly /></label>}
-    <label>Trạng thái<input value="Thử việc" disabled /></label>
+    <p className="text-sm text-ink-2">Mật khẩu tạm chỉ hiện một lần.</p>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <label className={L}><span>Mã nhân sự <span className="text-danger">*</span></span><input className={I} placeholder="VD: MRE001" value={form.employee_code} onChange={(event) => setForm({ ...form, employee_code: event.target.value })} required /></label>
+      <label className={L}><span>Họ tên <span className="text-danger">*</span></span><input className={I} placeholder="VD: Nguyễn Văn A" maxLength={160} value={form.display_name} onChange={(event) => setForm({ ...form, display_name: event.target.value })} required /></label>
+      <label className={L}>Ngày nhận việc<input className={I} type="date" value={form.joined_on} onChange={(event) => setForm({ ...form, joined_on: event.target.value })} /></label>
+      <label className={L}>Trạng thái<select className={field.select} value={form.employment_status} onChange={(event) => setForm({ ...form, employment_status: event.target.value })}>{catalog.statuses.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
+      <label className={L}>Nguồn tuyển dụng<select className={field.select} value={form.hire_source} onChange={(event) => setForm({ ...form, hire_source: event.target.value })}><option value="">Chưa chọn</option>{catalog.sources.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
+      <label className={L}>Link CV<input className={I} type="url" inputMode="url" placeholder="https://…" maxLength={500} value={form.cv_url} onChange={(event) => setForm({ ...form, cv_url: event.target.value })} /></label>
+    </div>
+    <label className="flex cursor-pointer items-start gap-2.5 rounded-[10px] border border-line p-3.5 transition-colors has-[:checked]:border-primary/40 has-[:checked]:bg-primary-transparent"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={form.create_account} onChange={(event) => setForm({ ...form, create_account: event.target.checked })} /><span className="grid"><strong className="text-sm font-semibold text-ink">Tạo tài khoản đăng nhập</strong><small className={field.hint}>Bỏ chọn nếu hiện tại chỉ cần tạo hồ sơ nhân sự.</small></span></label>
+    {form.create_account && <label className={L}>Tài khoản<input className={I} value={form.employee_code.trim().toUpperCase()} readOnly /></label>}
     </>}
-    {error && <div className="alert alert--error">{error}</div>}
-    <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Hủy</button><button className="primary-button" disabled={busy}>{busy ? 'Đang tạo…' : mode === 'archived' ? 'Lưu hồ sơ' : form.create_account ? 'Tạo tài khoản + Employee' : 'Tạo Employee'}</button></div>
-  </form></div>
+    {error && <div className={alert.error}>{error}</div>}
+    <div className="flex justify-end gap-2 border-t border-line pt-4"><button type="button" className={btn.light} onClick={onClose}>Hủy</button><button className={btn.primary} disabled={busy}>{busy ? 'Đang tạo…' : mode === 'archived' ? 'Lưu hồ sơ' : form.create_account ? 'Tạo nhân sự + tài khoản' : 'Tạo nhân sự'}</button></div>
+  </form></div>, document.body)
 }

@@ -83,7 +83,7 @@ export function FacebookSource() {
   }
   return <section className="facebook-source" aria-label="Dữ liệu nguồn Facebook">
     <div className="fb-source-heading"><div><h2>Dữ liệu nguồn Facebook</h2><p>Chi phí theo campaign và ngày, giữ nguyên tiền tệ nguồn. Chưa đưa vào CPQC nghiệp vụ.</p></div><button disabled={busy} onClick={refresh}>{busy ? 'Đang xử lý…' : 'Kiểm tra kết nối'}</button></div>
-    <p className="fb-source-meta">Dùng nguồn Facebook đã cấu hình trong dịch vụ chỉ đọc. Token không đi qua ứng dụng.</p>
+    
     {error && <div role="alert" className="crm-error"><p>{error}</p><button onClick={() => { setError(''); setRevision(v => v + 1) }}>Tải lại</button></div>}
     <form className="fb-source-filters" onSubmit={collect}>
       <label>Tài khoản quảng cáo<select required value={accountId} onChange={e => { const a = accounts.find(x => x.id === e.target.value); setAccountId(e.target.value); setFrom(a?.default_from || ''); setTo(a?.default_to || '') }}><option value="">Chọn tài khoản</option>{accounts.map(a => <option value={a.id} key={a.id}>{a.name} · {a.id.replace('act_', '')} · {a.currency}</option>)}</select></label>
@@ -96,13 +96,13 @@ export function FacebookSource() {
     {run && <section aria-label="Kết quả lấy dữ liệu" className="fb-source-result">
       <div className="fb-source-heading"><div><h3>{run.account_name}</h3><p>{run.from} — {run.to} · {run.timezone}</p></div><strong role="status">{labels[run.status]}</strong></div>
       <p className="fb-source-meta">Yêu cầu lúc {timestamp(run.created_at)}{run.finished_at && ` · Kết thúc ${timestamp(run.finished_at)}`}</p>
-      {active(run) && <p role="status">Đang lấy đủ các trang từ Facebook. Anh có thể rời trang và mở lại lần lấy này.</p>}
+      {active(run) && <p role="status">Có thể rời trang, lần lấy vẫn chạy.</p>}
       {run.status === 'failed' && <div className="crm-error" role="alert">{run.error} Chưa có tổng chi phí cho lần lấy này.</div>}
       {run.status === 'complete' && <><p className="fb-source-total">{number(run.total!)} {run.currency} <span>· {run.row_count} dòng nguồn</span></p>
         {run.row_count === 0 ? <div className="empty"><h3>Không có dòng chi phí trong kỳ</h3><p>Facebook trả kết quả thành công, dữ liệu rỗng. Không tạo dòng campaign giả.</p></div> : <div className="table-wrap" role="region" aria-label="Chi phí nguồn, cuộn ngang" tabIndex={0}><table><thead><tr><th>Ngày</th><th>Tài khoản</th><th>Campaign</th><th className="number">Chi phí</th><th>Tiền tệ</th></tr></thead><tbody>{rows.map(r => <tr key={`${r.campaign_id}-${r.date}`}><td>{r.date}</td><td>{run.account_name}<small>{run.account_id}</small></td><td>{r.campaign_name}<small>{r.campaign_id}</small></td><td className="number">{number(r.spend)}</td><td>{run.currency}</td></tr>)}</tbody></table></div>}
         {(run.row_count || 0) > 50 && <div className="pagination"><button disabled={page === 1} onClick={() => setPage(p => p - 1)}>Trước</button><span>Trang {page} / {Math.ceil(run.row_count! / 50)}</span><button disabled={page * 50 >= run.row_count!} onClick={() => setPage(p => p + 1)}>Sau</button></div>}</>}
     </section>}
-    {!run && !reading && <p>Chọn tài khoản và khoảng ngày để lấy dữ liệu, hoặc mở một lần lấy trước đây.</p>}
+    {!run && !reading && <p>Chọn tài khoản và khoảng ngày.</p>}
     <section className="fb-source-history"><div className="fb-source-heading"><h3>Lịch sử lấy dữ liệu</h3><button onClick={() => setRevision(v => v + 1)}>Tải lại lịch sử</button></div>
       {history.length ? <ul>{history.map(r => <li key={r.uuid}><button onClick={() => open(r.uuid)} aria-current={selected === r.uuid ? 'true' : undefined}><strong>{r.account_name}</strong><span>{r.from} — {r.to} · {labels[r.status]}</span><small>{timestamp(r.created_at)}</small></button></li>)}</ul> : <p>Chưa có lần lấy dữ liệu nào.</p>}
       {historyCount > 50 && <div className="pagination"><button disabled={historyPage === 1} onClick={() => setHistoryPage(p => p - 1)}>Lịch sử trước</button><span>Trang {historyPage}</span><button disabled={historyPage * 50 >= historyCount} onClick={() => setHistoryPage(p => p + 1)}>Lịch sử sau</button></div>}

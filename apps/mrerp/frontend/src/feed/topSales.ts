@@ -2,17 +2,18 @@ import { request } from '../api'
 
 // User 04/12/2026 (ADR-0135): "Top doanh số" on Bảng tin is the company Ads revenue ranking of Đánh giá & Đổi thưởng,
 // shown as three names and their Team. It never blocks the feed: it loads after the posts, and any failure hides it.
-export type TopSeller = { employee_uuid: string; employee_code: string; display_name: string; team_name: string | null; rank: number }
-type SnapshotRow = { employee_uuid: string; employee_code: string; display_name: string; rank: number | null; sales: string | null; teams: { team_name: string; sales: string | null }[] }
+// ADR-0160: sales_tier is the 100M tier of the person's sales (no exact amount reaches the browser).
+export type TopSeller = { employee_uuid: string; employee_code: string; display_name: string; team_name: string | null; rank: number; sales_tier?: string | null }
+type SnapshotRow = { employee_uuid: string; employee_code: string; display_name: string; rank: number | null; has_sales: boolean; sales_tier: string | null; teams: { team_name: string; sales_tier: string | null }[] }
 type Snapshot = { data: { results: SnapshotRow[] } | null; stale: boolean }
 
 const HOUR = 60 * 60 * 1000
-const storeKey = (viewer: string) => `mrerp-feed-top-sales:${viewer}`
+const storeKey = (viewer: string) => `mrerp-feed-top-sales:v2:${viewer}`
 
 function fromSnapshot(rows: SnapshotRow[]): TopSeller[] {
-  return rows.filter((row) => row.rank !== null && row.sales !== null && Number(row.sales) > 0).slice(0, 3).map((row) => {
-    const sold = row.teams.filter((team) => team.sales !== null).sort((a, b) => Number(b.sales) - Number(a.sales))
-    return { employee_uuid: row.employee_uuid, employee_code: row.employee_code, display_name: row.display_name, team_name: sold[0]?.team_name ?? null, rank: row.rank as number }
+  return rows.filter((row) => row.rank !== null && row.has_sales).slice(0, 3).map((row) => {
+    const sold = row.teams.filter((team) => team.sales_tier !== null).sort((a, b) => Number(b.sales_tier) - Number(a.sales_tier))
+    return { employee_uuid: row.employee_uuid, employee_code: row.employee_code, display_name: row.display_name, team_name: sold[0]?.team_name ?? null, rank: row.rank as number, sales_tier: row.sales_tier }
   })
 }
 

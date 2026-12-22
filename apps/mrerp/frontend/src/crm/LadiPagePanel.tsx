@@ -27,7 +27,7 @@ export function LadiPagePanel({ team, canConfigure, onGetKey }: { team: string; 
   // ADR-0111 (28/11): pages without a LadiPage link slot are read from Pancake POS.
   const pos = data?.pos
   const actions = canConfigure ? <><button onClick={() => setGuide(true)}>Cách nối POS</button><button className="crm-primary" onClick={() => setPosKey(true)}>Khóa POS{pos && pos.errors > 0 && <span className="pos-dot" role="img" aria-label={`${pos.errors} shop lỗi`} />}</button></> : undefined
-  return <SourcePanel kind="ladipage" title="LadiPage" subtitle={`${pages.length} page${pos?.shops ? ` · ${pos.shops} shop POS` : ''} · đơn gần nhất ${hm(data?.last_order_at ?? null)}`} actions={actions}>
+  return <SourcePanel kit="auto" kind="ladipage" title="LadiPage" subtitle={`${pages.length} page${pos?.shops ? ` · ${pos.shops} shop POS` : ''} · đơn gần nhất ${hm(data?.last_order_at ?? null)}`} actions={actions}>
     {error && <p role="alert" className="crm-error">{error}</p>}
     {!data && !error ? <p role="status">Đang tải page…</p> : data && <>
       <div className="table-wrap"><table className="wc-tree lp-table" aria-label="Page LadiPage">

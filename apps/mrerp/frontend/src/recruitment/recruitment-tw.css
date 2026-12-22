@@ -1,0 +1,11 @@
+/* Local Dreams + Tailwind branch. The e2e suites still locate these class names and App.css / hr-expansion.css
+   (unlayered) still style them; inside the rewritten screen they fall back to the Tailwind layers. SVG icons keep
+   their presentation attributes. */
+.tw.tw :is(
+  .candidate-card, .candidate-card *:not(svg, svg *),
+  .candidate-inspector, .candidate-inspector *:not(svg, svg *),
+  .candidate-quick-create, .candidate-quick-create *:not(svg, svg *),
+  .pipeline-column, .pipeline-column *:not(svg, svg *),
+  .pipeline-stage-picker, .pipeline-stage-picker *:not(svg, svg *),
+  .recruitment-board, .recruitment-request-row, .recruitment-request-row *:not(svg, svg *)
+) { all: revert-layer; }

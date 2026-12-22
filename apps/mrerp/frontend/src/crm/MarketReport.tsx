@@ -4,6 +4,7 @@ import type { CRMContext, Report } from './crm-api'
 import { CRMAdsLedger } from './CRMAdsLedger'
 import { availableMarkets, marketReport, marketTeams, mixedTeams, teamMarket } from './report-markets'
 import './report-markets.css'
+import { ReportError, ReportSkeleton, kit } from './report-ui'
 import { inUnit, teamChoices, teamOf } from './team-units'
 
 /** ADR-0092: the market's blocks: one per Ads unit of a split Team, one per other Team (never "Cả Team" twice). */
@@ -53,12 +54,12 @@ export function MarketReport({ context, market, from, to, refresh, onTeam }: { c
   }, [key, from, to, refresh, context, people])
   if (!info) return null
   const mixed = mixedTeams(context)
-  return <div className="report-market-view">
-    <p className="crm-sales-source report-market-state"><b>{info.name}</b> · {blocks.length} Team · Doanh số {info.currency ? `${info.currency} ` : ''}quy VND theo tỷ giá tháng của từng Team · Bấm tên Team để xem từng nhân sự</p>
-    {!!mixed.length && <p className="crm-error report-market-mixed" role="status">{mixed.map(t => t.name).join(', ')} có nhân sự thuộc nhiều thị trường nên chưa xếp vào thị trường nào. Nhờ HR sửa thị trường trong hồ sơ nhân sự.</p>}
-    {error && <div className="crm-error" role="alert"><p>{error}</p></div>}
-    {loading && !report ? <div className="empty" role="status">Đang tải báo cáo thị trường…</div> : report && <>
-      {loading && <small className="report-refresh-status" role="status">Đang cập nhật…</small>}
+  return <div {...kit} className="report-market-view tw relative flex min-h-0 min-w-0 flex-1 flex-col">
+    <p className="crm-sales-source report-market-state mt-0.5 mb-1 text-[11px] text-ink-3"><b className="font-semibold text-ink">{info.name}</b> · {blocks.length} Team · Doanh số {info.currency ? `${info.currency} ` : ''}quy VND theo tỷ giá tháng của từng Team · Bấm tên Team để xem từng nhân sự</p>
+    {!!mixed.length && <p className="report-market-mixed my-1 rounded-md border border-warning/30 bg-warning-transparent px-2.5 py-1.5 text-[12px] text-ink" role="status">{mixed.map(t => t.name).join(', ')} có nhân sự thuộc nhiều thị trường nên chưa xếp vào thị trường nào. Nhờ HR sửa thị trường trong hồ sơ nhân sự.</p>}
+    {error && <ReportError className="my-1"><p>{error}</p></ReportError>}
+    {loading && !report ? <ReportSkeleton label="Đang tải báo cáo thị trường…"/> : report && <>
+      {loading && <small className="report-refresh-status pointer-events-none absolute right-2 bottom-[34px] z-[15] max-w-[calc(100%-16px)] rounded-md border border-line bg-surface px-2.5 py-2 text-[12px] text-ink-2 shadow-pop" role="status">Đang cập nhật…</small>}
       <CRMAdsLedger compact report={report} context={context} from={from} to={to} sample={false} onEmployee={onTeam} density="compact" groupLabel="Team"/>
     </>}
   </div>

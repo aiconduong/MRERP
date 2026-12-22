@@ -1,6 +1,7 @@
 import {useEffect,useState,type ReactNode} from 'react'
 import {request} from '../api'
 import './webcake-sweep.css'
+import {kitRoot} from './ops-ui'
 
 // ADR-0119 + user 02/12/2026 ("cho nhập nhiều sheet như sheet đơn hàng, sheet chi phí và có nút là lưu"): a Team keeps
 // several Sheets. "Đơn hàng" adds the orders Webcake never sent; "Chi phí" is only compared with the Facebook/Google
@@ -66,7 +67,7 @@ export function SheetSourcesSettings({team,onCpqc}:{team:string;onCpqc?:()=>void
  const mine=(k:Kind)=>data.sources.filter(s=>s.kind===k)
  const slot=(k:Kind)=><SheetSlot kind={k} sources={mine(k)} busy={busy} onSave={link=>save(k,link)} onRemove={remove}/>
  const o=health?.orders,c=health?.costs
- return <section className="sw sh" aria-label="Sheet của Team">
+ return <section {...kitRoot} className="tw kit-auto sw sh" aria-label="Sheet của Team">
   <div className="shp-top"><label>Tháng<input type="month" aria-label="Tháng đối chiếu" value={month} max={thisMonth()} onChange={e=>e.target.value&&setMonth(e.target.value)}/></label>
    {healthError?<span className="crm-error" role="alert">{healthError}</span>:!health&&<span role="status" className="shp-muted">Đang kiểm tra…</span>}</div>
   {error&&<p className="crm-error" role="alert">{error}</p>}
@@ -191,6 +192,6 @@ function SheetGuide({account}:{account:string}){
    <li><b>Bật Google Sheets API</b> một lần cho cả công ty: mở <a href={api} target="_blank" rel="noreferrer">trang Google Sheets API</a>, bấm <b>Enable</b>. Cần người quản trị Google Cloud{project?<> của dự án <code>{project}</code></>:null}.</li>
    <li>Đợi 2–5 phút, mở đúng mục Sheet, dán link đúng trang tính rồi bấm <b>Lưu</b>.</li>
   </ol>
-  <p><b>Sheet đơn hàng:</b> đơn có trong Sheet mà Webcake chưa gửi sẽ tự vào doanh số sau 30 phút. <b>Sheet chi phí:</b> chỉ để đối chiếu với CPQC Facebook/Google, không cộng thêm. <b>Danh sách đen:</b> dán link tab số điện thoại (cột A); đơn mới có số trong danh sách bị loại, chỉ áp cho Team này, đọc lại mỗi 10 phút. Tháng mới dán link file tháng đó. CRM chỉ đọc Sheet, không sửa. Việc cần làm (mã chưa có nhân sự, người đã nghỉ, lệch mã, token lỗi) vẫn hiện khi không dán Sheet.</p>
+  <p><b>Sheet đơn hàng:</b> đơn có trong Sheet mà Webcake chưa gửi sẽ tự vào doanh số sau 30 phút. <b>Sheet chi phí:</b> chỉ để đối chiếu. <b>Danh sách đen:</b> link tab số điện thoại (cột A), đọc lại mỗi 10 phút.</p>
  </details>
 }

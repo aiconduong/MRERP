@@ -4,6 +4,7 @@ import {request} from '../api'
 import './webcake-review-groups.css'
 import {AddressLine,shortDay} from './review-address'
 import {DetailLines,LandingLink,briefLine,dot,hhmm,money as briefMoney,type Brief} from './review-detail'
+import {kitRoot} from './ops-ui'
 
 type Person={uuid:string;name:string;code:string;campaign_id?:string;ad_id?:string;campaign_name?:string;account_id?:string}
 export type Address={line:string;area:string}
@@ -67,7 +68,7 @@ export function WebcakeReviewGroups({scopeQuery,refresh,onChanged}:{scopeQuery:s
  useEffect(()=>{setPage(1);setGroups([])},[scopeQuery])
  useEffect(()=>{if(tab!=='pending')return;let live=true;setBusy(true);const timer=setTimeout(()=>{request<GroupPage>(`/api/v1/crm/webcake/review/groups/?${scopeQuery}&page=${page}&label=${filter}&search=${encodeURIComponent(search)}`).then(r=>{if(live){setGroups(r.results);setCount(r.count);setOrders(r.order_count);setDayTotals(r.day_totals||{})}}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Không tải được hàng chờ.')}).finally(()=>{if(live)setBusy(false)})},200);return()=>{live=false;clearTimeout(timer)}},[scopeQuery,refresh,revision,page,tab,search,filter])
  const sorted=[...groups].sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(groupInstant(b)?.getTime()||0)-(groupInstant(a)?.getTime()||0))
- return <section className="wrg" aria-label="Duyệt nhóm Webcake"><div className="wrg-tabs"><button aria-pressed={tab==='pending'} className={tab==='pending'?'active':''} onClick={()=>setTab('pending')}>Cần kiểm tra</button><button aria-pressed={tab==='history'} className={tab==='history'?'active':''} onClick={()=>setTab('history')}>Lịch sử xử lý</button></div>
+ return <section {...kitRoot} className="tw kit-auto wrg" aria-label="Duyệt nhóm Webcake"><div className="wrg-tabs"><button aria-pressed={tab==='pending'} className={tab==='pending'?'active':''} onClick={()=>setTab('pending')}>Cần kiểm tra</button><button aria-pressed={tab==='history'} className={tab==='history'?'active':''} onClick={()=>setTab('history')}>Lịch sử xử lý</button></div>
  <div className="wrg-tools"><input type="search" aria-label={tab==='pending'?'Tìm theo nhóm':'Tìm mã đơn trong lịch sử'} placeholder={tab==='pending'?'Tìm mã đơn, page, nhân sự…':'Tìm mã đơn…'} value={search} onChange={e=>{setSearch(e.target.value);setPage(1)}}/>{tab==='pending'&&<select aria-label="Nhãn kiểm tra" value={filter} onChange={e=>{setFilter(e.target.value);setPage(1)}}><option value="">Tất cả</option>{Object.entries(groupLabels).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>}<button disabled={busy} onClick={()=>{setError('');setRevision(v=>v+1)}}>Làm mới</button></div>
  {notice&&<p role="status">{notice}</p>}{error&&<p className="crm-error" role="alert">{error}</p>}{busy&&<p role="status">Đang tải…</p>}
  {tab==='pending'?<><p className="wrg-count">{orders} đơn · {count} nhóm{search?' · Tìm theo nhóm':''}</p>{!busy&&!groups.length&&!error&&<p>Không có nhóm cần duyệt.</p>}

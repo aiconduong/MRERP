@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { request } from '../api'
 import type { Session } from '../types'
 import { AppIcon } from './AppIcon'
+import { buttonClass } from '../ui/kit'
 import './view-as.css'
 
 type Option = { uuid: string; code: string; name: string; team: string | null }
@@ -39,7 +40,7 @@ export function ViewAsControl({ session }: { session: Session }) {
       <option value="">Tài khoản của tôi · {me}</option>
       {options.filter(o => o.code !== session.view_as?.real_code).map(o => <option key={o.uuid} value={o.uuid}>{o.name} · {o.code}{o.team ? ` · ${o.team}` : ''}</option>)}
     </select>
-    {error && <small className="view-as-error" role="alert">{error}</small>}
+    {error && <small className="tw absolute top-[calc(100%+6px)] right-0 z-[95] animate-pop-in rounded-md bg-danger px-2 py-1 text-[11px] font-medium whitespace-nowrap text-white shadow-pop" role="alert">{error}</small>}
   </label>
 }
 
@@ -50,9 +51,9 @@ export function ViewAsBanner({ session }: { session: Session }) {
     await request('/api/v1/auth/view-as/', { method: 'DELETE' }).catch(() => undefined)
     window.location.assign('/')
   }
-  return <div className="view-as-banner" role="status">
-    <AppIcon name="people" size={16}/>
-    <span>Đang dùng ERP như <strong>{session.display_name} · {session.employee_code}</strong>. Mọi thao tác ghi theo tên người này, nhật ký ghi kèm Admin. Tài khoản thật: {session.view_as.real_name}{session.view_as.real_code ? ` · ${session.view_as.real_code}` : ''}.</span>
-    <button onClick={leave}>Về tài khoản của tôi</button>
+  return <div className="view-as-banner tw fixed inset-x-0 bottom-0 z-[200] flex animate-pop-in flex-wrap items-center gap-x-3 gap-y-2 border-t border-warning/30 bg-warning-transparent px-4 py-2.5 text-[13px] text-ink shadow-pop backdrop-blur-md" role="status">
+    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-warning text-white" aria-hidden="true"><AppIcon name="people" size={15}/></span>
+    <span className="min-w-[200px] flex-1 leading-snug text-ink-2">Đang dùng ERP như <strong className="font-semibold text-ink">{session.display_name} · {session.employee_code}</strong>. Mọi thao tác ghi theo tên người này, nhật ký ghi kèm Admin. Tài khoản thật: {session.view_as.real_name}{session.view_as.real_code ? ` · ${session.view_as.real_code}` : ''}.</span>
+    <button className={buttonClass('dark', 'sm')} onClick={leave}>Về tài khoản của tôi</button>
   </div>
 }

@@ -107,7 +107,7 @@ export function CpqcTokenBoxes({ team, tokens, perms, own, shared, sharedTeams, 
         onChange={e => setTyped(t => ({ ...t, new: e.target.value }))} onKeyDown={e => { if (e.key === 'Enter') save(null) }} />
         <button className="crm-primary" disabled={busy || !(typed.new ?? '').trim()} onClick={() => save(null)}>{busy ? 'Đang kiểm tra…' : 'Lưu'}</button>
         <button disabled={busy} onClick={() => { setAdding(false); setTyped(t => ({ ...t, new: '' })) }}>Hủy</button></div>
-      <small className="cpqc-hint">Token System User của BM khác, quyền ads_read. CRM tự lấy tài khoản của token này; tài khoản các token khác đang đọc giữ nguyên.</small>
+      <small className="cpqc-hint">Token System User của BM khác, quyền ads_read.</small>
     </div>}
     {canAdd && !adding && <button className="pos-add" onClick={() => setAdding(true)}>+ Thêm token</button>}
   </div>

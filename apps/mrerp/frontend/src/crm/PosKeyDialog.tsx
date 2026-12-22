@@ -40,7 +40,7 @@ export function PosKeyDialog({ team, onClose, onChanged }: { team: string; onClo
   const keys = s?.keys ?? []
   const listed = s ? [...s.shops.map(x => ({ shop_id: x.shop_id, name: x.name })), ...(s.available_shops ?? [])] : []
   const shopOf = (id: string) => s?.shops.find(x => x.shop_id === id)
-  return <OrderOverlay title="Khóa POS" onClose={onClose}><div className="wc-drawer pos-dialog">
+  return <OrderOverlay kit="auto" title="Khóa POS" onClose={onClose}><div className="wc-drawer pos-dialog">
     {error && <p role="alert" className="crm-error">{error}</p>}
     {!s ? <p role="status">Đang tải…</p> : <>
       <div className="pos-keys" aria-label="Khóa POS của Team">
@@ -56,7 +56,7 @@ export function PosKeyDialog({ team, onClose, onChanged }: { team: string; onClo
           <div className="pos-keyrow"><input type="password" autoComplete="off" aria-label={`Khóa POS ${keys.length + 1}`} placeholder="pos_user_…" value={typed.new || ''} onChange={e => setTyped(t => ({ ...t, new: e.target.value.trim() }))} />
             <button className="crm-primary" disabled={!typed.new || busy} onClick={() => void save('new')}>Lưu</button>
             {keys.length > 0 && <button disabled={busy} onClick={() => { setAdding(false); setTyped(t => ({ ...t, new: '' })) }}>Hủy</button>}</div>
-          <div className="wc-muted">Lưu xong, CRM tự lấy shop của khóa và đọc bù đơn 30 ngày gần nhất.</div>
+          <div className="wc-muted">Lưu xong, CRM đọc bù đơn 30 ngày.</div>
         </div>}
         {keys.length > 0 && !adding && <button className="pos-add" onClick={() => setAdding(true)}>+ Thêm khóa POS</button>}
       </div>
@@ -73,7 +73,7 @@ export function PosKeyDialog({ team, onClose, onChanged }: { team: string; onClo
 }
 
 export function PosGuide({ onClose, onKey, onGetKey }: { onClose: () => void; onKey: () => void; onGetKey: () => void }) {
-  return <OrderOverlay title="Cách nối POS" onClose={onClose}><div className="wc-drawer lp-guide">
+  return <OrderOverlay kit="auto" title="Cách nối POS" onClose={onClose}><div className="wc-drawer lp-guide">
     <ol>
       <li>POS → Tài khoản → <b>API Key</b> → tạo khóa tài khoản</li>
       <li>Bấm <b>Khóa POS</b>, dán khóa: page LadiPage trong POS hiện ra ở bảng, đơn 30 ngày gần nhất được đọc bù</li>

@@ -1,210 +1,493 @@
+// One request form (17/12/2026, Ra ngoài 18/12): a switch Nghỉ | Đến muộn | Về sớm | Ra ngoài over the same fields (day, half or minutes, reason,
+// approver, HR follow-up). Only a leave changes Bảng công; a late / early request never does: the day stays late / early
+// whatever the answer. Kinds live in KINDS here and REQUEST_KINDS on the server.
+// "Nghỉ & Công" laid out like the Phê duyệt page of work.mrecom.vn (approved 14/12/2026): one primary action opening a
+// dialog, status pills with counts, filters for reviewers, a table on desktop and cards on phones, approve in one click,
+// reject with a required reason. Same API as before; the server still decides who may review or edit.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, request } from '../api'
 import type { LeaveRequest, Session } from '../types'
-import { ActualAttendance } from './ActualAttendance'
 import { UnifiedAttendance } from './UnifiedAttendance'
-import { AppIcon } from '../components/AppIcon'
-import { LeaveTimeField } from './LeaveTimeField'
-import type { LeaveTimeRange } from './LeaveTimeField'
-import './staff-leave.css'
+import { ActualAttendance } from './ActualAttendance'
 import { RewardDialog } from '../rewards/RewardDialog'
+import { cx } from '../ui/tw'
+import { Avatar, Badge, Button, EmptyState, Notice, PageHeader, Skeleton, surface, th, td, toast } from '../ui/kit'
+import { AppIcon } from '../components/AppIcon'
+import { fieldLabel, input, PressedTabs, textarea } from './ui'
 
-type LeaveView = 'mine' | 'review' | 'actual' | 'team-board'
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat('vi-VN').format(new Date(`${value}T00:00:00`))
+type View = 'mine' | 'review' | 'follow' | 'board' | 'days'
+type Status = '' | LeaveRequest['status']
+type Range = 'all' | 'week' | 'month'
+const STATUS: [Status, string][] = [['', 'Tất cả'], ['pending', 'Chờ duyệt'], ['approved', 'Đã duyệt'], ['rejected', 'Từ chối'], ['cancelled', 'Đã hủy']]
+const tone = (s: LeaveRequest['status']) => s === 'cancelled' ? 'neutral' : s === 'approved' ? 'official' : s === 'rejected' ? 'terminated' : 'probation'
+const day = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
+const clock = (iso: string) => new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
+const part = (p: 'am' | 'pm') => p === 'am' ? 'sáng' : 'chiều'
+const initials = (name: string) => name.split(' ').filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase()
+const num = (n: number) => n.toLocaleString('vi-VN')
+type Kind = NonNullable<LeaveRequest['kind']>
+const kindOf = (l: LeaveRequest): Kind => (l.kind as Kind | undefined) ?? 'leave'
+/** a late / early / out request: one day with minutes, never leave */
+const isTime = (l: LeaveRequest) => kindOf(l) !== 'leave'
+function length(l: LeaveRequest) {
+  const days = (Date.parse(l.end_date) - Date.parse(l.start_date)) / 864e5 + 1
+  return days - (l.start_period === 'pm' ? .5 : 0) - (l.end_period === 'am' ? .5 : 0)
 }
-
-function statusClass(status: LeaveRequest['status']) {
-  if (status === 'approved') return 'status status--official'
-  if (status === 'rejected') return 'status leave-status--rejected'
-  return 'status status--probation'
+function when(l: LeaveRequest) {
+  if (kindOf(l) === 'remote') return [day(l.start_date), l.start_period === l.end_period ? `Buổi ${part(l.start_period)}` : 'Cả ngày']
+  if (isTime(l)) return [day(l.start_date), `${KINDS[kindOf(l)].minutes} ${l.late_minutes} phút`]
+  const full = l.start_period === 'am' && l.end_period === 'pm'
+  if (l.start_date === l.end_date) return [day(l.start_date), full ? 'Cả ngày' : `Buổi ${part(l.start_period)}`]
+  return [`${day(l.start_date)} → ${day(l.end_date)}`, full ? 'Cả ngày' : `Từ ${part(l.start_period)} đến ${part(l.end_period)}`]
 }
+function inRange(l: LeaveRequest, range: Range) {
+  if (range === 'all') return true
+  const now = new Date(), d = (x: Date) => x.toISOString().slice(0, 10)
+  let a: string, b: string
+  if (range === 'week') { const mon = new Date(now); mon.setDate(now.getDate() - (now.getDay() + 6) % 7); const sun = new Date(mon); sun.setDate(mon.getDate() + 6); a = d(mon); b = d(sun) }
+  else { a = d(new Date(now.getFullYear(), now.getMonth(), 1)); b = d(new Date(now.getFullYear(), now.getMonth() + 1, 0)) }
+  return l.start_date <= b && l.end_date >= a
+}
+// Common leave reasons; "Khác" asks for the reason in words. Stored in reason as "Loại" or "Loại: ghi chú".
+const REASONS = ['Ốm, khám bệnh', 'Con ốm', 'Việc gia đình', 'Việc cá nhân', 'Hiếu, hỷ', 'Khác'] as const
+const LATE_REASONS = ['Tắc đường, hỏng xe', 'Ốm, khám bệnh', 'Con ốm', 'Việc gia đình', 'Việc cá nhân', 'Khác'] as const
+const EARLY_REASONS = ['Ốm, khám bệnh', 'Con ốm', 'Việc gia đình', 'Việc cá nhân', 'Khác'] as const
+const REMOTE_REASONS = ['Việc gia đình', 'Ốm nhẹ', 'Đi công tác', 'Thời tiết, đi lại', 'Khác'] as const
+const OUT_REASONS = ['Gặp khách, đối tác', 'Ngân hàng, giấy tờ', 'Ốm, khám bệnh', 'Việc gia đình', 'Việc cá nhân', 'Khác'] as const
+/** The kinds of the one form: switch label, dialog title, list badge, colours (user 17/12: nghỉ đỏ, muộn vàng, sớm xanh),
+ *  minutes label (time requests) and fixed half. `tone` = list badge, `tab` / `tabOn` = the switch segment idle / picked. */
+const KINDS: Record<Kind, { tab: string; title: string; badge: string; tone: string; idle: string; on: string; minutes: string | null; period: 'am' | 'pm' | null; today?: boolean; reasons: readonly string[] }> = {
+  leave: { tab: 'Nghỉ', title: 'Xin nghỉ', badge: 'Xin nghỉ', tone: 'bg-red-50 text-red-700', idle: 'bg-red-50/60 text-red-700/70 hover:text-red-700', on: 'bg-red-100 text-red-800 ring-1 ring-red-200 font-semibold', minutes: null, period: null, reasons: REASONS },
+  late: { tab: 'Đến muộn', title: 'Xin đi muộn', badge: 'Đi muộn', tone: 'bg-amber-50 text-amber-800', idle: 'bg-amber-50/60 text-amber-800/70 hover:text-amber-800', on: 'bg-amber-100 text-amber-900 ring-1 ring-amber-200 font-semibold', minutes: 'Muộn', period: 'am', reasons: LATE_REASONS },
+  early: { tab: 'Về sớm', title: 'Xin về sớm', badge: 'Về sớm', tone: 'bg-sky-50 text-sky-800', idle: 'bg-sky-50/60 text-sky-800/70 hover:text-sky-800', on: 'bg-sky-100 text-sky-900 ring-1 ring-sky-200 font-semibold', minutes: 'Sớm', period: 'pm', reasons: EARLY_REASONS },
+  out: { tab: 'Ra ngoài', title: 'Xin ra ngoài', badge: 'Ra ngoài', tone: 'bg-violet-50 text-violet-700', idle: 'bg-violet-50/60 text-violet-700/70 hover:text-violet-700', on: 'bg-violet-100 text-violet-800 ring-1 ring-violet-200 font-semibold', minutes: 'Ra ngoài', period: null, today: true, reasons: OUT_REASONS },
+  remote: { tab: 'Remote', title: 'Làm remote', badge: 'Remote', tone: 'bg-teal-50 text-teal-800', idle: 'bg-teal-50/60 text-teal-800/70 hover:text-teal-800', on: 'bg-teal-100 text-teal-900 ring-1 ring-teal-200 font-semibold', minutes: null, period: null, reasons: REMOTE_REASONS },
+}
+// ADR-0164 Làm remote: the Leader opens days for a person first; only then does the person see the segment.
+type Grant = { uuid: string; employee_code: string; name: string; date: string; period?: Part; part?: Part | null; by_name: string; used: boolean }
+/** A remote day is opened whole, or for one half; a whole day may be used for one half only. */
+type Part = 'all' | 'am' | 'pm'
+const PARTS: [Part, string][] = [['all', 'Cả ngày'], ['am', 'Buổi sáng'], ['pm', 'Buổi chiều']]
+const partLabel = (p?: Part) => PARTS.find(x => x[0] === (p ?? 'all'))![1]
+const span = (p?: Part) => p === 'am' || p === 'pm' ? { start_period: p, end_period: p } : { start_period: 'am' as const, end_period: 'pm' as const }
+type Grants = { can_grant: boolean; mine: Grant[]; given: Grant[]; people: { code: string; name: string }[] }
+// ADR-0164 Ngày nghỉ chung: HR / CEO; who it covers and what the day counts as.
+type Person = { uuid: string; code: string; name: string }
+type CompanyDay = { uuid: string; name: string; start: string; end: string; groups: ('probation' | 'official')[]; mode: string; people?: Person[] }
+const MAX_SPAN = 31 // days one Ngày nghỉ chung may last; the server refuses more
+const spanOf = (start: string, end: string) => start && end ? Math.round((Date.parse(end) - Date.parse(start)) / 86400000) + 1 : 0
+/** `mode` is 'leave' or the công of one day. What HR types ("1,5") → 1.5; null when the server would refuse it. */
+const creditOf = (typed: string) => { const t = typed.trim().replace(',', '.'); const n = /^\d{1,2}(\.\d0*)?$/.test(t) ? Number(t) : 0; return n > 0 && n <= 10 ? n : null }
+/** Days of a span that count: Sundays never do. */
+const countedDays = (start: string, end: string) => Array.from({ length: Math.max(0, spanOf(start, end)) }, (_, i) => new Date(Date.parse(start) + i * 86400000).getUTCDay()).filter(d => d !== 0).length
+const GROUPS: ['probation' | 'official', string][] = [['probation', 'Thử việc'], ['official', 'Chính thức']]
+const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
+/** Named people of a company day (user, 18/12/2026): search, tick; the ticked ones stay on top as chips. */
+function PeoplePick({ all, picked, disabled, onChange }: { all: Person[]; picked: Person[]; disabled: boolean; onChange: (next: Person[]) => void }) {
+  const [q, setQ] = useState(''), chosen = new Set(picked.map(p => p.uuid)), words = plain(q).split(/\s+/).filter(Boolean)
+  const shown = all.filter(p => { const text = plain(`${p.code} ${p.name}`); return words.every(w => text.includes(w)) })
+  return <div className="grid gap-2">
+    {picked.length > 0 && <div className="flex max-h-[74px] flex-wrap gap-1.5 overflow-y-auto p-px">{picked.map(p => <button key={p.uuid} type="button" disabled={disabled} aria-label={`Bỏ ${p.name}`} onClick={() => onChange(picked.filter(x => x.uuid !== p.uuid))}
+      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-primary bg-primary-transparent pr-1.5 pl-2.5 text-[12.5px] font-medium text-primary">{p.name}<AppIcon name="close" size={13} /></button>)}</div>}
+    <input type="search" className={input} aria-label="Tìm nhân sự" placeholder="Tìm tên hoặc mã" disabled={disabled} value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} />
+    <ul role="group" aria-label="Nhân sự" className="m-0 grid max-h-[196px] list-none overflow-y-auto rounded-lg border border-line p-1">
+      {shown.map(p => <li key={p.uuid}><label className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-md px-2 text-sm text-ink hover:bg-surface-2">
+        <input type="checkbox" className="m-0 size-4 shrink-0 accent-primary" disabled={disabled} checked={chosen.has(p.uuid)} onChange={e => onChange(e.target.checked ? [...picked, p] : picked.filter(x => x.uuid !== p.uuid))} />
+        <span className="min-w-0 flex-1 truncate">{p.name}</span><span className="text-[12.5px] text-ink-3 tabular-nums">{p.code}</span></label></li>)}
+      {shown.length === 0 && <li className="px-2 py-3 text-center text-[13px] text-ink-3">Không tìm thấy</li>}
+    </ul>
+  </div>
+}
+const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`
+const WEEKDAY = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
+const dayLong = (iso: string) => `${WEEKDAY[new Date(`${iso}T00:00:00`).getDay()]} ${day(iso)}`
+function splitReason(text: string, list: readonly string[] = REASONS): [string, string] {
+  const hit = list.find(k => k !== 'Khác' && (text === k || text.startsWith(`${k}: `)))
+  return hit ? [hit, text.slice(hit.length + 2)] : text ? ['Khác', text] : ['', '']
+}
+type Draft = { start_date: string; end_date: string; start_period: 'am' | 'pm'; end_period: 'am' | 'pm'; reason: string }
+const empty: Draft = { start_date: '', end_date: '', start_period: 'am', end_period: 'pm', reason: '' }
 
-export function LeaveWorkspace({ session, target }: { session: Session; target?: {uuid:string;revision:number}|null }) {
-  const capabilities = useMemo(() => new Set(session.capabilities ?? []), [session.capabilities])
-  const canReview = capabilities.has('leave_domain.review_team_leave_request') || capabilities.has('leave_domain.review_leader_leave_request')
-  const canViewAttendance = capabilities.has('leave_domain.view_company_attendance')
-  const canAdjustAttendance = capabilities.has('leave_domain.adjust_company_attendance')
-  const canActual = canViewAttendance || capabilities.has('leave_domain.view_own_actual_attendance') || capabilities.has('leave_domain.view_team_actual_attendance')
-  const canBoard = capabilities.has('leave_domain.view_team_attendance_board')
-  const simpleStaff = canBoard && !canReview && !canViewAttendance && !canAdjustAttendance && !capabilities.has('leave_domain.publish_team_attendance_board') && !capabilities.has('leave_domain.view_team_actual_attendance') && !capabilities.has('leave_domain.view_company_attendance_board')
-  const [view, setView] = useState<LeaveView>(canBoard ? 'team-board' : 'mine')
+export function LeaveWorkspace({ session, target, newAt = 0 }: { session: Session; target?: { uuid: string; revision: number } | null; newAt?: number }) {
+  const caps = useMemo(() => new Set(session.capabilities ?? []), [session.capabilities])
+  const canReview = caps.has('leave_domain.review_team_leave_request') || caps.has('leave_domain.review_leader_leave_request')
+  const canBoard = caps.has('leave_domain.view_team_attendance_board')
+  const canActual = caps.has('leave_domain.view_company_attendance') || caps.has('leave_domain.view_own_actual_attendance') || caps.has('leave_domain.view_team_actual_attendance')
+  const [view, setView] = useState<View>(canReview ? 'review' : 'mine')
   const [requests, setRequests] = useState<LeaveRequest[]>([])
-  const [form, setForm] = useState<LeaveTimeRange & { reason: string }>({ start_date: '', end_date: '', start_period: 'am', end_period: 'pm', reason: '' })
-  const [timeError, setTimeError] = useState('')
-  const [reviewing, setReviewing] = useState<{uuid:string;decision:'approved'|'rejected'} | null>(null)
-  const [reviewNote, setReviewNote] = useState('')
-  const [editing, setEditing] = useState<LeaveRequest | null>(null)
-  const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState<Status>(canReview ? 'pending' : '')
+  const [person, setPerson] = useState('')
+  const [range, setRange] = useState<Range>('all')
+  const [kindFilter, setKindFilter] = useState<Kind | ''>('')
+  const [form, setForm] = useState<Draft | null>(null)
+  const [editing, setEditing] = useState<LeaveRequest | null>(null)
+  const [timeError, setTimeError] = useState('')
+  const [half, setHalf] = useState(false)
+  const [kind, setKind] = useState('')
+  const [type, setType] = useState<Kind>('leave')
+  const [arrive, setArrive] = useState('')
+  const [note, setNote] = useState('')
   const [approvers, setApprovers] = useState<Awaited<ReturnType<typeof api.leaveApprovers>> | null>(null)
-  const [approverUuid, setApproverUuid] = useState('')
-  const [approverError, setApproverError] = useState('')
-  const [targetOpen, setTargetOpen] = useState(false)
-  const [targetRequest, setTargetRequest] = useState<LeaveRequest|null>(null)
-  const [targetError, setTargetError] = useState('')
-  const [targetRevision, setTargetRevision] = useState(0)
+  const [approver, setApprover] = useState('')
+  const [hr, setHr] = useState('')
+  const canDays = caps.has('leave_domain.manage_company_days')
+  const [grants, setGrants] = useState<Grants | null>(null)
+  const [granting, setGranting] = useState(false)
+  const [gPerson, setGPerson] = useState('')
+  const [gDate, setGDate] = useState('')
+  const [gPart, setGPart] = useState<Part>('all')
+  const loadGrants = useCallback(() => { request<Grants>('/api/v1/leave/remote-grants/').then(setGrants).catch(() => setGrants(null)) }, [])
+  useEffect(() => { loadGrants() }, [loadGrants])
+  const openDays = (grants?.mine ?? []).filter(g => !g.used)
+  const [days, setDays] = useState<CompanyDay[]>([])
+  const [dayForm, setDayForm] = useState<(Omit<CompanyDay, 'uuid'> & { uuid?: string }) | null>(null) // with a uuid: editing that day
+  const [dayError, setDayError] = useState('')
+  const openDay = (d?: CompanyDay) => { setDayError(''); setNaming(!!d?.people?.length)
+    setDayForm(d ? { ...d, mode: d.mode.replace('.', ','), people: d.people ?? [] } : { name: '', start: '', end: '', groups: ['probation', 'official'], mode: '1', people: [] }) }
+  /** A new first day keeps the last day while that still makes a valid span; otherwise it becomes a single day. */
+  const startDay = (v: string) => setDayForm(f => { if (!f) return f; const n = spanOf(v, f.end)
+    return { ...f, start: v, end: v < '2000' || (n >= 1 && n <= MAX_SPAN) ? f.end : v } })
+  const dayCredit = dayForm && dayForm.mode !== 'leave' ? creditOf(dayForm.mode) : null
+  const dayCount = dayForm ? spanOf(dayForm.start, dayForm.end) : 0
+  const [staff, setStaff] = useState<Person[]>([])
+  const [naming, setNaming] = useState(false)
+  const loadDays = useCallback(() => { if (canDays) request<{ items: CompanyDay[]; people?: Person[] }>('/api/v1/leave/company-days/').then(r => { setDays(r.items); setStaff(r.people ?? []) }).catch(() => setDays([])) }, [canDays])
+  useEffect(() => { loadDays() }, [loadDays])
+  async function grant(event: React.FormEvent) {
+    event.preventDefault(); setBusy(true)
+    try { await request('/api/v1/leave/remote-grants/', { method: 'POST', body: JSON.stringify({ employee_code: gPerson, date: gDate, period: gPart }) }); setGDate(''); toast('Đã mở ngày remote'); loadGrants() }
+    catch (e) { setError(e instanceof Error ? e.message : 'Không mở được.') } finally { setBusy(false) }
+  }
+  async function revoke(g: Grant) { setBusy(true); try { await request(`/api/v1/leave/remote-grants/${g.uuid}/`, { method: 'DELETE' }); toast('Đã thu hồi', 'info'); loadGrants() } finally { setBusy(false) } }
+  const named = naming ? dayForm?.people ?? [] : []
+  async function saveDay(event: React.FormEvent) {
+    event.preventDefault(); if (!dayForm) return; setBusy(true); setDayError('')
+    const { uuid, ...body } = dayForm
+    try { await request(`/api/v1/leave/company-days/${uuid ? `${uuid}/` : ''}`, { method: uuid ? 'PUT' : 'POST', body: JSON.stringify({ ...body, mode: dayCredit ? String(dayCredit) : body.mode, people: named.map(p => p.uuid) }) }); setDayForm(null); toast(uuid ? 'Đã lưu ngày nghỉ chung' : 'Đã thêm ngày nghỉ chung'); loadDays() }
+    catch (e) { setDayError(e instanceof Error ? e.message : 'Không lưu được.') } finally { setBusy(false) }
+  }
+  async function removeDay(d: CompanyDay) { setBusy(true); try { await request(`/api/v1/leave/company-days/${d.uuid}/`, { method: 'DELETE' }); toast('Đã xóa', 'info'); loadDays() } catch (e) { setError(e instanceof Error ? e.message : 'Không xóa được.') } finally { setBusy(false) } }
+  const [rejecting, setRejecting] = useState<LeaveRequest | null>(null)
+  const [why, setWhy] = useState('')
+  // Hủy đơn: the sender cancels their own; the approver / HR follower cancels an approved one with a reason
+  const [cancelling, setCancelling] = useState<LeaveRequest | null>(null)
+  // what it changes, worked out by the server from Bảng công: paid leave back, or the day turning không phép
+  const [effect, setEffect] = useState<{ of: string; change: { refund: number } | { unpermitted: true } | null } | null>(null)
+  function askCancel(l: LeaveRequest) {
+    setCancelling(l); setWhy(''); setEffect(null)
+    if (l.status === 'approved') request<{ effect: NonNullable<typeof effect>['change'] }>(`/api/v1/leave/requests/${l.uuid}/cancel/`).then(r => setEffect({ of: l.uuid, change: r.effect })).catch(() => {})
+  }
+  const ownRequest = (l: LeaveRequest) => l.requester_code === session.employee_code
+  // A notification opens one request in a dialog, even when it is not in the list loaded here.
+  const [opened, setOpened] = useState<{ item: LeaveRequest | null; error: string } | null>(null)
+  const [openedRevision, setOpenedRevision] = useState(0)
   useEffect(() => {
     if (!target) return
     let active = true
-    setTargetOpen(true); setTargetRequest(null); setTargetError('')
+    setOpened({ item: null, error: '' })
     request<LeaveRequest>(`/api/v1/leave/requests/${target.uuid}/`)
-      .then(value => { if(active) setTargetRequest(value) })
-      .catch(reason => { if(active) setTargetError(reason instanceof Error ? reason.message : 'Không mở được đơn nghỉ.') })
+      .then(item => { if (active) setOpened({ item, error: '' }) })
+      .catch(e => { if (active) setOpened({ item: null, error: e instanceof Error ? e.message : 'Không mở được đơn nghỉ.' }) })
     return () => { active = false }
-  }, [target, targetRevision])
+  }, [target, openedRevision])
 
-  const loadApprovers = useCallback(async () => {
+  const load = useCallback(async () => {
+    setError('')
+    try { setRequests((await api.leaveRequests()).results) } catch (e) { setError(e instanceof Error ? e.message : 'Không tải được đơn nghỉ.') } finally { setLoading(false) }
+  }, [])
+  useEffect(() => { void load() }, [load])
+  const [approverError, setApproverError] = useState('')
+  const loadApprovers = useCallback(() => {
     setApproverError('')
-    try {
-      const options = await api.leaveApprovers()
-      setApprovers(options)
-      setApproverUuid(current => options.approvers.some(item => item.uuid === current) ? current : options.default_approver_uuid ?? '')
-    } catch (reason) {
-      setApprovers(null); setApproverUuid('')
-      setApproverError(reason instanceof Error ? reason.message : 'Không tải được người duyệt.')
-    }
+    api.leaveApprovers().then(a => { setApprovers(a); setApprover(a.default_approver_uuid ?? ''); setHr(a.default_hr_follower_uuid ?? '') })
+      .catch(e => { setApprovers(null); setApprover(''); setApproverError(e instanceof Error ? e.message : 'Không tải được người duyệt.') })
   }, [])
-  useEffect(() => { void loadApprovers() }, [loadApprovers])
+  useEffect(() => { loadApprovers() }, [loadApprovers])
 
-  const loadRequests = useCallback(async () => {
-    setLoading(true)
-    setError('')
-    try {
-      setRequests((await api.leaveRequests()).results)
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Không tải được đơn nghỉ.')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  const followed = requests.filter(r => !!session.employee_uuid && r.hr_follower_uuid === session.employee_uuid && r.requester_code !== session.employee_code)
+  const base = view === 'review' ? requests.filter(r => r.requester_code !== session.employee_code && (r.can_review || r.hr_follower_uuid !== session.employee_uuid)) : view === 'follow' ? followed : requests.filter(r => r.requester_code === session.employee_code)
+  const scoped = base.filter(r => (!person || r.requester_code === person) && inRange(r, range))
+  const list = scoped.filter(r => !status || r.status === status).sort((a, b) => b.created_at.localeCompare(a.created_at))
+  const waiting = requests.filter(r => r.can_review && r.status === 'pending').length
+  const people = [...new Map(base.map(r => [r.requester_code, r.requester_name || r.requester_code])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
+  const review = view === 'review' || view === 'follow'
 
-  useEffect(() => {
-    api.leaveRequests()
-      .then((response) => setRequests(response.results))
-      .catch((reason) => setError(reason instanceof Error ? reason.message : 'Không tải được đơn nghỉ.'))
-      .finally(() => setLoading(false))
-  }, [])
-
-  const ownRequests = requests.filter((item) => item.requester_code === session.employee_code)
-  const reviewQueue = requests.filter((item) => item.can_review && item.status === 'pending')
-
-  async function submitLeave(event: React.FormEvent<HTMLFormElement>) {
+  // "Xin nghỉ" pressed on Chấm công: open the form once the approvers are known
+  const [newDone, setNewDone] = useState(0)
+  useEffect(() => { if (newAt && newAt !== newDone && approvers) { setNewDone(newAt); openNew() } }, [newAt, newDone, approvers]) // eslint-disable-line react-hooks/exhaustive-deps
+  function openNew(start: Kind = 'leave') { setType(start); setArrive(''); setEditing(null); setTimeError(''); setHalf(false); setKind(''); setNote(''); setForm({ ...empty }); setApprover(approvers?.default_approver_uuid ?? ''); setHr(approvers?.default_hr_follower_uuid ?? '') }
+  function openEdit(l: LeaveRequest) { setType(kindOf(l)); setArrive(String(l.late_minutes ?? '')); setEditing(l); setTimeError(''); setHalf(l.start_date === l.end_date && l.start_period === l.end_period); { const [k, n] = splitReason(l.reason, KINDS[kindOf(l)].reasons); setKind(k); setNote(n) } setForm({ start_date: l.start_date, end_date: l.end_date, start_period: l.start_period, end_period: l.end_period, reason: l.reason }); setApprover(l.approver_uuid ?? approvers?.default_approver_uuid ?? ''); setHr(l.hr_follower_uuid ?? approvers?.default_hr_follower_uuid ?? '') }
+  async function send(event: React.FormEvent) {
     event.preventDefault()
-    if (!form.start_date || !form.end_date) {
-      setTimeError('Chọn thời gian nghỉ trước khi gửi đơn.')
-      event.currentTarget.querySelector<HTMLButtonElement>('[data-leave-time-trigger]')?.focus()
-      return
-    }
+    if (!form) return
+    const k = KINDS[type], timed = !!k.minutes
+    if (!k.today && (!form.start_date || !form.end_date)) { setTimeError('Chọn ngày.'); return }
+    if (timed && !(Number(arrive) > 0)) { setTimeError('Ghi số phút.'); return }
+    if (!kind) { setTimeError('Chọn lý do.'); return }
+    const reason = kind === 'Khác' ? note.trim() : note.trim() ? `${kind}: ${note.trim()}` : kind
+    if (!reason) { setTimeError('Ghi lý do.'); return }
+    const payload = k.today ? { ...form, start_date: new Date().toLocaleDateString('sv'), end_date: new Date().toLocaleDateString('sv'), start_period: 'am' as const, end_period: 'pm' as const, reason, kind: type, late_minutes: Number(arrive) } : timed ? { ...form, end_date: form.start_date, start_period: k.period!, end_period: k.period!, reason, kind: type, late_minutes: Number(arrive) } : type === 'remote' ? { ...form, end_date: form.start_date, reason, kind: type } : { ...form, end_date: form.start_date, reason }
     setBusy(true)
-    setError('')
     try {
-      if (editing) await api.updateLeave(editing.uuid, { ...form, approver_uuid: approverUuid, expected_version: editing.version })
-      else await api.submitLeave({ ...form, approver_uuid: approverUuid })
-      setForm({ start_date: '', end_date: '', start_period: 'am', end_period: 'pm', reason: '' })
-      setEditing(null)
-      await loadRequests()
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Không gửi được đơn nghỉ.')
-    } finally {
-      setBusy(false)
-    }
+      if (editing) await api.updateLeave(editing.uuid, { ...payload, approver_uuid: approver, hr_follower_uuid: hr, expected_version: editing.version })
+      else await api.submitLeave({ ...payload, approver_uuid: approver, hr_follower_uuid: hr })
+      setForm(null); setEditing(null); setView('mine'); setStatus('')
+      toast(editing ? 'Đã lưu đơn' : type === 'remote' ? 'Đã ghi nhận ngày remote' : timed ? `Đã gửi đơn ${k.title.toLowerCase()}` : 'Đã gửi đơn')
+      await load(); loadGrants()
+    } catch (e) { setError(e instanceof Error ? e.message : 'Không gửi được đơn.') } finally { setBusy(false) }
   }
-
-  function startEditing(item: LeaveRequest) {
-    setTimeError('')
-    setEditing(item)
-    setApproverUuid(approvers?.approvers.some(person => person.uuid === item.approver_uuid) ? item.approver_uuid! : approvers?.default_approver_uuid ?? '')
-    setForm({ start_date: item.start_date, end_date: item.end_date, start_period: item.start_period, end_period: item.end_period, reason: item.reason })
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-
-  function cancelEditing() {
-    setTimeError('')
-    setEditing(null)
-    setForm({ start_date: '', end_date: '', start_period: 'am', end_period: 'pm', reason: '' })
-  }
-
-  async function review(uuid: string, decision: 'approved' | 'rejected') {
+  async function decide(l: LeaveRequest, decision: 'approved' | 'rejected', note = '') {
     setBusy(true)
-    setError('')
     try {
-      await api.reviewLeave(uuid, decision, reviewNote)
-      setReviewing(null); setReviewNote('')
-      if (target?.uuid === uuid) setTargetRevision(value => value + 1)
+      await api.reviewLeave(l.uuid, decision, note)
+      setRejecting(null); setWhy('')
+      toast(decision === 'approved' ? `Đã duyệt đơn của ${l.requester_name}` : 'Đã từ chối', decision === 'approved' ? 'success' : 'info')
       window.dispatchEvent(new Event('mrerp:notifications-changed'))
-      await loadRequests()
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Không xử lý được ticket.')
-    } finally {
-      setBusy(false)
-    }
+      if (opened?.item?.uuid === l.uuid) setOpenedRevision(v => v + 1)
+      await load()
+    } catch (e) { setError(e instanceof Error ? e.message : 'Không xử lý được đơn.') } finally { setBusy(false) }
   }
 
-  function beginReview(uuid:string, decision:'approved'|'rejected') {setReviewing({uuid,decision});setReviewNote('')}
-  const visibleRequests = view === 'review' ? reviewQueue : ownRequests
+  async function cancel(l: LeaveRequest, note: string) {
+    setBusy(true)
+    try {
+      await request(`/api/v1/leave/requests/${l.uuid}/cancel/`, { method: 'POST', body: JSON.stringify({ note, expected_version: l.version }) })
+      setCancelling(null); setWhy(''); toast('Đã hủy đơn', 'info')
+      if (opened?.item?.uuid === l.uuid) setOpenedRevision(v => v + 1)
+      await load(); loadGrants()
+    } catch (e) { setCancelling(null); setError(e instanceof Error ? e.message : 'Không hủy được đơn.') } finally { setBusy(false) }
+  }
 
-  return <section className={`leave-workspace ${simpleStaff ? 'staff-leave' : ''}`}>
-    {targetOpen&&<RewardDialog title="Đơn xin nghỉ" busy={busy} onClose={()=>{setTargetOpen(false);setReviewing(null)}}>
-      {targetError?<p role="alert">{targetError}<button onClick={()=>setTargetRevision(value=>value+1)}>Thử lại</button></p>:!targetRequest?<p role="status">Đang tải đơn nghỉ…</p>:<>
-        <LeaveList title={targetRequest.requester_name||targetRequest.requester_code} requests={[targetRequest]} loading={false} busy={busy} onReview={beginReview} reviewMode />
-        {reviewing&&<form onSubmit={event=>{event.preventDefault();void review(reviewing.uuid,reviewing.decision)}}><label>Ghi chú xử lý<textarea value={reviewNote} onChange={event=>setReviewNote(event.target.value)} maxLength={2000}/></label><button className="primary-button" disabled={busy}>Xác nhận {reviewing.decision==='approved'?'duyệt':'từ chối'}</button></form>}
-        {error&&<p role="alert">{error}</p>}
-      </>}
-    </RewardDialog>}
-    {!simpleStaff && view !== 'actual' && view !== 'team-board' && <div className="leave-hero">
-      <div><p className="eyebrow">LEAVE & ATTENDANCE</p><h2>Xin nghỉ, duyệt,<br />cập nhật ngày công.</h2><p>Đơn gửi đến người duyệt đã chọn.</p></div>
-      <div className="leave-hero__metric"><span>Đang chờ xử lý</span><strong>{canReview ? reviewQueue.length : ownRequests.filter((item) => item.status === 'pending').length}</strong><small>{canReview ? 'Đơn chờ bạn duyệt' : 'Đơn của bạn'}</small></div>
-    </div>}
+  const actions = (l: LeaveRequest, reviewing = review) => <div className="flex justify-end gap-1.5">
+    {reviewing && l.can_review && l.status === 'pending' && <><Button size="sm" variant="danger-soft" disabled={busy} onClick={() => { setRejecting(l); setWhy('') }}>Từ chối</Button><Button size="sm" variant="primary" icon="check" disabled={busy} onClick={() => void decide(l, 'approved')}>Duyệt</Button></>}
+    {!reviewing && l.can_edit && <Button size="sm" icon="edit" disabled={busy} onClick={() => openEdit(l)}>Sửa</Button>}
+    {l.can_cancel && <Button size="sm" disabled={busy} onClick={() => askCancel(l)}>Hủy đơn</Button>}
+  </div>
+  const reasonCell = (l: LeaveRequest) => <>
+    <span className="line-clamp-2 [overflow-wrap:anywhere] text-ink"><span className={cx('mr-1.5 inline-flex h-5 items-center rounded-full px-2 align-[1px] text-[11px] font-semibold', KINDS[kindOf(l)].tone)}>{KINDS[kindOf(l)].badge}</span>{l.reason || '—'}</span>
+    {l.status === 'rejected' && l.review_note && <span className="mt-0.5 block text-xs text-danger">Lý do từ chối: {l.review_note}</span>}
+    {l.status === 'approved' && l.review_note && <span className="mt-0.5 block text-xs text-ink-3">Ghi chú: {l.review_note}</span>}
+    {l.status === 'cancelled' && <span className="mt-0.5 block text-xs text-ink-3">{l.cancelled_by_name === l.requester_name ? 'Tự hủy' : `${l.cancelled_by_name} hủy`}{l.cancelled_at ? ` ${day(l.cancelled_at)}` : ''}{l.cancel_note ? `: ${l.cancel_note}` : ''}</span>}
+  </>
 
-    {simpleStaff ? <nav className="staff-leave-gateway" aria-label="Nghỉ và công của tôi">
-      <button aria-pressed={view==='mine'} className={view==='mine'?'selected':''} onClick={()=>setView('mine')}><AppIcon name="calendar"/>Đơn của tôi</button>
-      <button aria-pressed={view==='team-board'} className={view==='team-board'?'selected':''} onClick={()=>setView('team-board')}><AppIcon name="documents"/>Bảng công</button>
-    </nav> : <div className="leave-tabs-row">
-      <div className="segmented-tabs" role="group" aria-label="Chế độ Nghỉ và Công">
-        <button aria-pressed={view === 'mine'} className={view === 'mine' ? 'active' : ''} onClick={() => setView('mine')}>Đơn của tôi</button>
-        {canReview && <button aria-pressed={view === 'review'} className={view === 'review' ? 'active' : ''} onClick={() => setView('review')}>Cần duyệt <b>{reviewQueue.length}</b></button>}
-        {(canBoard||canActual)&&<button aria-pressed={view==='team-board'||view==='actual'} className={['team-board','actual'].includes(view)?'active':''} onClick={()=>setView(canBoard?'team-board':'actual')}>Bảng công</button>}
+  // User 18/12/2026 (thiết kế lại): one "Xin phép" opens the form (its switch picks Nghỉ / Đến muộn / Về sớm / Ra ngoài),
+  // the person who reviews sees today's numbers (one's own are in Bảng công: user, 18/12/2026), and status + time are two compact selects on the list they filter.
+  // Mode buttons are spaced apart; idle hover stays neutral so it never looks picked.
+  const tabClass = (on: boolean) => cx('inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-ctl! border px-5 text-[14px] font-semibold whitespace-nowrap transition-[background-color,border-color,color,box-shadow] duration-150 focus-visible:shadow-ring focus-visible:outline-none max-sm:h-10 max-sm:px-4',
+    on ? 'border-primary bg-primary text-[var(--on-primary,#fff)] shadow-sm' : 'border-line-2 bg-surface text-ink shadow-xs hover:border-ink-3 hover:bg-surface-2')
+  const today = new Date().toLocaleDateString('sv-SE')
+  const live = (r: LeaveRequest) => r.status !== 'rejected' && r.status !== 'cancelled'
+  const stats: { key: string; label: string; value: string; unit: string; tone: string; onClick?: () => void }[] = review
+    ? [
+      { key: 'wait', label: 'Chờ bạn duyệt', value: num(waiting), unit: 'đơn', tone: waiting ? 'text-warning' : 'text-ink', onClick: () => { setStatus('pending'); setKindFilter('') } },
+      { key: 'off', label: 'Nghỉ hôm nay', value: num(base.filter(r => kindOf(r) === 'leave' && r.status === 'approved' && r.start_date <= today && r.end_date >= today).length), unit: 'người', tone: 'text-ink' },
+      { key: 'late', label: 'Đến muộn hôm nay', value: num(base.filter(r => kindOf(r) === 'late' && live(r) && r.start_date === today).length), unit: 'người', tone: 'text-ink', onClick: () => { setKindFilter('late'); setStatus('') } },
+      { key: 'early', label: 'Về sớm hôm nay', value: num(base.filter(r => kindOf(r) === 'early' && live(r) && r.start_date === today).length), unit: 'người', tone: 'text-ink', onClick: () => { setKindFilter('early'); setStatus('') } },
+    ]
+    : []
+  const shown = list.filter(r => !kindFilter || kindOf(r) === kindFilter)
+  const counted = scoped.filter(r => !kindFilter || kindOf(r) === kindFilter)
+
+  return <section className="tw grid min-w-0 gap-5 pb-12">
+    <PageHeader title="Nghỉ phép" actions={<>{grants?.can_grant && <Button icon="people" onClick={() => { setGranting(true); setGPerson(grants.people[0]?.code ?? ''); setGDate(''); setGPart('all') }}>Cho làm remote</Button>}<Button variant="primary" icon="plus" onClick={() => openNew()}>Xin phép</Button></>} />
+
+    {(canReview || followed.length > 0 || canBoard || canActual || canDays) && <nav className="flex max-w-full flex-wrap items-center gap-3" aria-label="Chế độ Nghỉ và Công">
+      {canReview && <button type="button" aria-pressed={view === 'review'} className={tabClass(view === 'review')} onClick={() => { setView('review'); setStatus('pending'); setPerson(''); setKindFilter('') }}><AppIcon name="check" size={17} />Cần duyệt {waiting > 0 && <b className={cx('grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums', view === 'review' ? 'bg-white/25' : 'bg-warning text-white')}>{waiting}</b>}</button>}
+      {followed.length > 0 && <button type="button" aria-pressed={view === 'follow'} className={tabClass(view === 'follow')} onClick={() => { setView('follow'); setStatus(''); setPerson(''); setKindFilter('') }}><AppIcon name="people" size={17} />Theo dõi</button>}
+      <button type="button" aria-pressed={view === 'mine'} className={tabClass(view === 'mine')} onClick={() => { setView('mine'); setStatus(''); setPerson(''); setKindFilter('') }}><AppIcon name="profile" size={17} />Đơn của tôi</button>
+      {(canBoard || canActual) && <button type="button" aria-pressed={view === 'board'} className={tabClass(view === 'board')} onClick={() => setView('board')}><AppIcon name="calendar" size={17} />Bảng công</button>}
+      {canDays && <button type="button" aria-pressed={view === 'days'} className={tabClass(view === 'days')} onClick={() => setView('days')}><AppIcon name="calendar" size={17} />Ngày nghỉ chung</button>}
+    </nav>}
+
+    {error && <Notice onClose={() => setError('')}>{error}</Notice>}
+    {view === 'days' ? <div className={cx(surface, 'min-w-0 overflow-hidden')}>
+      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3 max-sm:px-3">
+        <span className="text-[13px] font-medium text-ink-2 tabular-nums">{num(days.length)} ngày nghỉ chung</span>
+        <Button size="sm" variant="primary" icon="plus" onClick={() => openDay()}>Thêm ngày nghỉ chung</Button>
       </div>
-      {view !== 'actual' && view !== 'team-board' && <span className="privacy-note">⌾ Quyền và Team được kiểm tra tại server</span>}
-    </div>}
+      {days.length === 0 ? <EmptyState icon="calendar" title="Chưa có ngày nghỉ chung" />
+        : <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0">
+          <thead><tr><th className={th}>Tên</th><th className={th}>Ngày</th><th className={th}>Áp dụng</th><th className={th}>Cách tính</th><th className={cx(th, 'w-1')} aria-label="Thao tác" /></tr></thead>
+          <tbody>{days.map(d => <tr key={d.uuid} className="transition-colors hover:bg-surface-2/60 [&:last-child>td]:border-b-0">
+            <td className={cx(td, 'whitespace-nowrap')}><b className="font-medium text-ink">{d.name}</b></td>
+            <td className={cx(td, 'whitespace-nowrap tabular-nums')}>{d.start === d.end ? dmy(d.start) : `${dmy(d.start)} → ${dmy(d.end)}`}</td>
+            <td className={td}><span className="flex gap-1.5">{GROUPS.filter(([g]) => d.groups.includes(g)).map(([g, label]) => <span key={g} className="inline-flex h-6 items-center rounded-full bg-surface-2 px-2.5 text-[12px] font-medium whitespace-nowrap text-ink-2">{label}</span>)}
+              {(d.people ?? []).length > 0 && <span title={d.people!.map(p => p.name).join(', ')} className="inline-flex h-6 max-w-[220px] items-center rounded-full bg-primary-transparent px-2.5 text-[12px] font-medium whitespace-nowrap text-primary"><span className="truncate">{d.people!.slice(0, 2).map(p => p.name).join(', ')}</span>{d.people!.length > 2 && <span className="shrink-0">&nbsp;+{d.people!.length - 2}</span>}</span>}</span></td>
+            <td className={td}><span className={cx('inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap', d.mode === 'leave' ? 'bg-red-50 text-red-700' : 'bg-sky-50 text-sky-800')}>{d.mode === 'leave' ? 'Trừ ngày phép' : `${num(Number(d.mode))} công`}</span></td>
+            <td className={td}><span className="flex justify-end gap-1.5"><Button size="sm" disabled={busy} aria-label={`Sửa ${d.name}`} onClick={() => openDay(d)}>Sửa</Button><Button size="sm" variant="danger-soft" disabled={busy} aria-label={`Xóa ${d.name}`} onClick={() => void removeDay(d)}>Xóa</Button></span></td>
+          </tr>)}</tbody>
+        </table></div>}
+    </div> : view === 'board' ? (canBoard ? <UnifiedAttendance session={session} /> : <ActualAttendance session={session} onOpenSource={() => setView('board')} />) : <>
+      {stats.length > 0 && <dl className={cx(surface, 'grid grid-cols-4 gap-px overflow-hidden bg-line! max-md:grid-cols-2')}>
+        {stats.map(s => { const body = <><dt className="text-[12.5px] font-medium text-ink-3">{s.label}</dt><dd className="m-0 mt-1 flex items-baseline gap-1.5"><b className={cx('text-[24px] leading-none font-semibold tabular-nums', s.tone)}>{loading ? '–' : s.value}</b><span className="text-[13px] text-ink-3">{s.unit}</span></dd></>
+          return s.onClick ? <button key={s.key} type="button" onClick={s.onClick} className="grid cursor-pointer content-start bg-surface px-5 py-4 text-left transition-colors hover:bg-surface-2 focus-visible:relative max-sm:px-4">{body}</button>
+            : <div key={s.key} className="grid content-start bg-surface px-5 py-4 max-sm:px-4">{body}</div> })}
+      </dl>}
 
-    {error && <div className="alert alert--error" role="alert">{error}</div>}
-    {view === 'actual' && <ActualAttendance session={session} onOpenSource={()=>setView('team-board')} />}
-    {view === 'team-board' && <UnifiedAttendance session={session}/>}
-
-    {view === 'mine' && <div className="leave-layout">
-      <form className="panel leave-form" onSubmit={submitLeave}>
-        <div className="panel-head"><h3>{editing ? 'Sửa đơn đang chờ' : 'Xin nghỉ'}</h3></div>
-        <div className="leave-form__body">
-          <LeaveTimeField key={editing?.uuid ?? 'new-request'} value={{ start_date: form.start_date, end_date: form.end_date, start_period: form.start_period, end_period: form.end_period }} disabled={busy} error={timeError} onChange={time => { setForm(current => ({ ...current, ...time })); setTimeError('') }} />
-          <label>Lý do<textarea aria-label="Lý do nghỉ" required maxLength={2000} placeholder="Mô tả ngắn gọn lý do xin nghỉ…" value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} /></label>
-          <label>Người duyệt<select required value={approverUuid} disabled={busy || !approvers?.approvers.length} onChange={event => setApproverUuid(event.target.value)}>
-            {!approverUuid && <option value="">{approvers ? 'Chưa có người duyệt' : approverError ? 'Không tải được người duyệt' : 'Đang tải…'}</option>}
-            {approvers?.approvers.map(person => <option key={person.uuid} value={person.uuid}>{person.display_name || person.employee_code} · {approvers.route === 'ceo' ? 'CEO' : 'Leader'}</option>)}
-          </select></label>
-          {approverError && <p className="form-note" role="alert">{approverError} <button type="button" className="secondary-button compact" onClick={() => void loadApprovers()}>Thử lại</button></p>}
-          {approvers && !approvers.approvers.length && <p className="form-note">Liên hệ HR để cấu hình người duyệt.</p>}
-          <div className="leave-form__actions">{editing && <button type="button" className="secondary-button" disabled={busy} onClick={cancelEditing}>Hủy sửa</button>}<button className="primary-button" disabled={busy || !approverUuid}>{busy ? 'Đang lưu…' : editing ? 'Lưu thay đổi' : 'Gửi đơn xin nghỉ'}</button></div>
+      <div className={cx(surface, 'min-w-0 overflow-hidden')}>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 max-sm:px-3">
+          <span className="text-[13px] font-medium text-ink-2 tabular-nums">{loading ? '' : `${num(shown.length)} đơn`}</span>
+          <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
+            <select aria-label="Trạng thái" className={cx(input, 'h-9 w-44! cursor-pointer text-[13px] max-sm:w-full!')} value={status} onChange={e => setStatus(e.target.value as Status)}>
+              {STATUS.map(([v, label]) => { const n = counted.filter(r => !v || r.status === v).length
+                return <option key={v} value={v}>{v ? label : 'Mọi trạng thái'}{n ? ` (${n})` : ''}</option> })}</select>
+            {kindFilter && <button type="button" onClick={() => setKindFilter('')} className={cx('inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[12.5px] font-semibold', KINDS[kindFilter].tone)} aria-label={`Bỏ lọc ${KINDS[kindFilter].badge}`}>{KINDS[kindFilter].badge}<span aria-hidden="true" className="text-[14px] leading-none">×</span></button>}
+            {review && <select aria-label="Nhân viên" className={cx(input, 'h-9 w-48! cursor-pointer text-[13px] max-sm:w-full!')} value={person} onChange={e => setPerson(e.target.value)}>
+              <option value="">Tất cả nhân viên</option>{people.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select>}
+            <select aria-label="Thời gian" className={cx(input, 'h-9 w-40! cursor-pointer text-[13px] max-sm:w-full!')} value={range} onChange={e => setRange(e.target.value as Range)}>
+              <option value="all">Mọi thời gian</option><option value="week">Tuần này</option><option value="month">Tháng này</option></select>
+          </div>
         </div>
+        {loading ? <div className="grid gap-3 p-5">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-11 w-full" />)}</div>
+          : shown.length === 0 ? <EmptyState icon="calendar"
+              title={review && status === 'pending' ? 'Không còn đơn chờ duyệt' : status || kindFilter || range !== 'all' ? 'Không có đơn khớp bộ lọc' : review ? 'Chưa có đơn nào' : 'Bạn chưa gửi đơn nào'}
+              description={status || kindFilter || range !== 'all' ? undefined : review ? undefined : 'Bấm Xin phép để gửi đơn nghỉ, đến muộn, về sớm hoặc ra ngoài.'}
+              action={status || kindFilter || range !== 'all' ? <Button size="sm" onClick={() => { setStatus(''); setKindFilter(''); setRange('all') }}>Xem tất cả đơn</Button> : undefined} />
+          : <>
+            <div className="overflow-x-auto max-md:hidden"><table className="w-full border-separate border-spacing-0">
+              <thead><tr>{review && <th className={th}>Nhân viên</th>}<th className={th}>Thời gian</th><th className={cx(th, 'text-right')}>Số ngày</th><th className={th}>Lý do</th>{!review && <th className={th}>Người duyệt</th>}<th className={th}>Gửi lúc</th><th className={th}>Trạng thái</th><th className={cx(th, 'w-1')} aria-label="Thao tác" /></tr></thead>
+              <tbody>{shown.map(l => { const [d, p] = when(l)
+                return <tr key={l.uuid} className="transition-colors hover:bg-surface-2/60 [&:last-child>td]:border-b-0">
+                  {review && <td className={td}><span className="flex items-center gap-2.5"><Avatar name={initials(l.requester_name || l.requester_code)} seed={l.requester_code} size={30} /><span className="grid"><b className="font-medium whitespace-nowrap text-ink">{l.requester_name || l.requester_code}</b><small className="text-xs text-ink-3">{l.team_name ?? l.requester_code}</small></span></span></td>}
+                  <td className={cx(td, 'whitespace-nowrap')}><b className="font-medium text-ink tabular-nums">{d}</b><small className="block text-xs text-ink-3">{p}</small></td>
+                  <td className={cx(td, 'text-right font-medium text-ink tabular-nums')}>{isTime(l) ? <span className="text-ink-3">-</span> : num(length(l))}</td>
+                  <td className={cx(td, 'max-w-[320px] min-w-[220px] py-2.5')}>{reasonCell(l)}</td>
+                  {!review && <td className={cx(td, 'whitespace-nowrap')}>{l.reviewer_name || l.approver_name || '-'}{l.hr_follower_name && <small className="block text-xs text-ink-3">HR: {l.hr_follower_name}</small>}</td>}
+                  <td className={cx(td, 'whitespace-nowrap tabular-nums')}>{day(l.created_at)}<small className="block text-xs text-ink-3">{clock(l.created_at)}</small></td>
+                  <td className={td}><Badge tone={tone(l.status)}>{l.status_label}</Badge></td>
+                  <td className={td}>{actions(l)}</td>
+                </tr> })}</tbody>
+            </table></div>
+            <div className="hidden divide-y divide-line max-md:block">{shown.map(l => { const [d, p] = when(l)
+              return <article key={l.uuid} className="grid gap-2 px-4 py-3.5">
+                <div className="flex items-start justify-between gap-3">
+                  <span className="flex min-w-0 items-center gap-2.5">{review && <Avatar name={initials(l.requester_name || l.requester_code)} seed={l.requester_code} size={30} />}<span className="grid min-w-0">
+                    <b className="font-medium text-ink">{review ? (l.requester_name || l.requester_code) : `${d} · ${p}`}</b>
+                    <small className="text-xs text-ink-3 tabular-nums">{isTime(l) ? (review ? `${d} · ${p}` : `${KINDS[kindOf(l)].badge} · gửi ${day(l.created_at)}`) : review ? `${d} · ${p} · ${num(length(l))} ngày` : `${num(length(l))} ngày · gửi ${day(l.created_at)}`}</small></span></span>
+                  <Badge tone={tone(l.status)}>{l.status_label}</Badge>
+                </div>
+                <div className="text-sm">{reasonCell(l)}</div>
+                {actions(l)}
+              </article> })}</div>
+          </>}
+      </div>
+    </>}
+
+    {opened && <RewardDialog size="sm" title={`Đơn ${KINDS[opened.item ? kindOf(opened.item) : 'leave'].title.toLowerCase()}`} busy={busy} onClose={() => setOpened(null)}>
+      {opened.error ? <p role="alert" className="flex flex-wrap items-center gap-3 text-sm text-danger">{opened.error}<Button size="sm" onClick={() => setOpenedRevision(v => v + 1)}>Thử lại</Button></p>
+        : !opened.item ? <p role="status" className="text-sm text-ink-3">Đang tải đơn nghỉ…</p>
+        : (() => { const l = opened.item, [d, p] = when(l); return <div className="grid gap-3">
+          <div className="flex items-start justify-between gap-3"><span className="flex items-center gap-2.5"><Avatar name={initials(l.requester_name || l.requester_code)} seed={l.requester_code} size={34} /><span className="grid"><b className="font-medium text-ink">{l.requester_name || l.requester_code}</b><small className="text-xs text-ink-3">{l.team_name ?? l.requester_code}</small></span></span><Badge tone={tone(l.status)}>{l.status_label}</Badge></div>
+          <p className="text-sm text-ink-2 tabular-nums"><b className="text-ink">{d}</b> · {p}{isTime(l) ? '' : ` · ${num(length(l))} ngày`}</p>
+          <div className="text-sm">{reasonCell(l)}</div>
+          {actions(l, l.can_review)}
+        </div> })()}
+    </RewardDialog>}
+
+    {form && <RewardDialog size="sm" title={editing ? `Sửa đơn ${KINDS[type].title.toLowerCase()}` : KINDS[type].title} busy={busy} onClose={() => { setForm(null); setEditing(null) }}>
+      <form className="grid grid-cols-[minmax(0,1fr)] gap-4" onSubmit={send}>
+        {!editing && <div className="[&>div]:flex [&>div]:w-full [&>div]:gap-1"><PressedTabs label="Loại đơn">
+          {(Object.keys(KINDS) as Kind[]).filter(v => v !== 'remote' || openDays.length > 0).map(v => <button key={v} type="button" aria-pressed={type === v} disabled={busy}
+            onClick={() => { setType(v); setKind(''); setNote(''); setTimeError(''); if (v === 'remote') setForm(f => f && { ...f, start_date: openDays[0].date, end_date: openDays[0].date, ...span(openDays[0].period) }) }} className={cx('inline-flex h-full flex-1 cursor-pointer items-center justify-center rounded-md! px-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 max-sm:flex-auto max-sm:px-0.5! max-sm:text-xs', type === v ? KINDS[v].on : KINDS[v].idle)}>{KINDS[v].tab}</button>)}
+        </PressedTabs></div>}
+        <div className="grid grid-cols-2 gap-3">
+          {type === 'remote' ? <><label className={fieldLabel}>Ngày<select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.start_date} onChange={e => { const v = e.target.value; setForm(f => f && { ...f, start_date: v, end_date: v, ...span(openDays.find(g => g.date === v)?.period) }) }}>
+            {openDays.map(g => <option key={g.uuid} value={g.date}>{dayLong(g.date)}</option>)}</select></label>
+            <label className={fieldLabel}>Buổi<select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.start_period === form.end_period ? form.start_period : 'all'} onChange={e => { const v = e.target.value as Part; setForm(f => f && { ...f, ...span(v) }) }}>
+              {PARTS.filter(([p]) => { const only = openDays.find(g => g.date === form.start_date)?.period ?? 'all'; return only === 'all' || only === p }).map(([p, label]) => <option key={p} value={p}>{label}</option>)}</select></label></>
+          : !KINDS[type].today && <label className={fieldLabel}>Ngày<input type="date" className={input} required disabled={busy} value={form.start_date} onChange={e => { const v = e.target.value; setTimeError(''); setForm(f => f && { ...f, start_date: v, end_date: v }) }} /></label>}
+          {type === 'remote' ? null : KINDS[type].minutes
+            ? <label className={cx(fieldLabel, KINDS[type].today && 'col-span-2')}>{KINDS[type].minutes}<span className="relative"><input type="number" inputMode="numeric" min={1} max={480} step={1} placeholder="30" className={cx(input, 'pr-12')} required disabled={busy} value={arrive} onChange={e => { setArrive(e.target.value); setTimeError('') }} /><span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm font-normal text-ink-3">phút</span></span></label>
+            : <label className={fieldLabel}>Buổi<select className={cx(input, 'cursor-pointer')} disabled={busy} value={half ? form.start_period : 'all'}
+                onChange={e => { const v = e.target.value; setHalf(v !== 'all'); setForm(f => f && (v === 'all' ? { ...f, start_period: 'am', end_period: 'pm' } : { ...f, end_date: f.start_date, start_period: v as 'am' | 'pm', end_period: v as 'am' | 'pm' })) }}>
+                <option value="all">Cả ngày</option><option value="am">Buổi sáng</option><option value="pm">Buổi chiều</option></select></label>}
+        </div>
+        {timeError && <p role="alert" className="text-[13px] text-danger">{timeError}</p>}
+        <div className="grid gap-2"><span className="text-[13px] font-medium text-ink">Lý do</span>
+          <div role="group" aria-label="Lý do" className="flex flex-wrap gap-1.5">{KINDS[type].reasons.map(k => <button key={k} type="button" aria-pressed={kind === k} disabled={busy} onClick={() => { setKind(k); setTimeError('') }} className={cx('inline-flex h-8 cursor-pointer items-center rounded-full border px-3 text-[13px] font-medium transition-colors', kind === k ? 'border-primary bg-primary-transparent text-primary' : 'border-line-2 bg-surface text-ink-2 hover:text-ink')}>{k}</button>)}</div>
+          {kind && <textarea aria-label={kind === 'Khác' ? 'Lý do' : 'Ghi chú'} className={textarea} required={kind === 'Khác'} maxLength={1900} rows={2} placeholder={kind === 'Khác' ? 'Ghi lý do' : 'Ghi chú thêm (không bắt buộc)'} value={note} onChange={e => setNote(e.target.value)} />}
+        </div>
+        {type !== 'remote' && <label className={fieldLabel}>Người duyệt<select className={cx(input, 'cursor-pointer')} required value={approver} disabled={busy || !approvers?.approvers.length} onChange={e => setApprover(e.target.value)}>
+          {!approver && <option value="">{approvers ? 'Chưa có người duyệt' : approverError ? 'Không tải được người duyệt' : 'Đang tải…'}</option>}
+          {approvers?.approvers.map(a => <option key={a.uuid} value={a.uuid}>{a.display_name || a.employee_code} · {approvers.route === 'ceo' ? 'CEO' : 'Leader'}</option>)}
+        </select></label>}
+        <label className={fieldLabel}>Hành chính nhân sự<select className={cx(input, 'cursor-pointer')} required value={hr} disabled={busy || !approvers?.hr_followers?.length} onChange={e => setHr(e.target.value)}>
+          {!hr && <option value="">{approvers ? 'Chưa có người hành chính nhân sự' : approverError ? 'Không tải được danh sách' : 'Đang tải…'}</option>}
+          {approvers?.hr_followers?.map(a => <option key={a.uuid} value={a.uuid}>{a.display_name || a.employee_code}</option>)}
+        </select></label>
+        {approverError && <p role="alert" className="flex flex-wrap items-center gap-2 text-[13px] text-danger">{approverError}<Button size="xs" onClick={loadApprovers}>Thử lại</Button></p>}
+        {approvers && !approvers.approvers.length && <p className="text-xs text-ink-3">Liên hệ HR để cấu hình người duyệt.</p>}
+        <div className="flex justify-end gap-2 border-t border-line pt-4"><Button disabled={busy} onClick={() => { setForm(null); setEditing(null) }}>Hủy</Button><Button type="submit" variant="primary" busy={busy} disabled={(type !== 'remote' && !approver) || (!!approvers?.hr_followers?.length && !hr)}>{editing ? 'Lưu' : type === 'remote' ? 'Xác nhận' : 'Gửi đơn'}</Button></div>
       </form>
-      <LeaveList title="Lịch sử đơn của tôi" requests={visibleRequests} loading={loading} busy={busy} onReview={beginReview} onEdit={startEditing} />
-    </div>}
+    </RewardDialog>}
 
-    {view === 'review' && <LeaveList title="Ticket cần bạn xử lý" requests={visibleRequests} loading={loading} busy={busy} onReview={beginReview} reviewMode />}
+    {granting && grants && <RewardDialog size="sm" title="Cho làm remote" busy={busy} onClose={() => setGranting(false)}>
+      <div className="grid gap-4">
+        <form className="grid grid-cols-[1fr_auto] items-end gap-3 max-sm:grid-cols-1" onSubmit={grant}>
+          <label className={cx(fieldLabel, 'col-span-full')}>Nhân sự<select className={cx(input, 'cursor-pointer')} required disabled={busy} value={gPerson} onChange={e => setGPerson(e.target.value)}>{grants.people.map(p => <option key={p.code} value={p.code}>{p.name}</option>)}</select></label>
+          <div className="grid grid-cols-2 gap-3"><label className={fieldLabel}>Ngày<input type="date" className={input} required disabled={busy} min={today} value={gDate} onChange={e => setGDate(e.target.value)} /></label>
+            <label className={fieldLabel}>Buổi<select className={cx(input, 'cursor-pointer')} disabled={busy} value={gPart} onChange={e => setGPart(e.target.value as Part)}>{PARTS.map(([p, label]) => <option key={p} value={p}>{label}</option>)}</select></label></div>
+          <Button type="submit" variant="primary" busy={busy} disabled={!gPerson || !gDate}>Mở</Button>
+        </form>
+        {grants.given.length > 0 && <ul className="m-0 grid list-none gap-0 divide-y divide-line border-t border-line p-0">
+          {grants.given.map(g => <li key={g.uuid} className="flex items-center gap-3 py-2.5">
+            <Avatar name={initials(g.name)} seed={g.employee_code} size={30} />
+            <span className="grid min-w-0 flex-1"><b className="truncate text-sm font-medium text-ink">{g.name}</b><small className="text-xs text-ink-3 tabular-nums">{dayLong(g.date)} · {partLabel(g.part ?? g.period)}</small></span>
+            {g.used ? <span className="inline-flex h-6 items-center rounded-full bg-teal-50 px-2.5 text-[12px] font-semibold text-teal-800">Đã xác nhận</span> : <Button size="sm" variant="danger-soft" disabled={busy} onClick={() => void revoke(g)}>Thu hồi</Button>}
+          </li>)}
+        </ul>}
+      </div>
+    </RewardDialog>}
 
-    {reviewing && <form className="panel attendance-adjustment" onSubmit={e=>{e.preventDefault();void review(reviewing.uuid,reviewing.decision)}}><strong>{reviewing.decision==='approved'?'Duyệt đơn nghỉ':'Từ chối đơn nghỉ'}</strong><label className="adjustment-reason">Ghi chú {reviewing.decision==='rejected'?'(bắt buộc)':'(tùy chọn)'}<textarea aria-label="Ghi chú duyệt nghỉ" required={reviewing.decision==='rejected'} maxLength={2000} value={reviewNote} onChange={e=>setReviewNote(e.target.value)}/></label><button type="button" className="secondary-button" onClick={()=>setReviewing(null)}>Hủy</button><button className="primary-button" disabled={busy}>Xác nhận xử lý</button></form>}
-  </section>
-}
+    {dayForm && <RewardDialog size="sm" title={dayForm.uuid ? 'Sửa ngày nghỉ chung' : 'Thêm ngày nghỉ chung'} busy={busy} onClose={() => setDayForm(null)}>
+      <form className="grid gap-4" onSubmit={saveDay}>
+        <label className={fieldLabel}>Tên<input className={input} required maxLength={80} placeholder="Giỗ Tổ Hùng Vương" disabled={busy} value={dayForm.name} onChange={e => setDayForm(f => f && { ...f, name: e.target.value })} /></label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className={fieldLabel}>Từ ngày<input type="date" className={input} required disabled={busy} value={dayForm.start} onChange={e => startDay(e.target.value)} /></label>
+          <label className={fieldLabel}>Đến ngày<input type="date" className={input} required disabled={busy} min={dayForm.start} value={dayForm.end} onChange={e => setDayForm(f => f && { ...f, end: e.target.value })} /></label>
+          {dayCount > 0 && <p aria-live="polite" className={cx('col-span-2 m-0 text-[12.5px] font-medium tabular-nums', dayCount > MAX_SPAN ? 'text-danger' : 'text-ink-3')}>{num(dayCount)} ngày{dayCount > MAX_SPAN && `, tối đa ${MAX_SPAN} ngày`}</p>}
+        </div>
+        <div className="grid gap-2"><span className="text-[13px] font-medium text-ink">Áp dụng cho</span>
+          <div role="group" aria-label="Áp dụng cho" className="flex flex-wrap gap-1.5">{GROUPS.map(([g, label]) => { const on = dayForm.groups.includes(g)
+            return <button key={g} type="button" aria-pressed={on} disabled={busy} onClick={() => setDayForm(f => f && { ...f, groups: on ? f.groups.filter(x => x !== g) : [...f.groups, g] })} className={cx('inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors', on ? 'border-primary bg-primary-transparent text-primary' : 'border-line-2 bg-surface text-ink-2 hover:text-ink')}>{on && <AppIcon name="check" size={14} />}{label}</button> })}
+            <button type="button" aria-pressed={naming} disabled={busy} onClick={() => setNaming(v => !v)} className={cx('inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors', naming ? 'border-primary bg-primary-transparent text-primary' : 'border-line-2 bg-surface text-ink-2 hover:text-ink')}>{naming && <AppIcon name="check" size={14} />}Từng nhân sự{named.length > 0 && ` (${named.length})`}</button></div>
+          {naming && <PeoplePick all={staff} picked={dayForm.people ?? []} disabled={busy} onChange={people => setDayForm(f => f && { ...f, people })} />}
+        </div>
+        <div className="grid gap-2"><span className="text-[13px] font-medium text-ink">Cách tính</span>
+          <div className="[&>div]:flex [&>div]:w-full [&>div]:gap-1"><PressedTabs label="Cách tính">{([['credit', 'Tính công'], ['leave', 'Trừ ngày phép']] as const).map(([m, label]) => { const on = (dayForm.mode === 'leave') === (m === 'leave')
+            return <button key={m} type="button" aria-pressed={on} disabled={busy} onClick={() => { if (!on) setDayForm(f => f && { ...f, mode: m === 'leave' ? 'leave' : '1' }) }}
+              className={cx('inline-flex h-full flex-1 cursor-pointer items-center justify-center rounded-md! px-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150', on ? (m === 'leave' ? 'bg-red-100 text-red-800 ring-1 ring-red-200 font-semibold' : 'bg-sky-100 text-sky-900 ring-1 ring-sky-200 font-semibold') : 'text-ink-2 hover:text-ink')}>{label}</button> })}</PressedTabs></div>
+          {dayForm.mode !== 'leave' && <><div className="flex items-center gap-2.5">
+            <input aria-label="Số công mỗi ngày" aria-invalid={dayCredit === null} inputMode="decimal" autoComplete="off" maxLength={4} className={cx(input, 'w-20! text-center tabular-nums')} disabled={busy} value={dayForm.mode} onFocus={e => e.target.select()} onChange={e => { const v = e.target.value; setDayForm(f => f && { ...f, mode: v === 'leave' ? '' : v }) }} />
+            <span className="text-[13px] text-ink-2">công mỗi ngày</span>
+            {dayCredit !== null && dayCount > 1 && dayCount <= MAX_SPAN && <span aria-live="polite" className="ml-auto text-[12.5px] font-medium text-ink-2 tabular-nums">Cả đợt {num(Math.round(dayCredit * countedDays(dayForm.start, dayForm.end) * 10) / 10)} công, trừ CN</span>}</div>
+            {dayCredit === null && <p role="status" className="m-0 text-[12.5px] font-medium text-danger">Từ 0,1 đến 10, một số lẻ</p>}</>}
+        </div>
+        {dayError && <p role="alert" className="m-0 rounded-lg bg-danger-transparent px-3 py-2 text-[13px] font-medium text-danger">{dayError}</p>}
+        <div className="flex justify-end gap-2 border-t border-line pt-4"><Button disabled={busy} onClick={() => setDayForm(null)}>Hủy</Button><Button type="submit" variant="primary" busy={busy} disabled={dayCount > MAX_SPAN || (dayForm.mode !== 'leave' && dayCredit === null) || (!dayForm.groups.length && !named.length)}>Lưu</Button></div>
+      </form>
+    </RewardDialog>}
 
-function LeaveList({ title, requests, loading, busy, onReview, onEdit, reviewMode = false }: { title: string; requests: LeaveRequest[]; loading: boolean; busy: boolean; onReview: (uuid: string, decision: 'approved' | 'rejected') => void; onEdit?: (item: LeaveRequest) => void; reviewMode?: boolean }) {
-  return <section className="panel leave-list-panel">
-    <div className="panel-head"><div><p className="eyebrow">{reviewMode ? 'APPROVAL QUEUE' : 'REQUEST HISTORY'}</p><h3>{title}</h3></div><span className="count-pill">{requests.length}</span></div>
-    {loading ? <div className="empty-state">Đang tải đơn nghỉ…</div> : requests.length === 0 ? <div className="empty-state"><strong>Chưa có đơn nghỉ</strong><p>{reviewMode ? 'Không có đơn nào đang chờ bạn xử lý.' : 'Đơn mới sẽ xuất hiện tại đây.'}</p></div> : <div className="leave-ticket-list">{requests.map((item) => <article className="leave-ticket" key={item.uuid}>
-      <div className="leave-ticket__date"><small>{item.start_period==='am'?'Sáng':'Chiều'} → {item.end_period==='am'?'Sáng':'Chiều'}</small><strong>{formatDate(item.start_date)}</strong>{item.start_date !== item.end_date && <span>→ {formatDate(item.end_date)}</span>}</div>
-      <div className="leave-ticket__body"><div><strong>{reviewMode ? item.requester_name || item.requester_code : item.reason}</strong><span className={statusClass(item.status)}>{item.status_label}</span></div>{reviewMode && <p>{item.reason}</p>}<small>{item.review_note && `Ghi chú xử lý: ${item.review_note} · `}{item.team_name ?? 'Chưa vào Team'} · Gửi {formatDate(item.created_at.slice(0, 10))}</small></div>
-      <div className="leave-ticket__actions">{!reviewMode && item.can_edit && onEdit && <button className="secondary-button compact" disabled={busy} onClick={() => onEdit(item)}>Sửa đơn</button>}{reviewMode && item.can_review && <><button className="secondary-button compact" disabled={busy} onClick={() => onReview(item.uuid, 'rejected')}>Từ chối</button><button className="primary-button compact" disabled={busy} onClick={() => onReview(item.uuid, 'approved')}>Duyệt</button></>}</div>
-    </article>)}</div>}
+    {cancelling && (() => { const l = cancelling, own = ownRequest(l), fx = effect?.of === l.uuid ? effect.change : null; return <RewardDialog size="sm" title={`Hủy đơn ${KINDS[kindOf(l)].title.toLowerCase()}`} busy={busy} onClose={() => setCancelling(null)}>
+      <form className="grid gap-4" onSubmit={e => { e.preventDefault(); void cancel(l, why.trim()) }}>
+        <p className="text-sm text-ink-2 tabular-nums">{!own && <><b className="text-ink">{l.requester_name}</b> · </>}{when(l).join(' · ')}</p>
+        {fx && ('refund' in fx
+          ? <p className="rounded-ctl bg-success-transparent px-3 py-2.5 text-[13px] font-medium text-success">Trả lại {num(fx.refund)} ngày phép</p>
+          : <p className="rounded-ctl bg-warning-transparent px-3 py-2.5 text-[13px] font-medium text-warning">Ngày {day(l.start_date)} sẽ tính {kindOf(l) === 'late' ? 'muộn' : kindOf(l) === 'early' ? 'về sớm' : 'nghỉ'} không phép</p>)}
+        {!own && <label className={fieldLabel}>Lý do hủy<textarea data-dialog-focus className={textarea} required maxLength={300} value={why} onChange={e => setWhy(e.target.value)} /></label>}
+        <div className="flex justify-end gap-2 border-t border-line pt-4"><Button disabled={busy} onClick={() => setCancelling(null)}>Quay lại</Button><Button type="submit" variant="danger" busy={busy} disabled={!own && !why.trim()}>Hủy đơn</Button></div>
+      </form>
+    </RewardDialog> })()}
+
+    {rejecting && <RewardDialog size="sm" title="Từ chối đơn nghỉ" busy={busy} onClose={() => setRejecting(null)}>
+      <form className="grid gap-4" onSubmit={e => { e.preventDefault(); void decide(rejecting, 'rejected', why.trim()) }}>
+        <p className="text-sm text-ink-2"><b className="text-ink">{rejecting.requester_name}</b> · {when(rejecting).join(' · ')}</p>
+        <label className={fieldLabel}>Lý do từ chối<textarea data-dialog-focus className={textarea} required maxLength={2000} value={why} onChange={e => setWhy(e.target.value)} /></label>
+        <div className="flex justify-end gap-2 border-t border-line pt-4"><Button disabled={busy} onClick={() => setRejecting(null)}>Hủy</Button><Button type="submit" variant="danger" busy={busy} disabled={!why.trim()}>Từ chối</Button></div>
+      </form>
+    </RewardDialog>}
   </section>
 }

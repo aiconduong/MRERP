@@ -1,0 +1,33 @@
+/* ADR-0147 (09/12/2026): connectors of the "Mindmap ngang" view of Sơ đồ tổ chức. One soft line per child, rounded
+   at the ends like Lark/XMind; the other views have no connector inside a market. */
+@layer components {
+  .oc-kids { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding-left: 26px; }
+  .oc-kids::before { content: ''; position: absolute; left: 0; top: 50%; width: 13px; border-top: 1.5px solid var(--color-line-2); }
+  .oc-kid { position: relative; display: flex; align-items: center; padding-left: 13px; }
+  .oc-kid::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1.5px solid var(--color-line-2); }
+  .oc-kid::after { content: ''; position: absolute; left: 0; top: 50%; width: 13px; border-top: 1.5px solid var(--color-line-2); }
+  .oc-kid:first-child::before { top: 50%; border-top-left-radius: 10px; }
+  .oc-kid:last-child::before { bottom: 50%; border-bottom-left-radius: 10px; }
+  .oc-kid:first-child::after, .oc-kid:last-child::after { display: none; }
+  .oc-kid:first-child::before { border-top: 1.5px solid var(--color-line-2); width: 13px; }
+  .oc-kid:last-child::before { border-bottom: 1.5px solid var(--color-line-2); width: 13px; }
+  .oc-kid:only-child::before { top: 50%; bottom: auto; height: 0; border-left: 0; border-radius: 0; border-bottom: 0; }
+}
+
+/* User 16/12/2026: the wide views always draw their scrollbar (macOS hides overlay scrollbars). Only the WebKit
+   pseudo-elements are set: with scrollbar-color/width set, Chrome keeps the hidden overlay bar on macOS. */
+.oc-scroll::-webkit-scrollbar { height: 12px; }
+.oc-scroll::-webkit-scrollbar-track { background: var(--color-surface-2); border-radius: 999px; }
+.oc-scroll::-webkit-scrollbar-thumb { background: var(--color-ink-3); border: 3px solid var(--color-surface-2); border-radius: 999px; }
+.oc-scroll::-webkit-scrollbar-thumb:hover { background: var(--color-ink-2); }
+@supports not selector(::-webkit-scrollbar) { .oc-scroll { scrollbar-color: var(--color-ink-3) var(--color-surface-2); } }
+
+/* User 16/12/2026 ("dàn ý, mindmap ngang hay lưới thẻ khối đều quá mờ và khó nhìn"): one step darker text, borders
+   and connectors in those three views, in every look and in dark mode (tokens only). Unlayered so it beats utilities. */
+.oc-crisp .text-ink-3 { color: var(--color-ink-2); }
+.oc-crisp .text-ink-2 { color: var(--color-ink); }
+.oc-crisp .border-line, .oc-crisp .border-l, .oc-crisp .border-t, .oc-crisp .border { border-color: var(--color-line-2); }
+.oc-crisp .shadow-xs { box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink) 12%, transparent); }
+.oc-crisp .oc-kids::before, .oc-crisp .oc-kid::before, .oc-crisp .oc-kid::after { border-color: color-mix(in srgb, var(--color-ink-3) 70%, var(--color-line-2)); border-width: 2px; }
+.oc-crisp article { border-color: var(--color-line-2); }
+html:not([data-theme=dark]) .oc-crisp .bg-primary-transparent.text-primary { color: color-mix(in srgb, var(--color-primary) 82%, var(--color-ink)); }

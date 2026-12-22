@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { GoogleAdsCodes } from './GoogleAdsCodes'
 import { request } from '../../api'
+import { kitRoot } from '../ops-ui'
 
 /** ADR-0091/0096: one service-account key per Team, read through several MCCs (one card each). */
 const url = '/api/v1/crm/google/configuration/'
@@ -105,12 +106,12 @@ export function GoogleAdsPanel({ team, onChanged }: { team: string; onChanged?: 
       <label>Mã MCC<input inputMode="numeric" autoComplete="off" placeholder="123-456-7890" value={mcc} onChange={e => { setMcc(e.target.value); setFormError('') }}/></label>
       <label>File khóa JSON<input type="file" accept=".json,application/json" onChange={e => { setFile(e.target.files?.[0] ?? null); setFormError('') }}/></label>
     </div>
-    <p className="cx-muted">Khóa được mã hóa ngay trên trình duyệt và chuyển thẳng cho bộ đọc; CRM không lưu khóa.</p>
+    
     {formError && <p role="alert" className="crm-error">{formError}</p>}
     <div className="cx-actions"><button className="crm-primary" disabled={busy} onClick={() => void save()}>{busy ? 'Đang kiểm tra…' : 'Kiểm tra và lưu'}</button>{config.configured && <button disabled={busy} onClick={() => { setEditing(false); setFormError('') }}>Hủy</button>}</div>
   </div>
   if (!config.configured) return config.can_configure ? form : <p className="cx-muted">Team chưa có khóa Google Ads. CEO hoặc Leader của Team thêm khóa tại đây.</p>
-  return <div className="cx-google">
+  return <div {...kitRoot} className="tw kit-auto cx-google">
     {notice && <p role="status" className="cx-callout ok">{notice}</p>}
     {error && <p role="alert" className="crm-error">{error}</p>}
     {config.can_configure && <div className="cx-actions"><button onClick={() => { setEditing(v => !v); setConfirm(''); setNotice('') }}>Đổi khóa</button>{config.can_restore && <button onClick={() => { setConfirm('restore'); setNotice('') }}>Quay lại khóa trước</button>}<button onClick={() => void refresh()} disabled={busy}>Làm mới tài khoản</button><button onClick={() => { setConfirm('remove'); setNotice('') }}>Xóa khóa</button></div>}

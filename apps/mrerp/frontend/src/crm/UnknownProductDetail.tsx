@@ -2,6 +2,9 @@ import { Fragment, useEffect, useState } from 'react'
 import { request } from '../api'
 import { sheetMoney } from './crm-api'
 import { OrderOverlay } from './OrderOverlay'
+import { AppIcon } from '../components/AppIcon'
+import { Button, Skeleton, control } from '../ui/kit'
+import { cx } from '../ui/tw'
 
 // What sits in "Chưa xác định sản phẩm": grouped by the product written on the order / campaign,
 // with a plain reason, so accounting can reconcile it against the report row.
@@ -47,38 +50,43 @@ export function UnknownProductDetail({ query, onClose, onAssigned }: { query: st
   }
   const part = data ? data[tab] : null
   const toggle = (k: string) => setOpen(v => { const n = new Set(v); if (n.has(k)) n.delete(k); else n.add(k); return n })
-  return <OrderOverlay title="Chưa xác định sản phẩm" onClose={onClose} wide>
-    <div className="unknown-product">
-      {error && <p role="alert" className="crm-error">{error}</p>}
-      {!data && !error && <p role="status">Đang tải chi tiết…</p>}
-      {notice && <p role="status" className="unknown-note">{notice}</p>}
+  const th = 'sticky top-0 z-[1] h-9 border-b border-line bg-surface-2 px-3 text-left align-middle text-[11px] font-medium whitespace-nowrap text-ink-2'
+  const td = 'border-b border-line px-3 py-2 align-middle text-[13px] text-ink-2'
+  const num = 'text-right tabular-nums whitespace-nowrap'
+  const tag = { err: 'bg-danger-transparent text-danger', warn: 'bg-warning-transparent text-warning', gray: 'bg-surface-2 text-ink-2 ring-1 ring-inset ring-line' }
+  const fact = (label: string, value: string) => <div className="grid gap-1 rounded-xl border border-line bg-surface px-3.5 py-2.5 shadow-xs"><small className="text-xs text-ink-3">{label}</small><strong className="text-[17px] leading-tight font-semibold tracking-tight text-ink tabular-nums">{value}</strong></div>
+  return <OrderOverlay title="Chưa xác định sản phẩm" onClose={onClose} wide kit>
+    <div className="unknown-product grid gap-3 p-5 max-sm:p-4">
+      {error && <p role="alert" className="rounded-ctl border border-danger/20 bg-danger-transparent px-3.5 py-2 text-[13px] text-danger">{error}</p>}
+      {!data && !error && <div role="status" className="grid gap-2"><span className="text-[13px] text-ink-3">Đang tải chi tiết…</span><div className="grid grid-cols-3 gap-2.5 max-sm:grid-cols-1">{[0, 1, 2].map(i => <Skeleton key={i} className="h-16 rounded-xl"/>)}</div><Skeleton className="h-40 rounded-xl"/></div>}
+      {notice && <p role="status" className="unknown-note rounded-ctl border border-success/20 bg-success-transparent px-3.5 py-2 text-[13px] text-success">{notice}</p>}
       {data && part && <>
-        <div className="unknown-summary">
-          <div><small>Đơn chưa gán sản phẩm</small><strong>{data.sales.count} đơn · {sheetMoney(data.sales.amount)}</strong></div>
-          <div><small>CPQC chưa gán sản phẩm</small><strong>{sheetMoney(data.costs.amount)}</strong></div>
-          <div><small>Nhóm cần xử lý</small><strong>{data.sales.groups.length + data.costs.groups.length} nhóm</strong></div>
-          <button onClick={() => download(data)}>Tải Excel</button>
+        <div className="unknown-summary grid grid-cols-[repeat(3,minmax(0,1fr))_auto] items-center gap-2.5 max-sm:grid-cols-1">
+          {fact('Đơn chưa gán sản phẩm', `${data.sales.count} đơn · ${sheetMoney(data.sales.amount)}`)}
+          {fact('CPQC chưa gán sản phẩm', sheetMoney(data.costs.amount))}
+          {fact('Nhóm cần xử lý', `${data.sales.groups.length + data.costs.groups.length} nhóm`)}
+          <Button icon="download" size="sm" onClick={() => download(data)}>Tải Excel</Button>
         </div>
-        <div className="wc-tabs" role="tablist" aria-label="Phần chưa xác định">
-          <button role="tab" aria-pressed={tab === 'sales'} aria-selected={tab === 'sales'} onClick={() => setTab('sales')}>Doanh số ({data.sales.count} đơn)</button>
-          <button role="tab" aria-pressed={tab === 'costs'} aria-selected={tab === 'costs'} onClick={() => setTab('costs')}>CPQC ({data.costs.count} campaign)</button>
+        <div className="inline-flex h-9 w-max max-w-full items-center gap-0.5 rounded-ctl border border-line bg-surface-2 p-0.5" role="tablist" aria-label="Phần chưa xác định">
+          {([['sales', `Doanh số (${data.sales.count} đơn)`], ['costs', `CPQC (${data.costs.count} campaign)`]] as const).map(([key, text]) =>
+            <button key={key} role="tab" aria-pressed={tab === key} aria-selected={tab === key} onClick={() => setTab(key)} className={cx('inline-flex h-full cursor-pointer items-center rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-colors', tab === key ? 'bg-surface text-ink shadow-xs ring-1 ring-line' : 'text-ink-2 hover:text-ink')}>{text}</button>)}
         </div>
-        <div className="table-wrap"><table className="unknown-groups">
-          <thead><tr><th>{tab === 'sales' ? 'Sản phẩm ghi trên đơn' : 'Sản phẩm đọc từ tên campaign'}</th><th>Lý do</th><th className="number">{tab === 'sales' ? 'Số đơn' : 'Campaign'}</th><th className="number">{tab === 'sales' ? 'Doanh số (90%)' : 'CPQC'}</th></tr></thead>
+        <div className="overflow-auto rounded-xl border border-line"><table className="unknown-groups w-full min-w-[640px] border-separate border-spacing-0">
+          <thead><tr><th className={th}>{tab === 'sales' ? 'Sản phẩm ghi trên đơn' : 'Sản phẩm đọc từ tên campaign'}</th><th className={th}>Lý do</th><th className={cx(th, 'text-right')}>{tab === 'sales' ? 'Số đơn' : 'Campaign'}</th><th className={cx(th, 'text-right')}>{tab === 'sales' ? 'Doanh số (90%)' : 'CPQC'}</th></tr></thead>
           <tbody>{part.groups.map((g, i) => { const k = `${tab}-${i}`, expanded = open.has(k); return <Fragment key={k}>
-            <tr className="unknown-group"><td><button className="wc-toggle" aria-expanded={expanded} onClick={() => toggle(k)}>{g.raw || '(trống)'}</button>
-              {assigning === k && <div className="unknown-assign"><select aria-label={`Gán ${g.raw} vào sản phẩm`} value={product} onChange={e => setProduct(e.target.value)}><option value="">Chọn sản phẩm…</option>{data.products.map(p => <option key={p.uuid} value={p.uuid}>{p.name}</option>)}</select><button className="crm-primary" disabled={!product || busy} onClick={() => void assign(g)}>{busy ? 'Đang gán…' : 'Gán'}</button><button onClick={() => setAssigning('')}>Hủy</button></div>}</td>
-              <td><span className={`cpqc-tag ${tone(g.reason_code)}`}>{g.reason}</span>{g.assignable && data.can_assign && assigning !== k && <button className="wc-link" onClick={() => { setAssigning(k); setProduct('') }}>Gán vào sản phẩm…</button>}</td>
-              <td className="number">{g.count || '—'}</td><td className="number">{sheetMoney(g.amount)}{g.gross && <small>Giá đơn {sheetMoney(g.gross)}</small>}</td></tr>
-            {expanded && g.rows.map((r, j) => <tr key={j} className="unknown-row"><td><code>{r.label}</code>{r.detail && <small>{r.detail}</small>}</td><td>{[r.employee, r.date].filter(Boolean).join(' · ') || '—'}</td><td></td><td className="number">{sheetMoney(r.amount)}</td></tr>)}
+            <tr className="unknown-group bg-surface-2/60"><td className={cx(td, 'font-semibold text-ink')}><button className="inline-flex cursor-pointer items-center gap-1.5 text-left font-semibold text-ink hover:text-primary" aria-expanded={expanded} onClick={() => toggle(k)}><span className={cx('text-ink-3 transition-transform', expanded && 'rotate-90')} aria-hidden="true"><AppIcon name="chevronRight" size={14}/></span>{g.raw || '(trống)'}</button>
+              {assigning === k && <div className="unknown-assign mt-2 flex flex-wrap items-center gap-1.5 font-normal"><select aria-label={`Gán ${g.raw} vào sản phẩm`} value={product} onChange={e => setProduct(e.target.value)} className={cx(control, 'h-8 w-auto min-w-[200px] cursor-pointer text-[13px]')}><option value="">Chọn sản phẩm…</option>{data.products.map(p => <option key={p.uuid} value={p.uuid}>{p.name}</option>)}</select><Button variant="primary" size="sm" disabled={!product || busy} onClick={() => void assign(g)}>{busy ? 'Đang gán…' : 'Gán'}</Button><Button size="sm" variant="ghost" onClick={() => setAssigning('')}>Hủy</Button></div>}</td>
+              <td className={td}><span className={cx('inline-flex h-[22px] items-center rounded-full px-2 text-xs font-medium', tag[tone(g.reason_code) as keyof typeof tag])}>{g.reason}</span>{g.assignable && data.can_assign && assigning !== k && <button className="ml-2 cursor-pointer text-[13px] font-medium text-primary hover:underline" onClick={() => { setAssigning(k); setProduct('') }}>Gán vào sản phẩm…</button>}</td>
+              <td className={cx(td, num)}>{g.count || '—'}</td><td className={cx(td, num, 'font-medium text-ink')}>{sheetMoney(g.amount)}{g.gross && <small className="block text-xs font-normal text-ink-3">Giá đơn {sheetMoney(g.gross)}</small>}</td></tr>
+            {expanded && g.rows.map((r, j) => <tr key={j} className="unknown-row"><td className={cx(td, 'pl-9')}><code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs text-ink">{r.label}</code>{r.detail && <small className="mt-0.5 block text-xs text-ink-3">{r.detail}</small>}</td><td className={td}>{[r.employee, r.date].filter(Boolean).join(' · ') || '—'}</td><td className={td}></td><td className={cx(td, num)}>{sheetMoney(r.amount)}</td></tr>)}
           </Fragment> })}</tbody>
-          <tfoot><tr><th colSpan={2}>Tổng</th><th className="number">{part.count}</th><th className="number">{sheetMoney(part.amount)}</th></tr></tfoot>
-        </table></div>
-        {!part.groups.length && <p className="empty">Không có khoản nào chưa xác định.</p>}
-        <p className={part.matches ? 'unknown-check ok' : 'unknown-check err'}>{part.matches
+          <tfoot><tr><th colSpan={2} className="h-10 bg-surface-2 px-3 text-left text-[13px] font-semibold text-ink">Tổng</th><th className={cx('h-10 bg-surface-2 px-3 text-[13px] font-semibold text-ink', num)}>{part.count}</th><th className={cx('h-10 bg-surface-2 px-3 text-[13px] font-semibold text-ink', num)}>{sheetMoney(part.amount)}</th></tr></tfoot>
+        </table>
+        {!part.groups.length && <p className="px-4 py-8 text-center text-[13px] text-ink-3">Không có khoản nào chưa xác định.</p>}</div>
+        <p className={cx(part.matches ? 'unknown-check ok border-success/20 bg-success-transparent text-success' : 'unknown-check err border-danger/20 bg-danger-transparent text-danger', 'rounded-ctl border px-3.5 py-2 text-[13px] font-semibold')}>{part.matches
           ? `✓ Tổng khớp dòng “Chưa xác định sản phẩm”: ${sheetMoney(tab === 'sales' ? data.report.value : data.report.ad_cost)}`
           : `Chưa khớp với dòng trên bảng (${sheetMoney(tab === 'sales' ? data.report.value : data.report.ad_cost)}). Tải lại bảng rồi mở lại.`}</p>
-        {tab === 'sales' && <small className="unknown-hint">Doanh số hiển thị 90% như bảng Tổng hợp sản phẩm; “Giá đơn” là giá trị gốc của đơn.</small>}
+        
       </>}
     </div>
   </OrderOverlay>

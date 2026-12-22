@@ -3,6 +3,7 @@ import { request } from '../api'
 import { type TokenPermissions } from './FacebookTokenConfiguration'
 import { AddAdAccounts } from './AddAdAccounts'
 import { CpqcTokenBoxes, type TokenInfo, type TokenPerms } from './CpqcTokenBoxes'
+import { kitRoot } from './ops-ui'
 
 // ADR-0080: the Team's CPQC source (shared token or the Team's own token). The token itself never reaches the browser;
 // the "token" line shows a prefix of the source revision fingerprint only.
@@ -79,7 +80,7 @@ export function CpqcSourcePanel({ team }: { team: string }) {
   const tokens: TokenInfo[] = data?.tokens?.length ? data.tokens : src?.configured ? [{ id: null, label: 'Token 1', fingerprint: src.fingerprint,
     accounts: accounts.length, checked_at: src.checked_at, status: 'unknown', identity: src.identity, businesses: src.businesses }] : []
   const several = tokens.length > 1
-  return <section className="wc-section cpqc-source" aria-labelledby="cpqc-source-title">
+  return <section {...kitRoot} className="tw kit-auto wc-section cpqc-source" aria-labelledby="cpqc-source-title">
     <div className="wc-section-head"><h2 id="cpqc-source-title">CPQC · Nguồn</h2></div>
     {error && <p role="alert" className="crm-error">{error}</p>}
     {notice && <p role="status" className="cpqc-note">{notice}</p>}

@@ -16,6 +16,9 @@ test('the CRM account button stacks name and role, and its menus are not covered
     return route.fulfill({ json: {} })
   })
   await page.goto(`/crm/reports?tab=sales&team=${T}`)
+  // Dreams shell (local branch): Báo cáo opens with the menu folded to icons; unfold it so the name and role show.
+  const unfold = page.getByRole('button', { name: 'Mở rộng menu CRM' })
+  if (await unfold.isVisible()) await unfold.click()
   const account = page.getByRole('button', { name: /Tài khoản của Administrator/ })
   const [name, role] = await Promise.all([account.locator('strong').boundingBox(), account.locator('small').boundingBox()])
   expect(role!.y).toBeGreaterThanOrEqual(name!.y + name!.height - 1)          // role on its own line, not "AdministratorCEO"
@@ -30,6 +33,6 @@ test('the CRM account button stacks name and role, and its menus are not covered
   expect(await uncovered('#user-popover')).toBe(true)
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Cài đặt' }).click()
-  await settled('.crm-account .settings-popover')
-  expect(await uncovered('.crm-account .settings-popover')).toBe(true)
+  await settled('#settings-popover')
+  expect(await uncovered('#settings-popover')).toBe(true)
 })

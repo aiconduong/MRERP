@@ -1,0 +1,104 @@
+/* Dreams ERP template skin for every module (local branch only, never shipped). Loaded after everything else:
+   it re-points the shared theme tokens and the module palettes at the template colours, and gives the shared
+   controls (buttons, fields, tables, alerts) the template shapes. Module layouts are untouched. */
+:root, .crm-app { --font: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif; }
+:root:not([data-theme=dark]), :root:not([data-theme=dark]) .crm-app {
+  --accent: var(--color-primary); --accent-soft: var(--color-primary-transparent); --focus: var(--color-primary);
+  --ink: #101828; --ink-2: #344054; --muted: #667085; --faint: #98A2B3;
+  --line: #EAECF0; --line-2: #D0D5DD; --border: #EAECF0;
+  --paper: #fff; --mineral: #F2F4F7; --head-bg: #F9FAFB; --sel-bg: var(--color-primary-transparent); --hover: #F2F4F7; --nav: #fff; --side: #fff;
+  --thread: #1E293B; --carbon: #1E293B; --yellow: var(--color-primary); --lime: var(--color-primary); --green: #059669; --mint: #ECF5F1;
+  --pos: #059669; --pos-bg: #ECF5F1; --neg: #B91C1C; --neg-bg: #FCECEA; --warn: #D97706; --warn-bg: #FDF3EC; --danger: #B91C1C;
+}
+:root:not([data-theme=dark]) body { background: var(--color-canvas); color: #475467; }
+body { font-size: 14px; line-height: 1.5; }
+
+/* module palettes */
+:root:not([data-theme=dark]) .fd {
+  --font: 'Geist', system-ui, sans-serif; --fd-num: 'Geist', system-ui, sans-serif;
+  --fd-ink: #101828; --fd-ink2: #344054; --fd-muted: #667085; --fd-yellow: var(--color-primary);
+  --fd-surface: #fff; --fd-soft: #F2F4F7; --fd-line: #EAECF0; --fd-seg: #EEF2F6; --fd-on: #1E293B; --fd-on-ink: #fff;
+  --fd-shadow: 0 4px 4px rgba(16,24,40,.06); --fd-pop: 0 16px 40px -8px rgba(16,24,40,.18);
+  --fd-board: #fff; --fd-board-ink: #101828; --fd-board-muted: #667085; --fd-board-line: #EAECF0; --fd-ochre: #D97706;
+  --accent: var(--color-primary); --accent-soft: var(--color-primary-transparent); --focus: var(--color-primary);
+}
+:root:not([data-theme=dark]) .rewards-store {
+  --rw-ink: #101828; --rw-muted: #667085; --rw-line: #EAECF0; --rw-surface: #fff; --rw-soft: #F9FAFB; --rw-seg: #EEF2F6;
+  --rw-yellow: var(--color-primary); --rw-yellow-soft: var(--color-primary-transparent); --rw-ochre: #D97706;
+}
+:root:not([data-theme=dark]) .pp { --pp-radius: 10px; --pp-shadow: 0 4px 4px rgba(16,24,40,.06); }
+:root:not([data-theme=dark]) .rq { --rq-ok: #059669; --rq-ok-bg: #ECF5F1; --rq-warn: #D97706; --rq-warn-bg: #FDF3EC; --rq-bad-bg: #FCECEA; --rq-wash: #F2F4F7; --rq-field: #EAECF0; }
+:root:not([data-theme=dark]) .task-workspace { --task-hover: #F2F4F7; --task-danger: #B91C1C; }
+:root:not([data-theme=dark]) .cx-workspace { --cx-sunk: #F9FAFB; --cx-accent: var(--color-primary); --cx-accent-bg: var(--color-primary-transparent); }
+:root:not([data-theme=dark]) .wrg { --wrg-line: #EAECF0; --wrg-muted: #667085; }
+
+/* headings: template titles are semibold Geist, never condensed or uppercase display type */
+:where(.dx-app .workspace, .dx-crm main) :where(h1, h2, h3):not(.tw *) { font-family: var(--font) !important; letter-spacing: -.01em !important; text-transform: none !important; color: #101828; }
+:where(.dx-app .workspace, .dx-crm main) h1:not(.tw *) { font-weight: 600 !important; }
+
+/* buttons */
+.primary-button, .crm-primary, button.primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 14px;
+  border: 1px solid var(--color-primary) !important; border-radius: 8px !important; background: var(--color-primary) !important; color: var(--on-primary, #fff) !important;
+  font: 500 14px/1 var(--font) !important; letter-spacing: 0 !important; text-transform: none !important; box-shadow: 0 1px 2px rgba(16,24,40,.05) !important;
+}
+.primary-button:hover:not(:disabled), .crm-primary:hover:not(:disabled), button.primary:hover:not(:disabled) { background: var(--color-primary-hover) !important; border-color: var(--color-primary-hover) !important; }
+:root:not([data-theme=dark]) .secondary-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 14px;
+  border: 1px solid #D0D5DD !important; border-radius: 8px !important; background: #fff !important; color: #344054 !important;
+  font: 500 14px/1 var(--font) !important; letter-spacing: 0 !important; text-transform: none !important; box-shadow: 0 1px 2px rgba(16,24,40,.05) !important;
+}
+:root:not([data-theme=dark]) .secondary-button:hover:not(:disabled) { background: #F9FAFB !important; border-color: #D0D5DD !important; }
+.primary-button:disabled, .crm-primary:disabled, .secondary-button:disabled { opacity: .55; cursor: not-allowed; }
+.text-button, .performance-text-button { color: var(--color-primary-ink, var(--color-primary)) !important; font-weight: 500; }
+:where(.danger, .task-danger, .rq-danger, .mc-danger) { color: #B91C1C; }
+
+/* fields (zero specificity: module sizes still win, colours/radius follow the template) */
+:root:not([data-theme=dark]) :where(.dx-app, .dx-crm, .login-shell) :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), select, textarea):not(.tw *) {
+  border: 1px solid #D0D5DD; border-radius: 8px; background-color: #fff; color: #101828; box-shadow: 0 1px 2px rgba(16,24,40,.05);
+}
+:where(.dx-app, .dx-crm, .login-shell) :where(input, select, textarea):not(.tw *):focus-visible { outline: none; border-color: var(--color-primary) !important; box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 14%, transparent) !important; }
+:where(.dx-app, .dx-crm) ::placeholder { color: #98A2B3; }
+:where(.dx-app, .dx-crm, .login-shell) { accent-color: var(--color-primary); }
+:where(.dx-app, .dx-crm) :where(button, a, [tabindex]):focus-visible { outline-color: var(--color-primary); }
+
+/* tables */
+:where(.dx-app .workspace, .dx-crm main) :where(table):not(.tw *) { border-color: #EAECF0; }
+:where(.dx-app .workspace, .dx-crm main) :where(th):not(.tw *) { color: #101828; font-weight: 600; }
+:where(.dx-app .workspace, .dx-crm main) :where(td):not(.tw *) { border-color: #EAECF0; }
+:where(.dx-app .workspace, .dx-crm main) :where(.table-wrap):not(.tw *) { border-color: #EAECF0; border-radius: 8px; }
+
+/* cards and panels */
+:where(.dx-app .workspace) :where(.panel, .settings-card, .state-panel, .login-card) { border-color: #EAECF0; border-radius: 12px; box-shadow: 0 1px 3px rgba(16,24,40,.06), 0 1px 2px -1px rgba(16,24,40,.04); }
+
+/* alerts and status pills: soft template colours */
+.alert { border-radius: 8px !important; }
+:root:not([data-theme=dark]) .alert--error { background: #FCECEA !important; border-color: #F3C9C4 !important; color: #B91C1C !important; }
+:root:not([data-theme=dark]) .alert--success { background: #ECF5F1 !important; border-color: #C7E2D4 !important; color: #059669 !important; }
+:root:not([data-theme=dark]) .status--official { background: #ECF5F1 !important; color: #059669 !important; }
+:root:not([data-theme=dark]) .status--probation { background: #FDF3EC !important; color: #D97706 !important; }
+
+/* popovers and dialogs */
+.chrome-popover, .settings-popover { border-color: #EAECF0 !important; border-radius: 8px !important; box-shadow: 0 16px 40px -8px rgba(16,24,40,.18) !important; }
+
+/* page headings sit at the template size (titles 20px; the bar above already names the page) */
+.dx-app .workspace h1:not(.tw h1) { font-size: 20px !important; line-height: 1.3 !important; }
+.dx-crm main h1 { font-size: 20px !important; line-height: 1.3 !important; }
+.dx-app .workspace :where(details > summary) { border-radius: 8px; }
+
+/* white cards on the light page, as in the template */
+:root:not([data-theme=dark]) .task-ledger { background: #fff; border: 1px solid #EAECF0; border-radius: 12px; box-shadow: 0 1px 3px rgba(16,24,40,.06), 0 1px 2px -1px rgba(16,24,40,.04); overflow: hidden; }
+:root:not([data-theme=dark]) .task-empty { background: #fff !important; }
+:root:not([data-theme=dark]) .task-more > summary { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid #EAECF0; border-radius: 8px; background: #fff; color: #101828; font-weight: 500; cursor: pointer; }
+.dx-app .workspace h2:not(.tw h2), .dx-crm main h2:not(.tw h2) { font-size: min(18px, 1em + 4px) !important; font-weight: 600 !important; line-height: 1.35 !important; }
+.dx-app .workspace h3:not(.tw h3), .dx-crm main h3:not(.tw h3) { font-weight: 600 !important; }
+.dx-app .workspace h3:not(.tw h3) { font-size: min(16px, 1em + 2px) !important; line-height: 1.4 !important; }
+.profile-hero dd { font-size: 18px !important; font-weight: 600 !important; color: #101828; }
+.avatar--xl { background: var(--color-primary) !important; color: var(--on-primary, #fff) !important; border-radius: 50% !important; }
+.settings-workspace input[type=checkbox] { accent-color: var(--color-primary); }
+
+/* dark theme: the template's dark teal and quiet secondary buttons */
+[data-theme=dark], [data-theme=dark] .crm-app { --accent: #5EB5AC; --accent-soft: #1E3533; --focus: #5EB5AC; }
+[data-theme=dark] .secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid #2F3338 !important; border-radius: 8px !important; background: transparent !important; color: #D5DCE6 !important; font: 500 14px/1 var(--font) !important; text-transform: none !important; box-shadow: none !important; }
+[data-theme=dark] .secondary-button:hover:not(:disabled) { background: #22262a !important; }
+[data-theme=dark] body:has(.dx-app), [data-theme=dark] .dx-app, [data-theme=dark] body:has(.dx-crm), [data-theme=dark] .crm-app.dx-crm { background: var(--color-canvas); }

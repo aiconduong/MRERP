@@ -1,0 +1,80 @@
+/* Dreams ERP template frame (local branch only). Plain CSS, loaded last: it has to beat the old unlayered rules for
+   the pieces the new shell still reuses (product switcher, account menu, gear, bell) and for <main class="workspace">. */
+:root, .crm-app { --font: 'Geist', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
+html, body { font-family: var(--font); }
+:root:not([data-theme=dark]) body:has(.dx-app), :root:not([data-theme=dark]) .dx-app { background: var(--color-canvas); }
+:root:not([data-theme=dark]) .dx-app { --ink: var(--color-title); --muted: var(--color-default); --line: var(--color-border-color); }
+[data-theme=dark] body:has(.dx-app) { background: var(--color-canvas); }
+
+/* page area beside the floating menu */
+.dx-app > .workspace { grid-column: auto; margin: 0; max-width: none; width: auto; min-width: 0; min-height: calc(100vh - 68px); padding: 20px 12px 40px; }
+@media (min-width: 1024px) {
+  .dx-app > .workspace { margin-left: 254px; padding: 20px 12px 40px 12px; }
+  .dx-app > .workspace.dx-main--rail { margin-left: 68px; }
+}
+
+/* product switcher inside the logo row */
+.dx-sidebar .ps { position: relative; width: 100%; margin: 0; padding: 0; border: 0; }
+.dx-sidebar .ps-trigger { display: flex; align-items: center; gap: 10px; width: 100%; height: 40px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--color-title); text-align: left; }
+.dx-sidebar .ps-trigger:hover, .dx-sidebar .ps--open .ps-trigger { background: var(--color-light); }
+.dx-sidebar .product-brand img { width: 30px; height: 30px; flex: none; border-radius: 50%; border: 0; box-shadow: none; }
+.dx-sidebar .ps-name { display: grid; line-height: 1.15; min-width: 0; flex: 1; }
+.dx-sidebar .ps-name strong { font: 700 15px var(--font) !important; letter-spacing: 0 !important; color: var(--color-title); }
+.dx-sidebar .ps-name small { font: 500 12px var(--font); color: var(--color-gray-500); }
+.dx-sidebar .ps-trigger > .app-icon { color: var(--color-gray-400); }
+.dx-rail .dx-sidebar .ps-name, .dx-rail .dx-sidebar .ps-trigger > .app-icon:last-child { display: none; }
+.dx-rail .dx-sidebar .ps-trigger { justify-content: center; padding: 0; }
+.dx-sidebar .ps-menu { position: absolute; z-index: 90; top: 46px; left: 0; width: 232px; padding: 6px; border: 1px solid var(--color-border-color); border-radius: 6px; background: #fff; box-shadow: var(--shadow-lg); }
+.dx-sidebar .ps-item { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 6px; color: var(--color-gray-900); text-decoration: none; }
+.dx-sidebar .ps-item:hover { background: var(--color-light); }
+.dx-sidebar .ps-item span { display: grid; flex: 1; }
+.dx-sidebar .ps-item b { font-weight: 600; font-size: 14px; }
+.dx-sidebar .ps-item small { color: var(--color-gray-500); font-size: 12px; }
+.dx-sidebar .ps-item--current { color: var(--color-primary-ink, var(--color-primary)); }
+
+.dx-nav-item > .app-icon { flex: none; }
+.dx-nav-item:focus-visible, .dx-icon-btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+
+/* account card at the foot of the menu, opening upward */
+.dx-user .user-menu { display: block; position: relative; }
+.dx-user .product-user { display: flex; align-items: center; gap: 10px; width: 100%; height: 46px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--color-title); text-align: left; }
+.dx-user .product-user:hover, .dx-user .product-user[aria-expanded=true] { background: var(--color-light); }
+.dx-user .product-user .avatar { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--color-primary); color: var(--on-primary, #fff); font: 600 12px var(--font); }
+.dx-user .product-user > span:not(.avatar) { display: grid; min-width: 0; flex: 1; line-height: 1.25; }
+.dx-user .product-user strong { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.dx-user .product-user small { color: var(--color-gray-500); font-size: 12px; }
+.dx-user .chrome-popover { top: auto; bottom: 52px; left: 0; right: auto; width: 226px; }
+.dx-rail .dx-user .product-user > span:not(.avatar), .dx-rail .dx-user .product-user > .app-icon { display: none; }
+.dx-rail .dx-user .product-user { justify-content: center; padding: 0; }
+
+/* topbar icon buttons: white bordered squares as in the template */
+.dx-topbar .chrome-icon-button { width: 36px; height: 36px; border: 1px solid var(--color-border-color); border-radius: 6px; background: #fff; color: var(--color-gray-900); }
+.dx-topbar .chrome-icon-button:hover, .dx-topbar .chrome-icon-button[aria-expanded="true"] { border-color: var(--color-border-color); background: var(--color-light); color: var(--color-title); }
+.dx-topbar .chrome-icon-button .app-icon { width: 18px; height: 18px; }
+.dx-topbar .chrome-popover { top: 46px; border-color: var(--color-border-color); border-radius: 6px; box-shadow: var(--shadow-lg); }
+.dx-topbar .notification-badge { background: var(--color-danger); color: #fff; }
+.dx-topbar .debug-role-switcher { height: 36px; border: 1px solid var(--color-border-color); border-radius: 6px; background: #fff; color: var(--color-title); }
+
+[data-theme=dark] .dx-topbar .chrome-icon-button { background: transparent; color: var(--color-gray-900); }
+[data-theme=dark] .dx-sidebar .ps-menu { background: #1A1A1A; }
+.dx-sidebar .ps-name strong, .dx-sidebar .ps-name small { display: block !important; }
+
+/* CRM: same frame; the old .shell grid only holds <main> now */
+:root:not([data-theme=dark]) body:has(.dx-crm), :root:not([data-theme=dark]) .crm-app.dx-crm { background: var(--color-canvas); }
+.crm-app.dx-crm .shell { display: block; max-width: none; width: auto; margin: 0; }
+.crm-app.dx-crm.crm-reports-compact .shell { display: grid; grid-template-columns: minmax(0, 1fr); }
+.crm-app.dx-crm .shell > main { padding-top: 16px; }
+@media (min-width: 1024px) {
+  .crm-app.dx-crm .shell { margin-left: 254px; margin-right: 0; }
+  .crm-app.dx-crm.dx-rail .shell { margin-left: 68px; }
+}
+.dx-crm .dx-nav-item { color: var(--color-gray-900); }
+.dx-crm .dx-nav-item[aria-current=page], .dx-crm .dx-nav-item:hover { color: #fff; }
+.dx-crm .dx-sidebar .crm-history { margin-top: 12px; }
+.crm-reports-compact:has(.report-focused) .dx-topbar, .crm-reports-compact:has(.report-focused) .dx-sidebar { visibility: hidden; }
+.dx-topbar .dx-title { margin: 0; font: 600 16px/1.3 var(--font) !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--color-title); }
+.dx-topbar .dx-icon-btn[aria-pressed] { width: 36px; height: 36px; padding: 0; border: 0 !important; border-radius: 50% !important; background: #F3F4F6 !important; color: #2F3A4B !important; }
+.dx-topbar .dx-icon-btn[aria-pressed]:hover { background: #EEF2F6 !important; }
+.dx-topbar .dx-icon-btn svg { width: 18px !important; height: 18px !important; flex: none; }
+.dx-crm .dx-nav-item svg, .dx-crm .dx-logo img { flex: none; }
+[data-theme=dark] .dx-topbar .dx-icon-btn[aria-pressed] { background: #24272b !important; color: #A7B2C2 !important; }

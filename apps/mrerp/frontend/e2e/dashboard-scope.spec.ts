@@ -14,12 +14,9 @@ test('Bảng tin tách bài toàn công ty và bài gửi riêng theo persona (T
   await page.getByLabel('Nội dung bài viết').fill(companyText)
   await page.getByRole('button', { name: 'Đăng bài' }).click()
   await expect(page.getByRole('article').filter({ hasText: companyText })).toBeVisible()
-  await page.getByRole('button', { name: 'Bạn muốn chia sẻ gì với mọi người?' }).click()
-  await page.getByLabel('Nội dung bài viết').fill(directText)
-  await page.getByRole('button', { name: 'Toàn công ty' }).click()  // 04/12/2026: grouped recipient dropdown
-  await page.getByLabel('Tìm người nhận').fill('Nguyễn Minh Anh')
-  await page.getByRole('listbox', { name: 'Người nhận' }).getByRole('option', { name: /Nguyễn Minh Anh/ }).click()
-  await page.keyboard.press('Escape')
+  await page.getByPlaceholder(/Thông báo, cập nhật/).fill(directText)
+  await page.getByLabel('Toàn công ty').uncheck()
+  await page.getByRole('checkbox', { name: /^Nguyễn Minh Anh\b/ }).check()
   await page.getByRole('button', { name: 'Đăng bài' }).click()
   await expect(page.getByRole('article').filter({ hasText: directText })).toBeVisible()
 

@@ -1,99 +1,25 @@
-/* "Mới" view of Báo cáo chi phí (ReportOverview.tsx). Money is written in full đồng, so cells are right-aligned
-   and week cells stack the amount over its %CPQC. Only %CPQC and status carry colour. */
-.crm-app .ro{--ro-accent:var(--accent,#2563eb);--ro-soft:var(--accent-soft,#e9f0ff);--ro-g:var(--pos,#067647);--ro-g-bg:var(--pos-bg,#e3f5ea);--ro-w:var(--warn,#b54708);--ro-w-bg:var(--warn-bg,#fdecc8);--ro-b:var(--neg,#b42318);--ro-b-bg:var(--neg-bg,#fde5e2);--ro-head:var(--head-bg,#f1f3f6);--ro-line2:#edf0f3;display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
-.crm-app .ro-strip{display:flex;align-items:center;gap:26px;margin:0;padding:7px 12px;background:var(--ro-head);border-top:1px solid var(--line);font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
-.crm-app .ro-strip b{margin-left:6px;font-size:14px;font-weight:700;color:var(--ink)}
-.crm-app .ro-tally{margin-left:auto;display:flex;gap:6px}
-.crm-app .ro-wrap{flex:1;min-height:260px;height:calc(100dvh - 250px);overflow:auto;border-top:1px solid var(--line);background:#fff}
-.crm-app .ro[data-view=products] .ro-wrap{height:calc(100dvh - 440px);min-height:220px}
-.crm-app .ro table{width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums;font-size:12.5px}
-.crm-app .ro th,.crm-app .ro td{height:36px;padding:3px 10px;border-bottom:1px solid var(--ro-line2);text-align:right;white-space:nowrap;font-weight:400;color:var(--ink);background:#fff}
-.crm-app .ro thead th{position:sticky;top:0;z-index:2;height:34px;background:var(--ro-head);color:var(--muted);font-size:11px;font-weight:600;border-bottom:1px solid var(--line)}
-.crm-app .ro th small{display:block;font-size:10.5px;font-weight:400;color:var(--muted)}
-.crm-app .ro .ro-fx{position:sticky;left:0;z-index:1;text-align:left;border-right:1px solid var(--line);font-weight:600;min-width:150px}
-.crm-app .ro thead .ro-fx{z-index:3}
-.crm-app .ro .ro-c{text-align:center}
-.crm-app .ro .ro-mo{background:var(--ro-soft)}
-.crm-app .ro thead .ro-mo{color:var(--ro-accent)}
-.crm-app .ro .ro-sep{border-left:1px solid var(--line)}
-.crm-app .ro .ro-team th,.crm-app .ro .ro-team td{font-weight:700;background:var(--ro-head)}
-.crm-app .ro .ro-team .ro-mo{background:var(--ro-soft)}
-.crm-app .ro tbody tr:not(.ro-team):hover td,.crm-app .ro tbody tr:not(.ro-team):hover th{background:#f8f9fb}
-.crm-app .ro tbody tr:not(.ro-team):hover .ro-mo{background:var(--ro-soft)}
-.crm-app .ro-open{color:var(--ro-accent);text-decoration:none;font-weight:600}
-.crm-app .ro-open:after{content:" ›";opacity:.55}
-.crm-app .ro-open:hover{text-decoration:underline}
-.crm-app .ro-detail{margin-left:8px;height:22px;min-height:22px;padding:0 8px;border:1px solid var(--line);border-radius:5px;background:#fff;color:var(--ro-accent);font-size:11px}
-.crm-app .ro-none{color:#c3c8d2}
-.crm-app .ro-pct{display:inline-block;min-width:50px;padding:1px 6px;border-radius:4px;font-weight:600;font-size:11.5px;text-align:center}
-.crm-app .ro-pct-s{min-width:0;padding:0 5px;font-size:10.5px}
-.crm-app .ro-pct.ro-g,.crm-app .ro-tag.ro-g{color:var(--ro-g);background:var(--ro-g-bg)}
-.crm-app .ro-pct.ro-w,.crm-app .ro-tag.ro-w{color:var(--ro-w);background:var(--ro-w-bg)}
-.crm-app .ro-pct.ro-b,.crm-app .ro-tag.ro-b{color:var(--ro-b);background:var(--ro-b-bg)}
-.crm-app .ro-pct.ro-n,.crm-app .ro-tag.ro-n{color:var(--muted);background:var(--ro-line2)}
-.crm-app .ro-tag{display:inline-block;min-width:92px;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:500;text-align:center;white-space:nowrap}
-.crm-app .ro-tally .ro-tag{min-width:0}
-.crm-app .ro-two{display:inline-grid;justify-items:end;gap:2px;line-height:1.2}
-.crm-app .ro-up{color:var(--ro-g)}
-.crm-app .ro-down{color:var(--ro-b)}
-.crm-app .ro-bars{vertical-align:middle}
-.crm-app .ro-bars .ro-g{fill:var(--ro-g)}.crm-app .ro-bars .ro-w{fill:var(--ro-w)}.crm-app .ro-bars .ro-b{fill:var(--ro-b)}.crm-app .ro-bars .ro-n{fill:#98a2b3}.crm-app .ro-bars .ro-off{fill:#d5d9e0}
-.crm-app .ro-legend{display:flex;align-items:center;gap:16px;margin:0;padding:7px 12px;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden}
-.crm-app .ro-keys{margin-left:auto;display:flex;gap:14px}
-.crm-app .ro-keys i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
-.crm-app .ro-keys .ro-g{background:var(--ro-g)}.crm-app .ro-keys .ro-w{background:var(--ro-w)}.crm-app .ro-keys .ro-b{background:var(--ro-b)}
-/* daily chart: columns = sales, dots = %CPQC, dashed lines = the 30% and 33% thresholds */
-.crm-app .ro-chart{margin:0;padding:10px 12px 8px;border-top:1px solid var(--line);background:#fff}
-.crm-app .ro-chart figcaption{display:flex;align-items:center;gap:18px;margin-bottom:10px;font-size:11.5px;color:var(--muted)}
-.crm-app .ro-chart figcaption b{font-size:12px;font-weight:600;color:var(--ink)}
-.crm-app .ro-chart figcaption i{display:inline-block;vertical-align:middle;margin-right:5px}
-.crm-app .ro-key-bar{width:10px;height:10px;border-radius:2px;background:color-mix(in srgb,var(--ro-accent) 24%,#fff)}
-.crm-app .ro-key-dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
-.crm-app .ro-key-line{width:16px;border-top:1px dashed var(--ro-b)}
-.crm-app .ro-plotw{display:grid;grid-template-columns:54px minmax(0,1fr) 50px;gap:0 8px}
-.crm-app .ro-yax{display:flex;flex-direction:column;justify-content:space-between;height:140px;margin-top:-6px;text-align:right;font-size:10.5px;color:var(--muted)}
-.crm-app .ro-plot{position:relative;height:140px;border-bottom:1px solid var(--line)}
-.crm-app .ro-gl{position:absolute;left:0;right:0;border-top:1px solid var(--ro-line2)}
-.crm-app .ro-thr{position:absolute;left:0;right:0;border-top:1px dashed;opacity:.55}
-.crm-app .ro-thr-w{color:var(--ro-w)}.crm-app .ro-thr-b{color:var(--ro-b)}
-.crm-app .ro-cols{position:absolute;inset:0;display:flex}
-.crm-app .ro-col{flex:1;position:relative;display:flex;align-items:flex-end;justify-content:center}
-.crm-app .ro-col:hover{background:#f8f9fb}
-.crm-app .ro-bar{width:58%;max-width:24px;border-radius:3px 3px 0 0;background:color-mix(in srgb,var(--ro-accent) 24%,#fff)}
-.crm-app .ro-col:hover .ro-bar{background:color-mix(in srgb,var(--ro-accent) 60%,#fff)}
-.crm-app .ro-dot{position:absolute;left:50%;z-index:2;width:8px;height:8px;margin:0 0 -4px -4px;border-radius:50%;border:1.5px solid #fff;background:#98a2b3}
-.crm-app .ro-dot.ro-g{background:var(--ro-g)}.crm-app .ro-dot.ro-w{background:var(--ro-w)}.crm-app .ro-dot.ro-b{background:var(--ro-b)}
-.crm-app .ro-line{position:absolute;inset:0;z-index:1;width:100%;height:100%;pointer-events:none}
-.crm-app .ro-line polyline{stroke:var(--muted);stroke-width:1.2}
-.crm-app .ro-rax{position:relative;height:140px;font-size:10.5px;color:var(--muted)}
-.crm-app .ro-rax span{position:absolute;left:0;transform:translateY(50%);white-space:nowrap}
-.crm-app .ro-rax span:first-child{color:var(--ro-b)}
-.crm-app .ro-xax{grid-column:2;display:flex;padding-top:4px;font-size:10.5px;color:var(--muted)}
-.crm-app .ro-xax span{flex:1;text-align:center}
-.crm-app .ro-xax .ro-we{color:var(--ro-b)}
-.crm-app .ro-xax .ro-mon{font-weight:700;color:var(--ink)}
 /* Cũ / Mới switch and the person menu in the report top line */
-.crm-app .report-view-toggle{display:inline-flex;flex:none;align-self:center;border:1px solid var(--line);border-radius:5px;overflow:hidden;background:#fff}
-.crm-app .report-view-toggle button{height:26px;min-height:26px;padding:0 10px;border:0;border-radius:0;background:transparent;color:var(--muted);font-size:12px;font-weight:500}
+.crm-app .report-view-toggle{display:inline-flex;flex:none;align-self:center;box-shadow:var(--shadow-xs);border:1px solid var(--color-line);border-radius:5px;overflow:hidden;background:var(--color-surface)}
+.crm-app .report-view-toggle button{height:26px;min-height:26px;padding:0 10px;border:0;border-radius:0;background:transparent;color:var(--color-ink-2);font-size:12px;font-weight:500}
 .crm-app .report-view-toggle button+button{border-left:1px solid var(--line)}
-.crm-app .report-view-toggle button[aria-pressed=true]{background:var(--accent,#2563eb);color:#fff;font-weight:600}
+.crm-app .report-view-toggle button[aria-pressed=true]{background:var(--color-primary);color:var(--on-primary,#fff);font-weight:600}
 .crm-app .report-person-menu{position:relative;align-self:center;flex:none}
-.crm-app .report-person-menu>summary{display:flex;align-items:center;gap:6px;height:26px;padding:0 9px;border:1px solid var(--line);border-radius:5px;background:#fff;color:var(--ink);font-size:12px;font-weight:600;list-style:none;cursor:pointer;white-space:nowrap}
+.crm-app .report-person-menu>summary{display:flex;align-items:center;gap:6px;height:26px;padding:0 9px;border:1px solid var(--color-line);border-radius:5px;background:var(--color-surface);color:var(--ink);font-size:12px;font-weight:600;list-style:none;cursor:pointer;white-space:nowrap}
 .crm-app .report-person-menu>summary::-webkit-details-marker{display:none}
-.crm-app .report-person-menu[data-current=true]>summary{border-color:var(--accent,#2563eb);color:var(--accent,#2563eb)}
-.crm-app .report-person-list{position:absolute;z-index:30;top:calc(100% + 4px);left:0;min-width:200px;max-height:60vh;overflow:auto;display:flex;flex-direction:column;padding:4px;border:1px solid var(--line);border-radius:8px;background:#fff;box-shadow:0 12px 32px rgba(16,24,40,.14)}
+.crm-app .report-person-menu[data-current=true]>summary{border-color:var(--color-primary);color:var(--color-primary-ink, var(--color-primary))}
+.crm-app .report-person-list{position:absolute;z-index:30;top:calc(100% + 4px);left:0;min-width:200px;max-height:60vh;overflow:auto;display:flex;flex-direction:column;padding:4px;border:1px solid var(--color-line);border-radius:8px;background:var(--color-surface);box-shadow:var(--shadow-pop)}
 .crm-app .crm-report-topline .crm-report-tabs .report-person-list a{height:30px;padding:0 8px;border:0;border-radius:5px;font-size:12.5px;font-weight:500;color:var(--ink)}
-.crm-app .crm-report-topline .crm-report-tabs .report-person-list a:hover{background:#f4f4f6}
-.crm-app .crm-report-topline .crm-report-tabs .report-person-list a[aria-current=page]{background:var(--accent-soft,#e9f0ff);color:var(--accent,#2563eb);border:0}
+.crm-app .crm-report-topline .crm-report-tabs .report-person-list a:hover{background:var(--color-surface-2)}
+.crm-app .crm-report-topline .crm-report-tabs .report-person-list a[aria-current=page]{background:var(--color-primary-transparent);color:var(--color-primary-ink, var(--color-primary));border:0}
 .crm-app .report-person-list .report-manual-tab{display:flex;align-items:center}
 .crm-app .report-person-list .report-manual-tab a{flex:1}
-.crm-app .crm-report-topline .crm-report-tabs a.report-step{align-self:center;justify-content:center;width:26px;height:26px;padding:0;border:1px solid var(--line);border-radius:5px;background:#fff;color:var(--ink);font-size:14px}
-.crm-app .crm-report-topline .crm-report-tabs a.report-step:hover{border-color:var(--accent,#2563eb);color:var(--accent,#2563eb)}
+.crm-app .crm-report-topline .crm-report-tabs a.report-step{align-self:center;justify-content:center;width:26px;height:26px;padding:0;border:1px solid var(--color-line);border-radius:5px;background:var(--color-surface);color:var(--ink);font-size:14px}
+.crm-app .crm-report-topline .crm-report-tabs a.report-step:hover{border-color:var(--color-primary);color:var(--color-primary-ink, var(--color-primary))}
 .crm-app .crm-report-workspace .crm-report-topline .crm-report-tabs{flex:0 1 auto;overflow:visible;gap:6px}
 .crm-app .crm-report-workspace .crm-report-topline .crm-report-tabs .report-person-list a{min-height:30px;border-left:0;border-bottom:0}
 .crm-app .crm-report-workspace .crm-report-topline .rtp-add{font-size:0;gap:0}
 .crm-app .crm-report-workspace .crm-report-topline .report-quick-controls{margin-left:auto}
 /* names in the day-by-day ledger open the person's screen too */
-.crm-app a.ads-person-open{color:var(--accent,#2563eb);text-decoration:none}
+.crm-app a.ads-person-open{color:var(--color-primary-ink, var(--color-primary));text-decoration:none}
 .crm-app a.ads-person-open:hover{text-decoration:underline}
-@media(max-width:900px){.crm-app .ro-strip{flex-wrap:wrap;gap:6px 16px}.crm-app .ro-tally{margin-left:0}.crm-app .ro-wrap,.crm-app .ro[data-view=products] .ro-wrap{height:60dvh}.crm-app .ro-legend{flex-wrap:wrap;white-space:normal}.crm-app .ro-keys{margin-left:0}}
+.crm-app .report-view-toggle{max-width:100%;overflow-x:auto;scrollbar-width:none}.crm-app .report-view-toggle button{white-space:nowrap;flex:none}

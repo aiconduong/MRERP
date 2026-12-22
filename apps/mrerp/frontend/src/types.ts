@@ -17,6 +17,8 @@ export type Session = {
   view_as?: { real_username: string; real_name: string; real_code: string | null } | null
   debug_personas?: Array<{ username: string; label: string }>
   must_change_password?: boolean
+  /** 18/12/2026: false until the person ticks "Tôi đã kiểm tra và xác nhận đúng" once; the app opens Hồ sơ của tôi first. */
+  profile_confirmed?: boolean
 }
 
 export type Team = {
@@ -25,6 +27,10 @@ export type Team = {
   name: string
   is_active: boolean
   leader_count: number
+  // ADR-0147: Nhóm (several Teams under one name), how people split into khối, and the Team logo.
+  group_name?: string
+  block_split?: '' | 'ads_test' | 'google_facebook'
+  logo_url?: string | null
 }
 
 export type TeamLeader = {
@@ -37,6 +43,11 @@ export type TeamLeader = {
 
 export type Employee = {
   joined_on?: string | null
+  /** ADR-0155: HR-only. */
+  cv_url?: string
+  hire_source?: string
+  hire_source_label?: string
+  hire_source_options?: { value: string; label: string }[]
   can_handover_account?: boolean
   account_handovers?: { direction: 'received' | 'transferred'; username: string; employee_uuid: string; display_name: string; employee_code: string; ended_on: string; joined_on: string; created_at: string; note: string }[]
   attendance_code?: string
@@ -48,7 +59,14 @@ export type Employee = {
   job_title_options?: string[]
   market?: string
   market_options?: string[]
+  /** ADR-0168: Ads + Test (second title), and further Teams a person also works in, each with its market. */
+  second_job_title?: string
+  second_job_title_options?: string[]
+  extra_teams?: ExtraTeam[]
+  /** The person, the Leaders of their Teams, HR and CEO. */
+  can_view_career?: boolean
   ads_code?: string
+  org_block?: string
   can_edit?: boolean
   team: string | null
   team_name: string | null
@@ -60,6 +78,13 @@ export type Employee = {
   national_id?: string | null
   date_of_birth?: string | null
   address?: string
+  /** 18/12/2026: HR/CEO and the person only. */
+  phone?: string
+  email?: string
+  bank_name?: string
+  bank_account?: string
+  bank_qr_url?: string | null
+  profile_confirmed_at?: string | null
   version?: number
   has_account?: boolean | null
   account_active?: boolean | null
@@ -72,6 +97,27 @@ export type Employee = {
   updated_at?: string
   temporary_password?: string
 }
+
+export type ExtraTeam = { team: string; team_name: string; market: string }
+
+/** ADR-0168: Nhật ký sự nghiệp. `auto` periods come from the system's own history, `manual` ones were typed by HR/CEO. */
+export type CareerPeriod = {
+  uuid: string | null
+  source: 'auto' | 'manual'
+  from: string | null
+  to: string | null
+  current: boolean
+  job_title: string
+  second_job_title: string
+  rank: string
+  team_name: string
+  market: string
+  extra: { team_name: string; market: string }[]
+  note: string
+}
+export type CareerMilestone = { date: string; kind: 'joined' | 'official' | 'paused' | 'reactivated' | 'terminated'; note: string }
+export type CareerLog = { can_edit: boolean; periods: CareerPeriod[]; milestones: CareerMilestone[]; job_titles?: string[]; team_names?: string[] }
+export type CareerInput = { from: string | null; to: string | null; job_title: string; team_name: string; market: string; note: string }
 
 export type EmploymentHistory = {
   uuid: string
@@ -134,8 +180,13 @@ export type Page<T> = {
 }
 
 export type LeaveRequest = {
+  /** 'late' / 'early' = Xin đi muộn / về sớm (17/12/2026): one day with late_minutes, never leave in Bảng công */
+  kind?: 'leave' | 'late' | 'early' | 'out' | 'remote'
+  late_minutes?: number | null
   approver_uuid?: string | null
   approver_name?: string | null
+  hr_follower_uuid?: string | null
+  hr_follower_name?: string | null
   uuid: string
   start_period: 'am' | 'pm'
   end_period: 'am' | 'pm'
@@ -145,7 +196,11 @@ export type LeaveRequest = {
   start_date: string
   end_date: string
   reason: string
-  status: 'pending' | 'approved' | 'rejected'
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled'
+  can_cancel?: boolean
+  cancelled_by_name?: string | null
+  cancelled_at?: string | null
+  cancel_note?: string
   status_label: string
   reviewer_name: string | null
   review_note: string
@@ -177,7 +232,7 @@ export type DashboardNotification = {
   kind_label: string
   title: string
   body: string
-  target_type: 'post' | 'task' | 'goal' | 'leave' | 'profile' | 'recruitment' | 'document' | 'recognition' | 'performance' | 'approval'
+  target_type: 'post' | 'task' | 'goal' | 'leave' | 'profile' | 'recruitment' | 'document' | 'recognition' | 'performance' | 'approval' | 'calendar' | 'note' | 'award' | 'payslip' | 'overtime' | 'web_clock' | 'calendar' | 'taskboard_task' | 'taskboard_todo' | 'taskboard_group' | 'note_folder'
   target_uuid: string | null
   is_read: boolean
   read_at: string | null
@@ -251,7 +306,7 @@ export type FeedPost = {
 export type FeedHighlightPerson = { employee_uuid: string; display_name: string; team_name: string | null; job_title: string }
 export type FeedHighlights = {
   birthdays: Array<FeedHighlightPerson & { day: number; month: number; is_today: boolean }>
-  newcomers: Array<FeedHighlightPerson & { joined_on: string }>
+  newcomers: Array<FeedHighlightPerson & { joined_on: string | null }>
 }
 
 export type FeedAudienceOptions = {
@@ -581,3 +636,10 @@ export type ApprovalPositions = {
   general_accountant: ApprovalPerson | null; purchase_head: ApprovalPerson | null
   ceo: ApprovalPerson[]; candidates: ApprovalPerson[]; accountant_candidates: ApprovalPerson[]; delegation: { day: string; delegate: ApprovalPerson } | null
 }
+
+// ADR-0161: Quản trị hệ thống — permission matrix (rows = rights, columns = rank / job title / extra roles).
+export type CatalogRow = { module: string; code: string; label: string; hint: string; sensitive: boolean; also?: string }
+export type MatrixRole = { key: string; label: string; kind: 'rank' | 'title' | 'extra'; version: number; members: number; cells: string[] }
+export type MatrixData = { adopted: boolean; modules: string[]; rows: CatalogRow[]; hidden_count: number; roles: MatrixRole[]; locked: { role_key: string; code: string }[] }
+export type AdminOverview = { working: number; active_accounts: number; teams: number; roles: number; last_change: { at: string; actor_name: string } | null }
+export type RoleMember = { employee_uuid: string; employee_code: string; display_name: string; team_name: string | null; via: 'profile' | 'extra' }

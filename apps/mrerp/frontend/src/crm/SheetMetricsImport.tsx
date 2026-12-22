@@ -1,7 +1,9 @@
+import { oncePerPerson } from './people'
 import { useEffect, useState } from 'react'
 import { request } from '../api'
 import { sheetMoney as money, type CRMContext } from './crm-api'
 import './sheet-metrics.css'
+import { kitRoot } from './ops-ui'
 
 type Person = { employee_uuid: string; employee_code: string; name: string; count: number | null; value: string | null; ad_cost: string | null }
 type Preview = { uuid: string; version: number; errors: { row: string; message: string }[]; rows: { date: string; code: string; amount: string; kind: string }[]; committed_at: string | null; source_available: boolean; result: {
@@ -64,8 +66,8 @@ export function SheetMetricsImport({ context, onClose, onPublished }: { context:
       }
     } catch (e) { setError(e instanceof Error ? e.message : 'Không mở được lịch sử.') } finally { setBusy(false) }
   }
-  return <section className="sheet-import" aria-label="Nhập số liệu Sheet">
-    <div className="sheet-import-heading"><div><h2>Nhập số liệu Sheet</h2><p>Chọn nhân sự, nhập file hoặc dán dữ liệu của người đó. Chỉ cập nhật nguồn đã chọn trong kỳ.</p></div><button onClick={onClose} disabled={busy}>Đóng</button></div>
+  return <section {...kitRoot} className="tw kit-auto sheet-import" aria-label="Nhập số liệu Sheet">
+    <div className="sheet-import-heading"><div><h2>Nhập số liệu Sheet</h2></div><button onClick={onClose} disabled={busy}>Đóng</button></div>
     <details><summary>Mẫu file và cách nhập</summary><p>Nhập theo nhân sự: file XLSX có một sheet, hoặc CSV/TSV UTF-8 với đúng hai cột dưới đây. Có thể copy từ Sheet và dán trực tiếp. File chỉ chứa giá trị, không có công thức; tối đa 2 MB và 20.000 dòng. Mỗi dòng đơn tương ứng một đơn đã hợp lệ.</p><pre>{header('costs', individual) + '\n01/10/2026\t' + (individual ? '' : 'NV001\t') + '100.000,25\n\n' + header('orders', individual) + '\n01/10/2026\t' + (individual ? '' : 'NV001\t') + '500.000'}</pre><p>Dấu chấm phân cách hàng nghìn, dấu phẩy phân cách phần lẻ. Chưa nhập nguồn nào thì nguồn đó vẫn thiếu dữ liệu; không tự chuyển thành 0.</p>{['costs', 'orders'].map(kind => <a key={kind} download={`mau-${kind}.tsv`} href={`data:text/tab-separated-values;charset=utf-8,${encodeURIComponent('\ufeff' + header(kind, individual) + '\n')}`}>Tải mẫu {kind === 'costs' ? 'chi phí' : 'đơn'} TSV </a>)}</details>
     <fieldset disabled={busy} onChange={invalidate}>
       <legend>Phạm vi và dữ liệu</legend>
@@ -76,7 +78,7 @@ export function SheetMetricsImport({ context, onClose, onPublished }: { context:
           <textarea aria-label={kind === 'orders' ? 'Dán nguồn đơn' : 'Dán nguồn chi phí'} rows={5} spellCheck={false} value={kind === 'orders' ? orders : costs} onChange={e => kind === 'orders' ? setOrders(e.target.value) : setCosts(e.target.value)} placeholder={header(kind, individual)} disabled={!!files[kind] || (kind === 'orders' ? ordersEmpty : costsEmpty)}/>
         </label>}
         {individual && !files[kind] && <label>Hoặc chọn file {kind === 'orders' ? 'đơn' : 'chi phí'}<input aria-label={`File ${kind === 'orders' ? 'đơn' : 'chi phí'}`} type="file" accept=".xlsx,.csv,.tsv" disabled={kind === 'orders' ? ordersEmpty : costsEmpty} onChange={e => { setFiles({ ...files, [kind]: e.target.files?.[0] }); if (kind === 'orders') setOrders(''); else setCosts('') }}/></label>}
-        {files[kind] && <div className="sheet-selected-file"><strong>Đã chọn: {files[kind]?.name}</strong><p>Bấm Xem trước số liệu để kiểm tra các dòng trước khi lưu.</p><button onClick={() => { setFiles({ ...files, [kind]: undefined }); invalidate() }}>Bỏ file</button></div>}
+        {files[kind] && <div className="sheet-selected-file"><strong>Đã chọn: {files[kind]?.name}</strong><button onClick={() => { setFiles({ ...files, [kind]: undefined }); invalidate() }}>Bỏ file</button></div>}
         <label className="sheet-check"><input type="checkbox" checked={kind === 'orders' ? ordersEmpty : costsEmpty} onChange={e => { if (kind === 'orders') { setOrdersEmpty(e.target.checked); if (e.target.checked) setOrders('') } else { setCostsEmpty(e.target.checked); if (e.target.checked) setCosts('') } if (e.target.checked) setFiles({ ...files, [kind]: undefined }) }}/>{kind === 'orders' ? 'Không phát sinh đơn' : 'Không phát sinh chi phí'} trong kỳ</label>
       </div>)}</div>
     </fieldset>
@@ -84,9 +86,9 @@ export function SheetMetricsImport({ context, onClose, onPublished }: { context:
     {error && <p role="alert" className="crm-error">{error}</p>}
     {preview && <section aria-label="Xem trước số liệu Sheet" className="sheet-preview">
       <h3>{preview.committed_at ? 'Bản đã công bố' : 'Chưa công bố'} · {preview.result.employee?.name || preview.result.team.name} · {preview.result.from} – {preview.result.to}</h3>
-      {!preview.source_available && <p>Nguồn đã hết hạn 90 ngày. Tổng và lịch sử vẫn được giữ; dán nguồn mới để thay thế.</p>}
+      {!preview.source_available && <p>Nguồn hết hạn 90 ngày. Dán nguồn mới.</p>}
       {preview.errors.length > 0 && <div role="alert"><strong>{preview.errors.length} lỗi cần sửa</strong><ul>{preview.errors.slice(0, 50).map((e, i) => <li key={i}>{e.row}: {e.message}</li>)}</ul></div>}
-      {preview.result.unmapped.map(code => <label key={code}>Ánh xạ mã {code}<select aria-label={`Ánh xạ mã ${code}`} value={mapping[code] || ''} onChange={e => { setMapping({ ...mapping, [code]: e.target.value }); setComplete(false) }}><option value="">Chọn đúng nhân sự ERP</option>{context.employees.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}</select></label>)}
+      {preview.result.unmapped.map(code => <label key={code}>Ánh xạ mã {code}<select aria-label={`Ánh xạ mã ${code}`} value={mapping[code] || ''} onChange={e => { setMapping({ ...mapping, [code]: e.target.value }); setComplete(false) }}><option value="">Chọn đúng nhân sự ERP</option>{oncePerPerson(context.employees).map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}</select></label>)}
       {preview.result.unmapped.length > 0 && <p>Chọn ánh xạ rồi bấm Xem trước số liệu lại.</p>}
       {preview.result.warnings.length > 0 && <details><summary>{preview.result.warnings.length} lưu ý về năm hoặc dòng trùng</summary><ul>{preview.result.warnings.slice(0, 50).map((w, i) => <li key={i}>{w}</li>)}</ul></details>}
       <div className="table-wrap"><table><thead><tr><th>Chỉ số</th><th>Đã công bố trong kỳ</th><th>Bản nhập</th><th>Chênh lệch</th></tr></thead><tbody>{(['count', 'value', 'ad_cost'] as const).map(k => <tr key={k}><th>{k === 'count' ? 'Số đơn' : k === 'value' ? 'Doanh số' : 'CPQC'}</th>{['before', 'after', 'delta'].map(v => <td key={v}>{k === 'count' ? (preview.result[v as 'before'][k] ?? '—') : money(preview.result[v as 'before'][k])}</td>)}</tr>)}</tbody></table></div>

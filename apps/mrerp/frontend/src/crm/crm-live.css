@@ -1,5 +1,5 @@
 .crm-live .crm-local-note{padding:9px 24px;background:var(--mineral);border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
-.crm-live .crm-primary{background:var(--sel-bg);color:#111;border-color:var(--yellow);font-weight:700;min-height:42px}.crm-live .crm-primary:hover{background:var(--sel-bg)}.crm-live button:disabled{opacity:.5}
+.crm-live .crm-primary{background:var(--sel-bg);color:#1E293B;border-color:var(--yellow);font-weight:700;min-height:42px}.crm-live .crm-primary:hover{background:var(--sel-bg)}.crm-live button:disabled{opacity:.5}
 .crm-live .crm-error{padding:16px;margin:16px 0;background:#fbeae8;color:#7d261e;border:1px solid #e6b7b0;border-radius:5px}.crm-live .crm-error p{margin:0 0 10px}.crm-live .crm-error ul{max-height:200px;overflow:auto;padding-left:22px}
 .crm-live .crm-success{padding:28px;background:var(--mineral)}.crm-live .crm-success h3{font-size:22px}
 .crm-live .crm-section-heading,.crm-live .crm-import-footer{display:flex;justify-content:space-between;align-items:center;gap:20px}.crm-live .crm-section-heading h2{margin:0}.crm-live .crm-section-heading p{color:var(--muted)}

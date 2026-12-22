@@ -1,33 +1,33 @@
 /* ADR-0105: "Nhật ký nhận đơn" tab — one filter bar, five columns, details on demand. */
 .rl-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .rl-bar input[type=date]{height:38px;width:auto;flex:none}
-.rl-seg{display:flex;border:1px solid #e6e6ea;border-radius:5px;overflow:hidden}
-.rl-seg button{border:0;border-radius:0;background:#fff;color:#475467;padding:9px 14px;font-weight:700;font-size:12px}
-.rl-seg button+button{border-left:1px solid #e6e6ea}
-.rl-seg button[aria-pressed=true]{background:#1b1c1f;color:#fff}
+.rl-seg{display:flex;border:1px solid #E8E9EC;border-radius:5px;overflow:hidden}
+.rl-seg button{border:0;border-radius:0;background:#fff;color:#67707D;padding:9px 14px;font-weight:700;font-size:12px}
+.rl-seg button+button{border-left:1px solid #E8E9EC}
+.rl-seg button[aria-pressed=true]{background:#1E293B;color:#fff}
 .rl-seg em{font-style:normal;margin-left:4px}
 .rl-seg button[aria-pressed=true] em{color:var(--thread)}
 .rl-spacer{flex:1}
-.rl-sum{font-size:12px;color:#475467}
+.rl-sum{font-size:12px;color:#67707D}
 .rl-sum a{color:#a96900;font-weight:700;text-decoration:none}
 .rl-table td{vertical-align:middle}
-.rl-time{color:#475467;white-space:nowrap;width:70px}
-.rl-id{margin-left:8px;color:#475467;font-size:12px}
-.rl-muted{color:#475467}
-.rl-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#a83b32;margin-right:8px;vertical-align:1px}
+.rl-time{color:#67707D;white-space:nowrap;width:70px}
+.rl-id{margin-left:8px;color:#67707D;font-size:12px}
+.rl-muted{color:#67707D}
+.rl-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#B91C1C;margin-right:8px;vertical-align:1px}
 .rl-st{font-weight:700;font-size:11px;padding:3px 8px;border-radius:2px;white-space:nowrap}
-.rl-st.miss{background:#fbeceb;color:#a83b32}
+.rl-st.miss{background:#FCECEA;color:#B91C1C}
 .rl-st.ok{background:#e9f4ec;color:#287345}
 .rl-act{text-align:right;width:48px}
-.rl-toggle{background:none;border:0;font-size:18px;line-height:1;padding:4px 8px;color:#475467;cursor:pointer;transition:transform .15s}
+.rl-toggle{background:none;border:0;font-size:18px;line-height:1;padding:4px 8px;color:#67707D;cursor:pointer;transition:transform .15s}
 .rl-toggle[aria-expanded=true]{transform:rotate(90deg)}
-.rl-open td,.rl-more td{background:#fcfcfd}
+.rl-open td,.rl-more td{background:#F8F9FA}
 .rl-table .rl-more td{padding-top:0;padding-bottom:14px;text-align:left!important}
 .rl-more p{margin:4px 0}
 @media (max-width:640px){.rl-sum{flex-basis:100%}.rl-seg{flex-wrap:wrap}}
-.rl-hint{font-size:12px;color:#475467;margin:-4px 0 12px}
+.rl-hint{font-size:12px;color:#67707D;margin:-4px 0 12px}
 .rl-num{font:700 14px ui-monospace,Consolas,monospace;white-space:nowrap}
-.rl-copy{border:1px solid #e6e6ea;background:#fff;border-radius:5px;padding:5px 10px;font-size:12px;cursor:pointer;margin-right:4px}
+.rl-copy{border:1px solid #E8E9EC;background:#fff;border-radius:5px;padding:5px 10px;font-size:12px;cursor:pointer;margin-right:4px}
 .rl-table .rl-act{width:150px;white-space:nowrap}
 
 /* 23/11: CRM từ chối — Team, Nhân sự Ads and Camp in their own columns, two lines per cell at most. */
@@ -37,50 +37,50 @@
 .rl-ref th,.rl-ref td{padding-left:10px;padding-right:10px}
 .rl-table.rl-ref td.rl-act,.rl-table.rl-ref th:last-child{padding:8px 4px!important;text-align:center}
 .rl-ref td{vertical-align:top}
-.rl-line{display:block;color:#475467;font-size:12px}
+.rl-line{display:block;color:#67707D;font-size:12px}
 .rl-clip{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rl-unk{color:#a96900}
 .rl-st.unk{background:#fff4e0;color:#a96900}
 .rl-grid{display:grid;grid-template-columns:150px 1fr;gap:5px 12px;margin:4px 0 10px;font-size:13px}
-.rl-grid dt{color:#475467}.rl-grid dd{margin:0}
-.rl-mono{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#475467}
-.rl-box{border:1px solid #e6e6ea;border-left:3px solid var(--thread);border-radius:0;background:#fff;padding:10px 12px}
+.rl-grid dt{color:#67707D}.rl-grid dd{margin:0}
+.rl-mono{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#67707D}
+.rl-box{border:1px solid #E8E9EC;border-left:3px solid var(--thread);border-radius:0;background:#fff;padding:10px 12px}
 .rl-box p{margin:3px 0}
-.rl-space{font-size:12px;color:#475467;margin-top:14px}
+.rl-space{font-size:12px;color:#67707D;margin-top:14px}
 .rl-space input{height:30px;margin:0 6px}
-.rl-link{background:none;border:0;color:#1b1c1f;text-decoration:underline;font-weight:700;cursor:pointer;margin-left:8px;padding:0}
+.rl-link{background:none;border:0;color:#1E293B;text-decoration:underline;font-weight:700;cursor:pointer;margin-left:8px;padding:0}
 
 /* 23/11: pick skipped numbers and read them from Webcake. */
-.rl-pick{display:flex;align-items:center;gap:12px;background:#1b1c1f;color:#fff;padding:8px 12px;font-size:13px;flex-wrap:wrap}
+.rl-pick{display:flex;align-items:center;gap:12px;background:#1E293B;color:#fff;padding:8px 12px;font-size:13px;flex-wrap:wrap}
 .rl-pick label{display:flex;align-items:center;gap:8px}
-.rl-pick input,.rl-gap input[type=checkbox]{width:16px;height:16px;accent-color:#1b1c1f}
-.rl-pull{background:var(--sel-bg);border:0;color:#1b1c1f;font-weight:700;padding:8px 14px;border-radius:4px;cursor:pointer}
+.rl-pick input,.rl-gap input[type=checkbox]{width:16px;height:16px;accent-color:#1E293B}
+.rl-pull{background:var(--sel-bg);border:0;color:#1E293B;font-weight:700;padding:8px 14px;border-radius:4px;cursor:pointer}
 .rl-pull:disabled{opacity:.45;cursor:not-allowed}
 .rl-clear{background:none;border:0;color:#bbb;text-decoration:underline;cursor:pointer}
 /* 25/11: every column has a width; the sum (934px) is the minimum so "Khách đặt trong khoảng" never shrinks under its text. */
 .rl-gap{table-layout:fixed;min-width:934px}
 .rl-gap .c-pick{width:44px}.rl-gap .c-num{width:130px}.rl-gap .c-gtime{width:180px}.rl-gap .rl-time{width:auto}.rl-gap .c-ads{width:160px}.rl-gap .c-gstate{width:270px}.rl-gap .c-gact{width:150px}
 .rl-picked td{background:#fffbea}
-.rl-st.run{background:#e8eefc;color:#2f55a4}.rl-st.warn{background:#fff4e0;color:#a96900}.rl-st.gray{background:#efeee9;color:#475467}
+.rl-st.run{background:#e8eefc;color:#2f55a4}.rl-st.warn{background:#fff4e0;color:#a96900}.rl-st.gray{background:#efeee9;color:#67707D}
 .rl-go{margin-left:8px;color:#a96900;font-weight:700;text-decoration:none;font-size:12px}
-.rl-key{border:1px solid #e6e6ea;border-left:3px solid #a96900;background:#fff;padding:10px 14px;font-size:13px;margin:0 0 12px}
+.rl-key{border:1px solid #E8E9EC;border-left:3px solid #a96900;background:#fff;padding:10px 14px;font-size:13px;margin:0 0 12px}
 .rl-key b{color:#a96900}
 @media (max-width:640px){.rl-pick .rl-spacer{display:none}.rl-pull{width:100%}}
 .rl .rl-pick label{white-space:nowrap}
 .rl .rl-pick input[type=checkbox],.rl .rl-gap input[type=checkbox]{width:16px;height:16px;min-height:0;min-width:0;padding:0;margin:0;flex:none;border-radius:2px}
-.rl .rl-pick button.rl-pull{background:var(--sel-bg);border:0;color:#1b1c1f;font-weight:700;min-height:0;height:auto;padding:8px 14px;box-shadow:none}
+.rl .rl-pick button.rl-pull{background:var(--sel-bg);border:0;color:#1E293B;font-weight:700;min-height:0;height:auto;padding:8px 14px;box-shadow:none}
 .rl .rl-pick button.rl-clear{background:none;border:0;color:#bbb;min-height:0;height:auto;padding:0;box-shadow:none}
 .rl-ref .c-pick{width:40px}
-.rl .rl-ref input[type=checkbox]{width:16px;height:16px;min-height:0;min-width:0;padding:0;margin:0;flex:none;accent-color:#1b1c1f}
+.rl .rl-ref input[type=checkbox]{width:16px;height:16px;min-height:0;min-width:0;padding:0;margin:0;flex:none;accent-color:#1E293B}
 .rl-ref .rl-st,.rl-gap .rl-st{white-space:normal;display:inline-block;line-height:1.35}
 .rl .rl-pick input[type=checkbox]{accent-color:var(--thread);background:#fff}
 
 /* 23/11: progress of the open pull run */
-.rl-progress{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;border:1px solid #e2e2dc;background:#fcfcfd;padding:10px 12px;margin:0 0 12px;font-size:13px}
+.rl-progress{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;border:1px solid #e2e2dc;background:#F8F9FA;padding:10px 12px;margin:0 0 12px;font-size:13px}
 .rl-progress-text{display:flex;flex-wrap:wrap;gap:4px 10px;min-width:0}
-.rl-progress-text span{color:#475467}
-.rl-progress progress{grid-column:1;width:100%;height:8px;accent-color:#1b1c1f}
-.rl-pause{grid-column:2;grid-row:1/span 2;border:1px solid #1b1c1f;background:#fff;color:#1b1c1f;font-weight:700;padding:7px 14px;border-radius:4px;cursor:pointer}
+.rl-progress-text span{color:#67707D}
+.rl-progress progress{grid-column:1;width:100%;height:8px;accent-color:#1E293B}
+.rl-pause{grid-column:2;grid-row:1/span 2;border:1px solid #1E293B;background:#fff;color:#1E293B;font-weight:700;padding:7px 14px;border-radius:4px;cursor:pointer}
 .rl-pause:disabled{opacity:.45;cursor:not-allowed}
 /* 25/11: the pick bar sits inside the scrolling table box; keep it in view when the table is scrolled sideways. */
 .table-wrap>.rl-pick{position:sticky;left:0}

@@ -55,8 +55,8 @@ for (const width of [1280, 375]) test(`CEO at ${width}px: two views, chart opens
   await page.getByRole('tab', { name: 'Sơ đồ tổ chức' }).click()
   const chart = page.getByRole('region', { name: 'Sơ đồ tổ chức' })
   await expect(chart).toContainText('Nguyễn CEO')
-  await expect(chart.getByRole('article', { name: 'Team Alpha' })).toContainText('Lê Leader')
-  await expect(chart.getByRole('article', { name: 'Team Beta' })).toBeVisible()
+  await expect(chart.getByRole('listitem', { name: 'Team Alpha' })).toContainText('Lê Leader')
+  await expect(chart.getByRole('listitem', { name: 'Team Beta' })).toBeVisible()
   await expect(chart.getByRole('article', { name: 'Chưa vào Team' })).toHaveCount(0) // the CEO is the root, not "unassigned"
   await chart.getByRole('button', { name: 'Quản lý Team Alpha' }).click()
   await expect(chart.getByRole('button', { name: 'Gán Leader' })).toBeVisible()
@@ -78,8 +78,8 @@ test('Staff sees only their own Team and no Team management', async ({ page }) =
   await expect(page.getByRole('tab')).toHaveText(['Danh bạ', 'Sơ đồ tổ chức'])
   await page.getByRole('tab', { name: 'Sơ đồ tổ chức' }).click()
   const chart = page.getByRole('region', { name: 'Sơ đồ tổ chức' })
-  await expect(chart.getByRole('article')).toHaveCount(1)
-  await expect(chart.getByRole('article', { name: 'Team Alpha' })).toBeVisible()
+  await expect(chart.getByRole('article')).toHaveCount(1) // ADR-0142: one market block holding their Team
+  await expect(chart.getByRole('listitem', { name: 'Team Alpha' })).toBeVisible()
   await expect(chart.getByRole('button', { name: /Quản lý Team/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Thêm Team' })).toHaveCount(0)
   await chart.getByRole('button', { name: /Mở hồ sơ Lê Leader/ }).click()

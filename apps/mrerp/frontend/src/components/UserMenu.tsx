@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AppIcon } from './AppIcon'
+import { menuItem, popover } from '../settings/ui'
+import { cx } from '../ui/tw'
 
 // First and last word, as the rest of the app shows people ("Hà Linh" -> "HL").
 const initials = (name?: string) => { const words = (name || 'MR').trim().split(/\s+/); return ((words[0]?.[0] ?? '') + (words.length > 1 ? words[words.length - 1][0] : words[0]?.[1] ?? '')).toUpperCase() }
@@ -22,10 +24,17 @@ export function UserMenu({ name, code, onOpenProfile, onOpenSettings, onLogout }
       <span><strong>{name}</strong><small>{code}</small></span>
       <AppIcon name="selector" size={16}/>
     </button>
-    {open && <section id="user-popover" className="chrome-popover settings-popover" role="menu" aria-label="Menu tài khoản">
-      <button role="menuitem" className="settings-open" onClick={() => { setOpen(false); onOpenProfile() }}><AppIcon name="profile" /><span><strong>Hồ sơ của tôi</strong></span></button>
-      <button role="menuitem" className="settings-open" onClick={() => { setOpen(false); onOpenSettings() }}><AppIcon name="settings" /><span><strong>Cài đặt cá nhân</strong></span></button>
-      <button role="menuitem" className="settings-logout" onClick={() => { setOpen(false); onLogout() }}><AppIcon name="logout" /><span><strong>Đăng xuất</strong></span></button>
+    {/* the shell (theme/dreams-shell.css) styles the trigger; the menu is the kit's popover, opening upward from the foot of the menu */}
+    {open && <section id="user-popover" className={cx(popover, 'bottom-[calc(100%+6px)] left-0 grid w-[236px] gap-0.5 p-1.5')} role="menu" aria-label="Menu tài khoản">
+      <div className="flex items-center gap-2.5 px-2.5 pt-1.5 pb-2.5" aria-hidden="true">
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-white">{initials(name)}</span>
+        <span className="grid min-w-0 leading-tight"><b className="truncate text-sm font-semibold text-ink">{name}</b><small className="truncate text-xs text-ink-3">{code}</small></span>
+      </div>
+      <hr className="mx-1 mb-1 border-0 border-t border-line"/>
+      <button role="menuitem" className={menuItem} onClick={() => { setOpen(false); onOpenProfile() }}><span className="text-ink-3"><AppIcon name="profile" size={16}/></span><span><strong className="font-medium">Hồ sơ của tôi</strong></span></button>
+      <button role="menuitem" className={menuItem} onClick={() => { setOpen(false); onOpenSettings() }}><span className="text-ink-3"><AppIcon name="settings" size={16}/></span><span><strong className="font-medium">Cài đặt cá nhân</strong></span></button>
+      <hr className="mx-1 my-1 border-0 border-t border-line"/>
+      <button role="menuitem" className={cx(menuItem, 'text-danger! hover:bg-danger-transparent!')} onClick={() => { setOpen(false); onLogout() }}><AppIcon name="logout" size={16}/><span><strong className="font-medium">Đăng xuất</strong></span></button>
     </section>}
   </div>
 }

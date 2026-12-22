@@ -13,7 +13,7 @@ export function GoogleAdsCodes({ team }: { team: string; canEdit?: boolean; onCh
   useEffect(() => { setCodes(null); void load() }, [load])
   return <section className="cx-mccs" aria-label="Mã Ads">
     <h3>Mã Ads</h3>
-    <p className="cx-muted">Mã Ads điền ở hồ sơ nhân sự ERP. Mã chưa có người tính vào "Chưa nhận diện".</p>
+    <p className="cx-muted">Mã chưa có người vào "Chưa nhận diện".</p>
     {!codes ? <p role="status">Đang tải mã Ads…</p> :
       <div className="table-wrap"><table className="cx-table"><caption className="sr-only">Mã Ads của Team</caption>
         <thead><tr><th>Mã Ads</th><th>Nhân sự</th><th>Trạng thái</th></tr></thead>

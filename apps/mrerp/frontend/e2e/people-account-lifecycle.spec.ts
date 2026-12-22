@@ -31,14 +31,14 @@ test('HR cấp account và quản lý employment; CEO xem access bundle', async 
 
   await drawer.getByLabel('Ghi chú thay đổi employment').fill('Kiểm tra khóa account khi tạm nghỉ')
   await drawer.getByRole('button', { name: 'Tạm nghỉ' }).click()
-  await expect(drawer.locator('.profile-meta').getByText('Tạm nghỉ', { exact: true })).toBeVisible()
+  await expect(drawer.locator('.profile-facts').getByText('Tạm nghỉ', { exact: true })).toBeVisible()
   await drawer.getByLabel('Ghi chú thay đổi employment').fill('Kích hoạt lại sau kiểm tra')
   await drawer.getByRole('button', { name: 'Kích hoạt lại' }).click()
-  await expect(drawer.locator('.profile-meta').getByText('Thử việc', { exact: true })).toBeVisible()
+  await expect(drawer.locator('.profile-facts').getByText('Thử việc', { exact: true })).toBeVisible()
   await drawer.getByLabel('Ghi chú thay đổi employment').fill('Kết thúc hồ sơ kiểm thử')
   page.once('dialog', (dialog) => dialog.accept())
   await drawer.getByRole('button', { name: 'Cho nghỉ việc' }).click()
-  await expect(drawer.locator('.profile-meta').getByText('Nghỉ việc', { exact: true })).toBeVisible()
+  await expect(drawer.locator('.profile-facts').getByText('Nghỉ việc', { exact: true })).toBeVisible()
 
   await drawer.getByRole('button', { name: 'Đóng hồ sơ' }).click()
   await page.getByLabel('Xem theo vai trò debug').selectOption('ceo.demo')

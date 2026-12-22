@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { request } from "../api";
 import type { Page, Session } from "../types";
-import "../hr-expansion.css";
-import "./performance-drawer.css";
 import { EmployeeRecognition } from "./EmployeeRecognition";
 import { AppIcon } from "../components/AppIcon";
 import { MonthlyMilestones } from './MonthlyMilestones';
+import { cx, field } from "../ui/tw";
+import { Avatar, Badge, Button, control, EmptyState, Notice, SearchField, Select, Skeleton, surface } from "../ui/kit";
 
 type KPI = {
   title: string;
@@ -65,6 +65,15 @@ const blankKPI = (): KPI => ({
   completion: null,
   comment: "",
 });
+const statusTone: Record<string, string> = { draft: 'probation', finalized: 'official', acknowledged: 'paused', none: 'neutral' };
+const initialsOf = (name: string) => (name || '?').split(' ').filter(Boolean).map(part => part[0]).join('').slice(-2).toUpperCase();
+const disclosure = 'group border-b border-line py-3 text-[13px]';
+const summary = 'flex cursor-pointer list-none items-center gap-2 font-medium text-ink select-none hover:text-primary [&::-webkit-details-marker]:hidden';
+const chevron = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="text-ink-3 transition-transform group-open:rotate-90"><path d="m9 6 6 6-6 6"/></svg>;
+
+// Local Tailwind kit pass: same reviews API, permissions, unsaved-change guard and keyboard tabs. The classes
+// performance-person, performance-directory, performance-panel (with its header), performance-identity,
+// performance-scoreline and review-revision stay for the e2e suites.
 export function PerformanceWorkspace({ session }: { session: Session }) {
   const [month, setMonth] = useState(
     new Date().toLocaleDateString("sv-SE").slice(0, 7),
@@ -270,150 +279,138 @@ export function PerformanceWorkspace({ session }: { session: Session }) {
   const tabs = [{id: 'kpi', label: 'KPI'}, {id: 'adjustments', label: 'Thưởng / Phạt'}, {id: 'summary', label: 'Tổng kết'}] as const;
   const canFinalize = complete && Math.abs(weight - 100) < 0.001 && !!comment.trim() && kpis.every(k => !!k.title.trim());
   const displayNumber = (value: string | number) => Number(value).toLocaleString('vi-VN', {maximumFractionDigits: 2});
-  return <section className={`performance-desk ${!overview && selected ? 'has-review' : ''}`} aria-busy={busy || loading}>
-    <header className="performance-heading"><h2>{canManage ? 'Đánh giá nhân sự' : company ? 'Kết quả đánh giá' : 'Đánh giá của tôi'}</h2>
-      <div className="performance-filters">
-        <input aria-label="Tìm nhân sự" type="search" placeholder="Tên hoặc mã nhân sự" value={search} onChange={e=>setSearch(e.target.value)}/>
-        <select aria-label="Team" value={teamFilter} onChange={e=>setTeamFilter(e.target.value)}><option value="">Tất cả Team</option>{[...new Set(directory.map(({member})=>member.team_name))].map(t=><option key={t} value={t}>{t || 'Chưa có Team'}</option>)}</select>
-        <input aria-label="Tháng đánh giá" type="month" value={month} disabled={busy} onChange={e=>{if(e.target.value && mayLeaveDraft())setMonth(e.target.value)}}/>
-        {!overview&&<select aria-label="Trạng thái" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="">Tất cả trạng thái</option><option value="none">Chưa tạo</option><option value="draft">Bản nháp</option><option value="finalized">Đã chốt</option><option value="acknowledged">Đã xác nhận</option></select>}
+  const shownScore = selected ? (selected.status==='draft' ? score==='—'?'—':displayNumber(score) : selected.total_score===null?'—':displayNumber(selected.total_score)) : '—';
+  const scoreShare = selected ? Number(selected.status==='draft' ? (score==='—' ? 0 : score) : (selected.total_score ?? 0)) : 0;
+  const heading = canManage ? 'Đánh giá nhân sự' : company ? 'Kết quả đánh giá' : 'Đánh giá của tôi';
+  const viewButton = (on: boolean) => cx('inline-flex h-full cursor-pointer items-center gap-1.5 rounded-md! px-3 text-[13px] font-medium whitespace-nowrap transition-colors', on ? 'bg-surface text-ink shadow-xs ring-1 ring-line' : 'text-ink-2 hover:text-ink');
+  const tabButton = 'relative -mb-px inline-flex h-11 cursor-pointer items-center border-b-2 border-transparent px-0.5 text-[13px] font-semibold text-ink-3 transition-colors hover:text-ink aria-selected:border-primary aria-selected:text-ink focus-visible:shadow-ring focus-visible:outline-none!';
+  return <section className={`performance-desk grid min-w-0 content-start gap-4 ${!overview && selected ? 'has-review' : ''}`} aria-busy={busy || loading}>
+    <div className={cx(surface, 'grid gap-3 p-4')}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="grid gap-0.5"><h2 className="text-[17px] font-semibold text-ink">{heading}</h2><p className="text-[13px] text-ink-3">{overview ? 'Kết quả KPI và mốc thưởng của tháng.' : 'Phiếu KPI theo tháng: chấm điểm, chốt và xác nhận.'}</p></div>
+        <nav className="inline-flex h-9 items-center gap-0.5 rounded-ctl border border-line bg-surface-2 p-0.5" aria-label="Loại đánh giá"><button type="button" className={viewButton(overview)} aria-pressed={overview} onClick={()=>{if(mayLeaveDraft())setOverview(true)}}><AppIcon name="chart" size={15}/>Kết quả tháng</button><button type="button" className={viewButton(!overview)} aria-pressed={!overview} onClick={()=>setOverview(false)}><AppIcon name="goal" size={15}/>Phiếu đánh giá</button></nav>
       </div>
-    </header>
-    <nav className="performance-view-tabs" aria-label="Loại đánh giá"><button aria-pressed={overview} onClick={()=>{if(mayLeaveDraft())setOverview(true)}}>Kết quả tháng</button><button aria-pressed={!overview} onClick={()=>setOverview(false)}>Phiếu đánh giá</button></nav>
-    {overview?<MonthlyMilestones key={month} session={session} month={month} search={search} team={teamFilter}/>:<>
-    <div ref={directoryElement} tabIndex={-1} className="performance-directory">
-      {loading ? <p role="status">Đang tải…</p> : <div className="performance-people">{visible.map(({member:m,review:r})=><button key={m.uuid} data-employee={m.uuid} className={`performance-person ${selected?.employee===m.uuid?'is-selected':''}`} disabled={busy} aria-pressed={selected?.employee===m.uuid} aria-label={`${r?.can_edit || (!r && canManage) ? 'Đánh giá' : 'Xem'} ${m.display_name}`} onClick={()=>{if(r){if(selected?.employee!==m.uuid&&mayLeaveDraft())choose(r)}else chooseMember(m)}}>
-        <span><strong>{m.display_name||m.employee_code}</strong><small>{m.employee_code}</small></span><span className="performance-person-result"><small>{r ? r.status==='draft'?'Nháp':r.status_label : 'Chưa tạo'}</small><b>{r?.total_score ? displayNumber(r.total_score) : '—'}</b></span>
-      </button>)}{!visible.length&&<p className="performance-note">Không có nhân sự.</p>}</div>}
-      {!selected && !canManage && !company && session.employee_uuid && session.capabilities?.includes('rewards_domain.view_rewards') && <EmployeeRecognition employee={session.employee_uuid} month={month} canCreate={false}/>}
-      {!selected&&error&&<p role="alert" className="alert alert--error">{error}</p>}
+      <div className="performance-filters grid grid-cols-[minmax(180px,1.6fr)_repeat(3,minmax(140px,1fr))] gap-2 max-lg:grid-cols-2 max-sm:grid-cols-1">
+        <SearchField aria-label="Tìm nhân sự" placeholder="Tên hoặc mã nhân sự" value={search} onChange={e=>setSearch(e.target.value)}/>
+        <Select aria-label="Team" value={teamFilter} onChange={e=>setTeamFilter(e.target.value)} className="w-full"><option value="">Tất cả Team</option>{[...new Set(directory.map(({member})=>member.team_name))].map(t=><option key={t} value={t}>{t || 'Chưa có Team'}</option>)}</Select>
+        <input aria-label="Tháng đánh giá" type="month" value={month} disabled={busy} onChange={e=>{if(e.target.value && mayLeaveDraft())setMonth(e.target.value)}} className={cx(control, 'tabular-nums')}/>
+        {!overview&&<Select aria-label="Trạng thái" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} className="w-full"><option value="">Tất cả trạng thái</option><option value="none">Chưa tạo</option><option value="draft">Bản nháp</option><option value="finalized">Đã chốt</option><option value="acknowledged">Đã xác nhận</option></Select>}
+      </div>
     </div>
-    {selected && <section className="performance-panel" aria-label="Chi tiết đánh giá" onKeyDown={e=>{if(e.key==='Escape')closePanel()}}>
-      <header className="performance-identity"><div><h3>{selected.employee_name}</h3><p>{selected.employee_code} · {selected.team_name}</p></div><span className={`performance-status ${selected.status}`}>{selected.uuid ? selected.status==='draft'?'Nháp':selected.status_label : 'Chưa lưu'}</span><button ref={closeButton} className="performance-text-button" aria-label="Đóng phiếu đánh giá" disabled={busy} onClick={closePanel}>Đóng</button></header>
-      <div className="performance-tabs" role="tablist" aria-label="Nội dung phiếu">{tabs.map((item,index)=><button key={item.id} id={`performance-tab-${item.id}`} role="tab" aria-selected={tab===item.id} aria-controls={`performance-content-${item.id}`} tabIndex={tab===item.id?0:-1} onClick={()=>setTab(item.id)} onKeyDown={e=>{const next=e.key==='ArrowRight'?(index+1)%tabs.length:e.key==='ArrowLeft'?(index+tabs.length-1)%tabs.length:e.key==='Home'?0:e.key==='End'?tabs.length-1:null;if(next!==null){e.preventDefault();setTab(tabs[next].id);document.getElementById(`performance-tab-${tabs[next].id}`)?.focus()}}}>{item.label}</button>)}</div>
-      <div className="performance-scoreline"><span>{selected.status==='draft'?'KPI tạm tính':'KPI'} <strong>{selected.status==='draft' ? score==='—'?'—':displayNumber(score) : selected.total_score===null?'—':displayNumber(selected.total_score)}</strong><span className="performance-score-max"> / 100</span></span></div>
-      {error&&<p role="alert" className="alert alert--error">{error}</p>}
-      <section id="performance-content-kpi" role="tabpanel" aria-labelledby="performance-tab-kpi" hidden={tab!=='kpi'}>
+    {overview?<MonthlyMilestones key={month} session={session} month={month} search={search} team={teamFilter}/>:<div className={cx('grid min-w-0 items-start gap-4', selected && 'grid-cols-[280px_minmax(0,1fr)] max-[1100px]:grid-cols-[220px_minmax(0,1fr)] max-[900px]:grid-cols-1')}>
+    <div ref={directoryElement} tabIndex={-1} className={cx('performance-directory grid min-w-0 gap-3 focus:outline-none!', selected && 'max-[900px]:hidden')}>
+      {loading ? <div className={cx(surface, 'grid gap-0 overflow-hidden')} role="status"><span className="sr-only">Đang tải…</span>{[0,1,2,3,4].map(k=><span key={k} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0"><Skeleton className="size-8 rounded-full"/><span className="grid flex-1 gap-1.5"><Skeleton className="h-3 w-2/3"/><Skeleton className="h-2.5 w-1/3"/></span><Skeleton className="h-5 w-10"/></span>)}</div> : <div className={cx(surface, 'performance-people grid content-start overflow-hidden', !selected && 'sm:grid-cols-2 xl:grid-cols-3')}>{visible.map(({member:m,review:r})=>{
+        const picked = selected?.employee===m.uuid;
+        const status = r ? r.status : 'none';
+        return <button key={m.uuid} type="button" data-employee={m.uuid} className={cx('performance-person flex min-h-[62px] w-full cursor-pointer items-center justify-between gap-3 border-b border-line px-4 py-2.5 text-left transition-colors focus-visible:shadow-[inset_0_0_0_2px_var(--color-primary)] focus-visible:outline-none! disabled:cursor-not-allowed disabled:opacity-60', !selected && 'sm:border-r', picked ? 'is-selected bg-primary-transparent' : 'hover:bg-surface-2')} disabled={busy} aria-pressed={picked} aria-label={`${r?.can_edit || (!r && canManage) ? 'Đánh giá' : 'Xem'} ${m.display_name}`} onClick={()=>{if(r){if(selected?.employee!==m.uuid&&mayLeaveDraft())choose(r)}else chooseMember(m)}}>
+          <span className="flex min-w-0 items-center gap-2.5"><Avatar name={initialsOf(m.display_name||m.employee_code)} seed={m.employee_code} size={32}/><span className="grid min-w-0"><strong className="truncate text-[13px] font-semibold text-ink">{m.display_name||m.employee_code}</strong><small className="truncate font-mono text-[11px] text-ink-3">{m.employee_code}</small></span></span>
+          <span className="grid shrink-0 justify-items-end gap-1"><Badge tone={statusTone[status] ?? 'neutral'} className="h-5! px-1.5! text-[11px]!">{r ? r.status==='draft'?'Nháp':r.status_label : 'Chưa tạo'}</Badge><b className="text-[13px] font-semibold text-ink tabular-nums">{r?.total_score ? displayNumber(r.total_score) : '—'}</b></span>
+        </button>})}{!visible.length&&<div className="col-span-full"><EmptyState icon="people" title="Không có nhân sự." description="Thử đổi từ khóa, Team, tháng hoặc trạng thái."/></div>}</div>}
+      {!selected && !canManage && !company && session.employee_uuid && session.capabilities?.includes('rewards_domain.view_rewards') && <EmployeeRecognition employee={session.employee_uuid} month={month} canCreate={false}/>}
+      {!selected&&error&&<Notice>{error}</Notice>}
+    </div>
+    {selected && <section className={cx('performance-panel min-w-0 animate-pop-in self-start overflow-hidden', surface)} aria-label="Chi tiết đánh giá" onKeyDown={e=>{if(e.key==='Escape')closePanel()}}>
+      <header className="performance-identity flex items-center gap-3 border-b border-line px-5 py-4 max-sm:px-4">
+        <Avatar name={initialsOf(selected.employee_name)} seed={selected.employee_code} size={40}/>
+        <div className="min-w-0 flex-1"><h3 className="text-lg leading-tight font-semibold break-words text-ink">{selected.employee_name}</h3><p className="mt-0.5 text-xs text-ink-3">{selected.employee_code} · {selected.team_name}</p></div>
+        <Badge tone={selected.uuid ? statusTone[selected.status] ?? 'neutral' : 'neutral'} className={`performance-status ${selected.status}`}>{selected.uuid ? selected.status==='draft'?'Nháp':selected.status_label : 'Chưa lưu'}</Badge>
+        <Button ref={closeButton} size="sm" variant="ghost" icon="close" aria-label="Đóng phiếu đánh giá" disabled={busy} onClick={closePanel}>Đóng</Button>
+      </header>
+      <div className="flex gap-6 border-b border-line px-5 max-sm:gap-5 max-sm:px-4" role="tablist" aria-label="Nội dung phiếu">{tabs.map((item,index)=><button key={item.id} type="button" id={`performance-tab-${item.id}`} role="tab" className={tabButton} aria-selected={tab===item.id} aria-controls={`performance-content-${item.id}`} tabIndex={tab===item.id?0:-1} onClick={()=>setTab(item.id)} onKeyDown={e=>{const next=e.key==='ArrowRight'?(index+1)%tabs.length:e.key==='ArrowLeft'?(index+tabs.length-1)%tabs.length:e.key==='Home'?0:e.key==='End'?tabs.length-1:null;if(next!==null){e.preventDefault();setTab(tabs[next].id);document.getElementById(`performance-tab-${tabs[next].id}`)?.focus()}}}>{item.label}</button>)}</div>
+      <div className="performance-scoreline flex items-center gap-4 bg-surface-2 px-5 py-3 text-[13px] text-ink-2 max-sm:px-4"><span className="whitespace-nowrap">{selected.status==='draft'?'KPI tạm tính':'KPI'} <strong className="ml-1 text-xl font-semibold text-ink tabular-nums">{shownScore}</strong><span className="performance-score-max text-xs text-ink-3"> / 100</span></span><span className="h-1.5 flex-1 overflow-hidden rounded-full bg-line" aria-hidden="true"><span className="block h-full rounded-full bg-primary transition-[width] duration-500" style={{width:`${Math.max(0,Math.min(100,scoreShare))}%`}}/></span></div>
+      {error&&<div className="px-5 pt-3 max-sm:px-4"><Notice>{error}</Notice></div>}
+      <section id="performance-content-kpi" role="tabpanel" aria-labelledby="performance-tab-kpi" hidden={tab!=='kpi'} className="px-5 pt-3 pb-5 max-sm:px-4">
         {(selected.uuid || canManage) ? <>
-          <div className="performance-section-heading"><h4>KPI</h4>{selected.can_edit&&<button className="performance-text-button" disabled={busy} aria-pressed={editing} onClick={()=>setEditing(!editing)}>{editing?'Xong':'Sửa'}</button>}</div>
-          {notice&&<p role="status" className="performance-note">{notice}</p>}
-          <table className="performance-kpis"><thead><tr><th>Chỉ tiêu</th><th>Trọng số</th><th>Đạt</th><th>Điểm</th><th><span className="performance-sr-only">Chi tiết</span></th></tr></thead><tbody>{kpis.map((k,i)=><KpiRows key={i} kpi={k} index={i} editing={editing&&selected.can_edit} busy={busy} expanded={expanded.includes(i)} onExpand={()=>setExpanded(expanded.includes(i)?expanded.filter(n=>n!==i):[...expanded,i])} onChange={(field,value)=>updateKPI(i,field,value)} onDelete={()=>{setKpis(kpis.filter((_,n)=>n!==i));setExpanded([])}}/>)}</tbody></table>
-          {editing&&selected.can_edit&&<div className="performance-kpi-tools"><button className="performance-text-button" disabled={busy} onClick={()=>setKpis([...kpis,{...blankKPI(),weight:'0'}])}>+ Thêm KPI</button><button className="performance-text-button" disabled={busy} onClick={()=>void copyPrevious()}>Sao chép tháng trước</button></div>}
-          {Math.abs(weight-100)>0.001&&<p className="performance-note" role="status">Trọng số {displayNumber(weight)}% / 100%</p>}
-
-        </> : <p className="performance-note">Chưa có KPI trong tháng.</p>}
+          <div className="mb-2 flex items-center justify-between"><h4 className="text-[13.5px] font-semibold text-ink">KPI</h4>{selected.can_edit&&<Button size="sm" variant={editing?'secondary':'ghost'} icon={editing?'check':'edit'} disabled={busy} aria-pressed={editing} onClick={()=>setEditing(!editing)}>{editing?'Xong':'Sửa'}</Button>}</div>
+          {notice&&<div className="mb-2"><Notice tone="info">{notice}</Notice></div>}
+          <div className="overflow-x-auto rounded-ctl border border-line"><table className="performance-kpis w-full table-fixed border-separate border-spacing-0 text-[13px] tabular-nums"><thead><tr><th scope="col" className="border-b border-line bg-surface-2 px-3 py-2 text-left text-xs font-medium text-ink-3">Chỉ tiêu</th><th scope="col" className="w-[84px] border-b border-line bg-surface-2 px-2 py-2 text-right text-xs font-medium text-ink-3 max-sm:w-14">Trọng số</th><th scope="col" className="w-[84px] border-b border-line bg-surface-2 px-2 py-2 text-right text-xs font-medium text-ink-3 max-sm:w-14">Đạt</th><th scope="col" className="w-16 border-b border-line bg-surface-2 px-2 py-2 text-right text-xs font-medium text-ink-3 max-sm:w-12">Điểm</th><th scope="col" className="w-11 border-b border-line bg-surface-2 px-1 py-2"><span className="sr-only">Chi tiết</span></th></tr></thead><tbody>{kpis.map((k,i)=><KpiRows key={i} kpi={k} index={i} editing={editing&&selected.can_edit} busy={busy} expanded={expanded.includes(i)} onExpand={()=>setExpanded(expanded.includes(i)?expanded.filter(n=>n!==i):[...expanded,i])} onChange={(field,value)=>updateKPI(i,field,value)} onDelete={()=>{setKpis(kpis.filter((_,n)=>n!==i));setExpanded([])}}/>)}</tbody></table></div>
+          {editing&&selected.can_edit&&<div className="mt-2 flex flex-wrap justify-between gap-2"><Button size="sm" variant="ghost" icon="plus" disabled={busy} onClick={()=>setKpis([...kpis,{...blankKPI(),weight:'0'}])}>Thêm KPI</Button><Button size="sm" variant="ghost" icon="archive" disabled={busy} onClick={()=>void copyPrevious()}>Sao chép tháng trước</Button></div>}
+          {Math.abs(weight-100)>0.001&&<p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-warning tabular-nums" role="status"><span className="size-1.5 rounded-full bg-warning"/>Trọng số {displayNumber(weight)}% / 100%</p>}
+        </> : <EmptyState icon="goal" title="Chưa có KPI trong tháng."/>}
       </section>
-      <section id="performance-content-adjustments" role="tabpanel" aria-labelledby="performance-tab-adjustments" hidden={tab!=='adjustments'}>
-        <div className="performance-pending"><h4>Thưởng / Phạt điểm</h4><span>Chưa cấu hình</span></div>
-        <div className="performance-pending"><h4>Tiền</h4><span>Chưa cấu hình</span></div>
+      <section id="performance-content-adjustments" role="tabpanel" aria-labelledby="performance-tab-adjustments" hidden={tab!=='adjustments'} className="px-5 pt-3 pb-5 max-sm:px-4">
+        <div className="flex items-center justify-between gap-3 border-b border-line py-3"><h4 className="text-[13.5px] font-semibold text-ink">Thưởng / Phạt điểm</h4><Badge>Chưa cấu hình</Badge></div>
+        <div className="flex items-center justify-between gap-3 border-b border-line py-3"><h4 className="text-[13.5px] font-semibold text-ink">Tiền</h4><Badge>Chưa cấu hình</Badge></div>
         {session.capabilities?.includes('rewards_domain.view_rewards')&&<EmployeeRecognition key={selected.employee+selected.month} employee={selected.employee} month={selected.month} canCreate={selected.employee!==session.employee_uuid&&!!session.capabilities?.includes('rewards_domain.recognize_scoped')}/>}
       </section>
-      <section id="performance-content-summary" role="tabpanel" aria-labelledby="performance-tab-summary" hidden={tab!=='summary'}>
-        {(selected.uuid||canManage)&&<label className="performance-comment">Nhận xét<textarea aria-label="Nhận xét tổng kết" maxLength={5000} disabled={!selected.can_edit||busy} value={comment} onChange={e=>setComment(e.target.value)}/></label>}
-          {selected.can_edit&&<details><summary>Công việc ({tasks.length})</summary>{tasks.length?tasks.map(t=><p key={t.uuid}>{t.title} · {t.progress}% · {new Date(t.due_at).toLocaleDateString('vi-VN')}</p>):<p>Chưa có công việc.</p>}</details>}
-        <details><summary>Lịch sử các tháng ({history.length})</summary>{history.map(r=><p key={r.uuid}>Tháng {r.month} · {r.status_label} · {r.total_score??'—'} điểm</p>)}</details>
-            {selected.can_acknowledge ? (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  command("acknowledge");
-                }}
-              >
-                <label>
-                  Phản hồi của tôi
-                  <textarea
-                    maxLength={5000}
-                    value={feedback}
-                    onChange={(e) => setFeedback(e.target.value)}
-                  />
-                </label>
-                <button className="primary-button" disabled={busy}>
-                  Xác nhận đã đọc
-                </button>
-              </form>
-            ) : (
-              selected.employee_feedback && (
-                <p className="preserve-lines">
-                  Phản hồi: {selected.employee_feedback}
-                </p>
-              )
-            )}
-            {selected.can_reopen && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  command("reopen");
-                }}
-              >
-                <label>
-                  Lý do mở lại
-                  <textarea
-                    required
-                    maxLength={1000}
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
-                  />
-                </label>
-                <button
-                  className="secondary-button"
-                  disabled={busy || !reason.trim()}
-                >
-                  Mở lại phiếu
-                </button>
-              </form>
-            )}
-            {selected.revisions.length > 0 && (
-              <details>
-                <summary>
-                  Lịch sử chốt và mở lại ({selected.revisions.length})
-                </summary>
-                {selected.revisions.map((rev) => (
-                  <article className="review-revision" key={rev.uuid}>
-                    <strong>
-                      {rev.event === "finalized"
-                        ? "Chốt đánh giá"
-                        : "Mở lại phiếu"}{" "}
+      <section id="performance-content-summary" role="tabpanel" aria-labelledby="performance-tab-summary" hidden={tab!=='summary'} className="px-5 pt-3 pb-5 max-sm:px-4">
+        {(selected.uuid||canManage)&&<label className={cx(field.label, 'mb-3')}>Nhận xét<textarea className={cx(field.textarea, 'min-h-24 resize-y disabled:cursor-not-allowed')} aria-label="Nhận xét tổng kết" maxLength={5000} disabled={!selected.can_edit||busy} value={comment} onChange={e=>setComment(e.target.value)}/></label>}
+        {selected.can_edit&&<details className={disclosure}><summary className={summary}>{chevron}Công việc ({tasks.length})</summary><div className="mt-2 grid gap-1 pl-5 text-ink-2">{tasks.length?tasks.map(t=><p key={t.uuid} className="tabular-nums">{t.title} · {t.progress}% · {new Date(t.due_at).toLocaleDateString('vi-VN')}</p>):<p className="text-ink-3">Chưa có công việc.</p>}</div></details>}
+        <details className={disclosure}><summary className={summary}>{chevron}Lịch sử các tháng ({history.length})</summary><div className="mt-2 grid gap-1 pl-5 text-ink-2">{history.map(r=><p key={r.uuid} className="tabular-nums">Tháng {r.month} · {r.status_label} · {r.total_score??'—'} điểm</p>)}</div></details>
+        {selected.can_acknowledge ? (
+          <form className="mt-3 grid gap-3" onSubmit={(e) => { e.preventDefault(); command("acknowledge"); }}>
+            <label className={field.label}>
+              Phản hồi của tôi
+              <textarea className={cx(field.textarea, 'resize-y')} maxLength={5000} value={feedback} onChange={(e) => setFeedback(e.target.value)} />
+            </label>
+            <div><Button type="submit" variant="primary" icon="check" disabled={busy}>Xác nhận đã đọc</Button></div>
+          </form>
+        ) : (
+          selected.employee_feedback && (
+            <p className="preserve-lines mt-3 rounded-ctl bg-surface-2 px-3 py-2.5 text-[13px] whitespace-pre-line text-ink-2">
+              Phản hồi: {selected.employee_feedback}
+            </p>
+          )
+        )}
+        {selected.can_reopen && (
+          <form className="mt-3 grid gap-3 rounded-ctl border border-warning/25 bg-warning-transparent/40 p-3" onSubmit={(e) => { e.preventDefault(); command("reopen"); }}>
+            <label className={field.label}>
+              Lý do mở lại
+              <textarea className={cx(field.textarea, 'resize-y')} required maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
+            </label>
+            <div><Button type="submit" variant="secondary" disabled={busy || !reason.trim()}>Mở lại phiếu</Button></div>
+          </form>
+        )}
+        {selected.revisions.length > 0 && (
+          <details className={disclosure}>
+            <summary className={summary}>{chevron}Lịch sử chốt và mở lại ({selected.revisions.length})</summary>
+            <ol className="mt-3 grid gap-3 border-l border-line pl-4">
+              {selected.revisions.map((rev) => (
+                <li key={rev.uuid} className="relative"><span className={cx('absolute top-1.5 -left-[21px] size-2.5 rounded-full ring-4 ring-surface', rev.event === "finalized" ? 'bg-success' : 'bg-warning')} aria-hidden="true"/>
+                  <article className="review-revision grid gap-1 text-ink-2">
+                    <strong className="text-[13px] font-semibold text-ink">
+                      {rev.event === "finalized" ? "Chốt đánh giá" : "Mở lại phiếu"}{" "}
                       · {new Date(rev.created_at).toLocaleString("vi-VN")}
                     </strong>
-                    <p>
-                      Điểm: {rev.snapshot.total_score} · {rev.reason}
-                    </p>
+                    <p className="tabular-nums">Điểm: {rev.snapshot.total_score} · {rev.reason}</p>
                     <p>{rev.snapshot.leader_comment}</p>
-                    {rev.snapshot.employee_feedback && (
-                      <p>Phản hồi: {rev.snapshot.employee_feedback}</p>
-                    )}
+                    {rev.snapshot.employee_feedback && <p>Phản hồi: {rev.snapshot.employee_feedback}</p>}
                     {rev.snapshot.kpis.map((k, i) => (
-                      <p key={i}>
+                      <p key={i} className="text-xs text-ink-3 tabular-nums">
                         {k.title} · Trọng số {k.weight}% · Hoàn thành{" "}
                         {k.completion}%
                       </p>
                     ))}
                   </article>
-                ))}
-              </details>
-            )}
-
+                </li>
+              ))}
+            </ol>
+          </details>
+        )}
       </section>
-      {selected.can_edit&&<footer className="performance-save">
-        {!canFinalize&&<button className="performance-text-button performance-incomplete" disabled={busy} onClick={()=>{if(!complete||Math.abs(weight-100)>0.001||kpis.some(k=>!k.title.trim())){setTab('kpi');setEditing(true)}else{setTab('summary');requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>('[aria-label="Nhận xét tổng kết"]')?.focus())}}}>{!complete||Math.abs(weight-100)>0.001||kpis.some(k=>!k.title.trim())?'Hoàn thiện KPI':'Thêm nhận xét'}</button>}
-        <div><button className="secondary-button" aria-label="Lưu nháp đánh giá" disabled={busy} onClick={()=>void save(false)}>Lưu nháp</button><button className="primary-button" aria-label="Chốt đánh giá" disabled={busy||!canFinalize} onClick={()=>void save(true)}>Chốt</button></div>
+      {selected.can_edit&&<footer className="performance-save sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface/95 px-5 py-3 backdrop-blur max-sm:px-4">
+        {!canFinalize&&<button type="button" className="mr-auto inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-warning hover:underline disabled:cursor-not-allowed disabled:opacity-50" disabled={busy} onClick={()=>{if(!complete||Math.abs(weight-100)>0.001||kpis.some(k=>!k.title.trim())){setTab('kpi');setEditing(true)}else{setTab('summary');requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>('[aria-label="Nhận xét tổng kết"]')?.focus())}}}><span className="size-1.5 rounded-full bg-warning"/>{!complete||Math.abs(weight-100)>0.001||kpis.some(k=>!k.title.trim())?'Hoàn thiện KPI':'Thêm nhận xét'}</button>}
+        <div className="flex gap-2"><Button aria-label="Lưu nháp đánh giá" disabled={busy} onClick={()=>void save(false)}>Lưu nháp</Button><Button variant="primary" icon="check" aria-label="Chốt đánh giá" disabled={busy||!canFinalize} onClick={()=>void save(true)}>Chốt</Button></div>
       </footer>}
     </section>}
-    </>}
+    </div>}
   </section>;
 }
 
 function KpiRows({kpi:k,index:i,editing,busy,expanded,onExpand,onChange,onDelete}: {kpi:KPI;index:number;editing:boolean;busy:boolean;expanded:boolean;onExpand:()=>void;onChange:(field:keyof KPI,value:string|null)=>void;onDelete:()=>void}) {
   const fmt = (value:string) => Number(value).toLocaleString('vi-VN',{maximumFractionDigits:2});
   const hasCompletion = k.completion!==null&&k.completion!=='';
+  const cell = 'border-b border-line px-2 py-1.5 text-right align-middle text-ink-2';
+  const input = cx(control, 'h-8 px-2 text-[13px] max-sm:px-1');
+  const number = cx(input, 'text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none');
   return <>
-    <tr>
-      <td>{editing?<input aria-label={`Tên KPI ${i+1}`} maxLength={180} disabled={busy} value={k.title} onChange={e=>onChange('title',e.target.value)}/>:k.title||'Chưa đặt tên'}</td>
-      <td>{editing?<input aria-label={`Trọng số KPI ${i+1}`} type="number" min="0" max="100" step="0.01" disabled={busy} value={k.weight} onChange={e=>onChange('weight',e.target.value)}/>:fmt(k.weight)+'%'}</td>
-      <td>{editing?<input aria-label={`Hoàn thành KPI ${i+1}`} type="number" min="0" max="100" step="0.01" disabled={busy} value={k.completion??''} onChange={e=>onChange('completion',e.target.value||null)}/>:hasCompletion?fmt(k.completion!)+'%':'—'}</td>
-      <td>{hasCompletion?fmt((Number(k.weight)*Number(k.completion)/100).toFixed(2)):'—'}</td>
-      <td><button className="performance-detail-button" aria-label={`Chi tiết KPI ${i+1}`} aria-expanded={expanded} onClick={onExpand}><AppIcon name={expanded?'close':'comment'}/></button></td>
+    <tr className={cx('transition-colors', expanded ? 'bg-surface-2' : 'hover:bg-surface-2')}>
+      <td className={cx(cell, 'px-3 text-left break-words text-ink')}>{editing?<input className={input} aria-label={`Tên KPI ${i+1}`} maxLength={180} disabled={busy} value={k.title} onChange={e=>onChange('title',e.target.value)}/>:k.title||<span className="text-ink-3">Chưa đặt tên</span>}</td>
+      <td className={cell}>{editing?<input className={number} aria-label={`Trọng số KPI ${i+1}`} type="number" min="0" max="100" step="0.01" disabled={busy} value={k.weight} onChange={e=>onChange('weight',e.target.value)}/>:fmt(k.weight)+'%'}</td>
+      <td className={cell}>{editing?<input className={number} aria-label={`Hoàn thành KPI ${i+1}`} type="number" min="0" max="100" step="0.01" disabled={busy} value={k.completion??''} onChange={e=>onChange('completion',e.target.value||null)}/>:hasCompletion?fmt(k.completion!)+'%':'—'}</td>
+      <td className={cx(cell, 'font-semibold text-ink')}>{hasCompletion?fmt((Number(k.weight)*Number(k.completion)/100).toFixed(2)):'—'}</td>
+      <td className={cx(cell, 'px-1 text-center')}><Button size="xs" square variant="ghost" icon={expanded?'close':'comment'} aria-label={`Chi tiết KPI ${i+1}`} aria-expanded={expanded} onClick={onExpand}/></td>
     </tr>
-    {expanded&&<tr><td colSpan={5}><div className="performance-kpi-detail"><label>Mô tả<textarea disabled={!editing||busy} value={k.description} onChange={e=>onChange('description',e.target.value)}/></label><label>Nhận xét KPI<textarea disabled={!editing||busy} value={k.comment} onChange={e=>onChange('comment',e.target.value)}/></label>{editing&&<button className="performance-text-button" disabled={busy} onClick={onDelete}>Xóa KPI {i+1}</button>}</div></td></tr>}
+    {expanded&&<tr><td colSpan={5} className="border-b border-line bg-surface-2 px-3 py-3"><div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1"><label className={field.label}>Mô tả<textarea className={cx(field.textarea, 'min-h-16 resize-y')} disabled={!editing||busy} value={k.description} onChange={e=>onChange('description',e.target.value)}/></label><label className={field.label}>Nhận xét KPI<textarea className={cx(field.textarea, 'min-h-16 resize-y')} disabled={!editing||busy} value={k.comment} onChange={e=>onChange('comment',e.target.value)}/></label>{editing&&<div><Button size="sm" variant="danger-soft" icon="trash" disabled={busy} onClick={onDelete}>Xóa KPI {i+1}</Button></div>}</div></td></tr>}
   </>;
 }

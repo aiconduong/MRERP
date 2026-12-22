@@ -1,4 +1,5 @@
-import type { ApprovalArchive, ApprovalCategory, ApprovalFormOptions, ApprovalPositions, ApprovalRequest, ApprovalRequestDetail, ApprovalResourceType, AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedHighlights, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask } from './types'
+import type { AdminOverview, MatrixData, RoleMember, ApprovalArchive, ApprovalCategory, ApprovalFormOptions, ApprovalPositions, ApprovalRequest, ApprovalRequestDetail, ApprovalResourceType, AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, CareerInput, CareerLog, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedHighlights, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask } from './types'
+import { fetchAllPages } from './pages'
 
 let csrfCookieName = import.meta.env.VITE_CSRF_COOKIE_NAME || 'csrftoken'
 function csrfToken() {
@@ -39,6 +40,8 @@ async function performRequest<T>(path: string, init: RequestInit): Promise<T> {
     if ((response.status === 401 || response.status === 403) && !path.startsWith('/api/v1/auth/')) {
       window.dispatchEvent(new Event('mrerp:verify-session'))
     }
+    // ADR-0166: CRM was paused while this page was open.
+    if (response.status === 403 && payload.detail === 'CRM tạm khóa') window.dispatchEvent(new Event('mrerp:crm-locked'))
     const errorDetails = payload.errors && typeof payload.errors === 'object'
       ? Object.values(payload.errors as Record<string, unknown>).flat(2).join(' ')
       : ''
@@ -65,28 +68,31 @@ async function switchPersona(username: string): Promise<Session> {
 }
 
 async function requestAll<T>(path: string): Promise<T[]> {
-  const results: T[] = []
-  let next: string | null = path
-  while (next) {
-    const normalized = new URL(next, window.location.origin)
-    const page: Page<T> = await request(`${normalized.pathname}${normalized.search}`)
-    results.push(...page.results)
-    next = page.next
-  }
-  return results
+  return fetchAllPages<T>(path, p => request<Page<T>>(p), window.location.origin)
 }
+
+/** What a person edits on Hồ sơ của tôi (18/12/2026: phone, email, bank and account added). */
+export type MyProfile = { display_name: string; date_of_birth: string | null; address: string; phone?: string; email?: string; bank_name?: string; bank_account?: string; expected_version: number }
 
 export const api = {
   session: async () => { const session = await request<Session>('/api/v1/auth/session/'); csrfCookieName = session.csrf_cookie_name ?? 'csrftoken'; return session },
-  login: (username: string, password: string) => request<Session>('/api/v1/auth/login/', {
-    method: 'POST', body: JSON.stringify({ username, password }),
-  }),
+  // The login reply is the bare actor; read the full session right after so the page has what a reload has
+  // (e.g. can_view_as for "Xem như"). If that read fails, keep the login reply.
+  login: async (username: string, password: string) => {
+    const actor = await request<Session>('/api/v1/auth/login/', { method: 'POST', body: JSON.stringify({ username, password }) })
+    try { return await api.session() } catch { return actor }
+  },
   logout: async () => { const result = await request<{ logout_url?: string; detail?: string } | undefined>('/api/v1/auth/logout/', { method: 'POST' }); if (result?.logout_url) window.location.assign(result.logout_url); else if (result?.detail) window.location.assign('/?login_error=logout_incomplete') },
   retryIdentity: (uuid: string) => request<AccountCommandResponse>(`/api/v1/people/employees/${uuid}/account/retry/`, { method: 'POST' }),
   switchPersona,
   me: () => request<Employee>('/api/v1/people/employees/me/'),
-  updateMe: (payload: { display_name: string; date_of_birth: string | null; address: string; expected_version: number }) =>
+  updateMe: (payload: MyProfile) =>
     request<Employee>('/api/v1/people/employees/me/', { method: 'PATCH', body: JSON.stringify(payload) }),
+  /** 18/12/2026: save and tick "Tôi đã kiểm tra và xác nhận đúng" (once). */
+  confirmMe: (payload: MyProfile) =>
+    request<Employee>('/api/v1/people/employees/me/confirm/', { method: 'POST', body: JSON.stringify(payload) }),
+  uploadBankQr: (file: File) => { const form = new FormData(); form.append('file', file); return request<Employee>('/api/v1/people/employees/me/bank-qr/', { method: 'POST', body: form }) },
+  removeBankQr: () => request<Employee>('/api/v1/people/employees/me/bank-qr/', { method: 'DELETE' }),
   changeOwnPassword: (current_password: string, new_password: string) =>
     request<void>('/api/v1/people/employees/me/change-password/', { method: 'POST', body: JSON.stringify({ current_password, new_password }) }),
   employees: ({ search = '', team = '', page = 1, employment_status = '' }: { search?: string; team?: string; page?: number; employment_status?: string } = {}) => {
@@ -97,8 +103,9 @@ export const api = {
     return request<Page<Employee> & {status_counts: {all: number; official: number; probation: number}}>(`/api/v1/people/employees/?${params}`)
   },
   allEmployees: (search = '') => requestAll<Employee>(`/api/v1/people/employees/?search=${encodeURIComponent(search)}`),
+  hireSources: () => request<{ sources: { value: string; label: string }[]; statuses: { value: string; label: string }[] }>('/api/v1/people/employees/hire-sources/'),
   employee: (uuid: string) => request<Employee>(`/api/v1/people/employees/${uuid}/`),
-  createEmployee: (payload: { employee_code: string; create_account: boolean; username: string }) =>
+  createEmployee: (payload: { employee_code: string; display_name: string; create_account: boolean; username: string; joined_on: string | null; cv_url: string; hire_source: string; employment_status: string }) =>
     request<Employee>('/api/v1/people/employees/', { method: 'POST', body: JSON.stringify(payload) }),
   updateEmployee: (uuid: string, payload: Record<string, unknown>) =>
     request<Employee>(`/api/v1/people/employees/${uuid}/`, { method: 'PATCH', body: JSON.stringify(payload) }),
@@ -107,6 +114,13 @@ export const api = {
   assignTeam: (uuid: string, team_uuid: string | null) =>
     request<Employee>(`/api/v1/people/employees/${uuid}/membership/`, { method: 'PUT', body: JSON.stringify({ team_uuid }) }),
   employeeHistory: (uuid: string) => request<EmployeeHistory>(`/api/v1/people/employees/${uuid}/history/`),
+  /** ADR-0168: HR/CEO give a person a second Team (and its market), or take it away with null. */
+  setExtraTeam: (uuid: string, team_uuid: string | null, market: string) =>
+    request<Employee>(`/api/v1/people/employees/${uuid}/extra-team/`, { method: 'PUT', body: JSON.stringify({ team_uuid, market }) }),
+  career: (uuid: string) => request<CareerLog>(`/api/v1/people/employees/${uuid}/career/`),
+  saveCareer: (uuid: string, entry: string | null, payload: CareerInput) =>
+    request<CareerLog>(`/api/v1/people/employees/${uuid}/career/${entry ? `${entry}/` : ''}`, { method: entry ? 'PATCH' : 'POST', body: JSON.stringify(payload) }),
+  removeCareer: (uuid: string, entry: string) => request<CareerLog>(`/api/v1/people/employees/${uuid}/career/${entry}/`, { method: 'DELETE' }),
   handoverAccount: (uuid: string, payload: { employee_code: string; display_name: string; ended_on: string; joined_on: string; team: string | null; note: string; expected_version: number }) =>
     request<AccountCommandResponse>(`/api/v1/people/employees/${uuid}/account/handover/`, { method: 'POST', body: JSON.stringify(payload) }),
   provisionAccount: (uuid: string, username: string) =>
@@ -136,11 +150,23 @@ export const api = {
   updateAccessBundle: (employee_uuid: string, bundle: 'staff' | 'leader' | 'hr' | 'ceo') =>
     request<void>('/api/v1/people/access/bundle/', { method: 'PUT', body: JSON.stringify({ employee_uuid, bundle }) }),
   auditEvents: () => request<Page<AuditEvent>>('/api/v1/people/audit/'),
+  // ADR-0161: Quản trị hệ thống.
+  adminOverview: () => request<AdminOverview>('/api/v1/people/admin/overview/'),
+  adminMatrix: () => request<MatrixData>('/api/v1/people/admin/matrix/'),
+  setMatrixCell: (body: { role_key: string; code: string; on: boolean; version: number }) =>
+    request<{ version: number; affected: number }>('/api/v1/people/admin/matrix/cell/', { method: 'PUT', body: JSON.stringify(body) }),
+  roleMembers: (key: string) => request<RoleMember[]>(`/api/v1/people/admin/roles/${encodeURIComponent(key)}/members/`),
+  setRoleMember: (key: string, body: { employee_uuid: string; on: boolean }) =>
+    request<void>(`/api/v1/people/admin/roles/${encodeURIComponent(key)}/members/`, { method: 'PUT', body: JSON.stringify(body) }),
   teams: () => request<Page<Team>>('/api/v1/people/teams/'),
   allTeams: () => requestAll<Team>('/api/v1/people/teams/'),
   createTeam: (payload: { code: string; name: string }) =>
     request<Team>('/api/v1/people/teams/', { method: 'POST', body: JSON.stringify(payload) }),
-  updateTeam: (uuid: string, payload: { code: string; name: string }) =>
+  // ADR-0147: Team logo (HR/CEO or the Team's Leader) and the khối of one person.
+  uploadTeamLogo: (uuid: string, file: File) => { const form = new FormData(); form.append('logo', file); return request<Team>(`/api/v1/people/teams/${uuid}/logo/`, { method: 'POST', body: form }) },
+  removeTeamLogo: (uuid: string) => request<void>(`/api/v1/people/teams/${uuid}/logo/`, { method: 'DELETE' }),
+  setTeamBlock: (uuid: string, employee_uuid: string, block: string) => request<{ employee_uuid: string; block: string }>(`/api/v1/people/teams/${uuid}/blocks/`, { method: 'PUT', body: JSON.stringify({ employee_uuid, block }) }),
+  updateTeam: (uuid: string, payload: { code?: string; name?: string; group_name?: string; block_split?: string }) =>
     request<Team>(`/api/v1/people/teams/${uuid}/`, { method: 'PATCH', body: JSON.stringify(payload) }),
   archiveTeam: (uuid: string) =>
     request<Team>(`/api/v1/people/teams/${uuid}/archive/`, { method: 'POST' }),
@@ -150,10 +176,10 @@ export const api = {
   removeLeader: (teamUuid: string, employeeUuid: string) =>
     request<void>(`/api/v1/people/teams/${teamUuid}/leaders/${employeeUuid}/`, { method: 'DELETE' }),
   leaveRequests: async () => ({ results: await requestAll<LeaveRequest>('/api/v1/leave/requests/') }),
-  leaveApprovers: () => request<{route:'team'|'ceo';approvers:{uuid:string;employee_code:string;display_name:string}[];default_approver_uuid:string|null}>('/api/v1/leave/requests/approver-options/'),
-  submitLeave: (payload: { start_date: string; end_date: string; start_period?: string; end_period?: string; reason: string; approver_uuid?: string }) =>
+  leaveApprovers: () => request<{route:'team'|'ceo';approvers:{uuid:string;employee_code:string;display_name:string}[];default_approver_uuid:string|null;hr_followers?:{uuid:string;employee_code:string;display_name:string}[];default_hr_follower_uuid?:string|null}>('/api/v1/leave/requests/approver-options/'),
+  submitLeave: (payload: { start_date: string; end_date: string; start_period?: string; end_period?: string; reason: string; approver_uuid?: string; hr_follower_uuid?: string; kind?: 'leave' | 'late' | 'early' | 'out' | 'remote'; late_minutes?: number }) =>
     request<LeaveRequest>('/api/v1/leave/requests/', { method: 'POST', body: JSON.stringify(payload) }),
-  updateLeave: (uuid: string, payload: { start_date: string; end_date: string; start_period?: string; end_period?: string; reason: string; approver_uuid?: string; expected_version: number }) =>
+  updateLeave: (uuid: string, payload: { start_date: string; end_date: string; start_period?: string; end_period?: string; reason: string; approver_uuid?: string; hr_follower_uuid?: string; kind?: 'leave' | 'late' | 'early' | 'out' | 'remote'; late_minutes?: number; expected_version: number }) =>
     request<LeaveRequest>(`/api/v1/leave/requests/${uuid}/`, { method: 'PATCH', body: JSON.stringify(payload) }),
   reviewLeave: (uuid: string, decision: 'approved' | 'rejected', note = '') =>
     request<LeaveRequest>(`/api/v1/leave/requests/${uuid}/review/`, { method: 'POST', body: JSON.stringify({ decision, note }) }),

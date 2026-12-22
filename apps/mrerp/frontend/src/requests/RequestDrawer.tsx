@@ -2,15 +2,20 @@ import { useState } from 'react'
 import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
 import type { ApprovalRequestDetail, Session } from '../types'
+import { Button, EmptyState, Notice, control } from '../ui/kit'
+import { cx } from '../ui/tw'
 import { ApprovalChain } from './ApprovalChain'
 import { FilePicker } from './FilePicker'
-import { clock, due, errorText, levelLabel, money, notifyChanged, statusTone, typeLine } from './format'
+import { clock, due, errorText, levelLabel, money, notifyChanged, typeLine } from './format'
+import { Field, PanelSection, StatusBadge, dueTone, textarea } from './ui'
 
 const LOCK_CHECKS = ['Hoá đơn khớp số tiền đã chi', 'Phiếu chi đã có chữ ký', 'Đã hạch toán']
 
 const APPROVE_LABEL: Record<string, string> = {
   assistant: 'Đã kiểm tra', buyer: 'Gửi báo giá', leader_quote: 'Xác nhận báo giá', ceo: 'Duyệt', receive: 'Đã nhận, chuẩn bị tiền', cashier: 'Đã chi tiền', lock: 'Khoá hoàn tất',
 }
+
+const linked = 'flex w-full cursor-pointer items-center justify-between gap-3 rounded-ctl! border border-line bg-surface px-3 py-2.5 text-left text-sm text-ink transition-colors hover:border-line-2 hover:bg-surface-2'
 
 /** Detail panel: the request, its evidence, the approval path, and the one action the caller may take. */
 export function RequestDrawer({ item, onChanged, onDeleted, onOpen, onPay }: {
@@ -31,7 +36,8 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen, onPay }: {
   const [quoteFile, setQuoteFile] = useState<File[]>([])
   const [voucher, setVoucher] = useState('')
   const [checks, setChecks] = useState<boolean[]>([false, false, false])
-  if (!item) return <aside className="rq-drawer"><div className="rq-empty"><strong>Chọn một yêu cầu</strong><p>Chi tiết, bằng chứng và đường duyệt hiện ở đây.</p></div></aside>
+  const shell = 'min-w-0 border-line bg-surface max-lg:border-t lg:max-h-[calc(100vh-236px)] lg:overflow-y-auto lg:border-l'
+  if (!item) return <aside className={cx(shell, 'grid place-items-center')}><EmptyState icon="requests" title="Chọn một yêu cầu"/></aside>
 
   async function run(action: () => Promise<ApprovalRequestDetail>) {
     setBusy(true)
@@ -104,96 +110,106 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen, onPay }: {
 
   const d = due(item)
   const lastReject = [...item.decisions].reverse().find(x => x.action === 'reject')
-  return <aside className="rq-drawer" aria-label={`Chi tiết ${item.code}`}>
-    <header className="rq-band">
-      <small>{item.code} · {typeLine(item)}</small>
-      <h2>{item.title}</h2>
-      {item.amount != null && <p className="rq-money">{money(item.amount)}</p>}
-      <dl>
-        <div><dt>Người tạo</dt><dd>{item.requester.name}</dd></div>
-        <div><dt>Ngày cần</dt><dd className={d.tone === 'over' ? 'rq-over' : undefined}>{d.text}</dd></div>
-        {item.level && <div><dt>Mức độ</dt><dd>{levelLabel(item.level)}</dd></div>}
-      </dl>
+  const decideBox = 'grid gap-3 border-b border-line bg-surface-2/70 px-5 py-4'
+  const two = (item.can_return || item.can_refuse) ? 'grid grid-cols-2 gap-2' : 'grid'
+  return <aside className={cx(shell, 'animate-pop-in')} aria-label={`Chi tiết ${item.code}`}>
+    <header className="relative overflow-hidden border-b border-line px-5 pt-4 pb-4">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_srgb,var(--color-primary)_14%,transparent),transparent_65%)]" aria-hidden="true"/>
+      <div className="relative grid gap-2">
+        <div className="flex flex-wrap items-center gap-2"><small className="text-xs text-ink-3"><span className="font-mono">{item.code}</span> · {typeLine(item)}</small></div>
+        <h2 className="text-lg leading-snug font-semibold text-ink [overflow-wrap:anywhere]">{item.title}</h2>
+        <div className="flex flex-wrap items-center gap-2"><StatusBadge status={item.status}>{item.status === 'in_review' ? item.step_label : item.status_label}</StatusBadge>{item.round > 1 && <span className="text-xs text-ink-3">Lần trình {item.round}</span>}</div>
+        {item.amount != null && <p className="mt-1 text-[26px] leading-none font-semibold tracking-tight text-ink tabular-nums">{money(item.amount)}</p>}
+        <dl className="mt-2 grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-line bg-line text-xs">
+          <div className="grid gap-0.5 bg-surface px-3 py-2"><dt className="text-ink-3">Người tạo</dt><dd className="truncate font-medium text-ink">{item.requester.name}</dd></div>
+          <div className="grid gap-0.5 bg-surface px-3 py-2"><dt className="text-ink-3">Ngày cần</dt><dd className={cx('font-medium tabular-nums', d.tone === 'muted' ? 'text-ink' : dueTone(d.tone))}>{d.text}</dd></div>
+          <div className="grid gap-0.5 bg-surface px-3 py-2"><dt className="text-ink-3">Mức độ</dt><dd className="font-medium text-ink">{item.level ? levelLabel(item.level) : '—'}</dd></div>
+        </dl>
+      </div>
     </header>
-    <section className="rq-sec rq-sec-flow" aria-label="Đường duyệt"><ApprovalChain item={item}/></section>
+    <PanelSection title="Đường duyệt" aria-label="Đường duyệt"><ApprovalChain item={item}/></PanelSection>
 
-    {error && <div className="alert alert--error" role="alert">{error}</div>}
+    {error && <div className="px-5 pt-4"><Notice onClose={() => setError('')}>{error}</Notice></div>}
 
-    {item.can_decide && <section className="rq-decide">
-      <h3 className="rq-act-title">{item.step_label}</h3>
+    {item.can_decide && <section className={decideBox}>
+      <h3 className="text-[15px] font-semibold text-ink">{item.step_label}</h3>
       {item.step_key === 'buyer' && <>
-        <p className="rq-muted">Gửi 1–{item.max_quotes} báo giá để Leader chọn. Mỗi báo giá kèm tệp nếu có.</p>
-        {item.can_add_quote && <div className="rq-quote-add">
-          <input aria-label="Nhà cung cấp" placeholder="Nhà cung cấp" value={vendor} onChange={e => setVendor(e.target.value)} />
-          <input aria-label="Hàng, quy cách" placeholder="Hàng, quy cách" value={quoteDesc} onChange={e => setQuoteDesc(e.target.value)} />
-          <input aria-label="Giá" inputMode="numeric" placeholder="Giá (₫)" value={quotePrice} onChange={e => setQuotePrice(e.target.value)}
+        <p className="text-[13px] text-ink-3">Gửi 1–{item.max_quotes} báo giá để Leader chọn. Mỗi báo giá kèm tệp nếu có.</p>
+        {item.can_add_quote && <div className="grid grid-cols-2 gap-2 rounded-card border border-line bg-surface p-3">
+          <input className={control} aria-label="Nhà cung cấp" placeholder="Nhà cung cấp" value={vendor} onChange={e => setVendor(e.target.value)} />
+          <input className={cx(control, 'tabular-nums')} aria-label="Giá" inputMode="numeric" placeholder="Giá (₫)" value={quotePrice} onChange={e => setQuotePrice(e.target.value)}
             onBlur={() => { const n = Number(quotePrice.replace(/\D/g, '')); if (n) setQuotePrice(n.toLocaleString('vi-VN')) }} />
-          <FilePicker files={quoteFile} onChange={f => setQuoteFile(f.slice(-1))} compact />
-          <button type="button" className="secondary-button" disabled={busy} onClick={addQuote}><AppIcon name="plus" size={14}/>Thêm báo giá</button>
+          <input className={cx(control, 'col-span-2')} aria-label="Hàng, quy cách" placeholder="Hàng, quy cách" value={quoteDesc} onChange={e => setQuoteDesc(e.target.value)} />
+          <div className="col-span-2"><FilePicker files={quoteFile} onChange={f => setQuoteFile(f.slice(-1))} compact /></div>
+          <Button className="col-span-2 justify-self-start" size="sm" icon="plus" disabled={busy} onClick={addQuote}>Thêm báo giá</Button>
         </div>}
       </>}
-      {item.step_key === 'leader_quote' && <div className="rq-quotes" role="radiogroup" aria-label="Chọn báo giá">
-        {item.quotes.map(q => <label key={q.uuid} className="rq-quote pick"><input type="radio" name="rq-quote" checked={quote === q.uuid} onChange={() => setQuote(q.uuid)} />
-          <span><strong>{q.vendor}</strong>{q.description && <small>{q.description}</small>}</span><b>{money(q.price)}</b></label>)}
+      {item.step_key === 'leader_quote' && <div className="grid gap-2" role="radiogroup" aria-label="Chọn báo giá">
+        {item.quotes.map(q => <label key={q.uuid} className="grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-card border border-line bg-surface px-3 py-2.5 transition-colors hover:border-line-2 has-[:checked]:border-primary has-[:checked]:bg-primary-transparent has-[:checked]:ring-1 has-[:checked]:ring-primary">
+          <input type="radio" name="rq-quote" className="size-4 accent-primary" checked={quote === q.uuid} onChange={() => setQuote(q.uuid)} />
+          <span className="grid min-w-0"><strong className="truncate text-sm font-semibold text-ink">{q.vendor}</strong>{q.description && <small className="truncate text-xs text-ink-3">{q.description}</small>}</span>
+          <b className="text-sm font-semibold text-ink tabular-nums">{money(q.price)}</b></label>)}
       </div>}
-      {item.step_key === 'cashier' && <label className="rq-field"><span>Số phiếu chi</span><input value={voucher} placeholder="Ví dụ PC-120" onChange={e => setVoucher(e.target.value)} /></label>}
-      {item.step_key === 'lock' && <div className="rq-checks">{LOCK_CHECKS.map((text, i) => <label key={text}>
-        <input type="checkbox" checked={checks[i]} onChange={e => setChecks(checks.map((v, j) => j === i ? e.target.checked : v))} />{text}</label>)}</div>}
+      {item.step_key === 'cashier' && <Field label="Số phiếu chi"><input className={control} value={voucher} placeholder="Ví dụ PC-120" onChange={e => setVoucher(e.target.value)} /></Field>}
+      {item.step_key === 'lock' && <div className="grid gap-1 rounded-card border border-line bg-surface p-2">{LOCK_CHECKS.map((text, i) => <label key={text} className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-md px-2 text-sm text-ink hover:bg-surface-2">
+        <input type="checkbox" className="size-4 accent-primary" checked={checks[i]} onChange={e => setChecks(checks.map((v, j) => j === i ? e.target.checked : v))} />{text}</label>)}</div>}
       {(item.can_return || item.can_refuse || !['buyer', 'leader_quote', 'cashier', 'lock', 'receive'].includes(item.step_key)) &&
-        <label className={`rq-field ${needNote ? 'err' : ''}`}><span>{item.can_return || item.can_refuse ? 'Lý do' : 'Nhận xét'} <em>· {item.can_return ? (item.kind === 'payment' ? 'bắt buộc khi yêu cầu bổ sung' : 'bắt buộc khi từ chối') : item.can_refuse ? 'bắt buộc khi không duyệt' : 'tuỳ chọn'}</em></span>
-          <textarea rows={2} value={note} onChange={event => { setNote(event.target.value); setNeedNote(false) }} />
-          {needNote && <small className="rq-msg">{item.can_refuse ? 'Ghi lý do không duyệt.' : 'Ghi lý do để người tạo biết cần bổ sung gì.'}</small>}</label>}
-      <div className={item.can_return || item.can_refuse ? 'rq-two' : 'rq-one'}>
-        <button className="primary-button" disabled={busy || (item.step_key === 'buyer' && !item.quotes.length)} onClick={() => decide('approve')}>
-          <AppIcon name={item.step_key === 'lock' ? 'lock' : 'check'} size={16}/>{APPROVE_LABEL[item.step_key] ?? 'Đồng ý'}</button>
-        {item.can_return && <button className="rq-danger" disabled={busy} onClick={() => decide('reject')}><AppIcon name="returned" size={16}/>{item.kind === 'payment' ? 'Yêu cầu bổ sung' : 'Từ chối'}</button>}
-        {item.can_refuse && <button className="rq-danger" disabled={busy} onClick={() => decide('refuse')}><AppIcon name="close" size={16}/>Không duyệt</button>}
+        <Field label={item.can_return || item.can_refuse ? 'Lý do' : 'Nhận xét'} hint={item.can_return ? (item.kind === 'payment' ? 'bắt buộc khi yêu cầu bổ sung' : 'bắt buộc khi từ chối') : item.can_refuse ? 'bắt buộc khi không duyệt' : 'tuỳ chọn'}
+          error={needNote && (item.can_refuse ? 'Ghi lý do không duyệt.' : 'Ghi lý do để người tạo biết cần bổ sung gì.')}>
+          <textarea rows={2} className={cx(textarea, 'min-h-16')} value={note} onChange={event => { setNote(event.target.value); setNeedNote(false) }} /></Field>}
+      <div className={two}>
+        <Button variant="primary" size="lg" icon={item.step_key === 'lock' ? 'lock' : 'check'} disabled={busy || (item.step_key === 'buyer' && !item.quotes.length)} onClick={() => decide('approve')}>{APPROVE_LABEL[item.step_key] ?? 'Đồng ý'}</Button>
+        {item.can_return && <Button variant="danger-soft" size="lg" icon="returned" disabled={busy} onClick={() => decide('reject')}>{item.kind === 'payment' ? 'Yêu cầu bổ sung' : 'Từ chối'}</Button>}
+        {item.can_refuse && <Button variant="danger-soft" size="lg" icon="close" disabled={busy} onClick={() => decide('refuse')}>Không duyệt</Button>}
       </div>
-      {item.kind === 'purchase' && item.step_key === 'leader' && <p className="rq-muted">Muốn mua loại khác: ghi đề nghị vào nhận xét rồi bấm Đồng ý. Bộ phận mua sẽ báo giá theo đề nghị đó.</p>}
+      {item.kind === 'purchase' && item.step_key === 'leader' && <p className="text-xs text-ink-3">Muốn mua loại khác: ghi đề nghị vào nhận xét rồi bấm Đồng ý. Bộ phận mua sẽ báo giá theo đề nghị đó.</p>}
     </section>}
 
-    {!item.can_decide && item.my_decision && <section className="rq-decide"><p className="rq-locked"><AppIcon name="lock" size={16}/>Bạn đã {item.my_decision.action === 'approve' ? 'đồng ý' : item.my_decision.action === 'refuse' ? 'không duyệt' : 'từ chối'} lúc {clock(item.my_decision.created_at)} · lần trình {item.my_decision.round}</p></section>}
-    {item.blocked_by_other_step && <section className="rq-decide"><p className="rq-flag">Bạn đã duyệt một bước khác của yêu cầu này. Người còn lại trong vị trí sẽ duyệt bước này.</p></section>}
+    {!item.can_decide && item.my_decision && <section className={decideBox}><p className="flex items-center gap-2 text-[13px] font-medium text-ink-2"><AppIcon name="lock" size={16}/>Bạn đã {item.my_decision.action === 'approve' ? 'đồng ý' : item.my_decision.action === 'refuse' ? 'không duyệt' : 'từ chối'} lúc {clock(item.my_decision.created_at)} · lần trình {item.my_decision.round}</p></section>}
+    {item.blocked_by_other_step && <section className={decideBox}><p className="rounded-md bg-surface px-3 py-2 text-[13px] text-ink-2 ring-1 ring-line ring-inset">Bạn đã duyệt một bước khác của yêu cầu này. Người còn lại trong vị trí sẽ duyệt bước này.</p></section>}
 
-    {item.can_resubmit && <section className="rq-decide">
-      {lastReject && <p className="rq-flag bad"><AppIcon name="returned" size={16}/><span><strong>{lastReject.actor?.name}</strong> {item.kind === 'payment' ? 'yêu cầu bổ sung' : 'từ chối'}: {lastReject.note}</span></p>}
-      <label className={`rq-field ${needNote ? 'err' : ''}`}><span>Bổ sung</span>
-        <textarea rows={2} value={note} placeholder="Giải thích thêm hoặc nói rõ đã sửa gì" onChange={event => { setNote(event.target.value); setNeedNote(false) }} />
-        {needNote && <small className="rq-msg">Ghi phần bổ sung.</small>}</label>
+    {item.can_resubmit && <section className={decideBox}>
+      {lastReject && <p className="flex items-start gap-2 rounded-ctl border border-danger/20 bg-danger-transparent px-3 py-2.5 text-[13px] text-danger"><span className="mt-0.5"><AppIcon name="returned" size={16}/></span><span><strong className="font-semibold">{lastReject.actor?.name}</strong> {item.kind === 'payment' ? 'yêu cầu bổ sung' : 'từ chối'}: {lastReject.note}</span></p>}
+      <Field label="Bổ sung" error={needNote && 'Ghi phần bổ sung.'}>
+        <textarea rows={2} className={cx(textarea, 'min-h-16')} value={note} placeholder="Giải thích thêm hoặc nói rõ đã sửa gì" onChange={event => { setNote(event.target.value); setNeedNote(false) }} /></Field>
       <FilePicker files={files} onChange={setFiles} compact />
-      <div className="rq-two">
-        <button className="primary-button" disabled={busy} onClick={resubmit}><AppIcon name="upload" size={16}/>Trình lại</button>
-        <button className="secondary-button" disabled={busy} onClick={cancel}>Huỷ yêu cầu</button>
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="primary" size="lg" icon="upload" disabled={busy} onClick={resubmit}>Trình lại</Button>
+        <Button size="lg" disabled={busy} onClick={cancel}>Huỷ yêu cầu</Button>
       </div>
     </section>}
-    {item.can_cancel && !item.can_resubmit && <section className="rq-decide rq-quiet"><button className="text-button" disabled={busy} onClick={cancel}>Huỷ yêu cầu</button></section>}
+    {item.can_cancel && !item.can_resubmit && <section className="border-b border-line px-5 py-2.5"><Button variant="ghost" size="sm" icon="close" disabled={busy} onClick={cancel}>Huỷ yêu cầu</Button></section>}
 
-    {item.status === 'approved' && item.kind === 'payment' && <section className="rq-sec"><p className="rq-locked rq-done"><AppIcon name="lock" size={16}/>Đã khoá hoàn tất. Không ai sửa được nữa.</p></section>}
-    {item.parent && <section className="rq-sec"><h3>Theo chủ trương</h3>
-      <button type="button" className="rq-linked" onClick={() => onOpen?.(item.parent!.uuid)}><strong>{item.parent.code} · {item.parent.title}</strong><span>Đã duyệt {money(item.parent.amount)}</span></button></section>}
-    {item.kind === 'purchase' && item.status === 'approved' && <section className="rq-sec"><h3>Thanh toán</h3>
-      {item.payments.map(x => <button key={x.uuid} type="button" className="rq-linked" onClick={() => onOpen?.(x.uuid)}><strong>{x.code} · {money(x.amount)}</strong><span className={`rq-st ${statusTone(x)}`}>{x.status_label}</span></button>)}
-      {!item.payments.length && <p className="rq-muted">Chưa có đề nghị thanh toán.</p>}
-      {item.can_pay && <button className="primary-button rq-pay" onClick={() => onPay?.(item.uuid)}><AppIcon name="receipt" size={16}/>Tạo đề nghị thanh toán</button>}</section>}
-    {item.voucher_no && <section className="rq-sec"><h3>Phiếu chi</h3><p className="rq-pre"><strong>{item.voucher_no}</strong></p></section>}
-    {item.kind === 'purchase' && (item.quotes.length > 0 || item.step_key === 'buyer') && !(item.can_decide && item.step_key === 'leader_quote') && <section className="rq-sec"><h3>Báo giá · {item.quotes.length}</h3>
-      {item.quotes.length ? <ul className="rq-quotes">{item.quotes.map(q => <li key={q.uuid} className={`rq-quote ${q.chosen ? 'chosen' : ''}`}>
-        <span><strong>{q.vendor}{q.chosen && <em> · đã chọn</em>}</strong>{q.description && <small>{q.description}</small>}{q.file && <a className="rq-link" href={q.file.download_url}><AppIcon name="paperclip" size={12}/>{q.file.name}</a>}</span>
-        <b>{money(q.price)}</b>
-        {item.can_decide && item.step_key === 'buyer' && <button type="button" className="text-button" aria-label={`Bỏ báo giá ${q.vendor}`} disabled={busy} onClick={() => removeQuote(q.uuid)}><AppIcon name="close" size={12}/></button>}
-      </li>)}</ul> : <p className="rq-muted">Bộ phận mua chưa gửi báo giá.</p>}</section>}
-    {item.content && item.content.trim().toLowerCase() !== item.title.trim().toLowerCase() && <section className="rq-sec"><h3>Nội dung</h3><p className="rq-pre">{item.content}</p></section>}
-    <section className="rq-sec"><h3>{item.kind === 'payment' ? 'Hoá đơn, chứng từ' : 'Bằng chứng'} · {item.files.length}</h3>
-      <ul className="rq-files">{item.files.map(f => <li key={f.uuid}><AppIcon name="paperclip" size={14}/><span>{f.name}</span><a href={f.download_url}>Tải</a></li>)}</ul>
-    </section>
-    {item.can_delete && <section className="rq-sec rq-admin">
-      {!deleting ? <button className="text-button rq-delete" disabled={busy} onClick={() => setDeleting(true)}><AppIcon name="close" size={14}/>Xoá yêu cầu</button>
+    {item.status === 'approved' && item.kind === 'payment' && <PanelSection><p className="flex items-center gap-2 rounded-ctl bg-success-transparent px-3 py-2.5 text-[13px] font-medium text-success"><AppIcon name="lock" size={16}/>Đã khoá hoàn tất. Không ai sửa được nữa.</p></PanelSection>}
+    {item.parent && <PanelSection title="Theo chủ trương">
+      <button type="button" className={linked} onClick={() => onOpen?.(item.parent!.uuid)}><strong className="min-w-0 truncate font-semibold">{item.parent.code} · {item.parent.title}</strong><span className="text-xs whitespace-nowrap text-ink-3 tabular-nums">Đã duyệt {money(item.parent.amount)}</span></button></PanelSection>}
+    {item.kind === 'purchase' && item.status === 'approved' && <PanelSection title="Thanh toán">
+      <div className="grid gap-1.5">{item.payments.map(x => <button key={x.uuid} type="button" className={linked} onClick={() => onOpen?.(x.uuid)}><strong className="font-semibold tabular-nums">{x.code} · {money(x.amount)}</strong><StatusBadge status={x.status}>{x.status_label}</StatusBadge></button>)}</div>
+      {!item.payments.length && <p className="text-[13px] text-ink-3">Chưa có đề nghị thanh toán.</p>}
+      {item.can_pay && <Button className="mt-3" variant="primary" icon="receipt" onClick={() => onPay?.(item.uuid)}>Tạo đề nghị thanh toán</Button>}</PanelSection>}
+    {item.voucher_no && <PanelSection title="Phiếu chi"><p className="font-mono text-sm font-semibold text-ink">{item.voucher_no}</p></PanelSection>}
+    {item.kind === 'purchase' && (item.quotes.length > 0 || item.step_key === 'buyer') && !(item.can_decide && item.step_key === 'leader_quote') && <PanelSection title={`Báo giá · ${item.quotes.length}`}>
+      {item.quotes.length ? <ul className="grid gap-1.5">{item.quotes.map(q => <li key={q.uuid} className={cx('grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 rounded-card border px-3 py-2.5', q.chosen ? 'border-success/40 bg-success-transparent' : 'border-line bg-surface')}>
+        <span className="grid min-w-0 gap-0.5"><strong className="truncate text-sm font-semibold text-ink">{q.vendor}{q.chosen && <em className="font-medium text-success not-italic"> · đã chọn</em>}</strong>{q.description && <small className="text-xs text-ink-3">{q.description}</small>}
+          {q.file && <a className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline" href={q.file.download_url}><AppIcon name="paperclip" size={12}/>{q.file.name}</a>}</span>
+        <b className="text-sm font-semibold text-ink tabular-nums">{money(q.price)}</b>
+        {item.can_decide && item.step_key === 'buyer' && <button type="button" className="grid size-7 cursor-pointer place-items-center rounded-md! text-ink-3 hover:bg-surface-2 hover:text-danger" aria-label={`Bỏ báo giá ${q.vendor}`} disabled={busy} onClick={() => removeQuote(q.uuid)}><AppIcon name="close" size={12}/></button>}
+      </li>)}</ul> : <p className="text-[13px] text-ink-3">Bộ phận mua chưa gửi báo giá.</p>}</PanelSection>}
+    {item.content && item.content.trim().toLowerCase() !== item.title.trim().toLowerCase() && <PanelSection title="Nội dung"><p className="text-sm whitespace-pre-wrap text-ink-2 [overflow-wrap:anywhere]">{item.content}</p></PanelSection>}
+    <PanelSection title={`${item.kind === 'payment' ? 'Hoá đơn, chứng từ' : 'Bằng chứng'} · ${item.files.length}`}>
+      {item.files.length ? <ul className="grid gap-1.5">{item.files.map(f => <li key={f.uuid} className="flex items-center gap-2.5 rounded-lg border border-line px-3 py-2 text-[13px]">
+        <span className="grid size-7 shrink-0 place-items-center rounded-md bg-surface-2 text-ink-3"><AppIcon name="paperclip" size={14}/></span>
+        <span className="min-w-0 flex-1 truncate text-ink">{f.name}</span><a className="inline-flex items-center gap-1 text-[13px] font-medium text-primary hover:underline" href={f.download_url}><AppIcon name="download" size={14}/>Tải</a></li>)}</ul>
+        : <p className="text-[13px] text-ink-3">Không có tệp.</p>}
+    </PanelSection>
+    {item.can_delete && <section className="grid gap-3 px-5 py-4">
+      {!deleting ? <Button className="justify-self-start" variant="ghost" size="sm" icon="trash" disabled={busy} onClick={() => setDeleting(true)}><span className="text-danger">Xoá yêu cầu</span></Button>
         : <>
-          <label className="rq-field"><span>Lý do xoá <em>· bắt buộc · xoá vĩnh viễn cả tệp bằng chứng</em></span>
-            <textarea rows={2} value={deleteReason} onChange={event => setDeleteReason(event.target.value)} /></label>
-          <div className="rq-two">
-            <button className="rq-danger" disabled={busy} onClick={() => void remove()}>Xoá {item.code}</button>
-            <button className="secondary-button" disabled={busy} onClick={() => { setDeleting(false); setDeleteReason('') }}>Thôi</button>
+          <Field label="Lý do xoá" hint="bắt buộc · xoá vĩnh viễn cả tệp bằng chứng">
+            <textarea rows={2} className={cx(textarea, 'min-h-16')} value={deleteReason} onChange={event => setDeleteReason(event.target.value)} /></Field>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="danger" disabled={busy} onClick={() => void remove()}>Xoá {item.code}</Button>
+            <Button disabled={busy} onClick={() => { setDeleting(false); setDeleteReason('') }}>Thôi</Button>
           </div>
         </>}
     </section>}

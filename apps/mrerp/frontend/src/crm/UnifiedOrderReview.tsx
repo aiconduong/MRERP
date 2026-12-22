@@ -6,6 +6,7 @@ import './unified-order-review.css'
 import {AddressLine,shortDay} from './review-address'
 import {DetailLines,LandingLink,dot,hhmm} from './review-detail'
 import {GroupItem,ReviewHistory,groupInstant,groupLabels,sourceInstant,clock,type Address,type Group,type GroupPage} from './WebcakeReviewGroups'
+import {kitRoot} from './ops-ui'
 
 type Receipt={uuid:string;ordered_at?:string;display_id:string;version:number;state:string;reason:string;employee_uuid?:string;employee_name?:string;connection_id?:string;name?:string;phone?:string;source_created_at?:string;received_at?:string;customer_issue?:string;address?:Address|null;reason_label?:string;reason_detail?:string;product?:string;date?:string;normalized?:Omit<ComboPricing,'version'>&{combo?:string;version?:string};assignable?:boolean;suggested_employee_uuid?:string|null;employees?:{uuid:string;name:string}[];history:{created_at:string;reason:string}[];page_name?:string;ads_code?:string;click?:string;choice?:string;link?:string}
 type FileRow={uuid:string;version:number;pricing?:ComboPricing;row:{row_number:number;product?:string;package?:string;employee_name?:string;customer_name?:string;customer_phone?:string;date?:string};matches:{code:string;employee_name?:string;placed_at?:string;package?:string;customer_name?:string}[]}
@@ -55,7 +56,7 @@ export function UnifiedOrderReview({scopeQuery,refresh,onChanged,onCount,tab='pe
   for(const [i,e] of list.entries()){try{const r=await request<{state?:string}>(`/api/v1/crm/webcake/review/${e.uuid}/`,{method:'POST',body:JSON.stringify({version:e.version,action:'retry',reason:why})});if(r.state==='accepted')accepted++}catch{failed.push(e.code)}setProgress({done:i+1,total:list.length})}
   setProgress(null);setSaving(false);setPicked([]);setBulkNote('');setOpen('')
   setNotice(`Đã gửi kiểm tra lại ${list.length-failed.length} đơn${accepted?` · ${accepted} đơn đã ghi nhận`:''}${failed.length?` · ${failed.length} đơn chưa gửi được (${failed.slice(0,5).join(', ')}${failed.length>5?'…':''}), tải lại để thử lại`:''}.`);reload();onChanged()}
- if(tab==='history')return <section className="unified-review rv" aria-label="Đơn đã kiểm tra"><ReviewHistory scopeQuery={scopeQuery} search={search} refresh={revision}/></section>
+ if(tab==='history')return <section {...kitRoot} className="tw kit-auto unified-review rv" aria-label="Đơn đã kiểm tra"><ReviewHistory scopeQuery={scopeQuery} search={search} refresh={revision}/></section>
  const items:Item[]=[...groups.map(g=>({key:'group:'+g.key,date:g.date&&g.date!=='None'?g.date:'',at:groupInstant(g)?.getTime()||0,group:g})),...entries.map(e=>({key:e.key,date:e.date,at:entryInstant(e)?.getTime()||0,entry:e}))]
  const needle=search.trim().toLocaleLowerCase()
  const visible=items.filter(i=>!needle||haystack(i).includes(needle)).sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at||b.key.localeCompare(a.key))
@@ -82,8 +83,8 @@ export function UnifiedOrderReview({scopeQuery,refresh,onChanged,onCount,tab='pe
  {(e.file||manager&&e.web?.normalized&&e.web.state==='pending')&&<button disabled={saving} onClick={()=>setEditing(!editing)}>Sửa giá</button>}
  {manager&&e.web?.connection_id&&e.reason==='missing_product_mapping'&&<button onClick={()=>setMapping(e.web!.connection_id!)}>Mapping sản phẩm</button>}
  </div></div>{editing&&(e.file?<PriceEditor price={e.price} version={e.version} url={`/api/v1/crm/company-orders/${e.uuid}/price/`} onClose={()=>setEditing(false)} onSaved={()=>{setOpen('');reload();onChanged()}}/>:<WebPrice entry={e} onSaved={()=>{setOpen('');reload();onChanged()}}/>)}</td></tr>}</Fragment>}
- return <section className="unified-review rv" aria-label="Đơn cần kiểm tra">
- <div className="ur-summary"><span>{busy&&!sections.length?'Đang tải hàng chờ…':`${total} đơn chờ · ${sections.length} lý do · mới nhất ở trên · chưa cộng vào Thống kê`}{needle?` · đang tìm trong ${loaded} đơn đã tải`:''}</span><span role="status">{progress?`Đang gửi ${progress.done}/${progress.total} đơn…`:notice}</span></div>
+ return <section {...kitRoot} className="tw kit-auto unified-review rv" aria-label="Đơn cần kiểm tra">
+ <div className="ur-summary"><span>{busy&&!sections.length?'Đang tải hàng chờ…':`${total} đơn chờ · ${sections.length} lý do`}{needle?` · đang tìm trong ${loaded} đơn đã tải`:''}</span><span role="status">{progress?`Đang gửi ${progress.done}/${progress.total} đơn…`:notice}</span></div>
  {error&&<p className="crm-error" role="alert">{error} <button onClick={reload} disabled={busy||saving}>Tải lại</button></p>}
  {/* ADR-0107: the Team's delivery log, as two more reasons. */}
  {!busy&&!error&&!sections.length&&<div className="empty">{needle?'Không có đơn phù hợp.':'Không còn đơn cần kiểm tra.'}</div>}

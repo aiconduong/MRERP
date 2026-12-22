@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api } from '../api'
 import type { AccountCommandResponse, Employee, Team } from '../types'
+import { alert, btn, card, cx, field } from '../ui/tw'
 
 export function HandoverAccountForm({ employee, teams, onChanged, onCancel }: {
   employee: Employee; teams: Team[]; onChanged: () => Promise<void>; onCancel: () => void
@@ -25,27 +26,27 @@ export function HandoverAccountForm({ employee, teams, onChanged, onCancel }: {
     } finally { setBusy(false) }
   }
 
-  return <section className="drawer-section" aria-label="Bàn giao tên đăng nhập">
-    <h3>Bàn giao tên đăng nhập</h3>
-    {error && <p className="alert alert--error" role="alert">{error}</p>}
+  const L = field.label, I = field.input
+  return <section aria-label="Bàn giao tên đăng nhập" className={cx(card, 'grid gap-3 p-4 text-sm text-ink-2')}>
+    <h3 className="text-sm font-semibold text-ink">Bàn giao tên đăng nhập</h3>
+    {error && <p className={alert.error} role="alert">{error}</p>}
     {result ? <>
-      <p role="status">Đã tạo hồ sơ {result.employee.display_name} · {result.employee.employee_code}. Tên đăng nhập: <strong>{result.employee.username}</strong>.</p>
-      <div className="temporary-password"><div><strong>Mật khẩu người mới — chỉ hiển thị lần này</strong><code>{result.temporary_password}</code></div><button className="secondary-button compact" onClick={() => navigator.clipboard.writeText(result.temporary_password ?? '')}>Sao chép mật khẩu mới</button></div>
-      <p>Người mới có quyền Staff và cần đổi mật khẩu khi đăng nhập. Hồ sơ, lịch sử người cũ được giữ riêng.</p>
-      <button className="secondary-button" onClick={onCancel}>Đã lưu thông tin</button>
-    </> : <form onSubmit={submit}>
-      <p>Tạo hồ sơ mới để dùng tên đăng nhập <strong>{employee.username}</strong>. Tài khoản người cũ sẽ đóng vĩnh viễn; lịch sử và quyền cũ không chuyển sang người mới.</p>
-      <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0 }}>
-        <div className="form-grid">
-          <label>Họ tên người mới<input required maxLength={160} value={form.display_name} onChange={e => setForm({ ...form, display_name: e.target.value })} /></label>
-          <label>Mã nhân sự người mới<input required placeholder="MRE075" pattern="[Mm][Rr][Ee][0-9]+" maxLength={64} value={form.employee_code} onChange={e => setForm({ ...form, employee_code: e.target.value })} /><small>Mã riêng cho hồ sơ mới; tên đăng nhập vẫn giữ nguyên.</small></label>
-          <label>Ngày nghỉ của người cũ<input type="date" required value={form.ended_on} onChange={e => setForm({ ...form, ended_on: e.target.value })} /></label>
-          <label>Ngày gia nhập người mới<input type="date" required min={form.ended_on || undefined} value={form.joined_on} onChange={e => setForm({ ...form, joined_on: e.target.value })} /></label>
-          <label>Team người mới<select value={form.team} onChange={e => setForm({ ...form, team: e.target.value })}><option value="">Gán sau</option>{teams.filter(t => t.is_active).map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</select></label>
-          <label className="span-2">Ghi chú bàn giao<textarea required maxLength={2000} value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} /></label>
+      <p role="status">Đã tạo hồ sơ {result.employee.display_name} · {result.employee.employee_code}. Tên đăng nhập: <strong className="text-ink">{result.employee.username}</strong>.</p>
+      <div className="temporary-password flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/30 bg-warning-transparent p-3"><div className="grid gap-1"><strong className="text-[13px] font-semibold text-ink">Mật khẩu người mới — chỉ hiển thị lần này</strong><code className="font-mono text-base font-semibold text-ink">{result.temporary_password}</code></div><button className={btn.sm} onClick={() => navigator.clipboard.writeText(result.temporary_password ?? '')}>Sao chép mật khẩu mới</button></div>
+      <p>Người mới vào với quyền Staff và phải đổi mật khẩu.</p>
+      <button className={cx(btn.light, 'justify-self-start')} onClick={onCancel}>Đã lưu thông tin</button>
+    </> : <form onSubmit={submit} className="grid gap-3">
+      <p>Tạo hồ sơ mới để dùng tên đăng nhập <strong className="text-ink">{employee.username}</strong>. Tài khoản người cũ sẽ đóng vĩnh viễn; lịch sử và quyền cũ không chuyển sang người mới.</p>
+      <fieldset disabled={busy} className="grid gap-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className={L}>Họ tên người mới<input className={I} required maxLength={160} value={form.display_name} onChange={e => setForm({ ...form, display_name: e.target.value })} /></label>
+          <label className={L}>Mã nhân sự người mới<input className={I} required placeholder="MRE075" pattern="[Mm][Rr][Ee][0-9]+" maxLength={64} value={form.employee_code} onChange={e => setForm({ ...form, employee_code: e.target.value })} /><small className={field.hint}>Mã riêng cho hồ sơ mới; tên đăng nhập vẫn giữ nguyên.</small></label>
+          <label className={L}>Ngày nghỉ của người cũ<input className={I} type="date" required value={form.ended_on} onChange={e => setForm({ ...form, ended_on: e.target.value })} /></label>
+          <label className={L}>Ngày gia nhập người mới<input className={I} type="date" required min={form.ended_on || undefined} value={form.joined_on} onChange={e => setForm({ ...form, joined_on: e.target.value })} /></label>
+          <label className={L}>Team người mới<select className={field.select} value={form.team} onChange={e => setForm({ ...form, team: e.target.value })}><option value="">Gán sau</option>{teams.filter(t => t.is_active).map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</select></label>
+          <label className={cx(L, 'sm:col-span-2')}>Ghi chú bàn giao<textarea className={field.textarea} required maxLength={2000} value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} /></label>
         </div>
-        <button className="primary-button" type="submit">{busy ? 'Đang bàn giao…' : 'Tạo hồ sơ mới và bàn giao'}</button>{' '}
-        <button className="secondary-button" type="button" onClick={onCancel}>Hủy</button>
+        <span className="flex gap-2"><button className={btn.primary} type="submit">{busy ? 'Đang bàn giao…' : 'Tạo hồ sơ mới và bàn giao'}</button><button className={btn.light} type="button" onClick={onCancel}>Hủy</button></span>
       </fieldset>
     </form>}
   </section>

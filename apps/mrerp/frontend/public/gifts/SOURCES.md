@@ -20,3 +20,4 @@
 | headphones.webp | https://cdn.stocksnap.io/img-thumbs/960w/NOLZXJLYKF.jpg |
 | equipment.webp | https://cdn.stocksnap.io/img-thumbs/960w/IHIHTFK8YH.jpg |
 | gift.webp | https://cdn.stocksnap.io/img-thumbs/960w/T3XYE4ZFWJ.jpg |
+| milk-tea.webp (19/12/2026, CC0, WordPress Photo Directory) | https://pd.w.org/2026/04/58169e64400edac72.68386850-1536x2048.jpeg |

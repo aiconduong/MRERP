@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { request } from '../api'
+import { cx } from '../ui/tw'
+import { Button, control } from '../ui/kit'
 
 export type MonthSummary = {workdays:string|null;leave_days:string|null;late_days:number|null;early_days:number|null}
 const fields = [
@@ -25,17 +27,17 @@ export function AttendanceSummaryEditor({employee,month,summary,source,maxWorkda
     catch(e){setError(e instanceof Error?e.message:'Không lưu được. Hãy thử lại.')}
     finally{setBusy(false)}
   }
-  return <form className="attendance-summary-editor" onSubmit={save} aria-label="Chỉnh số liệu công tháng" aria-busy={busy}>
-    <h4>Chỉnh số liệu tháng {month.slice(5)}/{month.slice(0,4)}</h4>
-    <p>Chỉnh từng số cần cập nhật. Các ngày và giờ chấm gốc được giữ để đối chiếu.</p>
-    <div className="attendance-summary-fields">{fields.map(([key,label,step])=><div key={key}>
-      <label>{label}<input type="number" min="0" max={key==='workdays'&&maxWorkdays!=null?Number(maxWorkdays):max} step={step} disabled={busy||resets.includes(key)} value={values[key]} onChange={e=>setValues({...values,[key]:e.target.value})}/></label>
-      <small>Nguồn: {source[key]??'Chưa có số liệu'}{resets.includes(key)?' · Sẽ dùng lại nguồn':''}</small>
-      <button type="button" className="secondary-button" disabled={busy} onClick={()=>{setResets(resets.includes(key)?resets.filter(k=>k!==key):[...resets,key])}}>{resets.includes(key)?'Hủy dùng nguồn':'Dùng nguồn HR'}<span className="sr-only"> · {label}</span></button>
+  return <form className="grid gap-3 rounded-ctl border border-line bg-surface-2 p-3.5" onSubmit={save} aria-label="Chỉnh số liệu công tháng" aria-busy={busy}>
+    <div className="grid gap-0.5"><h4 className="text-sm font-semibold text-ink">Chỉnh số liệu tháng {month.slice(5)}/{month.slice(0,4)}</h4>
+    </div>
+    <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">{fields.map(([key,label,step])=><div key={key} className={cx('grid content-start gap-1.5 rounded-ctl border bg-surface p-3',resets.includes(key)?'border-warning/40':'border-line')}>
+      <label className="grid gap-1.5 text-[13px] font-medium text-ink">{label}<input className={cx(control,'tabular-nums')} type="number" min="0" max={key==='workdays'&&maxWorkdays!=null?Number(maxWorkdays):max} step={step} disabled={busy||resets.includes(key)} value={values[key]} onChange={e=>setValues({...values,[key]:e.target.value})}/></label>
+      <small className="text-[11px] text-ink-3 tabular-nums">Nguồn: {source[key]??'Chưa có số liệu'}{resets.includes(key)?' · Sẽ dùng lại nguồn':''}</small>
+      <Button size="xs" variant={resets.includes(key)?'secondary':'ghost'} className="justify-self-start" disabled={busy} onClick={()=>{setResets(resets.includes(key)?resets.filter(k=>k!==key):[...resets,key])}}>{resets.includes(key)?'Hủy dùng nguồn':'Dùng nguồn HR'}<span className="sr-only"> · {label}</span></Button>
     </div>)}</div>
-    <label>Lý do chỉnh sửa<textarea required maxLength={500} disabled={busy} value={reason} onChange={e=>setReason(e.target.value)} placeholder="Ghi căn cứ để HR đối chiếu lịch sử"/></label>
-    {lastEdit?.at&&<p className="attendance-note">Lần chỉnh gần nhất: {lastEdit.actor_name} · {new Date(lastEdit.at).toLocaleString('vi-VN')}<br/>{lastEdit.reason}</p>}
-    {error&&<p role="alert" className="alert alert--error">{error}</p>}
-    <footer><button type="button" className="secondary-button" disabled={busy} onClick={onCancel}>Hủy chỉnh sửa</button><button className="primary-button" disabled={busy||!reason.trim()||!Object.keys(changes).length}>{busy?'Đang lưu…':'Lưu chỉnh sửa'}</button></footer>
+    <label className="grid gap-1.5 text-[13px] font-medium text-ink">Lý do chỉnh sửa<textarea className={cx(control,'h-auto min-h-20 resize-y py-2')} required maxLength={500} disabled={busy} value={reason} onChange={e=>setReason(e.target.value)} placeholder="Ghi căn cứ để HR đối chiếu lịch sử"/></label>
+    {lastEdit?.at&&<p className="text-xs leading-relaxed text-ink-3">Lần chỉnh gần nhất: {lastEdit.actor_name} · {new Date(lastEdit.at).toLocaleString('vi-VN')}<br/>{lastEdit.reason}</p>}
+    {error&&<p role="alert" className="rounded-ctl border border-danger/20 bg-danger-transparent px-3 py-2 text-[13px] text-danger">{error}</p>}
+    <footer className="flex flex-wrap justify-end gap-2"><Button disabled={busy} onClick={onCancel}>Hủy chỉnh sửa</Button><Button type="submit" variant="primary" disabled={busy||!reason.trim()||!Object.keys(changes).length}>{busy?'Đang lưu…':'Lưu chỉnh sửa'}</Button></footer>
   </form>
 }

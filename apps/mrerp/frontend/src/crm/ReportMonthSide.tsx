@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { request } from '../api'
 import { OrderOverlay } from './OrderOverlay'
-import './report-month-side.css'
+import { Button } from '../ui/kit'
+import { alert, cx, field } from '../ui/tw'
 
 type Fx = { rate: string; usd_rate?: string; usd_default?: boolean; version: number; can_edit: boolean; rates?: Record<string, string>; currencies?: string[] }
 type Target = { target: string | null; ads_percent: string | null; version: number; can_edit: boolean }
@@ -67,29 +68,29 @@ export function ReportMonthSide({ team, unit = '', month, onFxSaved }: { team: s
     } catch (e) { setError(errorText(e, 'Không lưu được.')) }
     finally { setBusy(false) }
   }
-  const pencil = (kind: string, label: string) => <button type="button" className="month-side-edit" aria-label={label} onClick={() => open(kind)}>✎</button>
+  const pencil = (kind: string, label: string) => <button type="button" className="month-side-edit absolute top-0.5 right-0.5 cursor-pointer rounded px-[3px] py-px text-[11px] leading-none text-current opacity-70 hover:bg-current/15 hover:opacity-100" aria-label={label} onClick={() => open(kind)}>✎</button>
   const gg = unit === 'GG'
   const boxes = fxCurrencies(fx, gg)
-  return <div className={`month-side${boxes.length > 1 ? ' month-side-four' : ''}`} style={{ gridTemplateRows: `repeat(${2 + boxes.length},1fr)` }}>
-    <div className="month-side-block month-side-target"><small>TARGET</small><b>{targetText(target?.target ?? null)}</b>{target?.can_edit && pencil('target', 'Sửa target và %ADS')}</div>
-    <div className="month-side-block month-side-ads"><small>ADS</small><b>{percent(target?.ads_percent ?? null)}</b>{target?.can_edit && pencil('target', 'Sửa target và %ADS')}</div>
-    {boxes.map(c => { const v = fxValue(fx, c); return <div key={c} className={`month-side-block ${c === 'USD' ? 'month-side-usd' : 'month-side-fx'}`}
+  return <div className={cx(`month-side${boxes.length > 1 ? ' month-side-four' : ''}`, 'box-border grid h-[calc(4*var(--ads-row)-6px)] py-[3px]', boxes.length > 1 ? 'gap-0.5 [&_b]:text-[13px]' : 'gap-[3px] [&_b]:text-[15px]')} style={{ gridTemplateRows: `repeat(${2 + boxes.length},1fr)` }}>
+    <div className={cx("month-side-block month-side-target", "relative flex min-h-0 flex-col items-center justify-center overflow-hidden rounded-md px-3 text-center leading-[1.1] tabular-nums [&_small]:m-0 [&_small]:text-[9px] [&_small]:font-semibold [&_small]:tracking-[.3px] [&_b]:font-bold [&_b]:tracking-[-.01em] [&_b]:whitespace-nowrap", "bg-primary text-white")}><small>TARGET</small><b>{targetText(target?.target ?? null)}</b>{target?.can_edit && pencil('target', 'Sửa target và %ADS')}</div>
+    <div className={cx("month-side-block month-side-ads", "relative flex min-h-0 flex-col items-center justify-center overflow-hidden rounded-md px-3 text-center leading-[1.1] tabular-nums [&_small]:m-0 [&_small]:text-[9px] [&_small]:font-semibold [&_small]:tracking-[.3px] [&_b]:font-bold [&_b]:tracking-[-.01em] [&_b]:whitespace-nowrap", "bg-primary-transparent text-primary shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-primary)_25%,transparent)]")}><small>ADS</small><b>{percent(target?.ads_percent ?? null)}</b>{target?.can_edit && pencil('target', 'Sửa target và %ADS')}</div>
+    {boxes.map(c => { const v = fxValue(fx, c); return <div key={c} className={cx(`month-side-block ${c === 'USD' ? 'month-side-usd' : 'month-side-fx'}`, 'relative flex min-h-0 flex-col items-center justify-center overflow-hidden rounded-md px-3 text-center leading-[1.1] tabular-nums [&_small]:m-0 [&_small]:text-[9px] [&_small]:font-semibold [&_small]:tracking-[.3px] [&_b]:font-bold [&_b]:tracking-[-.01em] [&_b]:whitespace-nowrap', c === 'USD' ? 'bg-info-transparent text-info shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-info)_35%,transparent)]' : 'bg-warning-transparent text-warning shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-warning)_35%,transparent)]')}
       title={c === 'USD' && fx?.usd_default ? 'Mặc định, chưa ai đặt' : v ? `Đổi ${c} sang VND` : `Chưa có tỷ giá ${c}: số bằng ${c} chưa được tính`}>
       <small>{c === 'PHP' ? 'PhP' : c}/VND</small><b>{v ? Number(v).toLocaleString('vi-VN', { maximumFractionDigits: 4 }) : '—'}</b>{fx?.can_edit && pencil(c, c === 'PHP' ? 'Sửa tỷ giá' : `Sửa tỷ giá ${c}`)}</div> })}
-    {editing && <OrderOverlay title={editing === 'target' ? `Target tháng ${month.slice(5)}/${month.slice(0, 4)}` : editing === 'PHP' ? `Tỷ giá tháng ${month.slice(5)}/${month.slice(0, 4)}` : `Tỷ giá ${editing} tháng ${month.slice(5)}/${month.slice(0, 4)}${unit ? ` · khối ${unit}` : ''}`} onClose={() => setEditing('')}>
-      <form className="month-side-form" onSubmit={e => { e.preventDefault(); void save() }}>
+    {editing && <OrderOverlay kit small title={editing === 'target' ? `Target tháng ${month.slice(5)}/${month.slice(0, 4)}` : editing === 'PHP' ? `Tỷ giá tháng ${month.slice(5)}/${month.slice(0, 4)}` : `Tỷ giá ${editing} tháng ${month.slice(5)}/${month.slice(0, 4)}${unit ? ` · khối ${unit}` : ''}`} onClose={() => setEditing('')}>
+      <form className="month-side-form grid min-w-0 gap-4 p-6 text-left whitespace-normal max-sm:p-4" onSubmit={e => { e.preventDefault(); void save() }}>
         {editing === 'target' ? <>
-          <label>Target (tỷ đồng)<input inputMode="decimal" value={form.target} onChange={e => setForm({ ...form, target: e.target.value })} autoFocus required/></label>
-          <label>%ADS<input inputMode="decimal" value={form.ads} onChange={e => setForm({ ...form, ads: e.target.value })} required/></label>
-          <p>Chỉ là dòng thông báo, không ảnh hưởng số liệu báo cáo.</p>
+          <label className={field.label}>Target (tỷ đồng)<input className={cx(field.input, 'tabular-nums')} inputMode="decimal" value={form.target} onChange={e => setForm({ ...form, target: e.target.value })} autoFocus required/></label>
+          <label className={field.label}>%ADS<input className={cx(field.input, 'tabular-nums')} inputMode="decimal" value={form.ads} onChange={e => setForm({ ...form, ads: e.target.value })} required/></label>
+          
         </> : <>
-          <label>{editing} → VND<input inputMode="decimal" value={form.rate} onChange={e => setForm({ ...form, rate: e.target.value })} autoFocus required/></label>
-          <p>Áp dụng cho toàn bộ tháng {month.slice(5)}/{month.slice(0, 4)}, kể cả các ngày đã qua: doanh số và chi phí quảng cáo tính bằng {editing}. Các tháng khác không đổi.
+          <label className={field.label}>{editing} → VND<input className={cx(field.input, 'tabular-nums')} inputMode="decimal" value={form.rate} onChange={e => setForm({ ...form, rate: e.target.value })} autoFocus required/></label>
+          <p className="rounded-ctl border border-line bg-surface-2 px-3 py-2.5 text-xs leading-relaxed text-ink-2">Áp dụng cho toàn bộ tháng {month.slice(5)}/{month.slice(0, 4)}, kể cả các ngày đã qua: doanh số và chi phí quảng cáo tính bằng {editing}. Các tháng khác không đổi.
             {editing === 'USD' ? ' Tài khoản tính bằng VND không nhân.' : ''}
             {gg && editing === 'PHP' ? ' Chỉ khối GG, chỉ đổi doanh số; chi phí Google dùng ô USD/VND.' : unit ? ` Chỉ khối ${unit}.` : ''}</p>
         </>}
-        {error && <p role="alert" className="crm-error">{error}</p>}
-        <div className="month-side-actions"><button type="button" onClick={() => setEditing('')} disabled={busy}>Hủy</button><button className="crm-primary" disabled={busy}>{busy ? 'Đang lưu…' : 'Áp dụng'}</button></div>
+        {error && <p role="alert" className={alert.error}>{error}</p>}
+        <div className="month-side-actions flex justify-end gap-2 border-t border-line pt-4"><Button variant="ghost" onClick={() => setEditing('')} disabled={busy}>Hủy</Button><Button type="submit" variant="primary" busy={busy}>{busy ? 'Đang lưu…' : 'Áp dụng'}</Button></div>
       </form>
     </OrderOverlay>}
   </div>
