@@ -2,6 +2,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { type TestApp, erpTestApp, makeEmployee, makeUser } from '../platform/testing.js'
 import { register } from './views.js'
+import { actor_payload } from '../mock_identity/views.js'
+import { authUser } from '@mrerp/core'
 
 describe('preferences_domain', () => {
   let t: TestApp
@@ -23,6 +25,26 @@ describe('preferences_domain', () => {
     expect(r.status).toBe(200)
     expect(r.json.social_notifications_enabled).toBe(false)
     expect(r.json.mandatory_notifications).toContain('account')
+  })
+
+  // User 22/12/2026 (ADR-0181): choose the screen the app opens on.
+  it('stores the start screen for this person only and puts it in the session', async () => {
+    const session = async (id: number) => t.run(async () => actor_payload(await authUser(t.db, (await t.db.query('SELECT * FROM auth_user WHERE id = $1', [id])).rows[0] as any)))
+    const other = await makeUser(t.db, { username: 'other.demo', groups: ['People Staff'] })
+    await makeEmployee(t.db, { code: 'MRE903', userId: other })
+    expect((await session(staff)).start_screen).toBe('feed')
+    await t.client.login(staff)
+    const url = '/api/v1/settings/me/start-screen/'
+    const r = await t.client.put(url, { start_screen: 'clock' })
+    expect([r.status, r.json]).toEqual([200, { start_screen: 'clock' }])
+    expect((await session(staff)).start_screen).toBe('clock')
+    expect((await session(other)).start_screen).toBe('feed')
+    for (const start_screen of ['admin', '', null]) expect((await t.client.put(url, { start_screen })).status).toBe(400)
+    // The social switch does not touch it.
+    await t.client.patch('/api/v1/settings/me/', { social_notifications_enabled: false })
+    expect((await session(staff)).start_screen).toBe('clock')
+    await t.db.query('UPDATE auth_user SET is_active = false WHERE id = $1', [staff])
+    expect((await t.client.put(url, { start_screen: 'feed' })).status).toBe(403)
   })
 
   it('locked account is denied', async () => {

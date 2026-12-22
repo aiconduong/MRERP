@@ -19,6 +19,8 @@ export type Session = {
   must_change_password?: boolean
   /** 18/12/2026: false until the person ticks "Tôi đã kiểm tra và xác nhận đúng" once; the app opens Hồ sơ của tôi first. */
   profile_confirmed?: boolean
+  /** ADR-0181: the screen this person chose to open the app on. */
+  start_screen?: string
 }
 
 export type Team = {
