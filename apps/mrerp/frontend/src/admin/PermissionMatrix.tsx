@@ -3,7 +3,7 @@ import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import type { CatalogRow, Employee, MatrixData, MatrixRole, RoleMember } from '../types'
-import { Button, EmptyState, Notice, SearchField, Skeleton } from '../ui/kit'
+import { Button, EmptyState, Notice, SearchField, Segmented, Skeleton } from '../ui/kit'
 import { cx } from '../ui/tw'
 import './matrix.css'
 
@@ -11,7 +11,7 @@ import './matrix.css'
 // thật", "Cách 1: ô tích"). Rows are the rights of the system, columns the ranks, job titles and extra roles; a person
 // has the rights of their rank column plus their job title column plus any extra role. The server checks every click.
 
-const KIND_LABEL: Record<MatrixRole['kind'], string> = { rank: 'Cấp bậc', title: 'Chức danh', extra: 'Thêm' }
+export const KIND_LABEL: Record<MatrixRole['kind'], string> = { rank: 'Cấp bậc', title: 'Chức danh', extra: 'Thêm' }
 const LOCK_REASON = 'Khóa: CEO luôn giữ quyền này để công ty không bị khóa ngoài.'
 type Pending = { role: MatrixRole; row: CatalogRow; on: boolean }
 type Undo = { role_key: string; code: string; on: boolean; text: string }
@@ -19,6 +19,7 @@ type Undo = { role_key: string; code: string; on: boolean; text: string }
 export function PermissionMatrix({ canEdit, ownId }: { canEdit: boolean; ownId: string }) {
   const [data, setData] = useState<MatrixData | null>(null)
   const [error, setError] = useState('')
+  const [kind, setKind] = useState<MatrixRole['kind']>('title')
   const [query, setQuery] = useState('')
   const [onlyDiff, setOnlyDiff] = useState(false)
   const [closed, setClosed] = useState<Set<string>>(new Set())
@@ -35,7 +36,7 @@ export function PermissionMatrix({ canEdit, ownId }: { canEdit: boolean; ownId: 
   useEffect(() => { if (!undo) return; const t = setTimeout(() => setUndo(null), 8000); return () => clearTimeout(t) }, [undo])
 
   const roles = data?.roles ?? []
-  const groups = useMemo(() => (['rank', 'title', 'extra'] as const).map(kind => ({ kind, roles: roles.filter(r => r.kind === kind) })).filter(g => g.roles.length), [roles])
+  const groups = useMemo(() => [{ kind, roles: roles.filter(r => r.kind === kind) }].filter(g => g.roles.length), [roles, kind])
   const ordered = groups.flatMap(g => g.roles)
   const has = useMemo(() => new Map(roles.map(r => [r.key, new Set(r.cells)])), [roles])
   const locked = useMemo(() => new Set((data?.locked ?? []).map(c => `${c.role_key}|${c.code}`)), [data])
@@ -75,11 +76,12 @@ export function PermissionMatrix({ canEdit, ownId }: { canEdit: boolean; ownId: 
 
   return <div className="grid gap-3">
     <div className="flex flex-wrap items-center gap-2">
+      <Segmented label="Nhóm vai trò" value={kind} onChange={setKind} options={[['title', 'Chức danh'], ['rank', 'Cấp bậc'], ['extra', 'Thêm']] as const}/>
       <SearchField wrapperClassName="w-full max-w-[320px]" placeholder="Tìm quyền…" aria-label="Tìm quyền" value={query} onChange={e => setQuery(e.target.value)}/>
       <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-ctl border border-line-2 bg-surface px-3 text-sm text-ink">
         <input type="checkbox" className="accent-primary" checked={onlyDiff} onChange={e => setOnlyDiff(e.target.checked)}/>Chỉ hiện khác nhau
       </label>
-      <span className="ml-auto text-xs text-ink-2">{data.rows.length} quyền · {roles.length} cột{data.hidden_count ? ` · ${data.hidden_count} quyền kỹ thuật ẩn` : ''}</span>
+      <span className="ml-auto text-xs text-ink-2">{data.rows.length} quyền · {ordered.length} cột{data.hidden_count ? ` · ${data.hidden_count} quyền kỹ thuật ẩn` : ''}</span>
     </div>
     {error && <Notice tone="danger" onClose={() => setError('')}>{error}</Notice>}
     {!canEdit && <Notice tone="info">Bạn chỉ xem được. Đổi quyền cần CEO hoặc Quản trị.</Notice>}
@@ -156,7 +158,7 @@ function Elsewhere() {
   </section>
 }
 
-function MembersDrawer({ role, canEdit, ownId, onClose, onChanged }: { role: MatrixRole; canEdit: boolean; ownId: string; onClose: () => void; onChanged: () => Promise<void> }) {
+export function MembersDrawer({ role, canEdit, ownId, onClose, onChanged }: { role: MatrixRole; canEdit: boolean; ownId: string; onClose: () => void; onChanged: () => Promise<void> }) {
   const [members, setMembers] = useState<RoleMember[] | null>(null)
   const [search, setSearch] = useState('')
   const [found, setFound] = useState<Employee[]>([])

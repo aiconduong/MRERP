@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import type { AccessAccount, AdminOverview, AuditEvent, Session } from '../types'
+import { PermissionByRight } from './PermissionByRight'
+import { PermissionGrants } from './PermissionGrants'
 import { PermissionMatrix } from './PermissionMatrix'
 import { CRMAccess } from './CRMAccess'
 import { CRMPauseCard } from './CRMPauseCard'
@@ -31,6 +33,7 @@ export function AdminWorkspace({ session }: { session: Session }) {
   const [error, setError] = useState('')
   const [overview, setOverview] = useState<AdminOverview | null>(null)
   const [view, setView] = useState<'overview' | 'matrix' | 'log'>('overview')
+  const [matrixTab, setMatrixTab] = useState<'roles' | 'rights' | 'grants'>('roles')
   const canEdit = (session.capabilities ?? []).includes('people_domain.manage_people_access')
 
   const load = useCallback(async () => {
@@ -82,7 +85,12 @@ export function AdminWorkspace({ session }: { session: Session }) {
   return <div className="tw grid gap-5 pb-12">
     <ScreenHeader eyebrow="Quản trị" title="Quản trị hệ thống"/>
     <Segmented label="Mục quản trị" value={view} onChange={setView} options={[['overview', 'Tổng quan', 'home'], ['matrix', 'Ma trận phân quyền', 'shield'], ['log', 'Nhật ký thay đổi', 'archive']] as const}/>
-    {view === 'matrix' ? <PermissionMatrix canEdit={canEdit} ownId={session.employee_uuid ?? ''}/> : view === 'log' ? auditCard : <>
+    {view === 'matrix' ? (
+      <div className="grid gap-4">
+        <Segmented label="Chế độ xem phân quyền" value={matrixTab} onChange={setMatrixTab} options={[['roles', 'Theo vai trò'], ['rights', 'Theo quyền'], ['grants', 'Quyền riêng']] as const}/>
+        {matrixTab === 'roles' ? <PermissionMatrix canEdit={canEdit} ownId={session.employee_uuid ?? ''}/> : matrixTab === 'rights' ? <PermissionByRight canEdit={canEdit} ownId={session.employee_uuid ?? ''}/> : <PermissionGrants canEdit={canEdit} ownId={session.employee_uuid ?? ''}/>}
+      </div>
+    ) : view === 'log' ? auditCard : <>
     <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Tóm tắt">
       <StatCard icon="people" tone="success" label="Đang làm việc" value={overview?.working ?? accounts.length} hint={`${overview?.teams ?? '—'} Team`}/>
       <StatCard icon="profile" tone="primary" label="Tài khoản hoạt động" value={overview?.active_accounts ?? active} srLabel="tài khoản hoạt động" hint={`${accounts.length - withAccount} chưa có tài khoản`}/>

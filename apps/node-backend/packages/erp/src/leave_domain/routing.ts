@@ -21,7 +21,11 @@ export function employees_with_permission_sql(p: string): string {
                    WHERE up.user_id = u.id AND ct.app_label || '.' || ap.codename = ${p})
        OR EXISTS (SELECT 1 FROM auth_user_groups ug JOIN auth_group_permissions gp ON gp.group_id = ug.group_id
                   JOIN auth_permission ap ON ap.id = gp.permission_id JOIN django_content_type ct ON ct.id = ap.content_type_id
-                  WHERE ug.user_id = u.id AND ct.app_label || '.' || ap.codename = ${p})))`
+                  WHERE ug.user_id = u.id AND ct.app_label || '.' || ap.codename = ${p})
+       OR (u.is_active AND e.employment_status IN ('probation', 'official')
+           AND EXISTS (SELECT 1 FROM people_domain_permissiongrant pg
+                       WHERE pg.employee_id = e.uuid AND pg.revoked_at IS NULL
+                         AND (pg.expires_at IS NULL OR pg.expires_at > now()) AND pg.code = ${p}))))`
 }
 
 /** SQL subquery of leader_ids(): REVIEW_TEAM_LEAVE holders plus Leaders of active Teams. `p` holds REVIEW_TEAM_LEAVE. */

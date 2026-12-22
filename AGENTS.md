@@ -223,3 +223,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 22/12/2026:** [ADR-0162](docs/decisions/0162-late-arrival-request.md): form Nghỉ / Đến muộn / Về sớm / Ra ngoài điền sẵn hôm nay và số phút (muộn 20; về sớm 30 và ra ngoài 15, cũng là mức ít nhất); ô Hành chính nhân sự lấy người từ bảng `leave_domain_hrfollower`; Chấm công có nút Xin đến muộn.
 
 **Cập nhật được duyệt 22/12/2026:** [ADR-0179](docs/decisions/0179-employee-avatar.md): mỗi người tự đổi ảnh đại diện ở Hồ sơ của tôi (JPG/PNG/WebP, cạnh ngắn từ 400 px, cắt về 400 × 400, chặn ảnh quá tối, quá sáng hoặc một màu; ảnh thật, rõ mặt); hiện ngay, HCNS/CEO gỡ ảnh sai quy định kèm lý do.
+
+**Cập nhật được duyệt 22/12/2026:** [ADR-0178](docs/decisions/0178-personal-permission-grants-and-tech-title.md): thêm chức danh `Tech` cho Team `EDU` (quyền "Xử lý góp ý") và cho phép cấp thêm quyền riêng từng người có hạn/thu hồi mềm (`people_domain_permissiongrant`, thay một phần ADR-0161).

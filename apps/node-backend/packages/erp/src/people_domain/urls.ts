@@ -52,6 +52,8 @@ export function register(app: App): void {
   app.mount(`${P}admin/matrix/`, AdminMatrixViewSet.matrix)
   app.mount(`${P}admin/matrix/cell/`, AdminMatrixViewSet.cell)
   app.mount(`${P}admin/roles/<key>/members/`, AdminMatrixViewSet.members)
+  app.mount(`${P}admin/grants/`, AdminMatrixViewSet.grants)
+  app.mount(`${P}admin/grants/<uuid:grant_uuid>/revoke/`, AdminMatrixViewSet.grantRevoke)
   // ADR-0166: Tạm dừng CRM (everyone reads the state, CEO/Admin change it)
   app.mount(`${P}crm-pause/`, CRMPauseView)
   // router.register("access", AccessViewSet)

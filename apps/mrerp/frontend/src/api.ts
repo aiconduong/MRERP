@@ -1,4 +1,4 @@
-import type { AdminOverview, MatrixData, RoleMember, ApprovalArchive, ApprovalCategory, ApprovalFormOptions, ApprovalPositions, ApprovalRequest, ApprovalRequestDetail, ApprovalResourceType, AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, CareerInput, CareerLog, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedHighlights, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask } from './types'
+import type { AdminOverview, MatrixData, PermissionGrant, RoleMember, ApprovalArchive, ApprovalCategory, ApprovalFormOptions, ApprovalPositions, ApprovalRequest, ApprovalRequestDetail, ApprovalResourceType, AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, CareerInput, CareerLog, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedHighlights, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask } from './types'
 import { fetchAllPages } from './pages'
 
 let csrfCookieName = import.meta.env.VITE_CSRF_COOKIE_NAME || 'csrftoken'
@@ -158,6 +158,11 @@ export const api = {
   roleMembers: (key: string) => request<RoleMember[]>(`/api/v1/people/admin/roles/${encodeURIComponent(key)}/members/`),
   setRoleMember: (key: string, body: { employee_uuid: string; on: boolean }) =>
     request<void>(`/api/v1/people/admin/roles/${encodeURIComponent(key)}/members/`, { method: 'PUT', body: JSON.stringify(body) }),
+  adminGrants: (status: 'active' | 'all' = 'active') => request<PermissionGrant[]>(`/api/v1/people/admin/grants/?status=${status}`),
+  createGrant: (body: { employee_uuid: string; code: string; expires_on?: string | null; note?: string }) =>
+    request<PermissionGrant>('/api/v1/people/admin/grants/', { method: 'POST', body: JSON.stringify(body) }),
+  revokeGrant: (uuid: string) =>
+    request<PermissionGrant>(`/api/v1/people/admin/grants/${uuid}/revoke/`, { method: 'POST', body: JSON.stringify({}) }),
   teams: () => request<Page<Team>>('/api/v1/people/teams/'),
   allTeams: () => requestAll<Team>('/api/v1/people/teams/'),
   createTeam: (payload: { code: string; name: string }) =>

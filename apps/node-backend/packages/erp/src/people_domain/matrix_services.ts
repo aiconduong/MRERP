@@ -84,7 +84,7 @@ export async function ensure_someone_manages(without: string | null = null): Pro
   if (!(await roles_adopted())) return
   const r = await db().query(
     `SELECT 1 FROM people_domain_employee e JOIN auth_user u ON u.id = e.identity_user_id
-     WHERE ${WORKING} AND u.is_active AND NOT u.is_superuser AND ${explicit_permission_sql('u.id', '$1')}
+     WHERE ${WORKING} AND u.is_active AND NOT u.is_superuser AND ${explicit_permission_sql('u.id', '$1', false)}
        AND ($2::uuid IS NULL OR e.uuid <> $2::uuid) LIMIT 1`, [MANAGE_ACCESS, without])
   if (!r.rows.length) throw validationError(MSG_LOCKOUT)
 }

@@ -27,8 +27,9 @@ const UNITS: Record<string, Unit> = {
   'Sale': { key: 'sale', label: 'Sale' },
   'Vận hành': { key: 'vh', label: 'Vận hành' },
   'Mua hàng': { key: 'mh', label: 'Mua hàng' },
+  'Tech': { key: 'tech', label: 'Tech' },
 }
-const UNIT_ORDER = ['test', 'fb', 'gg', 'tt', 'sp', 'kt', 'hc', 'sale', 'vh', 'mh', 'none']
+const UNIT_ORDER = ['test', 'fb', 'gg', 'tt', 'sp', 'kt', 'hc', 'sale', 'vh', 'mh', 'tech', 'none']
 const NO_UNIT: Unit = { key: 'none', label: 'Chưa có vị trí' }
 const BLOCK_ORDER = ['PH', 'TH', 'MY', 'BO', '']
 const blockLabel = (key: string) => key === 'BO' ? 'Khối Back Office' : key ? `Thị trường ${MARKET_LABELS[key] ?? key}` : 'Chưa gán thị trường'
