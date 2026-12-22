@@ -341,7 +341,7 @@ describe('clock_domain', () => {
     expect(audit).toContain('passkey_reset_self')
   })
 
-  it('a phone whose browser forgot it gets back in with its own key; without a key it asks HR (a few times a day at most)', async () => {
+  it('a phone whose browser forgot it gets back in with its own key; without a key it asks HR, as often as needed', async () => {
     await setOffice({ quick_mode: false, selfie_required: false })
     const a = await fingerprintPhone('anna', 'dev-anna-0001-abcdef')
     t.client.cookies = {} // site data cleared
@@ -355,9 +355,8 @@ describe('clock_domain', () => {
     expect((await t.client.get(`${B}/status/?device_id=${newId}`, PHONE)).json.device).toMatchObject({ status: 'approved', has_passkey: true })
     expect((await punchWith(a.phone, { device_id: newId }, 'in')).status).toBe(201)
 
-    // no key at all → a request to HR, limited
-    for (let i = 0; i < 3; i++) expect((await t.client.post(`${B}/device/help/`, { reason: 'Máy reset' }, PHONE)).status).toBe(200)
-    expect((await t.client.post(`${B}/device/help/`, { reason: 'Máy reset' }, PHONE)).status).toBe(429)
+    // no key at all → a request to HR, no daily limit (user, 22/12/2026)
+    for (let i = 0; i < 5; i++) expect((await t.client.post(`${B}/device/help/`, { reason: 'Máy reset' }, PHONE)).status).toBe(200)
     const audit = (await t.db.query<{ action: string }>('SELECT action FROM clock_domain_audit WHERE employee_id = $1', [emp.anna])).rows.map(r => r.action)
     expect(audit).toEqual(expect.arrayContaining(['device_recovered', 'device_help']))
   })
@@ -414,6 +413,23 @@ describe('clock_domain', () => {
     expect((await t.client.post(`${B}/device/register/`, { device_id: 'dev-binh-0001-abcdef' }, PHONE)).json.status).toBe('approved')
     t.client.cookies = {}
     expect(await device({ device_id: 'dev-binh-0002-abcdef' })).toMatchObject({ status: 'none', can_recover: false })
+  })
+
+  it('changing phone has no daily limit (user, 22/12/2026); one open request at a time, HR still decides each', async () => {
+    await setOffice({ quick_mode: false, selfie_required: false })
+    for (let i = 1; i <= 6; i++) {
+      await as('anna')
+      t.client.cookies = {}
+      const reg = await t.client.post(`${B}/device/register/`, { device_id: `dev-anna-10${i}0-abcdef`, reason: 'Đổi máy mới' }, PHONE)
+      expect(reg.status).toBe(201)
+      expect(reg.json.status).toBe(i === 1 ? 'approved' : 'pending')
+      if (i === 1) continue
+      t.client.cookies = {}
+      expect((await t.client.post(`${B}/device/register/`, { device_id: `dev-anna-20${i}0-abcdef`, reason: 'Đổi máy mới' }, PHONE)).status).toBe(409)
+      await as('hr')
+      const [p] = (await t.client.get(`${B}/devices/?status=pending`)).json
+      expect((await t.client.put(`${B}/devices/${p.id}/`, { status: 'approved' })).status).toBe(200)
+    }
   })
 
   it('office wifi: an IPv4 entry matches the whole address; a prefix needs its final dot', async () => {

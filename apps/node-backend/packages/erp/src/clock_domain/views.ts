@@ -323,8 +323,6 @@ async function registerDevice(ctx: Ctx) {
   if (!photo && cfg.selfie_required) return msg(400, 'Cần ảnh selfie chụp từ camera để đăng ký thiết bị')
   const mine = (await db().query<{ status: string }>("SELECT status FROM clock_domain_device WHERE employee_id = $1 AND status IN ('approved','pending')", [e.uuid])).rows
   if (mine.some(d => d.status === 'pending')) return msg(409, 'Bạn đã gửi yêu cầu đăng ký / đổi thiết bị, đang chờ HR duyệt.')
-  if (Number((await db().query<{ n: string }>("SELECT COUNT(*) n FROM clock_domain_device WHERE employee_id = $1 AND first_seen > now() - interval '1 day'", [e.uuid])).rows[0].n) >= 3)
-    return msg(429, 'Đăng ký thiết bị quá nhiều lần hôm nay. Liên hệ HR.')
   const approvedCount = mine.filter(d => d.status === 'approved').length
   const reason = String(b.reason ?? '').trim().slice(0, 300)
   if (approvedCount > 0 && reason.length < 5) return msg(400, 'Bạn đã có thiết bị đang dùng. Hãy nhập lý do đổi thiết bị (ví dụ: đổi máy mới).')
@@ -438,11 +436,9 @@ async function deviceRekey(ctx: Ctx) {
   return { ok: true, action: b.action }
 }
 
-/** The phone has no working key (phone reset, key deleted): ask HR to reset the device. Three times a day at most. */
+/** The phone has no working key (phone reset, key deleted): ask HR to reset the device. */
 async function deviceHelp(ctx: Ctx) {
   const e = await actor(ctx), reason = String(ctx.data?.reason ?? '').trim().slice(0, 200)
-  const n = Number((await db().query<{ n: string }>("SELECT COUNT(*) n FROM clock_domain_audit WHERE employee_id = $1 AND action = 'device_help' AND at > now() - interval '1 day'", [e.uuid])).rows[0].n)
-  if (n >= 3) return msg(429, 'Bạn đã gửi HR hôm nay. Vui lòng đợi HR xử lý.')
   await audit({ employee: e.uuid, action: 'device_help', reason, by: e })
   await notifyReviewers(`📱 ${e.display_name || e.employee_code} cần đặt lại thiết bị chấm công`, reason || 'Không xác minh được khoá trên điện thoại', e.uuid)
   return { ok: true }
