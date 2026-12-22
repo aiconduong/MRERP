@@ -145,3 +145,10 @@ docs/tai-khoan-debug.local.txt
 
 # Scratch copy of node-backend, not for commit
 apps/node-backend/.s2-rel-test/
+
+# Workflow BA/QA <-> Dev, chỉ ở máy này
+/CLAUDE.md
+/DEV.md
+/GEMINI.md
+justdoit*.md
+/docs/tasks/
