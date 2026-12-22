@@ -33,6 +33,7 @@ const DEVICE_COOKIE = 'att_dev'
 export const FLAG_TEXT: Record<string, string> = {
   duplicate_in: 'Chấm vào nhiều lần trong ngày', out_without_in: 'Chấm ra nhưng chưa chấm vào', photo_stale: 'Ảnh chụp không khớp thời điểm',
   fp_changed: 'Cấu hình máy khác với lúc đăng ký', cookie_mismatch: 'Mã thiết bị trong trình duyệt không khớp', remote: 'Làm việc remote', wifi_only: 'HR cho chấm bằng wifi',
+  other_device: 'Chấm bằng máy đã đăng ký cho người khác',
 }
 /** Flags that are information only (never put a punch in the review queue). */
 const INFO_FLAGS = new Set(['remote', 'wifi_only'])
@@ -474,7 +475,12 @@ async function punch(ctx: Ctx) {
 
   let dev: DeviceRow | null = null, photo: Buffer | null = null, fpNow: string | null = null
   const flags = await dayFlags(e.uuid, b.type, mode)
-  if (rule.wifiOnly && !cfg.quick_mode) flags.push('wifi_only')
+  if (rule.wifiOnly && !cfg.quick_mode) {
+    flags.push('wifi_only')
+    // no key here, so a colleague's registered phone is the one sign that someone else may be punching: HR decides
+    const owner = await deviceByToken(ctx)
+    if (owner && owner.employee_id !== e.uuid) flags.push('other_device')
+  }
   if (!quick) {
     // (2) the registered, approved phone proves itself with its passkey (Face ID / fingerprint)
     const rpID = rpOf(ctx), origin = originOf(ctx)

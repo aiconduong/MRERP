@@ -12,6 +12,8 @@ export type ClockStatus = {
     status: string; label: string | null; method: 'ios' | 'android' | 'other' | null; registered_at: string | null; passkey_at: string | null
     has_passkey: boolean; reason: string | null; employee_has_approved: boolean; current_label: string | null
     owner?: { code: string; name: string } | null
+    /** This person has an approved phone with a key, so this browser may prove it is that phone without HR (ADR-0154). */
+    can_recover?: boolean
   }
   wifi: { required: boolean; configured: boolean; ok: boolean; verified: boolean; ip: string | null; can_setup: boolean }
   next: 'in' | 'out'; checked_in: boolean; last_out: string | null; flag_text: Record<string, string>; quick: boolean; selfie: boolean
@@ -52,7 +54,7 @@ export type ClockConfig = { ip_prefixes: string; your_ip: string; quick_mode: bo
 export type ClockNetwork = { id: number; entry: string; label: string; added_at: string; added_by: string; people: number; last_seen: string | null; names?: string[] }
 export type SeenNetwork = { entry: string; people: number; hits: number; last_seen: string; names: string[]; allowed: boolean }
 export type NetworksData = { your_ip: string; your_entry: string; your_ok: boolean; days: number; networks: ClockNetwork[]; seen: SeenNetwork[] }
-export type AuditRow = { id: number; action: string; reason: string; by_name: string; at: string; date: string | null; full_name: string | null }
+export type AuditRow = { id: number; action: string; reason: string; by_name: string; at: string; date: string | null; full_name: string | null; new_json?: { until?: string | null } | null }
 
 export const clockApi = {
   status: (deviceId: string) => request<ClockStatus>(`${B}/status/?device_id=${encodeURIComponent(deviceId)}`),
@@ -89,6 +91,7 @@ export const clockApi = {
 }
 
 // ---------------------------------------------------------------- device id, soft fingerprint, WebAuthn (as work.mrecom)
+export const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent)
 export const isMobile = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
 /** Phone model for the device name (Android Chrome gives it, e.g. "SM-A125F"; iPhone does not). Read once. */
 let model: string | undefined
@@ -128,6 +131,8 @@ export async function getPasskey(opts: any) {
   return { id: cred.id, rawId: bufToB64u(cred.rawId), type: cred.type, response: { clientDataJSON: bufToB64u(r.clientDataJSON), authenticatorData: bufToB64u(r.authenticatorData), signature: bufToB64u(r.signature), userHandle: r.userHandle ? bufToB64u(r.userHandle) : null } }
 }
 export const waErr = (e: any) => (e?.name === 'NotAllowedError' ? 'Bạn đã huỷ hoặc xác thực Face ID / vân tay không thành công (mở bằng Safari/Chrome, không mở trong Zalo / Messenger)'
+  // Chrome on Android says "Not implemented" when Google Play Services is missing or too old to hold a key.
+  : e?.name === 'NotSupportedError' ? (isIos() ? 'Máy này chưa dùng được khoá. Mở bằng Safari và cập nhật iOS, rồi thử lại.' : 'Máy này chưa dùng được khoá. Mở bằng Chrome, cập nhật Google Play Services và Chrome, bật khoá màn hình rồi thử lại. Vẫn lỗi thì báo HR.')
   : e?.name === 'InvalidStateError' ? 'Máy này đã có khoá. Muốn tạo lại, nhờ HR "Đặt lại thiết bị".' : `${e?.message || 'Không xác thực được'}${e?.name ? ` (${e.name})` : ''}`)
 
 /** " sáng" / " chiều" after "Remote" for a day that is remote for one half (ADR-0164). */

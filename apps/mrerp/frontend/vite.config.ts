@@ -12,6 +12,9 @@ export default defineConfig({
     apiTarget,
     required: !!process.env.MRERP_STATIC_JD_ROOT,
   }), react(), tailwindcss()],
+  // iPhones below iOS 16.4 ignore media queries written as (width >= 1024px), so the phone menu stayed open over the
+  // page. Compiling the CSS for Safari 15 writes them as (min-width: 1024px), which every phone reads.
+  build: { cssTarget: ['safari15', 'chrome100'] },
   server: {
     host: '127.0.0.1',
     port: 4173,

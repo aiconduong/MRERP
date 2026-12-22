@@ -6,11 +6,10 @@ import { Button, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { errorText } from '../taskboard/api'
 import { INP, useConfirm } from '../taskboard/shared'
-import { type ClockEvent, type ClockStatus, HALF, clockApi, createPasskey, deviceId, getPasskey, isMobile, methodText, phoneModel, softFingerprint, waErr } from './api'
+import { type ClockEvent, type ClockStatus, HALF, clockApi, createPasskey, deviceId, getPasskey, isIos, isMobile, methodText, phoneModel, softFingerprint, waErr } from './api'
 import { CARD, ClockMonth } from './ClockMonth'
 import { FixDay } from './ClockFix'
 
-const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent)
 const EV_STATUS: Record<string, [string, string]> = {
   ok: ['Đã ghi nhận', 'bg-emerald-50 text-emerald-700'], review: ['Chờ HR duyệt', 'bg-amber-50 text-amber-700'],
   approved: ['Đã duyệt', 'bg-sky-50 text-sky-700'], rejected: ['Bị từ chối', 'bg-red-50 text-red-700'],
@@ -50,6 +49,7 @@ function ClockToday() {
   useEffect(() => { phoneModel().then(m => { modelRef.current = m }) }, [])
   // "Đổi": the phone's own key proves the owner (rekey = new key on this phone; recover = the browser forgot the phone)
   const [change, setChange] = useState<null | 'menu' | 'move'>(null)
+  const [keyHelp, setKeyHelp] = useState('')
   const [keyFailed, setKeyFailed] = useState(false)
   const rekeyRef = useRef<{ nonce: string; webauthn: any; at: number } | null>(null)
 
@@ -148,22 +148,24 @@ function ClockToday() {
   const makePasskey = async () => {
     const pre = regOptsRef.current
     if (!pre || Date.now() - pre.at > 100000) { await prefetchReg(); toast('Bấm lại một lần nữa', 'info'); return }
-    setBusy(true)
+    setBusy(true); setKeyHelp('')
     try {
       const response = await createPasskey(pre.o)
       regOptsRef.current = null
       await clockApi.passkeyVerify({ device_id: deviceId(), response, model: modelRef.current })
       toast('Đã tạo khoá'); load()
-    } catch (e) { toast(e instanceof DOMException ? waErr(e) : errorText(e, 'Không tạo được khoá'), 'danger'); prefetchReg() }
+    } catch (e) { if (e instanceof DOMException && e.name === 'NotSupportedError') setKeyHelp(waErr(e)); else toast(e instanceof DOMException ? waErr(e) : errorText(e, 'Không tạo được khoá'), 'danger'); prefetchReg() }
     setBusy(false)
   }
   const prefetchRekey = useCallback(() => clockApi.challenge(true).then(c => { rekeyRef.current = { ...c, at: Date.now() } }).catch(() => { rekeyRef.current = null }), [])
   const lost = st?.device.status === 'lost'
+  // Same phone, but this browser lost its id (home-screen icon, private tab, cleared data): the key proves it.
+  const canProve = lost || !!st?.device.can_recover
   useEffect(() => {
-    if (!change && !lost) return
+    if (!change && !canProve) return
     prefetchRekey(); const t = setInterval(prefetchRekey, 90000)
     return () => clearInterval(t)
-  }, [change, lost, prefetchRekey])
+  }, [change, canProve, prefetchRekey])
   const proveAnd = async (action: 'rekey' | 'recover') => {
     const ch = rekeyRef.current
     if (!ch?.webauthn || Date.now() - ch.at > 100000) { await prefetchRekey(); toast(rekeyRef.current?.webauthn ? 'Bấm lại một lần nữa' : 'Máy chưa có khoá để xác minh', 'info'); if (!rekeyRef.current?.webauthn) setKeyFailed(true); return }
@@ -292,14 +294,17 @@ function ClockToday() {
               <div className="flex items-center gap-2 text-sm text-ink"><AppIcon name="shield" size={16} /> {devText}</div>
               {dv.label && dv.status !== 'none' && <div className="-mt-2 pl-6 text-xs text-ink-3">{dv.label} · {methodText(dv.method)}</div>}
               {dv.status === 'none' && dv.current_label && <div className="-mt-2 pl-6 text-xs text-ink-3">Máy đang dùng: {dv.current_label}</div>}
-              {lost && mobile && supported && <Button variant="primary" className="w-full" busy={busy} onClick={() => proveAnd('recover')}>Xác minh bằng {methodText(isIos() ? 'ios' : 'android')}</Button>}
-              {lost && keyFailed && <Button className="w-full" disabled={busy} onClick={askHr}>Nhờ HR đặt lại</Button>}
+              {canProve && !lost && mobile && supported && <p className="mt-0 mb-3 text-sm text-ink-2">Vẫn là điện thoại đã đăng ký? Xác minh để dùng ngay, không cần chờ HR.</p>}
+              {canProve && mobile && supported && <Button variant="primary" className="w-full" busy={busy} onClick={() => proveAnd('recover')}>Xác minh bằng {methodText(isIos() ? 'ios' : 'android')}</Button>}
+              {(lost || dv.status === 'replaced') && keyFailed && <Button className="w-full" disabled={busy} onClick={askHr}>Nhờ HR đặt lại</Button>}
               {(dv.status === 'approved' || dv.status === 'pending') && !dv.has_passkey && mobile && supported && (
-                <Button variant="primary" className="w-full" busy={busy} onClick={makePasskey}>Tạo khoá</Button>
+                <Button variant={canProve ? 'secondary' : 'primary'} className="w-full" busy={busy} onClick={makePasskey}>Tạo khoá</Button>
               )}
+              {keyHelp && <p role="alert" className="m-0 text-sm text-danger">{keyHelp}</p>}
               {dv.status === 'none' && mobile && <>
+                {canProve && <p className="mt-0 mb-3 border-t border-line pt-3 text-sm text-ink-2">Nếu đây là điện thoại khác, HR cần duyệt.</p>}
                 {dv.employee_has_approved && <input value={reason} onChange={e => setReason(e.target.value)} placeholder="Lý do đổi máy" aria-label="Lý do đổi máy" className={INP} />}
-                <Button variant="primary" className="w-full" disabled={busy} onClick={beginRegister}>{dv.employee_has_approved ? 'Đổi sang máy này' : 'Đăng ký máy này'}</Button>
+                <Button variant={canProve ? 'secondary' : 'primary'} className="w-full" disabled={busy} onClick={beginRegister}>{dv.employee_has_approved ? 'Đổi sang máy này' : 'Đăng ký máy này'}</Button>
               </>}
             </section>
           )}

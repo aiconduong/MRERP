@@ -529,6 +529,20 @@ describe('clock_domain', () => {
     expect(audit).toContain('wifi_only_on')
   })
 
+  it('"Chỉ cần wifi" on a phone registered to someone else waits for HR', async () => {
+    await setOffice({ quick_mode: false, selfie_required: false })
+    const binh = await fingerprintPhone('binh', 'dev-binh-0001-abcdef')
+    await as('hr')
+    expect((await t.client.put(`${B}/people/${emp.anna}/wifi-only/`, { on: true, reason: 'Hỏng Face ID' })).status).toBe(200)
+    await as('anna')
+    t.client.cookies = { att_dev: binh.cookie }
+    const lent = await t.client.post(`${B}/punch/`, { type: 'in' }, PHONE)
+    expect(lent.status).toBe(201)
+    expect(lent.json.event).toMatchObject({ status: 'review' })
+    expect(lent.json.event.flags).toEqual(expect.arrayContaining(['wifi_only', 'other_device']))
+    t.client.cookies = {}
+  })
+
   it('my-month totals are the real numbers: leave counts working days (no Sunday / holiday, half day 0.5), Excel half days, late under a minute', async () => {
     const ins = (sql: string, args: unknown[]) => t.db.query(sql, args)
     const batch = (await t.db.query<{ uuid: string }>(`INSERT INTO leave_domain_attendanceimport (created_at, updated_at, uuid, filename, sha256, month, source, baseline, mappings, committed_at, replaced_count, imported_by_id)
