@@ -16,7 +16,7 @@
 ## Decision
 
 1. Máy không có vân tay / Face ID đăng ký khóa bằng mã hình, PIN hoặc mật mã đang có của máy. ERP không tạo PIN riêng.
-2. Máy chưa cài khóa màn hình thì ERP chỉ cách cài. Không cài được hoặc máy không tạo được khóa thì nhờ HR cho chấm wifi (lý do, ngày hết hạn).
+2. Máy chưa cài khóa màn hình thì ERP chỉ cách cài. Không cài được hoặc máy không tạo được khóa thì nhờ HR cho chấm wifi (lý do, ngày hết hạn). Bổ sung 22/12/2026: trình duyệt báo "không dùng được khóa" thì ERP không kết luận là máy chưa có khóa, vẫn cho bấm Tạo khoá; trang mở trong app khác (Zalo, Messenger) thì chỉ mở bằng Safari hoặc Chrome.
 3. Người chấm wifi chỉ chấm được trên **một trình duyệt của một điện thoại đã đăng ký cho mình**. Tab thứ hai trên máy đồng nghiệp, tab ẩn danh, profile khác, trình duyệt khác đều bị chặn. Đổi máy hoặc trình duyệt thì HR duyệt.
 4. Lần chấm wifi đầu của một máy được so với điện thoại của mọi người (hệ điều hành, màn hình, tên máy). Giống máy của người khác thì chờ HR duyệt, HR thấy giống máy của ai.
 5. Không chụp ảnh khi chấm wifi.
