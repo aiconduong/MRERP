@@ -134,8 +134,9 @@ async function sendFeedbackNotification(o: { recipientIds: string[]; actorId: st
 function canPerform(action: Action, issue: { status: string; author_id: string }, actorId: string, canReview: boolean, canHandle: boolean): boolean {
   if (action === 'approve' || action === 'reject') return canReview
   if (action === 'start' || action === 'done') return canHandle
-  if (action === 'close') return issue.author_id === actorId || canHandle
-  return issue.status === 'rejected' ? canReview : (issue.author_id === actorId || canHandle)
+  const authorPending = issue.author_id === actorId && issue.status === 'pending'
+  if (action === 'close') return authorPending || canHandle
+  return issue.status === 'rejected' ? canReview : (authorPending || canHandle)
 }
 
 function stateAllows(action: Action, issue: { status: string; closed_at: string | null }): boolean {

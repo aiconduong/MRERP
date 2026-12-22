@@ -427,7 +427,12 @@ function FeedbackDetailView({
   const [rejectOpen, setRejectOpen] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
   const [preview, setPreview] = useState<Attachment | null>(null)
+  const [commentFocused, setCommentFocused] = useState(false)
+  const commentRef = useRef<HTMLTextAreaElement>(null)
+  const commentBoxRef = useRef<HTMLFormElement>(null)
   const commentImages = useImageAttachments()
+  const commentExpanded = commentFocused || commentText.trim().length > 0 || commentImages.items.length > 0
+  const commentCount = detail ? detail.comments.filter((c) => c.action === '').length : 0
 
   const toggleVote = async () => {
     if (!detail || voting || detail.closed || detail.author.uuid === employeeUuid) return
@@ -486,58 +491,83 @@ function FeedbackDetailView({
 
   return (
     <div className="grid gap-4">
-      <div>
-        <Button size="sm" variant="secondary" icon="chevronLeft" onClick={onBack}>Quay lại</Button>
-      </div>
-
       {error ? (
-        <Notice tone="danger">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>{error}</span>
-            <Button size="xs" variant="secondary" onClick={() => onRetry()}>Thử lại</Button>
-          </div>
-        </Notice>
+        <div className="mx-auto grid w-full max-w-3xl gap-4">
+          <div><Button size="sm" variant="secondary" icon="chevronLeft" onClick={onBack}>Quay lại</Button></div>
+          <Notice tone="danger">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>{error}</span>
+              <Button size="xs" variant="secondary" onClick={() => onRetry()}>Thử lại</Button>
+            </div>
+          </Notice>
+        </div>
       ) : loading || !detail ? (
-        <div className={cx(surface, 'grid gap-3 p-5')}>
-          <Skeleton className="h-7 w-2/3"/>
-          <Skeleton className="h-24 w-full"/>
+        <div className="mx-auto grid w-full max-w-3xl gap-4">
+          <div><Button size="sm" variant="secondary" icon="chevronLeft" onClick={onBack}>Quay lại</Button></div>
+          <div className={cx(surface, 'grid gap-3 p-5')}>
+            <Skeleton className="h-7 w-2/3"/>
+            <Skeleton className="h-24 w-full"/>
+          </div>
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[1fr_280px] lg:items-start">
-          {/* Header */}
-          <div className={cx(surface, 'p-4 sm:p-5 lg:col-start-1')}>
-            <div className="flex flex-wrap items-baseline gap-2">
-              <h2 className="m-0 text-base font-semibold text-ink break-words sm:text-lg">{detail.title}</h2>
-              <span className="text-sm text-ink-3 tabular-nums">#{detail.number}</span>
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-3">
-              <Avatar name={initials(detail.author.name)} seed={detail.author.uuid} size={22}/>
-              <span className="font-medium text-ink-2">{detail.author.name}</span>
-              <span>•</span>
-              <span>{fmtDate(detail.created_at)}</span>
-            </div>
-          </div>
+        <div className={cx('mx-auto grid w-full gap-4', detail.actions.length > 0 ? 'max-w-5xl lg:grid-cols-[minmax(0,1fr)_240px] lg:items-start' : 'max-w-3xl')}>
+          {/* 1. Post block */}
+          <article className={cx(surface, 'grid min-w-0 gap-3 p-4 sm:p-5 lg:col-start-1')}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2 text-xs text-ink-3">
+                  <Button size="xs" variant="secondary" square icon="chevronLeft" aria-label="Quay lại" className="rounded-full!" onClick={onBack}/>
+                  <Avatar name={initials(detail.author.name)} seed={detail.author.uuid} size={24}/>
+                  <span className="truncate font-medium text-ink-2">{detail.author.name}</span>
+                  <span>•</span>
+                  <span className="whitespace-nowrap">{fmtDate(detail.created_at)}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <StatusBadge status={detail.status}/>
+                  <Badge tone={KIND_TONE[detail.kind]} dot={false}>{KIND_LABEL[detail.kind]}</Badge>
+                  {detail.closed && detail.status !== 'done' && detail.status !== 'rejected' && <Badge tone="neutral">Đã đóng</Badge>}
+                </div>
+              </div>
 
-          {/* Right column (under header on narrow screens) */}
-          <aside className={cx(surface, 'grid gap-3 p-4 lg:col-start-2 lg:row-start-1 lg:row-span-2')}>
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge status={detail.status}/>
-              <Badge tone={KIND_TONE[detail.kind]} dot={false}>{KIND_LABEL[detail.kind]}</Badge>
-              {detail.closed && detail.status !== 'done' && detail.status !== 'rejected' && <Badge tone="neutral">Đã đóng</Badge>}
-            </div>
-            {detail.status === 'rejected' && <p className="m-0 text-xs text-ink-3">Góp ý bị từ chối sẽ tự xóa sau 7 ngày.</p>}
-            <Button
-              size="sm"
-              variant={detail.voted ? 'primary' : 'secondary'}
-              aria-pressed={detail.voted}
-              busy={voting}
-              disabled={detail.author.uuid === employeeUuid || detail.closed || voting}
-              onClick={() => void toggleVote()}
-            >
-              ▲ Tôi cũng bị ({detail.vote_count})
-            </Button>
+              <div className="flex flex-wrap items-baseline gap-2">
+                <h2 className="m-0 text-lg font-semibold text-ink break-words sm:text-xl">{detail.title}</h2>
+                <span className="text-sm text-ink-3 tabular-nums">#{detail.number}</span>
+              </div>
+
+              {detail.body.trim() !== detail.title && (
+                <p className="m-0 text-sm text-ink whitespace-pre-wrap break-words">{detail.body}</p>
+              )}
+
+              <AttachmentGrid attachments={detail.attachments} onOpen={setPreview} large/>
+
+              {detail.status === 'rejected' && <p className="m-0 text-xs text-ink-3">Góp ý bị từ chối sẽ tự xóa sau 7 ngày.</p>}
+
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  aria-pressed={detail.voted}
+                  disabled={detail.author.uuid === employeeUuid || detail.closed || voting}
+                  onClick={() => void toggleVote()}
+                  className={cx(
+                    'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-semibold tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                    detail.voted ? 'border-primary bg-primary-transparent text-primary' : 'border-line-2 bg-surface-2 text-ink-2 hover:text-ink',
+                  )}
+                >
+                  ▲ Tôi cũng bị · {detail.vote_count}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setCommentFocused(true); commentRef.current?.focus() }}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-line-2 bg-surface-2 px-3 text-xs font-medium text-ink-2 tabular-nums transition-colors hover:text-ink"
+                >
+                  <AppIcon name="comment" size={14}/>
+                  {commentCount} bình luận
+                </button>
+              </div>
+            </article>
+
+            {/* 2. Right column on desktop, under post on narrow screens */}
             {detail.actions.length > 0 && (
-              <div className="grid gap-2 border-t border-line pt-3">
+              <aside className={cx(surface, 'grid gap-2 p-4 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-start')}>
                 {detail.actions.map((act) => {
                   const cfg = ACTION_BTN[act]
                   return (
@@ -552,35 +582,62 @@ function FeedbackDetailView({
                     </Button>
                   )
                 })}
-              </div>
-            )}
-          </aside>
-
-          {/* Body, timeline & comment form */}
-          <div className="grid gap-4 lg:col-start-1">
-            {(detail.body.trim() !== detail.title || detail.attachments.length > 0) && (
-              <div className={cx(surface, 'p-4 sm:p-5')}>
-                {detail.body.trim() !== detail.title && <p className="m-0 text-sm text-ink whitespace-pre-wrap break-words">{detail.body}</p>}
-                <AttachmentGrid attachments={detail.attachments} onOpen={setPreview}/>
-              </div>
+              </aside>
             )}
 
+            {/* 3. Comment form & list */}
+            <div className="grid min-w-0 gap-4 lg:col-start-1">
+              <form
+              ref={commentBoxRef}
+              onSubmit={submitComment}
+              onFocus={() => setCommentFocused(true)}
+              onBlur={(e) => {
+                if (e.relatedTarget && !commentBoxRef.current?.contains(e.relatedTarget as Node)) setCommentFocused(false)
+              }}
+              className={cx(surface, 'grid gap-3 p-3 sm:p-4')}
+            >
+              <textarea
+                ref={commentRef}
+                rows={commentExpanded ? 3 : 1}
+                className={cx(control, 'h-auto max-h-[40dvh] resize-y py-2.5', commentExpanded ? 'min-h-[88px]' : 'min-h-[44px]')}
+                maxLength={5000}
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                onPaste={commentImages.onPaste}
+                placeholder="Viết bình luận…"
+                disabled={commenting}
+              />
+              {commentExpanded && (
+                <>
+                  <ImagePicker items={commentImages.items} onAdd={commentImages.addFiles} onRemove={commentImages.remove} disabled={commenting}/>
+                  <div className="flex justify-end">
+                    <Button type="submit" variant="primary" size="sm" busy={commenting} disabled={(!commentText.trim() && commentImages.items.length === 0) || commenting}>
+                      Bình luận
+                    </Button>
+                  </div>
+                </>
+              )}
+            </form>
+
+            {/* Flat comment & timeline list */}
             {detail.comments.length > 0 && (
-              <div className="grid gap-2.5">
+              <div className="divide-y divide-line">
                 {detail.comments.map((c) => (
                   c.action === '' ? (
-                    <div key={c.uuid} className={cx(surface, 'p-4')}>
-                      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-ink-3">
-                        <Avatar name={initials(c.author.name)} seed={c.author.uuid} size={22}/>
-                        <span className="font-semibold text-ink">{c.author.name}</span>
-                        <span>•</span>
-                        <span>{fmtDate(c.created_at)}</span>
+                    <div key={c.uuid} className="flex items-start gap-2.5 py-3">
+                      <Avatar name={initials(c.author.name)} seed={c.author.uuid} size={26}/>
+                      <div className="grid min-w-0 flex-1 gap-1">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
+                          <span className="font-semibold text-ink">{c.author.name}</span>
+                          <span>•</span>
+                          <span>{fmtDate(c.created_at)}</span>
+                        </div>
+                        {c.body && <p className="m-0 text-sm text-ink whitespace-pre-wrap break-words">{c.body}</p>}
+                        <AttachmentGrid attachments={c.attachments} onOpen={setPreview}/>
                       </div>
-                      {c.body && <p className="m-0 text-sm text-ink whitespace-pre-wrap break-words">{c.body}</p>}
-                      <AttachmentGrid attachments={c.attachments} onOpen={setPreview}/>
                     </div>
                   ) : (
-                    <div key={c.uuid} className="grid gap-1 px-2 py-1 text-xs text-ink-3">
+                    <div key={c.uuid} className="grid gap-1 py-2.5 text-xs text-ink-3">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-medium text-ink-2">{c.author.name}</span>
                         <span>{ACTION_TEXT[c.action]}</span>
@@ -597,24 +654,6 @@ function FeedbackDetailView({
                 ))}
               </div>
             )}
-
-            <form onSubmit={submitComment} className={cx(surface, 'grid gap-3 p-4')}>
-              <textarea
-                className={cx(control, 'h-auto max-h-[40dvh] min-h-[88px] resize-y py-2')}
-                maxLength={5000}
-                value={commentText}
-                onChange={(e) => setCommentText(e.target.value)}
-                onPaste={commentImages.onPaste}
-                placeholder="Viết bình luận…"
-                disabled={commenting}
-              />
-              <ImagePicker items={commentImages.items} onAdd={commentImages.addFiles} onRemove={commentImages.remove} disabled={commenting}/>
-              <div className="flex justify-end">
-                <Button type="submit" variant="primary" size="sm" busy={commenting} disabled={(!commentText.trim() && commentImages.items.length === 0) || commenting}>
-                  Bình luận
-                </Button>
-              </div>
-            </form>
           </div>
         </div>
       )}

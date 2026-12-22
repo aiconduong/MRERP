@@ -133,8 +133,24 @@ export function ImagePicker({
   )
 }
 
-export function AttachmentGrid({ attachments, onOpen }: { attachments: Attachment[]; onOpen: (att: Attachment) => void }) {
+export function AttachmentGrid({ attachments, onOpen, large = false }: { attachments: Attachment[]; onOpen: (att: Attachment) => void; large?: boolean }) {
   if (!attachments.length) return null
+  if (large) {
+    return (
+      <div className="mt-2 grid gap-2.5">
+        {attachments.map((att) => (
+          <button
+            key={att.uuid}
+            type="button"
+            onClick={() => onOpen(att)}
+            className="block w-full cursor-pointer overflow-hidden rounded-lg border border-line bg-surface-2 transition-opacity hover:opacity-90 focus-visible:shadow-ring focus-visible:outline-none"
+          >
+            <img src={att.url} alt={att.name} className="mx-auto max-h-[480px] w-full object-contain"/>
+          </button>
+        ))}
+      </div>
+    )
+  }
   return (
     <div className="mt-3 flex flex-wrap gap-2">
       {attachments.map((att) => (
