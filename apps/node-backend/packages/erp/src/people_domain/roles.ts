@@ -2,9 +2,9 @@
 // holds the groups of the roles matching their profile plus their extra roles. Until adopt_role_matrix --commit seeds the
 // roles, the table is empty and nothing here changes anyone's groups.
 import { currentDb, permissionDenied } from '@mrerp/core'
-import { ASSIGN_SENSITIVE_ROLE, CEO_GROUP, HR_GROUP, LEADER_GROUP, MANAGE_ACCESS, STAFF_GROUP, VIEW_ADMIN_PANEL } from './capabilities.js'
+import { ASSIGN_SENSITIVE_ROLE, CEO_GROUP, HANDLE_FEEDBACK, HR_GROUP, LEADER_GROUP, MANAGE_ACCESS, STAFF_GROUP, VIEW_ADMIN_PANEL } from './capabilities.js'
 import {
-  ACCOUNTANT, ADS_FACEBOOK, ADS_GOOGLE, ADS_SHOPEE, ADS_TIKTOK, HR, OPERATIONS, PURCHASING, SALE, TEST,
+  ACCOUNTANT, ADS_FACEBOOK, ADS_GOOGLE, ADS_SHOPEE, ADS_TIKTOK, HR, OPERATIONS, PURCHASING, SALE, TECH, TEST,
   titles_of,
 } from './job_titles.js'
 import type { Employee, UserLike } from './models.js'
@@ -24,6 +24,7 @@ const SEED: { key: string; label: string; kind: Role['kind']; match_value: strin
   { key: `title:${HR}`, label: HR, kind: 'title', match_value: HR, from: [HR_GROUP], minus: [STAFF_GROUP] },
   ...[ACCOUNTANT, PURCHASING, OPERATIONS, SALE, ADS_FACEBOOK, ADS_GOOGLE, ADS_TIKTOK, ADS_SHOPEE, TEST]
     .map(title => ({ key: `title:${title}`, label: title, kind: 'title' as const, match_value: title })),
+  { key: 'title:Tech', label: TECH, kind: 'title', match_value: TECH, codes: [HANDLE_FEEDBACK] },
   { key: 'extra:admin', label: 'Quản trị hệ thống', kind: 'extra', match_value: null, codes: [VIEW_ADMIN_PANEL, MANAGE_ACCESS, ASSIGN_SENSITIVE_ROLE] },
 ]
 
@@ -117,13 +118,19 @@ export async function sync_role_groups(employee: RoleHolder & Pick<Employee, 'id
  * SQL condition: the auth_user id in `userCol` holds `code` ("app_label.codename") through a group or a direct grant.
  * Superusers do not count, so the Admin login is never listed as an HCNS person (same as the old group-name check).
  */
-export function explicit_permission_sql(userCol: string, code: string): string {
+export function explicit_permission_sql(userCol: string, code: string, includeGrants = true): string {
+  const grantSql = includeGrants
+    ? `OR EXISTS (SELECT 1 FROM people_domain_permissiongrant xpg JOIN people_domain_employee xpe ON xpe.uuid = xpg.employee_id
+             WHERE xpe.identity_user_id = ${userCol} AND xpe.employment_status IN ('probation', 'official')
+               AND xpg.revoked_at IS NULL AND (xpg.expires_at IS NULL OR xpg.expires_at > now()) AND xpg.code = ${code})`
+    : ''
   return `(EXISTS (SELECT 1 FROM auth_user_groups xg JOIN auth_group_permissions xgp ON xgp.group_id = xg.group_id
              JOIN auth_permission xp ON xp.id = xgp.permission_id JOIN django_content_type xct ON xct.id = xp.content_type_id
              WHERE xg.user_id = ${userCol} AND xct.app_label || '.' || xp.codename = ${code})
         OR EXISTS (SELECT 1 FROM auth_user_user_permissions xu JOIN auth_permission xp ON xp.id = xu.permission_id
              JOIN django_content_type xct ON xct.id = xp.content_type_id
-             WHERE xu.user_id = ${userCol} AND xct.app_label || '.' || xp.codename = ${code}))`
+             WHERE xu.user_id = ${userCol} AND xct.app_label || '.' || xp.codename = ${code})
+        ${grantSql})`
 }
 
 export const MSG_SELF_GRANT = 'Không được tự cấp quyền cho chính mình.'

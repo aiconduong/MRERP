@@ -99,6 +99,7 @@ export async function handover_account(o: {
         [`retired.${old.uuid.replace(/-/g, '')}`, unusablePassword(), old_user.id])
       await db.query('DELETE FROM auth_user_groups WHERE user_id = $1', [old_user.id])
       await db.query('DELETE FROM auth_user_user_permissions WHERE user_id = $1', [old_user.id])
+      await (await import('./grant_services.js')).revoke_all_grants(actor, old.uuid)
       const state = await db.query(
         `UPDATE people_domain_employeeaccountstate SET revoked_group_names = '[]', previous_active_status = NULL, must_change_password = false, updated_at = $1
          WHERE employee_id = $2`, [now(), old.uuid])

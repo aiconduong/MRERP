@@ -33,6 +33,13 @@ export function sessionAuthHash(passwordHash: string, secret: string): string {
   return saltedHmac('django.contrib.auth.models.AbstractBaseUser.get_session_auth_hash', passwordHash, secret).toString('hex')
 }
 
+export type ExtraPermissionSource = (db: Queryable, user: User) => Promise<string[]>
+const extraPermissionSources: ExtraPermissionSource[] = []
+
+export function registerPermissionSource(source: ExtraPermissionSource): void {
+  if (!extraPermissionSources.includes(source)) extraPermissionSources.push(source)
+}
+
 export async function loadPermissions(db: Queryable, user: User): Promise<Set<string>> {
   if (!user.is_active) return new Set()
   const sql = user.is_superuser
@@ -41,7 +48,13 @@ export async function loadPermissions(db: Queryable, user: User): Promise<Set<st
        WHERE p.id IN (SELECT permission_id FROM auth_user_user_permissions WHERE user_id = $1
                       UNION SELECT gp.permission_id FROM auth_group_permissions gp JOIN auth_user_groups ug ON ug.group_id = gp.group_id WHERE ug.user_id = $1)`
   const r = await db.query<{ app_label: string; codename: string }>(sql, user.is_superuser ? [] : [user.id])
-  return new Set(r.rows.map(x => `${x.app_label}.${x.codename}`))
+  const out = new Set(r.rows.map(x => `${x.app_label}.${x.codename}`))
+  if (!user.is_superuser) {
+    for (const source of extraPermissionSources) {
+      for (const code of await source(db, user)) out.add(code)
+    }
+  }
+  return out
 }
 
 export async function authUser(db: Queryable, user: User): Promise<AuthUser> {

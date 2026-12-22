@@ -5,7 +5,7 @@ import { createHash, createPublicKey, verify as verifySig } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import {
   ANONYMOUS, type AuthUser, type Ctx, type DjangoCache, type Middleware, type Queryable, authUser, djangoSession,
-  logout, permissionDenied, respond, userById,
+  logout, permissionDenied, registerPermissionSource, respond, userById,
 } from '@mrerp/core'
 
 export interface ErpConfig {
@@ -23,6 +23,22 @@ export interface ErpConfig {
 }
 
 export const erp = (ctx: Ctx): ErpConfig => ctx.state.erp
+
+registerPermissionSource(async (db, user) => {
+  try {
+    const r = await db.query<{ code: string }>(
+      `SELECT g.code FROM people_domain_permissiongrant g
+       JOIN people_domain_employee e ON e.uuid = g.employee_id
+       WHERE e.identity_user_id = $1 AND e.employment_status IN ('probation', 'official')
+         AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > now())`,
+      [user.id],
+    )
+    return r.rows.map(x => x.code)
+  } catch (e: any) {
+    if (e?.code === '42P01') return []
+    throw e
+  }
+})
 
 export interface Employee {
   uuid: string

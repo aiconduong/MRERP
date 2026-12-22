@@ -6,7 +6,7 @@
 - Related source of truth: `docs/superpowers/specs/2026-12-16-admin-panel-permission-matrix-design.md`, `apps/node-backend/packages/erp/src/people_domain/permission_catalog.ts`
 - Related open decision: `Không có`
 - Supersedes: `Phần chọn access bundle từng người ở màn Quản trị (Staff/Leader/HR/CEO)`
-- Superseded by: `Không có`
+- Superseded by: `Một phần bởi ADR-0178 (cho phép cấp thêm quyền riêng từng người)`
 - Status rationale: `Người dùng 16/12/2026: "làm thêm admin panel dựa trên work.mrecom.vn nhưng làm thêm ma trận phân quyền (tất cả chức danh vị trí + các quyền hạn của hệ thống)"; chọn "Sửa được, đổi thật", "Cách 1: ô tích"; "CEO, Quản trị và HR"; duyệt bản thiết kế.`
 
 ## Context

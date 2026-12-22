@@ -55,8 +55,11 @@ export async function is_protected_person(target: Employee): Promise<boolean> {
     `SELECT 1 FROM auth_user_groups ug JOIN auth_group_permissions gp ON gp.group_id = ug.group_id JOIN auth_permission p ON p.id = gp.permission_id
      JOIN django_content_type ct ON ct.id = p.content_type_id WHERE ug.user_id = $1 AND ct.app_label || '.' || p.codename = ANY($2::text[])
      UNION ALL SELECT 1 FROM auth_user_user_permissions up JOIN auth_permission p ON p.id = up.permission_id
-     JOIN django_content_type ct ON ct.id = p.content_type_id WHERE up.user_id = $1 AND ct.app_label || '.' || p.codename = ANY($2::text[]) LIMIT 1`,
-    [target.identity_user_id, SENSITIVE_CODES])).rows.length > 0
+     JOIN django_content_type ct ON ct.id = p.content_type_id WHERE up.user_id = $1 AND ct.app_label || '.' || p.codename = ANY($2::text[])
+     UNION ALL SELECT 1 FROM people_domain_permissiongrant pg JOIN people_domain_employee pe ON pe.uuid = pg.employee_id
+     WHERE pg.employee_id = $3 AND pe.employment_status IN ('probation', 'official')
+       AND pg.revoked_at IS NULL AND (pg.expires_at IS NULL OR pg.expires_at > now()) AND pg.code = ANY($2::text[]) LIMIT 1`,
+    [target.identity_user_id, SENSITIVE_CODES, target.uuid])).rows.length > 0
 }
 
 /**
@@ -258,6 +261,9 @@ export async function change_employment(o: { actor: UserLike; employee: Employee
         }
         if (mode === 'mock' || mode === 'native') await set_account_active({ employee: row, active: true })
       }
+    }
+    if (command === 'terminate') {
+      await (await import('./grant_services.js')).revoke_all_grants(actor, row.uuid)
     }
 
     const saved = (await db.query<Employee>(

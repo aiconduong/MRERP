@@ -20,6 +20,7 @@ import {
 } from './account_services.js'
 import { access_projection, set_access_bundle, visible_audit_queryset } from './admin_services.js'
 import { admin_overview, matrix_projection, role_members, roles_adopted, set_matrix_cell, set_role_member } from './matrix_services.js'
+import { create_grant, list_grants, revoke_grant } from './grant_services.js'
 import { can_view_career, career_log, remove_career, save_career } from './career.js'
 import { set_extra_team } from './extra_teams.js'
 import { export_employee_rows, import_employee_csv } from './csv_services.js'
@@ -527,6 +528,29 @@ export const AdminMatrixViewSet = {
       if (!employee_uuid) throw validationError({ employee_uuid: 'Mã nhân sự không hợp lệ.' })
       await set_role_member({ actor: ctx.user, role_key: String(ctx.params.key), employee_uuid, on: bodyBool(ctx.data, 'on') })
       return noContent()
+    },
+  }),
+  grants: defineView({
+    async get(ctx) {
+      const emp = ctx.query?.employee ? pyUuid(String(ctx.query.employee)) : null
+      if (ctx.query?.employee && !emp) throw validationError({ employee: 'Mã nhân sự không hợp lệ.' })
+      return list_grants({ actor: ctx.user, status: ctx.query?.status ? String(ctx.query.status) : undefined, employee: emp })
+    },
+    async post(ctx) {
+      const employee_uuid = pyUuid(bodyString(ctx.data, 'employee_uuid'))
+      if (!employee_uuid) throw validationError({ employee_uuid: 'Mã nhân sự không hợp lệ.' })
+      return respond(201, await create_grant({
+        actor: ctx.user,
+        employee_uuid,
+        code: bodyString(ctx.data, 'code'),
+        expires_on: ctx.data?.expires_on,
+        note: ctx.data?.note,
+      }))
+    },
+  }),
+  grantRevoke: defineView({
+    async post(ctx) {
+      return revoke_grant({ actor: ctx.user, grant_uuid: String(ctx.params.grant_uuid) })
     },
   }),
 } satisfies Record<string, ViewDef>
