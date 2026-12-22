@@ -176,7 +176,7 @@ export const api = {
   removeLeader: (teamUuid: string, employeeUuid: string) =>
     request<void>(`/api/v1/people/teams/${teamUuid}/leaders/${employeeUuid}/`, { method: 'DELETE' }),
   leaveRequests: async () => ({ results: await requestAll<LeaveRequest>('/api/v1/leave/requests/') }),
-  leaveApprovers: () => request<{route:'team'|'ceo';approvers:{uuid:string;employee_code:string;display_name:string}[];default_approver_uuid:string|null;hr_followers?:{uuid:string;employee_code:string;display_name:string}[];default_hr_follower_uuid?:string|null}>('/api/v1/leave/requests/approver-options/'),
+  leaveApprovers: () => request<{route:'team'|'captain'|'ceo';reviews_team?:boolean;approvers:{uuid:string;employee_code:string;display_name:string}[];default_approver_uuid:string|null;hr_followers?:{uuid:string;employee_code:string;display_name:string}[];default_hr_follower_uuid?:string|null}>('/api/v1/leave/requests/approver-options/'),
   submitLeave: (payload: { start_date: string; end_date: string; start_period?: string; end_period?: string; reason: string; approver_uuid?: string; hr_follower_uuid?: string; kind?: 'leave' | 'late' | 'early' | 'out' | 'remote'; late_minutes?: number }) =>
     request<LeaveRequest>('/api/v1/leave/requests/', { method: 'POST', body: JSON.stringify(payload) }),
   updateLeave: (uuid: string, payload: { start_date: string; end_date: string; start_period?: string; end_period?: string; reason: string; approver_uuid?: string; hr_follower_uuid?: string; kind?: 'leave' | 'late' | 'early' | 'out' | 'remote'; late_minutes?: number; expected_version: number }) =>

@@ -225,3 +225,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 22/12/2026:** [ADR-0179](docs/decisions/0179-employee-avatar.md): mỗi người tự đổi ảnh đại diện ở Hồ sơ của tôi (JPG/PNG/WebP, cạnh ngắn từ 400 px, cắt về 400 × 400, chặn ảnh quá tối, quá sáng hoặc một màu; ảnh thật, rõ mặt); hiện ngay, HCNS/CEO gỡ ảnh sai quy định kèm lý do.
 
 **Cập nhật được duyệt 22/12/2026:** [ADR-0181](docs/decisions/0181-start-screen.md): Hồ sơ của tôi có ô "Màn hình khi mở app" (10 màn ai cũng có, mặc định Bảng tin), lưu theo tài khoản cho mọi thiết bị.
+
+**Cập nhật được duyệt 22/12/2026:** [ADR-0182](docs/decisions/0182-captain-decides-when-team-has-no-leader.md): Team không có Leader (Trend Ads, Trend Test) thì Trưởng nhóm duyệt mọi đơn nghỉ/muộn/sớm/ra ngoài, mở remote và bước Leader của Yêu cầu; đơn của Trưởng nhóm gửi CEO; không thêm quyền khác.

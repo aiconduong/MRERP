@@ -6,7 +6,7 @@
 - Related source of truth: `apps/node-backend/packages/erp/src/leave_domain/models.ts` (REQUEST_KINDS), `apps/node-backend/schema/erp-leave-late.sql`, `apps/node-backend/schema/erp-leave-early.sql`
 - Related open decision: `Không có`
 - Supersedes: `Không có`
-- Superseded by: `Không có`
+- Superseded by: `ADR-0182 (phần Team không có Leader)`
 - Status rationale: `Người dùng 17/12/2026: "làm thêm màn hình xin đi muộn ngay tại khung xin nghỉ … xin đi muộn sẽ không ảnh hưởng đến bảng công, kể cả kết quả xin thế nào thì vẫn bị tính là muộn"; sửa mockup ("đến lúc -> muộn", giá trị là phút; bỏ 2 dòng phụ); "Duyệt, làm thật"; sau đó "làm thêm … tab xin về sớm", "một giao diện chung, chứa switch 1 trong 3 … trong cùng 1 form", màu nghỉ đỏ / muộn vàng / sớm xanh; "Duyệt, lên prod".`
 
 ## Context

@@ -1,6 +1,6 @@
 // Port of leave_domain/routing.py: who may approve a leave request (Team route -> Leader, Leader route -> CEO).
 import { currentDb, validationError } from '@mrerp/core'
-import { get_actor_employee } from '../people_domain/access.js'
+import { TEAM_HEADS_SQL, get_actor_employee, headed_team_ids } from '../people_domain/access.js'
 import type { Employee } from '../people_domain/models.js'
 import { HR_OPERATIONS } from '../people_domain/capabilities.js'
 import { explicit_permission_sql } from '../people_domain/roles.js'
@@ -42,15 +42,24 @@ export async function leader_ids(): Promise<string[]> {
   return r.rows.map(x => x.uuid)
 }
 
-/** ('team' | 'ceo', eligible approvers ordered by employee_code, uuid) */
-export async function approval_options(user: UserArg): Promise<['team' | 'ceo', Employee[]]> {
+/** 'team' = the Leader, 'captain' = the Trưởng nhóm of a Team with no Leader, 'ceo'; eligible approvers ordered by employee_code, uuid. */
+export async function approval_options(user: UserArg): Promise<['team' | 'captain' | 'ceo', Employee[]]> {
   const employee = await get_actor_employee(user)
   const db = currentDb()
   const leader = (await db.query(`SELECT 1 FROM people_domain_employee WHERE uuid = $1 AND uuid IN ${leader_ids_sql('$2')}`,
     [employee.uuid, REVIEW_TEAM_LEAVE])).rows.length > 0
   if (!leader && !employee.team_id) return ['team', []]
-  // A Team with no Leader (Trend Ads, Trend Test: the head is a captain) sends straight to the CEO (ADR-0162).
+  // ADR-0182: a Team with no Leader (Trend Ads, Trend Test) asks its Trưởng nhóm; that person, or a Team where none can
+  // approve, asks the CEO.
   const noLeaderTeam = !leader && (await db.query('SELECT 1 FROM people_domain_teamleadership WHERE team_id = $1 LIMIT 1', [employee.team_id])).rows.length === 0
+  if (noLeaderTeam && !(await headed_team_ids(employee.uuid)).includes(employee.team_id!)) {
+    const captains = await db.query<Employee>(
+      `SELECT c.* FROM people_domain_employee c JOIN auth_user u ON u.id = c.identity_user_id
+       WHERE c.uuid IN (SELECT h.head_id FROM ${TEAM_HEADS_SQL} h WHERE h.team_id = $1) AND u.is_active AND NOT u.is_superuser
+         AND c.uuid IN ${employees_with_permission_sql('$2')}
+       ORDER BY c.employee_code, c.uuid`, [employee.team_id, VIEW_OWN_LEAVE])
+    if (captains.rows.length) return ['captain', captains.rows]
+  }
   const toCeo = leader || noLeaderTeam
   const permission = toCeo ? REVIEW_LEADER_LEAVE : REVIEW_TEAM_LEAVE
   const params: unknown[] = [permission, employee.uuid, VIEW_OWN_LEAVE]

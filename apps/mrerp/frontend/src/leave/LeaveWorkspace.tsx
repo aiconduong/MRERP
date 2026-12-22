@@ -115,15 +115,15 @@ const empty: Draft = { start_date: '', end_date: '', start_period: 'am', end_per
 
 export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }: { session: Session; target?: { uuid: string; revision: number } | null; newAt?: number; newKind?: Kind }) {
   const caps = useMemo(() => new Set(session.capabilities ?? []), [session.capabilities])
-  const canReview = caps.has('leave_domain.review_team_leave_request') || caps.has('leave_domain.review_leader_leave_request')
+  const holdsReview = caps.has('leave_domain.review_team_leave_request') || caps.has('leave_domain.review_leader_leave_request')
   const canBoard = caps.has('leave_domain.view_team_attendance_board')
   const canActual = caps.has('leave_domain.view_company_attendance') || caps.has('leave_domain.view_own_actual_attendance') || caps.has('leave_domain.view_team_actual_attendance')
-  const [view, setView] = useState<View>(canReview ? 'review' : 'mine')
+  const [view, setView] = useState<View>(holdsReview ? 'review' : 'mine')
   const [requests, setRequests] = useState<LeaveRequest[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState<Status>(canReview ? 'pending' : '')
+  const [status, setStatus] = useState<Status>(holdsReview ? 'pending' : '')
   const [person, setPerson] = useState('')
   const [range, setRange] = useState<Range>('all')
   const [kindFilter, setKindFilter] = useState<Kind | ''>('')
@@ -135,6 +135,10 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
   const [arrive, setArrive] = useState('')
   const [note, setNote] = useState('')
   const [approvers, setApprovers] = useState<Awaited<ReturnType<typeof api.leaveApprovers>> | null>(null)
+  // ADR-0182: a Trưởng nhóm whose Team has no Leader reviews too; the server says so, and the screen then opens on Cần duyệt like a Leader's
+  const canReview = holdsReview || !!approvers?.reviews_team
+  const reviewsTeam = !!approvers?.reviews_team
+  useEffect(() => { if (reviewsTeam && !holdsReview) { setView('review'); setStatus('pending') } }, [reviewsTeam, holdsReview])
   const [approver, setApprover] = useState('')
   const [hr, setHr] = useState('')
   const canDays = caps.has('leave_domain.manage_company_days')
@@ -223,7 +227,7 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
   const [newDone, setNewDone] = useState(0)
   useEffect(() => { if (newAt && newAt !== newDone && approvers) { setNewDone(newAt); openNew(newKind) } }, [newAt, newDone, approvers]) // eslint-disable-line react-hooks/exhaustive-deps
   function openNew(start: Kind = 'leave') { const day = dayNow(); setType(start); setArrive(String(KINDS[start].preset ?? '')); setEditing(null); setTimeError(''); setKind(KINDS[start].usual ?? ''); setNote(''); setForm({ ...empty, start_date: day, end_date: day }); setApprover(approvers?.default_approver_uuid ?? ''); setHr(approvers?.default_hr_follower_uuid ?? '') }
-  function openEdit(l: LeaveRequest) { setType(kindOf(l)); setArrive(String(l.late_minutes ?? '')); setEditing(l); setTimeError(''); { const [k, n] = splitReason(l.reason, KINDS[kindOf(l)].reasons); setKind(k); setNote(n) } setForm({ start_date: l.start_date, end_date: l.end_date, start_period: l.start_period, end_period: l.end_period, reason: l.reason }); setApprover(l.approver_uuid ?? approvers?.default_approver_uuid ?? ''); setHr((approvers?.hr_followers?.some(a => a.uuid === l.hr_follower_uuid) ? l.hr_follower_uuid : approvers?.default_hr_follower_uuid) ?? '') }
+  function openEdit(l: LeaveRequest) { setType(kindOf(l)); setArrive(String(l.late_minutes ?? '')); setEditing(l); setTimeError(''); { const [k, n] = splitReason(l.reason, KINDS[kindOf(l)].reasons); setKind(k); setNote(n) } setForm({ start_date: l.start_date, end_date: l.end_date, start_period: l.start_period, end_period: l.end_period, reason: l.reason }); setApprover((approvers?.approvers.some(a => a.uuid === l.approver_uuid) ? l.approver_uuid : approvers?.default_approver_uuid) ?? ''); setHr((approvers?.hr_followers?.some(a => a.uuid === l.hr_follower_uuid) ? l.hr_follower_uuid : approvers?.default_hr_follower_uuid) ?? '') }
   async function send(event: React.FormEvent) {
     event.preventDefault()
     if (!form) return
@@ -424,7 +428,7 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
         </div>
         {type !== 'remote' && <label className={fieldLabel}>Người duyệt<select className={cx(input, 'cursor-pointer')} required value={approver} disabled={busy || !approvers?.approvers.length} onChange={e => setApprover(e.target.value)}>
           {!approver && <option value="">{approvers ? 'Chưa có người duyệt' : approverError ? 'Không tải được người duyệt' : 'Đang tải…'}</option>}
-          {approvers?.approvers.map(a => <option key={a.uuid} value={a.uuid}>{a.display_name || a.employee_code} · {approvers.route === 'ceo' ? 'CEO' : 'Leader'}</option>)}
+          {approvers?.approvers.map(a => <option key={a.uuid} value={a.uuid}>{a.display_name || a.employee_code} · {{ ceo: 'CEO', captain: 'Trưởng nhóm', team: 'Leader' }[approvers.route]}</option>)}
         </select></label>}
         <label className={fieldLabel}>Hành chính nhân sự<select className={cx(input, 'cursor-pointer')} required value={hr} disabled={busy || !approvers?.hr_followers?.length} onChange={e => setHr(e.target.value)}>
           {!hr && <option value="">{approvers ? 'Chưa có người hành chính nhân sự' : approverError ? 'Không tải được danh sách' : 'Đang tải…'}</option>}

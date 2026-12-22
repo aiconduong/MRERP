@@ -44,8 +44,12 @@ async function approver_options(ctx: Ctx) {
   const [route, candidates] = await approval_options(ctx.user)
   const { hr_follower_options } = await import('./routing.js')
   const hr = await hr_follower_options(ctx.user)
+  const { get_actor_employee, headed_team_ids } = await import('../people_domain/access.js')
+  const me = await get_actor_employee(ctx.user)
   return {
     route,
+    // ADR-0182: a Trưởng nhóm who decides requests holds no review right, so the screen is told here
+    reviews_team: me.rank === 'captain' && (await headed_team_ids(me.uuid)).length > 0,
     approvers: candidates.map(item => ({ uuid: String(item.uuid), employee_code: item.employee_code, display_name: item.display_name })),
     default_approver_uuid: candidates.length ? String(candidates[0].uuid) : null,
     hr_followers: hr.map(item => ({ uuid: String(item.uuid), employee_code: item.employee_code, display_name: item.display_name })),

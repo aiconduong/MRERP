@@ -151,7 +151,92 @@ describe('LeaveApproverRoutingTests', () => {
     expect((await create('leader', { approver_uuid: s.employees.other })).status).toBe(400)
   })
 
-  it('ADR-0162: a Team with no Leader sends its requests straight to the CEO', async () => {
+  describe('ADR-0182: a Team with no Leader has a Trưởng nhóm', () => {
+    let team: string
+    const setTeam = (name: Name, id = team) => s.t.db.query('UPDATE people_domain_employee SET team_id = $1 WHERE uuid = $2', [id, s.employees[name]])
+    beforeEach(async () => {
+      team = (await rows(s.t, `INSERT INTO people_domain_team (created_at, updated_at, uuid, code, name, is_active, department_id, ads_unit_split)
+        VALUES (now(), now(), gen_random_uuid(), 'TREND_X', 'Trend X', true, NULL, false) RETURNING uuid`))[0].uuid
+      await setTeam('staff'); await setTeam('other')
+      await s.t.db.query("UPDATE people_domain_employee SET rank = 'captain' WHERE uuid = $1", [s.employees.other])
+    })
+
+    it('every kind of request goes to them and they decide it; the CEO is no longer a choice', async () => {
+      const opt = await options('staff')
+      expect([opt.json.route, opt.json.reviews_team]).toEqual(['captain', false])
+      expect(opt.json.approvers.map((x: any) => x.uuid)).toEqual([s.employees.other])
+      expect((await create('staff', { approver_uuid: s.employees.ceo })).status).toBe(400)
+      const minutes = { late_minutes: 30 }
+      for (const [day, extra] of [['02', {}], ['03', { kind: 'late', ...minutes }], ['04', { kind: 'early', ...minutes }], ['05', { kind: 'out', ...minutes }]] as const) {
+        const made = await create('staff', { start_date: `2026-11-${day}`, end_date: `2026-11-${day}`, ...extra })
+        expect(made.status, made.text).toBe(201)
+        expect(String(made.json.approver_uuid)).toBe(s.employees.other)
+        await actor('ceo')
+        expect((await s.t.client.get(`/api/v1/leave/requests/${made.json.uuid}/`)).status).toBe(404)
+        await actor('other')
+        expect((await s.t.client.get(`/api/v1/leave/requests/${made.json.uuid}/`)).json.can_review).toBe(true)
+        expect((await s.t.client.post(`/api/v1/leave/requests/${made.json.uuid}/review/`, { decision: 'approved' })).status).toBe(200)
+      }
+    })
+
+    it('their own requests go to the CEO', async () => {
+      const opt = await options('other')
+      expect([opt.json.route, opt.json.reviews_team]).toEqual(['ceo', true])
+      expect(opt.json.approvers.map((x: any) => x.uuid)).toEqual([s.employees.ceo])
+    })
+
+    it('a request sent to the CEO before stays with the CEO; the sender may move it by editing', async () => {
+      await s.t.db.query("UPDATE people_domain_employee SET rank = 'staff' WHERE uuid = $1", [s.employees.other])
+      const old = (await create('staff')).json
+      expect(String(old.approver_uuid)).toBe(s.employees.ceo)
+      await s.t.db.query("UPDATE people_domain_employee SET rank = 'captain' WHERE uuid = $1", [s.employees.other])
+      await actor('other')
+      expect((await s.t.client.get(`/api/v1/leave/requests/${old.uuid}/`)).status).toBe(404)
+      await actor('ceo')
+      expect((await s.t.client.get(`/api/v1/leave/requests/${old.uuid}/`)).json.can_review).toBe(true)
+      await actor('staff')
+      const moved = await s.t.client.patch(`/api/v1/leave/requests/${old.uuid}/`, { start_date: '2026-11-02', end_date: '2026-11-02', reason: 'Nghỉ riêng', expected_version: 1, approver_uuid: s.employees.other })
+      expect(moved.status, moved.text).toBe(200)
+      await actor('other')
+      expect((await s.t.client.post(`/api/v1/leave/requests/${old.uuid}/review/`, { decision: 'approved' })).status).toBe(200)
+    })
+
+    it('a Trưởng nhóm of a Team that has a Leader decides nothing; a locked one leaves it to the CEO', async () => {
+      const home = (await rows(s.t, 'SELECT team_id FROM people_domain_employee WHERE uuid = $1', [s.employees.leader]))[0].team_id
+      await setTeam('staff', home); await setTeam('other', home)
+      const led = await options('staff')
+      expect([led.json.route, led.json.approvers.map((x: any) => x.uuid)]).toEqual(['team', [s.employees.leader]])
+      expect((await options('other')).json.reviews_team).toBe(false)
+      const made = (await create('staff')).json
+      await actor('other')
+      expect((await s.t.client.get(`/api/v1/leave/requests/${made.uuid}/`)).status).toBe(404)
+      await setTeam('staff'); await setTeam('other')
+      await s.t.db.query('UPDATE auth_user SET is_active = false WHERE id = $1', [s.users.other])
+      const locked = await options('staff')
+      expect([locked.json.route, locked.json.approvers.map((x: any) => x.uuid)]).toEqual(['ceo', [s.employees.ceo]])
+    })
+
+    it('loses the request when the sender leaves the Team or they are no longer Trưởng nhóm', async () => {
+      const made = (await create('staff')).json
+      const read = async () => { await actor('other'); return (await s.t.client.get(`/api/v1/leave/requests/${made.uuid}/`)).status }
+      expect(await read()).toBe(200)
+      await setTeam('staff', s.beta)
+      expect(await read()).toBe(404)
+      await setTeam('staff')
+      await s.t.db.query("UPDATE people_domain_employee SET rank = 'staff' WHERE uuid = $1", [s.employees.other])
+      expect(await read()).toBe(404)
+    })
+
+    it('opens remote days for their own Team only', async () => {
+      await actor('other')
+      const list = (await s.t.client.get('/api/v1/leave/remote-grants/')).json
+      expect(list.can_grant).toBe(true)
+      const code = (await rows(s.t, 'SELECT employee_code FROM people_domain_employee WHERE uuid = $1', [s.employees.staff]))[0].employee_code
+      expect(list.people.map((p: any) => p.code)).toEqual([code])
+    })
+  })
+
+  it('ADR-0162: a Team with no Leader nor Trưởng nhóm sends its requests straight to the CEO', async () => {
     const team = (await rows(s.t, `INSERT INTO people_domain_team (created_at, updated_at, uuid, code, name, is_active, department_id, ads_unit_split)
       VALUES (now(), now(), gen_random_uuid(), 'TREND_X', 'Trend X', true, NULL, false) RETURNING uuid`))[0].uuid
     await s.t.db.query('UPDATE people_domain_employee SET team_id = $1 WHERE uuid = $2', [team, s.employees.staff])
