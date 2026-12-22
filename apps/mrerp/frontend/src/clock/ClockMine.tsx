@@ -6,7 +6,7 @@ import { Button, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { errorText } from '../taskboard/api'
 import { INP, useConfirm } from '../taskboard/shared'
-import { type ClockEvent, type ClockStatus, HALF, clockApi, createPasskey, deviceId, getPasskey, isIos, isMobile, methodText, phoneModel, softFingerprint, waErr } from './api'
+import { type ClockEvent, type ClockStatus, HALF, clockApi, createPasskey, deviceId, getPasskey, hasScreenLock, isIos, isMobile, methodText, phoneModel, softFingerprint, waErr } from './api'
 import { CARD, ClockMonth } from './ClockMonth'
 import { FixDay } from './ClockFix'
 
@@ -30,6 +30,7 @@ export function ClockMine({ onLeave }: { onLeave?: () => void }) {
   )
 }
 
+
 function ClockToday() {
   const [st, setSt] = useState<ClockStatus | null>(null)
   const [err, setErr] = useState('')
@@ -50,6 +51,7 @@ function ClockToday() {
   // "Đổi": the phone's own key proves the owner (rekey = new key on this phone; recover = the browser forgot the phone)
   const [change, setChange] = useState<null | 'menu' | 'move'>(null)
   const [keyHelp, setKeyHelp] = useState('')
+  const [noLock, setNoLock] = useState(false) // the phone has no screen lock, so it cannot hold a key
   const [keyFailed, setKeyFailed] = useState(false)
   const rekeyRef = useRef<{ nonce: string; webauthn: any; at: number } | null>(null)
 
@@ -68,7 +70,7 @@ function ClockToday() {
 
   const quickPunch = async (t: 'in' | 'out') => {
     setResult(null); setBusy(true)
-    try { const r = await clockApi.punch({ type: t, model: modelRef.current }); setResult(r.event); toast(t === 'in' ? 'Đã chấm vào' : 'Đã chấm ra'); load() }
+    try { const r = await clockApi.punch({ type: t, device_id: deviceId(), fp: softFingerprint(), model: modelRef.current }); setResult(r.event); toast(t === 'in' ? 'Đã chấm vào' : 'Đã chấm ra'); load() }
     catch (e) { toast(errorText(e, 'Chưa chấm công được'), 'danger') }
     setBusy(false)
   }
@@ -89,7 +91,7 @@ function ClockToday() {
     const ch = challengeRef.current
     if (!ch || Date.now() - ch.at > 100000) { await prefetch(); toast('Bấm lại một lần nữa', 'info'); return }
     let assertion
-    try { assertion = await getPasskey(ch.webauthn) } catch (e) { prefetch(); toast(waErr(e), 'danger'); return }
+    try { assertion = await getPasskey(ch.webauthn) } catch (e) { prefetch(); if (await hasScreenLock()) toast(waErr(e), 'danger'); else setNoLock(true); return }
     setBusy(true)
     try {
       const r = await clockApi.punch({ type: t, nonce: ch.nonce, device_id: deviceId(), fp: softFingerprint(), assertion, model: modelRef.current })
@@ -145,6 +147,9 @@ function ClockToday() {
     prefetchReg(); const t = setInterval(prefetchReg, 90000)
     return () => clearInterval(t)
   }, [needKey, prefetchReg])
+  // Told before the tap: without a screen lock the phone's own error says nothing useful.
+  const checkLock = useCallback(async () => { const ok = await hasScreenLock(); setNoLock(!ok); return ok }, [])
+  useEffect(() => { if (needKey && supported && isMobile()) checkLock() }, [needKey, supported, checkLock])
   const makePasskey = async () => {
     const pre = regOptsRef.current
     if (!pre || Date.now() - pre.at > 100000) { await prefetchReg(); toast('Bấm lại một lần nữa', 'info'); return }
@@ -154,7 +159,7 @@ function ClockToday() {
       regOptsRef.current = null
       await clockApi.passkeyVerify({ device_id: deviceId(), response, model: modelRef.current })
       toast('Đã tạo khoá'); load()
-    } catch (e) { if (e instanceof DOMException && e.name === 'NotSupportedError') setKeyHelp(waErr(e)); else toast(e instanceof DOMException ? waErr(e) : errorText(e, 'Không tạo được khoá'), 'danger'); prefetchReg() }
+    } catch (e) { if (e instanceof DOMException && e.name === 'NotSupportedError') setKeyHelp(waErr(e)); else { if (await checkLock()) toast(e instanceof DOMException ? waErr(e) : errorText(e, 'Không tạo được khoá'), 'danger') } prefetchReg() }
     setBusy(false)
   }
   const prefetchRekey = useCallback(() => clockApi.challenge(true).then(c => { rekeyRef.current = { ...c, at: Date.now() } }).catch(() => { rekeyRef.current = null }), [])
@@ -179,9 +184,9 @@ function ClockToday() {
     } catch (e) { setKeyFailed(true); toast(errorText(e, 'Không xác minh được'), 'danger') }
     rekeyRef.current = null; setBusy(false)
   }
-  const askHr = async () => {
+  const askHr = async (why = 'Không xác minh được khoá trên điện thoại') => {
     setBusy(true)
-    try { await clockApi.deviceHelp('Không xác minh được khoá trên điện thoại'); toast('Đã báo HR đặt lại thiết bị') } catch (e) { toast(errorText(e, 'Chưa gửi được'), 'danger') }
+    try { await clockApi.deviceHelp(why); toast('Đã báo HR') } catch (e) { toast(errorText(e, 'Chưa gửi được'), 'danger') }
     setBusy(false)
   }
   const accept = async () => { try { await clockApi.consent(); load() } catch (e) { toast(errorText(e, 'Không lưu được'), 'danger') } }
@@ -194,12 +199,13 @@ function ClockToday() {
   if (!st) return <p className="py-10 text-center text-sm text-ink-3">Đang tải…</p>
   const mobile = isMobile()
   const dv = st.device
-  const quick = st.quick
-  const selfie = !quick && st.selfie !== false
-  const ready = quick || (dv.status === 'approved' && dv.has_passkey)
-  const canUse = quick || supported
+  const wifiOnly = !!st.exception // no key: only the phone registered to this person counts (ADR-0178)
+  const quick = st.quick && !wifiOnly
+  const selfie = !quick && !wifiOnly && st.selfie !== false
+  const ready = quick || (dv.status === 'approved' && (dv.has_passkey || wifiOnly))
+  const canUse = quick || wifiOnly || supported
   const flagTxt = (f: string) => st.flag_text[f] || f
-  const punchWith = (t: 'in' | 'out') => (quick ? quickPunch(t) : selfie ? beginPunch(t) : fingerPunch(t))
+  const punchWith = (t: 'in' | 'out') => (quick || wifiOnly ? quickPunch(t) : selfie ? beginPunch(t) : fingerPunch(t))
   const act: 'in' | 'out' = st.checked_in ? 'out' : 'in'
   const wifiBad = st.wifi.required && (!st.wifi.configured || !st.wifi.ok)
   const canPunch = mobile && canUse && ready && st.wifi.ok && !busy
@@ -262,21 +268,40 @@ function ClockToday() {
             </div>
           </section>
 
+          {!quick && !wifiOnly && noLock && supported && mobile && (
+            <section role="alert" className={cx(CARD, 'space-y-3 p-4')}>
+              <h3 className="m-0 text-[15px] font-semibold text-ink">Máy chưa cài khoá màn hình</h3>
+              <p className="m-0 text-sm text-ink-2">Không cần vân tay hay Face ID. Cài {isIos() ? 'mật mã' : 'mã hình hoặc PIN'} là chấm công được.</p>
+              <ol className="m-0 space-y-1 pl-5 text-sm text-ink">{(isIos()
+                ? ['Mở Cài đặt → Face ID / Touch ID & Mật mã', 'Bấm Bật mật mã, đặt mật mã', 'Quay lại đây']
+                : ['Mở Cài đặt → Bảo mật (hoặc Màn hình khoá)', 'Chọn Khoá màn hình → Mã hình hoặc PIN', 'Quay lại đây']).map(s => <li key={s}>{s}</li>)}</ol>
+              <Button variant="primary" className="w-full" onClick={async () => { if (await checkLock()) toast('Máy đã có khoá màn hình'); else toast('Máy vẫn chưa có khoá màn hình', 'danger') }}>Tôi đã cài xong</Button>
+              <Button className="w-full" disabled={busy} onClick={() => askHr('Máy không dùng được khoá màn hình, xin chấm bằng wifi')}>Máy không cài được, nhờ HR</Button>
+            </section>
+          )}
+
+          {!quick && !wifiOnly && mobile && (!supported || keyHelp) && (
+            <section className={cx(CARD, 'space-y-3 p-4')}>
+              <p className="m-0 text-sm text-ink">Máy này không tạo được khoá để chấm bằng mã hình / PIN.</p>
+              <Button className="w-full" disabled={busy} onClick={() => askHr('Máy quá cũ, không tạo được khoá, xin chấm bằng wifi')}>Nhờ HR cho chấm bằng wifi</Button>
+            </section>
+          )}
+
           {!quick && ready && (
             <section className={cx(CARD, 'p-4')}>
               <div className="flex items-center gap-3">
                 <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><AppIcon name="shield" size={16} /></span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium text-ink">{dv.label || 'Điện thoại này'}</div>
-                  <div className="text-xs text-ink-3">{methodText(dv.method)}</div>
+                  <div className="text-xs text-ink-3">{wifiOnly ? 'Chỉ máy và trình duyệt này' : methodText(dv.method)}</div>
                 </div>
-                {mobile && !change && <Button size="sm" onClick={() => { setKeyFailed(false); setChange('menu') }}>Đổi</Button>}
+                {mobile && !change && !wifiOnly && <Button size="sm" onClick={() => { setKeyFailed(false); setChange('menu') }}>Đổi</Button>}
               </div>
               {change === 'menu' && (
                 <div className="mt-3 space-y-2 border-t border-line pt-3">
                   <Button variant="primary" className="w-full" busy={busy} onClick={() => proveAnd('rekey')}>Tạo lại khoá trên máy này</Button>
                   <Button className="w-full" disabled={busy} onClick={() => setChange('move')}>Chuyển sang máy khác</Button>
-                  {keyFailed && <Button className="w-full" disabled={busy} onClick={askHr}>Nhờ HR đặt lại</Button>}
+                  {keyFailed && <Button className="w-full" disabled={busy} onClick={() => askHr()}>Nhờ HR đặt lại</Button>}
                   <Button variant="ghost" className="w-full" disabled={busy} onClick={() => { setChange(null); setKeyFailed(false) }}>Huỷ</Button>
                 </div>
               )}
@@ -294,10 +319,10 @@ function ClockToday() {
               <div className="flex items-center gap-2 text-sm text-ink"><AppIcon name="shield" size={16} /> {devText}</div>
               {dv.label && dv.status !== 'none' && <div className="-mt-2 pl-6 text-xs text-ink-3">{dv.label} · {methodText(dv.method)}</div>}
               {dv.status === 'none' && dv.current_label && <div className="-mt-2 pl-6 text-xs text-ink-3">Máy đang dùng: {dv.current_label}</div>}
-              {canProve && !lost && mobile && supported && <p className="mt-0 mb-3 text-sm text-ink-2">Vẫn là điện thoại đã đăng ký? Xác minh để dùng ngay, không cần chờ HR.</p>}
-              {canProve && mobile && supported && <Button variant="primary" className="w-full" busy={busy} onClick={() => proveAnd('recover')}>Xác minh bằng {methodText(isIos() ? 'ios' : 'android')}</Button>}
-              {(lost || dv.status === 'replaced') && keyFailed && <Button className="w-full" disabled={busy} onClick={askHr}>Nhờ HR đặt lại</Button>}
-              {(dv.status === 'approved' || dv.status === 'pending') && !dv.has_passkey && mobile && supported && (
+              {canProve && !lost && mobile && supported && !wifiOnly && <p className="mt-0 mb-3 text-sm text-ink-2">Vẫn là điện thoại đã đăng ký? Xác minh để dùng ngay, không cần chờ HR.</p>}
+              {canProve && mobile && supported && !wifiOnly && <Button variant="primary" className="w-full" busy={busy} onClick={() => proveAnd('recover')}>Xác minh bằng {methodText(isIos() ? 'ios' : 'android')}</Button>}
+              {(lost || dv.status === 'replaced') && (keyFailed || wifiOnly) && <Button className="w-full" disabled={busy} onClick={() => askHr()}>Nhờ HR đặt lại</Button>}
+              {(dv.status === 'approved' || dv.status === 'pending') && !dv.has_passkey && mobile && supported && !noLock && !wifiOnly && (
                 <Button variant={canProve ? 'secondary' : 'primary'} className="w-full" busy={busy} onClick={makePasskey}>Tạo khoá</Button>
               )}
               {keyHelp && <p role="alert" className="m-0 text-sm text-danger">{keyHelp}</p>}

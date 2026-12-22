@@ -51,6 +51,9 @@ class Phone {
   }
 }
 
+/** What the page sends: this browser's id and the phone's hardware. */
+const web = (device_id: string, sw = 844) => ({ device_id, fp: { sw, sh: 390, dpr: 3 } })
+
 describe('clock_domain', () => {
   let t: TestApp
   const uid: Record<string, number> = {}
@@ -516,7 +519,10 @@ describe('clock_domain', () => {
     const st = (await t.client.get(`${B}/status/`, PHONE)).json
     expect(st.quick).toBe(true)
     expect(st.exception).toMatchObject({ wifi_only: true })
-    const inn = await t.client.post(`${B}/punch/`, { type: 'in' }, PHONE)
+    expect((await t.client.post(`${B}/punch/`, { type: 'in', ...web('dev-anna-wifi-000001') }, PHONE)).status).toBe(403) // register first
+    t.client.cookies = { att_dev: deviceCookie(await t.client.post(`${B}/device/register/`, web('dev-anna-wifi-000001'), PHONE)) }
+    const inn = await t.client.post(`${B}/punch/`, { type: 'in', ...web('dev-anna-wifi-000001') }, PHONE)
+    t.client.cookies = {}
     expect(inn.status).toBe(201)
     expect(inn.json.event.status).toBe('ok') // information flag only
     expect(inn.json.event.flags).toContain('wifi_only')
@@ -529,18 +535,65 @@ describe('clock_domain', () => {
     expect(audit).toContain('wifi_only_on')
   })
 
-  it('"Chỉ cần wifi" on a phone registered to someone else waits for HR', async () => {
+  /** Wifi people; each phone's browser is a jar (its cookie) + an id. */
+  const wifiPeople = async (...keys: string[]) => {
     await setOffice({ quick_mode: false, selfie_required: false })
-    const binh = await fingerprintPhone('binh', 'dev-binh-0001-abcdef')
+    for (const k of keys) expect((await t.client.put(`${B}/people/${emp[k]}/wifi-only/`, { on: true, reason: 'Máy quá cũ' })).status).toBe(200)
+  }
+  type Jar = { id: string; cookie?: string; sw?: number; ua?: Record<string, string> }
+  const call = async (key: string, jar: Jar, url: string, body: object = {}) => {
+    await as(key); t.client.cookies = jar.cookie ? { att_dev: jar.cookie } : {}
+    const r = await t.client.post(`${B}/${url}/`, { ...web(jar.id, jar.sw), ...body }, jar.ua ?? PHONE)
+    jar.cookie = deviceCookie(r) || jar.cookie; t.client.cookies = {}
+    return r
+  }
+  const CHROME_IOS = { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 CriOS/120.0 Mobile/15E148 Safari/604.1' }
+
+  it('wifi: nobody clocks in for someone else from their own phone — second tab, private tab, other profile, other browser', async () => {
+    await wifiPeople('anna', 'binh')
+    const annaPhone: Jar = { id: 'anna-safari-000001' }, binhPhone: Jar = { id: 'binh-safari-000001', sw: 740 }
+    for (const [k, jar] of [['anna', annaPhone], ['binh', binhPhone]] as const) {
+      expect((await call(k, jar, 'device/register')).json.status).toBe('approved')
+      expect((await call(k, jar, 'punch', { type: 'in' })).status).toBe(201)
+    }
+    // Bình signs in with Anna's account on Bình's phone
+    expect((await call('anna', { ...binhPhone }, 'punch', { type: 'out' })).status).toBe(403) // second tab, same browser
+    expect((await call('anna', { ...binhPhone }, 'device/register')).status).toBe(409)
+    for (const jar of [{ id: 'private-tab-000002', sw: 740 }, { id: 'chrome-ios-0000003', sw: 740, ua: CHROME_IOS }] as Jar[]) {
+      expect((await call('anna', jar, 'punch', { type: 'out' })).status).toBe(403)
+      await call('anna', jar, 'device/register', { reason: 'Đổi máy mới' })
+      expect((await call('anna', jar, 'punch', { type: 'out' })).status).toBe(403) // a second phone waits for HR
+    }
+    await as('hr') // HR sees whose phone it looks like
+    expect((await t.client.get(`${B}/devices/?status=pending`)).json).toMatchObject([{ employee_code: 'MRE020', twin: expect.stringContaining('MRE030') }])
+    expect((await call('anna', annaPhone, 'punch', { type: 'out' })).status).toBe(201) // Anna's own phone still works
+  })
+
+  it('wifi: a first registration on a colleague\'s phone from a private tab waits for HR; a refusal stays, an approval is once', async () => {
+    await wifiPeople('anna', 'binh')
+    const binhPhone: Jar = { id: 'binh-safari-000001' }, hidden: Jar = { id: 'private-tab-000002', ua: CHROME_IOS }
+    await call('binh', binhPhone, 'device/register')
+    expect((await call('anna', hidden, 'device/register')).json.status).toBe('approved')
+    expect((await call('anna', hidden, 'punch', { type: 'in' })).status).toBe(403)
     await as('hr')
-    expect((await t.client.put(`${B}/people/${emp.anna}/wifi-only/`, { on: true, reason: 'Hỏng Face ID' })).status).toBe(200)
-    await as('anna')
-    t.client.cookies = { att_dev: binh.cookie }
-    const lent = await t.client.post(`${B}/punch/`, { type: 'in' }, PHONE)
-    expect(lent.status).toBe(201)
-    expect(lent.json.event).toMatchObject({ status: 'review' })
-    expect(lent.json.event.flags).toEqual(expect.arrayContaining(['wifi_only', 'other_device']))
-    t.client.cookies = {}
+    const [d] = (await t.client.get(`${B}/devices/?status=pending`)).json
+    expect(d.twin).toContain('MRE030')
+    await t.client.put(`${B}/devices/${d.id}/`, { status: 'blocked' })
+    expect((await call('anna', hidden, 'punch', { type: 'in' })).status).toBe(403)
+    await as('hr'); await t.client.put(`${B}/devices/${d.id}/`, { status: 'approved' })
+    expect((await call('anna', hidden, 'punch', { type: 'in' })).status).toBe(201)
+    expect((await call('anna', hidden, 'punch', { type: 'out' })).status).toBe(201)
+  })
+
+  it('wifi: a phone that clocks in with its key (PIN / pattern) cannot clock in a wifi person', async () => {
+    await wifiPeople('anna')
+    const p = await fingerprintPhone('binh', 'dev-binh-0001-abcdef')
+    expect((await punchWith(p.phone, web('dev-binh-0001-abcdef'), 'in')).status).toBe(201)
+    expect((await call('anna', { id: 'dev-binh-0001-abcdef', cookie: p.cookie }, 'punch', { type: 'in' })).status).toBe(403)
+    const hidden: Jar = { id: 'private-tab-000002' }
+    await call('anna', hidden, 'device/register')
+    expect((await call('anna', hidden, 'punch', { type: 'in' })).status).toBe(403)
+    expect((await call('anna', { ...hidden, ua: DESK }, 'punch', { type: 'in' })).status).toBe(400)
   })
 
   it('my-month totals are the real numbers: leave counts working days (no Sunday / holiday, half day 0.5), Excel half days, late under a minute', async () => {

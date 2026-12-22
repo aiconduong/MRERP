@@ -217,3 +217,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 19/12/2026:** [ADR-0174](docs/decisions/0174-ads-and-test-daily-report.md): màn Báo cáo có tab Báo cáo Ads / Báo cáo Test theo vị trí trên hồ sơ (ảnh + chữ, mỗi ngày làm việc một báo cáo, nghỉ cả ngày thì không phải gửi, cả Team và Leader đọc); báo cáo ngày / tuần / tháng gom vào Báo cáo khác và không còn bắt buộc.
 
 **Cập nhật được duyệt 19/12/2026:** [ADR-0175](docs/decisions/0175-one-report-list-for-leaders.md): Leader và CEO xem báo cáo trong một danh sách chung (Chưa gửi / Đã gửi / Nghỉ, gộp Ads, Test và vị trí khác, có lọc theo vị trí); nhắc được cả người chưa gửi báo cáo không bắt buộc, lời nhắc không ghi hạn. Màn viết của nhân sự giữ nguyên.
+
+**Cập nhật được duyệt 22/12/2026:** [ADR-0178](docs/decisions/0178-screen-lock-key-and-one-phone-wifi-clock.md): máy không vân tay / Face ID chấm công bằng mã hình hoặc PIN của máy; không được thì HR cho chấm wifi, chỉ trên một điện thoại và trình duyệt đã đăng ký cho người đó (không ảnh, không máy chung).
