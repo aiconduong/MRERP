@@ -108,7 +108,7 @@ export function Avatar({ name, seed, size = 32, ring }: { name: string; seed?: s
   const [bg, fg] = hue(seed || name)
   const photo = useAvatarPhoto(seed)
   const [broken, setBroken] = useState('')
-  if (photo && photo !== broken) return <img src={photo} alt="" aria-hidden="true" decoding="async" draggable={false} onError={() => setBroken(photo)} className={cx('inline-block shrink-0 rounded-full bg-surface-2 object-cover', ring && 'ring-2 ring-surface')} style={{ width: size, height: size }}/>
+  if (photo && photo !== broken) return <img src={photo} alt="" aria-hidden="true" decoding="async" draggable={false} onError={() => setBroken(photo)} className={cx('inline-block shrink-0 rounded-full align-top bg-surface-2 object-cover', ring && 'ring-2 ring-surface')} style={{ width: size, height: size }}/>
   return <span aria-hidden="true" className={cx('inline-grid shrink-0 place-items-center rounded-full bg-(--av-bg) font-semibold text-(--av-fg) dark:bg-[color-mix(in_srgb,var(--av-fg)_28%,transparent)] dark:text-[color-mix(in_srgb,var(--av-fg)_40%,white)]', ring && 'ring-2 ring-surface')} style={{ width: size, height: size, fontSize: Math.round(size * 0.36), ['--av-bg' as string]: bg, ['--av-fg' as string]: fg }}>{name}</span>
 }
 export function AvatarStack({ people, max = 4 }: { people: { name: string; seed: string }[]; max?: number }) {
