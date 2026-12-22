@@ -8,6 +8,7 @@ import { INP, useConfirm } from '../taskboard/shared'
 import { type AuditRow, type ClockConfig, type ClockDevice, type ClockPerson, type ReviewItem, type TodayData, type TodayPerson, HALF, clockApi } from './api'
 import { ClockMonth } from './ClockMonth'
 import { FixInbox, fixApi } from './ClockFix'
+import { WifiOnlySheet, wifiOnlyLive } from './ClockWifiOnly'
 import { ClockNetworks } from './ClockNetworks'
 import { ClockHours, ClockModeCards } from './ClockSetup'
 import { DeviceList } from './ClockDevices'
@@ -185,6 +186,8 @@ function EventTable({ items, flagText, onReview }: { items: ReviewItem[] | null;
   )
 }
 
+const auditText = (a: AuditRow) => (a.action === 'wifi_only_on' ? `Cho chấm bằng wifi${a.new_json?.until ? ` đến ${a.new_json.until.split('-').reverse().join('/')}` : ''}` : a.action === 'wifi_only_off' ? 'Tắt chấm bằng wifi' : a.action)
+
 export function ClockReview({ canReview }: { canReview: boolean }) {
   const [tab, setTab] = useState('today')
   const [flagText, setFlagText] = useState<Record<string, string>>({})
@@ -192,7 +195,7 @@ export function ClockReview({ canReview }: { canReview: boolean }) {
   const [people, setPeople] = useState<ClockPerson[] | null>(null), [devices, setDevices] = useState<ClockDevice[] | null>(null)
   const [cfg, setCfg] = useState<ClockConfig | null>(null), [audit, setAudit] = useState<AuditRow[] | null>(null), [chain, setChain] = useState<{ ok: boolean; events: number; first_broken_event: number | null } | null>(null)
   const [pendingDev, setPendingDev] = useState(0), [pendingFix, setPendingFix] = useState(0)
-  const [devOf, setDevOf] = useState<ClockPerson | null>(null)
+  const [devOf, setDevOf] = useState<ClockPerson | null>(null), [wifiOf, setWifiOf] = useState<ClockPerson | null>(null)
   const [rejecting, setRejecting] = useState<ReviewItem | null>(null), [note, setNote] = useState('')
 
   // "Cần duyệt" tab removed (user 17/12/2026); unusual punches still show and can be decided in "Tất cả chấm công"
@@ -219,6 +222,7 @@ export function ClockReview({ canReview }: { canReview: boolean }) {
   return (
     <div className="tw mx-auto max-w-6xl space-y-4 p-4">
       {confirmUi}
+      {wifiOf && <WifiOnlySheet person={wifiOf} onClose={() => setWifiOf(null)} onSaved={() => { setWifiOf(null); loadPeople() }} />}
       {devOf && <DeviceList person={devOf} onClose={() => setDevOf(null)} onChanged={() => { loadPeople(); refreshPending() }} />}
       <h1 className="m-0 text-xl font-bold text-ink">Quản lý chấm công</h1>
       {tabs.length > 1 && <div className="flex flex-wrap gap-1">{tabs.map(([k, l]) => <button key={k} type="button" onClick={() => setTab(k)} className={cx('cursor-pointer rounded-lg border-0 px-3 py-1.5 text-sm font-medium', tab === k ? 'bg-primary-transparent text-primary' : 'bg-transparent text-ink-2 hover:bg-surface-2')}>{l}</button>)}</div>}
@@ -252,7 +256,7 @@ export function ClockReview({ canReview }: { canReview: boolean }) {
                   <td className="px-2 text-center">{p.devices || p.devices_pending
                     ? <button type="button" onClick={() => setDevOf(p)} className="cursor-pointer rounded-md border-0 bg-transparent px-2 py-0.5 font-medium text-primary underline-offset-2 hover:bg-primary/5 hover:underline">{p.devices}{p.devices_pending ? <span className="text-amber-700"> (+{p.devices_pending} chờ duyệt)</span> : ''}</button>
                     : <span className="text-ink-3">0</span>}</td>
-                  <td className="px-2 text-right"><button type="button" onClick={() => resetDev(p)} className="cursor-pointer border-0 bg-transparent text-xs text-primary underline">Đặt lại thiết bị</button></td></tr>))}</tbody></table></div>))}
+                  <td className="space-x-3 px-2 text-right"><button type="button" onClick={() => setWifiOf(p)} title={p.wifi_only ? p.wifi_only_reason ?? undefined : undefined} className={cx('cursor-pointer border-0 bg-transparent text-xs underline', wifiOnlyLive(p) ? 'font-medium text-amber-700' : 'text-primary')}>{wifiOnlyLive(p) ? `Chỉ cần wifi${p.wifi_only_until ? ` đến ${p.wifi_only_until.split('-').reverse().slice(0, 2).join('/')}` : ''}` : 'Cho chấm bằng wifi'}</button><button type="button" onClick={() => resetDev(p)} className="cursor-pointer border-0 bg-transparent text-xs text-primary underline">Đặt lại thiết bị</button></td></tr>))}</tbody></table></div>))}
         {tab === 'setup' && (
           <div className="grid gap-8 p-4">
             {cfg && <div className="grid max-w-2xl" style={{ rowGap: 28 }}>
@@ -268,7 +272,7 @@ export function ClockReview({ canReview }: { canReview: boolean }) {
             <div><p className="m-0 mb-2 text-sm font-semibold text-ink">Nhật ký</p>
               {!audit ? <p className="text-sm text-ink-3">Đang tải…</p> : !audit.length ? <p className="text-sm text-ink-3">Chưa có.</p> : (
                 <div className="divide-y divide-line rounded-lg border border-line text-sm">{audit.map(a => (
-                  <div key={a.id} className="px-3 py-2"><b className="text-ink">{a.by_name}</b> <span className="text-ink-3">· {a.action}{a.full_name ? ` · ${a.full_name}` : ''}{a.date ? ` · ${a.date}` : ''} · {a.at}</span>{a.reason ? <span className="block text-xs text-ink-3">Lý do: {a.reason}</span> : null}</div>))}</div>)}
+                  <div key={a.id} className="px-3 py-2"><b className="text-ink">{a.by_name}</b> <span className="text-ink-3">· {auditText(a)}{a.full_name ? ` · ${a.full_name}` : ''}{a.date ? ` · ${a.date}` : ''} · {a.at}</span>{a.reason ? <span className="block text-xs text-ink-3">Lý do: {a.reason}</span> : null}</div>))}</div>)}
             </div>
           </div>
         )}

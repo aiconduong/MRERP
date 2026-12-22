@@ -68,6 +68,14 @@ Mất cookie máy (mở từ biểu tượng màn hình chính, xóa dữ liệu
 - Giới hạn đã chấp nhận: khoá có thể đồng bộ qua iCloud, nên iPhone khác dùng chung Apple ID cũng có thể xác minh được.
 - Bỏ giới hạn 3 lần mỗi ngày khi gửi yêu cầu đổi máy và nhờ HR đặt lại (người dùng: "yêu cầu bao nhiêu lần cũng được"). Mỗi người vẫn chỉ có một yêu cầu đổi máy đang chờ, HR vẫn duyệt từng yêu cầu.
 
+## Bổ sung 22/12/2026: Giao diện cho máy cũ và máy không có khoá
+
+- Màn Chấm công hiện nút "Xác minh" khi `device.can_recover`; "Đổi sang máy này" vẫn chờ HR duyệt.
+- Chrome trên Android báo `NotSupportedError: Not implemented` khi thiếu Google Play Services hoặc bản quá cũ: hiện cách xử lý bằng tiếng Việt.
+- "Nhân sự & thiết bị" có nút "Cho chấm bằng wifi" cho từng người (API "Chỉ cần wifi" đã có từ 16/12 nhưng chưa có nút): lý do, ngày hết hạn, ghi nhật ký ai bật và đến ngày nào.
+- Chấm bằng wifi trên máy đã đăng ký cho người khác có cờ `other_device` và chờ HR duyệt. Giới hạn: chỉ nhận ra khi trình duyệt còn cookie máy của người kia.
+- Giao diện biên dịch CSS cho Safari 15 (`build.cssTarget`): iPhone dưới iOS 16.4 không đọc được media query dạng `width >= 1024px`, nên menu luôn che trang.
+
 ## Trade-offs và giới hạn
 
 Passkey gắn theo tên miền: máy đã đăng ký ở work.mrecom.vn phải đăng ký lại trên mrecom.vn. Ảnh selfie lưu trong CSDL, xóa sau 90 ngày. Không trừ tiền, không tính lương, không đổi công thức công từ Excel.
