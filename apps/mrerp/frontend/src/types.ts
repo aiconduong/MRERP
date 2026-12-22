@@ -242,7 +242,7 @@ export type DashboardNotification = {
 export type DashboardData = {
   general: {
     guides: Array<{ id: string; title: string; body: string; target: 'profile' | 'feed' }>
-    company_posts: Array<{ uuid: string; author_name: string; content: string; is_official: boolean; attachment_count: number; created_at: string }>
+    company_posts: Array<{ uuid: string; author_name: string; author_code?: string; content: string; is_official: boolean; attachment_count: number; created_at: string }>
   }
   private: {
     notifications: DashboardNotification[]

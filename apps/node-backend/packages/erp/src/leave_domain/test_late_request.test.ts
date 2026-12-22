@@ -89,6 +89,14 @@ describe('late-arrival requests', () => {
     expect(() => LeaveRequestCreateSerializer({ start_date: '2026-12-18', end_date: '2026-12-18', reason: 'x', kind: 'early' })).toThrow()
   })
 
+  it('fewest minutes (22/12): về sớm 30, ra ngoài 15, đến muộn 1', () => {
+    const ask = (kind: string, late_minutes: number) => () => LeaveRequestCreateSerializer({ start_date: '2026-12-18', end_date: '2026-12-18', reason: 'x', kind, late_minutes })
+    for (const [kind, least] of [['early', 30], ['out', 15], ['late', 1]] as const) {
+      expect(ask(kind, least)()).toMatchObject({ late_minutes: least })
+      expect(ask(kind, least - 1)).toThrow()
+    }
+  })
+
   it('xin ra ngoài (18/12): minutes away, the whole day as its span, several a day, never leave', async () => {
     const out = (data: Record<string, unknown> = {}) => t.run(() => create_leave_request({ actor: staff,
       ...LeaveRequestCreateSerializer({ start_date: '2026-12-18', end_date: '2026-12-18', reason: 'Gặp khách, đối tác', kind: 'out', late_minutes: 90, start_period: 'pm', end_period: 'pm', ...data }) }))

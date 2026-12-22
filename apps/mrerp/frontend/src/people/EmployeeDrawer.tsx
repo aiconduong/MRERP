@@ -9,7 +9,8 @@ import { initials, marketsOf, rankLabels, titleOf } from './presentation'
 import { CareerLog } from './CareerLog'
 import { AppIcon } from '../components/AppIcon'
 import { alert, badge, btn, card, cx, field } from '../ui/tw'
-import { Avatar, Segmented } from '../ui/kit'
+import { Avatar, Button, Segmented } from '../ui/kit'
+import { avatarApi, useAvatarPhoto } from '../ui/avatarPhotos'
 
 export function EmployeeDrawer({ employee, teams, teamMarket = {}, canEdit, canPromote, canManageMembership, onClose, onChanged }: {
   employee: Employee
@@ -30,6 +31,9 @@ export function EmployeeDrawer({ employee, teams, teamMarket = {}, canEdit, canP
   // 18/12/2026: contact and bank details come only in the HR projection (HR/CEO); a Leader never gets them.
   const contact = employee.phone !== undefined
   const [form, setForm] = useState({ joined_on: employee.joined_on ?? '', cv_url: employee.cv_url ?? '', hire_source: employee.hire_source ?? '', employee_code: employee.employee_code, attendance_code: employee.attendance_code ?? '', display_name: employee.display_name ?? '', national_id: employee.national_id ?? '', date_of_birth: employee.date_of_birth ?? '', address: employee.address ?? '', phone: employee.phone ?? '', email: employee.email ?? '', bank_name: employee.bank_name ?? '', bank_account: employee.bank_account ?? '', job_title: employee.job_title ?? '', second_job_title: employee.second_job_title ?? '', market: employee.market ?? '', ads_code: employee.ads_code ?? '', rank: employee.rank ?? 'staff' })
+  // ADR-0179: HR/CEO take down a photo that breaks the rules, always with a reason (null = the box is closed).
+  const photo = useAvatarPhoto(employee.uuid)
+  const [photoReason, setPhotoReason] = useState<string | null>(null)
   const [handoverOpen, setHandoverOpen] = useState(false)
   const [promotionNote, setPromotionNote] = useState('')
   const [employmentNote, setEmploymentNote] = useState('')
@@ -136,6 +140,10 @@ export function EmployeeDrawer({ employee, teams, teamMarket = {}, canEdit, canP
           </div>
           {canSeeCareer && <div className="max-sm:w-full"><Segmented label="Các phần của hồ sơ" value={tab} onChange={setTab} options={[['profile', 'Hồ sơ', 'people'], ['career', 'Nhật ký sự nghiệp', 'progress']] as const}/></div>}
           <button ref={closeButtonRef} className={cx(btn.icon, 'absolute top-3 right-3 bg-surface/80 backdrop-blur')} aria-label="Đóng hồ sơ" onClick={onClose}><AppIcon name="close" size={16}/></button>
+          {contact && photo && photoReason === null && <Button size="sm" onClick={() => setPhotoReason('')}>Gỡ ảnh đại diện</Button>}
+          {photoReason !== null && <form className="flex w-full flex-wrap items-center gap-2" onSubmit={(event) => { event.preventDefault(); void run(async () => { await avatarApi.takeDown(employee.uuid, photoReason); setPhotoReason(null) }, 'Đã gỡ ảnh đại diện.') }}>
+            <input autoFocus className={cx(I, 'min-w-0 flex-1')} aria-label="Lý do gỡ ảnh" placeholder="Lý do gỡ ảnh, nhân sự sẽ thấy" maxLength={200} value={photoReason} onChange={(event) => setPhotoReason(event.target.value)}/>
+            <Button size="sm" onClick={() => setPhotoReason(null)}>Hủy</Button><Button size="sm" type="submit" variant="danger" busy={busy} disabled={photoReason.trim().length < 3}>Gỡ ảnh</Button></form>}
         </div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">

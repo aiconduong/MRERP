@@ -244,6 +244,7 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0178 — Mã hình / PIN của máy; chấm wifi chỉ trên một điện thoại đã đăng ký](0178-screen-lock-key-and-one-phone-wifi-clock.md) — Accepted 22/12 (chưa lên web).
 - [ADR-0175 — Leader đọc báo cáo của cả Team trong một danh sách chung](0175-one-report-list-for-leaders.md) — Accepted 19/12; chia Chưa gửi / Đã gửi / Nghỉ, gộp Ads, Test và vị trí khác; nhắc được cả báo cáo không bắt buộc.
 - [ADR-0176 — Cộng chi phí và đơn Shopee vào bảng CPQC chính, tổng Team và xếp hạng](0176-shopee-in-cpqc-table.md) — Accepted 21/12; Shopee không có Sheet nên đơn Shopee luôn được cộng; không cộng ở khối GG.
+- [ADR-0179 — Ảnh đại diện của nhân sự](0179-employee-avatar.md) — Accepted 22/12; cắt về 400 × 400, chặn ảnh tối hoặc một màu, HCNS gỡ ảnh sai quy định kèm lý do.
 - [ADR-0171 — Tiền phạt đi muộn tự cộng vào Quỹ trà sữa](0171-late-fines-into-milk-tea-fund.md) — Accepted 19/12 (lần 1–2 không phạt, lần 3 là 80.000đ, mỗi lần sau gấp đôi tới lần 10; tự cộng ngày 1 tháng sau, chỉ vào Quỹ trà sữa; thêm sẵn Quỹ sinh nhật và Quỹ du lịch 0đ).
 - [ADR-0140 — Chuyển backend ERP và CRM sang Node.js](0140-backend-nodejs.md) — Accepted 05/12 (Node 22 + TypeScript, Fastify, Drizzle, BullMQ; giữ nguyên API; lên prod từng đợt sau khi so khớp; tạm dừng tính năng mới).
 - [ADR-0143 — Node.js chạy với dữ liệu bắt đầu lại](0143-node-fresh-data-start.md) — Accepted 07/12 (nguồn prod, giữ bảng; chép nhân sự, Team, cấu hình CRM; tải lại CRM tháng 12; còn lại bắt đầu trống; lên prod một lần).

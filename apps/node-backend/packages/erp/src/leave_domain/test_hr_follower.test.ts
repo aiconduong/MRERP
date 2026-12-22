@@ -61,4 +61,39 @@ describe('LeaveHrFollowerTests', () => {
     expect(edit.status, edit.text).toBe(200)
     expect(edit.json.hr_follower_uuid).toBe(s.employees.hr)
   })
+
+  // 22/12/2026: leave_domain_hrfollower picks who is offered and in which order
+  const secondHr = async () => {
+    await s.t.db.query(`INSERT INTO auth_user_groups (user_id, group_id) SELECT $1, group_id FROM auth_user_groups WHERE user_id = $2 ON CONFLICT DO NOTHING`, [s.users.other, s.users.hr])
+    await s.t.db.query(`INSERT INTO auth_user_user_permissions (user_id, permission_id) SELECT $1, permission_id FROM auth_user_user_permissions WHERE user_id = $2 ON CONFLICT DO NOTHING`, [s.users.other, s.users.hr])
+  }
+  const list = (...names: Name[]) => Promise.all(names.map((n, i) => s.t.db.query('INSERT INTO leave_domain_hrfollower (employee_id, position) VALUES ($1, $2)', [s.employees[n], i + 1])))
+  const offered = async () => { await actor('staff'); return (await s.t.client.get('/api/v1/leave/requests/approver-options/')).json }
+
+  it('the list sets who is offered and the default', async () => {
+    await secondHr()
+    expect((await offered()).hr_followers).toHaveLength(2)
+    await list('other', 'hr')
+    let r = await offered()
+    expect(r.hr_followers.map((x: any) => x.uuid)).toEqual([s.employees.other, s.employees.hr])
+    expect(r.default_hr_follower_uuid).toBe(s.employees.other)
+    await s.t.db.query('DELETE FROM leave_domain_hrfollower WHERE employee_id = $1', [s.employees.hr])
+    r = await offered()
+    expect(r.hr_followers.map((x: any) => x.uuid)).toEqual([s.employees.other])
+    expect((await create('staff', { hr_follower_uuid: s.employees.hr })).status).toBe(400)
+  })
+
+  it('being listed gives nobody HR work, and an unavailable list falls back to every HR person', async () => {
+    await list('leader')
+    expect((await offered()).hr_followers.map((x: any) => x.uuid)).toEqual([s.employees.hr])
+  })
+
+  it('editing a request whose follower left the list moves it to the default', async () => {
+    const created = await create('staff', { hr_follower_uuid: s.employees.hr })
+    await secondHr(); await list('other')
+    await actor('staff')
+    const edit = await s.t.client.patch(`/api/v1/leave/requests/${created.json.uuid}/`, { start_date: '2026-11-03', end_date: '2026-11-03', reason: 'Đổi ngày', expected_version: created.json.version })
+    expect(edit.status, edit.text).toBe(200)
+    expect(edit.json.hr_follower_uuid).toBe(s.employees.other)
+  })
 })

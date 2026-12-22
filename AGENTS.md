@@ -219,3 +219,7 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 19/12/2026:** [ADR-0175](docs/decisions/0175-one-report-list-for-leaders.md): Leader và CEO xem báo cáo trong một danh sách chung (Chưa gửi / Đã gửi / Nghỉ, gộp Ads, Test và vị trí khác, có lọc theo vị trí); nhắc được cả người chưa gửi báo cáo không bắt buộc, lời nhắc không ghi hạn. Màn viết của nhân sự giữ nguyên.
 
 **Cập nhật được duyệt 22/12/2026:** [ADR-0178](docs/decisions/0178-screen-lock-key-and-one-phone-wifi-clock.md): máy không vân tay / Face ID chấm công bằng mã hình hoặc PIN của máy; không được thì HR cho chấm wifi, chỉ trên một điện thoại và trình duyệt đã đăng ký cho người đó (không ảnh, không máy chung).
+
+**Cập nhật được duyệt 22/12/2026:** [ADR-0162](docs/decisions/0162-late-arrival-request.md): form Nghỉ / Đến muộn / Về sớm / Ra ngoài điền sẵn hôm nay và số phút (muộn 20; về sớm 30 và ra ngoài 15, cũng là mức ít nhất); ô Hành chính nhân sự lấy người từ bảng `leave_domain_hrfollower`; Chấm công có nút Xin đến muộn.
+
+**Cập nhật được duyệt 22/12/2026:** [ADR-0179](docs/decisions/0179-employee-avatar.md): mỗi người tự đổi ảnh đại diện ở Hồ sơ của tôi (JPG/PNG/WebP, cạnh ngắn từ 400 px, cắt về 400 × 400, chặn ảnh quá tối, quá sáng hoặc một màu; ảnh thật, rõ mặt); hiện ngay, HCNS/CEO gỡ ảnh sai quy định kèm lý do.
