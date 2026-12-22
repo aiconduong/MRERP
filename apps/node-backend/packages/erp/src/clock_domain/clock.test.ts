@@ -362,6 +362,60 @@ describe('clock_domain', () => {
     expect(audit).toEqual(expect.arrayContaining(['device_recovered', 'device_help']))
   })
 
+  it('a phone with a key that already asked HR for a change takes itself back; blocked, keyless and other phones do not', async () => {
+    await setOffice({ quick_mode: false, selfie_required: false })
+    const a = await fingerprintPhone('anna', 'dev-anna-0001-abcdef')
+    const dev2 = { device_id: 'dev-anna-0002-abcdef' }
+    const device = async (d: { device_id: string }) => (await t.client.get(`${B}/status/?device_id=${d.device_id}`, PHONE)).json.device
+    const recover = async (phone: Phone, d: { device_id: string }) => {
+      const ch = (await t.client.get(`${B}/challenge/?for=rekey`, PHONE)).json
+      return t.client.post(`${B}/device/rekey/`, { action: 'recover', ...d, nonce: ch.nonce, assertion: phone.get(ch.webauthn) }, { ...PHONE, origin: ORIGIN })
+    }
+    const rows = async () => (await t.db.query<{ device_id: string; status: string }>('SELECT device_id, status FROM clock_domain_device WHERE employee_id = $1 ORDER BY id', [emp.anna])).rows
+    expect(await device(a.dev)).toMatchObject({ status: 'approved', can_recover: false })
+
+    // cookie and browser id both gone (home-screen icon, cleared data)
+    t.client.cookies = {}
+    expect(await device(dev2)).toMatchObject({ status: 'none', can_recover: true })
+    const reg = await t.client.post(`${B}/device/register/`, { ...dev2, reason: 'Vẫn máy này' }, PHONE)
+    expect(reg.json.status).toBe('pending')
+    t.client.cookies = { att_dev: deviceCookie(reg) }
+    expect(await device(dev2)).toMatchObject({ status: 'pending', can_recover: true })
+    // another phone, without Anna's key, still waits for HR
+    expect((await recover(new Phone(), dev2)).status).toBe(403)
+    expect((await rows()).map(r => r.status)).toEqual(['approved', 'pending'])
+    const ok = await recover(a.phone, dev2)
+    expect(ok.status).toBe(200)
+    t.client.cookies = { att_dev: deviceCookie(ok) }
+    expect(await rows()).toEqual([{ device_id: dev2.device_id, status: 'approved' }])
+    expect(await device(dev2)).toMatchObject({ status: 'approved', has_passkey: true, can_recover: false })
+    expect((await punchWith(a.phone, dev2, 'in')).status).toBe(201)
+
+    // the browser of a replaced row gets back too; the old row stays for the history
+    await t.db.query("INSERT INTO clock_domain_device (employee_id, device_id, label, status) VALUES ($1, 'dev-anna-0003-abcdef', 'x', 'replaced')", [emp.anna])
+    t.client.cookies = {}
+    expect((await recover(a.phone, { device_id: 'dev-anna-0003-abcdef' })).status).toBe(200)
+    expect((await rows()).map(r => r.status)).toEqual(['approved', 'replaced'])
+
+    // a phone HR blocked cannot use the key to come back
+    t.client.cookies = {}
+    const dev4 = { device_id: 'dev-anna-0004-abcdef' }
+    const reg4 = await t.client.post(`${B}/device/register/`, { ...dev4, reason: 'Đổi máy mới' }, PHONE)
+    t.client.cookies = { att_dev: deviceCookie(reg4) }
+    await t.db.query("UPDATE clock_domain_device SET status = 'blocked' WHERE device_id = $1", [dev4.device_id])
+    expect(await device(dev4)).toMatchObject({ status: 'blocked', can_recover: false })
+    expect((await recover(a.phone, dev4)).status).toBe(403)
+    t.client.cookies = {}
+    expect((await recover(a.phone, dev4)).status).toBe(409)
+
+    // an approved phone that never made a key has nothing to prove itself with
+    await as('binh')
+    t.client.cookies = {}
+    expect((await t.client.post(`${B}/device/register/`, { device_id: 'dev-binh-0001-abcdef' }, PHONE)).json.status).toBe('approved')
+    t.client.cookies = {}
+    expect(await device({ device_id: 'dev-binh-0002-abcdef' })).toMatchObject({ status: 'none', can_recover: false })
+  })
+
   it('office wifi: an IPv4 entry matches the whole address; a prefix needs its final dot', async () => {
     for (const [entry, ok] of [['127.0.0.10', false], ['127', false], ['127.0.0.', true], ['127.0.0.1', true]] as const) {
       await setOffice({ ip_prefixes: entry })
