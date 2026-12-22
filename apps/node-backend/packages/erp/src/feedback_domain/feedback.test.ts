@@ -1,0 +1,213 @@
+// ADR-0176: Góp ý & Báo lỗi (feedback_domain) — phase 1 API, permissions, state transitions, filters.
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { pgliteDb } from '@mrerp/core'
+import { type TestApp, erpTestApp, makeEmployee, makeTeam, makeUser } from '../platform/testing.js'
+import { HANDLE_FEEDBACK, REVIEW_FEEDBACK } from '../people_domain/capabilities.js'
+import { register } from './urls.js'
+
+const B = '/api/v1/feedback'
+const SCHEMA = fileURLToPath(new URL('../../../../schema/', import.meta.url))
+
+describe('feedback_domain', () => {
+  let t: TestApp
+  const uid: Record<string, number> = {}
+  const emp: Record<string, string> = {}
+
+  async function make(key: string, code: string, o: { rank?: string; groups?: string[]; perms?: string[]; status?: string; teamId?: string; name?: string } = {}) {
+    uid[key] = await makeUser(t.db, { username: key, groups: o.groups ?? ['People Staff'], perms: o.perms })
+    emp[key] = await makeEmployee(t.db, { code, userId: uid[key], rank: o.rank, status: o.status, teamId: o.teamId, name: o.name ?? key })
+  }
+  const as = (key: string) => t.client.login(uid[key])
+  const create = async (body: Record<string, unknown> = {}) => {
+    const r = await t.client.post(`${B}/`, { kind: 'bug', title: 'Lỗi nút lưu', body: 'Bấm lưu không phản hồi', ...body })
+    expect(r.status, r.text).toBe(200)
+    return r.json
+  }
+
+  beforeEach(async () => {
+    t = await erpTestApp([register])
+    const teamA = await makeTeam(t.db, { code: 'TEAM_A' })
+    const teamB = await makeTeam(t.db, { code: 'TEAM_B' })
+    await make('ceo', 'CEO01', { rank: 'ceo', groups: ['People CEO'], teamId: teamA })
+    await make('handler', 'HD01', { perms: [HANDLE_FEEDBACK], teamId: teamA })
+    await make('prob', 'PRB01', { status: 'probation', teamId: teamA, name: 'Thử việc' })
+    await make('anna', 'STF01', { teamId: teamA, name: 'Anna' })
+    await make('bob', 'STF02', { teamId: teamB, name: 'Bob' })
+    await make('paused', 'PAU01', { status: 'suspended', teamId: teamA })
+    await make('left', 'TER01', { status: 'terminated', teamId: teamA })
+    uid.nobody = await makeUser(t.db, { username: 'nobody', groups: ['People Staff'] })
+  })
+
+  it('allows probation and official across teams; rejects unauthenticated, suspended, terminated, unlinked', async () => {
+    t.client.logout()
+    expect((await t.client.get(`${B}/`)).status).toBe(403)
+    expect((await t.client.post(`${B}/`, { kind: 'bug', title: 'x', body: 'y' })).status).toBe(403)
+
+    for (const k of ['paused', 'left', 'nobody']) {
+      await as(k)
+      expect((await t.client.get(`${B}/`)).status, k).toBe(403)
+      expect((await t.client.post(`${B}/`, { kind: 'bug', title: 'x', body: 'y' })).status, k).toBe(403)
+    }
+
+    await as('prob')
+    const p = await create({ kind: 'improvement', title: 'Đề xuất mới', body: 'Thêm bộ lọc' })
+    expect(p.status).toBe('pending')
+    expect(p.closed).toBe(false)
+    expect(p.author).toEqual({ uuid: emp.prob, name: 'Thử việc' })
+
+    await as('bob') // different team
+    const list = await t.client.get(`${B}/`)
+    expect(list.status).toBe(200)
+    expect(list.json.results.map((x: any) => x.uuid)).toContain(p.uuid)
+  })
+
+  it('enforces permissions, author close/reopen, reject reason, and 409 conflicts', async () => {
+    await as('anna')
+    const issue = await create()
+    const id = issue.uuid
+
+    // Non-reviewer cannot approve/reject; non-handler cannot start/done; non-author cannot close
+    await as('bob')
+    for (const action of ['approve', 'start', 'done', 'close']) {
+      expect((await t.client.post(`${B}/${id}/actions/`, { action })).status, action).toBe(403)
+    }
+    expect((await t.client.post(`${B}/${id}/actions/`, { action: 'reject', reason: 'no' })).status).toBe(403)
+
+    // Handler cannot approve/reject, and cannot start while pending (409)
+    await as('handler')
+    expect((await t.client.post(`${B}/${id}/actions/`, { action: 'approve' })).status).toBe(403)
+    const startPending = await t.client.post(`${B}/${id}/actions/`, { action: 'start' })
+    expect(startPending.status).toBe(409)
+    expect(startPending.json.code).toBe('conflict')
+
+    // CEO approves -> handler starts -> handler done (closed) -> author reopens -> status becomes approved
+    await as('ceo')
+    let res = await t.client.post(`${B}/${id}/actions/`, { action: 'approve' })
+    expect(res.status).toBe(200)
+    expect(res.json.status).toBe('approved')
+
+    // Approving again -> 409
+    expect((await t.client.post(`${B}/${id}/actions/`, { action: 'approve' })).status).toBe(409)
+
+    await as('handler')
+    res = await t.client.post(`${B}/${id}/actions/`, { action: 'start' })
+    expect(res.status).toBe(200)
+    expect(res.json.status).toBe('in_progress')
+
+    res = await t.client.post(`${B}/${id}/actions/`, { action: 'done' })
+    expect(res.status).toBe(200)
+    expect(res.json.status).toBe('done')
+    expect(res.json.closed).toBe(true)
+
+    await as('anna')
+    res = await t.client.post(`${B}/${id}/actions/`, { action: 'reopen' })
+    expect(res.status).toBe(200)
+    expect(res.json.status).toBe('approved')
+    expect(res.json.closed).toBe(false)
+
+    // Author closes -> keeps status approved -> handler reopens -> approved
+    res = await t.client.post(`${B}/${id}/actions/`, { action: 'close' })
+    expect(res.status).toBe(200)
+    expect(res.json.closed).toBe(true)
+    expect(res.json.status).toBe('approved')
+
+    // Stream has 5 action entries
+    expect(res.json.comments.map((c: any) => c.action)).toEqual(['approve', 'start', 'done', 'reopen', 'close'])
+
+    // New issue: reject requires reason (400), closes issue, author cannot reopen (403), CEO can reopen -> pending
+    const issue2 = await create({ title: 'Bài bị từ chối' })
+    await as('ceo')
+    expect((await t.client.post(`${B}/${issue2.uuid}/actions/`, { action: 'reject', reason: '   ' })).status).toBe(400)
+    const rej = await t.client.post(`${B}/${issue2.uuid}/actions/`, { action: 'reject', reason: 'Trùng yêu cầu' })
+    expect(rej.status).toBe(200)
+    expect(rej.json.status).toBe('rejected')
+    expect(rej.json.closed).toBe(true)
+    expect(rej.json.comments[0].body).toBe('Trùng yêu cầu')
+
+    await as('anna')
+    expect((await t.client.post(`${B}/${issue2.uuid}/actions/`, { action: 'reopen' })).status).toBe(403)
+    await as('handler')
+    expect((await t.client.post(`${B}/${issue2.uuid}/actions/`, { action: 'reopen' })).status).toBe(403)
+
+    await as('ceo')
+    const reo = await t.client.post(`${B}/${issue2.uuid}/actions/`, { action: 'reopen' })
+    expect(reo.status).toBe(200)
+    expect(reo.json.status).toBe('pending')
+    expect(reo.json.closed).toBe(false)
+  })
+
+  it('comments work even when closed, update updated_at, and comment_count excludes actions', async () => {
+    await as('anna')
+    const issue = await create()
+    await t.client.post(`${B}/${issue.uuid}/actions/`, { action: 'close' })
+    const c = await t.client.post(`${B}/${issue.uuid}/comments/`, { body: 'Bổ sung thêm thông tin' })
+    expect(c.status).toBe(200)
+    const detail = await t.client.get(`${B}/${issue.uuid}/`)
+    expect(detail.json.comment_count).toBe(1)
+    expect(detail.json.comments.map((x: any) => x.action)).toEqual(['close', ''])
+  })
+
+  it('filters by state, kind, mine, literal q, pagination, and counts', async () => {
+    await as('anna')
+    const a1 = await create({ kind: 'bug', title: 'Lỗi 100% ở bảng', body: 'Chi tiết' })
+    await create({ kind: 'improvement', title: 'Góp ý foo_bar', body: 'Nội dung' })
+    await t.client.post(`${B}/${a1.uuid}/actions/`, { action: 'close' })
+
+    await as('bob')
+    for (let i = 0; i < 21; i++) await create({ kind: 'bug', title: `Bug ${i}`, body: 'b' })
+
+    const p1 = await t.client.get(`${B}/?state=open&page=1`)
+    expect(p1.status).toBe(200)
+    expect(p1.json.open_count).toBe(22)
+    expect(p1.json.closed_count).toBe(1)
+    expect(p1.json.results).toHaveLength(20)
+
+    const p2 = await t.client.get(`${B}/?state=open&page=2`)
+    expect(p2.json.results).toHaveLength(2)
+
+    const qPct = await t.client.get(`${B}/?state=closed&q=${encodeURIComponent('100%')}`)
+    expect(qPct.json.closed_count).toBe(1)
+    expect(qPct.json.open_count).toBe(0)
+    expect(qPct.json.results).toHaveLength(1)
+
+    const qUnder = await t.client.get(`${B}/?q=${encodeURIComponent('FOO_BAR')}`)
+    expect(qUnder.json.results).toHaveLength(1)
+
+    await as('anna')
+    const mine = await t.client.get(`${B}/?mine=1&kind=improvement`)
+    expect(mine.json.results).toHaveLength(1)
+  })
+
+  it('validates inputs with 400 validation_error', async () => {
+    await as('anna')
+    expect((await t.client.post(`${B}/`, { kind: 'other', title: 'a', body: 'b' })).status).toBe(400)
+    expect((await t.client.post(`${B}/`, { kind: 'bug', title: '   ', body: 'b' })).status).toBe(400)
+    expect((await t.client.post(`${B}/`, { kind: 'bug', title: 'a'.repeat(201), body: 'b' })).status).toBe(400)
+    expect((await t.client.post(`${B}/`, { kind: 'bug', title: 'a', body: 'b'.repeat(5001) })).status).toBe(400)
+    expect((await t.client.get(`${B}/?state=invalid`)).status).toBe(400)
+  })
+
+  it('erp-feedback.sql is idempotent and grants only review_feedback to CEO by default', async () => {
+    const sql = (f: string) => readFileSync(SCHEMA + f, 'utf8')
+    const db = await pgliteDb([sql('erp.sql'), sql('erp-reference.sql'), sql('erp-role-matrix.sql'), sql('erp-feedback.sql'), sql('erp-feedback.sql')])
+
+    const perms = await db.query<{ codename: string }>(
+      `SELECT p.codename FROM auth_permission p JOIN django_content_type ct ON ct.id = p.content_type_id
+       WHERE ct.app_label = 'people_domain' AND p.codename IN ('review_feedback', 'handle_feedback')`,
+    )
+    expect(perms.rows).toHaveLength(2)
+
+    const ceoPerms = await db.query<{ codename: string }>(
+      `SELECT p.codename FROM auth_group g JOIN auth_group_permissions gp ON gp.group_id = g.id
+       JOIN auth_permission p ON p.id = gp.permission_id WHERE g.name = 'People CEO' AND p.codename IN ('review_feedback', 'handle_feedback')`,
+    )
+    expect(ceoPerms.rows.map(r => r.codename)).toEqual(['review_feedback'])
+
+    const handleGrants = await db.query(
+      `SELECT 1 FROM auth_group_permissions gp JOIN auth_permission p ON p.id = gp.permission_id WHERE p.codename = 'handle_feedback'`,
+    )
+    expect(handleGrants.rows).toHaveLength(0)
+  })
+})

@@ -1,6 +1,6 @@
 // ADR-0161: rows of the permission matrix. Only these permissions are shown and can be toggled; every permission the
 // old People groups granted on prod (16/12/2026) has a row. Labels are what people read, codes are what the server checks.
-import { ASSIGN_SENSITIVE_ROLE, HR_OPERATIONS, MANAGE_ACCESS, VIEW_ADMIN_PANEL } from './capabilities.js'
+import { ASSIGN_SENSITIVE_ROLE, HANDLE_FEEDBACK, HR_OPERATIONS, MANAGE_ACCESS, REVIEW_FEEDBACK, VIEW_ADMIN_PANEL } from './capabilities.js'
 
 export interface CatalogEntry {
   module: string
@@ -15,7 +15,7 @@ export interface CatalogEntry {
 
 export const MODULE_ORDER = [
   'Nhân sự', 'Tài khoản', 'Nghỉ & Công', 'Yêu cầu', 'Đổi thưởng & Sao', 'Đánh giá', 'Tuyển dụng', 'Bảng tin', 'Tài liệu',
-  'Việc (cũ)', 'Cá nhân', 'Quản trị',
+  'Việc (cũ)', 'Góp ý', 'Cá nhân', 'Quản trị',
 ]
 
 const S = true
@@ -103,6 +103,9 @@ export const PERMISSION_CATALOG: CatalogEntry[] = [
   row('Việc (cũ)', 'task_domain.manage_goals', 'Quản lý mục tiêu Team', 'Mục tiêu của Team mình.', N),
   row('Việc (cũ)', 'task_domain.manage_company_goals', 'Quản lý mục tiêu công ty', 'Mục tiêu công ty và mọi Team.', N),
   row('Việc (cũ)', 'task_domain.manage_recurrences', 'Việc lặp lại', 'Tạo chuỗi việc lặp lại.', N),
+  // Góp ý
+  row('Góp ý', REVIEW_FEEDBACK, 'Duyệt góp ý', 'Duyệt hoặc từ chối góp ý, báo lỗi về web. Mặc định CEO.', N),
+  row('Góp ý', HANDLE_FEEDBACK, 'Xử lý góp ý', 'Chuyển góp ý sang Đang làm, Đã xong, đóng và mở lại.', N),
   // Cá nhân
   row('Cá nhân', 'people_domain.change_own_profile', 'Sửa hồ sơ của mình', 'Họ tên, ngày sinh, địa chỉ.', N),
   row('Cá nhân', 'people_domain.change_own_password', 'Đổi mật khẩu của mình', 'Đổi mật khẩu đăng nhập.', N),

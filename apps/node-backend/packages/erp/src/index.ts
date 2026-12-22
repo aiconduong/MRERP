@@ -28,6 +28,7 @@ import { register as notes_domain } from './notes_domain/urls.js'
 import { register as clock_domain } from './clock_domain/urls.js'
 import { register as docs_domain } from './docs_domain/urls.js'
 import { register as report_domain } from './report_domain/urls.js'
+import { register as feedback_domain } from './feedback_domain/urls.js'
 export { erpMiddleware, getActorEmployee, erp } from './platform/identity.js'
 export type { ErpConfig, Employee } from './platform/identity.js'
 
@@ -64,4 +65,5 @@ export const modules: ((app: App) => void)[] = [
   clock_domain, // api/v1/attendance-clock/ (ADR-0154)
   docs_domain, // api/v1/docs/ (ADR-0152)
   report_domain, // api/v1/reports/ (ADR-0170)
+  feedback_domain, // api/v1/feedback/ (ADR-0176)
 ]

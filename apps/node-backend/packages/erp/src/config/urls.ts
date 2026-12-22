@@ -28,6 +28,7 @@ import { register as notes_domain } from '../notes_domain/urls.js'
 import { register as clock_domain } from '../clock_domain/urls.js'
 import { register as docs_domain } from '../docs_domain/urls.js'
 import { register as report_domain } from '../report_domain/urls.js'
+import { register as feedback_domain } from '../feedback_domain/urls.js'
 
 /** urlpatterns. s: the process settings (mock_identity decides at build time whether debug/switch/ exists). */
 export function register(app: App, s?: ErpSettings): void {
@@ -59,6 +60,7 @@ export function register(app: App, s?: ErpSettings): void {
   clock_domain(app) // api/v1/attendance-clock/ (ADR-0154)
   docs_domain(app) // api/v1/docs/ (ADR-0152)
   report_domain(app) // api/v1/reports/ (ADR-0170)
+  feedback_domain(app) // api/v1/feedback/ (ADR-0176)
 }
 
 /** The same map as a list of module registrations (for createApp callers that take register functions). */
