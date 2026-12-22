@@ -15,7 +15,7 @@ const EV_STATUS: Record<string, [string, string]> = {
   approved: ['Đã duyệt', 'bg-sky-50 text-sky-700'], rejected: ['Bị từ chối', 'bg-red-50 text-red-700'],
 }
 
-export function ClockMine({ onLeave }: { onLeave?: () => void }) {
+export function ClockMine({ onLeave }: { onLeave?: (kind: 'leave' | 'late') => void }) {
   const [tab, setTab] = useState<'today' | 'month'>('today')
   return (
     <div className="tw mx-auto max-w-md space-y-3 px-3 py-4 sm:px-4">
@@ -25,12 +25,15 @@ export function ClockMine({ onLeave }: { onLeave?: () => void }) {
             className={cx('cursor-pointer rounded-lg! border-0 py-2 text-center text-sm font-medium', tab === k ? 'bg-surface text-ink shadow-[0_1px_2px_rgb(15_23_42/0.08)]' : 'bg-transparent text-ink-3')}>{l}</button>
         ))}
       </div>
-      {tab === 'today' ? <ClockToday /> : <ClockMonth onLeave={onLeave} dayExtra={(d, reload) => <FixDay key={d.date} d={d} reload={reload} />} />}
+      {tab === 'today' ? <ClockToday onLate={onLeave && (() => onLeave('late'))} /> : <ClockMonth onLeave={onLeave && (() => onLeave('leave'))} dayExtra={(d, reload) => <FixDay key={d.date} d={d} reload={reload} />} />}
     </div>
   )
 }
 
-function ClockToday() {
+// 22/12/2026 (user): "Xin đến muộn" is offered only in the morning rush, Vietnam time; the form itself opens at any hour from Nghỉ phép.
+const LATE_FROM = '07:30', LATE_UNTIL = '09:00'
+
+function ClockToday({ onLate }: { onLate?: () => void }) {
   const [st, setSt] = useState<ClockStatus | null>(null)
   const [err, setErr] = useState('')
   const [step, setStep] = useState<'idle' | 'camera' | 'sending'>('idle')
@@ -254,6 +257,7 @@ function ClockToday() {
               </span>
             </button>
             {why && <div className="mt-2 text-xs text-ink-3">{why}</div>}
+            {onLate && !firstIn && clock >= LATE_FROM && clock < LATE_UNTIL && <Button className="mt-4 h-11 w-full" onClick={onLate}>Xin đến muộn</Button>}
 
             <div className="mt-5 grid grid-cols-2 divide-x divide-line border-t border-line pt-3">
               {([['Vào', firstIn], ['Ra', lastOut]] as const).map(([l, v]) => (

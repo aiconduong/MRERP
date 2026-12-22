@@ -21,7 +21,7 @@ export function EmployeeRecognition({ employee, month, canCreate }: {employee:st
     <div className="grid gap-3 border-t border-line px-4 pt-3 pb-4">
       
       {rows.length>0&&<div className="grid gap-2">{rows.map(r=><article key={r.uuid} className="flex gap-3 rounded-ctl border border-line bg-surface-2 p-3">
-        <Avatar name={initialsOf(r.sender_name)} seed={r.sender_name} size={30}/>
+        <Avatar name={initialsOf(r.sender_name)} seed={r.sender_code || r.sender_name} size={30}/>
         <div className="grid min-w-0 gap-0.5"><strong className="text-[13px] font-semibold text-ink">{r.category} · {r.sender_name}</strong><p className="text-[13px] break-words whitespace-pre-wrap text-ink-2">{r.message}</p><small className="text-xs text-ink-3 tabular-nums">{new Date(r.created_at).toLocaleDateString('vi-VN')}</small></div>
       </article>)}</div>}
       {!rows.length&&<p className="rounded-ctl border border-dashed border-line-2 px-3 py-4 text-center text-[13px] text-ink-3">Chưa có ghi nhận trong kỳ này.</p>}

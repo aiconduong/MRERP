@@ -70,15 +70,29 @@ export async function approval_options(user: UserArg): Promise<['team' | 'ceo', 
   return [toCeo ? 'ceo' : 'team', r.rows]
 }
 
-/** Active HCNS staff (hr_operations permission, ADR-0161) other than the requester, ordered by employee_code, uuid. */
+/**
+ * Active HCNS staff (hr_operations permission, ADR-0161) other than the requester, ordered by employee_code, uuid.
+ * leave_domain_hrfollower names who appears in the box and in which order (22/12/2026); with nobody of that list
+ * available, every HCNS person is offered, so a request never loses its follower.
+ */
 export async function hr_follower_options(user: UserArg): Promise<Employee[]> {
   const employee = await get_actor_employee(user)
-  const r = await currentDb().query<Employee>(
-    `SELECT c.* FROM people_domain_employee c JOIN auth_user u ON u.id = c.identity_user_id
+  const r = await currentDb().query<Employee & { follower_position: number | null }>(
+    `SELECT c.*, f.position AS follower_position FROM people_domain_employee c JOIN auth_user u ON u.id = c.identity_user_id
+       LEFT JOIN leave_domain_hrfollower f ON f.employee_id = c.uuid
      WHERE c.employment_status IN ('official', 'probation') AND u.is_active AND NOT u.is_superuser AND c.uuid <> $1
        AND ${explicit_permission_sql('u.id', '$2')}
-     ORDER BY c.employee_code, c.uuid`, [employee.uuid, HR_OPERATIONS])
-  return r.rows
+     ORDER BY f.position NULLS LAST, c.employee_code, c.uuid`, [employee.uuid, HR_OPERATIONS])
+  const people = r.rows.map(({ follower_position, ...person }) => ({ person: person as Employee, listed: follower_position !== null }))
+  const listed = people.filter(p => p.listed)
+  return (listed.length ? listed : people).map(p => p.person)
+}
+
+/** The follower of an edited request: the new choice, else the stored one while still offered, else the default. */
+export async function keep_hr_follower(user: UserArg, chosen: string | null | undefined, stored: string | null): Promise<Employee | null> {
+  if (chosen) return choose_hr_follower(user, chosen)
+  const candidates = await hr_follower_options(user)
+  return candidates.find(item => item.uuid === stored) ?? candidates[0] ?? null
 }
 
 /** The selected (or default first) HR follower; null only when no HR person is available. */

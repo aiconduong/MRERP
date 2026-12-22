@@ -252,7 +252,7 @@ function PostCard({ post, options, me, meUuid, onRefresh }: { post: FeedPost; op
     {open && <div className="-mx-5 mt-1.5 grid gap-2.5 border-t border-line py-3 pr-5 pl-[72px] max-[520px]:-mx-3.5 max-[520px]:px-3.5">
       {!allComments && post.comments.length > 2 && <button type="button" className="cursor-pointer justify-self-start text-[13px] font-semibold text-ink-3 hover:text-ink hover:underline" onClick={() => setAllComments(true)}>Xem {post.comments.length - 2} bình luận trước</button>}
       {visibleComments.map((item) => <CommentItem key={item.uuid} post={post} comment={item} onRefresh={onRefresh}/>)}
-      <div className="flex items-center gap-2"><Avatar small name={me}/><input ref={commentInput} aria-label="Viết bình luận" className={pillInput} value={comment} onChange={(event) => setComment(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void submitComment() }} placeholder="Viết bình luận…"/><Button size="sm" variant="ghost" className="text-primary!" disabled={busy || !comment.trim()} onClick={submitComment}>Gửi</Button></div>
+      <div className="flex items-center gap-2"><Avatar small name={me} seed={meUuid}/><input ref={commentInput} aria-label="Viết bình luận" className={pillInput} value={comment} onChange={(event) => setComment(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void submitComment() }} placeholder="Viết bình luận…"/><Button size="sm" variant="ghost" className="text-primary!" disabled={busy || !comment.trim()} onClick={submitComment}>Gửi</Button></div>
     </div>}
     {confirming && <ConfirmDialog title="Xóa bài viết?" message="Bài viết, bình luận và tệp đính kèm sẽ bị ẩn khỏi Bảng tin của mọi người." confirmLabel="Xóa bài viết" busy={busy} onCancel={() => setConfirming(false)} onConfirm={() => void run(() => api.deleteFeedPost(post.uuid)).finally(() => setConfirming(false))}/>}
   </article>
@@ -447,7 +447,7 @@ export function FeedWorkspace({ session }: { session: Session }) {
       <div className="grid min-w-0 gap-3.5">
         {canPost && <section className={cx('fd-compose relative grid gap-3', surface, 'p-4 max-[520px]:p-3', writing && 'ring-1 ring-primary/20')} aria-label="Đăng bài" onPaste={pasteImages}>
           <div className="flex items-start gap-3">
-            <Avatar name={me}/>
+            <Avatar name={me} seed={session.employee_uuid}/>
             {writing ? <textarea ref={composerText} aria-label="Nội dung bài viết" value={content} onChange={(event) => setContent(event.target.value)} placeholder="Thông báo, cập nhật công việc hoặc điều cần cả Team biết…" className={cx(textArea, 'min-h-24 flex-1 animate-pop-in')}/>
               : <button type="button" className="h-10 flex-1 cursor-text rounded-full! bg-surface-2 px-4 text-left text-sm text-ink-3 ring-1 ring-line ring-inset transition-colors hover:bg-surface hover:text-ink-2" onClick={() => startWriting()}>Bạn muốn chia sẻ gì với mọi người?</button>}
           </div>

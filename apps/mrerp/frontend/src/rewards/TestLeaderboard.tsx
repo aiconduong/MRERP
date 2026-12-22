@@ -43,7 +43,7 @@ export function TestLeaderboard({ viewer, month, limit = 15 }: { viewer?: string
             return <li key={row.employee_uuid} className={cx(grid, 'border-b border-line px-4 py-2.5 transition-colors last:border-b-0 hover:bg-surface-2', row.rank <= 3 && 'bg-[color-mix(in_srgb,var(--color-primary)_3%,var(--color-surface))]', mine && 'is-mine bg-primary-transparent hover:bg-primary-transparent')}>
               <span className="flex items-center"><RankMedal rank={row.rank}/></span>
               <span className="flex min-w-0 items-center gap-2.5">
-                <span className="max-sm:hidden"><RankAvatar name={row.display_name}/></span>
+                <span className="max-sm:hidden"><RankAvatar name={row.display_name} seed={row.employee_uuid}/></span>
                 <span className="grid min-w-0 leading-tight"><span className="flex min-w-0 items-center gap-1.5"><b className="truncate text-[13px] font-semibold text-ink">{row.display_name}</b>{mine && <Badge tone="primary" dot={false}>Bạn</Badge>}</span>
                   <small className="truncate text-[11px] text-ink-3"><span className="font-mono">{row.employee_code}</span> · {row.teams.map(team => `${team.team_name}${row.teams.length > 1 ? ` (${team.win_count})` : ''}`).join(', ')}</small></span>
               </span>

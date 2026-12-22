@@ -8,7 +8,7 @@ import { audit } from '../people_domain/services.js'
 import { can_edit_request, can_review_request } from './access.js'
 import { type AttendanceAdjustment, type LeaveRequest, LeaveRequest_Status, REQUEST_KINDS, type RequestKind, kindOf } from './models.js'
 import { fromordinal, overlaps, toordinal, workdays } from './periods.js'
-import { choose_approver, choose_hr_follower } from './routing.js'
+import { choose_approver, choose_hr_follower, keep_hr_follower } from './routing.js'
 
 type UserArg = Parameters<typeof get_actor_employee>[0]
 const userId = (user: UserArg): number | null => ((user as any)?.id ?? null)
@@ -108,7 +108,7 @@ export async function update_leave_request(o: {
     const old_approver = locked.assigned_approver_id
     const approver = await choose_approver(actor, o.approver_uuid || old_approver)
     const old_follower = locked.hr_follower_id ?? null
-    const follower = await choose_hr_follower(actor, o.hr_follower_uuid || old_follower)
+    const follower = await keep_hr_follower(actor, o.hr_follower_uuid, old_follower)
     const updated = (await currentDb().query<LeaveRequest>(
       `UPDATE leave_domain_leaverequest SET start_date = $2, end_date = $3, start_period = $4, end_period = $5, reason = $6,
          assigned_approver_id = $7, requester_team_id = $8, version = $9, updated_at = $10, hr_follower_id = $11, late_minutes = $12 WHERE uuid = $1 RETURNING *`,

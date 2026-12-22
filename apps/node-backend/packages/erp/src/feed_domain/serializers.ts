@@ -87,6 +87,7 @@ export async function PostCompactSerializer(post: Post) {
   return {
     uuid: post.uuid,
     author_name: author.display_name,
+    author_code: author.employee_code,
     content: post.content,
     is_official: post.is_official,
     attachment_count: count,
