@@ -49,7 +49,7 @@ export type MonthData = {
     /** ADR-0164: muộn/sớm and nghỉ không phép as Bảng công counts them; paid leave earned and used this year */
     np: number; off_np: number; leave_earned: number; leave_used: number }
 }
-export type ClockDevice = { id: number; employee_id: string; label: string; status: string; first_seen: string; reason: string | null; has_photo: boolean; has_passkey: boolean; full_name: string; employee_code: string; current_label: string | null; last_seen?: string | null; passkey_at?: string | null; last_ip?: string | null; punches?: number }
+export type ClockDevice = { id: number; employee_id: string; label: string; status: string; first_seen: string; reason: string | null; has_photo: boolean; has_passkey: boolean; full_name: string; employee_code: string; current_label: string | null; /** another person whose phone looks the same */ twin?: string | null; last_seen?: string | null; passkey_at?: string | null; last_ip?: string | null; punches?: number }
 export type ClockConfig = { ip_prefixes: string; your_ip: string; quick_mode: boolean; selfie_required: boolean; required_from_code: string; work_start: string; work_end: string; late_grace: number; pm_start?: string; am_end?: string }
 export type ClockNetwork = { id: number; entry: string; label: string; added_at: string; added_by: string; people: number; last_seen: string | null; names?: string[] }
 export type SeenNetwork = { entry: string; people: number; hits: number; last_seen: string; names: string[]; allowed: boolean }
@@ -101,7 +101,11 @@ export async function phoneModel(): Promise<string | undefined> {
   return model || undefined
 }
 /** How the phone unlocks its key, in words. */
-export const methodText = (m: string | null) => (m === 'ios' ? 'Face ID / Touch ID' : m === 'android' ? 'Vân tay / khoá màn hình' : 'Khoá màn hình')
+export const methodText = (m: string | null) => (m === 'ios' ? 'Face ID / Touch ID / mật mã' : m === 'android' ? 'Vân tay / mã hình / PIN' : 'Khoá màn hình')
+/** false = the phone reports no screen lock at all (no fingerprint, face, pattern, PIN or password): no key can be made. */
+export async function hasScreenLock(): Promise<boolean> {
+  try { return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable() } catch { return true }
+}
 export function deviceId(): string {
   try {
     let id = localStorage.getItem('att_device_id')
@@ -130,7 +134,7 @@ export async function getPasskey(opts: any) {
   const r = cred.response as AuthenticatorAssertionResponse
   return { id: cred.id, rawId: bufToB64u(cred.rawId), type: cred.type, response: { clientDataJSON: bufToB64u(r.clientDataJSON), authenticatorData: bufToB64u(r.authenticatorData), signature: bufToB64u(r.signature), userHandle: r.userHandle ? bufToB64u(r.userHandle) : null } }
 }
-export const waErr = (e: any) => (e?.name === 'NotAllowedError' ? 'Bạn đã huỷ hoặc xác thực Face ID / vân tay không thành công (mở bằng Safari/Chrome, không mở trong Zalo / Messenger)'
+export const waErr = (e: any) => (e?.name === 'NotAllowedError' ? 'Bạn đã huỷ hoặc mở khoá không thành công. Dùng vân tay, Face ID, mã hình hoặc PIN của máy (mở bằng Safari/Chrome, không mở trong Zalo / Messenger)'
   // Chrome on Android says "Not implemented" when Google Play Services is missing or too old to hold a key.
   : e?.name === 'NotSupportedError' ? (isIos() ? 'Máy này chưa dùng được khoá. Mở bằng Safari và cập nhật iOS, rồi thử lại.' : 'Máy này chưa dùng được khoá. Mở bằng Chrome, cập nhật Google Play Services và Chrome, bật khoá màn hình rồi thử lại. Vẫn lỗi thì báo HR.')
   : e?.name === 'InvalidStateError' ? 'Máy này đã có khoá. Muốn tạo lại, nhờ HR "Đặt lại thiết bị".' : `${e?.message || 'Không xác thực được'}${e?.name ? ` (${e.name})` : ''}`)

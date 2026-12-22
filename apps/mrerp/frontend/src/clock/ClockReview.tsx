@@ -245,7 +245,8 @@ export function ClockReview({ canReview }: { canReview: boolean }) {
                   <div key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                     <div className="min-w-[180px]"><b className="text-ink">{d.full_name}</b> <span className="text-xs text-ink-3">{d.employee_code}</span><br />
                       <span className="text-xs text-ink-3">{d.current_label ? `Đổi từ ${d.current_label} sang ${d.label}` : `Đăng ký ${d.label}`} · {vnTime(d.first_seen)}{d.has_passkey ? ' · đã có khoá' : ' · chưa tạo khoá'}</span>
-                      {d.reason && <span className="block text-xs text-ink">Lý do: {d.reason}</span>}</div>
+                      {d.reason && <span className="block text-xs text-ink">Lý do: {d.reason}</span>}
+                      {d.twin && <span className="block text-xs font-medium text-danger">Máy giống máy của {d.twin}</span>}</div>
                     {d.has_photo && <Photo url={clockApi.devicePhotoUrl(d.id)} label="Xem selfie đăng ký" />}
                     <span className="ml-auto flex gap-2"><Button size="sm" icon="check" onClick={() => decideDevice(d, 'approved')}>Duyệt{d.current_label ? ' (thay máy cũ)' : ''}</Button><Button size="sm" icon="close" className="text-danger" onClick={() => decideDevice(d, 'blocked')}>Từ chối</Button></span></div>))}
               </div>)}

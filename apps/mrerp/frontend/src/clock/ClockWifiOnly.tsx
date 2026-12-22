@@ -24,7 +24,7 @@ export function WifiOnlySheet({ person, onClose, onSaved }: { person: ClockPerso
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <div role="dialog" aria-modal="true" aria-label={`Chấm bằng wifi: ${person.full_name}`} className="w-full max-w-sm space-y-3 rounded-xl bg-surface p-4 shadow-pop">
         <div><p className="m-0 font-semibold text-ink">Chấm bằng wifi</p><p className="m-0 text-xs text-ink-3">{person.full_name} · {person.employee_code}</p></div>
-        <p className="mt-0 mb-3 text-sm text-ink-2">Người này chỉ cần nối wifi công ty là chấm được, không cần Face ID hay vân tay. Chấm bằng máy đã đăng ký cho người khác thì chờ HR duyệt.</p>
+        <p className="mt-0 mb-3 text-sm text-ink-2">Dùng khi máy không có vân tay, Face ID và cũng không dùng được mã hình / PIN. Người này nối wifi công ty rồi chấm trên đúng một điện thoại đã đăng ký.</p>
         <label className="block space-y-1 text-sm text-ink"><span>Lý do</span><input autoFocus className={field} value={reason} maxLength={300} onChange={e => setReason(e.target.value)} placeholder="Ví dụ: Máy hỏng Face ID" /></label>
         <label className="block space-y-1 text-sm text-ink"><span>Đến hết ngày</span><input type="date" className={field} value={until} min={vnDay()} onChange={e => setUntil(e.target.value)} /></label>
         <div className="flex flex-wrap justify-end gap-2">

@@ -33,7 +33,7 @@ const DEVICE_COOKIE = 'att_dev'
 export const FLAG_TEXT: Record<string, string> = {
   duplicate_in: 'Chấm vào nhiều lần trong ngày', out_without_in: 'Chấm ra nhưng chưa chấm vào', photo_stale: 'Ảnh chụp không khớp thời điểm',
   fp_changed: 'Cấu hình máy khác với lúc đăng ký', cookie_mismatch: 'Mã thiết bị trong trình duyệt không khớp', remote: 'Làm việc remote', wifi_only: 'HR cho chấm bằng wifi',
-  other_device: 'Chấm bằng máy đã đăng ký cho người khác',
+  other_device: 'Chấm bằng máy đã đăng ký cho người khác', // events before ADR-0180
 }
 /** Flags that are information only (never put a punch in the review queue). */
 const INFO_FLAGS = new Set(['remote', 'wifi_only'])
@@ -245,9 +245,9 @@ async function addEvent(o: { emp: string; type: string; mode: string; device: De
 interface DeviceRow {
   id: string; employee_id: string; device_id: string; label: string; status: string; first_seen: string; last_seen: string; token_hash: string | null
   fp_hash: string | null; reason: string | null; credential_id: string | null; public_key: string | null; alg: number | null; counter: string; transports: string[]
-  passkey_at: string | null
+  passkey_at: string | null; look_ok: boolean
 }
-const DEVICE_COLS = 'id, employee_id, device_id, label, status, first_seen, last_seen, token_hash, fp_hash, reason, credential_id, public_key, alg, counter, transports, passkey_at'
+const DEVICE_COLS = 'id, employee_id, device_id, label, status, first_seen, last_seen, token_hash, fp_hash, reason, credential_id, public_key, alg, counter, transports, passkey_at, look_ok'
 async function deviceByToken(ctx: Ctx): Promise<DeviceRow | undefined> {
   const tok = getCookie(ctx, DEVICE_COOKIE)
   return tok ? (await db().query<DeviceRow>(`SELECT ${DEVICE_COLS} FROM clock_domain_device WHERE token_hash = $1`, [sha(tok)])).rows[0] : undefined
@@ -267,6 +267,40 @@ async function resolveDevice(ctx: Ctx, emp: string, clientId: unknown) {
 /** Marks a challenge used exactly once (two requests racing with the same answer: only one wins). */
 async function useChallenge(nonce: string) {
   return (await db().query("UPDATE clock_domain_challenge SET used = true WHERE nonce = $1 AND NOT used RETURNING nonce", [nonce])).rows.length === 1
+}
+/** What stays the same on one phone in every browser, profile and private tab: system, screen, pixel ratio (+ model when
+ *  the browser gives it). Browsers give no hardware number, so two phones of one kind look alike too: HR decides then. */
+async function saveLook(ctx: Ctx, deviceRow: string): Promise<boolean> {
+  const b = ctx.data ?? {}, fp = b.fp ?? {}, u = ua(ctx)
+  const os = /iPhone|iPad|iPod/i.test(u) ? 'ios' : /Android/i.test(u) ? 'android' : 'other'
+  const n = [Number(fp.sw), Number(fp.sh), Number(fp.dpr)]
+  if (!n.every(x => Number.isFinite(x) && x > 0)) return false
+  await db().query('UPDATE clock_domain_device SET look = $2, look_model = COALESCE($3, look_model) WHERE id = $1',
+    [deviceRow, sha([os, Math.round(n[0]), Math.round(n[1]), n[2].toFixed(2)].join('|')), String(b.model ?? '').trim().toLowerCase().slice(0, 40) || null])
+  return true
+}
+/** SQL: another employee's registered phone that looks the same as device `a`. */
+const TWIN_SQL = `FROM clock_domain_device o JOIN people_domain_employee oe ON oe.uuid = o.employee_id
+  WHERE o.look = a.look AND o.employee_id <> a.employee_id AND (o.look_model IS NULL OR a.look_model IS NULL OR o.look_model = a.look_model) ORDER BY o.last_seen DESC LIMIT 1`
+/** Wifi without a key (ADR-0180): only the one browser registered to this person counts, so a second tab, a private tab,
+ *  another profile or browser on a colleague's phone is refused. Its first use is compared with everybody's phones. */
+async function wifiDevice(ctx: Ctx, e: Employee): Promise<{ dev: DeviceRow } | { error: string }> {
+  const { device: dev, conflict, orphan } = await resolveDevice(ctx, e.uuid, ctx.data?.device_id)
+  if (conflict) return { error: 'Máy này đã đăng ký cho người khác. Hãy dùng điện thoại của chính bạn.' }
+  if (!dev) return { error: orphan ? 'Trình duyệt không còn nhận ra máy này. Nhờ HR "Đặt lại thiết bị".' : 'Trình duyệt này chưa đăng ký. Hãy mở đúng trình duyệt đã đăng ký, không dùng tab ẩn danh.' }
+  if (dev.status === 'pending') return { error: 'Thiết bị đang chờ HR duyệt. Bạn chấm công được sau khi được duyệt.' }
+  if (dev.status !== 'approved') return { error: 'Thiết bị này không được phép chấm công. Liên hệ HR.' }
+  if (!await saveLook(ctx, dev.id)) return { error: 'Không đọc được thông tin máy. Hãy tải lại trang.' }
+  if (!dev.look_ok) {
+    const twin = (await db().query(`SELECT (SELECT o.id ${TWIN_SQL}) AS id FROM clock_domain_device a WHERE a.id = $1`, [dev.id])).rows[0] as { id: string | null }
+    if (twin.id) {
+      await db().query("UPDATE clock_domain_device SET status = 'pending', reason = 'Máy giống máy của người khác' WHERE id = $1", [dev.id])
+      await notifyReviewers(`📱 ${e.display_name}: điện thoại giống máy của người khác`, 'Chờ duyệt ở Nhân sự & thiết bị', e.uuid)
+      return { error: 'Điện thoại này giống máy của người khác. Đã báo HR, HR duyệt xong bạn chấm được.' }
+    }
+    await db().query('UPDATE clock_domain_device SET look_ok = true WHERE id = $1', [dev.id])
+  }
+  return { dev }
 }
 async function issueDeviceCookie(ctx: Ctx, deviceRow: string) {
   const token = randomBytes(32).toString('hex')
@@ -313,6 +347,7 @@ async function status(ctx: Ctx) {
 async function registerDevice(ctx: Ctx) {
   const e = await actor(ctx), u = ua(ctx), cfg = await office(), b = ctx.data ?? {}
   if (!MOBILE_UA.test(u)) return msg(400, 'Hãy đăng ký thiết bị bằng điện thoại cá nhân của bạn.')
+  if ((await personRule(e.uuid, cfg)).wifiOnly) cfg.selfie_required = false // may have no camera
   if (cfg.selfie_required && !await consentGiven(e.uuid)) return msg(403, 'Bạn cần đồng ý thông báo thu thập ảnh trước')
   const deviceId = String(b.device_id ?? '')
   if (!DEVICE_ID_RE.test(deviceId)) return msg(400, 'Thiếu mã thiết bị. Hãy tải lại trang.')
@@ -334,6 +369,7 @@ async function registerDevice(ctx: Ctx) {
     'INSERT INTO clock_domain_device (employee_id, device_id, label, status, fp_hash, reason, photo) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id',
     [e.uuid, deviceId, deviceLabel(u, b.model), st, fpHashOf(b.fp), approvedCount > 0 ? reason : null, photo])).rows[0].id
   await issueDeviceCookie(ctx, id)
+  await saveLook(ctx, id)
   if (st === 'pending') await notifyReviewers(`📱 ${e.display_name} xin đổi thiết bị chấm công`, reason, e.uuid)
   return respond(201, { status: st, has_passkey: false })
 }
@@ -476,10 +512,11 @@ async function punch(ctx: Ctx) {
   let dev: DeviceRow | null = null, photo: Buffer | null = null, fpNow: string | null = null
   const flags = await dayFlags(e.uuid, b.type, mode)
   if (rule.wifiOnly && !cfg.quick_mode) {
+    const w = await wifiDevice(ctx, e)
+    if ('error' in w) return msg(403, w.error)
+    dev = w.dev
     flags.push('wifi_only')
-    // no key here, so a colleague's registered phone is the one sign that someone else may be punching: HR decides
-    const owner = await deviceByToken(ctx)
-    if (owner && owner.employee_id !== e.uuid) flags.push('other_device')
+    await db().query('UPDATE clock_domain_device SET last_seen = now() WHERE id = $1', [dev.id])
   }
   if (!quick) {
     // (2) the registered, approved phone proves itself with its passkey (Face ID / fingerprint)
@@ -505,6 +542,7 @@ async function punch(ctx: Ctx) {
     fpNow = fpHashOf(b.fp)
     if (dev.fp_hash && fpNow && dev.fp_hash !== fpNow) flags.push('fp_changed')
     if (!dev.fp_hash && fpNow) await db().query('UPDATE clock_domain_device SET fp_hash = $2 WHERE id = $1', [dev.id, fpNow])
+    await saveLook(ctx, dev.id)
     // (3) selfie taken live from the camera
     photo = readPhoto(b.photo)
     if (!photo && needSelfie) return msg(400, 'Cần ảnh selfie chụp từ camera')
@@ -637,6 +675,7 @@ async function devicesList(ctx: Ctx) {
     `SELECT a.id, a.employee_id, a.label, a.status, a.first_seen, a.last_seen, a.passkey_at, a.reason, a.photo IS NOT NULL AS has_photo, a.credential_id IS NOT NULL AS has_passkey,
        e.display_name AS full_name, e.employee_code,
        (SELECT o.label FROM clock_domain_device o WHERE o.employee_id = a.employee_id AND o.status = 'approved' AND o.id <> a.id LIMIT 1) AS current_label,
+       (SELECT oe.employee_code || ' · ' || oe.display_name ${TWIN_SQL}) AS twin,
        (SELECT v.ip FROM clock_domain_event v WHERE v.device_row = a.id ORDER BY v.id DESC LIMIT 1) AS last_ip,
        (SELECT count(*)::int FROM clock_domain_event v WHERE v.device_row = a.id) AS punches
      FROM clock_domain_device a JOIN people_domain_employee e ON e.uuid = a.employee_id ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
@@ -656,7 +695,7 @@ async function deviceDecide(ctx: Ctx) {
   if (!d) return msg(404, 'Không tìm thấy thiết bị')
   if (d.employee_id === me.uuid && me.rank !== 'ceo') return msg(403, 'Không tự duyệt thiết bị của mình. Hãy nhờ CEO.')
   await atomic(async () => {
-    await db().query('UPDATE clock_domain_device SET status = $2 WHERE id = $1', [d.id, st])
+    await db().query('UPDATE clock_domain_device SET status = $2, look_ok = $3 WHERE id = $1', [d.id, st, st === 'approved'])
     if (st === 'approved') await db().query("UPDATE clock_domain_device SET status = 'replaced' WHERE employee_id = $1 AND status = 'approved' AND id <> $2", [d.employee_id, d.id])
   })
   await audit({ employee: d.employee_id, action: 'device_' + st, json: { device: d.label }, reason: d.reason ?? '', by: me })

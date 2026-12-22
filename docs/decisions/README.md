@@ -241,6 +241,7 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0172 — Báo cáo là việc phải gửi Leader, lấy việc từ Quản lý Task](0172-reports-owed-to-leader-from-task-board.md) — Accepted 19/12; thay phần báo cáo của ADR-0170.
 - [ADR-0173 — To do trong Quản lý Task](0173-todo-view-in-task-board.md) — Accepted 19/12; việc nhỏ chỉ cần tích, Leader xem việc đã hoàn thành.
 - [ADR-0174 — Báo cáo Ads / Báo cáo Test là báo cáo chính](0174-ads-and-test-daily-report.md) — Accepted 19/12; ảnh + chữ mỗi ngày, cả Team đọc; ngày / tuần / tháng thành Báo cáo khác, không bắt buộc.
+- [ADR-0180 — Mã hình / PIN của máy; chấm wifi chỉ trên một điện thoại đã đăng ký](0180-screen-lock-key-and-one-phone-wifi-clock.md) — Accepted 22/12 (chưa lên web).
 - [ADR-0175 — Leader đọc báo cáo của cả Team trong một danh sách chung](0175-one-report-list-for-leaders.md) — Accepted 19/12; chia Chưa gửi / Đã gửi / Nghỉ, gộp Ads, Test và vị trí khác; nhắc được cả báo cáo không bắt buộc.
 - [ADR-0176 — Cộng chi phí và đơn Shopee vào bảng CPQC chính, tổng Team và xếp hạng](0176-shopee-in-cpqc-table.md) — Accepted 21/12; Shopee không có Sheet nên đơn Shopee luôn được cộng; không cộng ở khối GG.
 - [ADR-0177 — Góp ý & Báo lỗi](0177-feedback-and-bug-reports.md) — Accepted 22/12; mọi nhân sự gửi và xem, duyệt và xử lý theo hai quyền riêng.
