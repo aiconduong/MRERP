@@ -279,10 +279,10 @@ function ClockToday({ onLate }: { onLate?: () => void }) {
 
           {hiddenIp && !inApp && (
             <section role="alert" className={cx(CARD, 'grid gap-3 p-4')}>
-              <h3 className="m-0 text-[15px] font-semibold text-ink">{isIos() ? 'Tắt Chuyển tiếp bảo mật để chấm công' : 'Tắt VPN để chấm công'}</h3>
+              <h3 className="m-0 text-[15px] font-semibold text-ink">{isIos() ? 'Tắt ẩn địa chỉ IP để chấm công' : 'Tắt VPN để chấm công'}</h3>
               <p className="m-0 text-sm text-ink-2">Máy đang ẩn địa chỉ mạng nên không nhận ra wifi công ty.</p>
               <ol className="m-0 grid list-decimal gap-1.5 pl-5 text-sm text-ink">{(isIos()
-                ? ['Mở Cài đặt, bấm tên bạn ở trên cùng', 'iCloud → Chuyển tiếp bảo mật (Private Relay) → Tắt', 'Có 1.1.1.1 hoặc VPN thì tắt luôn']
+                ? ['Cài đặt → Wi-Fi, bấm chữ (i) cạnh wifi công ty', 'Tắt “Giới hạn theo dõi địa chỉ IP”', 'Có 1.1.1.1 hoặc VPN thì tắt luôn']
                 : ['Tắt app 1.1.1.1 hoặc VPN đang bật', 'Nối wifi công ty']).map(s => <li key={s}>{s}</li>)}</ol>
               <Button variant="primary" className="h-11 w-full" onClick={load}>Kiểm tra lại</Button>
             </section>
