@@ -120,3 +120,16 @@ Người dùng duyệt mockup `output/mockups/huy-don-nghi-20261218.html` ("Duy�
 - Nhân sự tự hủy đơn đã duyệt: báo người duyệt và HCNS theo dõi. Người khác hủy: báo nhân sự kèm lý do. Tự hủy đơn đang chờ: không báo ai.
 
 Schema: `schema/erp-leave-cancel.sql`. API: `GET` / `POST /api/v1/leave/requests/<id>/cancel/`. Mã: `leave_domain/cancel.ts`, `can_cancel_request` trong `access.ts`.
+
+## Bổ sung 22/12/2026: gửi nhanh khi đang trên đường
+
+Người dùng yêu cầu: đang đi đường gặp tắc thì xin đến muộn với ít lần bấm nhất.
+
+- Form mới mở ra điền sẵn ngày hôm nay (giờ Việt Nam), vẫn đổi được ngày.
+- Số phút điền sẵn: Đến muộn 20, Về sớm 30, Ra ngoài 15. Về sớm ít nhất 30 phút, Ra ngoài ít nhất 15 phút; máy chủ cũng kiểm (`least` trong `REQUEST_KINDS`).
+- Đến muộn chọn sẵn lý do "Tắc đường, hỏng xe".
+- Chấm công → Hôm nay có nút **Xin đến muộn** từ 7:30 đến trước 9:00 sáng (giờ Việt Nam) khi chưa chấm vào, mở thẳng form Đến muộn.
+- Ô Hành chính nhân sự lấy người và thứ tự từ bảng `leave_domain_hrfollower`; người đầu là mặc định. Hiện là MRE054 (mặc định) và MRE062. Người ngoài bảng vẫn giữ quyền HCNS và vẫn xem đơn cũ đang theo dõi. Bảng rỗng hoặc không ai còn hợp lệ thì hiện mọi HCNS như trước.
+- Sửa đơn cũ mà người theo dõi không còn trong ô thì chuyển sang người mặc định.
+
+Schema: `schema/erp-leave-hr-follower-list.sql`, chạy trước khi đổi backend.

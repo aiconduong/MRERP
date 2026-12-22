@@ -66,7 +66,7 @@ export async function LeaveRequestSerializer(leave_request: LeaveRequest, contex
 
 export interface LeaveRequestCreateData {
   approver_uuid?: string; hr_follower_uuid?: string; start_date: string; end_date: string; start_period: string; end_period: string; reason: string
-  /** one of REQUEST_KINDS; a time request (late / early / out) has late_minutes 1–480, a leave has null. */
+  /** one of REQUEST_KINDS; a time request (late / early / out) has late_minutes 1–480 (from `least` for early / out), a leave has null. */
   kind: RequestKind; late_minutes: number | null
 }
 
@@ -83,7 +83,7 @@ function createFields(data: any, errors: Errors): LeaveRequestCreateData {
   out.reason = charField(data, 'reason', errors, { minLength: 1, maxLength: 2000 })
   out.kind = choiceField(data, 'kind', errors, Object.keys(REQUEST_KINDS), { default: 'leave' })
   const kind = REQUEST_KINDS[out.kind as RequestKind]
-  out.late_minutes = kind?.minutes ? intField(data, 'late_minutes', errors, { min: 1, max: 480 }) ?? null : null
+  out.late_minutes = kind?.minutes ? intField(data, 'late_minutes', errors, { min: kind.least ?? 1, max: 480 }) ?? null : null
   if (kind?.period) { out.start_period = kind.period; out.end_period = kind.period }
   else if (kind?.minutes) { out.start_period = 'am'; out.end_period = 'pm' }
   return out as unknown as LeaveRequestCreateData

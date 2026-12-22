@@ -11,12 +11,12 @@ export const PERIOD_CHOICES: Record<string, string> = { am: 'Sáng', pm: 'Chiề
  *  only 'leave' is leave in Bảng công and phép. A time request ('late', 'early') is one day with minutes and never
  *  changes Bảng công: the day stays late / early whatever the answer. Add a kind here, in the schema CHECK and the form. */
 export type RequestKind = 'leave' | 'late' | 'early' | 'out' | 'remote'
-export const REQUEST_KINDS: Record<RequestKind, { noun: string; reviewed: string; minutes: string | null; period: 'am' | 'pm' | null; clash: string; many?: boolean; oneDay?: boolean }> = {
+export const REQUEST_KINDS: Record<RequestKind, { noun: string; reviewed: string; minutes: string | null; period: 'am' | 'pm' | null; clash: string; many?: boolean; oneDay?: boolean; least?: number }> = {
   leave: { noun: 'Đơn xin nghỉ', reviewed: 'Đơn nghỉ', minutes: null, period: null, clash: 'Khoảng nghỉ bị trùng với một đơn đang chờ hoặc đã duyệt.' },
   late: { noun: 'Đơn xin đi muộn', reviewed: 'Đơn xin đi muộn', minutes: 'muộn', period: 'am', clash: 'Ngày này đã có đơn xin đi muộn đang chờ hoặc đã duyệt.' },
-  early: { noun: 'Đơn xin về sớm', reviewed: 'Đơn xin về sớm', minutes: 'về sớm', period: 'pm', clash: 'Ngày này đã có đơn xin về sớm đang chờ hoặc đã duyệt.' },
+  early: { noun: 'Đơn xin về sớm', reviewed: 'Đơn xin về sớm', minutes: 'về sớm', least: 30, period: 'pm', clash: 'Ngày này đã có đơn xin về sớm đang chờ hoặc đã duyệt.' },
   // 18/12/2026: going out during the day, minutes away; several a day (user's choice), the whole day as its span
-  out: { noun: 'Đơn xin ra ngoài', reviewed: 'Đơn xin ra ngoài', minutes: 'ra ngoài', period: null, clash: '', many: true },
+  out: { noun: 'Đơn xin ra ngoài', reviewed: 'Đơn xin ra ngoài', minutes: 'ra ngoài', least: 15, period: null, clash: '', many: true },
   // ADR-0164: one day, or one half of it, working away from the office, only on a day the Leader opened (remote.ts); approved at once
   remote: { noun: 'Đơn làm remote', reviewed: 'Đơn làm remote', minutes: null, period: null, clash: 'Ngày này đã xác nhận làm remote.', oneDay: true },
 }

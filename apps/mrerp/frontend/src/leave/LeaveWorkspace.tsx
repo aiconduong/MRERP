@@ -54,13 +54,15 @@ const LATE_REASONS = ['Tắc đường, hỏng xe', 'Ốm, khám bệnh', 'Con �
 const EARLY_REASONS = ['Ốm, khám bệnh', 'Con ốm', 'Việc gia đình', 'Việc cá nhân', 'Khác'] as const
 const REMOTE_REASONS = ['Việc gia đình', 'Ốm nhẹ', 'Đi công tác', 'Thời tiết, đi lại', 'Khác'] as const
 const OUT_REASONS = ['Gặp khách, đối tác', 'Ngân hàng, giấy tờ', 'Ốm, khám bệnh', 'Việc gia đình', 'Việc cá nhân', 'Khác'] as const
-/** The kinds of the one form: switch label, dialog title, list badge, colours (user 17/12: nghỉ đỏ, muộn vàng, sớm xanh),
+// 22/12/2026 (user): someone stuck on the road sends the request in as few taps as possible, so a new form opens filled in.
+const dayNow = () => new Date().toLocaleDateString('sv', { timeZone: 'Asia/Ho_Chi_Minh' })
+/** `usual` = the reason and `preset` = the minutes filled in when the form opens; `least` = the fewest minutes (the server checks it too). The kinds of the one form: switch label, dialog title, list badge, colours (user 17/12: nghỉ đỏ, muộn vàng, sớm xanh),
  *  minutes label (time requests) and fixed half. `tone` = list badge, `tab` / `tabOn` = the switch segment idle / picked. */
-const KINDS: Record<Kind, { tab: string; title: string; badge: string; tone: string; idle: string; on: string; minutes: string | null; period: 'am' | 'pm' | null; today?: boolean; reasons: readonly string[] }> = {
+const KINDS: Record<Kind, { tab: string; title: string; badge: string; tone: string; idle: string; on: string; minutes: string | null; period: 'am' | 'pm' | null; today?: boolean; usual?: string; preset?: number; least?: number; reasons: readonly string[] }> = {
   leave: { tab: 'Nghỉ', title: 'Xin nghỉ', badge: 'Xin nghỉ', tone: 'bg-red-50 text-red-700', idle: 'bg-red-50/60 text-red-700/70 hover:text-red-700', on: 'bg-red-100 text-red-800 ring-1 ring-red-200 font-semibold', minutes: null, period: null, reasons: REASONS },
-  late: { tab: 'Đến muộn', title: 'Xin đi muộn', badge: 'Đi muộn', tone: 'bg-amber-50 text-amber-800', idle: 'bg-amber-50/60 text-amber-800/70 hover:text-amber-800', on: 'bg-amber-100 text-amber-900 ring-1 ring-amber-200 font-semibold', minutes: 'Muộn', period: 'am', reasons: LATE_REASONS },
-  early: { tab: 'Về sớm', title: 'Xin về sớm', badge: 'Về sớm', tone: 'bg-sky-50 text-sky-800', idle: 'bg-sky-50/60 text-sky-800/70 hover:text-sky-800', on: 'bg-sky-100 text-sky-900 ring-1 ring-sky-200 font-semibold', minutes: 'Sớm', period: 'pm', reasons: EARLY_REASONS },
-  out: { tab: 'Ra ngoài', title: 'Xin ra ngoài', badge: 'Ra ngoài', tone: 'bg-violet-50 text-violet-700', idle: 'bg-violet-50/60 text-violet-700/70 hover:text-violet-700', on: 'bg-violet-100 text-violet-800 ring-1 ring-violet-200 font-semibold', minutes: 'Ra ngoài', period: null, today: true, reasons: OUT_REASONS },
+  late: { tab: 'Đến muộn', title: 'Xin đi muộn', badge: 'Đi muộn', tone: 'bg-amber-50 text-amber-800', idle: 'bg-amber-50/60 text-amber-800/70 hover:text-amber-800', on: 'bg-amber-100 text-amber-900 ring-1 ring-amber-200 font-semibold', minutes: 'Muộn', period: 'am', usual: LATE_REASONS[0], preset: 20, reasons: LATE_REASONS },
+  early: { tab: 'Về sớm', title: 'Xin về sớm', badge: 'Về sớm', tone: 'bg-sky-50 text-sky-800', idle: 'bg-sky-50/60 text-sky-800/70 hover:text-sky-800', on: 'bg-sky-100 text-sky-900 ring-1 ring-sky-200 font-semibold', minutes: 'Sớm', period: 'pm', preset: 30, least: 30, reasons: EARLY_REASONS },
+  out: { tab: 'Ra ngoài', title: 'Xin ra ngoài', badge: 'Ra ngoài', tone: 'bg-violet-50 text-violet-700', idle: 'bg-violet-50/60 text-violet-700/70 hover:text-violet-700', on: 'bg-violet-100 text-violet-800 ring-1 ring-violet-200 font-semibold', minutes: 'Ra ngoài', period: null, today: true, preset: 15, least: 15, reasons: OUT_REASONS },
   remote: { tab: 'Remote', title: 'Làm remote', badge: 'Remote', tone: 'bg-teal-50 text-teal-800', idle: 'bg-teal-50/60 text-teal-800/70 hover:text-teal-800', on: 'bg-teal-100 text-teal-900 ring-1 ring-teal-200 font-semibold', minutes: null, period: null, reasons: REMOTE_REASONS },
 }
 // ADR-0164 Làm remote: the Leader opens days for a person first; only then does the person see the segment.
@@ -108,7 +110,7 @@ function splitReason(text: string, list: readonly string[] = REASONS): [string, 
 type Draft = { start_date: string; end_date: string; start_period: 'am' | 'pm'; end_period: 'am' | 'pm'; reason: string }
 const empty: Draft = { start_date: '', end_date: '', start_period: 'am', end_period: 'pm', reason: '' }
 
-export function LeaveWorkspace({ session, target, newAt = 0 }: { session: Session; target?: { uuid: string; revision: number } | null; newAt?: number }) {
+export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }: { session: Session; target?: { uuid: string; revision: number } | null; newAt?: number; newKind?: Kind }) {
   const caps = useMemo(() => new Set(session.capabilities ?? []), [session.capabilities])
   const canReview = caps.has('leave_domain.review_team_leave_request') || caps.has('leave_domain.review_leader_leave_request')
   const canBoard = caps.has('leave_domain.view_team_attendance_board')
@@ -215,11 +217,11 @@ export function LeaveWorkspace({ session, target, newAt = 0 }: { session: Sessio
   const people = [...new Map(base.map(r => [r.requester_code, r.requester_name || r.requester_code])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
   const review = view === 'review' || view === 'follow'
 
-  // "Xin nghỉ" pressed on Chấm công: open the form once the approvers are known
+  // "Xin nghỉ" / "Xin đến muộn" pressed on Chấm công: open the form once the approvers are known
   const [newDone, setNewDone] = useState(0)
-  useEffect(() => { if (newAt && newAt !== newDone && approvers) { setNewDone(newAt); openNew() } }, [newAt, newDone, approvers]) // eslint-disable-line react-hooks/exhaustive-deps
-  function openNew(start: Kind = 'leave') { setType(start); setArrive(''); setEditing(null); setTimeError(''); setHalf(false); setKind(''); setNote(''); setForm({ ...empty }); setApprover(approvers?.default_approver_uuid ?? ''); setHr(approvers?.default_hr_follower_uuid ?? '') }
-  function openEdit(l: LeaveRequest) { setType(kindOf(l)); setArrive(String(l.late_minutes ?? '')); setEditing(l); setTimeError(''); setHalf(l.start_date === l.end_date && l.start_period === l.end_period); { const [k, n] = splitReason(l.reason, KINDS[kindOf(l)].reasons); setKind(k); setNote(n) } setForm({ start_date: l.start_date, end_date: l.end_date, start_period: l.start_period, end_period: l.end_period, reason: l.reason }); setApprover(l.approver_uuid ?? approvers?.default_approver_uuid ?? ''); setHr(l.hr_follower_uuid ?? approvers?.default_hr_follower_uuid ?? '') }
+  useEffect(() => { if (newAt && newAt !== newDone && approvers) { setNewDone(newAt); openNew(newKind) } }, [newAt, newDone, approvers]) // eslint-disable-line react-hooks/exhaustive-deps
+  function openNew(start: Kind = 'leave') { const day = dayNow(); setType(start); setArrive(String(KINDS[start].preset ?? '')); setEditing(null); setTimeError(''); setHalf(false); setKind(KINDS[start].usual ?? ''); setNote(''); setForm({ ...empty, start_date: day, end_date: day }); setApprover(approvers?.default_approver_uuid ?? ''); setHr(approvers?.default_hr_follower_uuid ?? '') }
+  function openEdit(l: LeaveRequest) { setType(kindOf(l)); setArrive(String(l.late_minutes ?? '')); setEditing(l); setTimeError(''); setHalf(l.start_date === l.end_date && l.start_period === l.end_period); { const [k, n] = splitReason(l.reason, KINDS[kindOf(l)].reasons); setKind(k); setNote(n) } setForm({ start_date: l.start_date, end_date: l.end_date, start_period: l.start_period, end_period: l.end_period, reason: l.reason }); setApprover(l.approver_uuid ?? approvers?.default_approver_uuid ?? ''); setHr((approvers?.hr_followers?.some(a => a.uuid === l.hr_follower_uuid) ? l.hr_follower_uuid : approvers?.default_hr_follower_uuid) ?? '') }
   async function send(event: React.FormEvent) {
     event.preventDefault()
     if (!form) return
@@ -229,7 +231,7 @@ export function LeaveWorkspace({ session, target, newAt = 0 }: { session: Sessio
     if (!kind) { setTimeError('Chọn lý do.'); return }
     const reason = kind === 'Khác' ? note.trim() : note.trim() ? `${kind}: ${note.trim()}` : kind
     if (!reason) { setTimeError('Ghi lý do.'); return }
-    const payload = k.today ? { ...form, start_date: new Date().toLocaleDateString('sv'), end_date: new Date().toLocaleDateString('sv'), start_period: 'am' as const, end_period: 'pm' as const, reason, kind: type, late_minutes: Number(arrive) } : timed ? { ...form, end_date: form.start_date, start_period: k.period!, end_period: k.period!, reason, kind: type, late_minutes: Number(arrive) } : type === 'remote' ? { ...form, end_date: form.start_date, reason, kind: type } : { ...form, end_date: form.start_date, reason }
+    const payload = k.today ? { ...form, start_date: dayNow(), end_date: dayNow(), start_period: 'am' as const, end_period: 'pm' as const, reason, kind: type, late_minutes: Number(arrive) } : timed ? { ...form, end_date: form.start_date, start_period: k.period!, end_period: k.period!, reason, kind: type, late_minutes: Number(arrive) } : type === 'remote' ? { ...form, end_date: form.start_date, reason, kind: type } : { ...form, end_date: form.start_date, reason }
     setBusy(true)
     try {
       if (editing) await api.updateLeave(editing.uuid, { ...payload, approver_uuid: approver, hr_follower_uuid: hr, expected_version: editing.version })
@@ -391,7 +393,7 @@ export function LeaveWorkspace({ session, target, newAt = 0 }: { session: Sessio
       <form className="grid grid-cols-[minmax(0,1fr)] gap-4" onSubmit={send}>
         {!editing && <div className="[&>div]:flex [&>div]:w-full [&>div]:gap-1"><PressedTabs label="Loại đơn">
           {(Object.keys(KINDS) as Kind[]).filter(v => v !== 'remote' || openDays.length > 0).map(v => <button key={v} type="button" aria-pressed={type === v} disabled={busy}
-            onClick={() => { setType(v); setKind(''); setNote(''); setTimeError(''); if (v === 'remote') setForm(f => f && { ...f, start_date: openDays[0].date, end_date: openDays[0].date, ...span(openDays[0].period) }) }} className={cx('inline-flex h-full flex-1 cursor-pointer items-center justify-center rounded-md! px-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 max-sm:flex-auto max-sm:px-0.5! max-sm:text-xs', type === v ? KINDS[v].on : KINDS[v].idle)}>{KINDS[v].tab}</button>)}
+            onClick={() => { setType(v); setArrive(String(KINDS[v].preset ?? '')); setKind(KINDS[v].usual ?? ''); setNote(''); setTimeError(''); if (v === 'remote') setForm(f => f && { ...f, start_date: openDays[0].date, end_date: openDays[0].date, ...span(openDays[0].period) }); else if (type === 'remote') setForm(f => f && { ...f, start_date: dayNow(), end_date: dayNow(), ...span() }) }} className={cx('inline-flex h-full flex-1 cursor-pointer items-center justify-center rounded-md! px-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 max-sm:flex-auto max-sm:px-0.5! max-sm:text-xs', type === v ? KINDS[v].on : KINDS[v].idle)}>{KINDS[v].tab}</button>)}
         </PressedTabs></div>}
         <div className="grid grid-cols-2 gap-3">
           {type === 'remote' ? <><label className={fieldLabel}>Ngày<select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.start_date} onChange={e => { const v = e.target.value; setForm(f => f && { ...f, start_date: v, end_date: v, ...span(openDays.find(g => g.date === v)?.period) }) }}>
@@ -400,7 +402,7 @@ export function LeaveWorkspace({ session, target, newAt = 0 }: { session: Sessio
               {PARTS.filter(([p]) => { const only = openDays.find(g => g.date === form.start_date)?.period ?? 'all'; return only === 'all' || only === p }).map(([p, label]) => <option key={p} value={p}>{label}</option>)}</select></label></>
           : !KINDS[type].today && <label className={fieldLabel}>Ngày<input type="date" className={input} required disabled={busy} value={form.start_date} onChange={e => { const v = e.target.value; setTimeError(''); setForm(f => f && { ...f, start_date: v, end_date: v }) }} /></label>}
           {type === 'remote' ? null : KINDS[type].minutes
-            ? <label className={cx(fieldLabel, KINDS[type].today && 'col-span-2')}>{KINDS[type].minutes}<span className="relative"><input type="number" inputMode="numeric" min={1} max={480} step={1} placeholder="30" className={cx(input, 'pr-12')} required disabled={busy} value={arrive} onChange={e => { setArrive(e.target.value); setTimeError('') }} /><span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm font-normal text-ink-3">phút</span></span></label>
+            ? <label className={cx(fieldLabel, KINDS[type].today && 'col-span-2')}>{KINDS[type].minutes}<span className="relative"><input type="number" inputMode="numeric" min={KINDS[type].least ?? 1} max={480} step={1} placeholder={String(KINDS[type].preset)} className={cx(input, 'pr-12')} required disabled={busy} value={arrive} onChange={e => { setArrive(e.target.value); setTimeError('') }} /><span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm font-normal text-ink-3">phút</span></span></label>
             : <label className={fieldLabel}>Buổi<select className={cx(input, 'cursor-pointer')} disabled={busy} value={half ? form.start_period : 'all'}
                 onChange={e => { const v = e.target.value; setHalf(v !== 'all'); setForm(f => f && (v === 'all' ? { ...f, start_period: 'am', end_period: 'pm' } : { ...f, end_date: f.start_date, start_period: v as 'am' | 'pm', end_period: v as 'am' | 'pm' })) }}>
                 <option value="all">Cả ngày</option><option value="am">Buổi sáng</option><option value="pm">Buổi chiều</option></select></label>}
@@ -420,7 +422,7 @@ export function LeaveWorkspace({ session, target, newAt = 0 }: { session: Sessio
         </select></label>
         {approverError && <p role="alert" className="flex flex-wrap items-center gap-2 text-[13px] text-danger">{approverError}<Button size="xs" onClick={loadApprovers}>Thử lại</Button></p>}
         {approvers && !approvers.approvers.length && <p className="text-xs text-ink-3">Liên hệ HR để cấu hình người duyệt.</p>}
-        <div className="flex justify-end gap-2 border-t border-line pt-4"><Button disabled={busy} onClick={() => { setForm(null); setEditing(null) }}>Hủy</Button><Button type="submit" variant="primary" busy={busy} disabled={(type !== 'remote' && !approver) || (!!approvers?.hr_followers?.length && !hr)}>{editing ? 'Lưu' : type === 'remote' ? 'Xác nhận' : 'Gửi đơn'}</Button></div>
+        <div className="sticky bottom-0 z-[1] -mx-6 -mb-6 flex justify-end gap-2 border-t border-line bg-surface px-6 py-4 max-sm:-mx-4 max-sm:-mb-4 max-sm:px-4 max-sm:py-3 max-sm:[&>button]:h-11 max-sm:[&>button:last-child]:flex-1"><Button disabled={busy} onClick={() => { setForm(null); setEditing(null) }}>Hủy</Button><Button type="submit" variant="primary" busy={busy} disabled={(type !== 'remote' && !approver) || (!!approvers?.hr_followers?.length && !hr)}>{editing ? 'Lưu' : type === 'remote' ? 'Xác nhận' : 'Gửi đơn'}</Button></div>
       </form>
     </RewardDialog>}
 
