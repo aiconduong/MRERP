@@ -15,7 +15,7 @@ export type ClockStatus = {
     /** This person has an approved phone with a key, so this browser may prove it is that phone without HR (ADR-0154). */
     can_recover?: boolean
   }
-  wifi: { required: boolean; configured: boolean; ok: boolean; verified: boolean; ip: string | null; can_setup: boolean }
+  wifi: { required: boolean; configured: boolean; ok: boolean; verified: boolean; ip: string | null; can_setup: boolean; /** The phone hides its address (iCloud Private Relay, 1.1.1.1, VPN), so the office wifi cannot be recognised. */ hidden?: boolean }
   next: 'in' | 'out'; checked_in: boolean; last_out: string | null; flag_text: Record<string, string>; quick: boolean; selfie: boolean
   can_review: boolean; can_view_team: boolean
   exception: { wifi_only: true; until: string | null } | null
