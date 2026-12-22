@@ -197,7 +197,7 @@ function CreateGrantModal({ ownId, onClose, onCreated }: { ownId: string; onClos
   return (
     <Modal onClose={() => { if (!submitting) onClose() }} className="max-w-lg">
       <ModalHeader title="Cấp quyền riêng" onClose={() => { if (!submitting) onClose() }}/>
-      <form onSubmit={submit} className="grid gap-4 p-5">
+      <form onSubmit={submit} className="grid min-h-0 gap-4 overflow-y-auto p-5">
         {error && <Notice tone="danger">{error}</Notice>}
 
         <div className="grid gap-1.5 text-xs font-medium text-ink-2">
@@ -254,7 +254,7 @@ function CreateGrantModal({ ownId, onClose, onCreated }: { ownId: string; onClos
 
         <label className="grid gap-1.5 text-xs font-medium text-ink-2">
           <span>Ghi chú</span>
-          <textarea className={cx(control, 'h-auto min-h-[76px] resize-y py-2')} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Lý do cấp quyền…" disabled={submitting}/>
+          <textarea className={cx(control, 'h-auto max-h-[40dvh] min-h-[76px] resize-y py-2')} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Lý do cấp quyền…" disabled={submitting}/>
         </label>
 
         <div className="flex justify-end gap-2 pt-1">

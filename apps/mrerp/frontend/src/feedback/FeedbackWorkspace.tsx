@@ -369,7 +369,7 @@ function CreateFeedbackModal({
   return (
     <Modal onClose={() => void handleClose()} className="max-w-lg">
       <ModalHeader title="Gửi góp ý & báo lỗi" onClose={() => void handleClose()}/>
-      <form onSubmit={submit} className="grid gap-4 p-5">
+      <form onSubmit={submit} className="grid min-h-0 gap-4 overflow-y-auto p-5">
         {error && <Notice tone="danger">{error}</Notice>}
         <label className="grid gap-1.5 text-xs font-medium text-ink-2">
           <span>Loại</span>
@@ -381,7 +381,7 @@ function CreateFeedbackModal({
         <label className="grid gap-1.5 text-xs font-medium text-ink-2">
           <span>Mô tả</span>
           <textarea
-            className={cx(control, 'h-auto min-h-[140px] resize-y py-2')}
+            className={cx(control, 'h-auto max-h-[40dvh] min-h-[140px] resize-y py-2')}
             maxLength={5000}
             value={body}
             onChange={(e) => setBody(e.target.value)}
@@ -600,7 +600,7 @@ function FeedbackDetailView({
 
             <form onSubmit={submitComment} className={cx(surface, 'grid gap-3 p-4')}>
               <textarea
-                className={cx(control, 'h-auto min-h-[88px] resize-y py-2')}
+                className={cx(control, 'h-auto max-h-[40dvh] min-h-[88px] resize-y py-2')}
                 maxLength={5000}
                 value={commentText}
                 onChange={(e) => setCommentText(e.target.value)}
@@ -627,12 +627,12 @@ function FeedbackDetailView({
               e.preventDefault()
               if (rejectReason.trim()) void runAction('reject', rejectReason.trim())
             }}
-            className="grid gap-4 p-5"
+            className="grid min-h-0 gap-4 overflow-y-auto p-5"
           >
             <label className="grid gap-1.5 text-xs font-medium text-ink-2">
               <span>Lý do từ chối</span>
               <textarea
-                className={cx(control, 'h-auto min-h-[110px] resize-y py-2')}
+                className={cx(control, 'h-auto max-h-[40dvh] min-h-[110px] resize-y py-2')}
                 maxLength={5000}
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
