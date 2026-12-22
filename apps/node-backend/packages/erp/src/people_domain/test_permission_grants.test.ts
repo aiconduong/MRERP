@@ -47,7 +47,7 @@ describe('PersonalPermissionGrants & TechTitle', () => {
 
     // Staff cannot approve yet
     await t.client.login(ids.staff)
-    expect((await t.client.post(`/api/v1/feedback/${issue.uuid}/actions/`, { action: 'approve' })).status).toBe(403)
+    expect((await t.client.post(`/api/v1/feedback/${issue.uuid}/actions/`, { action: 'approve' })).status).toBe(404)
 
     // CEO grants review_feedback to staff
     await t.client.login(ids.ceo)
