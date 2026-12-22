@@ -6,6 +6,8 @@ import { CareerLog } from '../people/CareerLog'
 import { AppIcon } from '../components/AppIcon'
 import { Avatar, Badge, Button, buttonClass, Card, control, Notice, Segmented, Skeleton, surface } from '../ui/kit'
 import { cx } from '../ui/tw'
+import { useAvatarRemovedReason } from '../ui/avatarPhotos'
+import { AvatarEditor } from './AvatarEditor'
 import { Fact } from '../settings/ui'
 
 const label = 'grid gap-1.5 text-[13px] font-medium text-ink'
@@ -15,6 +17,8 @@ export function ProfileWorkspace({ session, onProfileUpdated }: { session: Sessi
   const [employee, setEmployee] = useState<Employee | null>(null)
   const [form, setForm] = useState({ display_name: '', date_of_birth: '', address: '', phone: '', email: '', bank_name: '', bank_account: '' })
   const [checked, setChecked] = useState(false)
+  const [editingAvatar, setEditingAvatar] = useState(false)
+  const avatarRemoved = useAvatarRemovedReason()
   const [tab, setTab] = useState<'info' | 'career'>('info')
   /** Mã QR ngân hàng (18/12/2026): one PNG/JPG up to 2 MB, sent as its own upload. */
   async function pickQr(file?: File) {
@@ -94,6 +98,8 @@ export function ProfileWorkspace({ session, onProfileUpdated }: { session: Sessi
     </div>}
     {error && <Notice tone="danger">{error}</Notice>}
     {message && <Notice tone="success">{message}</Notice>}
+    {avatarRemoved && <Notice tone="warning">HCNS đã gỡ ảnh đại diện của bạn: {avatarRemoved}</Notice>}
+    {editingAvatar && <AvatarEditor uuid={employee.uuid} initials={initials(employee)} onClose={() => setEditingAvatar(false)} onDone={(text) => { setEditingAvatar(false); setError(''); setMessage(text) }}/>}
     {!employee.profile_confirmed_at && <section className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-card border border-primary/30 bg-primary-transparent px-5 py-4" aria-label="Xác nhận hồ sơ">
       <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-white" aria-hidden="true"><AppIcon name="check" size={16}/></span>
       <div className="grid min-w-48 flex-1 gap-0.5"><strong className="text-[15px] font-semibold text-ink">Kiểm tra hồ sơ của bạn</strong><small className="text-[13px] text-ink-2">Sửa chỗ chưa đúng ở dưới rồi xác nhận.</small></div>
@@ -104,7 +110,8 @@ export function ProfileWorkspace({ session, onProfileUpdated }: { session: Sessi
     <section className={cx(surface, 'relative overflow-hidden')}>
       <div className="h-20 bg-[linear-gradient(120deg,var(--color-primary-transparent),var(--color-surface-2)_60%)] max-sm:h-14" aria-hidden="true"/>
       <div className="flex flex-wrap items-end gap-x-6 gap-y-4 px-6 pb-5 max-sm:px-4">
-        <div className="-mt-9 rounded-full ring-4 ring-surface"><Avatar name={initials(employee)} seed={employee.uuid ?? employee.employee_code} size={72}/></div>
+        <button type="button" aria-label="Đổi ảnh đại diện" title="Đổi ảnh đại diện" className="relative -mt-9 grid cursor-pointer rounded-full! ring-4 ring-surface outline-none focus-visible:shadow-ring" onClick={() => setEditingAvatar(true)}><Avatar name={initials(employee)} seed={employee.uuid ?? employee.employee_code} size={72}/>
+          <span aria-hidden="true" className="absolute -right-0.5 -bottom-0.5 grid size-7 place-items-center rounded-full bg-primary text-white ring-2 ring-surface"><AppIcon name="edit" size={13}/></span></button>
         <div className="grid min-w-0 flex-1 gap-0.5">
           <span className="text-xs font-medium tracking-[0.04em] text-ink-3 uppercase">Hồ sơ của tôi</span>
           <h2 className="truncate text-xl leading-tight font-semibold tracking-[-0.01em] text-ink">{employee.display_name || 'Chưa bổ sung họ tên'}</h2>

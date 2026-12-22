@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useState, type ButtonHTMLAttributes, type InputH
 import { createPortal } from 'react-dom'
 import { AppIcon } from '../components/AppIcon'
 import { cx } from './tw'
+import { useAvatarPhoto } from './avatarPhotos'
 
 /**
  * One kit for every rewritten screen (local Dreams + Tailwind branch). Depth, ink and lines come from the semantic
@@ -102,8 +103,12 @@ export function Badge({ tone = 'neutral', dot = true, children, className }: { t
 
 const avatarHues = [['#E0F2F1', '#0F766E'], ['#E0EAFF', '#3538CD'], ['#FCE7F6', '#C11574'], ['#FEF0C7', '#B54708'], ['#D1FADF', '#027A48'], ['#F4EBFF', '#6941C6'], ['#FFE4E8', '#C01048'], ['#E0F2FE', '#026AA2']]
 function hue(seed: string) { let h = 0; for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return avatarHues[h % avatarHues.length] }
+/** Initials, or the person's photo when `seed` is their uuid or staff code and they set one (ADR-0179). */
 export function Avatar({ name, seed, size = 32, ring }: { name: string; seed?: string; size?: number; ring?: boolean }) {
   const [bg, fg] = hue(seed || name)
+  const photo = useAvatarPhoto(seed)
+  const [broken, setBroken] = useState('')
+  if (photo && photo !== broken) return <img src={photo} alt="" aria-hidden="true" decoding="async" draggable={false} onError={() => setBroken(photo)} className={cx('inline-block shrink-0 rounded-full bg-surface-2 object-cover', ring && 'ring-2 ring-surface')} style={{ width: size, height: size }}/>
   return <span aria-hidden="true" className={cx('inline-grid shrink-0 place-items-center rounded-full bg-(--av-bg) font-semibold text-(--av-fg) dark:bg-[color-mix(in_srgb,var(--av-fg)_28%,transparent)] dark:text-[color-mix(in_srgb,var(--av-fg)_40%,white)]', ring && 'ring-2 ring-surface')} style={{ width: size, height: size, fontSize: Math.round(size * 0.36), ['--av-bg' as string]: bg, ['--av-fg' as string]: fg }}>{name}</span>
 }
 export function AvatarStack({ people, max = 4 }: { people: { name: string; seed: string }[]; max?: number }) {

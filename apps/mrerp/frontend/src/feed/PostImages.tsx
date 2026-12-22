@@ -53,7 +53,9 @@ function Viewer({ images, start, onClose }: { images: FeedAttachment[]; start: n
       <a href={file.download_url} className={cx(round, 'ml-auto')} aria-label="Tải ảnh về"><AppIcon name="download" size={18}/></a>
       <button type="button" className={round} aria-label="Đóng" autoFocus onClick={onClose}><AppIcon name="close" size={18}/></button>
     </div>
-    <div className="relative grid min-h-0 place-items-center px-14 pb-6 max-[600px]:px-2">
+    {/* The one row and column must be capped (minmax(0,1fr)): an auto row grows to the photo's own height, max-h-full then
+        means "as tall as the photo" and a big photo ran past the bottom of the screen (user 22/12/2026). */}
+    <div className="relative grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden px-14 pb-6 max-[600px]:px-2">
       <img src={file.download_url} alt={file.original_name} className="max-h-full max-w-full rounded-md object-contain shadow-2xl" onClick={(e) => e.stopPropagation()}/>
       {many && <><button type="button" className={cx(round, 'absolute left-3 top-1/2 -translate-y-1/2')} aria-label="Ảnh trước" onClick={(e) => { e.stopPropagation(); go(-1) }}><Arrow left/></button>
         <button type="button" className={cx(round, 'absolute right-3 top-1/2 -translate-y-1/2')} aria-label="Ảnh sau" onClick={(e) => { e.stopPropagation(); go(1) }}><Arrow/></button></>}
