@@ -1,12 +1,19 @@
 import type { ReactNode } from 'react'
 import { initials } from './ranking-utils'
 import { cx } from '../ui/tw'
+import { useAvatarPhoto } from '../ui/avatarPhotos'
 import { Avatar, buttonClass, Spinner, th } from '../ui/kit'
 
 /** User 04/12/2026: the ranking tabs share the Bảng tin look — a podium for the top three above the full table. */
 
-export function RankAvatar({ name, size = 'sm' }: { name: string; size?: 'sm' | 'lg' }) {
-  return <Avatar name={initials(name)} seed={name} size={size === 'lg' ? 52 : 32}/>
+export function RankAvatar({ name, seed, size = 'sm' }: { name: string; seed?: string; size?: 'sm' | 'lg' }) {
+  return <Avatar name={initials(name)} seed={seed || name} size={size === 'lg' ? 52 : 32}/>
+}
+
+/** The photo fills the medal ring; `key` is the person's uuid. */
+function PodiumFace({ uuid, name }: { uuid: string; name: string }) {
+  const photo = useAvatarPhoto(uuid)
+  return photo ? <img src={photo} alt="" className="size-full rounded-full object-cover"/> : <>{initials(name)}</>
 }
 
 export type PodiumEntry = { key: string; rank: number; name: string; team: string; value: ReactNode; label: string; mine: boolean; sub?: ReactNode }
@@ -28,7 +35,7 @@ export function Podium({ entries, title }: { entries: PodiumEntry[]; title: stri
       return <li key={entry.key} className={cx('row-start-1 grid min-w-0 justify-items-center gap-1.5 text-center', slot(place))} aria-label={`Hạng ${entry.rank}: ${entry.name}`}>
         <span className={cx('relative grid place-items-center rounded-full bg-surface font-semibold text-ink', place === 0 ? 'size-[72px] text-[20px] max-[760px]:size-14 max-[760px]:text-[16px]' : 'size-14 text-[16px] max-[760px]:size-11 max-[760px]:text-[13px]')}
           style={{ boxShadow: `0 0 0 3px ${color}, 0 6px 16px color-mix(in srgb, ${color} 30%, transparent)` }}>
-          {initials(entry.name)}
+          <PodiumFace uuid={entry.key} name={entry.name}/>
           <i className="absolute -bottom-1.5 grid size-5 place-items-center rounded-full text-[11px] font-bold text-white not-italic" style={{ background: color }}>{entry.rank}</i>
         </span>
         <strong className="mt-1 flex w-full min-w-0 items-center justify-center gap-1.5 text-[13.5px] font-semibold text-ink max-[760px]:text-[12px]"><span className="truncate">{entry.name}</span>{entry.mine && <em className="flex-none rounded-full bg-primary px-1.5 text-[10px] leading-[1.6] font-semibold text-(--on-primary,#fff) not-italic">Bạn</em>}</strong>

@@ -29,6 +29,7 @@ import { RequestsWorkspace } from './requests/RequestsWorkspace'
 import './crm/crm.css'
 import { CRMApp } from './crm/CRMApp'
 import type { Session } from './types'
+import { loadAvatarPhotos, refreshAvatarPhotos } from './ui/avatarPhotos'
 // ADR-0146: Ghi chú carries the Tiptap editor, so it loads only when opened.
 const DocsWorkspace = lazy(() => import('./docs/DocsWorkspace').then((m) => ({ default: m.DocsWorkspace })))
 const ClockMine = lazy(() => import('./clock/ClockMine').then((m) => ({ default: m.ClockMine })))
@@ -88,6 +89,12 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
   const [role, setRole] = useState<DeskRole>({ count: 0, owes: session.rank !== 'ceo', leads: session.rank === 'leader' || session.rank === 'ceo', reads: false })
   const countDue = () => { deskApi.role().then(setRole).catch(() => {}) }
   useEffect(countDue, [])
+  // ADR-0179: avatars of everyone, ERP and CRM alike; without them the initials stay.
+  useEffect(() => {
+    loadAvatarPhotos().catch(() => undefined)
+    document.addEventListener('visibilitychange', refreshAvatarPhotos)
+    return () => document.removeEventListener('visibilitychange', refreshAvatarPhotos)
+  }, [])
   const navButton = (key: typeof tab, icon: Parameters<typeof AppIcon>[0]['name'], label: string) =>
     <button key={key} type="button" title={rail ? label : undefined} className={`dx-nav-item relative flex w-full items-center gap-2 rounded-lg border-0 px-[10px] py-[7px] text-left text-sm font-medium transition-colors duration-150 ${tab === key ? 'bg-ink text-white shadow-xs dark:bg-surface-2 dark:text-ink dark:ring-1 dark:ring-line' : 'bg-transparent text-ink-2 hover:bg-surface-2 hover:text-ink'} ${rail ? 'justify-center px-0' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => go(key)}><AppIcon name={icon} size={18}/>{!rail && <span className="truncate">{label}</span>}{key === 'reports' && role.count > 0 && <span className={rail ? 'absolute top-1 right-1 size-2 rounded-full bg-danger' : 'ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white tabular-nums'} aria-label={`${role.count} báo cáo chưa gửi`}>{!rail && role.count}</span>}</button>
   const navTitle = (label: string) => rail ? <hr className="dx-nav-title mx-2 my-3 border-0 border-t border-line"/> : <p className="dx-nav-title mt-5 mb-1.5 px-[10px] text-[11px] font-semibold tracking-[0.06em] text-ink-3 uppercase first:mt-0">{label}</p>
@@ -123,7 +130,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
         {session.capabilities?.includes('people_domain.view_people_admin_panel') && navButton('admin', 'admin', 'Quản trị hệ thống')}
       </nav>
       {/* ADR-0135: the account card sits at the foot of the menu; it opens upward. */}
-      <div className="dx-user shrink-0 border-t border-border-color p-2"><UserMenu name={session.display_name} code={session.employee_code} onOpenProfile={() => go('profile')} onOpenSettings={() => go('settings')} onLogout={onLogout} /></div>
+      <div className="dx-user shrink-0 border-t border-border-color p-2"><UserMenu uuid={session.employee_uuid} name={session.display_name} code={session.employee_code} onOpenProfile={() => go('profile')} onOpenSettings={() => go('settings')} onLogout={onLogout} /></div>
     </aside>
     {navOpen && <button className="fixed inset-0 z-[65] border-0 bg-black/30 lg:hidden" aria-label="Đóng menu" onClick={() => setNavOpen(false)}/>}
     <header className={`dx-topbar sticky top-0 z-50 flex h-14 items-center gap-3 border-b border-line bg-surface/85 px-3 backdrop-blur-md backdrop-saturate-150 lg:top-3 lg:mt-3 lg:mr-3 lg:rounded-card lg:border lg:shadow-card ${rail ? 'lg:ml-[80px]' : 'lg:ml-[266px]'}`} inert={switchingPersona}>

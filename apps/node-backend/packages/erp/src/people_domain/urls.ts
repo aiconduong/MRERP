@@ -2,6 +2,7 @@
 // (config/urls.py include). Routes follow the router order: list, list-level actions, detail, detail actions.
 // Not ported: the format-suffix variants (<route>.json) the DefaultRouter also adds.
 import type { App } from '@mrerp/core'
+import { AvatarListView, AvatarTakeDownView, AvatarView, MyAvatarView } from './avatars.js'
 import { CRMPauseView } from './crm_pause.js'
 import { APIRootView, AccessViewSet, AdminMatrixViewSet, AuditViewSet, EmployeeViewSet, TeamViewSet } from './views.js'
 
@@ -17,6 +18,11 @@ export function register(app: App): void {
   app.mount(`${P}employees/me/change-password/`, EmployeeViewSet.change_password)
   app.mount(`${P}employees/me/confirm/`, EmployeeViewSet.confirm_profile)
   app.mount(`${P}employees/me/bank-qr/`, EmployeeViewSet.my_bank_qr)
+  // ADR-0179: ảnh đại diện
+  app.mount(`${P}avatars/`, AvatarListView)
+  app.mount(`${P}employees/me/avatar/`, MyAvatarView)
+  app.mount(`${P}employees/<pk>/avatar/`, AvatarView)
+  app.mount(`${P}employees/<pk>/avatar/take-down/`, AvatarTakeDownView)
   app.mount(`${P}employees/<pk>/`, EmployeeViewSet.detail)
   app.mount(`${P}employees/<pk>/account/handover/`, EmployeeViewSet.handover_account)
   app.mount(`${P}employees/<pk>/account/lock/`, EmployeeViewSet.lock_account)

@@ -104,7 +104,7 @@ export function CRMApp({ session, theme, onThemeChange, effect, onEffectChange, 
           <a href="/" title={crmRail ? 'Về MRERP' : undefined} className={`dx-nav-item flex w-full items-center gap-2 rounded-md px-[10px] py-[7px] text-sm font-medium text-gray-900 no-underline hover:bg-dark hover:text-white ${crmRail ? 'justify-center px-0' : ''}`}><AppIcon name="building" size={18}/>{!crmRail && <span className="truncate">Về MRERP</span>}</a>
           {compactWorkspace && !crmRail && historyPanel}
         </nav>
-        <div className="dx-user shrink-0 border-t border-border-color p-2"><UserMenu name={session.display_name} code={context ? roleNames[context.role] : session.employee_code} onOpenProfile={() => window.location.assign('/?workspace=profile')} onOpenSettings={() => window.location.assign('/?workspace=settings')} onLogout={onLogout}/></div>
+        <div className="dx-user shrink-0 border-t border-border-color p-2"><UserMenu uuid={session.employee_uuid} name={session.display_name} code={context ? roleNames[context.role] : session.employee_code} onOpenProfile={() => window.location.assign('/?workspace=profile')} onOpenSettings={() => window.location.assign('/?workspace=settings')} onLogout={onLogout}/></div>
       </aside>
       {reportNavOpen && <button className="fixed inset-0 z-[65] border-0 bg-black/30 lg:hidden" aria-label="Đóng menu" onClick={() => setReportNavOpen(false)}/>}
       <header className={`dx-topbar sticky top-0 z-50 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface/85 px-3 backdrop-blur-md backdrop-saturate-150 lg:top-3 lg:mt-3 lg:mr-3 lg:rounded-card lg:border lg:shadow-card ${crmRail ? 'lg:ml-[80px]' : 'lg:ml-[266px]'}`}>

@@ -89,7 +89,7 @@ export function DashboardWorkspace({ onNavigate }: { onNavigate: (target: Destin
         </div>
         <div className="grid gap-0.5 p-2">
           {data.general.company_posts.length === 0 ? <EmptyState icon="feed" title="Chưa có thông báo công ty" description="Bài viết phạm vi công ty sẽ xuất hiện tại đây."/> : data.general.company_posts.map((post) => <button key={post.uuid} className={row} onClick={() => onNavigate('feed')}>
-            <Avatar name={post.author_name.slice(0, 2).toUpperCase()} seed={post.author_name} size={32}/><span className="grid min-w-0 gap-0.5"><span className="flex flex-wrap items-center gap-1.5 text-xs text-ink-3">{post.is_official && <Badge tone="primary" dot={false}>Chính thức</Badge>}<span className="tabular-nums">{post.author_name} · {when(post.created_at)}</span></span><strong className="line-clamp-2 text-[13px] font-medium text-ink">{post.content || `Bài viết có ${post.attachment_count} file đính kèm`}</strong></span>
+            <Avatar name={post.author_name.slice(0, 2).toUpperCase()} seed={post.author_code || post.author_name} size={32}/><span className="grid min-w-0 gap-0.5"><span className="flex flex-wrap items-center gap-1.5 text-xs text-ink-3">{post.is_official && <Badge tone="primary" dot={false}>Chính thức</Badge>}<span className="tabular-nums">{post.author_name} · {when(post.created_at)}</span></span><strong className="line-clamp-2 text-[13px] font-medium text-ink">{post.content || `Bài viết có ${post.attachment_count} file đính kèm`}</strong></span>
           </button>)}
         </div>
       </section>
