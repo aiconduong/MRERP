@@ -13,6 +13,7 @@ import type { Employee } from '../people_domain/models.js'
 import { audit } from '../people_domain/services.js'
 import { require_capability } from '../people_domain/views.js'
 import { VIEW_REWARDS } from './capabilities.js'
+import { record_fund_entry } from './fund_ledger.js'
 import { ensure_mapping } from './serializers.js'
 
 /** Ready-made photos the screen ships in public/gifts/<id>.webp. */
@@ -33,11 +34,18 @@ type FundRow = Fund & { updated_by_name: string | null; keeper: Keeper | null; t
 
 const LEADS_BACKOFFICE = `SELECT 1 FROM people_domain_teamleadership l JOIN people_domain_team t ON t.uuid = l.team_id
   WHERE l.leader_id = $1 AND upper(t.code) = 'BACKOFFICE' LIMIT 1`
+const IS_DIRECTOR = `SELECT 1 FROM approval_domain_approvalposition WHERE employee_id = $1 AND position = 'director' LIMIT 1`
 
 export async function can_manage_funds(e: Employee): Promise<boolean> {
   if (e.rank === 'ceo') return true
   if (titles_of(e).some(title => title === HR || title === ACCOUNTANT) && await is_backoffice(e)) return true
-  return (await currentDb().query(LEADS_BACKOFFICE, [e.uuid])).rows.length > 0
+  if ((await currentDb().query(LEADS_BACKOFFICE, [e.uuid])).rows.length > 0) return true
+  return (await currentDb().query(IS_DIRECTOR, [e.uuid])).rows.length > 0
+}
+
+export async function is_fund_keeper(e: Pick<Employee, 'uuid' | 'employment_status'>): Promise<boolean> {
+  if (!['probation', 'official'].includes(e.employment_status)) return false
+  return (await currentDb().query('SELECT 1 FROM rewards_domain_fund WHERE keeper_id = $1 AND deleted_at IS NULL LIMIT 1', [e.uuid])).rows.length > 0
 }
 
 export { manager as fund_manager }
@@ -45,6 +53,18 @@ async function manager(request: Ctx): Promise<Employee> {
   const e = await get_actor_employee(request.user)
   await require_capability(request.user, VIEW_REWARDS)
   if (!await can_manage_funds(e)) throw permissionDenied('Bạn không có quyền xem quỹ.')
+  return e
+}
+
+/** Manager sees any fund; a keeper outside BackOffice sees only the funds they keep. */
+export async function fund_viewer(request: Ctx, fundUuid: string): Promise<Employee> {
+  const e = await get_actor_employee(request.user)
+  await require_capability(request.user, VIEW_REWARDS)
+  if (await can_manage_funds(e)) return e
+  if (!await is_fund_keeper(e)) throw permissionDenied('Bạn không có quyền xem quỹ.')
+  const row = (await currentDb().query<{ keeper_id: string | null }>('SELECT keeper_id FROM rewards_domain_fund WHERE uuid = $1 AND deleted_at IS NULL', [fundUuid])).rows[0]
+  if (!row) throw notFound()
+  if (row.keeper_id !== e.uuid) throw permissionDenied('Bạn không có quyền xem quỹ này.')
   return e
 }
 
@@ -110,10 +130,10 @@ async function DetailsInput(raw: unknown, old?: Details): Promise<Details> {
   return out
 }
 
-function FundInput(raw: unknown) {
+function FundInput(raw: unknown, allowNegative = false) {
   const data = ensure_mapping(raw), errors: Errors = {}
   const name = charField(data, 'name', errors, { maxLength: 120 })
-  const amount = intField(data, 'amount', errors, { min: 0, max: AMOUNT_MAX })
+  const amount = intField(data, 'amount', errors, { min: allowNegative ? -AMOUNT_MAX : 0, max: AMOUNT_MAX })
   const note = charField(data, 'note', errors, { maxLength: 1000, allowBlank: true, required: false }) ?? ''
   const photo = charField(data, 'photo', errors, { maxLength: 32, allowBlank: true, required: false }) ?? ''
   if (photo && !PHOTOS.has(photo)) errors.photo = ['Ảnh có sẵn không hợp lệ.']
@@ -136,8 +156,11 @@ async function with_photo<T>(request: Ctx, work: (file: StoredFile | null) => Pr
 
 export const FundsView = defineView({
   async get(request) {
-    await manager(request)
-    return (await currentDb().query<FundRow>(`${SELECT} ORDER BY f.created_at, f.uuid`)).rows.map(FundSerializer)
+    const e = await get_actor_employee(request.user)
+    await require_capability(request.user, VIEW_REWARDS)
+    if (await can_manage_funds(e)) return (await currentDb().query<FundRow>(`${SELECT} ORDER BY f.created_at, f.uuid`)).rows.map(FundSerializer)
+    if (await is_fund_keeper(e)) return (await currentDb().query<FundRow>(`${SELECT} AND f.keeper_id = $1 ORDER BY f.created_at, f.uuid`, [e.uuid])).rows.map(FundSerializer)
+    throw permissionDenied('Bạn không có quyền xem quỹ.')
   },
   async post(request) {
     const me = await manager(request), d = FundInput(request.data)
@@ -153,6 +176,9 @@ export const FundsView = defineView({
           [uuid, now(), d.name, d.amount, d.note, file ? '' : d.photo, file?.storage_key ?? '', file?.content_type ?? '', me.uuid,
             x.keeper_id, x.budget, x.max_spend, x.period, x.source, x.status, x.team_ids])).rows[0]
         await audit({ actor: request.user, action: 'rewards.fund.created', target: tagged(row), changes: { name: d.name, amount: d.amount } })
+        if (d.amount > 0) {
+          await record_fund_entry({ fund_uuid: uuid, delta: d.amount, balance_after: d.amount, kind: 'manual', note: 'Số tiền khi tạo quỹ', actor_id: me.uuid })
+        }
       })
       return respond(201, FundSerializer(await fund_row(uuid)))
     })
@@ -161,7 +187,7 @@ export const FundsView = defineView({
 
 export const FundDetailView = defineView({
   async patch(request) {
-    const me = await manager(request), d = FundInput(request.data), uuid = request.params.uuid
+    const me = await manager(request), d = FundInput(request.data, true), uuid = request.params.uuid
     return with_photo(request, async file => {
       const dropped = await atomic(async () => {
         const old = await locked(uuid)
@@ -181,6 +207,10 @@ export const FundDetailView = defineView({
         for (const k of ['name', 'amount', 'note', 'keeper_id', 'budget', 'max_spend', 'period', 'source', 'status', 'team_ids'] as const) if (String(old[k] ?? '') !== String(row[k] ?? '')) changes[k] = { from: old[k], to: row[k] }
         if (old.photo !== row.photo || old.photo_storage_key !== row.photo_storage_key) changes.photo = { changed: true }
         await audit({ actor: request.user, action: 'rewards.fund.updated', target: tagged(row), changes })
+        const oldAmount = Number(old.amount)
+        if (d.amount !== oldAmount) {
+          await record_fund_entry({ fund_uuid: uuid, delta: d.amount - oldAmount, balance_after: d.amount, kind: 'manual', note: 'Sửa số còn lại', actor_id: me.uuid })
+        }
         return old.photo_storage_key !== row.photo_storage_key ? old.photo_storage_key : ''
       })
       if (dropped) await delete_stored_file(dropped)
@@ -212,7 +242,7 @@ export const FundOptionsView = defineView({
 
 export const FundPhotoView = defineView({
   async get(request) {
-    await manager(request)
+    await fund_viewer(request, request.params.uuid)
     const row = await fund_row(request.params.uuid)
     if (!row?.photo_storage_key) throw notFound()
     try { return await protected_file_response(row.photo_storage_key, 'quy', row.photo_content_type) }

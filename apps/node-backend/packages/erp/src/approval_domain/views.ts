@@ -517,7 +517,7 @@ export const PositionsView = defineView({
     const v = PositionsSerializer.validate(ctx.data)
     await services.set_positions({
       user: user_of(ctx), treasurers: v.treasurers ?? null, payment_accountant: v.payment_accountant ?? null, chief_accountant: v.chief_accountant ?? null,
-      assistants: v.assistants ?? null, general_accountant: v.general_accountant ?? null, purchase_head: v.purchase_head ?? null,
+      assistants: v.assistants ?? null, general_accountant: v.general_accountant ?? null, purchase_head: v.purchase_head ?? null, director: v.director ?? null,
     })
     return positions_view(user_of(ctx))
   },

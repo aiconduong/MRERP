@@ -207,6 +207,7 @@ export async function positions_view(_user: User | null = null) {
     chief_accountant: (holders.chief_accountant.length ? holders.chief_accountant : [null])[0], assistants: holders.ceo_assistant,
     general_accountant: (holders.general_accountant.length ? holders.general_accountant : [null])[0],
     purchase_head: (holders.purchase_head.length ? holders.purchase_head : [null])[0],
+    director: (holders.director.length ? holders.director : [null])[0],
     ceo: (await employees_in(await access.ceo_ids())).map(person),
     candidates: candidates.map(person),
     accountant_candidates: candidates.filter(e => e.job_title === ACCOUNTANT).map(person),
@@ -341,10 +342,11 @@ export const PositionsSerializer = {
     put(out, 'assistants', uuidList(data, 'assistants', errors, { required: false }))
     put(out, 'general_accountant', uuidField(data, 'general_accountant', errors, { allowNull: true, required: false }))
     put(out, 'purchase_head', uuidField(data, 'purchase_head', errors, { allowNull: true, required: false }))
+    put(out, 'director', uuidField(data, 'director', errors, { allowNull: true, required: false }))
     raise(errors)
     return out as {
       treasurers?: string[]; payment_accountant: string | null; chief_accountant: string | null; assistants?: string[]
-      general_accountant?: string | null; purchase_head?: string | null
+      general_accountant?: string | null; purchase_head?: string | null; director?: string | null
     }
   },
 }

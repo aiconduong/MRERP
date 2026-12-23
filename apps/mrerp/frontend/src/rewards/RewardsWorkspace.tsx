@@ -86,7 +86,7 @@ export function RewardsWorkspace({session}:{session:Session;reviewTarget?:number
       </div>}
     </div>
     {tab==='ranking'&&<CompanyLeaderboard viewer={session.employee_uuid} limit={rankLimit(session)}/>}
-    {tab==='funds'&&funds&&<FundBoard/>}
+    {tab==='funds'&&funds&&<FundBoard manage={!!wallet.manages_funds}/>}
     {tab==='gifts'&&<>
       {error&&<Notice><span className="flex flex-wrap items-center justify-between gap-2">{error}<Button size="xs" variant="danger-soft" onClick={()=>void load()}>Tải lại</Button></span></Notice>}{success&&<Notice tone="success">{success}</Notice>}
       {loading?<div className={cx(surface,'grid gap-4 p-5')} role="status"><span className="sr-only">Đang tải phần thưởng…</span><Skeleton className="h-6 w-40"/><div className="grid grid-cols-3 gap-4 max-[1060px]:grid-cols-2">{[0,1,2].map(k=><Skeleton key={k} className="h-56 rounded-card"/>)}</div></div>:<>

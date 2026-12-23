@@ -7,7 +7,7 @@ import { cx } from '../ui/tw'
 import { errorText } from './format'
 import { pick } from './ui'
 
-type Draft = { treasurers: string[]; payment_accountant: string; chief_accountant: string; assistants: string[]; general_accountant: string; purchase_head: string }
+type Draft = { treasurers: string[]; payment_accountant: string; chief_accountant: string; assistants: string[]; general_accountant: string; purchase_head: string; director: string }
 
 const select = cx(control, 'cursor-pointer pr-8')
 
@@ -37,7 +37,7 @@ export const Fixed = ({ children, lock = true }: { children: ReactNode; lock?: b
 export function RequestSettings({ canDelegate }: { canDelegate: boolean }) {
   const [positions, setPositions] = useState<ApprovalPositions | null>(null)
   const [types, setTypes] = useState<ApprovalResourceType[]>([])
-  const [draft, setDraft] = useState<Draft>({ treasurers: [], payment_accountant: '', chief_accountant: '', assistants: [], general_accountant: '', purchase_head: '' })
+  const [draft, setDraft] = useState<Draft>({ treasurers: [], payment_accountant: '', chief_accountant: '', assistants: [], general_accountant: '', purchase_head: '', director: '' })
   const [categories, setCategories] = useState<ApprovalCategory[]>([])
   const [newCategory, setNewCategory] = useState('')
   const [newBuyer, setNewBuyer] = useState('')
@@ -50,7 +50,7 @@ export function RequestSettings({ canDelegate }: { canDelegate: boolean }) {
   function adopt(next: ApprovalPositions) {
     setPositions(next)
     setDraft({ treasurers: next.treasurers.map(p => p.uuid), payment_accountant: next.payment_accountant?.uuid ?? '', chief_accountant: next.chief_accountant?.uuid ?? '', assistants: next.assistants.map(p => p.uuid),
-      general_accountant: next.general_accountant?.uuid ?? '', purchase_head: next.purchase_head?.uuid ?? '' })
+      general_accountant: next.general_accountant?.uuid ?? '', purchase_head: next.purchase_head?.uuid ?? '', director: next.director?.uuid ?? '' })
   }
   useEffect(() => {
     Promise.all([api.approvalPositions(), api.approvalResourceTypes(), api.approvalCategories()])
@@ -64,14 +64,14 @@ export function RequestSettings({ canDelegate }: { canDelegate: boolean }) {
   }
   if (!positions) return error ? <Notice>{error}</Notice> : <div role="status" className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]"><span className="sr-only">Đang tải…</span><Skeleton className="h-[460px] rounded-card"/><Skeleton className="h-[260px] rounded-card"/></div>
 
-  const personSelect = (key: 'purchase_head') => <select className={select} value={draft[key]} onChange={e => setDraft({ ...draft, [key]: e.target.value })}>
+  const personSelect = (key: 'purchase_head' | 'director') => <select className={select} value={draft[key]} onChange={e => setDraft({ ...draft, [key]: e.target.value })}>
     <option value="">— Chưa gán —</option>{positions.candidates.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}</select>
   const accountantSelect = (key: 'payment_accountant' | 'chief_accountant' | 'general_accountant') => <select className={select} value={draft[key]} onChange={e => setDraft({ ...draft, [key]: e.target.value })}>
     <option value="">— Chưa gán —</option>{positions.accountant_candidates.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}</select>
   const named = new Map<string, string>([...positions.treasurers.map(p => [p.uuid, 'Thủ quỹ'] as [string, string]), ...(positions.payment_accountant ? [[positions.payment_accountant.uuid, 'Kế toán thanh toán'] as [string, string]] : []), ...(positions.chief_accountant ? [[positions.chief_accountant.uuid, 'Kế toán trưởng'] as [string, string]] : []), ...positions.assistants.map(p => [p.uuid, 'Trợ lý'] as [string, string])])
   const ceoIds = new Set(positions.ceo.map(c => c.uuid))
   const delegateOptions = [...positions.candidates.filter(c => named.has(c.uuid)), ...positions.candidates.filter(c => !named.has(c.uuid) && !ceoIds.has(c.uuid))]
-  const save = () => act(async () => adopt(await api.saveApprovalPositions({ treasurers: draft.treasurers, payment_accountant: draft.payment_accountant || null, chief_accountant: draft.chief_accountant || null, assistants: draft.assistants, general_accountant: draft.general_accountant || null, purchase_head: draft.purchase_head || null })), 'Đã lưu người duyệt.')
+  const save = () => act(async () => adopt(await api.saveApprovalPositions({ treasurers: draft.treasurers, payment_accountant: draft.payment_accountant || null, chief_accountant: draft.chief_accountant || null, assistants: draft.assistants, general_accountant: draft.general_accountant || null, purchase_head: draft.purchase_head || null, director: draft.director || null })), 'Đã lưu người duyệt.')
   return <div className="grid gap-4">
     {message && <Notice tone="success" onClose={() => setMessage('')}>{message}</Notice>}
     {error && <Notice onClose={() => setError('')}>{error}</Notice>}
@@ -86,6 +86,7 @@ export function RequestSettings({ canDelegate }: { canDelegate: boolean }) {
           <Line label="Kế toán trưởng">{accountantSelect('chief_accountant')}</Line>
           <Line label="Trợ lý"><MultiPick label="Thêm Trợ lý" value={draft.assistants} options={positions.candidates} onChange={v => setDraft({ ...draft, assistants: v })}/></Line>
           <Line label="CEO"><Fixed lock={false}>{positions.ceo.map(c => `${c.name} · ${c.code}`).join(', ') || 'Chưa có CEO'}</Fixed></Line>
+          <Line label="Sếp duyệt">{personSelect('director')}</Line>
           <Line label="Thủ quỹ"><MultiPick label="Thêm Thủ quỹ" value={draft.treasurers} options={positions.candidates} max={2} onChange={v => setDraft({ ...draft, treasurers: v })}/></Line>
         </Card>
         <Card title="Nhóm hàng và người mua" description="Nhận Duyệt chủ trương và gửi báo giá." flush>
