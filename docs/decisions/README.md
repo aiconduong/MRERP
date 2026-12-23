@@ -246,6 +246,7 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0176 — Cộng chi phí và đơn Shopee vào bảng CPQC chính, tổng Team và xếp hạng](0176-shopee-in-cpqc-table.md) — Accepted 21/12; Shopee không có Sheet nên đơn Shopee luôn được cộng; không cộng ở khối GG.
 - [ADR-0179 — Ảnh đại diện của nhân sự](0179-employee-avatar.md) — Accepted 22/12; cắt về 400 × 400, chặn ảnh tối hoặc một màu, HCNS gỡ ảnh sai quy định kèm lý do.
 - [ADR-0181: Màn hình khi mở app](0181-start-screen.md) — Accepted 22/12/2026.
+- [ADR-0184 — Thông báo ERP hiện ngoài màn hình khoá điện thoại](0184-phone-push-notifications.md) — Accepted 23/12.
 - [ADR-0182 — Team không có Leader thì Trưởng nhóm duyệt đơn](0182-captain-decides-when-team-has-no-leader.md)
 - [ADR-0171 — Tiền phạt đi muộn tự cộng vào Quỹ trà sữa](0171-late-fines-into-milk-tea-fund.md) — Accepted 19/12 (lần 1–2 không phạt, lần 3 là 80.000đ, mỗi lần sau gấp đôi tới lần 10; tự cộng ngày 1 tháng sau, chỉ vào Quỹ trà sữa; thêm sẵn Quỹ sinh nhật và Quỹ du lịch 0đ).
 - [ADR-0140 — Chuyển backend ERP và CRM sang Node.js](0140-backend-nodejs.md) — Accepted 05/12 (Node 22 + TypeScript, Fastify, Drizzle, BullMQ; giữ nguyên API; lên prod từng đợt sau khi so khớp; tạm dừng tính năng mới).

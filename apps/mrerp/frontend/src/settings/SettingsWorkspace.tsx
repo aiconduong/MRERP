@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
+import type { Push } from '../push/push'
+import { PushSettings } from '../push/PushSettings'
 import type { PersonalPreferences, Session } from '../types'
 import { Badge, Card, EmptyState, Notice, Skeleton, surface } from '../ui/kit'
 import { cx } from '../ui/tw'
@@ -10,7 +12,7 @@ const mandatoryLabels: Record<string, string> = {
   account: 'Tài khoản', security: 'Bảo mật', task: 'Quản lý Task', leave: 'Nghỉ phép', recruitment: 'Tuyển dụng',
 }
 
-export function SettingsWorkspace({ session }: { session: Session }) {
+export function SettingsWorkspace({ session, push }: { session: Session; push: Push }) {
   const [preferences, setPreferences] = useState<PersonalPreferences | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -57,6 +59,7 @@ export function SettingsWorkspace({ session }: { session: Session }) {
     {error && <Notice tone="danger">{error}</Notice>}
     {saved && <Notice tone="success">Đã lưu cài đặt thông báo.</Notice>}
     <div className="grid items-start gap-5 lg:grid-cols-2">
+      <PushSettings push={push}/>
       <Card title="Thông báo xã hội" description="Áp dụng cho tương tác Bảng tin và lời ghi nhận mới." actions={<span className="grid size-8 place-items-center rounded-lg bg-primary-transparent text-primary"><AppIcon name="bell" size={16}/></span>} bodyClassName="grid gap-4">
         <label className="relative flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-line p-4 transition-colors hover:border-line-2 hover:bg-surface-2 has-[:focus-visible]:border-primary has-[:focus-visible]:shadow-ring">
           <span className="grid min-w-0 gap-1"><strong className="text-sm font-semibold text-ink">Nhận thông báo xã hội</strong><small className="text-[13px] text-ink-3">Tắt để giảm reaction, comment và Recognition trong Trung tâm thông báo.</small></span>
