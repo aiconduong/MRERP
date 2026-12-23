@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Modal, ModalHeader } from '../taskboard/shared'
 import { Button, toast } from '../ui/kit'
 import type { Attachment } from './api'
@@ -84,50 +84,76 @@ export function ImagePicker({
   onAdd,
   onRemove,
   disabled,
+  action,
 }: {
   items: PendingImage[]
   onAdd: (files: FileList | File[]) => void
   onRemove: (id: string) => void
   disabled?: boolean
+  action?: ReactNode
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
 
+  const previews = items.length > 0 && (
+    <div className="flex flex-wrap gap-2">
+      {items.map((item) => (
+        <div key={item.id} className="relative size-16 overflow-hidden rounded-lg border border-line bg-surface-2">
+          <img src={item.url} alt={item.file.name} className="size-full object-cover"/>
+          <button
+            type="button"
+            aria-label={`Xóa ảnh ${item.file.name}`}
+            disabled={disabled}
+            onClick={() => onRemove(item.id)}
+            className="absolute top-0.5 right-0.5 grid size-5 cursor-pointer place-items-center rounded-full bg-black/70 text-[11px] leading-none text-white hover:bg-black disabled:opacity-50"
+          >
+            ✕
+          </button>
+        </div>
+      ))}
+    </div>
+  )
+
   return (
     <div className="grid gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif"
-          multiple
-          className="hidden"
-          onChange={(e) => {
-            if (e.target.files?.length) onAdd(e.target.files)
-            e.target.value = ''
-          }}
-        />
-        <Button size="xs" variant="secondary" icon="paperclip" disabled={disabled} onClick={() => inputRef.current?.click()}>
-          Thêm ảnh
-        </Button>
-        <span className="text-[11px] text-ink-3">Dán ảnh bằng Ctrl+V · tối đa 5 ảnh, mỗi ảnh 5 MB</span>
-      </div>
-      {items.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {items.map((item) => (
-            <div key={item.id} className="relative size-16 overflow-hidden rounded-lg border border-line bg-surface-2">
-              <img src={item.url} alt={item.file.name} className="size-full object-cover"/>
-              <button
-                type="button"
-                aria-label={`Xóa ảnh ${item.file.name}`}
-                disabled={disabled}
-                onClick={() => onRemove(item.id)}
-                className="absolute top-0.5 right-0.5 grid size-5 cursor-pointer place-items-center rounded-full bg-black/70 text-[11px] leading-none text-white hover:bg-black disabled:opacity-50"
-              >
-                ✕
-              </button>
-            </div>
-          ))}
-        </div>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) onAdd(e.target.files)
+          e.target.value = ''
+        }}
+      />
+      {action ? (
+        <>
+          {previews}
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="paperclip"
+              square
+              aria-label="Thêm ảnh"
+              title="Thêm ảnh"
+              disabled={disabled}
+              onClick={() => inputRef.current?.click()}
+            />
+            <span className="hidden sm:inline text-[11px] text-ink-3">Ctrl+V để dán · tối đa 5 ảnh, 5 MB</span>
+            <div className="ml-auto shrink-0">{action}</div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="xs" variant="secondary" icon="paperclip" disabled={disabled} onClick={() => inputRef.current?.click()}>
+              Thêm ảnh
+            </Button>
+            <span className="text-[11px] text-ink-3">Dán ảnh bằng Ctrl+V · tối đa 5 ảnh, mỗi ảnh 5 MB</span>
+          </div>
+          {previews}
+        </>
       )}
     </div>
   )

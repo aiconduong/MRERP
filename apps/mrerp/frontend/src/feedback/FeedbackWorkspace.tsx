@@ -594,12 +594,12 @@ function FeedbackDetailView({
               onBlur={(e) => {
                 if (e.relatedTarget && !commentBoxRef.current?.contains(e.relatedTarget as Node)) setCommentFocused(false)
               }}
-              className={cx(surface, 'grid gap-3 p-3 sm:p-4')}
+              className={cx(surface, 'overflow-hidden transition-[border-color,box-shadow] focus-within:border-primary focus-within:shadow-ring')}
             >
               <textarea
                 ref={commentRef}
                 rows={commentExpanded ? 3 : 1}
-                className={cx(control, 'h-auto max-h-[40dvh] resize-y py-2.5', commentExpanded ? 'min-h-[88px]' : 'min-h-[44px]')}
+                className={cx('block w-full max-h-[40dvh] resize-y rounded-none! border-0! bg-transparent! px-3 py-2.5 text-sm text-ink outline-none! placeholder:text-ink-3 disabled:text-ink-3 sm:px-4', commentExpanded ? 'min-h-[88px]' : 'min-h-[44px]')}
                 maxLength={5000}
                 value={commentText}
                 onChange={(e) => setCommentText(e.target.value)}
@@ -608,14 +608,15 @@ function FeedbackDetailView({
                 disabled={commenting}
               />
               {commentExpanded && (
-                <>
-                  <ImagePicker items={commentImages.items} onAdd={commentImages.addFiles} onRemove={commentImages.remove} disabled={commenting}/>
-                  <div className="flex justify-end">
-                    <Button type="submit" variant="primary" size="sm" busy={commenting} disabled={(!commentText.trim() && commentImages.items.length === 0) || commenting}>
-                      Bình luận
-                    </Button>
-                  </div>
-                </>
+                <div className="border-t border-line px-3 py-2 sm:px-4">
+                  <ImagePicker
+                    items={commentImages.items}
+                    onAdd={commentImages.addFiles}
+                    onRemove={commentImages.remove}
+                    disabled={commenting}
+                    action={<Button type="submit" variant="primary" size="sm" busy={commenting} disabled={(!commentText.trim() && commentImages.items.length === 0) || commenting}>Bình luận</Button>}
+                  />
+                </div>
               )}
             </form>
 
