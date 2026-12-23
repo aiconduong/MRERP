@@ -4,6 +4,7 @@ import { toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { errorText, tb } from './api'
 import { Avatar, EmojiIcon, ImageViewer, INP, PRIORITY_ICONS, STATUSES, SECTION, Svg, fileIcon, formatDue, formatFileSize, parseDate, parseSchema, priorityInfo, statusInfo, timeAgo, useConfirm, useEscapeLayer, vnIncludes } from './shared'
+import { StepProgress, Steps, withStep, type StepChange } from './steps'
 import { TaskModal, type PickedAssignee, type TaskForm } from './TaskModal'
 import type { TbPerson, TbTask, TbTaskDetail } from './types'
 
@@ -57,6 +58,9 @@ export function TaskDetail({ taskId, people, currentUserId, currentUserName, isA
   const fileRef = useRef<HTMLInputElement | null>(null)
   const commentRef = useRef<HTMLTextAreaElement | null>(null)
   const submitting = useRef(false)
+  // Steps are saved one after another; the answer shown is the last one's, so quick ticks never flicker back.
+  const stepQueue = useRef(Promise.resolve())
+  const stepsWaiting = useRef(0)
   const [confirm, confirmDialog] = useConfirm()
 
   const load = useCallback(async () => {
@@ -73,6 +77,17 @@ export function TaskDetail({ taskId, people, currentUserId, currentUserName, isA
 
   const apply = (next: TbTaskDetail | undefined) => { if (next) { setTask(next); onUpdate(next) } else void load() }
 
+  function saveStep(change: StepChange) {
+    if (!task) return
+    setTask({ ...task, steps: withStep(task.steps ?? [], change) })
+    stepsWaiting.current++
+    stepQueue.current = stepQueue.current.then(async () => {
+      try {
+        const next = await tb.saveStep(task.id, change)
+        if (--stepsWaiting.current === 0) apply(next)
+      } catch (reason) { stepsWaiting.current--; toast(errorText(reason, 'Chưa lưu được bước'), 'danger'); await load() }
+    })
+  }
   async function updateStatus(status: string) {
     if (!task || status === task.status) return
     if (!await confirm(`Đổi trạng thái sang "${statusInfo(status).label}"?`)) return
@@ -176,6 +191,8 @@ export function TaskDetail({ taskId, people, currentUserId, currentUserName, isA
 
   const isCreator = task.created_by === currentUserId
   const canManage = isCreator || isAdmin
+  const works = canManage || !!task.assignees?.some((a) => a.user_id === currentUserId)
+  const steps = task.steps ?? []
   const canApprove = task.status === 'review' && (isAdmin || task.group_my_role === 'owner')
   const pri = priorityInfo(task.priority)
   const st = statusInfo(task.status)
@@ -241,6 +258,11 @@ export function TaskDetail({ taskId, people, currentUserId, currentUserName, isA
           {task.group_name && <div><p className="mb-0.5 text-xs text-ink-3">Nhóm tác vụ</p><p className="truncate font-medium text-ink"><EmojiIcon value={task.group_icon} size={14}/> {task.group_name}</p></div>}
           {task.type_name && <div><p className="mb-0.5 text-xs text-ink-3">Phân loại</p><p className="truncate font-medium" style={{ color: task.type_color || undefined }}><EmojiIcon value={task.type_icon} size={14} fallback="📌"/> {task.type_name}</p></div>}
         </div>
+
+        {(works || steps.length > 0) && <Section title="Các bước">
+          <StepProgress steps={steps} className="mb-1.5"/>
+          <Steps steps={steps} edit={works} tick={works} onSave={saveStep} className=""/>
+        </Section>}
 
         {task.description && <Section title="Mô tả"><p className="text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-ink">{task.description}</p></Section>}
 

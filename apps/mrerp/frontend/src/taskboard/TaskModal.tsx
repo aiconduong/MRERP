@@ -3,9 +3,10 @@ import { toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { tb } from './api'
 import { Avatar, INP, LABEL, Modal, ModalHeader, PRIORITIES, PRIORITY_ICONS, STATUSES, fieldOptions, iconText, parseSchema, vnIncludes } from './shared'
+import { Steps, withStep, type TodoStep } from './steps'
 import type { TbAssignee, TbField, TbGroup, TbPerson, TbTask, TbType } from './types'
 
-export type TaskForm = { title: string; description: string; priority: string; due_date: string; status: string; group_id: string; type_id: string; custom_fields: Record<string, unknown> }
+export type TaskForm = { title: string; description: string; priority: string; due_date: string; status: string; group_id: string; type_id: string; custom_fields: Record<string, unknown>; steps?: string[] }
 export type PickedAssignee = { user_id: string; full_name?: string | null; username?: string | null }
 
 /** Custom field inputs of a type's fields_schema (work.mrecom CreateTaskModal "Thông tin bổ sung"). */
@@ -51,6 +52,7 @@ export function TaskModal({ task, people, currentUserId, onSave, onClose }: {
   const [search, setSearch] = useState('')
   const [assignees, setAssignees] = useState<PickedAssignee[]>(task?.assignees?.map((a) => ({ user_id: a.user_id, full_name: a.full_name, username: a.username })) || [])
   const [saving, setSaving] = useState(false)
+  const [steps, setSteps] = useState<TodoStep[]>([])
   const [groups, setGroups] = useState<TbGroup[]>([])
   const [types, setTypes] = useState<TbType[]>([])
 
@@ -81,7 +83,7 @@ export function TaskModal({ task, people, currentUserId, onSave, onClose }: {
     event.preventDefault()
     if (!form.title.trim()) { toast('Nhập tiêu đề task', 'danger'); return }
     setSaving(true)
-    try { await onSave({ ...form, custom_fields: schema.length ? form.custom_fields : {} }, assignees, task?.id); onClose() }
+    try { await onSave({ ...form, custom_fields: schema.length ? form.custom_fields : {}, ...(isEdit ? {} : { steps: steps.map((s) => s.title) }) }, assignees, task?.id); onClose() }
     catch (reason) { toast(reason instanceof Error ? reason.message : 'Lỗi', 'danger') }
     finally { setSaving(false) }
   }
@@ -94,6 +96,8 @@ export function TaskModal({ task, people, currentUserId, onSave, onClose }: {
           <input id="tb-title" autoFocus className={cx(INP, 'py-2.5 font-medium')} value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="Tên công việc..."/></div>
         <div><label className={LABEL} htmlFor="tb-desc">Mô tả</label>
           <textarea id="tb-desc" rows={4} className={cx(INP, 'resize-none py-2.5')} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="Mô tả chi tiết công việc..."/></div>
+        {!isEdit && <div><span className={LABEL}>Các bước</span>
+          <div className="rounded-lg border border-line-2 px-3 py-1"><Steps steps={steps} edit tick={false} className="" onSave={(step) => setSteps((l) => withStep(l, step))}/></div></div>}
         <div className="grid grid-cols-2 gap-3">
           <div><label className={LABEL} htmlFor="tb-pri">Mức độ ưu tiên</label>
             <select id="tb-pri" className={cx(INP, 'py-2.5')} value={form.priority} onChange={(e) => set('priority', e.target.value)}>{PRIORITIES.map((p) => <option key={p.key} value={p.key}>{PRIORITY_ICONS[p.key]} {p.label}</option>)}</select></div>
