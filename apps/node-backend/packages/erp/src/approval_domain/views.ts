@@ -146,7 +146,7 @@ export const OfficialRequestDecide = defineView({
     const v = DecideSerializer.validate(data_without(ctx, 'files'))
     const updated = await services.decide({
       user, request: item, decision: v.decision, note: v.note ?? '', expected_version: v.expected_version ?? null, quote: v.quote ?? null,
-      voucher_no: v.voucher_no ?? '', confirm_lock: v.confirm_lock ?? false, paid_amount: v.paid_amount ?? null, uploads: _files(ctx),
+      voucher_no: v.voucher_no ?? '', confirm_lock: v.confirm_lock ?? false, paid_amount: v.paid_amount ?? null, fund_uuid: v.fund_uuid ?? null, uploads: _files(ctx),
     })
     return detail(updated, user)
   },
@@ -258,10 +258,12 @@ export const FormOptionsView = defineView({
     for (const kind of [...R.CREATABLE, 'payment']) {
       probes[kind] = services.new_request({ kind, requester_id: actor.uuid, requester: actor, requester_team_id: actor.team_id, requester_team: team })
     }
-    const canBuyAdmin = titles_of(actor).includes(HR) || (await access.position_holders('hr_buyer')).includes(actor.uuid)
-    const creatable = R.CREATABLE.filter(k => k !== 'buy_admin' || canBuyAdmin)
+    const funds = await services.usable_funds_for(actor.uuid)
+    const canBuyAdmin = (titles_of(actor).includes(HR) || (await access.position_holders('hr_buyer')).includes(actor.uuid)) && funds.length > 0
+    const canAdvance = !(await access.position_holders('director')).includes(actor.uuid) && funds.length > 0
+    const creatable = R.CREATABLE.filter(k => (k !== 'buy_admin' || canBuyAdmin) && (k !== 'advance' || canAdvance))
     const limits: Record<string, number> = {}
-    for (const k of ['buy_digital', 'buy_hard', 'buy_device', 'buy_admin']) limits[k] = await services.limit_for(k, actor)
+    for (const k of ['buy_digital', 'buy_hard', 'buy_device', 'buy_admin', 'reimburse', 'advance']) limits[k] = await services.limit_for(k, actor)
     const routes: Record<string, unknown> = {}
     for (const [kind, probe] of Object.entries(probes)) routes[kind] = await _route(probe)
     const missing: Record<string, string[]> = {}
@@ -307,7 +309,7 @@ export const FormOptionsView = defineView({
     const category_data = []
     for (const c of categories) category_data.push(await category(c))
     return {
-      creatable, limits,
+      creatable, limits, funds,
       resource_types: resource_types.map(ResourceTypeSerializer),
       route: routes.general, missing: missing.general, routes, missing_by_kind: missing,
       missing_steps_by_kind: missing_steps, stand_in_people: pickable, payment_rows,

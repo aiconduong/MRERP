@@ -595,8 +595,9 @@ export type LeaderboardRow = {
   stars: number
 }
 
-// ADR-0093 / ADR-0187 Yêu cầu chính thức
-export type ApprovalKind = 'buy_digital' | 'buy_hard' | 'buy_device' | 'buy_admin' | 'doc_sign' | 'proposal' | 'general' | 'purchase' | 'payment' | 'payment_request' | 'payment_approval' | 'signature' | 'other'
+// ADR-0093 / ADR-0187 / ADR-0188 Yêu cầu chính thức
+export type ApprovalKind = 'buy_digital' | 'buy_hard' | 'buy_device' | 'buy_admin' | 'reimburse' | 'advance' | 'doc_sign' | 'proposal' | 'general' | 'purchase' | 'payment' | 'payment_request' | 'payment_approval' | 'signature' | 'other'
+export type ApprovalFund = { uuid: string; name: string; amount?: number }
 export type ApprovalGroup = 'need' | 'device' | 'resource'
 export type ApprovalLevel = 'high' | 'medium' | 'low'
 export type ApprovalStatus = 'in_review' | 'rejected' | 'approved' | 'cancelled' | 'refused'
@@ -616,13 +617,14 @@ export type ApprovalRequestDetail = ApprovalRequest & {
   my_decision: ApprovalDecision | null; blocked_by_other_step: boolean; sla_used_minutes: number; sla_limit_minutes: number; next_reminder_at: string | null
   can_return: boolean; can_refuse: boolean; can_add_quote: boolean; can_pay: boolean; step_labels: string[]; step_actors?: ApprovalPerson[][]; step_skips?: (string | null)[]; step_started_at?: string | null
   category: ApprovalCategory | null; parent: ApprovalLinked | null; payments: ApprovalLinked[]; quotes: ApprovalQuote[]; max_quotes: number; voucher_no: string; paid_amount?: number | null
+  fund?: ApprovalFund | null; source_fund?: ApprovalFund | null; fund_choices?: { uuid: string; name: string; amount: number }[]
 }
 export type ApprovalCategory = { uuid: string; name: string; buyer: ApprovalPerson | null; is_active: boolean }
 export type ApprovalLinked = { uuid: string; code: string; title: string; amount: number | null; status: ApprovalStatus; status_label: string }
 export type ApprovalQuote = { uuid: string; vendor: string; description: string; price: number; file: ApprovalFile | null; chosen: boolean }
 export type ApprovalRouteStep = { step: number; key: string; label: string; people: ApprovalPerson[]; skipped: boolean }
 export type ApprovalFormOptions = {
-  creatable?: ApprovalKind[]; limits?: Record<string, number>
+  creatable?: ApprovalKind[]; limits?: Record<string, number>; funds?: { uuid: string; name: string; amount: number }[]
   resource_types: ApprovalResourceType[]; route: ApprovalRouteStep[]; missing: string[]
   routes: Record<string, ApprovalRouteStep[]>; missing_by_kind: Record<string, string[]>; categories: ApprovalCategory[]; payable: ApprovalLinked[]; pending_lock: number
   team_name: string | null; stock_connected: boolean; can_view_archive: boolean; can_manage_settings: boolean; can_delegate: boolean; todo_count: number; sees_others: boolean

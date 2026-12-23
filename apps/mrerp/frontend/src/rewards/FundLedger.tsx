@@ -78,7 +78,7 @@ export function FundLedger({ fundUuid }: { fundUuid: string }) {
           <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               <span className="text-[13px] font-semibold text-ink">{item.kind_label}</span>
-              {item.request_code && <Badge tone="neutral">{item.request_code}</Badge>}
+              {item.request_code && !item.note.startsWith(item.request_code) && <Badge tone="neutral">{item.request_code}</Badge>}
             </div>
             <span className={cx('shrink-0 text-sm font-semibold tabular-nums', positive ? 'text-success' : 'text-danger')}>
               {positive ? `+${vnd(item.delta)}` : vnd(item.delta)}

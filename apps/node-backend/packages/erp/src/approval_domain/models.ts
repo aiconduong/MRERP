@@ -103,10 +103,12 @@ export const FLOWS = {
   buy_goods: [['leader', 'Leader duyệt'], ['boss', 'Sếp duyệt'], ['hr_pay', 'HCNS chuyển khoản, up bill']],
   buy_device: [['hr_check', 'HCNS kiểm tra'], ['boss', 'Sếp duyệt'], ['hr_pay', 'HCNS mua, up bill']],
   buy_admin: [['boss', 'Sếp duyệt']],
+  reimburse: [['hr_check', 'HCNS kiểm tra'], ['boss', 'Sếp duyệt'], ['hr_pay', 'HCNS chuyển khoản, up bill']],
+  advance: [['boss', 'Sếp duyệt']],
   internal: [['ceo', 'CEO duyệt'], ['boss', 'Sếp duyệt']],
 } as const
 export type Flow = keyof typeof FLOWS
-export const NEW_FLOWS = new Set<Flow>(['buy_goods', 'buy_device', 'buy_admin', 'internal'])
+export const NEW_FLOWS = new Set<Flow>(['buy_goods', 'buy_device', 'buy_admin', 'reimburse', 'advance', 'internal'])
 // Steps whose holder may send the request back to the creator.
 export const RETURNABLE: Record<Flow, Set<string>> = {
   legacy: new Set(['leader', 'treasurer', 'ceo', 'chief']),
@@ -115,6 +117,8 @@ export const RETURNABLE: Record<Flow, Set<string>> = {
   buy_goods: new Set(['leader', 'boss', 'hr_pay']),
   buy_device: new Set(['hr_check', 'boss', 'hr_pay']),
   buy_admin: new Set(['boss']),
+  reimburse: new Set(['hr_check', 'boss', 'hr_pay']),
+  advance: new Set(['boss']),
   internal: new Set(['ceo', 'boss']),
 }
 export const REFUSABLE_KEYS = new Set(['leader', 'hr_check', 'boss', 'ceo'])
@@ -152,6 +156,7 @@ export interface OfficialRequest {
   category_id: string | null
   chosen_quote_id: string | null
   paid_amount: number | null
+  fund_id: string | null
   // Optional preloaded relations (select_related / cached attributes).
   requester?: Employee
   requester_team?: { uuid: string; name: string } | null
@@ -171,6 +176,8 @@ const Kind = {
   buy_hard: 'Mua nguyên liệu cứng',
   buy_device: 'Mua trang thiết bị',
   buy_admin: 'Mua đồ hành chính',
+  reimburse: 'Đề nghị duyệt chi',
+  advance: 'Đề nghị tạm ứng',
   doc_sign: 'Ký văn bản',
   proposal: 'Đề xuất chủ trương',
   general: 'Khác',
@@ -194,10 +201,15 @@ const Status = {
 export function OfficialRequest_code(r: Pick<OfficialRequest, 'number'>): string {
   return `YC-${String(r.number).padStart(4, '0')}`
 }
+export const MONEY_KINDS = new Set(['buy_digital', 'buy_hard', 'buy_device', 'buy_admin', 'reimburse', 'advance'])
+export const is_money_kind = (kind: string): boolean => MONEY_KINDS.has(kind)
+
 export function OfficialRequest_flow(r: Pick<OfficialRequest, 'kind'>): Flow {
   if (r.kind === 'buy_digital' || r.kind === 'buy_hard') return 'buy_goods'
   if (r.kind === 'buy_device') return 'buy_device'
   if (r.kind === 'buy_admin') return 'buy_admin'
+  if (r.kind === 'reimburse') return 'reimburse'
+  if (r.kind === 'advance') return 'advance'
   if (r.kind === 'doc_sign' || r.kind === 'proposal' || r.kind === 'general') return 'internal'
   return r.kind === 'purchase' || r.kind === 'payment' ? r.kind : 'legacy'
 }
@@ -312,7 +324,7 @@ export const OfficialRequest = {
   Level,
   Status,
   // ADR-0187: 7 new creatable kinds; payment is also allowed when linked to an approved legacy purchase.
-  CREATABLE: ['buy_digital', 'buy_hard', 'buy_device', 'buy_admin', 'doc_sign', 'proposal', 'general'] as const,
+  CREATABLE: ['buy_digital', 'buy_hard', 'buy_device', 'buy_admin', 'reimburse', 'advance', 'doc_sign', 'proposal', 'general'] as const,
   /** Meta.ordering */
   ORDERING: 'sent_at DESC, number DESC',
   TABLE: 'approval_domain_officialrequest',

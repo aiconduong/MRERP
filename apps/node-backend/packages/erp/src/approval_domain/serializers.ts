@@ -129,7 +129,7 @@ export async function detail(item: Req, user: User) {
     const done = await working_minutes(item.step_started_at, now())
     next_at = await add_working_minutes(item.step_started_at, (Math.floor(done / REMIND_EVERY_MINUTES) + 1) * REMIND_EVERY_MINUTES)
   }
-  const { _skip_reason } = await import('./services.js')
+  const { _skip_reason, usable_funds_for } = await import('./services.js')
   const labels = OfficialRequest_step_labels(item)
   // Later steps of an open request that will be skipped (e.g. a CEO's own request skips the CEO step), with the reason.
   const skips: (string | null)[] = []
@@ -159,6 +159,18 @@ export async function detail(item: Req, user: User) {
   const paymentData = []
   for (const x of payments) paymentData.push(await linked(x))
   const current_key = OfficialRequest_current_key(item)
+  const fundRow = item.fund_id
+    ? (await db.query<{ uuid: string; name: string }>('SELECT uuid, name FROM rewards_domain_fund WHERE uuid = $1', [item.fund_id])).rows[0] ?? null
+    : null
+  const sourceFundRow = item.kind === 'advance' && item.status === 'approved'
+    ? (await db.query<{ uuid: string; name: string }>(
+      `SELECT f.uuid, f.name FROM rewards_domain_fundentry e JOIN rewards_domain_fund f ON f.uuid = e.fund_id
+        WHERE e.request_id = $1 AND e.kind = 'advance_out' LIMIT 1`, [item.uuid])).rows[0] ?? null
+    : null
+  const needsFundChoice = can && (current_key === 'hr_pay' || (item.kind === 'advance' && current_key === 'boss'))
+  const fundChoices = needsFundChoice
+    ? (await usable_funds_for(actor.uuid)).filter(f => item.kind !== 'advance' || f.uuid !== item.fund_id)
+    : undefined
   Object.assign(data, {
     files: files.map(_file),
     decisions: decisionData,
@@ -187,6 +199,9 @@ export async function detail(item: Req, user: User) {
     max_quotes: MAX_QUOTES,
     voucher_no: item.voucher_no,
     paid_amount: item.paid_amount ?? null,
+    fund: fundRow,
+    source_fund: sourceFundRow,
+    ...(fundChoices !== undefined ? { fund_choices: fundChoices } : {}),
     my_decision: mine ? await _decision(mine, item) : null,
     blocked_by_other_step: blocked,
     sla_used_minutes: await sla_used(item), sla_limit_minutes: LIMIT_MINUTES, next_reminder_at: next_at,
@@ -284,10 +299,12 @@ export const RequestCreateSerializer = {
     put(out, 'content', charField(data, 'content', errors, { required: false, allowBlank: true, maxLength: 4000 }))
     put(out, 'stand_in', blankUuidField(data, 'stand_in', errors, { required: false, allowNull: true }))
     put(out, 'handlers', charField(data, 'handlers', errors, { required: false, allowBlank: true, maxLength: 4000 }))
+    put(out, 'fund_uuid', blankUuidField(data, 'fund_uuid', errors, { required: false, allowNull: true }))
     raise(errors)
     return out as {
       kind: string; category?: string | null; parent?: string | null; group?: string | null; resource_type?: string; quantity?: number | null
       amount?: number | null; due_date?: string | null; level?: string | null; content?: string; stand_in?: string | null; handlers?: string
+      fund_uuid?: string | null
     }
   },
 }
@@ -301,9 +318,10 @@ export const DecideSerializer = {
     put(out, 'confirm_lock', boolField(data, 'confirm_lock', errors, { required: false, default: false }))
     put(out, 'note', charField(data, 'note', errors, { required: false, allowBlank: true, maxLength: 2000 }))
     put(out, 'paid_amount', intField(data, 'paid_amount', errors, { required: false, allowNull: true, min: 1, max: 10_000_000_000_000 }))
+    put(out, 'fund_uuid', blankUuidField(data, 'fund_uuid', errors, { required: false, allowNull: true }))
     put(out, 'expected_version', intField(data, 'expected_version', errors, { required: false }))
     raise(errors)
-    return out as { decision: string; quote?: string | null; voucher_no?: string; confirm_lock: boolean; note?: string; paid_amount?: number | null; expected_version?: number }
+    return out as { decision: string; quote?: string | null; voucher_no?: string; confirm_lock: boolean; note?: string; paid_amount?: number | null; fund_uuid?: string | null; expected_version?: number }
   },
 }
 

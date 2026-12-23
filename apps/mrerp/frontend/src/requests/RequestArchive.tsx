@@ -12,12 +12,12 @@ import { ListSkeleton } from './ui'
 type Mode = 'day' | 'month' | 'year'
 const WD = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
 const KIND_ICON: Record<string, 'receipt' | 'coins' | 'signature' | 'more'> = {
-  buy_digital: 'coins', buy_hard: 'coins', buy_device: 'receipt', buy_admin: 'receipt',
+  buy_digital: 'coins', buy_hard: 'coins', buy_device: 'receipt', buy_admin: 'receipt', reimburse: 'receipt', advance: 'coins',
   doc_sign: 'signature', proposal: 'signature', general: 'more',
   payment_request: 'receipt', payment_approval: 'receipt', payment: 'receipt', purchase: 'coins', signature: 'signature', other: 'more',
 }
 const KIND_TONE: Record<string, string> = {
-  buy_digital: 'warning', buy_hard: 'warning', buy_device: 'primary', buy_admin: 'info',
+  buy_digital: 'warning', buy_hard: 'warning', buy_device: 'primary', buy_admin: 'info', reimburse: 'info', advance: 'warning',
   doc_sign: 'purple', proposal: 'purple', general: 'neutral',
   payment_request: 'primary', payment: 'primary', payment_approval: 'info', purchase: 'warning', signature: 'purple', other: 'neutral',
 }

@@ -242,4 +242,6 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 
 **Cập nhật được duyệt 23/12/2026:** [ADR-0187](docs/decisions/0187-request-kinds-and-limits.md): Thay loại yêu cầu tạo mới bằng 7 loại mới (`buy_digital`, `buy_hard`, `buy_device`, `buy_admin`, `doc_sign`, `proposal`, `general`), hạn mức bỏ bước Sếp (500k/1M), vị trí `hr_buyer`, và bước `hr_pay` nhập số thực chi + bill.
 
+**Cập nhật được duyệt 23/12/2026:** [ADR-0188](docs/decisions/0188-fund-deduction-reimburse-advance.md): Thêm `reimburse` và `advance`; nối `buy_admin`, `advance` và bước `hr_pay` với sổ thu chi quỹ (`request_out`, `advance_out`/`advance_in`).
+
 **Cập nhật được duyệt 23/12/2026:** luồng làm việc mới cho ba người: nhánh task → test ở máy → `Staging` → dev.mrecom.vn → `main` → production. Production chỉ dựng từ `main` trên GitHub. Chi tiết ở [.claude/CLAUDE.md](.claude/CLAUDE.md).

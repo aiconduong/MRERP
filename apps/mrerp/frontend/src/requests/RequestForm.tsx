@@ -10,7 +10,8 @@ import { Fixed, Line, MultiPick } from './RequestSettings'
 import { KINDS, LEVELS, STEP_SHORT, errorText, money, notifyChanged } from './format'
 import { Field, pick, textarea } from './ui'
 
-type Errors = Partial<Record<'parent' | 'amount' | 'due_date' | 'level' | 'content' | 'files', string>>
+type Errors = Partial<Record<'parent' | 'amount' | 'due_date' | 'level' | 'content' | 'files' | 'fund_uuid', string>>
+const MONEY_KINDS = new Set<ApprovalKind>(['buy_digital', 'buy_hard', 'buy_device', 'buy_admin', 'reimburse', 'advance'])
 
 function localToday() {
   const d = new Date()
@@ -40,18 +41,22 @@ export function RequestForm({ options, initial, onCancel, onCreated }: {
   const [level, setLevel] = useState<ApprovalLevel | null>(null)
   const [content, setContent] = useState('')
   const [files, setFiles] = useState<File[]>([])
+  const [fundUuid, setFundUuid] = useState('')
   const [handlers, setHandlers] = useState<Record<string, string[]>>({})
   const [errors, setErrors] = useState<Errors>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const payment = kind === 'payment'
-  const isBuy = !!kind?.startsWith('buy_')
+  const isBuy = !!kind && MONEY_KINDS.has(kind)
+  const needsFund = kind === 'buy_admin' || kind === 'advance'
+  const funds = options.funds ?? []
   const isMoney = isBuy || payment
   const amountValue = Number(amount.replace(/\D/g, ''))
   const chosenParent = options.payable.find(p => p.uuid === parent)
 
   function chooseKind(value: ApprovalKind) {
     setKind(value); setParent(''); setAmount(''); setErrors({}); setError(''); setHandlers({})
+    setFundUuid((value === 'buy_admin' || value === 'advance') && funds.length === 1 ? funds[0].uuid : '')
   }
   function chooseParent(uuid: string) {
     setParent(uuid)
@@ -63,11 +68,12 @@ export function RequestForm({ options, initial, onCancel, onCreated }: {
     if (!kind) return
     const next: Errors = {}
     if (isMoney && !(amountValue > 0)) next.amount = 'Nhập số tiền.'
+    if (needsFund && !fundUuid) next.fund_uuid = 'Chọn quỹ.'
     if (payment && chosenParent?.amount != null && amountValue > chosenParent.amount) next.amount = `Không vượt số đã duyệt (${money(chosenParent.amount)}).`
     if (!dueDate) next.due_date = 'Chọn ngày.'
     if (!level) next.level = 'Chọn mức độ.'
     if (!content.trim()) next.content = 'Ghi nội dung.'
-    const fileRequired = kind === 'buy_digital' || kind === 'buy_hard' || kind === 'doc_sign' || payment
+    const fileRequired = kind === 'buy_digital' || kind === 'buy_hard' || kind === 'reimburse' || kind === 'doc_sign' || payment
     if (fileRequired && !files.length) next.files = 'Cần ít nhất 1 tệp.'
     setErrors(next)
     if (Object.keys(next).length) {
@@ -77,6 +83,7 @@ export function RequestForm({ options, initial, onCancel, onCreated }: {
     const form = new FormData()
     form.append('kind', kind)
     if (isBuy) form.append('amount', String(amountValue))
+    if (needsFund && fundUuid) form.append('fund_uuid', fundUuid)
     if (payment) { if (parent) form.append('parent', parent); form.append('amount', String(amountValue)) }
     form.append('due_date', dueDate)
     form.append('level', level ?? '')
@@ -100,9 +107,10 @@ export function RequestForm({ options, initial, onCancel, onCreated }: {
   const moneyKinds = KINDS.filter(k => k.group === 'money' && allowed.has(k.value))
   const otherKinds = KINDS.filter(k => k.group === 'other' && allowed.has(k.value))
   const limit = kind && isBuy ? (options.limits?.[kind] ?? 0) : 0
-  const bossSkippedByLimit = isBuy && amountValue > 0 && amountValue <= limit
+  const bossSkippedByLimit = isBuy && kind !== 'advance' && amountValue > 0 && amountValue <= limit
   const route = (kind ? options.routes[kind] ?? [] : []).filter(step => !step.skipped && !(bossSkippedByLimit && step.key === 'boss'))
   const missingSteps = (kind && !payment ? options.missing_steps_by_kind?.[kind] ?? [] : []).filter(s => !(bossSkippedByLimit && s.key === 'boss'))
+  const missingTexts = [...new Set(missingSteps.map(s => s.text))]
   const payRows = options.payment_rows ?? []
   const picked = (r: { row: string; people: { uuid: string }[] }) => handlers[r.row] ?? r.people.map(p => p.uuid)
   const payRoute = options.routes.payment ?? []
@@ -157,6 +165,12 @@ export function RequestForm({ options, initial, onCancel, onCreated }: {
             onChange={e => setAmount(e.target.value)} onBlur={() => amountValue && setAmount(amountValue.toLocaleString('vi-VN'))} /></Field>
           {dateField('Ngày cần')}
         </div>
+        {needsFund && <Field label={kind === 'advance' ? 'Quỹ nhận' : 'Quỹ chi'} error={errors.fund_uuid}>
+          <select className={select} value={fundUuid} onChange={e => setFundUuid(e.target.value)}>
+            <option value="">— Chọn quỹ —</option>
+            {funds.map(f => <option key={f.uuid} value={f.uuid}>{f.name} · còn {money(f.amount)}</option>)}
+          </select>
+        </Field>}
       </Block>}
       {payment && <Block n={n++} title="Số tiền">
         {options.payable.length > 0 && <Field label="Theo chủ trương" error={errors.parent}>
@@ -173,10 +187,10 @@ export function RequestForm({ options, initial, onCancel, onCreated }: {
         <Field as="div" label="Mức độ" error={errors.level}>
           <div className="flex flex-wrap gap-1.5">{LEVELS.map(l => <button key={l.value} type="button" className={pick(level === l.value, l.value)} aria-pressed={level === l.value} onClick={() => setLevel(l.value)}>{l.label}</button>)}</div></Field>
         <Field label="Nội dung" error={errors.content}><textarea rows={4} className={textarea} value={content}
-          placeholder={isBuy ? 'Cần mua gì, vì sao' : payment ? 'Thanh toán cho gì' : 'Cần trình gì, vì sao'} onChange={e => setContent(e.target.value)} /></Field>
+          placeholder={kind === 'reimburse' ? 'Đã mua gì, vì sao' : kind === 'advance' ? 'Tạm ứng để làm gì' : isBuy ? 'Cần mua gì, vì sao' : payment ? 'Thanh toán cho gì' : 'Cần trình gì, vì sao'} onChange={e => setContent(e.target.value)} /></Field>
       </Block>
       <Block n={n++} title="Tệp đính kèm">
-        <Field as="div" label={kind === 'doc_sign' ? 'Văn bản' : payment ? 'Hoá đơn, chứng từ' : 'Bằng chứng'} hint={kind === 'buy_digital' || kind === 'buy_hard' || kind === 'doc_sign' || payment ? undefined : 'tuỳ chọn'} error={errors.files}><FilePicker files={files} onChange={setFiles}/></Field>
+        <Field as="div" label={kind === 'reimburse' ? 'Minh chứng' : kind === 'doc_sign' ? 'Văn bản' : payment ? 'Hoá đơn, chứng từ' : 'Bằng chứng'} hint={kind === 'buy_digital' || kind === 'buy_hard' || kind === 'reimburse' || kind === 'doc_sign' || payment ? undefined : 'tuỳ chọn'} error={errors.files}><FilePicker files={files} onChange={setFiles}/></Field>
       </Block>
       {payment && <section className="grid gap-4 border-b border-line px-6 py-5 max-sm:px-4 sm:grid-cols-[180px_minmax(0,1fr)]" aria-label="Người xử lý">
         <div className="flex items-start gap-2.5"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-2 text-xs font-semibold text-ink-2 ring-1 ring-line tabular-nums">{n++}</span><span className="text-sm font-semibold text-ink">Người xử lý</span></div>
@@ -189,7 +203,7 @@ export function RequestForm({ options, initial, onCancel, onCreated }: {
           {emptyRows.length > 0 && <small className="block border-t border-danger/15 bg-danger-transparent px-4 py-2 text-xs text-danger">Chọn người cho: {emptyRows.map(r => rowLabel[r.row] ?? r.label).join(', ')}</small>}
         </div>
       </section>}
-      {missingSteps.length > 0 && <div className="px-6 pt-4 max-sm:px-4"><Notice>{missingSteps.map(s => s.text).join(' ')}</Notice></div>}
+      {missingTexts.length > 0 && <div className="px-6 pt-4 max-sm:px-4"><Notice>{missingTexts.join(' ')}</Notice></div>}
       {error && <div className="px-6 pt-4 max-sm:px-4"><Notice onClose={() => setError('')}>{error}</Notice></div>}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3 px-6 py-4 max-sm:px-4">
         <Button variant="primary" size="lg" type="submit" icon="upload" busy={busy} disabled={blocked}>{busy ? 'Đang gửi…' : 'Gửi yêu cầu'}</Button>

@@ -95,3 +95,9 @@ Tài khoản bị khoá, hoặc nhân sự tạm nghỉ hay đã nghỉ, đều 
 - `GET /api/v1/approvals/form-options/` trả thêm `creatable` và `limits` theo người đăng nhập.
 - `POST /api/v1/approvals/requests/<uuid>/decide/` nhận thêm multipart `files` (bill) và `paid_amount` ở bước `hr_pay`.
 - `ApprovalPosition` thêm vị trí đơn người `hr_buyer` ("HCNS mua hàng").
+
+## Cập nhật ADR-0188 (23/12/2026)
+
+- Bảng `approval_domain_officialrequest` thêm cột `fund_id uuid NULL REFERENCES rewards_domain_fund (uuid) ON DELETE SET NULL` và mở rộng `official_request_money_fields_v5` cho `reimburse`, `advance`.
+- `GET /api/v1/approvals/form-options/` trả thêm `funds` (quỹ đang giữ và hoạt động của người đăng nhập).
+- `POST /api/v1/approvals/requests/` và `/decide/` nhận `fund_uuid`; chi tiết yêu cầu trả `fund`, `source_fund` và `fund_choices` (chỉ cho người đang được quyết ở bước chọn quỹ).

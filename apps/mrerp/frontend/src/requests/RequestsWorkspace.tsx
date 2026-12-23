@@ -124,7 +124,7 @@ export function RequestsWorkspace({ session, target }: { session: Session; targe
         </div>
       </div>
       <RequestDrawer key={`${selected?.uuid ?? 'none'}:${selected?.version ?? 0}`} item={selected} session={session} onChanged={changed}
-        onOpen={uuid => void select(uuid)} onPay={parent => { setDraft({ kind: 'payment', parent }); setView('new') }}
+        onOpen={uuid => void select(uuid)} onPay={parent => { void loadOptions().then(() => { setDraft({ kind: 'payment', parent }); setView('new') }) }}
         onDeleted={code => { setSelected(null); setNotice(`${code} đã xoá.`); void loadOptions(); void loadRows() }}/>
     </div>}
   </section>

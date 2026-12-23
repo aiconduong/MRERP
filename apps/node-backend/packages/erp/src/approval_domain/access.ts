@@ -31,6 +31,8 @@ export const FLOW_KINDS: Record<string, string[]> = {
   buy_goods: ['buy_digital', 'buy_hard'],
   buy_device: ['buy_device'],
   buy_admin: ['buy_admin'],
+  reimburse: ['reimburse'],
+  advance: ['advance'],
   internal: ['doc_sign', 'proposal', 'general'],
 }
 export const ACTIVE = new Set(['probation', 'official'])
@@ -266,7 +268,7 @@ export async function visible_queryset(user: User): Promise<RequestQuery> {
     }
   }
   if (positions.includes('director')) {
-    scope.push("r.kind IN ('buy_digital', 'buy_hard', 'buy_device', 'buy_admin')")
+    scope.push("r.kind IN ('buy_digital', 'buy_hard', 'buy_device', 'buy_admin', 'reimburse', 'advance')")
   }
   if (titles_of(actor).includes(ACCOUNTANT) && await is_backoffice(actor)) {
     scope.push("r.kind IN ('buy_digital', 'buy_hard')")

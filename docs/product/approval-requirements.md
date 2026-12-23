@@ -137,3 +137,8 @@ Hạn 8 giờ làm việc, nhắc mỗi 2 giờ và thông báo ở mục 5 áp 
 - Thay các loại tạo mới cũ bằng 7 loại: `buy_digital`, `buy_hard`, `buy_device`, `buy_admin` (chỉ HCNS / `hr_buyer`), `doc_sign`, `proposal`, `general`. Yêu cầu cũ đang dở tiếp tục chạy luồng cũ; chủ trương cũ đã duyệt vẫn tạo được `payment` gắn `parent`.
 - Áp dụng hạn mức bỏ bước `boss` ("Sếp duyệt"): `500.000` (mặc định), `1.000.000` (Leader/CEO mua nguyên liệu), `0` (không có Leader khi mua nguyên liệu).
 - Flow mới không dùng `stand_in`, hỗ trợ trả về ở mọi bước, từ chối hẳn (`refuse`) ở `leader`, `hr_check`, `boss`, `ceo`, và nhập `paid_amount` + bill (`is_bill`) ở bước `hr_pay`.
+
+## Cập nhật ADR-0188 (23/12/2026): Trừ quỹ, Đề nghị duyệt chi, Đề nghị tạm ứng
+
+- Thêm `reimburse` ("Đề nghị duyệt chi": `hr_check` → `boss` → `hr_pay`, bắt buộc minh chứng, hạn mức `500.000` hoặc `0` với `hr_buyer`) và `advance` ("Đề nghị tạm ứng": `boss`, không bỏ theo tiền, `director` không được tạo).
+- Nối với sổ thu chi quỹ (`rewards_domain_fundentry`): tạo `buy_admin`/`advance`, duyệt `boss` của `advance` (chọn quỹ cấp), và duyệt `hr_pay` (chọn quỹ chi) tự động ghi dòng `request_out` / `advance_out` + `advance_in` trong cùng giao dịch.

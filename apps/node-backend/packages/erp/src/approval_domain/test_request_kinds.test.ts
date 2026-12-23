@@ -1,5 +1,5 @@
 // ADR-0187: new request kinds, amount limits, hr_buyer position, hr_pay paid_amount + bill, and notifications.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -24,8 +24,9 @@ function multipart(fields: Record<string, unknown>, files: { name: string; data:
   return [Buffer.concat(parts), { 'content-type': `multipart/form-data; boundary=${b}` }] as const
 }
 
-describe('Request kinds and limits (ADR-0187)', () => {
+describe('Request kinds and limits (ADR-0187 / ADR-0188)', () => {
   let t: TestApp, media: string, alpha: string, bo: string, noLead: string
+  let hrFund: string, bossFund: string, staffFund: string
   const uid: Record<string, number> = {}, emp: Record<string, string> = {}
 
   const as_ = (who: string) => t.client.login(uid[who])
@@ -78,6 +79,14 @@ describe('Request kinds and limits (ADR-0187)', () => {
         [pos, emp[who]],
       )
     }
+    const mkFund = async (name: string, keeperId: string, amount: number) => (await t.db.query<{ uuid: string }>(
+      `INSERT INTO rewards_domain_fund (uuid, created_at, updated_at, name, amount, note, photo, keeper_id, status)
+       VALUES (gen_random_uuid(), now(), now(), $1, $2, '', 'gift', $3, 'active') RETURNING uuid`,
+      [name, amount, keeperId],
+    )).rows[0].uuid
+    hrFund = await mkFund('Quỹ HCNS', emp.hr_buyer, 300_000)
+    bossFund = await mkFund('Quỹ Sếp', emp.boss, 10_000_000)
+    staffFund = await mkFund('Quỹ nhân viên', emp.staff, 300_000)
   })
 
   afterEach(() => {
@@ -96,7 +105,7 @@ describe('Request kinds and limits (ADR-0187)', () => {
     expect((await decide('leader', r1.json.uuid, 'approve')).json.step_key).toBe('boss')
     expect((await decide('ceo', r1.json.uuid, 'approve')).status).toBe(403)
     expect((await decide('boss', r1.json.uuid, 'approve')).json.step_key).toBe('hr_pay')
-    const done1 = await decide('hr_buyer', r1.json.uuid, 'approve', 'Đã CK', { paid_amount: 550_000 }, [png('ck.png')])
+    const done1 = await decide('hr_buyer', r1.json.uuid, 'approve', 'Đã CK', { paid_amount: 550_000, fund_uuid: hrFund }, [png('ck.png')])
     expect(done1.status, done1.text).toBe(200)
     expect(done1.json.status).toBe('approved')
     expect(done1.json.status_label).toBe('Đã hoàn tất')
@@ -113,10 +122,10 @@ describe('Request kinds and limits (ADR-0187)', () => {
 
     // buy_admin: only HR or hr_buyer can create (AC 4)
     expect((await create('staff', { kind: 'buy_admin', amount: 400_000 }, [])).status).toBe(403)
-    const admin500 = await create('hr_buyer', { kind: 'buy_admin', amount: 500_000 }, [])
+    const admin500 = await create('hr_buyer', { kind: 'buy_admin', amount: 500_000, fund_uuid: hrFund }, [])
     expect(admin500.status).toBe(201)
     expect(admin500.json.status).toBe('approved')
-    const admin501 = await create('hr_buyer', { kind: 'buy_admin', amount: 500_001 }, [])
+    const admin501 = await create('hr_buyer', { kind: 'buy_admin', amount: 500_001, fund_uuid: hrFund }, [])
     expect(admin501.status).toBe(201)
     expect(admin501.json.status).toBe('in_review')
     expect(admin501.json.step_key).toBe('boss')
@@ -168,7 +177,7 @@ describe('Request kinds and limits (ADR-0187)', () => {
     expect(r.json.step_key).toBe('boss')
     expect((await decide('hr_buyer', r.json.uuid, 'approve')).status).toBe(403)
     expect((await decide('boss', r.json.uuid, 'approve')).json.step_key).toBe('hr_pay')
-    const done = await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 600_000 }, [png()])
+    const done = await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 600_000, fund_uuid: hrFund }, [png()])
     expect(done.status).toBe(200)
     expect(done.json.status).toBe('approved')
   })
@@ -189,11 +198,11 @@ describe('Request kinds and limits (ADR-0187)', () => {
   it('validates hr_pay bill, paid_amount, and optimistic version conflict (AC 7)', async () => {
     const r = await create('leader', { kind: 'buy_digital', amount: 500_000 })
     const v = r.json.version
-    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 500_000 })).status).toBe(400) // missing bill
-    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', {}, [png()])).status).toBe(400) // missing paid_amount
-    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 500_001 }, [png()])).status).toBe(400) // exceeds approved
-    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 450_000, expected_version: v }, [png()])).status).toBe(200)
-    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 450_000, expected_version: v }, [png()])).status).toBe(409)
+    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 500_000, fund_uuid: hrFund })).status).toBe(400) // missing bill
+    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { fund_uuid: hrFund }, [png()])).status).toBe(400) // missing paid_amount
+    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 500_001, fund_uuid: hrFund }, [png()])).status).toBe(400) // exceeds approved
+    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 450_000, fund_uuid: hrFund, expected_version: v }, [png()])).status).toBe(200)
+    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 450_000, fund_uuid: hrFund, expected_version: v }, [png()])).status).toBe(409)
   })
 
   it('supports return (reject) + resubmit at every step, and refuse with required reason except hr_pay (AC 8, 12)', async () => {
@@ -265,5 +274,131 @@ describe('Request kinds and limits (ADR-0187)', () => {
     expect((await t.client.get(`${BASE}/requests/${r.json.uuid}/`)).status).toBe(200)
     await as_('acc_bo')
     expect((await t.client.get(`${BASE}/requests/${r.json.uuid}/`)).status).toBe(200)
+  })
+
+  it('deducts fund on hr_pay (allowing negative), buy_admin, and transfers between funds on advance (ADR-0188 AC 1-5, 8)', async () => {
+    const bal = async (id: string) => Number((await t.db.query('SELECT amount FROM rewards_domain_fund WHERE uuid = $1', [id])).rows[0].amount)
+    const entries = async (id: string) => (await t.db.query<{ kind: string; delta: string; note: string }>(
+      'SELECT kind, delta, note FROM rewards_domain_fundentry WHERE fund_id = $1 ORDER BY id DESC', [id])).rows
+
+    // 1. hr_pay deducts paid_amount and allows negative balance (hrFund starts at 300k, pay 450k -> -150k)
+    const r = await create('leader', { kind: 'buy_digital', amount: 500_000, content: 'Mua domain' })
+    expect(r.status).toBe(201)
+    // fund_choices only visible to active decider at hr_pay (not leader)
+    await as_('leader')
+    expect((await t.client.get(`${BASE}/requests/${r.json.uuid}/`)).json.fund_choices).toBeUndefined()
+    await as_('hr_buyer')
+    expect((await t.client.get(`${BASE}/requests/${r.json.uuid}/`)).json.fund_choices).toHaveLength(1)
+    // Other person's fund at hr_pay -> 400
+    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 450_000, fund_uuid: staffFund }, [png()])).status).toBe(400)
+
+    const paid = await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 450_000, fund_uuid: hrFund, expected_version: r.json.version }, [png()])
+    expect(paid.status).toBe(200)
+    expect(paid.json.fund).toEqual({ uuid: hrFund, name: 'Quỹ HCNS' })
+    expect(await bal(hrFund)).toBe(-150_000)
+    expect((await entries(hrFund))[0]).toMatchObject({ kind: 'request_out', delta: -450_000 })
+    expect((await entries(hrFund))[0].note).toContain('Mua domain')
+    // Resending same hr_pay decision (409) does not add a second ledger row
+    const countBeforeDup = (await entries(hrFund)).length
+    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 450_000, fund_uuid: hrFund, expected_version: r.json.version }, [png()])).status).toBe(409)
+    expect((await entries(hrFund))).toHaveLength(countBeforeDup)
+
+    // 2. buy_admin <= 500k deducts immediately; > 500k deducts only when boss approves; refused/paused/keeper-changed does not deduct
+    const adm1 = await create('hr_buyer', { kind: 'buy_admin', amount: 180_000, fund_uuid: hrFund }, [])
+    expect(adm1.status).toBe(201)
+    expect(await bal(hrFund)).toBe(-330_000)
+
+    const admOk = await create('hr_buyer', { kind: 'buy_admin', amount: 600_000, fund_uuid: hrFund }, [])
+    expect(admOk.status).toBe(201)
+    expect(await bal(hrFund)).toBe(-330_000)
+    expect((await decide('boss', admOk.json.uuid, 'approve')).status).toBe(200)
+    expect(await bal(hrFund)).toBe(-930_000)
+
+    const admPause = await create('hr_buyer', { kind: 'buy_admin', amount: 600_000, fund_uuid: hrFund }, [])
+    await t.db.query("UPDATE rewards_domain_fund SET status = 'paused' WHERE uuid = $1", [hrFund])
+    expect((await decide('boss', admPause.json.uuid, 'approve')).status).toBe(400)
+    expect(await bal(hrFund)).toBe(-930_000)
+    await t.db.query("UPDATE rewards_domain_fund SET status = 'active', keeper_id = $2 WHERE uuid = $1", [hrFund, emp.staff])
+    expect((await decide('boss', admPause.json.uuid, 'approve')).status).toBe(400)
+    expect(await bal(hrFund)).toBe(-930_000)
+    await t.db.query('UPDATE rewards_domain_fund SET keeper_id = $2 WHERE uuid = $1', [hrFund, emp.hr_buyer])
+
+    const adm2 = await create('hr_buyer', { kind: 'buy_admin', amount: 600_000, fund_uuid: hrFund }, [])
+    expect(adm2.status).toBe(201)
+    expect((await decide('boss', adm2.json.uuid, 'refuse', 'Không duyệt')).status).toBe(200)
+    expect(await bal(hrFund)).toBe(-930_000)
+
+    // 3. advance: boss picks source fund != target fund; other's fund (hrFund) -> 400; transfers amount atomically
+    const adv = await create('staff', { kind: 'advance', amount: 2_000_000, fund_uuid: staffFund, content: 'Tạm ứng tuần 1' }, [])
+    expect(adv.status, adv.text).toBe(201)
+    expect((await decide('boss', adv.json.uuid, 'approve', '', { fund_uuid: staffFund })).status).toBe(400) // same fund
+    expect((await decide('boss', adv.json.uuid, 'approve', '', { fund_uuid: hrFund })).status).toBe(400) // other's fund
+    const advDone = await decide('boss', adv.json.uuid, 'approve', '', { fund_uuid: bossFund })
+    expect(advDone.status, advDone.text).toBe(200)
+    expect(advDone.json.fund).toEqual({ uuid: staffFund, name: 'Quỹ nhân viên' })
+    expect(advDone.json.source_fund).toEqual({ uuid: bossFund, name: 'Quỹ Sếp' })
+    expect(await bal(bossFund)).toBe(8_000_000)
+    expect(await bal(staffFund)).toBe(2_300_000)
+    expect((await entries(bossFund))[0]).toMatchObject({ kind: 'advance_out', delta: -2_000_000 })
+    expect((await entries(staffFund))[0]).toMatchObject({ kind: 'advance_in', delta: 2_000_000 })
+
+    // 4. paused / closed / deleted fund rejected (400)
+    const pausedFund = (await t.db.query<{ uuid: string }>(
+      `INSERT INTO rewards_domain_fund (uuid, created_at, updated_at, name, amount, note, photo, keeper_id, status)
+       VALUES (gen_random_uuid(), now(), now(), 'Quỹ tạm dừng', 1000000, '', 'gift', $1, 'paused') RETURNING uuid`, [emp.hr_buyer])).rows[0].uuid
+    expect((await create('hr_buyer', { kind: 'buy_admin', amount: 100_000, fund_uuid: pausedFund }, [])).status).toBe(400)
+    expect(await bal(pausedFund)).toBe(1_000_000)
+  })
+
+  it('enforces reimburse limits, advance permissions, and SQL idempotency (ADR-0188 AC 6, 7, 10)', async () => {
+    // reimburse: 500k skips boss, 500,001 goes to boss; hr_buyer at 100k still goes to boss
+    expect((await create('staff', { kind: 'reimburse', amount: 500_000 }, [])).status).toBe(400) // file required
+    const r500 = await create('staff', { kind: 'reimburse', amount: 500_000 })
+    expect((await decide('hr_buyer', r500.json.uuid, 'approve')).json.step_key).toBe('hr_pay')
+    const r501 = await create('staff', { kind: 'reimburse', amount: 500_001 })
+    expect((await decide('hr_buyer', r501.json.uuid, 'approve')).json.step_key).toBe('boss')
+    const rHr = await create('hr_buyer', { kind: 'reimburse', amount: 100_000 })
+    expect(rHr.json.step_key).toBe('boss')
+
+    // director cannot create advance (403); user without usable fund cannot create advance/buy_admin
+    expect((await create('boss', { kind: 'advance', amount: 100_000, fund_uuid: bossFund }, [])).status).toBe(403)
+    await as_('leader')
+    const opts = (await t.client.get(`${BASE}/form-options/`)).json
+    expect(opts.creatable).not.toContain('advance')
+    expect(opts.creatable).not.toContain('buy_admin')
+    expect((await create('leader', { kind: 'advance', amount: 100_000, fund_uuid: staffFund }, [])).status).toBe(400)
+
+    // SQL file runs twice without error (AC 10)
+    const sql = readFileSync(join(process.cwd(), 'schema/erp-request-kinds.sql'), 'utf8')
+    const stmts = sql.split(/;\s*(?:\r?\n|$)/).map(s => s.trim()).filter(Boolean)
+    for (const s of stmts) await t.db.query(s)
+    for (const s of stmts) await t.db.query(s)
+  })
+
+  it('approves legacy payment through lock without touching any fund (AC 9)', async () => {
+    const parentId = (await t.db.query<{ uuid: string }>(
+      `INSERT INTO approval_domain_officialrequest (created_at, updated_at, uuid, number, kind, content, amount, due_date, level, status, current_step, furthest_step, round, version, paused_minutes, voucher_no, sent_at, step_started_at, requester_id)
+       VALUES (now(), now(), gen_random_uuid(), 100, 'purchase', 'Chủ trương cũ', 500000, $2, 'low', 'approved', 5, 5, 1, 1, 0, '', now(), now(), $1) RETURNING uuid`, [emp.staff, due()])).rows[0].uuid
+    await t.db.query(
+      `INSERT INTO approval_domain_approvalposition (created_at, updated_at, uuid, position, employee_id)
+       VALUES (clock_timestamp(), clock_timestamp(), gen_random_uuid(), 'payment_accountant', $1),
+              (clock_timestamp(), clock_timestamp(), gen_random_uuid(), 'chief_accountant', $1),
+              (clock_timestamp(), clock_timestamp(), gen_random_uuid(), 'general_accountant', $1),
+              (clock_timestamp(), clock_timestamp(), gen_random_uuid(), 'purchase_head', $2),
+              (clock_timestamp(), clock_timestamp(), gen_random_uuid(), 'ceo_assistant', $2),
+              (clock_timestamp(), clock_timestamp(), gen_random_uuid(), 'treasurer', $2)`, [emp.acc_bo, emp.other])
+    const beforeCount = Number((await t.db.query<{ n: number }>('SELECT count(*)::int AS n FROM rewards_domain_fundentry')).rows[0].n)
+    const pay = await create('staff', { kind: 'payment', parent: parentId, amount: 400_000 })
+    expect(pay.status, pay.text).toBe(201)
+    const id = pay.json.uuid
+    for (const [who, extra] of [
+      ['leader', {}], ['other', {}], ['acc_bo', {}], ['acc_bo', {}], ['acc_bo', {}],
+      ['other', {}], ['ceo', {}], ['other', { voucher_no: 'PC-1' }], ['acc_bo', { confirm_lock: true }],
+    ] as [string, Record<string, unknown>][]) {
+      const res = await decide(who, id, 'approve', '', extra)
+      expect(res.status, `${who}: ${res.text}`).toBe(200)
+    }
+    const afterCount = Number((await t.db.query<{ n: number }>('SELECT count(*)::int AS n FROM rewards_domain_fundentry')).rows[0].n)
+    expect(afterCount).toBe(beforeCount)
   })
 })

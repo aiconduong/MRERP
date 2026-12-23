@@ -9,9 +9,10 @@ ALTER TABLE approval_domain_officialrequest ADD CONSTRAINT official_request_mone
     OR (amount IS NULL AND "group" IS NULL AND kind IN ('signature', 'other'))
     OR ("group" IS NULL AND kind = 'purchase' AND parent_id IS NULL)
     OR (amount > 0 AND "group" IS NULL AND kind = 'payment')
-    OR (amount > 0 AND "group" IS NULL AND parent_id IS NULL AND kind IN ('buy_digital', 'buy_hard', 'buy_device', 'buy_admin'))
+    OR (amount > 0 AND "group" IS NULL AND parent_id IS NULL AND kind IN ('buy_digital', 'buy_hard', 'buy_device', 'buy_admin', 'reimburse', 'advance'))
     OR (amount IS NULL AND "group" IS NULL AND parent_id IS NULL AND kind IN ('doc_sign', 'proposal', 'general'))
 );
 
 ALTER TABLE approval_domain_officialrequest ADD COLUMN IF NOT EXISTS paid_amount bigint NULL CHECK (paid_amount > 0);
+ALTER TABLE approval_domain_officialrequest ADD COLUMN IF NOT EXISTS fund_id uuid NULL REFERENCES rewards_domain_fund (uuid) ON DELETE SET NULL;
 ALTER TABLE approval_domain_requestfile ADD COLUMN IF NOT EXISTS is_bill boolean NOT NULL DEFAULT false;

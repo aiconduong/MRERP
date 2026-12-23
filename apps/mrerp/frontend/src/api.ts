@@ -293,13 +293,14 @@ export const api = {
   approvalRequests: (scope: 'todo' | 'mine' | 'all') => requestAll<ApprovalRequest>(`/api/v1/approvals/requests/?scope=${scope}`),
   approvalRequest: (uuid: string) => request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/`),
   createApproval: (form: FormData) => request<ApprovalRequestDetail>('/api/v1/approvals/requests/', { method: 'POST', body: form }),
-  decideApproval: (uuid: string, decision: 'approve' | 'reject' | 'refuse', note: string, expected_version: number, extra: { quote?: string; voucher_no?: string; confirm_lock?: boolean; paid_amount?: number; files?: File[] } = {}) => {
+  decideApproval: (uuid: string, decision: 'approve' | 'reject' | 'refuse', note: string, expected_version: number, extra: { quote?: string; voucher_no?: string; confirm_lock?: boolean; paid_amount?: number; fund_uuid?: string | null; files?: File[] } = {}) => {
     if (extra.files?.length || extra.paid_amount != null) {
       const form = new FormData()
       form.append('decision', decision)
       form.append('note', note)
       form.append('expected_version', String(expected_version))
       if (extra.paid_amount != null) form.append('paid_amount', String(extra.paid_amount))
+      if (extra.fund_uuid) form.append('fund_uuid', extra.fund_uuid)
       for (const f of extra.files ?? []) form.append('files', f)
       return request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/decide/`, { method: 'POST', body: form })
     }

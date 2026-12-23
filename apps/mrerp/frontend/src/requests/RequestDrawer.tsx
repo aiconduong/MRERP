@@ -15,7 +15,7 @@ const APPROVE_LABEL: Record<string, string> = {
   assistant: 'Đã kiểm tra', buyer: 'Gửi báo giá', leader_quote: 'Xác nhận báo giá', ceo: 'Duyệt', receive: 'Đã nhận, chuẩn bị tiền', cashier: 'Đã chi tiền', lock: 'Khoá hoàn tất',
   boss: 'Duyệt', hr_check: 'Duyệt', hr_pay: 'Hoàn tất',
 }
-const NEW_KINDS = new Set(['buy_digital', 'buy_hard', 'buy_device', 'buy_admin', 'doc_sign', 'proposal', 'general'])
+const NEW_KINDS = new Set(['buy_digital', 'buy_hard', 'buy_device', 'buy_admin', 'reimburse', 'advance', 'doc_sign', 'proposal', 'general'])
 
 const linked = 'flex w-full cursor-pointer items-center justify-between gap-3 rounded-ctl! border border-line bg-surface px-3 py-2.5 text-left text-sm text-ink transition-colors hover:border-line-2 hover:bg-surface-2'
 
@@ -40,12 +40,15 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen, onPay }: {
   const [checks, setChecks] = useState<boolean[]>([false, false, false])
   const [paidAmount, setPaidAmount] = useState('')
   const [billFiles, setBillFiles] = useState<File[]>([])
+  const [fundUuid, setFundUuid] = useState('')
   const [itemKey, setItemKey] = useState('')
   const nextKey = item ? `${item.uuid}:${item.step_key}:${item.version}` : ''
   if (nextKey !== itemKey) {
     setItemKey(nextKey)
     setPaidAmount(item?.amount ? item.amount.toLocaleString('vi-VN') : '')
     setBillFiles([])
+    const choices = item?.fund_choices ?? []
+    setFundUuid(choices.length === 1 ? choices[0].uuid : '')
     setNote('')
     setNeedNote(false)
     setError('')
@@ -71,10 +74,12 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen, onPay }: {
   }
   const current = item
   const isNewFlow = NEW_KINDS.has(current.kind)
+  const fundChoices = current.fund_choices ?? []
+  const needsFund = current.step_key === 'hr_pay' || (current.kind === 'advance' && current.step_key === 'boss')
   function decide(decision: 'approve' | 'reject' | 'refuse') {
     if (decision !== 'approve' && !note.trim()) { setNeedNote(true); return }
     const key = current.step_key
-    const extra: { quote?: string; voucher_no?: string; confirm_lock?: boolean; paid_amount?: number; files?: File[] } = {}
+    const extra: { quote?: string; voucher_no?: string; confirm_lock?: boolean; paid_amount?: number; fund_uuid?: string | null; files?: File[] } = {}
     if (decision === 'approve' && key === 'leader_quote') { if (!quote) { setError('Chọn một báo giá.'); return } extra.quote = quote }
     if (decision === 'approve' && key === 'cashier') { if (!voucher.trim()) { setError('Ghi số phiếu chi.'); return } extra.voucher_no = voucher.trim() }
     if (decision === 'approve' && key === 'lock') { if (!checks.every(Boolean)) { setError('Đánh dấu đủ 3 mục đối chiếu.'); return } extra.confirm_lock = true }
@@ -85,6 +90,11 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen, onPay }: {
       if (!billFiles.length) { setError('Cần ít nhất 1 ảnh bill chuyển khoản.'); return }
       extra.paid_amount = paid
       extra.files = billFiles
+    }
+    if (decision === 'approve' && needsFund) {
+      if (!fundChoices.length) { setError('Bạn chưa được giao quỹ nào.'); return }
+      if (!fundUuid) { setError('Chọn quỹ.'); return }
+      extra.fund_uuid = fundUuid
     }
     if (decision === 'refuse' && !window.confirm(isNewFlow ? `Từ chối yêu cầu ${current.code}? Yêu cầu sẽ đóng lại.` : `Không duyệt chủ trương ${current.code}? Yêu cầu sẽ đóng lại.`)) return
     void run(() => api.decideApproval(current.uuid, decision, note.trim(), current.version, extra))
@@ -185,8 +195,20 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen, onPay }: {
           <Field label="Ghi chú / lý do trả về" hint="bắt buộc khi trả về" error={needNote && 'Ghi lý do để người tạo biết cần bổ sung gì.'}>
             <input className={control} value={note} onChange={e => { setNote(e.target.value); setNeedNote(false) }} /></Field>
         </div>
+        <Field label="Quỹ chi" error={!fundChoices.length ? 'Bạn chưa được giao quỹ nào.' : undefined}>
+          <select className={control} value={fundUuid} onChange={e => setFundUuid(e.target.value)} disabled={!fundChoices.length}>
+            <option value="">{fundChoices.length ? '— Chọn quỹ —' : 'Bạn chưa được giao quỹ nào.'}</option>
+            {fundChoices.map(f => <option key={f.uuid} value={f.uuid}>{f.name} · còn {money(f.amount)}</option>)}
+          </select>
+        </Field>
         <Field as="div" label="Bill chuyển khoản"><FilePicker files={billFiles} onChange={setBillFiles} compact /></Field>
       </>}
+      {item.kind === 'advance' && item.step_key === 'boss' && <Field label="Chuyển từ quỹ" error={!fundChoices.length ? 'Bạn chưa được giao quỹ nào.' : undefined}>
+        <select className={control} value={fundUuid} onChange={e => setFundUuid(e.target.value)} disabled={!fundChoices.length}>
+          <option value="">{fundChoices.length ? '— Chọn quỹ —' : 'Bạn chưa được giao quỹ nào.'}</option>
+          {fundChoices.map(f => <option key={f.uuid} value={f.uuid}>{f.name} · còn {money(f.amount)}</option>)}
+        </select>
+      </Field>}
       {item.step_key !== 'hr_pay' && (item.can_return || item.can_refuse || !['buyer', 'leader_quote', 'cashier', 'lock', 'receive'].includes(item.step_key)) &&
         <Field label={item.can_return || item.can_refuse ? 'Lý do / nhận xét' : 'Nhận xét'} hint={item.can_return && item.can_refuse ? 'bắt buộc khi trả về hoặc từ chối' : item.can_return ? (item.kind === 'payment' ? 'bắt buộc khi yêu cầu bổ sung' : 'bắt buộc khi từ chối') : item.can_refuse ? 'bắt buộc khi không duyệt' : 'tuỳ chọn'}
           error={needNote && (item.can_refuse && !item.can_return ? 'Ghi lý do không duyệt.' : 'Ghi lý do để người tạo biết cần bổ sung gì.')}>
@@ -221,6 +243,8 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen, onPay }: {
       <div className="grid gap-1.5">{item.payments.map(x => <button key={x.uuid} type="button" className={linked} onClick={() => onOpen?.(x.uuid)}><strong className="font-semibold tabular-nums">{x.code} · {money(x.amount)}</strong><StatusBadge status={x.status}>{x.status_label}</StatusBadge></button>)}</div>
       {!item.payments.length && <p className="text-[13px] text-ink-3">Chưa có đề nghị thanh toán.</p>}
       {item.can_pay && <Button className="mt-3" variant="primary" icon="receipt" onClick={() => onPay?.(item.uuid)}>Tạo đề nghị thanh toán</Button>}</PanelSection>}
+    {item.fund && <PanelSection title={item.kind === 'advance' ? 'Quỹ nhận' : 'Quỹ chi'}><p className="text-sm font-medium text-ink">{item.fund.name}</p></PanelSection>}
+    {item.source_fund && <PanelSection title="Chuyển từ"><p className="text-sm font-medium text-ink">{item.source_fund.name}</p></PanelSection>}
     {item.voucher_no && <PanelSection title="Phiếu chi"><p className="font-mono text-sm font-semibold text-ink">{item.voucher_no}</p></PanelSection>}
     {item.kind === 'purchase' && (item.quotes.length > 0 || item.step_key === 'buyer') && !(item.can_decide && item.step_key === 'leader_quote') && <PanelSection title={`Báo giá · ${item.quotes.length}`}>
       {item.quotes.length ? <ul className="grid gap-1.5">{item.quotes.map(q => <li key={q.uuid} className={cx('grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 rounded-card border px-3 py-2.5', q.chosen ? 'border-success/40 bg-success-transparent' : 'border-line bg-surface')}>

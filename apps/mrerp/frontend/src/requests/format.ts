@@ -6,6 +6,8 @@ export const KINDS = [
   { value: 'buy_hard', label: 'Mua nguyên liệu cứng', group: 'money', icon: 'coins' },
   { value: 'buy_device', label: 'Mua trang thiết bị', group: 'money', icon: 'receipt' },
   { value: 'buy_admin', label: 'Mua đồ hành chính', group: 'money', icon: 'receipt' },
+  { value: 'reimburse', label: 'Đề nghị duyệt chi', group: 'money', icon: 'receipt' },
+  { value: 'advance', label: 'Đề nghị tạm ứng', group: 'money', icon: 'coins' },
   { value: 'doc_sign', label: 'Ký văn bản', group: 'other', icon: 'signature' },
   { value: 'proposal', label: 'Đề xuất chủ trương', group: 'other', icon: 'signature' },
   { value: 'general', label: 'Khác', group: 'other', icon: 'more' },
