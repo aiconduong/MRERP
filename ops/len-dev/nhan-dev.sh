@@ -23,7 +23,7 @@ fi
 
 exec 9> khoa; flock -w 600 9 || die "đang có bản khác được đưa lên"
 W=$(mktemp -d "$H/dung.XXXXXX"); trap 'rm -rf -- "$W"' EXIT
-head -c 200000000 | tar xzf - -C "$W" --no-same-owner --no-same-permissions || die "gói mã hỏng"
+head -c 200000000 | tar xzf - -C "$W" --warning=no-timestamp --no-same-owner --no-same-permissions || die "gói mã hỏng"
 [[ -z $(find "$W" ! -type f ! -type d -print -quit) ]] || die "gói mã có file lạ"
 [[ -s $W/frontend/dist/index.html && -s $W/frontend/production-server.mjs && -s $W/node/package-lock.json && -d $W/node/packages/erp/src && -d $W/node/packages/crm/src ]] || die "gói mã thiếu phần"
 
@@ -48,7 +48,9 @@ LIB=$(cd "$W/node" && find . -name package.json -o -name package-lock.json | LC_
 BASE=mrerp-node:dev-thu-vien-$LIB
 if ! docker image inspect "$BASE" >/dev/null 2>&1; then
   echo "Cài thư viện mới"
-  (cd "$W/node" && find . -name package.json -o -name package-lock.json | tar cf - -T -) | docker build -q -t "$BASE" -f thu-vien.Dockerfile - >/dev/null || die "không cài được thư viện, dev chưa đổi gì"
+  mkdir "$W/thu-vien"
+  (cd "$W/node" && find . -name package.json -o -name package-lock.json | tar cf - -T -) | tar xf - --warning=no-timestamp -C "$W/thu-vien"
+  docker build -q -t "$BASE" -f thu-vien.Dockerfile "$W/thu-vien" >/dev/null || die "không cài được thư viện, dev chưa đổi gì"
 fi
 echo "Dựng máy chủ"
 # thu-vien.Dockerfile đã có node_modules; ở đây chỉ chép mã, mỗi lần đều từ nền sạch.
