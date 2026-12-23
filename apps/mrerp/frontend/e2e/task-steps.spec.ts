@@ -103,6 +103,7 @@ test('To do shows the same progress, on a phone too', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Mở menu' }).click()
   await page.getByRole('button', { name: 'Quản lý Task', exact: true }).click()
+  await page.getByRole('tab', { name: 'To do', exact: true }).click()
   await page.getByRole('button', { name: 'Mở Kiểm đơn' }).click()
   await page.getByRole('checkbox', { name: 'Bước 1: Mở POS' }).click()
   await expect(page.getByRole('progressbar', { name: 'Tiến độ' })).toHaveAttribute('aria-valuenow', '25')
