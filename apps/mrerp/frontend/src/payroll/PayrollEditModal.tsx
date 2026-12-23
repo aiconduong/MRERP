@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppIcon } from '../components/AppIcon'
-import { Modal, ModalHeader } from '../taskboard/shared'
+import { Modal } from '../taskboard/shared'
 import { Button, type IconName, Notice } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { type EntryPatch, type PaymentMethod, type PayrollRow, type ProfilePatch, fmtDate, fmtMoney, payrollApi } from './api'
@@ -28,9 +28,9 @@ function parseNonNegIntOrNull(raw: string, label: string): number | null {
 }
 
 const plainCls =
-  'h-9! max-sm:h-11! w-full rounded-md! border border-transparent! bg-transparent! px-2! text-sm! text-ink outline-none! transition-colors placeholder:text-ink-3 hover:bg-surface-2! focus:border-primary! focus:bg-surface! disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent!'
+  'h-10! max-sm:h-11! w-full rounded-md! border border-transparent! bg-transparent! px-2! text-[15px]! text-ink outline-none! transition-colors placeholder:text-ink-3 hover:bg-surface-2! focus:border-primary! focus:bg-surface! disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent!'
 
-const readOnlyCls = 'block px-2 py-1.5 text-sm text-ink'
+const readOnlyCls = 'block px-2 py-2 text-[15px] text-ink'
 
 function Prop({
   label,
@@ -44,8 +44,8 @@ function Prop({
   children: ReactNode
 }) {
   return (
-    <div className="grid min-h-9 grid-cols-[9rem_minmax(0,1fr)] items-center gap-x-2 max-sm:min-h-11 max-sm:grid-cols-[8rem_minmax(0,1fr)]">
-      <div className="flex min-w-0 items-center gap-1.5 text-sm text-ink-3" title={hint}>
+    <div className="grid min-h-11 grid-cols-[14rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1 max-sm:grid-cols-[8.5rem_minmax(0,1fr)]">
+      <div className="flex min-w-0 items-center gap-2 text-[15px] text-ink-3" title={hint}>
         <span className="shrink-0"><AppIcon name={icon} size={15}/></span>
         <span className="leading-snug">{label}</span>
       </div>
@@ -56,8 +56,8 @@ function Prop({
 
 function GroupHeader({ title, note }: { title: string; note?: string }) {
   return (
-    <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 border-b border-line pb-1">
-      <h3 className="m-0 text-xs font-semibold uppercase tracking-wide text-ink-3">{title}</h3>
+    <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 border-b border-line pb-1.5">
+      <h3 className="m-0 text-sm font-semibold uppercase tracking-wide text-ink-3">{title}</h3>
       {note && <span className="text-xs text-ink-3">{note}</span>}
     </div>
   )
@@ -176,6 +176,11 @@ export function PayrollEditModal({
 
   const [saving, setSaving] = useState(false)
   const [errMsg, setErrMsg] = useState('')
+  const errRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (errMsg) errRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [errMsg])
 
   const profileDiff = (): ProfilePatch => {
     const p: ProfilePatch = {}
@@ -291,18 +296,56 @@ export function PayrollEditModal({
   const minusOtherVal = parseIntField(minusOther)
 
   return (
-    <Modal onClose={() => { if (!saving) onClose() }} className="max-w-xl">
-      <ModalHeader title={row.name} onClose={() => { if (!saving) onClose() }}/>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-b border-line bg-surface-2/40 px-5 py-2 text-xs text-ink-3">
-        <span>{meta}</span>
-        <span className="tabular-nums">
-          Thực nhận tháng {monthLabel}: <strong className="font-semibold text-ink">{fmtMoney(row.net)} đ</strong>
-        </span>
-      </div>
-
+    <Modal onClose={() => { if (!saving) onClose() }} className="fixed! inset-0 h-dvh max-h-none! w-full max-w-none rounded-none!">
       <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          <section>
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-5 py-3 max-sm:px-4">
+          <button
+            type="button"
+            aria-label="Quay lại"
+            disabled={saving}
+            onClick={onClose}
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-ctl px-2.5 text-sm font-medium text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <AppIcon name="chevronLeft" size={16}/>
+            <span>Bảng lương</span>
+          </button>
+          <div className="flex items-center gap-2">
+            <Button type="button" size="md" variant="secondary" disabled={saving} onClick={onClose}>
+              Hủy
+            </Button>
+            <Button type="submit" size="md" variant="primary" busy={saving} disabled={!hasChanges || saving}>
+              Lưu
+            </Button>
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-3xl px-6 py-8 max-sm:px-4 max-sm:py-5">
+            <h1 className="m-0 text-3xl font-bold text-ink max-sm:text-2xl">{row.name}</h1>
+            {meta && <p className="mt-1 mb-0 text-sm text-ink-3">{meta}</p>}
+
+            <div className="mt-5 grid grid-cols-3 gap-4 rounded-card bg-surface-2 p-4 max-sm:grid-cols-1 max-sm:gap-3">
+              <div>
+                <div className="text-xs text-ink-3">Thực nhận tháng {monthLabel}</div>
+                <div className="mt-0.5 text-xl font-semibold text-ink tabular-nums">{fmtMoney(row.net)} đ</div>
+              </div>
+              <div>
+                <div className="text-xs text-ink-3">Đã trả</div>
+                <div className="mt-0.5 text-xl font-semibold text-ink tabular-nums">{fmtMoney(row.paid)} đ</div>
+              </div>
+              <div>
+                <div className="text-xs text-ink-3">Còn lại</div>
+                <div className="mt-0.5 text-xl font-semibold text-ink tabular-nums">{fmtMoney(row.due)} đ</div>
+              </div>
+            </div>
+
+            {errMsg && (
+              <div ref={errRef} className="mt-4">
+                <Notice tone="danger">{errMsg}</Notice>
+              </div>
+            )}
+
+            <section className="mt-8">
             <GroupHeader title="Khoản cố định" note="Áp cho mọi tháng chưa chốt"/>
             <Prop label="Lương cứng" icon="coins">
               {locked ? <span className={cx(readOnlyCls, 'tabular-nums')}>{fmtMoney(row.base_salary)}</span> : (
@@ -351,7 +394,7 @@ export function PayrollEditModal({
             )}
           </section>
 
-          <section className="mt-5">
+          <section className="mt-8">
             <GroupHeader title={`Riêng tháng ${monthLabel}`}/>
             <Prop label="Cộng khác" icon="plus">
               {locked ? <span className={cx(readOnlyCls, 'tabular-nums')}>{fmtMoney(row.add_other)}</span> : (
@@ -391,7 +434,7 @@ export function PayrollEditModal({
             )}
           </section>
 
-          <section className="mt-5">
+          <section className="mt-8">
             <GroupHeader title="Công" note="Để trống = tự động"/>
             <Prop label="Công chính thức" icon="calendar">
               {locked ? <span className={cx(readOnlyCls, 'tabular-nums')}>{row.days_official}</span> : (
@@ -420,7 +463,7 @@ export function PayrollEditModal({
             </Prop>
           </section>
 
-          <section className="mt-5">
+          <section className="mt-8">
             <GroupHeader title="Ghi chú"/>
             <textarea
               aria-label="Ghi chú"
@@ -430,24 +473,10 @@ export function PayrollEditModal({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Ghi chú thêm cho kỳ lương này…"
-              className={cx(plainCls, 'h-auto! min-h-[96px] py-2! resize-y')}
+              className={cx(plainCls, 'h-auto! min-h-[104px] py-2! resize-y')}
             />
           </section>
-        </div>
-
-        {errMsg && (
-          <div className="shrink-0 px-5 pt-2">
-            <Notice tone="danger">{errMsg}</Notice>
           </div>
-        )}
-
-        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-5 py-3">
-          <Button type="button" size="md" variant="secondary" disabled={saving} onClick={onClose}>
-            Hủy
-          </Button>
-          <Button type="submit" size="md" variant="primary" busy={saving} disabled={!hasChanges || saving}>
-            Lưu
-          </Button>
         </div>
       </form>
     </Modal>
