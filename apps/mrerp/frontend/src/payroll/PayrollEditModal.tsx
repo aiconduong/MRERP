@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { AppIcon } from '../components/AppIcon'
 import { Modal, ModalHeader } from '../taskboard/shared'
-import { Button, Notice, control, toast } from '../ui/kit'
+import { Button, type IconName, Notice } from '../ui/kit'
 import { cx } from '../ui/tw'
-import { type EntryPatch, type PaymentMethod, type PayrollRow, type ProfilePatch, fmtMoney, payrollApi } from './api'
+import { type EntryPatch, type PaymentMethod, type PayrollRow, type ProfilePatch, fmtDate, fmtMoney, payrollApi } from './api'
 
 function parseIntField(raw: string): number {
   const digits = raw.replace(/[^\d]/g, '')
@@ -26,6 +27,107 @@ function parseNonNegIntOrNull(raw: string, label: string): number | null {
   return Number(s)
 }
 
+const plainCls =
+  'h-9! max-sm:h-11! w-full rounded-md! border border-transparent! bg-transparent! px-2! text-sm! text-ink outline-none! transition-colors placeholder:text-ink-3 hover:bg-surface-2! focus:border-primary! focus:bg-surface! disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent!'
+
+const readOnlyCls = 'block px-2 py-1.5 text-sm text-ink'
+
+function Prop({
+  label,
+  icon,
+  hint,
+  children,
+}: {
+  label: string
+  icon: IconName
+  hint?: string
+  children: ReactNode
+}) {
+  return (
+    <div className="grid min-h-9 grid-cols-[9rem_minmax(0,1fr)] items-center gap-x-2 max-sm:min-h-11 max-sm:grid-cols-[8rem_minmax(0,1fr)]">
+      <div className="flex min-w-0 items-center gap-1.5 text-sm text-ink-3" title={hint}>
+        <span className="shrink-0"><AppIcon name={icon} size={15}/></span>
+        <span className="leading-snug">{label}</span>
+      </div>
+      <div className="min-w-0">{children}</div>
+    </div>
+  )
+}
+
+function GroupHeader({ title, note }: { title: string; note?: string }) {
+  return (
+    <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 border-b border-line pb-1">
+      <h3 className="m-0 text-xs font-semibold uppercase tracking-wide text-ink-3">{title}</h3>
+      {note && <span className="text-xs text-ink-3">{note}</span>}
+    </div>
+  )
+}
+
+function MoneyInput({
+  value,
+  onChange,
+  disabled,
+  placeholder,
+  allowEmpty = false,
+  ariaLabel,
+}: {
+  value: string
+  onChange: (next: string) => void
+  disabled: boolean
+  placeholder?: string
+  allowEmpty?: boolean
+  ariaLabel: string
+}) {
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      aria-label={ariaLabel}
+      disabled={disabled}
+      placeholder={placeholder}
+      value={value}
+      onFocus={(e) => {
+        if (value === '0') e.currentTarget.select()
+      }}
+      onChange={(e) => onChange(e.target.value)}
+      onBlur={() => {
+        if (allowEmpty && value.trim() === '') {
+          onChange('')
+          return
+        }
+        onChange(fmtMoney(parseIntField(value)))
+      }}
+      className={cx(plainCls, 'text-left tabular-nums')}
+    />
+  )
+}
+
+function Switch({
+  checked,
+  disabled,
+  ariaLabel,
+  onChange,
+}: {
+  checked: boolean
+  disabled: boolean
+  ariaLabel: string
+  onChange: (next: boolean) => void
+}) {
+  return (
+    <label className={cx('inline-flex items-center px-2 py-1.5', disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer')}>
+      <input
+        type="checkbox"
+        aria-label={ariaLabel}
+        className="peer sr-only"
+        disabled={disabled}
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span className="relative h-5 w-9 shrink-0 rounded-full bg-line-2 transition-colors after:absolute after:top-0.5 after:left-0.5 after:size-4 after:rounded-full after:bg-white after:shadow-xs after:transition-transform peer-checked:bg-primary peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40"/>
+    </label>
+  )
+}
+
 export function PayrollEditModal({
   row,
   month,
@@ -42,21 +144,19 @@ export function PayrollEditModal({
   onEntrySaved: (updated: PayrollRow) => void
 }) {
   // Section 1: Profile (fixed across unlocked months)
-  const [baseSalary, setBaseSalary] = useState(String(row.base_salary))
-  const [respAllow, setRespAllow] = useState(String(row.responsibility_allowance))
-  const [otherAllow, setOtherAllow] = useState(String(row.other_allowance))
-  const [phoneAllow, setPhoneAllow] = useState(String(row.phone_allowance))
+  const [baseSalary, setBaseSalary] = useState(() => fmtMoney(row.base_salary))
+  const [respAllow, setRespAllow] = useState(() => fmtMoney(row.responsibility_allowance))
+  const [otherAllow, setOtherAllow] = useState(() => fmtMoney(row.other_allowance))
+  const [phoneAllow, setPhoneAllow] = useState(() => fmtMoney(row.phone_allowance))
   const [bhxhEnabled, setBhxhEnabled] = useState(row.bhxh_enabled)
-  const [bhxhSalary, setBhxhSalary] = useState(String(row.bhxh_salary))
+  const [bhxhSalary, setBhxhSalary] = useState(() => fmtMoney(row.bhxh_salary))
   const [officialOn, setOfficialOn] = useState(row.official_on ?? '')
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(row.payment_method)
-  const [savingProfile, setSavingProfile] = useState(false)
-  const [profileErr, setProfileErr] = useState('')
 
   // Section 2: Monthly entry
-  const [addOther, setAddOther] = useState(String(row.add_other))
+  const [addOther, setAddOther] = useState(() => fmtMoney(row.add_other))
   const [addReason, setAddReason] = useState(row.add_other_reason)
-  const [minusOther, setMinusOther] = useState(String(row.minus_other))
+  const [minusOther, setMinusOther] = useState(() => fmtMoney(row.minus_other))
   const [minusReason, setMinusReason] = useState(row.minus_other_reason)
   const [reduce85, setReduce85] = useState(row.reduce_85)
   const [reduceReason, setReduceReason] = useState(row.reduce_reason)
@@ -66,18 +166,20 @@ export function PayrollEditModal({
   const initDaysProb = row.days_probation !== row.auto.days_probation ? String(row.days_probation) : ''
   const initDaysT3 = row.days_t3 !== row.auto.days_t3 ? String(row.days_t3) : ''
   const initLate = row.late_count !== row.auto.late_count ? String(row.late_count) : ''
-  const initCompany = row.company_transfer !== row.auto.company_transfer ? String(row.company_transfer) : ''
+  const initCompany = row.company_transfer !== row.auto.company_transfer ? fmtMoney(row.company_transfer) : ''
 
   const [daysOff, setDaysOff] = useState(initDaysOff)
   const [daysProb, setDaysProb] = useState(initDaysProb)
   const [daysT3, setDaysT3] = useState(initDaysT3)
   const [lateCount, setLateCount] = useState(initLate)
   const [companyTransfer, setCompanyTransfer] = useState(initCompany)
-  const [savingEntry, setSavingEntry] = useState(false)
-  const [entryErr, setEntryErr] = useState('')
+
+  const [saving, setSaving] = useState(false)
+  const [errMsg, setErrMsg] = useState('')
 
   const profileDiff = (): ProfilePatch => {
     const p: ProfilePatch = {}
+    if (locked) return p
     const b = parseIntField(baseSalary)
     const r = parseIntField(respAllow)
     const o = parseIntField(otherAllow)
@@ -119,50 +221,6 @@ export function PayrollEditModal({
     return e
   }
 
-  const saveProfile = async (ev: React.FormEvent) => {
-    ev.preventDefault()
-    if (locked || savingProfile) return
-    const diff = profileDiff()
-    if (!Object.keys(diff).length) return
-    setSavingProfile(true)
-    setProfileErr('')
-    try {
-      await payrollApi.patchProfile(row.employee_uuid, diff)
-      await onProfileSaved()
-      if (hasEntryChanges) toast('Đã lưu khoản cố định')
-      else onClose()
-    } catch (err) {
-      setProfileErr(err instanceof Error ? err.message : 'Không lưu được khoản cố định.')
-    } finally {
-      setSavingProfile(false)
-    }
-  }
-
-  const saveEntry = async (ev: React.FormEvent) => {
-    ev.preventDefault()
-    if (savingEntry) return
-    let diff: EntryPatch
-    try {
-      diff = entryDiff()
-    } catch (err) {
-      setEntryErr(err instanceof Error ? err.message : 'Dữ liệu không hợp lệ.')
-      return
-    }
-    if (!Object.keys(diff).length) return
-    setSavingEntry(true)
-    setEntryErr('')
-    try {
-      const updated = await payrollApi.patchEntry(row.employee_uuid, month, diff)
-      onEntrySaved(updated)
-      if (hasProfileChanges) toast('Đã lưu điều chỉnh tháng')
-      else onClose()
-    } catch (err) {
-      setEntryErr(err instanceof Error ? err.message : 'Không lưu được điều chỉnh tháng.')
-    } finally {
-      setSavingEntry(false)
-    }
-  }
-
   const hasProfileChanges = Object.keys(profileDiff()).length > 0
   const hasEntryChanges = (() => {
     if (locked) return note.trim() !== row.note
@@ -181,131 +239,217 @@ export function PayrollEditModal({
       companyTransfer !== initCompany
     )
   })()
-  const fieldCls = cx(control, 'tabular-nums')
+  const hasChanges = hasProfileChanges || hasEntryChanges
+
+  const handleSave = async (ev: React.FormEvent) => {
+    ev.preventDefault()
+    if (saving || !hasChanges) return
+
+    let eDiff: EntryPatch
+    try {
+      eDiff = entryDiff()
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : 'Dữ liệu không hợp lệ.')
+      return
+    }
+    const pDiff = profileDiff()
+    const needProfile = !locked && Object.keys(pDiff).length > 0
+    const needEntry = Object.keys(eDiff).length > 0
+    if (!needProfile && !needEntry) return
+
+    setSaving(true)
+    setErrMsg('')
+    let profileSaved = false
+    try {
+      if (needProfile) {
+        await payrollApi.patchProfile(row.employee_uuid, pDiff)
+        profileSaved = true
+      }
+      let updatedRow: PayrollRow | null = null
+      if (needEntry) {
+        updatedRow = await payrollApi.patchEntry(row.employee_uuid, month, eDiff)
+      }
+      if (profileSaved) await onProfileSaved()
+      else if (updatedRow) onEntrySaved(updatedRow)
+      onClose()
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không lưu được thay đổi.'
+      if (profileSaved) {
+        await onProfileSaved().catch(() => {})
+        setErrMsg(`Khoản cố định đã lưu, phần tháng chưa lưu: ${msg}`)
+      } else {
+        setErrMsg(msg)
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const meta = [row.code, row.title, row.department].filter(Boolean).join(' · ')
+  const monthLabel = month.split('-').reverse().join('/')
+  const addOtherVal = parseIntField(addOther)
+  const minusOtherVal = parseIntField(minusOther)
 
   return (
-    <Modal onClose={() => { if (!savingProfile && !savingEntry) onClose() }} className="max-w-2xl">
-      <ModalHeader title={`Sửa lương — ${row.name}`} onClose={() => { if (!savingProfile && !savingEntry) onClose() }}/>
-      <div className="grid min-h-0 gap-6 overflow-y-auto p-5">
-        <form onSubmit={saveProfile} className="grid gap-3">
-          <div className="flex items-center justify-between gap-2 border-b border-line pb-2">
-            <div>
-              <h3 className="m-0 text-sm font-semibold text-ink">Khoản cố định</h3>
-              <p className="m-0 text-xs text-ink-3">Áp cho mọi tháng chưa chốt</p>
-            </div>
-            <Button type="submit" size="sm" variant="primary" busy={savingProfile} disabled={locked || !hasProfileChanges || savingProfile}>
-              Lưu cố định
-            </Button>
-          </div>
-          {profileErr && <Notice tone="danger">{profileErr}</Notice>}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-xs font-medium text-ink-2">
-              <span>Lương cứng</span>
-              <input className={fieldCls} inputMode="numeric" disabled={locked || savingProfile} value={baseSalary} onChange={(e) => setBaseSalary(e.target.value)}/>
-            </label>
-            <label className="grid gap-1 text-xs font-medium text-ink-2">
-              <span>Phụ cấp trách nhiệm</span>
-              <input className={fieldCls} inputMode="numeric" disabled={locked || savingProfile} value={respAllow} onChange={(e) => setRespAllow(e.target.value)}/>
-            </label>
-            <label className="grid gap-1 text-xs font-medium text-ink-2">
-              <span>Phụ cấp khác</span>
-              <input className={fieldCls} inputMode="numeric" disabled={locked || savingProfile} value={otherAllow} onChange={(e) => setOtherAllow(e.target.value)}/>
-            </label>
-            <label className="grid gap-1 text-xs font-medium text-ink-2">
-              <span>Phụ cấp điện thoại <span className="font-normal text-ink-3">(chỉ dùng tính số chuyển khoản)</span></span>
-              <input className={fieldCls} inputMode="numeric" disabled={locked || savingProfile} value={phoneAllow} onChange={(e) => setPhoneAllow(e.target.value)}/>
-            </label>
-            <label className="grid gap-1 text-xs font-medium text-ink-2">
-              <span>Ngày chính thức</span>
-              <input type="date" className={control} disabled={locked || savingProfile} value={officialOn} onChange={(e) => setOfficialOn(e.target.value)}/>
-            </label>
-            <label className="grid gap-1 text-xs font-medium text-ink-2">
-              <span>Hình thức trả lương</span>
-              <select className={control} disabled={locked || savingProfile} value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}>
-                <option value="transfer">Chuyển khoản</option>
-                <option value="cash">Tiền mặt</option>
-              </select>
-            </label>
-            <label className="flex items-center gap-2 pt-2 text-xs font-medium text-ink sm:col-span-2">
-              <input type="checkbox" className="size-4 accent-primary" disabled={locked || savingProfile} checked={bhxhEnabled} onChange={(e) => setBhxhEnabled(e.target.checked)}/>
-              <span>Đóng BHXH</span>
-            </label>
-            {bhxhEnabled && (
-              <label className="grid gap-1 text-xs font-medium text-ink-2 sm:col-span-2">
-                <span>Lương đóng BHXH</span>
-                <input className={fieldCls} inputMode="numeric" disabled={locked || savingProfile} value={bhxhSalary} onChange={(e) => setBhxhSalary(e.target.value)}/>
-              </label>
-            )}
-          </div>
-        </form>
-
-        <form onSubmit={saveEntry} className="grid gap-3">
-          <div className="flex items-center justify-between gap-2 border-b border-line pb-2">
-            <div>
-              <h3 className="m-0 text-sm font-semibold text-ink">Riêng tháng {month.split('-').reverse().join('/')}</h3>
-              <p className="m-0 text-xs text-ink-3">{locked ? 'Tháng đã chốt: chỉ sửa được ghi chú.' : 'Để trống ô sửa đè để dùng số tự động.'}</p>
-            </div>
-            <Button type="submit" size="sm" variant="primary" busy={savingEntry} disabled={!hasEntryChanges || savingEntry}>
-              Lưu tháng này
-            </Button>
-          </div>
-          {entryErr && <Notice tone="danger">{entryErr}</Notice>}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-xs font-medium text-ink-2">
-              <span>Cộng khác</span>
-              <input className={fieldCls} inputMode="numeric" disabled={locked || savingEntry} value={addOther} onChange={(e) => setAddOther(e.target.value)}/>
-            </label>
-            <label className="grid gap-1 text-xs font-medium text-ink-2">
-              <span>Lý do cộng khác</span>
-              <input className={control} disabled={locked || savingEntry} value={addReason} onChange={(e) => setAddReason(e.target.value)} placeholder="Bắt buộc nếu Cộng khác > 0"/>
-            </label>
-            <label className="grid gap-1 text-xs font-medium text-ink-2">
-              <span>Trừ khác</span>
-              <input className={fieldCls} inputMode="numeric" disabled={locked || savingEntry} value={minusOther} onChange={(e) => setMinusOther(e.target.value)}/>
-            </label>
-            <label className="grid gap-1 text-xs font-medium text-ink-2">
-              <span>Lý do trừ khác</span>
-              <input className={control} disabled={locked || savingEntry} value={minusReason} onChange={(e) => setMinusReason(e.target.value)} placeholder="Bắt buộc nếu Trừ khác > 0"/>
-            </label>
-            <label className="flex items-center gap-2 pt-1 text-xs font-medium text-ink">
-              <input type="checkbox" className="size-4 accent-primary" disabled={locked || savingEntry} checked={reduce85} onChange={(e) => setReduce85(e.target.checked)}/>
-              <span>Giảm lương còn 85%</span>
-            </label>
-            <label className="grid gap-1 text-xs font-medium text-ink-2">
-              <span>Lý do giảm 85%</span>
-              <input className={control} disabled={locked || savingEntry} value={reduceReason} onChange={(e) => setReduceReason(e.target.value)} placeholder="Bắt buộc nếu chọn giảm 85%"/>
-            </label>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <label className="grid gap-1 text-xs font-medium text-ink-2">
-              <span>Công chính thức</span>
-              <input className={fieldCls} inputMode="decimal" disabled={locked || savingEntry} value={daysOff} onChange={(e) => setDaysOff(e.target.value)} placeholder={`Tự động: ${row.auto.days_official}`}/>
-            </label>
-            <label className="grid gap-1 text-xs font-medium text-ink-2">
-              <span>Công thử việc</span>
-              <input className={fieldCls} inputMode="decimal" disabled={locked || savingEntry} value={daysProb} onChange={(e) => setDaysProb(e.target.value)} placeholder={`Tự động: ${row.auto.days_probation}`}/>
-            </label>
-            <label className="grid gap-1 text-xs font-medium text-ink-2">
-              <span>Ngày học việc</span>
-              <input className={fieldCls} inputMode="decimal" disabled={locked || savingEntry} value={daysT3} onChange={(e) => setDaysT3(e.target.value)} placeholder={`Tự động: ${row.auto.days_t3}`}/>
-            </label>
-            <label className="grid gap-1 text-xs font-medium text-ink-2">
-              <span>Số lần muộn</span>
-              <input className={fieldCls} inputMode="numeric" disabled={locked || savingEntry} value={lateCount} onChange={(e) => setLateCount(e.target.value)} placeholder={`Tự động: ${row.auto.late_count}`}/>
-            </label>
-            <label className="grid gap-1 text-xs font-medium text-ink-2 sm:col-span-2">
-              <span>TK CTY (sửa đè)</span>
-              <input className={fieldCls} inputMode="numeric" disabled={locked || savingEntry} value={companyTransfer} onChange={(e) => setCompanyTransfer(e.target.value)} placeholder={`Tự động: ${fmtMoney(row.auto.company_transfer)}`}/>
-            </label>
-          </div>
-
-          <label className="grid gap-1 text-xs font-medium text-ink-2">
-            <span>Ghi chú</span>
-            <textarea className={cx(control, 'h-auto min-h-[68px] py-2')} maxLength={500} disabled={savingEntry} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ghi chú thêm cho kỳ lương này…"/>
-          </label>
-        </form>
+    <Modal onClose={() => { if (!saving) onClose() }} className="max-w-xl">
+      <ModalHeader title={row.name} onClose={() => { if (!saving) onClose() }}/>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-b border-line bg-surface-2/40 px-5 py-2 text-xs text-ink-3">
+        <span>{meta}</span>
+        <span className="tabular-nums">
+          Thực nhận tháng {monthLabel}: <strong className="font-semibold text-ink">{fmtMoney(row.net)} đ</strong>
+        </span>
       </div>
+
+      <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+          <section>
+            <GroupHeader title="Khoản cố định" note="Áp cho mọi tháng chưa chốt"/>
+            <Prop label="Lương cứng" icon="coins">
+              {locked ? <span className={cx(readOnlyCls, 'tabular-nums')}>{fmtMoney(row.base_salary)}</span> : (
+                <MoneyInput ariaLabel="Lương cứng" disabled={saving} value={baseSalary} onChange={setBaseSalary}/>
+              )}
+            </Prop>
+            <Prop label="Phụ cấp trách nhiệm" icon="rewards">
+              {locked ? <span className={cx(readOnlyCls, 'tabular-nums')}>{fmtMoney(row.responsibility_allowance)}</span> : (
+                <MoneyInput ariaLabel="Phụ cấp trách nhiệm" disabled={saving} value={respAllow} onChange={setRespAllow}/>
+              )}
+            </Prop>
+            <Prop label="Phụ cấp khác" icon="plus">
+              {locked ? <span className={cx(readOnlyCls, 'tabular-nums')}>{fmtMoney(row.other_allowance)}</span> : (
+                <MoneyInput ariaLabel="Phụ cấp khác" disabled={saving} value={otherAllow} onChange={setOtherAllow}/>
+              )}
+            </Prop>
+            <Prop label="Phụ cấp điện thoại" icon="plug" hint="Chỉ dùng tính số chuyển khoản">
+              {locked ? <span className={cx(readOnlyCls, 'tabular-nums')}>{fmtMoney(row.phone_allowance)}</span> : (
+                <MoneyInput ariaLabel="Phụ cấp điện thoại" disabled={saving} value={phoneAllow} onChange={setPhoneAllow}/>
+              )}
+            </Prop>
+            <Prop label="Ngày chính thức" icon="calendar">
+              {locked ? <span className={cx(readOnlyCls, 'tabular-nums')}>{fmtDate(row.official_on)}</span> : (
+                <input type="date" aria-label="Ngày chính thức" className={plainCls} disabled={saving} value={officialOn} onChange={(e) => setOfficialOn(e.target.value)}/>
+              )}
+            </Prop>
+            <Prop label="Hình thức" icon="receipt">
+              {locked ? <span className={readOnlyCls}>{row.payment_method === 'cash' ? 'Tiền mặt' : 'Chuyển khoản'}</span> : (
+                <select aria-label="Hình thức" className={plainCls} disabled={saving} value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}>
+                  <option value="transfer">Chuyển khoản</option>
+                  <option value="cash">Tiền mặt</option>
+                </select>
+              )}
+            </Prop>
+            <Prop label="Đóng BHXH" icon="shield">
+              {locked ? <span className={readOnlyCls}>{row.bhxh_enabled ? 'Có' : 'Không'}</span> : (
+                <Switch ariaLabel="Đóng BHXH" checked={bhxhEnabled} disabled={saving} onChange={setBhxhEnabled}/>
+              )}
+            </Prop>
+            {(locked ? row.bhxh_enabled : bhxhEnabled) && (
+              <Prop label="Lương đóng BHXH" icon="coins">
+                {locked ? <span className={cx(readOnlyCls, 'tabular-nums')}>{fmtMoney(row.bhxh_salary)}</span> : (
+                  <MoneyInput ariaLabel="Lương đóng BHXH" disabled={saving} value={bhxhSalary} onChange={setBhxhSalary}/>
+                )}
+              </Prop>
+            )}
+          </section>
+
+          <section className="mt-5">
+            <GroupHeader title={`Riêng tháng ${monthLabel}`}/>
+            <Prop label="Cộng khác" icon="plus">
+              {locked ? <span className={cx(readOnlyCls, 'tabular-nums')}>{fmtMoney(row.add_other)}</span> : (
+                <MoneyInput ariaLabel="Cộng khác" disabled={saving} value={addOther} onChange={setAddOther}/>
+              )}
+            </Prop>
+            {(locked ? row.add_other > 0 : addOtherVal > 0) && (
+              <Prop label="Lý do cộng" icon="edit">
+                {locked ? <span className={readOnlyCls}>{row.add_other_reason || '—'}</span> : (
+                  <input aria-label="Lý do cộng" className={plainCls} disabled={saving} value={addReason} onChange={(e) => setAddReason(e.target.value)} placeholder="Bắt buộc khi Cộng khác > 0"/>
+                )}
+              </Prop>
+            )}
+            <Prop label="Trừ khác" icon="returned">
+              {locked ? <span className={cx(readOnlyCls, 'tabular-nums')}>{fmtMoney(row.minus_other)}</span> : (
+                <MoneyInput ariaLabel="Trừ khác" disabled={saving} value={minusOther} onChange={setMinusOther}/>
+              )}
+            </Prop>
+            {(locked ? row.minus_other > 0 : minusOtherVal > 0) && (
+              <Prop label="Lý do trừ" icon="edit">
+                {locked ? <span className={readOnlyCls}>{row.minus_other_reason || '—'}</span> : (
+                  <input aria-label="Lý do trừ" className={plainCls} disabled={saving} value={minusReason} onChange={(e) => setMinusReason(e.target.value)} placeholder="Bắt buộc khi Trừ khác > 0"/>
+                )}
+              </Prop>
+            )}
+            <Prop label="Giảm còn 85%" icon="trend">
+              {locked ? <span className={readOnlyCls}>{row.reduce_85 ? 'Có' : 'Không'}</span> : (
+                <Switch ariaLabel="Giảm còn 85%" checked={reduce85} disabled={saving} onChange={setReduce85}/>
+              )}
+            </Prop>
+            {(locked ? row.reduce_85 : reduce85) && (
+              <Prop label="Lý do giảm" icon="edit">
+                {locked ? <span className={readOnlyCls}>{row.reduce_reason || '—'}</span> : (
+                  <input aria-label="Lý do giảm" className={plainCls} disabled={saving} value={reduceReason} onChange={(e) => setReduceReason(e.target.value)} placeholder="Bắt buộc khi giảm 85%"/>
+                )}
+              </Prop>
+            )}
+          </section>
+
+          <section className="mt-5">
+            <GroupHeader title="Công" note="Để trống = tự động"/>
+            <Prop label="Công chính thức" icon="calendar">
+              {locked ? <span className={cx(readOnlyCls, 'tabular-nums')}>{row.days_official}</span> : (
+                <input aria-label="Công chính thức" className={cx(plainCls, 'tabular-nums')} inputMode="decimal" disabled={saving} value={daysOff} onChange={(e) => setDaysOff(e.target.value)} placeholder={`Tự động: ${row.auto.days_official}`}/>
+              )}
+            </Prop>
+            <Prop label="Công thử việc" icon="calendar">
+              {locked ? <span className={cx(readOnlyCls, 'tabular-nums')}>{row.days_probation}</span> : (
+                <input aria-label="Công thử việc" className={cx(plainCls, 'tabular-nums')} inputMode="decimal" disabled={saving} value={daysProb} onChange={(e) => setDaysProb(e.target.value)} placeholder={`Tự động: ${row.auto.days_probation}`}/>
+              )}
+            </Prop>
+            <Prop label="Ngày học việc" icon="calendar">
+              {locked ? <span className={cx(readOnlyCls, 'tabular-nums')}>{row.days_t3}</span> : (
+                <input aria-label="Ngày học việc" className={cx(plainCls, 'tabular-nums')} inputMode="decimal" disabled={saving} value={daysT3} onChange={(e) => setDaysT3(e.target.value)} placeholder={`Tự động: ${row.auto.days_t3}`}/>
+              )}
+            </Prop>
+            <Prop label="Số lần muộn" icon="bell">
+              {locked ? <span className={cx(readOnlyCls, 'tabular-nums')}>{row.late_count}</span> : (
+                <input aria-label="Số lần muộn" className={cx(plainCls, 'tabular-nums')} inputMode="numeric" disabled={saving} value={lateCount} onChange={(e) => setLateCount(e.target.value)} placeholder={`Tự động: ${row.auto.late_count}`}/>
+              )}
+            </Prop>
+            <Prop label="TK CTY" icon="building">
+              {locked ? <span className={cx(readOnlyCls, 'tabular-nums')}>{fmtMoney(row.company_transfer)}</span> : (
+                <MoneyInput ariaLabel="TK CTY" allowEmpty disabled={saving} value={companyTransfer} onChange={setCompanyTransfer} placeholder={`Tự động: ${fmtMoney(row.auto.company_transfer)}`}/>
+              )}
+            </Prop>
+          </section>
+
+          <section className="mt-5">
+            <GroupHeader title="Ghi chú"/>
+            <textarea
+              aria-label="Ghi chú"
+              rows={4}
+              maxLength={500}
+              disabled={saving}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Ghi chú thêm cho kỳ lương này…"
+              className={cx(plainCls, 'h-auto! min-h-[96px] py-2! resize-y')}
+            />
+          </section>
+        </div>
+
+        {errMsg && (
+          <div className="shrink-0 px-5 pt-2">
+            <Notice tone="danger">{errMsg}</Notice>
+          </div>
+        )}
+
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-5 py-3">
+          <Button type="button" size="md" variant="secondary" disabled={saving} onClick={onClose}>
+            Hủy
+          </Button>
+          <Button type="submit" size="md" variant="primary" busy={saving} disabled={!hasChanges || saving}>
+            Lưu
+          </Button>
+        </div>
+      </form>
     </Modal>
   )
 }
