@@ -18,6 +18,7 @@ import { register as dashboard_domain } from '../dashboard_domain/urls.js'
 import { register as feed_domain } from '../feed_domain/urls.js'
 import { register as task_domain } from '../task_domain/urls.js'
 import { register as preferences_domain } from '../preferences_domain/views.js'
+import { register as push_domain } from '../push_domain/views.js'
 import { register as recruitment_domain } from '../recruitment_domain/urls.js'
 import { register as documents_domain } from '../documents_domain/urls.js'
 import { register as rewards_domain } from '../rewards_domain/urls.js'
@@ -51,6 +52,7 @@ export function register(app: App, s?: ErpSettings): void {
   feed_domain(app) // api/v1/feed/
   task_domain(app) // api/v1/tasks/
   preferences_domain(app) // api/v1/settings/
+  push_domain(app) // api/v1/settings/me/push/ (ADR-0184)
   recruitment_domain(app) // api/v1/recruitment/
   documents_domain(app) // api/v1/documents/
   rewards_domain(app) // api/v1/rewards/

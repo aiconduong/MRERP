@@ -10,6 +10,7 @@ import { cx } from '../ui/tw'
 import { errorText } from './api'
 import { Avatar, useConfirm } from './shared'
 import { Star, TodoDetail } from './TodoDetail'
+import { progressOf } from './steps'
 import { changed, dayName, daysLate, hm, localDay, todoApi, type Todo, type TodoList, type TodoPatch, type TodoRow } from './todoApi'
 
 type Filter = 'all' | 'open' | 'late'
@@ -129,7 +130,7 @@ function PersonTodo({ id, me, onBack, onChange, openItem = null }: { id: string;
 }
 
 function TodoLine({ t, me, owner, on, onOpen, onSave }: { t: Todo; me: string; owner: string; on: boolean; onOpen: () => void; onSave?: (body: TodoPatch) => void }) {
-  const late = t.done ? 0 : daysLate(t), due = t.due_date?.slice(0, 10) ?? null, steps = t.steps.filter((s) => s.done).length
+  const late = t.done ? 0 : daysLate(t), due = t.due_date?.slice(0, 10) ?? null, progress = progressOf(t.steps)
   const bit = (icon: IconName | null, text: ReactNode, label?: string) => <span title={label} className="inline-flex items-center gap-1 tabular-nums">{icon && <AppIcon name={icon} size={12}/>}{text}</span>
   return <li className={cx('flex items-start gap-3 py-1 pr-2 pl-4', on ? 'bg-primary-transparent' : 'hover:bg-surface-2')}>
     <span className="pt-1.5"><Tick done={t.done} text={t.title} onClick={onSave && (() => onSave({ done: !t.done }))}/></span>
@@ -137,7 +138,7 @@ function TodoLine({ t, me, owner, on, onOpen, onSave }: { t: Todo; me: string; o
       <span className={cx('text-sm leading-5 break-words', t.done ? 'text-ink-3 line-through' : 'text-ink')}>{t.title}</span>
       <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-ink-3 empty:hidden">
         {t.created_by !== owner && <span>{t.created_by === me ? 'Bạn' : t.creator_name} giao</span>}
-        {t.steps.length > 0 && bit(null, `${steps}/${t.steps.length} bước`)}
+        {progress && bit(null, `${progress.percent}% · ${progress.done}/${progress.total} bước`)}
         {late > 0 ? <span className="font-medium text-danger">Trễ {late} ngày</span> : !t.done && due && due !== today() && bit('calendar', dayName(due))}
         {!t.done && t.repeat && bit('repeat', repeatLabel(t.repeat))}
         {!t.done && t.remind_at && new Date(t.remind_at) > new Date() && bit('bell', localDay(t.remind_at) === today() ? hm(t.remind_at) : `${hm(t.remind_at)}, ${dayName(localDay(t.remind_at))}`, 'Nhắc')}

@@ -8,6 +8,7 @@ import { erp_middleware } from './middleware.js'
 import { type Env, type ErpSettings, core_settings, erp_config, load_settings } from './settings.js'
 import { register } from './urls.js'
 import { post_due_late_fines } from '../rewards_domain/late_fines.js'
+import { send_pending } from '../push_domain/service.js'
 
 export async function get_wsgi_application(env: Env = process.env, o: { reminders?: boolean } = {}): Promise<App> {
   const s = load_settings(env)
@@ -40,6 +41,13 @@ function start_reminders(rt: Parameters<typeof runWith>[0]): void {
     }
   }
   setInterval(pass, 60_000).unref()
+  // ADR-0184: phones hear of a notification within seconds. One pass at a time; a slow Apple / Google only delays the next.
+  let sending = false
+  setInterval(async () => {
+    if (sending) return
+    sending = true
+    try { await runWith(rt, () => send_pending()) } catch (e) { console.error('push pass failed', e instanceof Error ? e.message : e) } finally { sending = false }
+  }, 3_000).unref()
 }
 
 /**

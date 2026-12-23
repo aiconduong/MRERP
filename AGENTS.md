@@ -233,3 +233,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 22/12/2026:** [ADR-0182](docs/decisions/0182-captain-decides-when-team-has-no-leader.md): Team không có Leader (Trend Ads, Trend Test) thì Trưởng nhóm duyệt mọi đơn nghỉ/muộn/sớm/ra ngoài, mở remote và bước Leader của Yêu cầu; đơn của Trưởng nhóm gửi CEO; không thêm quyền khác.
 
 **Cập nhật được duyệt 23/12/2026:** [ADR-0183](docs/decisions/0183-monthly-payroll.md): mở Bảng lương tháng tính trên Bảng công; HCNS và CEO nhập và chốt, mỗi người chỉ xem phiếu của mình sau khi chốt. Phạt đi muộn trừ vào lương.
+
+**Cập nhật được duyệt 23/12/2026:** [ADR-0184](docs/decisions/0184-phone-push-notifications.md): thông báo ERP hiện ngoài màn hình khoá điện thoại (Web Push); mỗi người tự bấm Bật một lần và chọn loại ở Cài đặt; đăng xuất hoặc đổi mật khẩu thì máy thôi nhận.

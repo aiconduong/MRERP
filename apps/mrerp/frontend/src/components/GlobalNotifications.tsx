@@ -5,13 +5,15 @@ import { AppIcon } from './AppIcon'
 import { popover } from '../settings/ui'
 import { cx } from '../ui/tw'
 
-type Destination = 'profile' | 'feed' | 'tasks' | 'leave' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests' | 'calendar' | 'taskboard' | 'notes' | 'reports' | 'feedback'
+type Destination = 'profile' | 'feed' | 'tasks' | 'leave' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests' | 'calendar' | 'taskboard' | 'notes' | 'reports' | 'feedback' | 'clock'
 
 function destinationFor(notification: DashboardNotification): Destination {
   if (notification.target_type === 'calendar') return 'calendar'
   if (notification.target_type === 'taskboard_task' || notification.target_type === 'taskboard_todo' || notification.target_type === 'taskboard_group') return 'taskboard'
   if (notification.target_type === 'note' || notification.target_type === 'note_folder') return 'notes'
   if ((notification.target_type as string) === 'report') return 'reports'
+  if (notification.target_type === 'attendance_clock') return 'clock'
+  if (notification.target_type === 'star_gift' || notification.target_type === 'reward_redemption') return 'rewards'
   if (notification.target_type === 'post') return 'feed'
   if (notification.target_type === 'task' || notification.target_type === 'goal') return 'taskboard'
   if ((notification.target_type as string) === 'doc' || (notification.target_type as string) === 'doc_folder') return 'documents'
@@ -115,6 +117,29 @@ export function GlobalNotifications({ refreshKey, onNavigate }: { refreshKey: st
       setError('Đã mở nội dung nhưng chưa lưu được trạng thái đã đọc.')
     }
   }
+
+  // ADR-0184: a notification tapped on the phone's lock screen, whether the ERP was open (message) or not (?notice=).
+  const openTapped = useRef<(uuid: string) => void>(() => undefined)
+  useEffect(() => {
+    openTapped.current = (uuid) => {
+      void api.dashboard().then((data) => {
+        const item = data.private.notifications.find((row) => row.uuid === uuid)
+        if (item) void openNotification(item)
+        else setOpen(true)
+      }).catch(() => setOpen(true))
+    }
+  })
+  useEffect(() => {
+    const url = new URL(window.location.href), uuid = url.searchParams.get('notice')
+    if (uuid) {
+      url.searchParams.delete('notice')
+      window.history.replaceState(null, '', url)
+      openTapped.current(uuid)
+    }
+    const heard = (event: MessageEvent) => { if (event.data?.type === 'mrerp:open-notification' && event.data.uuid) openTapped.current(String(event.data.uuid)) }
+    navigator.serviceWorker?.addEventListener('message', heard)
+    return () => navigator.serviceWorker?.removeEventListener('message', heard)
+  }, [])
 
   async function readAll() {
     try {

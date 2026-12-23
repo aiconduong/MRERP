@@ -96,8 +96,8 @@ async function todo_create(ctx: Ctx) {
   return one_json(id)
 }
 
-/** One step changed at a time (added, renamed, ticked, taken out), so the worker and their Leader never undo each other. */
-function with_step(steps: TodoStep[], v: unknown, worker: boolean): TodoStep[] {
+/** One step changed at a time (added, renamed, ticked, taken out), so the people on it never undo each other. `worker`: may tick. */
+export function with_step(steps: TodoStep[], v: unknown, worker: boolean): TodoStep[] {
   const d = v as Record<string, unknown> | null
   if (!d || typeof d !== 'object' || typeof d.id !== 'string' || !UUID_RE.test(d.id)) throw bad('Bước không hợp lệ')
   const id = d.id.toLowerCase(), old = steps.find(s => s.id === id)
@@ -109,6 +109,12 @@ function with_step(steps: TodoStep[], v: unknown, worker: boolean): TodoStep[] {
   if (!old && steps.length >= MAX_STEPS) throw bad(`Tối đa ${MAX_STEPS} bước`)
   const next = { id, title, done: d.done as boolean | undefined ?? old?.done ?? false }
   return old ? steps.map(s => s.id === id ? next : s) : [...steps, next]
+}
+/** The steps a new task starts with: their names, in order. */
+export function steps_of(v: unknown): TodoStep[] {
+  if (v === undefined || v === null) return []
+  if (!Array.isArray(v)) throw bad('Danh sách bước không hợp lệ')
+  return v.reduce<TodoStep[]>((steps, title) => with_step(steps, { id: randomUUID(), title }, true), [])
 }
 function moment_of(v: unknown, at: Date): Date | null {
   if (v === null) return null
