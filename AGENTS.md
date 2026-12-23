@@ -243,3 +243,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 23/12/2026:** luồng làm việc mới cho ba người: nhánh task → test ở máy → `Staging` → dev.mrecom.vn → `main` → production. Production chỉ dựng từ `main` trên GitHub. Chi tiết ở [.claude/CLAUDE.md](.claude/CLAUDE.md).
 
 **Cập nhật được duyệt 23/12/2026:** [ADR-0187](docs/decisions/0187-computer-stays-signed-in-7-days.md): đăng nhập trên máy tính giữ 7 ngày kể từ lần dùng gần nhất (bỏ luật 8 giờ / 30 phút không dùng); đổi mật khẩu, khóa hoặc nghỉ việc thì hết ngay; điện thoại không đổi.
+
+**Cập nhật được duyệt 23/12/2026:** [ADR-0190](docs/decisions/0190-feedback-handler-cannot-close.md): Góp ý — người xử lý chỉ `start` (khi `approved`) và `done` (chỉ khi `in_progress`, chưa đóng bài), không được `close`/`reopen`; người duyệt (`REVIEW_FEEDBACK`) kiểm rồi `close` hoặc `reopen` (`Làm lại`).

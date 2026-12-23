@@ -244,7 +244,8 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0180 — Mã hình / PIN của máy; chấm wifi chỉ trên một điện thoại đã đăng ký](0180-screen-lock-key-and-one-phone-wifi-clock.md) — Accepted 22/12 (chưa lên web).
 - [ADR-0175 — Leader đọc báo cáo của cả Team trong một danh sách chung](0175-one-report-list-for-leaders.md) — Accepted 19/12; chia Chưa gửi / Đã gửi / Nghỉ, gộp Ads, Test và vị trí khác; nhắc được cả báo cáo không bắt buộc.
 - [ADR-0176 — Cộng chi phí và đơn Shopee vào bảng CPQC chính, tổng Team và xếp hạng](0176-shopee-in-cpqc-table.md) — Accepted 21/12; Shopee không có Sheet nên đơn Shopee luôn được cộng; không cộng ở khối GG.
-- [ADR-0177 — Góp ý & Báo lỗi](0177-feedback-and-bug-reports.md) — Accepted 22/12; mọi nhân sự gửi và xem, duyệt và xử lý theo hai quyền riêng.
+- [ADR-0177 — Góp ý & Báo lỗi](0177-feedback-and-bug-reports.md) — Accepted 22/12; mọi nhân sự gửi và xem, duyệt và xử lý theo hai quyền riêng. Phần đóng/mở lại và bước Đã xong thay bởi [ADR-0190](0190-feedback-handler-cannot-close.md).
+- [ADR-0190 — Góp ý: người xử lý không tự đóng, phải Bắt đầu làm rồi mới Đã xong](0190-feedback-handler-cannot-close.md) — Accepted 23/12/2026.
 - [ADR-0179 — Ảnh đại diện của nhân sự](0179-employee-avatar.md) — Accepted 22/12; cắt về 400 × 400, chặn ảnh tối hoặc một màu, HCNS gỡ ảnh sai quy định kèm lý do.
 - [ADR-0178 — Chức danh Tech và quyền cấp riêng cho từng người](0178-personal-permission-grants-and-tech-title.md) — Accepted 22/12; bổ sung chức danh Tech cho Team EDU và bảng `people_domain_permissiongrant` (thay một phần ADR-0161).
 - [ADR-0181: Màn hình khi mở app](0181-start-screen.md) — Accepted 22/12/2026.

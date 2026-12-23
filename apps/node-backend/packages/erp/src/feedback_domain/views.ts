@@ -137,17 +137,16 @@ function canPerform(action: Action, issue: { status: string; author_id: string }
   if (action === 'approve' || action === 'reject') return canReview
   if (action === 'start' || action === 'done') return canHandle
   const authorPending = issue.author_id === actorId && issue.status === 'pending'
-  if (action === 'close') return authorPending || canHandle
-  return issue.status === 'rejected' ? canReview : (authorPending || canHandle)
+  return authorPending || canReview
 }
 
 function stateAllows(action: Action, issue: { status: string; closed_at: string | null }): boolean {
   const closed = issue.closed_at !== null
   if (action === 'approve' || action === 'reject') return issue.status === 'pending' && !closed
   if (action === 'start') return issue.status === 'approved' && !closed
-  if (action === 'done') return (issue.status === 'approved' || issue.status === 'in_progress') && !closed
+  if (action === 'done') return issue.status === 'in_progress' && !closed
   if (action === 'close') return !closed
-  return closed
+  return closed || issue.status === 'done'
 }
 
 function allowedActions(issue: { status: string; author_id: string; closed_at: string | null }, actorId: string, canReview: boolean, canHandle: boolean): Action[] {
@@ -472,7 +471,7 @@ async function issue_action(ctx: Ctx) {
     if (action === 'approve') nextStatus = 'approved'
     else if (action === 'reject') { nextStatus = 'rejected'; nextClosed = t }
     else if (action === 'start') nextStatus = 'in_progress'
-    else if (action === 'done') { nextStatus = 'done'; nextClosed = t }
+    else if (action === 'done') { nextStatus = 'done' }
     else if (action === 'close') { nextClosed = t }
     else if (action === 'reopen') {
       nextClosed = null
@@ -495,13 +494,15 @@ async function issue_action(ctx: Ctx) {
     approve: `Góp ý #${issueInfo.number} đã được duyệt`,
     reject: `Góp ý #${issueInfo.number} đã bị từ chối`,
     start: `Góp ý #${issueInfo.number} đang được xử lý`,
-    done: `Góp ý #${issueInfo.number} đã hoàn thành`,
+    done: `Góp ý #${issueInfo.number} đã xong, chờ kiểm`,
     close: `Góp ý #${issueInfo.number} đã đóng`,
     reopen: `Góp ý #${issueInfo.number} đã được mở lại`,
   }
   const recipientIds = action === 'approve'
     ? [issueInfo.author_id, ...(await employees_with_permission(HANDLE_FEEDBACK))]
-    : [issueInfo.author_id]
+    : action === 'done'
+      ? [issueInfo.author_id, ...(await employees_with_permission(REVIEW_FEEDBACK))]
+      : [issueInfo.author_id]
   await sendFeedbackNotification({
     recipientIds,
     actorId: actor.uuid,
