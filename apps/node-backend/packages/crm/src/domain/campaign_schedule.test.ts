@@ -276,7 +276,9 @@ describe('ScheduleTests', () => {
     expect(row.collection_kind).toBe('priority')
     const batch = await s.batch(row.collection_id)
     expect(String(batch.date_from)).toBe(s.day.slice(0, 8) + '01')
-    expect(String(batch.date_to)).toBe(s.day)
+    // missing_window caps one repair at seven days; later days follow in the next run.
+    const weekEnd = plusDays(s.day.slice(0, 8) + '01', 6)
+    expect(String(batch.date_to)).toBe(s.day < weekEnd ? s.day : weekEnd)
   })
 
   it('test_explicit_priority_deferral_preserves_and_resumes_payload', async () => {
