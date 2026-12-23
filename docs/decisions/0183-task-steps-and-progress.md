@@ -1,13 +1,13 @@
 # ADR-0183: Task có các bước, tiến độ tự tính
 
-- Status: `Proposed`
+- Status: `Accepted`
 - Date: `2026-12-23`
 - Deciders: `Người dùng (chủ sản phẩm)`
 - Related source of truth: `apps/node-backend/packages/erp/src/taskboard_domain/views.ts`, `apps/mrerp/frontend/src/taskboard/steps.tsx`
 - Related open decision: `Không có`
 - Supersedes: `Không có`
 - Superseded by: `Không có`
-- Status rationale: `Người dùng 23/12/2026: "theo check list sẽ có thêm bước 1, bước 2, bước 3; hoàn thiện tới đâu tick done tới đó; tiến độ tự động cập nhật, ví dụ 4 bước, xong bước 1 tự hiện tiến độ 25%". Chuyển Accepted khi người dùng duyệt lên web.`
+- Status rationale: `Người dùng 23/12/2026: "theo check list sẽ có thêm bước 1, bước 2, bước 3; hoàn thiện tới đâu tick done tới đó; tiến độ tự động cập nhật, ví dụ 4 bước, xong bước 1 tự hiện tiến độ 25%". Người dùng duyệt lên web 23/12/2026.`
 
 ## Context
 

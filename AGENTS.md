@@ -227,3 +227,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 22/12/2026:** [ADR-0181](docs/decisions/0181-start-screen.md): Hồ sơ của tôi có ô "Màn hình khi mở app" (10 màn ai cũng có, mặc định Bảng tin), lưu theo tài khoản cho mọi thiết bị.
 
 **Cập nhật được duyệt 22/12/2026:** [ADR-0182](docs/decisions/0182-captain-decides-when-team-has-no-leader.md): Team không có Leader (Trend Ads, Trend Test) thì Trưởng nhóm duyệt mọi đơn nghỉ/muộn/sớm/ra ngoài, mở remote và bước Leader của Yêu cầu; đơn của Trưởng nhóm gửi CEO; không thêm quyền khác.
+
+**Cập nhật được duyệt 23/12/2026:** [ADR-0183](docs/decisions/0183-task-steps-and-progress.md): Task có Bước 1, 2, 3…; tiến độ tự tính theo số bước đã tick (4 bước, xong 1 là 25%), hiện ở chi tiết, thẻ, Danh sách và To do; đủ 100% không tự đổi trạng thái.
