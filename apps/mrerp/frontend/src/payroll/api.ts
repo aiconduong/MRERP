@@ -72,6 +72,13 @@ export type PayrollMonthResponse = {
   totals: Record<string, number>
 }
 
+export type PayrollMineResponse = {
+  month: string
+  locked: boolean
+  locked_at: string | null
+  row: PayrollRow | null
+}
+
 export type EntryPatch = Partial<{
   kpi_win: number
   kpi_ads: number
@@ -115,6 +122,8 @@ export const payrollApi = {
     request<PayrollMonthResponse>(`${B}/month/lock/`, json('POST', { month })),
   unlock: (month: string) =>
     request<{ month: string; locked: boolean }>(`${B}/month/unlock/`, json('POST', { month })),
+  mine: (month: string, signal?: AbortSignal) =>
+    request<PayrollMineResponse>(`${B}/mine/?month=${encodeURIComponent(month)}`, { signal }),
 }
 
 export const fmtMoney = (n: number) => new Intl.NumberFormat('vi-VN').format(Math.round(n))
