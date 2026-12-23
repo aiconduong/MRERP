@@ -1,7 +1,8 @@
 # Tự động đưa Staging lên dev.mrecom.vn
 
-Gộp vào `Staging` → GitHub kiểm lại toàn bộ → đạt thì tự đưa lên dev, mất khoảng 10–15 phút. Hỏng thì dev giữ bản cũ.
-Xem ở GitHub, tab **Actions**, lượt chạy **Kiểm tra** của nhánh `Staging`, bước **Đưa lên dev.mrecom.vn**.
+Gộp vào `Staging` → dev cập nhật ngay, khoảng 2 phút. Phần **Kiểm tra** chạy song song; hỏng thì chưa gộp được vào `main`.
+Bản không khởi động được thì dev tự về bản cũ.
+Xem ở GitHub, tab **Actions**, mục **Lên dev**.
 
 - Dev luôn bị thay bằng bản `Staging` mới nhất. Bản thử đưa tay lên dev sẽ mất ở lần gộp kế tiếp.
 - Không đụng production. Dữ liệu dev giữ nguyên.
