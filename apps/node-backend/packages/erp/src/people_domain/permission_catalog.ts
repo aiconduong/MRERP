@@ -1,6 +1,6 @@
 // ADR-0161: rows of the permission matrix. Only these permissions are shown and can be toggled; every permission the
 // old People groups granted on prod (16/12/2026) has a row. Labels are what people read, codes are what the server checks.
-import { ASSIGN_SENSITIVE_ROLE, HANDLE_FEEDBACK, HR_OPERATIONS, MANAGE_ACCESS, REVIEW_FEEDBACK, VIEW_ADMIN_PANEL } from './capabilities.js'
+import { ASSIGN_SENSITIVE_ROLE, HANDLE_FEEDBACK, HR_OPERATIONS, MANAGE_ACCESS, MANAGE_PAYROLL, REVIEW_FEEDBACK, VIEW_ADMIN_PANEL } from './capabilities.js'
 
 export interface CatalogEntry {
   module: string
@@ -14,7 +14,7 @@ export interface CatalogEntry {
 }
 
 export const MODULE_ORDER = [
-  'Nhân sự', 'Tài khoản', 'Nghỉ & Công', 'Yêu cầu', 'Đổi thưởng & Sao', 'Đánh giá', 'Tuyển dụng', 'Bảng tin', 'Tài liệu',
+  'Nhân sự', 'Tài khoản', 'Nghỉ & Công', 'Lương', 'Yêu cầu', 'Đổi thưởng & Sao', 'Đánh giá', 'Tuyển dụng', 'Bảng tin', 'Tài liệu',
   'Việc (cũ)', 'Góp ý', 'Cá nhân', 'Quản trị',
 ]
 
@@ -59,6 +59,8 @@ export const PERMISSION_CATALOG: CatalogEntry[] = [
   row('Nghỉ & Công', 'leave_domain.adjust_company_attendance', 'Sửa chấm công', 'Sửa số liệu chấm công.', S),
   row('Nghỉ & Công', 'leave_domain.import_attendance', 'Nhập chấm công Excel', 'Nhập file Excel chấm công.', S),
   row('Nghỉ & Công', 'leave_domain.manage_company_days', 'Quản lý ngày nghỉ chung', 'Thêm, xóa ngày cả công ty nghỉ và cách tính công.', S),
+  // Lương
+  row('Lương', MANAGE_PAYROLL, 'Quản lý bảng lương', 'Xem, nhập và chốt lương của mọi người.', S),
   // Yêu cầu
   row('Yêu cầu', 'approval_domain.manage_approval_settings', 'Cài đặt Yêu cầu', 'Vị trí phê duyệt và loại yêu cầu.', S),
   // Đổi thưởng & Sao

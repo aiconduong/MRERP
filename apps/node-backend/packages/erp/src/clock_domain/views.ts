@@ -1168,12 +1168,72 @@ export async function cancelEffect(lr: { uuid: string; requester_id: string; sta
   return refund > 0 ? { refund } : null
 }
 
+export interface SheetPersonIn {
+  uuid: string
+  code: string
+  name: string
+  title: string
+  team: string | null
+  block: string
+  market: string
+  status: string
+  joined_on: string | null
+}
+
+export async function sheetRows(people: SheetPersonIn[], month: string, today: string) {
+  const ids = people.map(p => p.uuid)
+  const statusOf = new Map(people.map(p => [p.uuid, p.status]))
+  const md = await monthDays(ids, month, today, id => statusOf.get(id) ?? 'official')
+  const openings = await leaveOpenings(people, month, today)
+  const edits = ids.length ? (await db().query<SheetEdit>(
+    "SELECT employee_id, to_char(date, 'YYYY-MM-DD') AS date, mark, note, source FROM clock_domain_sheetcell WHERE employee_id = ANY($1) AND date BETWEEN $2 AND $3",
+    [ids, md.from, md.to])).rows : []
+  const typed = ids.length ? (await db().query<{ employee_id: string; field: string; value: string }>(
+    'SELECT employee_id, field, value FROM clock_domain_sheettotal WHERE employee_id = ANY($1) AND month = $2', [ids, md.from])).rows : []
+  const editsOf = new Map<string, SheetEdit[]>()
+  for (const e of edits) editsOf.set(e.employee_id, [...(editsOf.get(e.employee_id) ?? []), e])
+  const offs = new Map<string, Record<string, string | null>>()
+  const lates = new Map<string, Set<string>>()
+  const rows = people.map(p => {
+    const { days } = md.people.get(p.uuid)!, probation = p.status === 'probation'
+    const t3 = probation ? firstThree(p.joined_on, md.holSet) : new Set<string>()
+    const cells: Record<string, { mark: string; credit?: number; edited?: boolean; note?: string; check_in: string | null; check_out: string | null }> = {}
+    const cellOffs: Record<string, string | null> = {}
+    const cellLates = new Set<string>()
+    const { marks } = monthMarks(days, { probation, joined_on: p.joined_on, t3, opening: openings.get(p.uuid)!.opening, today, edits: editsOf.get(p.uuid) ?? [] })
+    for (const { d, auto, edit: e, mark } of marks) {
+      if (d.off) cellOffs[d.date] = d.off
+      const edited = !!(e && e.source !== 'sheet')
+      if (edited ? (mark === 'm' || mark === 'mk' || mark === 'm/s') : (d.late_minutes > 0 && (mark === 'm' || mark === 'mk' || mark === 'm/s' || mark === 'tv' || mark === 'tv/2'))) cellLates.add(d.date)
+      if (!auto && !e && !d.check_in && !d.check_out) continue
+      // ADR-0164: a company day worth 1.5 or 2 công says so; the screen multiplies the Lễ column by it
+      cells[d.date] = { mark, ...(mark === 'L' && d.holiday_credit && d.holiday_credit !== 1 ? { credit: d.holiday_credit } : {}),
+        ...(e ? { ...(e.source === 'sheet' ? {} : { edited: true }), note: e.note } : {}), check_in: d.check_in, check_out: d.check_out }
+    }
+    offs.set(p.uuid, cellOffs)
+    lates.set(p.uuid, cellLates)
+    const mine = typed.filter(x => x.employee_id === p.uuid)
+    const totals_edit = mine.length ? Object.fromEntries(mine.map(x => [x.field, Number(x.value)])) : undefined
+    return { id: p.uuid, code: p.code, name: p.name || p.code, title: p.title, team: p.team ?? '', block: p.block, market: p.market, status: (probation ? 'probation' : 'official') as 'probation' | 'official', joined_on: p.joined_on, cells, ...(totals_edit ? { totals_edit } : {}) }
+  })
+  const [y, m] = month.split('-').map(Number)
+  return {
+    cutoff: md.to < today ? md.to : today,
+    standard: md.scheduledFor(),
+    holSet: md.holSet,
+    days: Array.from({ length: md.last }, (_, i) => { const date = `${month}-${String(i + 1).padStart(2, '0')}`; return { date, weekday: new Date(Date.UTC(y, m - 1, i + 1)).getUTCDay(), holiday: md.hols.find(h => h.date === date)?.name ?? null } }),
+    rows,
+    offs,
+    lates,
+  }
+}
+
 async function sheet(ctx: Ctx) {
   const me = await actor(ctx), now = vnParts(new Date()), cfg = await office()
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(ctx.query.month ?? '')) ? String(ctx.query.month) : now.date.slice(0, 7)
   const all = isReviewer(ctx, me), led = all ? [] : await ledTeams(me)
   const scope: 'all' | 'team' | 'self' = all ? 'all' : led.length ? 'team' : 'self'
-  const people = (await db().query<{ uuid: string; code: string; name: string; title: string; team: string | null; block: string; market: string; status: string; joined_on: string | null }>(
+  const people = (await db().query<SheetPersonIn>(
     `SELECT e.uuid, e.employee_code AS code, e.display_name AS name, ${title_sql()} AS title, t.name AS team, COALESCE(e.org_block, '') AS block, e.market,
        e.employment_status AS status, to_char(e.joined_on, 'YYYY-MM-DD') AS joined_on
      FROM people_domain_employee e LEFT JOIN people_domain_team t ON t.uuid = e.team_id
@@ -1182,36 +1242,10 @@ async function sheet(ctx: Ctx) {
     // user 17/12/2026: from "Chấm từ mã" (MRE003) up, by ERP code like the other tabs; not grouped by Team
     .filter(p => codeRequired(p.code, cfg.required_from_code))
     .sort((x, y) => cmpCode(x.code, y.code))
-  const statusOf = new Map(people.map(p => [p.uuid, p.status]))
-  const md = await monthDays(people.map(p => p.uuid), month, now.date, id => statusOf.get(id) ?? 'official')
-  const openings = await leaveOpenings(people, month, now.date)
-  const edits = (await db().query<SheetEdit>(
-    "SELECT employee_id, to_char(date, 'YYYY-MM-DD') AS date, mark, note, source FROM clock_domain_sheetcell WHERE employee_id = ANY($1) AND date BETWEEN $2 AND $3",
-    [people.map(p => p.uuid), md.from, md.to])).rows
-  const typed = (await db().query<{ employee_id: string; field: string; value: string }>(
-    'SELECT employee_id, field, value FROM clock_domain_sheettotal WHERE employee_id = ANY($1) AND month = $2', [people.map(p => p.uuid), md.from])).rows
-  const editsOf = new Map<string, SheetEdit[]>()
-  for (const e of edits) editsOf.set(e.employee_id, [...(editsOf.get(e.employee_id) ?? []), e])
-  const rows = people.map(p => {
-    const { days } = md.people.get(p.uuid)!, probation = p.status === 'probation'
-    const t3 = probation ? firstThree(p.joined_on, md.holSet) : new Set<string>()
-    const cells: Record<string, { mark: string; credit?: number; edited?: boolean; note?: string; check_in: string | null; check_out: string | null }> = {}
-    const { marks } = monthMarks(days, { probation, joined_on: p.joined_on, t3, opening: openings.get(p.uuid)!.opening, today: now.date, edits: editsOf.get(p.uuid) ?? [] })
-    for (const { d, auto, edit: e, mark } of marks) {
-      if (!auto && !e && !d.check_in && !d.check_out) continue
-      // ADR-0164: a company day worth 1.5 or 2 công says so; the screen multiplies the Lễ column by it
-      cells[d.date] = { mark, ...(mark === 'L' && d.holiday_credit && d.holiday_credit !== 1 ? { credit: d.holiday_credit } : {}),
-        ...(e ? { ...(e.source === 'sheet' ? {} : { edited: true }), note: e.note } : {}), check_in: d.check_in, check_out: d.check_out }
-    }
-    const mine = typed.filter(x => x.employee_id === p.uuid)
-    const totals_edit = mine.length ? Object.fromEntries(mine.map(x => [x.field, Number(x.value)])) : undefined
-    return { id: p.uuid, code: p.code, name: p.name || p.code, title: p.title, team: p.team ?? '', block: p.block, market: p.market, status: probation ? 'probation' : 'official', joined_on: p.joined_on, cells, ...(totals_edit ? { totals_edit } : {}) }
-  })
-  const [y, m] = month.split('-').map(Number)
+  const { cutoff, standard, days, rows } = await sheetRows(people, month, now.date)
   return {
-    month, today: now.date, cutoff: md.to < now.date ? md.to : now.date, standard: md.scheduledFor(),
-    days: Array.from({ length: md.last }, (_, i) => { const date = `${month}-${String(i + 1).padStart(2, '0')}`; return { date, weekday: new Date(Date.UTC(y, m - 1, i + 1)).getUTCDay(), holiday: md.hols.find(h => h.date === date)?.name ?? null } }),
-    rows, teams: [...new Set(rows.map(r => r.team).filter(Boolean))], blocks: [...new Set(rows.map(r => r.block).filter(Boolean))],
+    month, today: now.date, cutoff, standard, days, rows,
+    teams: [...new Set(rows.map(r => r.team).filter(Boolean))], blocks: [...new Set(rows.map(r => r.block).filter(Boolean))],
     scope, can_edit: all,
   }
 }

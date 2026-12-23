@@ -184,7 +184,7 @@ Người dùng yêu cầu đơn giản hóa form Leader, cộng/trừ điểm th
 
 ## OD-13 chốt công phép P — 22/10/2026
 
-[ADR-0044](0044-paid-leave-workday-cap.md) chốt P tính 1 công, không cộng trùng vào tổng HR đã gồm phép, tổng hiệu lực không vượt Công chuẩn B2 của file tháng. Hạn mức/loại phép, payroll và các phần còn lại của OD-13 giữ mở.
+[ADR-0044](0044-paid-leave-workday-cap.md) chốt P tính 1 công, không cộng trùng vào tổng HR đã gồm phép, tổng hiệu lực không vượt Công chuẩn B2 của file tháng. Công thức lương tháng được chốt một phần qua [ADR-0183](0183-monthly-payroll.md) (tính trên Bảng công, phạt đi muộn trừ vào lương, chốt kỳ); BHXH khai báo, thuế TNCN, tự tính KPI và các phần còn lại của OD-13 giữ mở.
 
 ## OD-13 — giao diện đánh giá C, 22/10/2026
 
