@@ -432,7 +432,10 @@ function FeedbackDetailView({
   const commentBoxRef = useRef<HTMLFormElement>(null)
   const commentImages = useImageAttachments()
   const commentExpanded = commentFocused || commentText.trim().length > 0 || commentImages.items.length > 0
-  const commentCount = detail ? detail.comments.filter((c) => c.action === '').length : 0
+  const comments = detail ? detail.comments.filter((c) => c.action === '').reverse() : []
+  const history = detail ? detail.comments.filter((c): c is typeof c & { action: Action } => c.action !== '').reverse() : []
+  const commentCount = comments.length
+  const twoColumns = !!detail && (detail.actions.length > 0 || history.length > 0)
 
   useLayoutEffect(() => {
     const el = commentRef.current
@@ -532,9 +535,10 @@ function FeedbackDetailView({
           </div>
         </div>
       ) : (
-        <div className={cx('mx-auto grid w-full gap-4', detail.actions.length > 0 ? 'max-w-5xl lg:grid-cols-[minmax(0,1fr)_240px] lg:items-start' : 'max-w-3xl')}>
-          {/* 1. Post block */}
-          <article className={cx(surface, 'grid min-w-0 gap-3 p-4 sm:p-5 lg:col-start-1')}>
+        <div className={cx('mx-auto grid w-full gap-4', twoColumns ? 'max-w-5xl lg:grid-cols-[minmax(0,1fr)_240px] lg:items-start' : 'max-w-3xl')}>
+          <div className="contents lg:col-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
+            {/* 1. Post block */}
+            <article className={cx(surface, 'order-1 grid min-w-0 gap-3 p-4 sm:p-5')}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2 text-xs text-ink-3">
                   <Button size="xs" variant="secondary" square icon="chevronLeft" aria-label="Quay lại" className="rounded-full!" onClick={onBack}/>
@@ -588,28 +592,8 @@ function FeedbackDetailView({
               </div>
             </article>
 
-            {/* 2. Right column on desktop, under post on narrow screens */}
-            {detail.actions.length > 0 && (
-              <aside className={cx(surface, 'grid gap-2 p-4 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-start')}>
-                {detail.actions.map((act) => {
-                  const cfg = ACTION_BTN[act]
-                  return (
-                    <Button
-                      key={act}
-                      size="sm"
-                      variant={cfg.variant}
-                      disabled={acting}
-                      onClick={() => (act === 'reject' ? setRejectOpen(true) : void runAction(act))}
-                    >
-                      {cfg.label}
-                    </Button>
-                  )
-                })}
-              </aside>
-            )}
-
             {/* 3. Comment form & list */}
-            <div className="grid min-w-0 gap-4 lg:col-start-1">
+            <div className="order-3 grid min-w-0 gap-4">
               <form
               ref={commentBoxRef}
               onSubmit={submitComment}
@@ -649,11 +633,10 @@ function FeedbackDetailView({
               )}
             </form>
 
-            {/* Flat comment & timeline list */}
-            {detail.comments.length > 0 && (
-              <div className="divide-y divide-line">
-                {detail.comments.map((c) => (
-                  c.action === '' ? (
+              {/* Comment list */}
+              {comments.length > 0 && (
+                <div className="divide-y divide-line">
+                  {comments.map((c) => (
                     <div key={c.uuid} className="flex items-start gap-2.5 py-3">
                       <Avatar name={initials(c.author.name)} seed={c.author.uuid} size={26}/>
                       <div className="grid min-w-0 flex-1 gap-1">
@@ -666,25 +649,55 @@ function FeedbackDetailView({
                         <AttachmentGrid attachments={c.attachments} onOpen={setPreview}/>
                       </div>
                     </div>
-                  ) : (
-                    <div key={c.uuid} className="grid gap-1 py-2.5 text-xs text-ink-3">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-medium text-ink-2">{c.author.name}</span>
-                        <span>{ACTION_TEXT[c.action]}</span>
-                        <span>•</span>
-                        <span>{fmtDate(c.created_at)}</span>
-                      </div>
-                      {c.action === 'reject' && c.body && (
-                        <div className="rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink whitespace-pre-wrap break-words">
-                          Lý do: {c.body}
-                        </div>
-                      )}
-                    </div>
-                  )
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
+
+          {twoColumns && (
+            <div className="contents lg:col-start-2 lg:row-start-1 lg:flex lg:flex-col lg:gap-4">
+              {detail.actions.length > 0 && (
+                <aside className={cx(surface, 'order-2 grid gap-2 p-4')}>
+                  {detail.actions.map((act) => {
+                    const cfg = ACTION_BTN[act]
+                    return (
+                      <Button
+                        key={act}
+                        size="sm"
+                        variant={cfg.variant}
+                        disabled={acting}
+                        onClick={() => (act === 'reject' ? setRejectOpen(true) : void runAction(act))}
+                      >
+                        {cfg.label}
+                      </Button>
+                    )
+                  })}
+                </aside>
+              )}
+              {history.length > 0 && (
+                <section className={cx(surface, 'order-4 grid gap-3 p-4')}>
+                  <h3 className="m-0 text-[13px] font-semibold text-ink">Lịch sử xử lý</h3>
+                  <div className="divide-y divide-line">
+                    {history.map((c) => (
+                      <div key={c.uuid} className="grid gap-1 py-2 first:pt-0 last:pb-0 text-xs text-ink-3">
+                        <div>
+                          <span className="font-medium text-ink-2">{c.author.name}</span>{' '}
+                          <span>{ACTION_TEXT[c.action]}</span>
+                          <div>{fmtDate(c.created_at)}</div>
+                        </div>
+                        {c.action === 'reject' && c.body && (
+                          <div className="rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink whitespace-pre-wrap break-words">
+                            Lý do: {c.body}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
+          )}
         </div>
       )}
 
