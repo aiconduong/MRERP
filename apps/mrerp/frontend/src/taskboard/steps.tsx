@@ -1,4 +1,4 @@
-// The steps of a piece of work, shared by Task and To do: Bước 1, Bước 2...; each one is ticked when done and the progress follows by itself (ADR-0183).
+// The steps of a piece of work, shared by Task and To do: Bước 1, Bước 2...; each one is ticked when done and the progress follows by itself (ADR-0185).
 import { useState } from 'react'
 import { AppIcon } from '../components/AppIcon'
 import { Tick } from '../reports/TaskList'
