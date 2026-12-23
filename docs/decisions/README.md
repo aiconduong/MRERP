@@ -252,6 +252,7 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0182 — Team không có Leader thì Trưởng nhóm duyệt đơn](0182-captain-decides-when-team-has-no-leader.md)
 - [ADR-0185: Task có các bước, tiến độ tự tính](0185-task-steps-and-progress.md)
 - [ADR-0187 — Máy tính giữ đăng nhập 7 ngày](0187-computer-stays-signed-in-7-days.md) — Accepted 23/12 (tính từ lần dùng gần nhất; bỏ luật 8 giờ / idle 30 phút).
+- [ADR-0188 — Cho một người tự đăng ký điện thoại chấm công](0188-register-phone-without-hr-for-one-person.md) — Accepted 23/12 (chỉ khi đang chấm bằng wifi; bật theo từng người).
 - [ADR-0186 — Quỹ có sổ thu chi, số còn lại được âm, người giữ xem quỹ và vị trí Sếp duyệt](0186-fund-ledger.md) — Accepted 23/12/2026.
 - [ADR-0171 — Tiền phạt đi muộn tự cộng vào Quỹ trà sữa](0171-late-fines-into-milk-tea-fund.md) — Accepted 19/12 (lần 1–2 không phạt, lần 3 là 80.000đ, mỗi lần sau gấp đôi tới lần 10; tự cộng ngày 1 tháng sau, chỉ vào Quỹ trà sữa; thêm sẵn Quỹ sinh nhật và Quỹ du lịch 0đ).
 - [ADR-0140 — Chuyển backend ERP và CRM sang Node.js](0140-backend-nodejs.md) — Accepted 05/12 (Node 22 + TypeScript, Fastify, Drizzle, BullMQ; giữ nguyên API; lên prod từng đợt sau khi so khớp; tạm dừng tính năng mới).
