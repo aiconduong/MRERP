@@ -2,7 +2,7 @@
 // "Xin phép" as a request of kind 'remote', approved at once by the one who opened it. clock_domain reads remoteOn().
 import { randomUUID } from 'node:crypto'
 import { type Ctx, type ViewDef, atomic, currentDb, defineView, notFound, now, permissionDenied, respond, validationError } from '@mrerp/core'
-import { get_actor_employee, not_admin_sql } from '../people_domain/access.js'
+import { get_actor_employee, headed_team_ids, not_admin_sql } from '../people_domain/access.js'
 import { HR_OPERATIONS } from '../people_domain/capabilities.js'
 import type { Employee } from '../people_domain/models.js'
 import { audit } from '../people_domain/services.js'
@@ -41,8 +41,7 @@ export const remoteOn = async (employee: string, date: string): Promise<RemotePa
 async function scope(ctx: Ctx) {
   const me = await get_actor_employee(ctx.user)
   const all = me.rank === 'ceo' || ctx.user.hasPerm(HR_OPERATIONS)
-  const teams = all ? [] : (await db().query<{ team_id: string }>(
-    'SELECT tl.team_id FROM people_domain_teamleadership tl JOIN people_domain_team t ON t.uuid = tl.team_id WHERE tl.leader_id = $1 AND t.is_active', [me.uuid])).rows.map(r => r.team_id)
+  const teams = all ? [] : await headed_team_ids(me.uuid)
   return { me, all, teams, can: all || teams.length > 0 }
 }
 type Scope = Awaited<ReturnType<typeof scope>>

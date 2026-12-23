@@ -6,7 +6,7 @@ test.use(iphone)
 
 type Device = { status: string; can_recover?: boolean; has_passkey?: boolean; label?: string | null }
 
-async function openClock(page: Page, device: Device, createError?: [string, string]) {
+async function openClock(page: Page, device: Device, createError?: [string, string], wifi: Record<string, unknown> = {}) {
   const sent: Record<string, unknown>[] = []
   let current: Device = device
   await page.addInitScript((createError) => {
@@ -23,7 +23,7 @@ async function openClock(page: Page, device: Device, createError?: [string, stri
       employee: { id: 'e1', name: 'Demo', code: 'DEMO001', work_mode: 'office' }, today: '2026-12-22', now_local: '2026-12-22 08:00:00', events: [],
       consent: { given: true, version: '1', text: '' },
       device: { label: null, method: 'ios', registered_at: null, passkey_at: null, has_passkey: false, reason: null, employee_has_approved: true, current_label: 'iPhone Safari', ...current },
-      wifi: { required: true, configured: true, ok: true, verified: true, ip: '203.0.113.1', can_setup: false },
+      wifi: { required: true, configured: true, ok: true, verified: true, ip: '203.0.113.1', can_setup: false, ...wifi },
       next: 'in', checked_in: false, last_out: null, flag_text: {}, quick: false, selfie: false, can_review: false, can_view_team: false, exception: null,
     } })
     if (url.pathname === '/api/v1/attendance-clock/challenge/') return route.fulfill({ json: { nonce: 'n1', webauthn: { challenge: 'AQID', allowCredentials: [], rpId: '127.0.0.1' } } })
@@ -109,6 +109,36 @@ test.describe('Trình duyệt trả lời không dùng được khoá', () => {
       await openClock(page, { status: 'approved' })
       await expect(page.getByRole('button', { name: 'Tạo khoá' })).toBeVisible()
       await expect(page.getByText('Mở bằng Safari để chấm công')).toHaveCount(0)
+    })
+  })
+})
+
+// 22/12/2026: iCloud Private Relay / 1.1.1.1 on the office wifi.
+test.describe('Máy ẩn địa chỉ mạng', () => {
+  const key: Device = { status: 'approved', has_passkey: true, label: 'iPhone Safari' }
+  test('iPhone: chỉ cách tắt, kiểm tra lại là chấm được', async ({ page }) => {
+    const wifi: Record<string, unknown> = { ok: false, hidden: true }
+    await openClock(page, key, undefined, wifi)
+    await expect(page.getByText('Máy đang ẩn địa chỉ mạng', { exact: true })).toBeVisible()
+    await expect(page.getByText('Tắt “Giới hạn theo dõi địa chỉ IP”')).toBeVisible()
+    await expect(page.getByText('Nối wifi công ty')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /Chấm vào/ })).toBeDisabled()
+    wifi.ok = true; wifi.hidden = false
+    await page.getByRole('button', { name: 'Kiểm tra lại' }).click()
+    await expect(page.getByRole('button', { name: /Chấm vào/ })).toBeEnabled()
+    await expect(page.getByText('Tắt ẩn địa chỉ IP để chấm công')).toHaveCount(0)
+  })
+  test('4G hoặc wifi khác: vẫn báo không phải wifi công ty', async ({ page }) => {
+    await openClock(page, key, undefined, { ok: false, hidden: false })
+    await expect(page.getByText('Không phải wifi công ty')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Kiểm tra lại' })).toHaveCount(0)
+  })
+  test.describe('Android', () => {
+    test.use({ userAgent: 'Mozilla/5.0 (Linux; Android 11; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36' })
+    test('chỉ cách tắt VPN', async ({ page }) => {
+      await openClock(page, key, undefined, { ok: false, hidden: true })
+      await expect(page.getByText('Tắt VPN để chấm công')).toBeVisible()
+      await expect(page.getByText(/Giới hạn theo dõi/)).toHaveCount(0)
     })
   })
 })

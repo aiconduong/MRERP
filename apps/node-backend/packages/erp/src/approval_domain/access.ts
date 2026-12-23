@@ -2,7 +2,7 @@
 // Server-side and fail-closed.
 import { type AuthUser, currentDb, localDate, now, permissionDenied } from '@mrerp/core'
 import type { Employee } from '../platform/identity.js'
-import { get_actor_employee } from '../people_domain/access.js'
+import { TEAM_HEADS_SQL, get_actor_employee } from '../people_domain/access.js'
 import { MANAGE_APPROVAL_SETTINGS } from './capabilities.js'
 import {
   type CeoDelegation, FLOWS, type OfficialRequest, OfficialRequest_category, OfficialRequest_current_key, OfficialRequest_flow,
@@ -57,10 +57,10 @@ export async function ceo_ids(): Promise<string[]> {
   return usable_ids("e.rank = 'ceo'", [])
 }
 
+/** Who takes the Leader step of a Team: its Leaders, or the Trưởng nhóm of a Team with no Leader (ADR-0182). */
 export async function leader_ids(team_id: string | null | undefined): Promise<string[]> {
   if (!team_id) return []
-  return usable_ids(`e.uuid IN (SELECT tl.leader_id FROM people_domain_teamleadership tl JOIN people_domain_team t ON t.uuid = tl.team_id
-                     WHERE tl.team_id = $1 AND t.is_active)`, [team_id])
+  return usable_ids(`e.uuid IN (SELECT h.head_id FROM ${TEAM_HEADS_SQL} h WHERE h.team_id = $1)`, [team_id])
 }
 
 /** Today's CEO delegation (with `delegate` loaded), or null. */
@@ -239,8 +239,7 @@ export async function visible_queryset(user: User): Promise<RequestQuery> {
   if (user.is_superuser || actor.rank === 'ceo') return { where: 'TRUE', params: [] }
   const scope = [
     'r.requester_id = $1',
-    `r.requester_team_id IN (SELECT tl.team_id FROM people_domain_teamleadership tl JOIN people_domain_team t ON t.uuid = tl.team_id
-                             WHERE tl.leader_id = $1 AND t.is_active)`,
+    `r.requester_team_id IN (SELECT h.team_id FROM ${TEAM_HEADS_SQL} h WHERE h.head_id = $1)`,
     'EXISTS (SELECT 1 FROM approval_domain_requestdecision d WHERE d.request_id = r.uuid AND d.actor_id = $1)',
   ]
   const positions = (await currentDb().query<{ position: string }>(

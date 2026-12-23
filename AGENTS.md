@@ -230,4 +230,6 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 
 **Cập nhật được duyệt 22/12/2026:** [ADR-0181](docs/decisions/0181-start-screen.md): Hồ sơ của tôi có ô "Màn hình khi mở app" (10 màn ai cũng có, mặc định Bảng tin), lưu theo tài khoản cho mọi thiết bị.
 
+**Cập nhật được duyệt 22/12/2026:** [ADR-0182](docs/decisions/0182-captain-decides-when-team-has-no-leader.md): Team không có Leader (Trend Ads, Trend Test) thì Trưởng nhóm duyệt mọi đơn nghỉ/muộn/sớm/ra ngoài, mở remote và bước Leader của Yêu cầu; đơn của Trưởng nhóm gửi CEO; không thêm quyền khác.
+
 **Cập nhật được duyệt 23/12/2026:** [ADR-0183](docs/decisions/0183-monthly-payroll.md): mở Bảng lương tháng tính trên Bảng công; HCNS và CEO nhập và chốt, mỗi người chỉ xem phiếu của mình sau khi chốt. Phạt đi muộn trừ vào lương.

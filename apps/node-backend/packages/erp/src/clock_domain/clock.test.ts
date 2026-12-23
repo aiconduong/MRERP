@@ -4,7 +4,7 @@ import { createHash, generateKeyPairSync, randomBytes, sign as signData } from '
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { type TestApp, erpTestApp, makeEmployee, makeLeader, makeTeam, makeUser } from '../platform/testing.js'
 import { register } from './urls.js'
-import { cmpCode, codeRequired, dayWorkdays, deviceLabel, validEntry, vnParts } from './views.js'
+import { cmpCode, codeRequired, dayWorkdays, deviceLabel, hidesAddress, validEntry, vnParts } from './views.js'
 
 const B = '/api/v1/attendance-clock'
 const PHONE = { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1' }
@@ -113,6 +113,22 @@ describe('clock_domain', () => {
     expect((await t.client.get(`${B}/today/`)).status).toBe(403)
     expect((await t.client.get(`${B}/review/`)).status).toBe(403)
     expect((await t.client.put(`${B}/config/`, { ip_prefixes: '1.2.3.4' })).status).toBe(403)
+  })
+
+  // User 22/12/2026: an iPhone on the office wifi with iCloud Private Relay was told "Không phải wifi công ty".
+  it('says when the phone hides its address, and still refuses to clock in', async () => {
+    expect(['104.28.68.151', '172.225.56.9', '146.75.1.1', '2a02:26f7:c9c8::1', '2a09:bac2::5'].map(hidesAddress)).toEqual([true, true, true, true, true])
+    expect(['123.16.156.54', '192.168.0.182', '104.29.1.1', '10.4.28.1', '172.22.5.1', '2001:ee0:4f5a::1', ''].map(hidesAddress)).toEqual(Array(7).fill(false))
+    await setOffice({ ip_prefixes: '123.16.156.54' })
+    // As on the server: the proxy passes the phone's address on.
+    const web = await erpTestApp([register], { db: t.db, config: { extra: { MRERP_TRUST_PROXY_HEADERS: 'true' } } })
+    await web.client.login(uid.anna)
+    const from = (ip: string) => ({ ...PHONE, 'x-real-ip': ip })
+    const wifi = async (ip: string) => (await web.client.get(`${B}/status/`, from(ip))).json.wifi
+    expect(await wifi('104.28.68.151')).toMatchObject({ ok: false, hidden: true, ip: null })
+    expect(await wifi('113.185.41.197')).toMatchObject({ ok: false, hidden: false }) // 4G or another wifi
+    expect(await wifi('123.16.156.54')).toMatchObject({ ok: true, hidden: false })
+    expect((await web.client.post(`${B}/punch/`, { type: 'in' }, from('104.28.68.151'))).status).toBe(403)
   })
 
   it('quick mode: office wifi required, phone only, writes the month attendance', async () => {

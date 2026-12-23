@@ -78,6 +78,10 @@ function ipAllowed(ip: string, prefixes: string) {
   const match = (p: string) => (p.includes(':') ? n === p || n.startsWith(p) || raw === p || raw.startsWith(p) : p.endsWith('.') ? raw.startsWith(p) : raw === p)
   return { configured: list.length > 0, ok: list.some(match) }
 }
+// Exits of iCloud Private Relay (every range in Apple's list mask-api.icloud.com/egress-ip-ranges.csv, 22/12/2026); 104.28 is also Cloudflare 1.1.1.1 / WARP.
+const HIDDEN_NETS = ['104.28.', '140.248.', '146.75.', '172.224.', '172.225.', '172.226.', '2606:54c0:', '2606:54c3:', '2a02:26f7:', '2a04:4e41:', '2a09:bac2:', '2a09:bac3:']
+/** The phone hides its own address, so the office network cannot be recognised. Only words on the screen: it never lets anyone clock in. */
+export const hidesAddress = (ip: string) => HIDDEN_NETS.some(p => normIp(ip).startsWith(p))
 /** "SM-A125F · Android Chrome": the model comes from the browser (Android Chrome gives it; iPhone does not), checked. */
 export const deviceLabel = (ua: string, model?: unknown) => {
   const os = /iPhone|iPad|iOS/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : 'Khác'
@@ -337,7 +341,7 @@ async function status(ctx: Ctx) {
       // HR / CEO see whose phone it is, so they know which one to remove; staff only see "someone else"
       owner: conflict && owner && rev ? (await db().query<{ code: string; name: string }>('SELECT employee_code AS code, display_name AS name FROM people_domain_employee WHERE uuid = $1', [owner])).rows[0] ?? null : null,
     },
-    wifi: { required: mode === 'office', configured: net.configured, ok: mode !== 'office' || (net.configured && net.ok), verified: mode === 'office' && net.configured && net.ok, ip: rev ? ip : null, can_setup: rev },
+    wifi: { required: mode === 'office', configured: net.configured, ok: mode !== 'office' || (net.configured && net.ok), verified: mode === 'office' && net.configured && net.ok, hidden: mode === 'office' && !net.ok && hidesAddress(ip), ip: rev ? ip : null, can_setup: rev },
     next: hasIn ? 'out' : 'in', checked_in: hasIn, last_out: lastOut?.local_time ?? null, flag_text: FLAG_TEXT, quick: cfg.quick_mode || rule.wifiOnly, selfie: cfg.selfie_required,
     exception: rule.wifiOnly && !cfg.quick_mode ? { wifi_only: true, until: rule.until } : null,
     can_review: rev, can_view_team: rev || (await ledTeams(e)).length > 0,

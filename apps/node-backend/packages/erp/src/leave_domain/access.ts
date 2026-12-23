@@ -25,6 +25,13 @@ export async function visible_leave_queryset(user: UserArg): Promise<LeaveQuery>
         AND NOT (lr.requester_id IN ${leader_ids_sql('$2')})
         AND (lr.assigned_approver_id = $1 OR lr.assigned_approver_id IS NULL))`)
   }
+  // ADR-0182: the Trưởng nhóm of a Team with no Leader sees what its people sent them.
+  if (actor.rank === 'captain' && actor.team_id) {
+    params.push(actor.team_id)
+    const team = `$${params.length}`
+    scope.push(`(lr.assigned_approver_id = $1 AND lr.requester_team_id = ${team}
+        AND EXISTS (SELECT 1 FROM people_domain_employee rq WHERE rq.uuid = lr.requester_id AND rq.team_id = ${team}))`)
+  }
   if (hasPerm(user, REVIEW_LEADER_LEAVE)) {
     scope.push(`(lr.requester_id IN ${leader_ids_sql('$2')} AND (lr.assigned_approver_id = $1 OR lr.assigned_approver_id IS NULL))`)
     // ADR-0162: a Team with no Leader sends its requests straight to the CEO.
@@ -57,6 +64,8 @@ export async function can_review_request(user: UserArg, leave_request: LeaveLike
   if (isLeader) return hasPerm(user, REVIEW_LEADER_LEAVE)
   if (hasPerm(user, REVIEW_LEADER_LEAVE) && leave_request.requester_team_id && (await db.query(
     'SELECT 1 FROM people_domain_teamleadership WHERE team_id = $1 LIMIT 1', [leave_request.requester_team_id])).rows.length === 0) return true
+  if (actor.rank === 'captain' && leave_request.assigned_approver_id === actor.uuid && actor.team_id
+      && leave_request.requester_team_id === actor.team_id && requester.team_id === actor.team_id) return true // ADR-0182
   if (!hasPerm(user, REVIEW_TEAM_LEAVE) || leave_request.requester_id === actor.uuid || !leave_request.requester_team_id) return false
   const team = (await db.query<{ is_active: boolean }>('SELECT is_active FROM people_domain_team WHERE uuid = $1', [leave_request.requester_team_id])).rows[0]
   if (!team?.is_active || requester.team_id !== leave_request.requester_team_id) return false
