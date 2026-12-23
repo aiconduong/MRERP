@@ -383,10 +383,10 @@ function CreateFeedbackModal({
       <ModalHeader title="Gửi góp ý & báo lỗi" onClose={() => void handleClose()}/>
       <form onSubmit={submit} className="grid min-h-0 gap-4 overflow-y-auto p-5">
         {error && <Notice tone="danger">{error}</Notice>}
-        <div className="flex items-start gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <Avatar name={initials(author.name)} seed={author.uuid} size={40}/>
-          <div className="grid min-w-0 justify-items-start gap-1.5">
-            <span className="max-w-full truncate text-[15px] font-semibold text-ink">{author.name}</span>
+          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">{author.name}</span>
+          <div className="shrink-0">
             <Segmented
               label="Loại góp ý"
               value={kind}
@@ -421,7 +421,7 @@ function CreateFeedbackModal({
             value={body}
             onChange={(e) => setBody(e.target.value)}
             onPaste={images.onPaste}
-            placeholder="Bạn đang làm gì, thấy gì, mong muốn thế nào?"
+            placeholder="Bạn đang gặp vấn đề gì, mong muốn thế nào?"
             disabled={submitting}
           />
         </div>
