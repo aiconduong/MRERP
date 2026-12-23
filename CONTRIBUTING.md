@@ -11,7 +11,7 @@ Không hiện thực mục **Chưa quyết định** nếu chưa có xác nhận
 
 ## 2. Branch
 
-`main` là nhánh tích hợp mặc định. Ưu tiên tạo branch ngắn hạn theo mẫu:
+Luồng bắt buộc: nhánh task → test ở máy → `Staging` → dev.mrecom.vn → `main` → production. Chi tiết ở [.claude/CLAUDE.md](.claude/CLAUDE.md). Tạo branch ngắn hạn từ `main` theo mẫu:
 
 - `docs/<mo-ta-ngan>` cho tài liệu.
 - `adr/<mo-ta-ngan>` cho quyết định kiến trúc.
@@ -35,7 +35,7 @@ Mỗi commit nên có một mục đích rõ, không trộn thay đổi không l
 
 ## 4. Pull request
 
-- Ưu tiên pull request thay vì thay đổi trực tiếp `main`.
+- Nhánh task mở pull request vào `Staging`; chỉ `Staging` mở pull request vào `main`. Không commit thẳng vào `Staging` hay `main`.
 - Dùng [PR template](.github/pull_request_template.md).
 - Dẫn source of truth, ADR và open decision liên quan.
 - Nêu rõ data ownership, authorization, migration và rollback nếu bị ảnh hưởng.
