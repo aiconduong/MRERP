@@ -62,6 +62,11 @@ jobs:
           cache: npm
           cache-dependency-path: apps/node-backend/package-lock.json
       - run: npm ci --no-audit --prefix apps/node-backend
+      # Phiên đăng nhập và mật khẩu phải đọc được bản Django đã ghi, nên test so với Django thật.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet Django==5.2.17
       - run: npx vitest run --shard=${{ matrix.phan }}/6
         working-directory: apps/node-backend
 
@@ -85,13 +90,13 @@ jobs:
       - run: node --test *.test.mjs
 
   man-hinh:
-    name: Bấm thử màn hình (${{ matrix.phan }}/6)
+    name: Bấm thử màn hình (${{ matrix.phan }}/4)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        phan: [1, 2, 3, 4, 5, 6]
+        phan: [1, 2, 3, 4]
     env:
       TZ: Asia/Ho_Chi_Minh
       E2E_BASE_URL: http://127.0.0.1:4177
@@ -111,14 +116,12 @@ jobs:
         run: |
           npm run dev -- --host 127.0.0.1 --port 4177 --strictPort > /tmp/vite.log 2>&1 &
           timeout 120 bash -c 'until curl -fsS -o /dev/null http://127.0.0.1:4177/; do sleep 1; done' || { cat /tmp/vite.log; exit 1; }
-          node e2e/chay-tren-ci.mjs ${{ matrix.phan }}/6
-      - if: always()
+          npx playwright test --reporter=list --test-list-invert=e2e/chua-chay-tren-ci.txt --shard=${{ matrix.phan }}/4
+      - if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: man-hinh-${{ matrix.phan }}
-          path: |
-            apps/mrerp/frontend/test-results/
-            apps/mrerp/frontend/ket-qua-e2e.json
+          path: apps/mrerp/frontend/test-results/
           retention-days: 7
 
   dat-de-gop:
