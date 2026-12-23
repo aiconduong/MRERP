@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AppIcon } from '../components/AppIcon'
 import { Modal, ModalHeader, initials, useConfirm, useDebounced } from '../taskboard/shared'
 import type { Session } from '../types'
@@ -434,6 +434,28 @@ function FeedbackDetailView({
   const commentExpanded = commentFocused || commentText.trim().length > 0 || commentImages.items.length > 0
   const commentCount = detail ? detail.comments.filter((c) => c.action === '').length : 0
 
+  useLayoutEffect(() => {
+    const el = commentRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [commentText])
+
+  useEffect(() => {
+    let timer = 0
+    const onPointerUp = (e: PointerEvent) => {
+      const path = e.composedPath()
+      if (path.some((n) => n === commentBoxRef.current || (n instanceof Element && n.hasAttribute('data-comment-trigger')))) return
+      clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        setCommentFocused(false)
+        if (commentBoxRef.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
+      }, 0)
+    }
+    document.addEventListener('pointerup', onPointerUp)
+    return () => { clearTimeout(timer); document.removeEventListener('pointerup', onPointerUp) }
+  }, [])
+
   const toggleVote = async () => {
     if (!detail || voting || detail.closed || detail.author.uuid === employeeUuid) return
     const targetUuid = detail.uuid
@@ -556,6 +578,7 @@ function FeedbackDetailView({
                 </button>
                 <button
                   type="button"
+                  data-comment-trigger
                   onClick={() => { setCommentFocused(true); commentRef.current?.focus() }}
                   className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-line-2 bg-surface-2 px-3 text-xs font-medium text-ink-2 tabular-nums transition-colors hover:text-ink"
                 >
@@ -598,8 +621,8 @@ function FeedbackDetailView({
             >
               <textarea
                 ref={commentRef}
-                rows={commentExpanded ? 3 : 1}
-                className={cx('block w-full max-h-[40dvh] resize-y rounded-none! border-0! bg-transparent! px-3 py-2.5 text-sm text-ink outline-none! placeholder:text-ink-3 disabled:text-ink-3 sm:px-4', commentExpanded ? 'min-h-[88px]' : 'min-h-[44px]')}
+                rows={1}
+                className="block w-full min-h-[44px] max-h-[40dvh] resize-none rounded-none! border-0! bg-transparent! px-3 py-2.5 text-sm text-ink outline-none! placeholder:text-ink-3 disabled:text-ink-3 sm:px-4"
                 maxLength={5000}
                 value={commentText}
                 onChange={(e) => setCommentText(e.target.value)}
