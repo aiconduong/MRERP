@@ -45,12 +45,43 @@ describe('NativeIdentityTests', () => {
     expect((await t.client.get('/api/v1/auth/session/')).json.authenticated).toBe(false)
   })
 
-  it('test_idle_and_absolute_expiry', async () => {
-    for (const [key, age] of [['native_seen', 1801], ['native_started', 28801]] as const) {
+  describe('computer sessions (ADR-0187)', () => {
+    const DAY = 86400
+    const signedIn = async () => (await t.client.get('/api/v1/auth/session/')).json.authenticated
+    const age = (started: number, seen: number) => updateClientSession(t, { native_started: Date.now() / 1000 - started, native_seen: Date.now() / 1000 - seen })
+    const secondsLeft = async () => (await t.db.query<{ s: number }>('SELECT extract(epoch FROM expire_date - now())::float AS s FROM django_session WHERE session_key = $1', [sessionKeyOf(t.client)])).rows[0].s
+
+    it('stays signed in up to 7 days without use, then ends', async () => {
       expect((await login()).status).toBe(200)
-      await updateClientSession(t, { [key]: Date.now() / 1000 - age })
-      expect((await t.client.get('/api/v1/auth/session/')).json.authenticated).toBe(false)
-    }
+      expect(await secondsLeft()).toBeGreaterThan(7 * DAY - 60)
+      await age(7 * DAY - 60, 7 * DAY - 60)
+      expect(await signedIn()).toBe(true)
+      await age(7 * DAY + 1, 7 * DAY + 1)
+      expect(await signedIn()).toBe(false)
+    })
+
+    it('has no limit counted from the login while in use', async () => {
+      await login()
+      await age(60 * DAY, 3600)
+      expect(await signedIn()).toBe(true)
+    })
+
+    it.skipIf(!has('../people_domain/urls.ts'))('using the ERP starts the 7 days again, also for a session opened under the 8 hour rule', async () => {
+      await login()
+      await updateClientSession(t, { native_started: Date.now() / 1000 - 7 * 3600, native_seen: Date.now() / 1000 - 3600, _session_expiry: 3600 })
+      expect((await t.client.get('/api/v1/people/employees/me/')).status).toBe(200)
+      expect(await secondsLeft()).toBeGreaterThan(7 * DAY - 60)
+    })
+
+    it('still ends at once when the password changes or the person leaves', async () => {
+      await login()
+      await t.db.query("UPDATE people_domain_employee SET employment_status = 'terminated' WHERE uuid = $1", [employee])
+      expect(await signedIn()).toBe(false)
+      await t.db.query("UPDATE people_domain_employee SET employment_status = 'official' WHERE uuid = $1", [employee])
+      expect((await login()).status).toBe(200)
+      await t.db.query("UPDATE auth_user SET password = 'other' WHERE username = 'staff.demo'")
+      expect(await signedIn()).toBe(false)
+    })
   })
 
   describe('phone sessions (ADR-0165)', () => {
@@ -93,9 +124,9 @@ describe('NativeIdentityTests', () => {
       expect(await signedIn()).toBe(false)
     })
 
-    it('a computer keeps the 30 minute / 8 hour rule', async () => {
+    it('a computer does not get the phone rule', async () => {
       expect((await phoneLogin('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36')).status).toBe(200)
-      await age(1801)
+      await age(8 * DAY)
       expect(await signedIn()).toBe(false)
     })
   })
