@@ -627,6 +627,12 @@ function FeedbackDetailView({
                 value={commentText}
                 onChange={(e) => setCommentText(e.target.value)}
                 onPaste={commentImages.onPaste}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+                  if (window.matchMedia('(pointer: coarse)').matches) return
+                  e.preventDefault()
+                  e.currentTarget.form?.requestSubmit()
+                }}
                 placeholder="Viết bình luận…"
                 disabled={commenting}
               />

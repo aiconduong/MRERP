@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Modal, ModalHeader } from '../taskboard/shared'
+import { AppIcon } from '../components/AppIcon'
+import { useEscapeLayer } from '../taskboard/shared'
 import { Button, toast } from '../ui/kit'
 import type { Attachment } from './api'
 
@@ -192,14 +193,31 @@ export function AttachmentGrid({ attachments, onOpen, large = false }: { attachm
   )
 }
 
+function LightboxView({ attachment, onClose }: { attachment: Attachment; onClose: () => void }) {
+  useEscapeLayer(onClose)
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={attachment.name}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
+      className="tw fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-4 sm:p-12"
+    >
+      <button
+        type="button"
+        autoFocus
+        aria-label="Đóng"
+        onClick={onClose}
+        className="absolute top-3 right-3 grid size-10 cursor-pointer place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:shadow-ring focus-visible:outline-none"
+      >
+        <AppIcon name="close"/>
+      </button>
+      <img src={attachment.url} alt={attachment.name} className="max-h-full max-w-full object-contain select-none"/>
+    </div>
+  )
+}
+
 export function ImageLightbox({ attachment, onClose }: { attachment: Attachment | null; onClose: () => void }) {
   if (!attachment) return null
-  return (
-    <Modal onClose={onClose} z="z-[100]" className="max-w-3xl">
-      <ModalHeader title={attachment.name} onClose={onClose}/>
-      <div className="flex items-center justify-center overflow-auto p-4">
-        <img src={attachment.url} alt={attachment.name} className="max-h-[75vh] w-auto max-w-full rounded-lg object-contain"/>
-      </div>
-    </Modal>
-  )
+  return <LightboxView attachment={attachment} onClose={onClose}/>
 }
