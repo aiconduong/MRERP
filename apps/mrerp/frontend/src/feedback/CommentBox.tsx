@@ -23,8 +23,13 @@ export const CommentBox = forwardRef<HTMLTextAreaElement, CommentBoxProps>(funct
   const boxRef = useRef<HTMLFormElement>(null)
   const images = useImageAttachments()
   const emptyRef = useRef(true)
+  const focusedRef = useRef(autoFocus)
   const onDismissRef = useRef(onDismiss)
   const pointerActiveRef = useRef(false)
+  const updateFocused = (next: boolean) => {
+    focusedRef.current = next
+    setFocused(next)
+  }
 
   useImperativeHandle(ref, () => inputRef.current!, [])
 
@@ -62,8 +67,8 @@ export const CommentBox = forwardRef<HTMLTextAreaElement, CommentBoxProps>(funct
       if (path.some((n) => n === boxRef.current || (n instanceof Element && n.getAttribute('data-comment-trigger') === triggerId))) return
       clearTimeout(timer)
       timer = window.setTimeout(() => {
-        setFocused(false)
         if (boxRef.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
+        updateFocused(false)
         if (emptyRef.current) onDismissRef.current?.()
       }, 0)
     }
@@ -89,7 +94,7 @@ export const CommentBox = forwardRef<HTMLTextAreaElement, CommentBoxProps>(funct
       if (ok) {
         setText('')
         images.clear()
-        setFocused(false)
+        if (focusedRef.current) inputRef.current?.focus()
       }
     } finally {
       setBusy(false)
@@ -100,11 +105,11 @@ export const CommentBox = forwardRef<HTMLTextAreaElement, CommentBoxProps>(funct
     <form
       ref={boxRef}
       onSubmit={handleSubmit}
-      onFocus={() => setFocused(true)}
+      onFocus={() => updateFocused(true)}
       onBlur={(e) => {
         if (pointerActiveRef.current) return
         if (e.relatedTarget && !boxRef.current?.contains(e.relatedTarget as Node)) {
-          setFocused(false)
+          updateFocused(false)
           if (emptyRef.current) onDismissRef.current?.()
         }
       }}
@@ -114,11 +119,17 @@ export const CommentBox = forwardRef<HTMLTextAreaElement, CommentBoxProps>(funct
         ref={inputRef}
         rows={1}
         autoFocus={autoFocus}
-        className={cx('block w-full min-h-[44px] max-h-[40dvh] resize-none rounded-none! border-0! bg-transparent! px-3 text-sm text-ink outline-none! placeholder:text-ink-3 disabled:text-ink-3 sm:px-4', expanded ? 'pt-2.5 pb-1' : 'py-2.5')}
+        className={cx('block w-full min-h-[44px] max-h-[40dvh] resize-none rounded-none! border-0! bg-transparent! px-3 text-sm text-ink outline-none! placeholder:text-ink-3 read-only:text-ink-3 sm:px-4', expanded ? 'pt-2.5 pb-1' : 'py-2.5')}
         maxLength={5000}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        onPaste={images.onPaste}
+        onPaste={(e) => {
+          if (busy) {
+            if (e.clipboardData?.files?.length) e.preventDefault()
+            return
+          }
+          images.onPaste(e)
+        }}
         onKeyDown={(e) => {
           if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
           if (window.matchMedia('(pointer: coarse)').matches) return
@@ -126,7 +137,7 @@ export const CommentBox = forwardRef<HTMLTextAreaElement, CommentBoxProps>(funct
           e.currentTarget.form?.requestSubmit()
         }}
         placeholder={placeholder}
-        disabled={busy}
+        readOnly={busy}
       />
       {expanded && (
         <div className="px-1.5 pb-1.5 sm:px-2">

@@ -105,7 +105,7 @@ export function ImagePicker({
             aria-label={`Xóa ảnh ${item.file.name}`}
             disabled={disabled}
             onClick={() => onRemove(item.id)}
-            className="absolute top-0.5 right-0.5 grid size-5 cursor-pointer place-items-center rounded-full bg-black/70 text-[11px] leading-none text-white hover:bg-black disabled:opacity-50"
+            className="absolute top-0.5 right-0.5 grid size-5 cursor-pointer place-items-center rounded-full! bg-black/70 text-[11px] leading-none text-white hover:bg-black disabled:opacity-50"
           >
             ✕
           </button>

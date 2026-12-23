@@ -404,6 +404,7 @@ function CreateFeedbackModal({
             autoFocus
             value={title}
             onChange={(e) => setTitle(e.target.value)}
+            onPaste={images.onPaste}
             onKeyDown={(e) => {
               if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
               e.preventDefault()
