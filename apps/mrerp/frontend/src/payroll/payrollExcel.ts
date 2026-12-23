@@ -2,7 +2,7 @@ import { type XCell, xlsx } from '../leave/xlsx'
 import { type PayrollRow, fmtDate, paySchedule } from './api'
 
 const HEADERS = [
-  'STT', 'Mã NV', 'Họ và tên', 'Vị trí', 'Phòng ban', 'Khối', 'Thị trường',
+  'STT', 'Mã NV', 'Họ và tên', 'Vị trí', 'Team', 'Khối', 'Thị trường',
   'Ngày bắt đầu', 'Ngày chính thức', 'Công chuẩn', 'Công chính thức', 'Công thử việc',
   'Ngày học việc', 'Số lần muộn', 'Lương cứng', 'Lương theo công', 'Lương thử việc',
   'Lương 3 ngày đầu', 'Phụ cấp trách nhiệm', 'Phụ cấp khác', 'KPI/Win', 'KPI Ads',

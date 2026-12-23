@@ -106,7 +106,7 @@ export function MyPayslip() {
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3 border-t border-line pt-4 sm:grid-cols-3 lg:grid-cols-5">
-              <div><div className="text-xs text-ink-3">Phòng ban</div><div className="text-sm font-medium text-ink">{row.department || '—'}</div></div>
+              <div><div className="text-xs text-ink-3">Team</div><div className="text-sm font-medium text-ink">{row.department || '—'}</div></div>
               <div><div className="text-xs text-ink-3">Khối</div><div className="text-sm font-medium text-ink">{row.block || '—'}</div></div>
               <div><div className="text-xs text-ink-3">Thị trường</div><div className="text-sm font-medium text-ink">{row.market || '—'}</div></div>
               <div><div className="text-xs text-ink-3">Ngày bắt đầu</div><div className="text-sm font-medium text-ink tabular-nums">{fmtDate(row.joined_on)}</div></div>

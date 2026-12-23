@@ -104,9 +104,12 @@ function fmtDateTime(iso: string | null): string {
   return d.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
+const NO_TEAM = '__none__'
+
 export function PayrollWorkspace() {
   const [month, setMonth] = useState(previousVnMonth)
   const [market, setMarket] = useState('')
+  const [team, setTeam] = useState('')
   const [search, setSearch] = useState('')
   const [data, setData] = useState<PayrollMonthResponse | null>(null)
   const [loading, setLoading] = useState(true)
@@ -155,15 +158,30 @@ export function PayrollWorkspace() {
     [current?.rows],
   )
 
+  const { teams, hasNoTeam } = useMemo(() => {
+    const base = (current?.rows ?? []).filter((r) => !market || r.market === market)
+    const set = new Set<string>()
+    let none = false
+    for (const r of base) {
+      if (r.department) set.add(r.department)
+      else none = true
+    }
+    return { teams: [...set].sort((a, b) => a.localeCompare(b, 'vi')), hasNoTeam: none }
+  }, [current?.rows, market])
+
+  const effectiveTeam = team === '' || (team === NO_TEAM ? hasNoTeam : teams.includes(team)) ? team : ''
+
   const filteredRows = useMemo(() => {
     const rows = current?.rows ?? []
     const q = search.trim().toLowerCase()
     return rows.filter((r) => {
       if (market && r.market !== market) return false
+      if (effectiveTeam === NO_TEAM && r.department !== '') return false
+      if (effectiveTeam && effectiveTeam !== NO_TEAM && r.department !== effectiveTeam) return false
       if (q && !r.code.toLowerCase().includes(q) && !r.name.toLowerCase().includes(q)) return false
       return true
     })
-  }, [current?.rows, market, search])
+  }, [current?.rows, market, effectiveTeam, search])
 
   const stats = useMemo(() => {
     let net = 0, paid = 0, due = 0
@@ -261,6 +279,11 @@ export function PayrollWorkspace() {
               <option value="">Mọi thị trường</option>
               {markets.map((m) => <option key={m} value={m}>{m}</option>)}
             </Select>
+            <Select aria-label="Team" value={effectiveTeam} onChange={(e) => setTeam(e.target.value)}>
+              <option value="">Mọi Team</option>
+              {teams.map((t) => <option key={t} value={t}>{t}</option>)}
+              {hasNoTeam && <option value={NO_TEAM}>Chưa có Team</option>}
+            </Select>
             <SearchField
               aria-label="Tìm mã hoặc tên"
               placeholder="Tìm mã hoặc tên…"
@@ -319,7 +342,7 @@ export function PayrollWorkspace() {
                   <th className={cx(thCls, 'left-[46px] z-[4] w-[84px] min-w-[84px] max-[700px]:hidden')}>Mã NV</th>
                   <th className={cx(thCls, 'left-[46px] min-[701px]:left-[130px] z-[4] w-[170px] min-w-[170px] text-left!')}>Họ và tên</th>
                   <th className={thCls}>Vị trí</th>
-                  <th className={thCls}>Phòng ban</th>
+                  <th className={thCls}>Team</th>
                   <th className={thCls}>Khối</th>
                   <th className={thCls}>Thị trường</th>
                   <th className={thCls}>Ngày bắt đầu</th>
