@@ -13,7 +13,7 @@ export type Wallet = {
   max_per_gift: number
   vnd_per_star: number
   can_pay: boolean
-  sees_payments: boolean; sees_funds?: boolean
+  sees_payments: boolean; sees_funds?: boolean; manages_funds?: boolean
   sent: GiftRecord[]
   received: GiftRecord[]
 }

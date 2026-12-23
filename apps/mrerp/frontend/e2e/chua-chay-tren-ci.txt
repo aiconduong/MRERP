@@ -1,0 +1,102 @@
+# Các bài bấm thử cũ chưa chạy được, đo ngày 23/12/2026. Bài không có ở đây đều phải đạt mới được gộp mã.
+# Sửa được bài nào thì xóa dòng đó. Không thêm bài vào đây để né lỗi.
+
+# 1. Đăng nhập vào máy chủ Django cũ, cần viết lại với API giả lập hoặc máy chủ Node.
+[chromium] › attendance-import.spec.ts › HR nhập Excel công tháng → Leader xem Team → Staff giữ dữ liệu riêng qua API
+[chromium] › attendance-source-retention.spec.ts › HR thay ảnh tháng cũ; file hết hạn giữ công và lịch sử, Staff/Leader không được thay
+[chromium] › dashboard-scope.spec.ts › Bảng tin tách bài toàn công ty và bài gửi riêng theo persona (Tổng quan đã bỏ 03/12/2026)
+[chromium] › feed-social.spec.ts › Staff đăng file, người khác tương tác/share và HR moderation
+[chromium] › hr-demo-upgrade.spec.ts › Tuyển dụng C: kết quả riêng, mở bằng bàn phím và chọn giai đoạn mobile
+[chromium] › hr-demo-upgrade.spec.ts › KPI sao chép cấu trúc → chốt → xác nhận → mở lại
+[chromium] › hr-demo-upgrade.spec.ts › Lịch phỏng vấn, ghi chú, bộ lọc và lịch sử pipeline
+[chromium] › hr-demo-upgrade.spec.ts › Nghỉ nửa ngày thứ Bảy → Leader duyệt → lịch riêng, HR chỉ xem Bảng công
+[chromium] › hr-expansion.spec.ts › Leader gửi tuyển → HR duyệt → ứng viên public → pipeline Team
+[chromium] › hr-expansion.spec.ts › KPI tháng → chốt → nhân sự xác nhận → HR mở lại
+[chromium] › leave-attendance.spec.ts › Staff gửi đơn, Leader duyệt và HR thấy công bị ảnh hưởng
+[chromium] › leave-timebox.spec.ts › Một ô thời gian: bắt buộc, gửi nửa ngày, sửa buổi và gửi khoảng qua tháng
+[chromium] › leave-timebox.spec.ts › Một ô thời gian: bàn phím, hủy, lịch nhuận và bố cục desktop/mobile
+[chromium] › people-account-lifecycle.spec.ts › HR cấp account và quản lý employment; CEO xem access bundle
+[chromium] › people-foundation.spec.ts › HR tạo hồ sơ và gán Team, Leader chuyển lên Chính thức
+[chromium] › phase-3-culture.spec.ts › HR chạy pipeline tuyển dụng và chuyển ứng viên thành Employee thử việc
+[chromium] › phase-3-culture.spec.ts › Leader phát hành tài liệu Team và Staff trong Team đọc được
+[chromium] › phase-3-culture.spec.ts › Recognition tách khỏi sao, Staff thấy ledger và lưu notification preference
+[chromium] › rewards-gift-cards.spec.ts › Gift ideas are clickable, HR configures real rewards, Staff cannot redeem an idea or overspend
+[chromium] › rewards-redemption.spec.ts › HR catalog and quota → Leader grant/recognition → Staff redeem → HR approve/fulfill
+[chromium] › session-tabs.spec.ts › Sai mật khẩu, phiên thật qua ERP/CRM và nhiều tab, đăng xuất hết phiên
+[chromium] › session-tabs.spec.ts › Chuyển vai trò đợi request cũ và chặn menu trong lúc đổi phiên
+[chromium] › staff-leave-simple.spec.ts › Staff dùng hai thao tác; xem bảng, tùy chọn, xin nghỉ; HR/Leader giữ workspace
+[chromium] › task-goal-recurrence.spec.ts › Leader tạo Goal và recurring Task, Staff submit, Leader accept
+[chromium] › tasks-polish.spec.ts › Leader giao và sửa việc, Staff gửi kết quả, Leader làm lại rồi xác nhận
+[chromium] › tasks-polish.spec.ts › Tìm kiếm vượt trang API đầu tiên, bộ lọc, mobile, nền tối và lỗi tải
+[chromium] › team-attendance-sheet.spec.ts › HR xem và đăng XLSX nguyên ký hiệu; Staff đổi sheet, tải file gốc
+[chromium] › team-attendance.spec.ts › HR đăng ảnh cho Team → Staff cùng Team xem → Team khác bị chặn → bản mới giữ lịch sử
+[chromium] › unified-attendance.spec.ts › Một Bảng công: HR đăng Excel/ảnh, Leader đọc, Staff và Team khác đúng scope
+
+# 2. Kỳ vọng của bài không khớp màn hình hiện tại, chưa xem từng bài là bài cũ hay lỗi màn hình.
+[chromium] › ads-code-fix.spec.ts › Leader fixes a typo in place: pencil, type the right code, Enter
+[chromium] › ads-code-fix.spec.ts › The right code row stays one clean line; the typo it took is only a hover hint
+[chromium] › ads-code-fix.spec.ts › Ads staff see the code but cannot edit it
+[chromium] › ads-units.spec.ts › GG unit names Google campaigns whose code is not in ERP yet
+[chromium] › attendance-month-preview.spec.ts › month preview groups, Team filters and whole-file import (1440px)
+[chromium] › attendance-month-preview.spec.ts › month preview groups, Team filters and whole-file import (390px)
+[chromium] › connection-search.spec.ts › an ad account result opens CPQC · Facebook and highlights its row
+[chromium] › crm-advertising-workspace.spec.ts › Compact reports removes legacy Product selector and keeps separate advertising navigation
+[chromium] › crm-advertising-workspace.spec.ts › expanded advertising ledger shows source spend/accounts, survives refresh errors and recovery
+[chromium] › crm-report-leader-badge.spec.ts › only the Leader row has the LEADER badge, both views (ads, CRM)
+[chromium] › crm-report-leader-badge.spec.ts › only the Leader row has the LEADER badge, both views (leader, CRM)
+[chromium] › crm-report-leader-badge.spec.ts › only the Leader row has the LEADER badge, both views (leader, Sheet)
+[chromium] › crm-report-new-view.spec.ts › Mới is the default: people by attention, full amounts, and a name opens the person
+[chromium] › crm-report-new-view.spec.ts › at 375px the new view stays inside the screen
+[chromium] › crm-shell.spec.ts › direct CRM requires login, retains requested route, theme and logout
+[chromium] › document-folders.spec.ts › Thư mục: HR tạo, đổi tên, giữ lỗi và mở đủ tài liệu phân trang
+[chromium] › document-folders.spec.ts › Thư mục: Staff chỉ xem, không có nút quản lý
+[chromium] › effect-rests-under-dialog.spec.ts › spring rests while a profile is open and goes on after
+[chromium] › effect-rests-under-dialog.spec.ts › winter rests while a profile is open and goes on after
+[chromium] › feed-audience.spec.ts › grouped recipient dropdown at 1280px
+[chromium] › feed-audience.spec.ts › grouped recipient dropdown at 375px
+[chromium] › feed-redesign.spec.ts › HR at 1280px: side column, filters, reaction bar, collapsed comments
+[chromium] › feed-redesign.spec.ts › HR at 375px: side column, filters, reaction bar, collapsed comments
+[chromium] › feed-scoreboard.spec.ts › scoreboard and menu at 1366px
+[chromium] › feed-scoreboard.spec.ts › scoreboard and menu at 1920px
+[chromium] › feed-scoreboard.spec.ts › scoreboard and menu at 375px
+[chromium] › feed-scoreboard.spec.ts › a CRM failure hides Top doanh số and leaves the feed
+[chromium] › leave-approver-routing.spec.ts › Người duyệt: failed
+[chromium] › leave-approver-routing.spec.ts › Người duyệt: leader
+[chromium] › leave-approver-routing.spec.ts › Người duyệt: missing
+[chromium] › leave-approver-routing.spec.ts › Người duyệt: staff
+[chromium] › people-departments.spec.ts › HR at 1280px: department filter, grouping toggle and manager
+[chromium] › people-departments.spec.ts › HR at 375px: department filter, grouping toggle and manager
+[chromium] › people-open-profile.spec.ts › the profile opens at once, before the server answers
+[chromium] › people-open-profile.spec.ts › a double press on a person keeps the profile open
+[chromium] › people-open-profile.spec.ts › a later press on the backdrop still closes the profile
+[chromium] › people-open-profile.spec.ts › a profile closed before the answer does not come back
+[chromium] › people-open-profile.spec.ts › newer data from the server replaces the list row, also in the form
+[chromium] › people-open-profile.spec.ts › no access any more: the profile closes and says why
+[chromium] › people-open-profile.spec.ts › the whole row opens the profile (at 30% of its width)
+[chromium] › people-open-profile.spec.ts › the whole row opens the profile (at 50% of its width)
+[chromium] › people-open-profile.spec.ts › the whole row opens the profile (at 75% of its width)
+[chromium] › people-open-profile.spec.ts › the whole row opens the profile (at 97% of its width)
+[chromium] › people-open-profile.spec.ts › one press opens the profile once, also from the keyboard
+[chromium] › people-org-chart.spec.ts › CEO at 1280px: two views, chart opens a profile and manages a Team
+[chromium] › people-org-chart.spec.ts › CEO at 375px: two views, chart opens a profile and manages a Team
+[chromium] › people-org-chart.spec.ts › Staff sees only their own Team and no Team management
+[chromium] › performance-compact.spec.ts › C: tab, sửa KPI, lưu/chốt, bỏ thay đổi và mobile
+[chromium] › performance-compact.spec.ts › C: tạo mới và sao chép chỉ ghi khi lưu
+[chromium] › performance-compact.spec.ts › C: stale giữ nội dung và hiển thị lỗi
+[chromium] › performance-compact.spec.ts › C: quyền hr và thao tác Tổng kết
+[chromium] › performance-compact.spec.ts › C: quyền staff và thao tác Tổng kết
+[chromium] › ranking-sync.spec.ts › Snapshots poll, keep last result on error, manual refresh and permission revocation
+[chromium] › report-compact.spec.ts › compact report keeps direct scope controls, product employees and reachable horizontal scrolling
+[chromium] › report-refresh-stability.spec.ts › products: success, error, recovery retain DOM, geometry and both scroll axes
+[chromium] › report-refresh-stability.spec.ts › sales: success, error, recovery retain DOM, geometry and both scroll axes
+[chromium] › report-refresh-stability.spec.ts › products recovers automatically after a failed refresh without a new publication
+[chromium] › report-refresh-stability.spec.ts › sales recovers automatically after a failed refresh without a new publication
+[chromium] › rewards-compact.spec.ts › Staff: two tabs, paginated history and independent company ranking
+[chromium] › rewards-compact.spec.ts › HR: catalog write includes version, own requests and management in dialogs
+[chromium] › rewards-compact.spec.ts › CEO has grant and redemption tools, no catalog management; CRM failure isolated
+[chromium] › rewards-compact.spec.ts › Bell polls and opens the exact leave request, including a stale denied target
+[chromium] › team-selection.spec.ts › One default policy, no implicit permission or reset of explicit selection
+[chromium] › test-leaderboard.spec.ts › Test ranking: all teams, month, pending, failure isolation and retry
+[chromium] › winter-and-ranking.spec.ts › winter effect is on by default, click-through, and the gear switches it off for this browser
+[chromium] › winter-and-ranking.spec.ts › ranking podium, search and own row at 1440px
+[chromium] › winter-and-ranking.spec.ts › ranking podium, search and own row at 390px

@@ -33,13 +33,14 @@ const Position = {
   ceo_assistant: 'Trợ lý',
   general_accountant: 'Kế toán tổng hợp',
   purchase_head: 'Trưởng bộ phận mua',
+  director: 'Sếp duyệt',
 } as const
 export const ApprovalPosition = {
   Position,
   /** Position.values in declaration order. */
   POSITION_VALUES: Object.keys(Position) as (keyof typeof Position)[],
   // User-confirmed 19/11/2026: up to two treasurers; one payment accountant; one chief accountant; any number of assistants.
-  SINGLE: ['payment_accountant', 'chief_accountant', 'general_accountant', 'purchase_head'] as const,
+  SINGLE: ['payment_accountant', 'chief_accountant', 'general_accountant', 'purchase_head', 'director'] as const,
   MAX_TREASURERS: 2,
   // Both accounting positions require the ERP job title "Kế toán".
   ACCOUNTING: ['payment_accountant', 'chief_accountant', 'general_accountant'] as const,

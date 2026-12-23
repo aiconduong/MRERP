@@ -87,6 +87,13 @@ describe('Late fines into Quỹ trà sữa (ADR-0171)', () => {
     // the other funds never get it
     const other = (await t.client.get('/api/v1/rewards/funds/')).json
     expect(other.find((f: any) => f.uuid === TEA).amount).toBe(420_000)
+
+    // ledger entry recorded once with actor_id null
+    const entries = (await t.client.get(`/api/v1/rewards/funds/${TEA}/entries/`)).json.entries
+    expect(entries).toHaveLength(1)
+    expect(entries[0]).toMatchObject({ delta: 320_000, balance_after: 420_000, kind: 'late_fines', kind_label: 'Phạt đi muộn', note: 'Phạt đi muộn tháng 12/2026', actor_name: '' })
+    await t.run(() => post_due_late_fines('2027-01-03'))
+    expect((await t.client.get(`/api/v1/rewards/funds/${TEA}/entries/`)).json.entries).toHaveLength(1)
   })
 
   it('months before December 2026 are never added, and a month with nobody fined adds 0đ once', async () => {

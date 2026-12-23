@@ -1,11 +1,14 @@
 // ADR-0169: funds of Đổi thưởng. BackOffice HR, Leader and accountants plus the CEO manage them; everyone else is refused.
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { makePassword } from '@mrerp/core'
+import { atomic, makePassword } from '@mrerp/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { register as approvalRegister } from '../approval_domain/urls.js'
 import { _deps as seedDeps, handle as seed_demo } from '../people_domain/management/commands/seed_demo.js'
 import { type TestApp, erpTestApp } from '../platform/testing.js'
+import { post_fund_entry } from './fund_ledger.js'
 import { register } from './urls.js'
 
 seedDeps.make_password = raw => makePassword(raw, 'testsalt', 1000)
@@ -35,7 +38,7 @@ describe('Funds (ADR-0169)', () => {
 
   beforeEach(async () => {
     media = mkdtempSync(join(tmpdir(), 'fund-media-'))
-    t = await erpTestApp([register], { config: { extra: { MRERP_MEDIA_ROOT: media } } })
+    t = await erpTestApp([register, approvalRegister], { config: { extra: { MRERP_MEDIA_ROOT: media } } })
     await t.run(() => seed_demo({ password: 'Test-only-1234!', stdout: { write: () => true } }))
     for (const u of (await t.db.query<{ id: number; username: string }>('SELECT id, username FROM auth_user')).rows) uid[u.username] = u.id
     const team = (await t.db.query(`INSERT INTO people_domain_team (created_at, updated_at, uuid, code, name, is_active, department_id, ads_unit_split)
@@ -162,5 +165,147 @@ describe('Funds (ADR-0169)', () => {
     const back = (await patch(swapped, { photo: 'coffee' })).json
     expect(back).toMatchObject({ photo: 'coffee', photo_url: null }); expect(files()).toHaveLength(0)
     expect((await t.client.get(`${F}${made.uuid}/photo/`)).status).toBe(404)
+  })
+
+  it('writes ledger entries on create, edit, post_fund_entry, allows negative balances and keeps request_id idempotent (AC 2-5)', async () => {
+    await login('hr')
+    const made = (await post()).json
+    expect(made.amount).toBe(1_500_000)
+
+    const entries1 = (await t.client.get(`${F}${made.uuid}/entries/`)).json
+    expect(entries1.entries).toHaveLength(1)
+    expect(entries1.entries[0]).toMatchObject({ delta: 1_500_000, balance_after: 1_500_000, kind: 'manual', kind_label: 'Sửa tay', note: 'Số tiền khi tạo quỹ' })
+
+    const edited = (await patch(made, { amount: '1000000' })).json
+    expect(edited.amount).toBe(1_000_000)
+    const entries2 = (await t.client.get(`${F}${made.uuid}/entries/`)).json
+    expect(entries2.entries).toHaveLength(2)
+    expect(entries2.entries[0]).toMatchObject({ delta: -500_000, balance_after: 1_000_000, kind: 'manual', note: 'Sửa số còn lại' })
+
+    // Overdraw via post_fund_entry -> negative balance
+    const reqId = (await t.db.query<{ uuid: string }>(
+      `INSERT INTO approval_domain_officialrequest (created_at, updated_at, uuid, number, kind, "group", content, amount, status, current_step, furthest_step, round, version, paused_minutes, voucher_no, sent_at, step_started_at, requester_id)
+       VALUES (now(), now(), gen_random_uuid(), 12, 'payment_approval', 'office', 'Chi test', 1450000, 'approved', 0, 0, 1, 0, 0, '', now(), now(), $1) RETURNING uuid`, [keeper])).rows[0].uuid
+    const res1 = await t.run(() => atomic(() => post_fund_entry({ fund_uuid: made.uuid, delta: -1_450_000, kind: 'request_out', request_id: reqId, actor_id: keeper })))
+    expect(res1).toEqual({ balance_after: -450_000 })
+
+    // Duplicate (request_id, fund, kind) does not write or change balance
+    const res2 = await t.run(() => atomic(() => post_fund_entry({ fund_uuid: made.uuid, delta: -1_450_000, kind: 'request_out', request_id: reqId, actor_id: keeper })))
+    expect(res2).toBeNull()
+
+    // Edit name of negative fund without changing amount -> keeps negative balance, no new entry
+    const current = (await list()).find(f => f.uuid === made.uuid)
+    expect(current.amount).toBe(-450_000)
+    const renamed = await patch(current, { name: 'Quỹ âm tên mới', amount: '-450000' })
+    expect(renamed.status, renamed.text).toBe(200)
+    expect(renamed.json.amount).toBe(-450_000)
+
+    const entries3 = (await t.client.get(`${F}${made.uuid}/entries/`)).json
+    expect(entries3.entries).toHaveLength(3)
+    expect(entries3.entries[0]).toMatchObject({ delta: -1_450_000, balance_after: -450_000, kind: 'request_out', request_code: 'YC-0012' })
+  })
+
+  it('runs erp-fund-ledger.sql twice without error and seeds one opening row for existing non-zero funds (AC 1)', async () => {
+    const sql = readFileSync(join(process.cwd(), 'schema/erp-fund-ledger.sql'), 'utf8')
+    const legacyId = (await t.db.query<{ uuid: string }>(
+      `INSERT INTO rewards_domain_fund (uuid, created_at, updated_at, name, amount, note, photo)
+       VALUES (gen_random_uuid(), now(), now(), 'Quỹ cũ', 250000, '', 'coffee') RETURNING uuid`)).rows[0].uuid
+    const stmts = sql.split(/;\s*(?:\r?\n|$)/).map(s => s.trim()).filter(Boolean)
+    for (const s of stmts) await t.db.query(s)
+    for (const s of stmts) await t.db.query(s)
+    const rows = (await t.db.query<{ kind: string; delta: string; balance_after: string }>(
+      'SELECT kind, delta, balance_after FROM rewards_domain_fundentry WHERE fund_id = $1', [legacyId])).rows
+    expect(rows).toHaveLength(1)
+    expect(Number(rows[0].delta)).toBe(250_000)
+    expect(Number(rows[0].balance_after)).toBe(250_000)
+    expect(rows[0].kind).toBe('opening')
+  })
+
+  it('lets a fund keeper view only their own fund and ledger, and revokes on keeper change (AC 6-8)', async () => {
+    await login('hr')
+    const oth = (await t.db.query("SELECT uuid FROM people_domain_employee WHERE employee_code = 'OTH01'")).rows[0].uuid
+    const ldr = (await t.db.query("SELECT uuid FROM people_domain_employee WHERE employee_code = 'LDR01'")).rows[0].uuid
+    const png = { name: 'anh.png', data: PNG, type: 'image/png' }
+    const f1 = (await post({ name: 'Quỹ của OTH', keeper_uuid: oth, photo: '' }, png)).json
+    const f2 = (await post({ name: 'Quỹ của HR', keeper_uuid: keeper })).json
+
+    await login('other')
+    const w = (await t.client.get('/api/v1/rewards/wallet/')).json
+    expect(w.sees_funds).toBe(true)
+    expect(w.manages_funds).toBe(false)
+
+    const myFunds = await list()
+    expect(myFunds.map(f => f.uuid)).toEqual([f1.uuid])
+    expect((await t.client.get(`${F}${f1.uuid}/entries/`)).status).toBe(200)
+    expect((await t.client.get(f1.photo_url)).status).toBe(200)
+
+    // Forbidden on other fund and write/admin endpoints
+    expect((await t.client.get(`${F}${f2.uuid}/entries/`)).status).toBe(403)
+    expect((await post()).status).toBe(403)
+    expect((await patch(f1, { name: 'Hack' })).status).toBe(403)
+    expect((await t.client.delete(`${F}${f1.uuid}/`)).status).toBe(403)
+    expect((await t.client.get(`${F}options/`)).status).toBe(403)
+    expect((await t.client.get(`${F}late-fines/`)).status).toBe(403)
+
+    // Non-keeper cannot view entries either
+    await login('leader')
+    expect((await t.client.get(`${F}${f1.uuid}/entries/`)).status).toBe(403)
+
+    // Change keeper from OTH01 to LDR01 -> OTH01 loses access immediately, LDR01 gains it
+    await login('hr')
+    const refreshed = (await list()).find(f => f.uuid === f1.uuid)
+    expect((await patch(refreshed, { name: 'Quỹ của OTH', keeper_uuid: ldr, amount: String(refreshed.amount), photo: '' })).status).toBe(200)
+
+    await login('other')
+    expect((await t.client.get('/api/v1/rewards/wallet/')).json.sees_funds).toBe(false)
+    expect((await t.client.get(F)).status).toBe(403)
+    expect((await t.client.get(`${F}${f1.uuid}/entries/`)).status).toBe(403)
+
+    await login('leader')
+    expect((await t.client.get('/api/v1/rewards/wallet/')).json.sees_funds).toBe(true)
+    expect((await list()).map(f => f.uuid)).toEqual([f1.uuid])
+    expect((await t.client.get(`${F}${f1.uuid}/entries/`)).status).toBe(200)
+  })
+
+  it('lets CEO assign director in approval settings to manage all funds (AC 10)', async () => {
+    const oth = (await t.db.query("SELECT uuid FROM people_domain_employee WHERE employee_code = 'OTH01'")).rows[0].uuid
+    const ldr = (await t.db.query("SELECT uuid FROM people_domain_employee WHERE employee_code = 'LDR01'")).rows[0].uuid
+    const ktt = (await t.db.query("SELECT uuid FROM people_domain_employee WHERE employee_code = 'STF01'")).rows[0].uuid
+
+    // Non-CEO/Admin cannot change approval positions
+    await login('other')
+    expect((await t.client.put('/api/v1/approvals/settings/positions/', {
+      treasurers: [], payment_accountant: ktt, chief_accountant: ktt, assistants: [], director: oth,
+    })).status).toBe(403)
+
+    // CEO sets OTH01 as director while preserving other positions
+    await login('ceo')
+    const put1 = await t.client.put('/api/v1/approvals/settings/positions/', {
+      treasurers: [], payment_accountant: ktt, chief_accountant: ktt, assistants: [], general_accountant: null, purchase_head: ldr, director: oth,
+    })
+    expect(put1.status, put1.text).toBe(200)
+    expect(put1.json.director?.uuid).toBe(oth)
+    expect(put1.json.purchase_head?.uuid).toBe(ldr)
+
+    await login('other')
+    const w = (await t.client.get('/api/v1/rewards/wallet/')).json
+    expect(w.sees_funds).toBe(true)
+    expect(w.manages_funds).toBe(true)
+    const created = await post({ name: 'Quỹ Sếp tạo' })
+    expect(created.status).toBe(201)
+    expect((await patch(created.json, { name: 'Quỹ Sếp sửa' })).status).toBe(200)
+    expect((await t.client.delete(`${F}${created.json.uuid}/`)).status).toBe(204)
+
+    // Change director to LDR01 -> OTH01 loses access immediately
+    await login('ceo')
+    const put2 = await t.client.put('/api/v1/approvals/settings/positions/', {
+      treasurers: [], payment_accountant: ktt, chief_accountant: ktt, assistants: [], general_accountant: null, purchase_head: ldr, director: ldr,
+    })
+    expect(put2.status).toBe(200)
+
+    await login('other')
+    expect((await t.client.get(F)).status).toBe(403)
+    await login('leader')
+    expect((await t.client.get(F)).status).toBe(200)
   })
 })

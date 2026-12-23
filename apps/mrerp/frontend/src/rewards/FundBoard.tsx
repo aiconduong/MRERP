@@ -6,6 +6,7 @@ import { AppIcon } from '../components/AppIcon'
 import { useConfirm } from '../taskboard/shared'
 import { Badge, Button, EmptyState, Notice, Segmented, Skeleton, surface, toast } from '../ui/kit'
 import { cx, field } from '../ui/tw'
+import { FundLedger } from './FundLedger'
 import { LateFineLine, LateFines, type LateFineMonth, loadLateFines } from './LateFines'
 import { RewardDialog } from './RewardDialog'
 import { vnd } from './StarWallets'
@@ -36,14 +37,23 @@ export const FUND_PHOTOS: { id: string; label: string; name: string; note: strin
 ]
 const photoOf = (f: Pick<Fund, 'photo' | 'photo_url'>) => f.photo_url ?? `/gifts/${f.photo || 'milk-tea'}.webp`
 const Photo = ({ src }: { src: string }) => <span className="block aspect-[16/10] w-full overflow-hidden bg-surface-2"><img className="block size-full object-cover" src={src} alt="" decoding="async" width={640} height={400}/></span>
-const digits = (text: string) => text.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 12)
-const grouped = (text: string) => text ? Number(text).toLocaleString('vi-VN') : ''
+const digits = (text: string, allowNegative = false) => {
+  const neg = allowNegative && text.trimStart().startsWith('-')
+  const d = text.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 12)
+  return neg ? (d ? `-${d}` : '-') : d
+}
+const grouped = (text: string) => {
+  if (!text) return ''
+  if (text === '-') return '-'
+  const neg = text.startsWith('-')
+  return `${neg ? '-' : ''}${Number(neg ? text.slice(1) : text).toLocaleString('vi-VN')}`
+}
 const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
 const stamp = (iso: string) => new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })
 const message = (e: unknown, fallback: string) => e instanceof Error ? e.message : fallback
 
-function Money({ label, value, onChange, required, hint }: { label: string; value: string; onChange: (digits: string) => void; required?: boolean; hint?: string }) {
-  return <label className={field.label}><span>{label}{required && <Must/>}</span><span className="relative block"><input className={cx(field.input, 'pr-8 tabular-nums')} inputMode="numeric" required={required} placeholder={hint ?? '0'} value={grouped(value)} onChange={e => onChange(digits(e.target.value))}/><span className="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-sm text-ink-3">đ</span></span></label>
+function Money({ label, value, onChange, required, hint, allowNegative }: { label: string; value: string; onChange: (digits: string) => void; required?: boolean; hint?: string; allowNegative?: boolean }) {
+  return <label className={field.label}><span>{label}{required && <Must/>}</span><span className="relative block"><input className={cx(field.input, 'pr-8 tabular-nums')} inputMode={allowNegative ? 'text' : 'numeric'} required={required} placeholder={hint ?? '0'} value={grouped(value)} onChange={e => onChange(digits(e.target.value, allowNegative))}/><span className="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-sm text-ink-3">đ</span></span></label>
 }
 const Must = () => <span className="text-danger" aria-hidden="true"> *</span>
 const choice = cx(field.select, 'w-full')
@@ -101,7 +111,7 @@ function FundForm({ fund, options, busy, error, onSave, onClose }: { fund: Fund 
   return <form className="grid gap-4" onSubmit={e => {
     e.preventDefault()
     const body = new FormData()
-    body.set('name', name.trim()); body.set('amount', amount || '0'); body.set('note', note.trim()); body.set('photo', photo)
+    body.set('name', name.trim()); body.set('amount', amount && amount !== '-' ? amount : '0'); body.set('note', note.trim()); body.set('photo', photo)
     if (file) body.set('file', file)
     body.set('keeper_uuid', keeper?.uuid ?? ''); body.set('budget', budget || '0'); body.set('max_spend', maxSpend || '0')
     body.set('period', period); body.set('source', source); body.set('status', status); body.set('team_uuids', JSON.stringify(byTeam ? teams : []))
@@ -122,7 +132,7 @@ function FundForm({ fund, options, busy, error, onSave, onClose }: { fund: Fund 
     <div className="grid grid-cols-6 gap-x-4 gap-y-4 max-md:grid-cols-2 max-sm:grid-cols-1 [&>*]:col-span-2 max-md:[&>*]:col-span-1">
       <label className={cx(field.label, 'col-span-3! max-md:col-span-1!')}><span>Tên quỹ<Must/></span><input className={field.input} data-dialog-focus required maxLength={120} value={name} onChange={e => setName(e.target.value)}/></label>
       <div className="col-span-3! max-md:col-span-1!"><KeeperField people={options.people} value={keeper} onChange={setKeeper}/></div>
-      <Money label="Còn lại" required value={amount} onChange={setAmount}/>
+      <Money label="Còn lại" required allowNegative={!!fund} value={amount} onChange={setAmount}/>
       <Money label="Ngân sách mỗi kỳ" hint="Không đặt" value={budget} onChange={setBudget}/>
       <label className={field.label}>Kỳ cấp<select className={choice} value={period} onChange={e => setPeriod(e.target.value as Period)}>{!period && <option value="">Chưa chọn</option>}{PERIODS.map(([k, text]) => <option key={k} value={k}>{text}</option>)}</select></label>
       <label className={field.label}>Nguồn tiền<select className={choice} value={source} onChange={e => setSource(e.target.value as Source)}>{!source && <option value="">Chưa chọn</option>}{SOURCES.map(([k, text]) => <option key={k} value={k}>{text}</option>)}</select></label>
@@ -134,16 +144,16 @@ function FundForm({ fund, options, busy, error, onSave, onClose }: { fund: Fund 
       <label className={cx(field.label, 'col-span-full!')}>Ghi chú<textarea className={cx(field.textarea, 'min-h-16')} rows={2} maxLength={1000} value={note} onChange={e => setNote(e.target.value)}/></label>
       <div className={cx(field.label, 'col-span-full! justify-items-start')}><span>Trạng thái</span><Segmented label="Trạng thái" value={status} options={STATUSES} onChange={setStatus}/></div>
     </div>
-    <div className="flex justify-end gap-2"><Button disabled={busy} onClick={onClose}>Hủy</Button><Button type="submit" variant="primary" busy={busy} disabled={busy || !name.trim() || !amount || !keeper || (byTeam && !teams.length)}>{fund ? 'Lưu' : 'Thêm quỹ'}</Button></div>
+    <div className="flex justify-end gap-2"><Button disabled={busy} onClick={onClose}>Hủy</Button><Button type="submit" variant="primary" busy={busy} disabled={busy || !name.trim() || !amount || amount === '-' || !keeper || (byTeam && !teams.length)}>{fund ? 'Lưu' : 'Thêm quỹ'}</Button></div>
   </form>
 }
 
-/** Money left against the budget of one period: amber under 20%. */
+/** Money left against the budget of one period: amber under 20%, red when negative. */
 function Left({ fund }: { fund: Fund }) {
-  const pct = fund.budget ? Math.min(100, Math.round(fund.amount / fund.budget * 100)) : 0
+  const pct = fund.budget ? Math.max(0, Math.min(100, Math.round(fund.amount / fund.budget * 100))) : 0
   return <div className="mt-2.5">
     <span className="block text-xs text-ink-3">Còn lại</span>
-    <p className="m-0 flex flex-wrap items-baseline gap-x-1.5"><strong className="text-[22px] leading-tight font-semibold text-ink tabular-nums">{vnd(fund.amount)}</strong>{!!fund.budget && <span className="text-[13px] text-ink-3 tabular-nums">/ {vnd(fund.budget)}</span>}</p>
+    <p className="m-0 flex flex-wrap items-baseline gap-x-1.5"><strong className={cx('text-[22px] leading-tight font-semibold tabular-nums', fund.amount < 0 ? 'text-danger' : 'text-ink')}>{vnd(fund.amount)}</strong>{!!fund.budget && <span className="text-[13px] text-ink-3 tabular-nums">/ {vnd(fund.budget)}</span>}</p>
     {!!fund.budget && <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-surface-2 ring-1 ring-line ring-inset" role="meter" aria-label="Còn lại so với ngân sách" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><span className={cx('block h-full rounded-full', pct < 20 ? 'bg-warning' : 'bg-primary')} style={{ width: `${pct}%` }}/></span>}
   </div>
 }
@@ -154,16 +164,21 @@ function Facts({ fund }: { fund: Fund }) {
   return <dl className="m-0 mt-3.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[13px]">{rows.map(([k, v]) => <div key={k} className="contents"><dt className="text-ink-3">{k}</dt><dd className="m-0 text-right font-medium break-words text-ink">{v}</dd></div>)}</dl>
 }
 
-export function FundBoard() {
+export function FundBoard({ manage = true }: { manage?: boolean }) {
   const [options, setOptions] = useState<Options>({ people: [], teams: [] })
   const [funds, setFunds] = useState<Fund[] | null>(null), [failed, setFailed] = useState('')
   const [open, setOpen] = useState<Fund | 'new' | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const [ledgerFund, setLedgerFund] = useState<Fund | null>(null)
   const [confirm, confirmUi] = useConfirm()
   const [fines, setFines] = useState<LateFineMonth | null>(null), [showFines, setShowFines] = useState(false)
-  useEffect(() => { loadLateFines().then(setFines).catch(() => setFines(null)) }, [])
+  useEffect(() => { if (manage) loadLateFines().then(setFines).catch(() => setFines(null)) }, [manage])
   const load = useCallback(() => request<Fund[]>('/api/v1/rewards/funds/').then(rows => { setFunds(rows); setFailed('') }).catch(e => setFailed(message(e, 'Không tải được quỹ.'))), [])
-  useEffect(() => { void load(); request<Options>('/api/v1/rewards/funds/options/').then(setOptions).catch(e => toast(message(e, 'Không tải được danh sách nhân sự.'), 'danger')) }, [load])
+  useEffect(() => {
+    void load()
+    if (manage) request<Options>('/api/v1/rewards/funds/options/').then(setOptions).catch(e => toast(message(e, 'Không tải được danh sách nhân sự.'), 'danger'))
+  }, [load, manage])
   const inUse = (funds ?? []).filter(f => f.status !== 'closed'), rows = [...inUse, ...(funds ?? []).filter(f => f.status === 'closed')]
+  const total = inUse.reduce((sum, f) => sum + f.amount, 0)
   const edit = (next: Fund | 'new') => { setError(''); setOpen(next) }
   const save = async (body: FormData) => {
     const old = open === 'new' ? null : open
@@ -178,12 +193,12 @@ export function FundBoard() {
     try { await request(`/api/v1/rewards/funds/${f.uuid}/`, { method: 'DELETE' }); toast('Đã xóa quỹ'); await load() }
     catch (e) { toast(message(e, 'Không xóa được quỹ.'), 'danger') }
   }
-  const add = <Button size="sm" variant="primary" icon="plus" onClick={() => edit('new')}>Thêm quỹ</Button>
+  const add = manage ? <Button size="sm" variant="primary" icon="plus" onClick={() => edit('new')}>Thêm quỹ</Button> : null
   return <section className={cx('fund-board min-w-0 p-5 max-md:p-4', surface)} aria-labelledby="funds-heading">
     {confirmUi}
     <div className="mb-5 flex items-center justify-between gap-4">
       <div className="min-w-0"><h3 id="funds-heading" className="text-[17px] font-semibold text-ink">Quỹ</h3>
-        {!!funds?.length && <p className="mt-0.5 text-[13px] text-ink-3 tabular-nums">{inUse.length} quỹ · còn {vnd(inUse.reduce((sum, f) => sum + f.amount, 0))}</p>}</div>
+        {!!funds?.length && <p className="mt-0.5 text-[13px] text-ink-3 tabular-nums">{inUse.length} quỹ · còn <span className={cx(total < 0 && 'font-medium text-danger')}>{vnd(total)}</span></p>}</div>
       {!!funds?.length && add}
     </div>
     {failed ? <Notice><span className="flex flex-wrap items-center justify-between gap-2">{failed}<Button size="xs" variant="danger-soft" onClick={() => void load()}>Tải lại</Button></span></Notice>
@@ -195,12 +210,16 @@ export function FundBoard() {
           <div className="flex items-start justify-between gap-2"><h4 className="m-0 min-w-0 text-[15px] leading-snug font-semibold break-words text-ink">{f.name}</h4>{f.status !== 'active' && <Badge tone={f.status === 'paused' ? 'paused' : 'neutral'}>{labelOf(STATUSES, f.status)}</Badge>}</div>
           <Left fund={f}/>{fines?.fund_uuid === f.uuid && <LateFineLine now={fines} onOpen={() => setShowFines(true)}/>}<Facts fund={f}/>
           {f.note && <p className="mt-3 mb-0 line-clamp-2 text-[13px] leading-relaxed break-words whitespace-pre-wrap text-ink-2" title={f.note}>{f.note}</p>}
-          <div className="mt-auto pt-4"><div className="flex items-center justify-between gap-2 border-t border-line pt-3">
+          <div className="mt-auto pt-4"><div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
             <span className="min-w-0 truncate text-xs text-ink-3">{[stamp(f.updated_at), f.updated_by_name].filter(Boolean).join(' · ')}</span>
-            <span className="flex shrink-0 gap-1"><Button size="sm" square variant="ghost" icon="edit" aria-label={`Sửa ${f.name}`} title="Sửa" onClick={() => edit(f)}/><Button size="sm" square variant="ghost" icon="trash" className="hover:enabled:text-danger!" aria-label={`Xóa ${f.name}`} title="Xóa" onClick={() => void remove(f)}/></span>
+            <span className="flex shrink-0 items-center gap-1">
+              <Button size="sm" variant="ghost" icon="receipt" onClick={() => setLedgerFund(f)}>Sổ thu chi</Button>
+              {manage && <><Button size="sm" square variant="ghost" icon="edit" aria-label={`Sửa ${f.name}`} title="Sửa" onClick={() => edit(f)}/><Button size="sm" square variant="ghost" icon="trash" className="hover:enabled:text-danger!" aria-label={`Xóa ${f.name}`} title="Xóa" onClick={() => void remove(f)}/></>}
+            </span>
           </div></div>
         </div>
       </li>)}</ul>}
+    {ledgerFund && <RewardDialog title={`Sổ thu chi · ${ledgerFund.name}`} onClose={() => setLedgerFund(null)}><FundLedger fundUuid={ledgerFund.uuid}/></RewardDialog>}
     {showFines && fines && <RewardDialog title={`Phạt đi muộn · ${fines.fund_name}`} onClose={() => setShowFines(false)}><LateFines first={fines}/></RewardDialog>}
     {open && <RewardDialog title={open === 'new' ? 'Thêm quỹ' : 'Sửa quỹ'} busy={busy} onClose={() => setOpen(null)}>
       <FundForm key={open === 'new' ? 'new' : open.uuid} fund={open === 'new' ? null : open} options={options} busy={busy} error={error} onSave={save} onClose={() => setOpen(null)}/>

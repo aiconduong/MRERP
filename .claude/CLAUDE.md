@@ -29,7 +29,7 @@ nhánh task ──► test ở máy ──► Staging ──► dev.mrecom.vn �
 | 1. Nhánh task | Tách từ `main` mới nhất. Mỗi việc một nhánh | Mã xong, đã commit |
 | 2. Test ở máy | Chạy lệnh ở mục 5 cho phần đã sửa | Không có lỗi mới |
 | 3. Vào `Staging` | Gộp `main` mới nhất vào nhánh task, test lại, rồi mở pull request vào `Staging` | Hết xung đột, đã gộp |
-| 4. Lên dev | Đưa đúng commit của `Staging` lên `dev.mrecom.vn`, người dùng xem thử | Người dùng nói được |
+| 4. Lên dev | GitHub tự kiểm rồi tự đưa `Staging` lên `dev.mrecom.vn` ([hướng dẫn](../docs/guides/len-dev.md)), người dùng xem thử. Có file SQL mới thì phải chạy tay trên dev trước | Người dùng nói được |
 | 5. Vào `main` | Mở pull request từ `Staging` vào `main` | Đã gộp, `main` có đúng mã vừa xem trên dev |
 | 6. Lên production | Đưa đúng commit của `main` lên `mrecom.vn` | Web chạy khỏe, đã kiểm phần vừa sửa |
 
@@ -129,17 +129,16 @@ Cần Node 24 trở lên. Cài thư viện một lần: `npm ci --prefix apps/no
 
 ```powershell
 npx vitest run packages/erp/src/leave_domain
-npx tsc --noEmit -p packages/erp
+npx tsc --noEmit -p .
 ```
 
-Test dùng PostgreSQL giả lập trong bộ nhớ (pglite), không cần bật cơ sở dữ liệu. Thay `leave_domain` bằng module đã sửa; đổi phần `core` thì chạy cả `packages/erp` và `packages/crm`.
+Test dùng PostgreSQL giả lập trong bộ nhớ (pglite), không cần bật cơ sở dữ liệu. Thay `leave_domain` bằng module đã sửa; đổi phần `core` thì chạy cả `packages/erp` và `packages/crm`. Kiểm kiểu mất khoảng một phút và phải chạy với `-p .` ở `apps/node-backend`; chỉ vào từng gói thì không kiểm gì cả.
 
 **Giao diện** (chạy trong `apps/mrerp/frontend`):
 
 ```powershell
 npm run lint
-npx tsc --noEmit -p tsconfig.app.json
-npx vite build
+npm run build
 npx vite preview --port 4192 --host 127.0.0.1
 ```
 
@@ -149,10 +148,17 @@ Bấm thử tự động, khi trang ở lệnh cuối đang mở:
 $env:E2E_BASE_URL='http://127.0.0.1:4192'; npx playwright test e2e/task-steps.spec.ts
 ```
 
-- Kiểm kiểu phải dùng `tsconfig.app.json`. Lệnh `tsc -p .` không kiểm gì cả.
-- `npm run build` hiện dừng vì vài lỗi kiểu có từ trước. Không thêm lỗi mới; dựng bằng `npx vite build`.
+- Chỉ kiểm kiểu thì dùng `npx tsc -b`. Riêng ở thư mục giao diện, `tsc -p .` không kiểm gì cả.
+- `npm run build` gồm cả kiểm kiểu và phải chạy hết không lỗi.
 
 **Tài liệu:** `python scripts/check_docs.py` và `git diff --check` trước mỗi commit.
+
+### Kiểm tra tự động trên GitHub
+
+Mỗi pull request vào `Staging` và `main` tự chạy kiểm tài liệu, kiểm kiểu, toàn bộ test máy chủ, dựng giao diện và bấm thử màn hình. Phải xanh ở mục **Đạt để gộp** mới được gộp.
+
+- Bài bấm thử mới tự được chạy. Viết bài thử với API giả lập (`page.route`), không cần máy chủ thật.
+- `apps/mrerp/frontend/e2e/chua-chay-tren-ci.txt` là danh sách bài cũ chưa chạy được. Sửa được bài nào thì xóa dòng đó; không thêm bài vào để né lỗi.
 
 Chỉ báo "xong" khi đã chạy lệnh và thấy kết quả. Test nào hỏng hay chưa chạy thì nói rõ.
 
