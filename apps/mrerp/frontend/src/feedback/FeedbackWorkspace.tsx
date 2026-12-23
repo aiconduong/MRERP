@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AppIcon } from '../components/AppIcon'
 import { Modal, ModalHeader, initials, useConfirm, useDebounced } from '../taskboard/shared'
 import type { Session } from '../types'
@@ -309,6 +309,7 @@ export function FeedbackWorkspace({ session, target, onTargetUsed }: { session: 
 
       {createOpen && (
         <CreateFeedbackModal
+          author={{ uuid: session.employee_uuid ?? '', name: session.display_name ?? '' }}
           confirm={confirm}
           onClose={() => setCreateOpen(false)}
           onCreated={(created) => {
@@ -324,23 +325,34 @@ export function FeedbackWorkspace({ session, target, onTargetUsed }: { session: 
 }
 
 function CreateFeedbackModal({
+  author,
   confirm,
   onClose,
   onCreated,
 }: {
+  author: { uuid: string; name: string }
   confirm: (message: string, options?: { confirmLabel?: string; danger?: boolean }) => Promise<boolean>
   onClose: () => void
   onCreated: (issue: IssueDetail) => void
 }) {
   const [kind, setKind] = useState<Kind>('bug')
+  const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const bodyRef = useRef<HTMLTextAreaElement>(null)
   const images = useImageAttachments()
+
+  useLayoutEffect(() => {
+    const el = bodyRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [body])
 
   const handleClose = async () => {
     if (submitting) return
-    if (body.trim() || images.items.length > 0) {
+    if (title.trim() || body.trim() || images.items.length > 0) {
       const ok = await confirm('Bạn có nội dung chưa gửi. Bỏ góp ý này?', { confirmLabel: 'Bỏ nội dung', danger: true })
       if (!ok) return
     }
@@ -350,14 +362,13 @@ function CreateFeedbackModal({
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
+    const trimmedTitle = title.trim()
     const trimmedBody = body.trim()
-    if (!trimmedBody || submitting) return
-    const firstLine = (trimmedBody.split(/\r?\n/).find((l) => l.trim()) ?? '').trim()
-    const title = firstLine.length > 100 ? `${firstLine.slice(0, 99)}…` : firstLine
+    if (!trimmedTitle || !trimmedBody || submitting) return
     setSubmitting(true)
     setError('')
     try {
-      const created = await feedbackApi.create({ kind, title, body: trimmedBody }, images.files)
+      const created = await feedbackApi.create({ kind, title: trimmedTitle, body: trimmedBody }, images.files)
       images.clear()
       onCreated(created)
     } catch (err) {
@@ -372,30 +383,58 @@ function CreateFeedbackModal({
       <ModalHeader title="Gửi góp ý & báo lỗi" onClose={() => void handleClose()}/>
       <form onSubmit={submit} className="grid min-h-0 gap-4 overflow-y-auto p-5">
         {error && <Notice tone="danger">{error}</Notice>}
-        <label className="grid gap-1.5 text-xs font-medium text-ink-2">
-          <span>Loại</span>
-          <Select value={kind} onChange={(e) => setKind(e.target.value as Kind)} disabled={submitting}>
-            <option value="bug">Lỗi</option>
-            <option value="improvement">Cải thiện</option>
-          </Select>
-        </label>
-        <label className="grid gap-1.5 text-xs font-medium text-ink-2">
-          <span>Mô tả</span>
+        <div className="flex items-start gap-3">
+          <Avatar name={initials(author.name)} seed={author.uuid} size={40}/>
+          <div className="grid min-w-0 justify-items-start gap-1.5">
+            <span className="max-w-full truncate text-[15px] font-semibold text-ink">{author.name}</span>
+            <Segmented
+              label="Loại góp ý"
+              value={kind}
+              onChange={setKind}
+              options={[['bug', 'Lỗi'], ['improvement', 'Cải thiện']] as const}
+            />
+          </div>
+        </div>
+        <div className="grid gap-2">
+          <input
+            type="text"
+            aria-label="Tiêu đề"
+            placeholder="Tiêu đề"
+            maxLength={200}
+            autoFocus
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+              e.preventDefault()
+              bodyRef.current?.focus()
+            }}
+            disabled={submitting}
+            className="w-full rounded-none! border-0! bg-transparent! p-0 text-lg! font-semibold! text-ink outline-none! placeholder:text-ink-3"
+          />
           <textarea
-            className={cx(control, 'h-auto max-h-[40dvh] min-h-[140px] resize-y py-2')}
+            ref={bodyRef}
+            aria-label="Mô tả"
+            rows={1}
+            className="block w-full min-h-[120px] max-h-[40dvh] resize-none rounded-none! border-0! bg-transparent! p-0 text-sm text-ink outline-none! placeholder:text-ink-3"
             maxLength={5000}
             value={body}
             onChange={(e) => setBody(e.target.value)}
             onPaste={images.onPaste}
             placeholder="Bạn đang làm gì, thấy gì, mong muốn thế nào?"
             disabled={submitting}
-            autoFocus
           />
-        </label>
-        <ImagePicker items={images.items} onAdd={images.addFiles} onRemove={images.remove} disabled={submitting}/>
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        </div>
+        <ImagePicker
+          items={images.items}
+          onAdd={images.addFiles}
+          onRemove={images.remove}
+          disabled={submitting}
+          action={<span className="text-xs text-ink-3">Tối đa 5 ảnh</span>}
+        />
+        <div className="grid gap-2 pt-1">
           <span className="text-xs text-ink-3">Góp ý chỉ hiện với mọi người sau khi được duyệt.</span>
-          <Button type="submit" variant="primary" busy={submitting} disabled={!body.trim() || submitting}>Gửi góp ý</Button>
+          <Button type="submit" variant="primary" className="w-full" busy={submitting} disabled={!title.trim() || !body.trim() || submitting}>Gửi góp ý</Button>
         </div>
       </form>
     </Modal>
