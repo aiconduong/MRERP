@@ -597,4 +597,63 @@ describe('feedback_domain', () => {
     expect(await exists(reopenedRej.uuid)).toBe(true)
     expect(await exists(oldDone.uuid)).toBe(true)
   })
+
+  it('supports one-level comment replies, validation, visibility, and deduplicated reply notifications', async () => {
+    await as('anna')
+    const pending = await create({ title: 'Chờ duyệt' })
+    const pub = await create({ title: 'Công khai' })
+    await as('ceo')
+    await t.client.post(`${B}/${pub.uuid}/actions/`, { action: 'approve' })
+
+    // Non-viewer on pending issue gets 404 even with invalid parent
+    await as('bob')
+    expect((await t.client.post(`${B}/${pending.uuid}/comments/`, { body: 'x', parent: 'not-a-uuid' })).status).toBe(404)
+
+    // Root comment on public issue by bob
+    const rootRes = await t.client.post(`${B}/${pub.uuid}/comments/`, { body: 'Bình luận gốc' })
+    expect(rootRes.status).toBe(200)
+    expect(rootRes.json.parent).toBeNull()
+
+    // Invalid parent cases -> 400
+    await as('anna')
+    const otherRoot = (await t.client.post(`${B}/${pending.uuid}/comments/`, { body: 'Khác' })).json
+    const pubDetail = (await t.client.get(`${B}/${pub.uuid}/`)).json
+    const historyRow = pubDetail.comments.find((c: any) => c.action !== '')
+    expect((await t.client.post(`${B}/${pub.uuid}/comments/`, { body: 'x', parent: 'not-a-uuid' })).status).toBe(400)
+    expect((await t.client.post(`${B}/${pub.uuid}/comments/`, { body: 'x', parent: otherRoot.uuid })).status).toBe(400)
+    expect((await t.client.post(`${B}/${pub.uuid}/comments/`, { body: 'x', parent: historyRow.uuid })).status).toBe(400)
+
+    // Reply to root comment (prob replies to bob; issue author is anna)
+    await t.db.query('DELETE FROM dashboard_domain_notification')
+    await as('prob')
+    const r1 = await t.client.post(`${B}/${pub.uuid}/comments/`, { body: 'Trả lời Bob', parent: rootRes.json.uuid })
+    expect(r1.status).toBe(200)
+    expect(r1.json.parent).toBe(rootRes.json.uuid)
+
+    const notifsFor = async (empId: string) =>
+      (await t.db.query<{ title: string }>('SELECT title FROM dashboard_domain_notification WHERE recipient_id = $1 ORDER BY created_at', [empId])).rows.map(r => r.title)
+
+    // Bob gets reply notification ONLY (not 'Bình luận mới'); Anna gets 'Bình luận mới'; Prob gets none
+    expect(await notifsFor(emp.bob)).toEqual([`Có người trả lời bình luận của bạn ở góp ý #${pub.number}`])
+    expect(await notifsFor(emp.anna)).toEqual([`Bình luận mới ở góp ý #${pub.number}`])
+    expect(await notifsFor(emp.prob)).toEqual([])
+
+    // Reply to reply (handler replies to prob's reply) -> parent flattened to rootRes.json.uuid
+    await t.db.query('DELETE FROM dashboard_domain_notification')
+    await as('handler')
+    const r2 = await t.client.post(`${B}/${pub.uuid}/comments/`, { body: 'Trả lời Prob', parent: r1.json.uuid })
+    expect(r2.status).toBe(200)
+    expect(r2.json.parent).toBe(rootRes.json.uuid)
+
+    expect(await notifsFor(emp.prob)).toEqual([`Có người trả lời bình luận của bạn ở góp ý #${pub.number}`])
+    expect(await notifsFor(emp.bob)).toEqual([`Bình luận mới ở góp ý #${pub.number}`])
+    expect(await notifsFor(emp.anna)).toEqual([`Bình luận mới ở góp ý #${pub.number}`])
+
+    // Detail returns parent on all comments
+    const finalDetail = (await t.client.get(`${B}/${pub.uuid}/`)).json
+    const byId = Object.fromEntries(finalDetail.comments.map((c: any) => [c.uuid, c]))
+    expect(byId[rootRes.json.uuid].parent).toBeNull()
+    expect(byId[r1.json.uuid].parent).toBe(rootRes.json.uuid)
+    expect(byId[r2.json.uuid].parent).toBe(rootRes.json.uuid)
+  })
 })

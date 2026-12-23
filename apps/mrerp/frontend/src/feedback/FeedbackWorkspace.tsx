@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppIcon } from '../components/AppIcon'
 import { Modal, ModalHeader, initials, useConfirm, useDebounced } from '../taskboard/shared'
 import type { Session } from '../types'
 import { Avatar, Badge, Button, EmptyState, Notice, SearchField, Segmented, Select, Skeleton, control, surface, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
-import { type Action, type Attachment, type IssueDetail, type IssueSummary, type Kind, type ListResult, type Status, feedbackApi } from './api'
+import { type Action, type Attachment, type Comment, type IssueDetail, type IssueSummary, type Kind, type ListResult, type Status, feedbackApi } from './api'
 import { AttachmentGrid, ImageLightbox, ImagePicker, useImageAttachments } from './Attachments'
+import { CommentBox } from './CommentBox'
 
 const KIND_LABEL: Record<Kind, string> = { bug: 'Lỗi', improvement: 'Cải thiện' }
 const KIND_TONE: Record<Kind, string> = { bug: 'terminated', improvement: 'primary' }
@@ -420,44 +421,37 @@ function FeedbackDetailView({
   onUpdated: (next: IssueDetail) => void
   onVoted: (uuid: string, res: { vote_count: number; voted: boolean }) => void
 }) {
-  const [commentText, setCommentText] = useState('')
-  const [commenting, setCommenting] = useState(false)
   const [acting, setActing] = useState(false)
   const [voting, setVoting] = useState(false)
   const [rejectOpen, setRejectOpen] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
   const [preview, setPreview] = useState<Attachment | null>(null)
-  const [commentFocused, setCommentFocused] = useState(false)
+  const [replyTargets, setReplyTargets] = useState<Record<string, { uuid: string; name: string }>>({})
   const commentRef = useRef<HTMLTextAreaElement>(null)
-  const commentBoxRef = useRef<HTMLFormElement>(null)
-  const commentImages = useImageAttachments()
-  const commentExpanded = commentFocused || commentText.trim().length > 0 || commentImages.items.length > 0
-  const comments = detail ? detail.comments.filter((c) => c.action === '').reverse() : []
-  const history = detail ? detail.comments.filter((c): c is typeof c & { action: Action } => c.action !== '').reverse() : []
-  const commentCount = comments.length
-  const twoColumns = !!detail && (detail.actions.length > 0 || history.length > 0)
+  const replyRefs = useRef<Record<string, HTMLTextAreaElement | null>>({})
 
-  useLayoutEffect(() => {
-    const el = commentRef.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${el.scrollHeight}px`
-  }, [commentText, commentExpanded])
-
-  useEffect(() => {
-    let timer = 0
-    const onPointerUp = (e: PointerEvent) => {
-      const path = e.composedPath()
-      if (path.some((n) => n === commentBoxRef.current || (n instanceof Element && n.hasAttribute('data-comment-trigger')))) return
-      clearTimeout(timer)
-      timer = window.setTimeout(() => {
-        setCommentFocused(false)
-        if (commentBoxRef.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
-      }, 0)
+  const roots: Comment[] = []
+  const repliesByRoot = new Map<string, Comment[]>()
+  const history: (Comment & { action: Action })[] = []
+  let commentCount = 0
+  if (detail) {
+    for (const c of detail.comments) {
+      if (c.action === '') {
+        commentCount++
+        if (c.parent === null) roots.push(c)
+        else {
+          const list = repliesByRoot.get(c.parent) ?? []
+          list.push(c)
+          repliesByRoot.set(c.parent, list)
+        }
+      } else {
+        history.push(c as Comment & { action: Action })
+      }
     }
-    document.addEventListener('pointerup', onPointerUp)
-    return () => { clearTimeout(timer); document.removeEventListener('pointerup', onPointerUp) }
-  }, [])
+    roots.reverse()
+    history.reverse()
+  }
+  const twoColumns = !!detail && (detail.actions.length > 0 || history.length > 0)
 
   const toggleVote = async () => {
     if (!detail || voting || detail.closed || detail.author.uuid === employeeUuid) return
@@ -494,24 +488,33 @@ function FeedbackDetailView({
     }
   }
 
-  const submitComment = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!detail || (!commentText.trim() && commentImages.items.length === 0) || commenting) return
-    setCommenting(true)
+  const sendComment = async (body: string, files: File[], parent?: string): Promise<boolean> => {
+    if (!detail || (!body && files.length === 0)) return false
     try {
-      const created = await feedbackApi.comment(detail.uuid, commentText.trim(), commentImages.files)
-      setCommentText('')
-      commentImages.clear()
+      const created = await feedbackApi.comment(detail.uuid, body, files, parent)
       onUpdated({
         ...detail,
         comment_count: detail.comment_count + 1,
         comments: [...detail.comments, created],
       })
+      if (parent) {
+        const rootId = created.parent ?? parent
+        setReplyTargets((prev) => {
+          const next = { ...prev }
+          delete next[rootId]
+          return next
+        })
+      }
+      return true
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Không gửi được bình luận.', 'danger')
-    } finally {
-      setCommenting(false)
+      return false
     }
+  }
+
+  const openReply = (rootId: string, target: Comment) => {
+    setReplyTargets((prev) => ({ ...prev, [rootId]: { uuid: target.uuid, name: target.author.name } }))
+    requestAnimationFrame(() => replyRefs.current[rootId]?.focus())
   }
 
   return (
@@ -582,8 +585,8 @@ function FeedbackDetailView({
                 </button>
                 <button
                   type="button"
-                  data-comment-trigger
-                  onClick={() => { setCommentFocused(true); commentRef.current?.focus() }}
+                  data-comment-trigger="root"
+                  onClick={() => commentRef.current?.focus()}
                   className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-line-2 bg-surface-2 px-3 text-xs font-medium text-ink-2 tabular-nums transition-colors hover:text-ink"
                 >
                   <AppIcon name="comment" size={14}/>
@@ -594,62 +597,83 @@ function FeedbackDetailView({
 
             {/* 3. Comment form & list */}
             <div className="order-3 grid min-w-0 gap-4">
-              <form
-              ref={commentBoxRef}
-              onSubmit={submitComment}
-              onFocus={() => setCommentFocused(true)}
-              onBlur={(e) => {
-                if (e.relatedTarget && !commentBoxRef.current?.contains(e.relatedTarget as Node)) setCommentFocused(false)
-              }}
-              className={cx(surface, 'overflow-hidden transition-[border-color,box-shadow] focus-within:border-primary focus-within:shadow-ring')}
-            >
-              <textarea
+              <CommentBox
                 ref={commentRef}
-                rows={1}
-                className={cx('block w-full min-h-[44px] max-h-[40dvh] resize-none rounded-none! border-0! bg-transparent! px-3 text-sm text-ink outline-none! placeholder:text-ink-3 disabled:text-ink-3 sm:px-4', commentExpanded ? 'pt-2.5 pb-1' : 'py-2.5')}
-                maxLength={5000}
-                value={commentText}
-                onChange={(e) => setCommentText(e.target.value)}
-                onPaste={commentImages.onPaste}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
-                  if (window.matchMedia('(pointer: coarse)').matches) return
-                  e.preventDefault()
-                  e.currentTarget.form?.requestSubmit()
-                }}
+                triggerId="root"
                 placeholder="Viết bình luận…"
-                disabled={commenting}
+                onSubmit={(body, files) => sendComment(body, files)}
               />
-              {commentExpanded && (
-                <div className="px-1.5 pb-1.5 sm:px-2">
-                  <ImagePicker
-                    items={commentImages.items}
-                    onAdd={commentImages.addFiles}
-                    onRemove={commentImages.remove}
-                    disabled={commenting}
-                    action={<Button type="submit" variant="ghost" size="sm" square icon="send" aria-label="Bình luận" title="Gửi bình luận" className="text-primary! disabled:text-ink-3!" busy={commenting} disabled={(!commentText.trim() && commentImages.items.length === 0) || commenting}/>}
-                  />
-                </div>
-              )}
-            </form>
 
               {/* Comment list */}
-              {comments.length > 0 && (
+              {roots.length > 0 && (
                 <div className="divide-y divide-line">
-                  {comments.map((c) => (
-                    <div key={c.uuid} className="flex items-start gap-2.5 py-3">
-                      <Avatar name={initials(c.author.name)} seed={c.author.uuid} size={26}/>
-                      <div className="grid min-w-0 flex-1 gap-1">
-                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
-                          <span className="font-semibold text-ink">{c.author.name}</span>
-                          <span>•</span>
-                          <span>{fmtDate(c.created_at)}</span>
+                  {roots.map((root) => {
+                    const replies = repliesByRoot.get(root.uuid) ?? []
+                    const replyTarget = replyTargets[root.uuid]
+                    return (
+                      <div key={root.uuid} className="grid gap-2 py-3">
+                        <div className="flex items-start gap-2.5">
+                          <Avatar name={initials(root.author.name)} seed={root.author.uuid} size={26}/>
+                          <div className="grid min-w-0 flex-1 gap-1">
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
+                              <span className="font-semibold text-ink">{root.author.name}</span>
+                              <span>•</span>
+                              <span>{fmtDate(root.created_at)}</span>
+                            </div>
+                            {root.body && <p className="m-0 text-sm text-ink whitespace-pre-wrap break-words">{root.body}</p>}
+                            <AttachmentGrid attachments={root.attachments} onOpen={setPreview}/>
+                            <button
+                              type="button"
+                              data-comment-trigger={root.uuid}
+                              onClick={() => openReply(root.uuid, root)}
+                              className="w-fit cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold text-ink-3 hover:text-ink"
+                            >
+                              Trả lời
+                            </button>
+                          </div>
                         </div>
-                        {c.body && <p className="m-0 text-sm text-ink whitespace-pre-wrap break-words">{c.body}</p>}
-                        <AttachmentGrid attachments={c.attachments} onOpen={setPreview}/>
+                        {replies.map((r) => (
+                          <div key={r.uuid} className="ml-9 flex items-start gap-2.5 pt-1">
+                            <Avatar name={initials(r.author.name)} seed={r.author.uuid} size={22}/>
+                            <div className="grid min-w-0 flex-1 gap-1">
+                              <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
+                                <span className="font-semibold text-ink">{r.author.name}</span>
+                                <span>•</span>
+                                <span>{fmtDate(r.created_at)}</span>
+                              </div>
+                              {r.body && <p className="m-0 text-sm text-ink whitespace-pre-wrap break-words">{r.body}</p>}
+                              <AttachmentGrid attachments={r.attachments} onOpen={setPreview}/>
+                              <button
+                                type="button"
+                                data-comment-trigger={root.uuid}
+                                onClick={() => openReply(root.uuid, r)}
+                                className="w-fit cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold text-ink-3 hover:text-ink"
+                              >
+                                Trả lời
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                        {replyTarget && (
+                          <div className="ml-9 pt-1">
+                            <CommentBox
+                              key={root.uuid}
+                              ref={(el) => { replyRefs.current[root.uuid] = el }}
+                              triggerId={root.uuid}
+                              autoFocus
+                              placeholder={`Trả lời ${replyTarget.name}…`}
+                              onSubmit={(body, files) => sendComment(body, files, replyTarget.uuid)}
+                              onDismiss={() => setReplyTargets((prev) => {
+                                const next = { ...prev }
+                                delete next[root.uuid]
+                                return next
+                              })}
+                            />
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               )}
             </div>

@@ -10,7 +10,7 @@ export type Action = 'approve' | 'reject' | 'start' | 'done' | 'close' | 'reopen
 
 export type Author = { uuid: string; name: string }
 export type Attachment = { uuid: string; name: string; size: number; url: string }
-export type Comment = { uuid: string; author: Author; action: '' | Action; body: string; attachments: Attachment[]; created_at: string }
+export type Comment = { uuid: string; author: Author; action: '' | Action; body: string; parent: string | null; attachments: Attachment[]; created_at: string }
 
 export type IssueSummary = {
   uuid: string
@@ -74,8 +74,10 @@ export const feedbackApi = {
   create: (body: { kind: Kind; title: string; body: string }, files: File[] = []) =>
     request<IssueDetail>(`${B}/`, files.length ? { method: 'POST', body: withImages(body, files) } : json('POST', body)),
   detail: (uuid: string) => request<IssueDetail>(`${B}/${uuid}/`),
-  comment: (uuid: string, body: string, files: File[] = []) =>
-    request<Comment>(`${B}/${uuid}/comments/`, files.length ? { method: 'POST', body: withImages({ body }, files) } : json('POST', { body })),
+  comment: (uuid: string, body: string, files: File[] = [], parent?: string | null) => {
+    const payload: Record<string, string> = parent ? { body, parent } : { body }
+    return request<Comment>(`${B}/${uuid}/comments/`, files.length ? { method: 'POST', body: withImages(payload, files) } : json('POST', payload))
+  },
   action: (uuid: string, action: Action, reason?: string) =>
     request<IssueDetail>(`${B}/${uuid}/actions/`, json('POST', reason === undefined ? { action } : { action, reason })),
   vote: (uuid: string, voted: boolean) =>

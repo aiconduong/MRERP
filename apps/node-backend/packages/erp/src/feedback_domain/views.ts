@@ -18,6 +18,7 @@ const STATES = new Set(['open', 'closed'])
 const SORTS = new Set(['new', 'votes'])
 const PUBLIC_STATUSES = ['approved', 'in_progress', 'done'] as const
 const REJECT_RETENTION_MS = 7 * 86400_000
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ACTIONS = ['approve', 'reject', 'start', 'done', 'close', 'reopen'] as const
 type Action = (typeof ACTIONS)[number]
 
@@ -72,6 +73,7 @@ interface CommentRow {
   author_name: string
   action: string
   body: string
+  parent_id: string | null
   created_at: string
 }
 
@@ -198,7 +200,7 @@ async function loadDetail(uuid: string, actorId: string, canReview: boolean, can
   if (!issue || !canSee(issue, actorId, canReview)) return null
   const comments = (await db().query<CommentRow>(
     `SELECT c.uuid, c.author_id, COALESCE(NULLIF(e.display_name, ''), e.employee_code) AS author_name,
-       c.action, c.body, c.created_at
+       c.action, c.body, c.parent_id, c.created_at
      FROM feedback_domain_comment c
      JOIN people_domain_employee e ON e.uuid = c.author_id
      WHERE c.issue_id = $1
@@ -231,6 +233,7 @@ async function loadDetail(uuid: string, actorId: string, canReview: boolean, can
       author: { uuid: c.author_id, name: c.author_name },
       action: c.action,
       body: c.body,
+      parent: c.parent_id,
       attachments: commentAtts.get(c.uuid) ?? [],
       created_at: drfDateTime(c.created_at),
     })),
@@ -359,12 +362,15 @@ async function issue_comment_create(ctx: Ctx) {
     body = trimmed(rawBody, 5000, 'Bình luận')
   }
   const canReview = ctx.user.hasPerm(REVIEW_FEEDBACK)
+  const rawParent = ctx.data?.parent
   const uuid = randomUUID()
   const t = now()
   const stored: string[] = []
   let attachments: ReturnType<typeof attachmentOut>[] = []
   let issueInfo!: { uuid: string; number: number; status: string; author_id: string }
   let priorCommenters: string[] = []
+  let resolvedParentId: string | null = null
+  let replyTargetAuthorId: string | null = null
   try {
     await atomic(async () => {
       const issue = (await db().query<{ uuid: string; number: number; status: string; author_id: string }>(
@@ -372,15 +378,29 @@ async function issue_comment_create(ctx: Ctx) {
         [ctx.params.issue_uuid],
       )).rows[0]
       if (!issue || !canSee(issue, actor.uuid, canReview)) throw notFound('Không tìm thấy góp ý')
+      if (rawParent !== undefined && rawParent !== null && rawParent !== '') {
+        if (typeof rawParent !== 'string' || !UUID_RE.test(rawParent.trim())) {
+          throw bad('Bình luận được trả lời không hợp lệ')
+        }
+        const target = (await db().query<{ uuid: string; parent_id: string | null; author_id: string; action: string }>(
+          'SELECT uuid, parent_id, author_id, action FROM feedback_domain_comment WHERE uuid = $1 AND issue_id = $2',
+          [rawParent.trim(), issue.uuid],
+        )).rows[0]
+        if (!target || target.action !== '') {
+          throw bad('Bình luận được trả lời không hợp lệ')
+        }
+        resolvedParentId = target.parent_id ?? target.uuid
+        replyTargetAuthorId = target.author_id
+      }
       issueInfo = issue
       priorCommenters = (await db().query<{ author_id: string }>(
         "SELECT DISTINCT author_id FROM feedback_domain_comment WHERE issue_id = $1 AND action = ''",
         [issue.uuid],
       )).rows.map(r => r.author_id)
       await db().query(
-        `INSERT INTO feedback_domain_comment (uuid, issue_id, author_id, action, body, created_at)
-         VALUES ($1, $2, $3, '', $4, $5)`,
-        [uuid, issue.uuid, actor.uuid, body, t],
+        `INSERT INTO feedback_domain_comment (uuid, issue_id, author_id, action, body, parent_id, created_at)
+         VALUES ($1, $2, $3, '', $4, $5, $6)`,
+        [uuid, issue.uuid, actor.uuid, body, resolvedParentId, t],
       )
       attachments = await saveAttachments(uploads, issue.uuid, uuid, stored)
       await db().query('UPDATE feedback_domain_issue SET updated_at = $1 WHERE uuid = $2', [t, issue.uuid])
@@ -389,14 +409,27 @@ async function issue_comment_create(ctx: Ctx) {
     for (const key of stored) await delete_stored_file(key)
     throw e
   }
-  const commentRecipients = isPublicStatus(issueInfo.status)
-    ? priorCommenters
-    : priorCommenters.filter(Set.prototype.has, new Set(await employees_with_permission(REVIEW_FEEDBACK)))
+  const reviewers = isPublicStatus(issueInfo.status) ? null : new Set(await employees_with_permission(REVIEW_FEEDBACK))
+  const canReceive = (id: string) => !reviewers || id === issueInfo.author_id || reviewers.has(id)
+  const commentRecipients = reviewers ? priorCommenters.filter(id => reviewers.has(id)) : priorCommenters
+  const notifBody = body ? body.slice(0, 180) : 'Đã gửi ảnh'
+  const notifiedReplyAuthor = replyTargetAuthorId && replyTargetAuthorId !== actor.uuid && canReceive(replyTargetAuthorId)
+    ? replyTargetAuthorId
+    : null
+  if (notifiedReplyAuthor) {
+    await sendFeedbackNotification({
+      recipientIds: [notifiedReplyAuthor],
+      actorId: actor.uuid,
+      title: `Có người trả lời bình luận của bạn ở góp ý #${issueInfo.number}`,
+      body: notifBody,
+      issueUuid: issueInfo.uuid,
+    })
+  }
   await sendFeedbackNotification({
-    recipientIds: [issueInfo.author_id, ...commentRecipients],
+    recipientIds: [issueInfo.author_id, ...commentRecipients].filter(id => id !== notifiedReplyAuthor),
     actorId: actor.uuid,
     title: `Bình luận mới ở góp ý #${issueInfo.number}`,
-    body: body ? body.slice(0, 180) : 'Đã gửi ảnh',
+    body: notifBody,
     issueUuid: issueInfo.uuid,
   })
   return {
@@ -404,6 +437,7 @@ async function issue_comment_create(ctx: Ctx) {
     author: { uuid: actor.uuid, name: actor.display_name || actor.employee_code },
     action: '',
     body,
+    parent: resolvedParentId,
     attachments,
     created_at: drfDateTime(t.toISOString()),
   }
