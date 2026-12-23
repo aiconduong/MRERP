@@ -812,7 +812,7 @@ export async function delete_request(o: { user: User; request: Pick<Req, 'uuid'>
 // ---------------------------------------------------------------- settings
 export async function set_positions(o: {
   user: User; treasurers: string[] | null | undefined; payment_accountant: string | null | undefined; chief_accountant: string | null | undefined
-  assistants: string[] | null | undefined; general_accountant?: string | null; purchase_head?: string | null
+  assistants: string[] | null | undefined; general_accountant?: string | null; purchase_head?: string | null; director?: string | null
 }): Promise<void> {
   const { user } = o
   if (!(await access.can_manage_settings(user))) throw permissionDenied('Chỉ CEO hoặc Admin được đổi người duyệt.')
@@ -825,6 +825,7 @@ export async function set_positions(o: {
     ceo_assistant: [...new Set(o.assistants || [])],
     general_accountant: o.general_accountant ? [o.general_accountant] : [],
     purchase_head: o.purchase_head ? [o.purchase_head] : [],
+    director: o.director ? [o.director] : [],
   }
   const ids = [...new Set(Object.values(wanted).flat())]
   const found = new Map((await access._usable({ pks: ids })).map(e => [e.uuid, e]))

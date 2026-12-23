@@ -636,7 +636,7 @@ export type ApprovalArchive = {
 }
 export type ApprovalPositions = {
   treasurers: ApprovalPerson[]; payment_accountant: ApprovalPerson | null; chief_accountant: ApprovalPerson | null; assistants: ApprovalPerson[]
-  general_accountant: ApprovalPerson | null; purchase_head: ApprovalPerson | null
+  general_accountant: ApprovalPerson | null; purchase_head: ApprovalPerson | null; director: ApprovalPerson | null
   ceo: ApprovalPerson[]; candidates: ApprovalPerson[]; accountant_candidates: ApprovalPerson[]; delegation: { day: string; delegate: ApprovalPerson } | null
 }
 
