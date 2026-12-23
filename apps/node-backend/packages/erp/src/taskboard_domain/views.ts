@@ -8,7 +8,7 @@ import { notify } from '../dashboard_domain/services.js'
 import { get_actor_employee, not_admin_sql } from '../people_domain/access.js'
 import type { Employee } from '../people_domain/models.js'
 import { type TaskRepeat, is_finished, leave_next, parse_repeat, set_repeat } from './repeat.js'
-import { type TodoStep, reads_todo, save_todo } from './todos.js'
+import { type TodoStep, reads_todo, save_todo, steps_of, with_step } from './todos.js'
 
 export const PREFIX = '/api/v1/taskboard/'
 export const STATUSES = ['todo', 'in_progress', 'review', 'done', 'on_hold', 'cancelled'] as const
@@ -120,7 +120,7 @@ interface TypeRow {
 
 export const task_base = (r: TaskRow) => ({
   id: r.uuid, title: r.title, description: r.description, status: r.status, priority: r.priority, due_date: r.due_date,
-  created_by: r.created_by_id, group_id: r.group_id, type_id: r.type_id, custom_fields: r.custom_fields ?? {}, repeat: r.repeat ?? null,
+  created_by: r.created_by_id, group_id: r.group_id, type_id: r.type_id, custom_fields: r.custom_fields ?? {}, repeat: r.repeat ?? null, steps: r.steps ?? [],
   completed_at: drfDateTime(r.completed_at), deadline_notified_at: drfDateTime(r.deadline_notified_at),
   created_at: drfDateTime(r.created_at), updated_at: drfDateTime(r.updated_at),
 })
@@ -323,6 +323,7 @@ async function task_create(ctx: Ctx) {
   const group_id = uuid_or_null(d.group_id, 'Nhóm')
   const type_id = uuid_or_null(d.type_id, 'Phân loại')
   const custom_fields = json_object(d.custom_fields, 'Trường tùy chỉnh')
+  const steps = steps_of(d.steps)
   let raw_ids: unknown = d.assignee_ids ?? []
   if (typeof raw_ids === 'string') { try { raw_ids = JSON.parse(raw_ids || '[]') } catch { throw bad('Người được giao không hợp lệ') } }
   if (!Array.isArray(raw_ids) || !raw_ids.every(isUuid)) throw bad('Người được giao không hợp lệ')
@@ -340,9 +341,9 @@ async function task_create(ctx: Ctx) {
   const task_id = await atomic(async () => {
     const id = randomUUID()
     await db().query(
-      `INSERT INTO taskboard_domain_task (uuid, title, description, status, priority, due_date, created_by_id, group_id, type_id, custom_fields, created_at, updated_at)
-       VALUES ($1, $2, $3, 'todo', $4, $5, $6, $7, $8, $9, $10, $10)`,
-      [id, title, description, priority, due_date, me, group_id, type_id, JSON.stringify(custom_fields), at])
+      `INSERT INTO taskboard_domain_task (uuid, title, description, status, priority, due_date, created_by_id, group_id, type_id, custom_fields, steps, created_at, updated_at)
+       VALUES ($1, $2, $3, 'todo', $4, $5, $6, $7, $8, $9, $11, $10, $10)`,
+      [id, title, description, priority, due_date, me, group_id, type_id, JSON.stringify(custom_fields), at, JSON.stringify(steps)])
     // Creator becomes an assignee automatically (never the system admin account).
     if (!actor.superuser) await add_assignee_row(id, me, me)
     for (const uid of others) await add_assignee_row(id, uid, me)
@@ -445,6 +446,26 @@ async function task_update(ctx: Ctx) {
       body: `${actor.name} đã chuyển "${task.title}" sang ${STATUS_LABELS[new_status]}`,
     })
   }
+  return get_task(task.uuid, me)
+}
+
+/** ADR-0184: one step of a task ({id, title?, done?, remove?}). Whoever works on it (creator, assignee, task-admin) adds, renames, takes out and
+ *  ticks; the rest of the group reads. The progress is counted from the ticks, the status stays theirs to set. Nobody is notified. */
+async function task_step(ctx: Ctx) {
+  const actor = await actor_of(ctx)
+  const task = await load_task(ctx)
+  const me = actor.emp.uuid
+  if (task.todo_for) {
+    if (task.todo_for !== me && task.created_by_id !== me) throw denied()
+    await save_todo(task.uuid, me, { step: ctx.data ?? null })
+    return get_task(task.uuid, me)
+  }
+  if (task.created_by_id !== me && !actor.admin && !(await is_assignee(task.uuid, me))) throw denied()
+  await atomic(async () => {
+    const row = (await db().query<{ steps: TodoStep[] | null }>('SELECT steps FROM taskboard_domain_task WHERE uuid = $1 FOR UPDATE', [task.uuid])).rows[0]
+    if (!row) throw notFound('Không tìm thấy task')
+    await db().query('UPDATE taskboard_domain_task SET steps = $2, updated_at = $3 WHERE uuid = $1', [task.uuid, JSON.stringify(with_step(row.steps ?? [], ctx.data, true)), now()])
+  })
   return get_task(task.uuid, me)
 }
 
@@ -892,6 +913,7 @@ export const TaskDetailView = defineView({ get: task_retrieve, put: task_update,
 export const TaskRepeatView = defineView({ put: task_repeat })
 export const TaskAssigneesView = defineView({ post: assignee_add })
 export const TaskAssigneeDetailView = defineView({ delete: assignee_remove })
+export const TaskStepsView = defineView({ put: task_step })
 export const TaskAttachmentsView = defineView({ post: attachment_upload })
 export const TaskAttachmentDetailView = defineView({ delete: attachment_delete })
 export const AttachmentDownloadView = defineView({ get: attachment_download })
@@ -912,6 +934,7 @@ export const views: [string, ViewDef][] = [
   ['tasks/', TaskListView],
   ['tasks/<uuid:id>/', TaskDetailView],
   ['tasks/<uuid:id>/repeat/', TaskRepeatView],
+  ['tasks/<uuid:id>/steps/', TaskStepsView],
   ['tasks/<uuid:id>/assignees/', TaskAssigneesView],
   ['tasks/<uuid:id>/assignees/<uuid:user_id>/', TaskAssigneeDetailView],
   ['tasks/<uuid:id>/attachments/', TaskAttachmentsView],

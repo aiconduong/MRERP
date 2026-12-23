@@ -3,12 +3,10 @@ import type { TaskRepeat } from '../reports/api'
 import { step, today } from '../reports/period'
 import { tb } from './api'
 import { parseDate } from './shared'
+import { withStep, type StepChange, type TodoStep } from './steps'
 
 // To do: the small work of one person, kept off the Trello board. A title and a tick; opened, it has what Microsoft To Do has.
 export type TodoPerson = { id: string; full_name: string; username: string; position: string }
-export type TodoStep = { id: string; title: string; done: boolean }
-/** One step at a time (added, renamed, ticked, taken out): two people on the same list never undo each other. */
-export type StepChange = { id: string; title?: string; done?: boolean; remove?: true }
 export type TodoFile = { id: string; original_name: string; file_size: number; url: string }
 export type Todo = {
   id: string; title: string; done: boolean; done_at: string | null; due_date: string | null; created_by: string; creator_name: string; created_at: string; repeat: TaskRepeat | null
@@ -37,10 +35,7 @@ export const todoApi = {
 /** The to-do as it will be once the change is saved. */
 export function changed(t: Todo, { step: s, ...rest }: TodoPatch): Todo {
   const next: Todo = { ...t, ...rest, ...(rest.done === undefined ? {} : { done_at: rest.done ? new Date().toISOString() : null }) }
-  if (!s) return next
-  if (s.remove) return { ...next, steps: t.steps.filter((x) => x.id !== s.id) }
-  const { remove: _remove, ...with_ } = s
-  return { ...next, steps: t.steps.some((x) => x.id === s.id) ? t.steps.map((x) => x.id === s.id ? { ...x, ...with_ } : x) : [...t.steps, { title: '', done: false, ...with_ }] }
+  return s ? { ...next, steps: withStep(t.steps, s) } : next
 }
 
 const two = (n: number) => String(n).padStart(2, '0')

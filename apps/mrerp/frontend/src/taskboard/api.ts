@@ -1,4 +1,5 @@
 import { request } from '../api'
+import type { StepChange } from './steps'
 import type { TbAttachment, TbComment, TbField, TbGroup, TbPerson, TbTask, TbTaskDetail, TbType } from './types'
 
 // REST paths of the taskboard contract (prefix /api/v1/taskboard/, Django-style trailing slash). The shared request helper
@@ -17,6 +18,7 @@ export type TaskPayload = {
   type_id: string | null
   custom_fields?: Record<string, unknown>
   assignee_ids?: string[]
+  steps?: string[]
 }
 
 export type GroupPayload = { name: string; description: string; icon: string; color: string; category: string }
@@ -28,6 +30,7 @@ export const tb = {
   task: (id: string) => request<TbTaskDetail>(`${B}/tasks/${id}/`),
   createTask: (body: TaskPayload) => request<TbTaskDetail>(`${B}/tasks/`, json('POST', body)),
   updateTask: (id: string, body: Partial<TaskPayload>) => request<TbTaskDetail>(`${B}/tasks/${id}/`, json('PUT', body)),
+  saveStep: (id: string, step: StepChange) => request<TbTaskDetail>(`${B}/tasks/${id}/steps/`, json('PUT', step)),
   deleteTask: (id: string) => request<unknown>(`${B}/tasks/${id}/`, json('DELETE')),
   addAssignee: (id: string, userId: string) => request<TbTaskDetail>(`${B}/tasks/${id}/assignees/`, json('POST', { user_id: userId })),
   removeAssignee: (id: string, userId: string) => request<TbTaskDetail | undefined>(`${B}/tasks/${id}/assignees/${userId}/`, json('DELETE')),

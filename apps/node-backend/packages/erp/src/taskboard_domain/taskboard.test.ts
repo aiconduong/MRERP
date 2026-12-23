@@ -164,6 +164,44 @@ describe('taskboard_domain', () => {
     expect((await t.client.get(`${B}/groups/`)).json).toEqual([])
   })
 
+  describe('ADR-0184: steps', () => {
+    const [S1, S2] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']
+    const step = (id: string, body: unknown) => t.client.put(`${B}/tasks/${id}/steps/`, body as object)
+
+    it('a new task starts with its steps in order; the lists carry them', async () => {
+      await as('anna')
+      const task = await newTask({ steps: ['Lọc mẫu', ' Quay ', 'Dựng', 'Đăng'] })
+      expect(task.steps.map((s: any) => [s.title, s.done])).toEqual([['Lọc mẫu', false], ['Quay', false], ['Dựng', false], ['Đăng', false]])
+      const ticked = await step(task.id, { id: task.steps[0].id, done: true })
+      expect(ticked.status, ticked.text).toBe(200)
+      expect(ticked.json.steps.map((s: any) => s.done)).toEqual([true, false, false, false])
+      expect(ticked.json.status, 'the status stays theirs to set').toBe('todo')
+      expect((await t.client.get(`${B}/tasks/`)).json[0].steps).toEqual(ticked.json.steps)
+      expect((await newTask()).steps).toEqual([])
+      for (const steps of ['a', [''], [1], Array(51).fill('a')]) expect((await t.client.post(`${B}/tasks/`, { title: 'x', steps })).status).toBe(400)
+    })
+
+    it('creator and assignees change them one at a time; the rest of the group only reads', async () => {
+      const { g } = await approvalGroup()
+      expect((await t.client.post(`${B}/groups/${g.id}/members/`, { user_id: emp.chi })).status).toBe(201)
+      const task = await newTask({ group_id: g.id, assignee_ids: [emp.binh] })
+      expect((await step(task.id, { id: S1, title: 'A' })).status).toBe(200)
+      await as('binh')
+      const before = (await notes('anna')).length
+      expect((await step(task.id, { id: S2, title: 'B' })).status).toBe(200)
+      expect((await step(task.id, { id: S1, done: true })).json.steps).toEqual([{ id: S1, title: 'A', done: true }, { id: S2, title: 'B', done: false }])
+      expect((await notes('anna')).length, 'nobody is notified').toBe(before)
+      await as('chi')
+      expect((await t.client.get(`${B}/groups/${g.id}/tasks/`)).json[0].steps).toHaveLength(2)
+      for (const body of [{ id: S1, done: false }, { id: S1, remove: true }]) expect((await step(task.id, body)).status).toBe(403)
+      await as('anna')
+      expect((await step(task.id, { id: S1, remove: true })).json.steps).toEqual([{ id: S2, title: 'B', done: false }])
+      for (const body of [{ id: 'x', title: 'a' }, { id: S2, title: ' ' }, { id: S2, done: 'yes' }, { id: S1, done: true }, {}]) expect((await step(task.id, body)).status).toBe(400)
+      // Editing the task leaves its steps alone.
+      expect((await t.client.put(`${B}/tasks/${task.id}/`, { title: 'Tên mới', steps: [] })).json.steps).toHaveLength(1)
+    })
+  })
+
   it('due-soon reminder is sent once', async () => {
     await as('anna')
     await newTask({ due_date: '2026-12-10T10:00', assignee_ids: [emp.binh] })
