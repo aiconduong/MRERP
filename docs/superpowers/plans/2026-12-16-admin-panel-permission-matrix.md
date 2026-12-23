@@ -63,7 +63,7 @@
 - [ ] **Step 1: Viết ADR-0161 theo `docs/decisions/ADR-TEMPLATE.md`**
   - Lấy nội dung từ mục 1–5 của spec. Trạng thái: Đã chấp nhận 16/12/2026.
   - Thêm dòng chỉ mục vào README.
-  - Thêm dòng vào AGENTS.md: "**Cập nhật được duyệt 16/12/2026:** [ADR-0161](docs/decisions/0161-admin-panel-permission-matrix.md): trang Quản trị hệ thống có ma trận phân quyền (cột cấp bậc và chức danh, bấm ô đổi thật, có nhật ký); CEO, Quản trị và HR mới đưa người vào vai trò có quyền nhạy cảm."
+  - Thêm dòng vào AGENTS.md: "**Cập nhật được duyệt 16/12/2026:** [ADR-0161](../../decisions/0161-admin-panel-permission-matrix.md): trang Quản trị hệ thống có ma trận phân quyền (cột cấp bậc và chức danh, bấm ô đổi thật, có nhật ký); CEO, Quản trị và HR mới đưa người vào vai trò có quyền nhạy cảm."
 
 - [ ] **Step 2: Viết `erp-role-matrix.sql`, chạy lại được nhiều lần**
   - `people_domain_role`: `key varchar(80) PK` (dạng `rank:staff`, `title:Kế toán`, `extra:admin`), `label varchar(80)`, `kind varchar(10) CHECK (kind IN ('rank','title','extra'))`, `match_value varchar(80) NULL`, `group_id int UNIQUE REFERENCES auth_group(id)`, `position int`, `version int NOT NULL DEFAULT 1`.
