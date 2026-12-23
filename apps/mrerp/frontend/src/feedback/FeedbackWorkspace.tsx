@@ -538,19 +538,21 @@ function FeedbackDetailView({
           </div>
         </div>
       ) : (
-        <div className={cx('mx-auto grid w-full gap-4', twoColumns ? 'max-w-5xl lg:grid-cols-[minmax(0,1fr)_240px] lg:items-start' : 'max-w-3xl')}>
-          <div className="contents lg:col-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
-            {/* 1. Post block */}
-            <article className={cx(surface, 'order-1 grid min-w-0 gap-3 p-4 sm:p-5')}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2 text-xs text-ink-3">
-                  <Button size="xs" variant="secondary" square icon="chevronLeft" aria-label="Quay lại" className="rounded-full!" onClick={onBack}/>
-                  <Avatar name={initials(detail.author.name)} seed={detail.author.uuid} size={24}/>
-                  <span className="truncate font-medium text-ink-2">{detail.author.name}</span>
-                  <span>•</span>
-                  <span className="whitespace-nowrap">{fmtDate(detail.created_at)}</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
+        <div className={cx('mx-auto flex w-full flex-col gap-3 lg:flex-row lg:items-start', twoColumns ? 'max-w-[calc(64rem+3rem)]' : 'max-w-[calc(48rem+3rem)]')}>
+          <Button size="sm" variant="secondary" square icon="chevronLeft" aria-label="Quay lại" title="Quay lại" className="shrink-0 self-start rounded-full!" onClick={onBack}/>
+          <div className={cx('grid min-w-0 w-full flex-1 gap-4', twoColumns && 'lg:grid-cols-[minmax(0,1fr)_240px] lg:items-start')}>
+            <div className="contents lg:col-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
+              {/* 1. Post block */}
+              <article className={cx(surface, 'order-1 grid min-w-0 gap-3 p-4 sm:p-5')}>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar name={initials(detail.author.name)} seed={detail.author.uuid} size={40}/>
+                    <div className="grid min-w-0">
+                      <span className="truncate text-[15px] font-semibold text-ink">{detail.author.name}</span>
+                      <span className="text-xs text-ink-3 whitespace-nowrap">{fmtDate(detail.created_at)}</span>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
                   <StatusBadge status={detail.status}/>
                   <Badge tone={KIND_TONE[detail.kind]} dot={false}>{KIND_LABEL[detail.kind]}</Badge>
                   {detail.closed && detail.status !== 'done' && detail.status !== 'rejected' && <Badge tone="neutral">Đã đóng</Badge>}
@@ -722,6 +724,7 @@ function FeedbackDetailView({
               )}
             </div>
           )}
+          </div>
         </div>
       )}
 
