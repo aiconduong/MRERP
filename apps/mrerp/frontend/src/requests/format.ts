@@ -1,16 +1,20 @@
 import type { ApprovalLevel, ApprovalRequest } from '../types'
 
-/** Kinds a new request can take (ADR-0100). Old "Đề nghị chi tiền" / "Phê duyệt thanh toán" stay readable only. */
+/** Kinds a new request can take (ADR-0187). */
 export const KINDS = [
-  { value: 'purchase', label: 'Duyệt chủ trương', hint: 'Xin phép mua', icon: 'coins' },
-  { value: 'payment', label: 'Đề nghị thanh toán', hint: 'Xin chi tiền', icon: 'receipt' },
-  { value: 'signature', label: 'Trình ký', hint: 'Giữ luồng cũ', icon: 'signature' },
-  { value: 'other', label: 'Khác', hint: 'Giữ luồng cũ', icon: 'more' },
+  { value: 'buy_digital', label: 'Mua nguyên liệu số', group: 'money', icon: 'coins' },
+  { value: 'buy_hard', label: 'Mua nguyên liệu cứng', group: 'money', icon: 'coins' },
+  { value: 'buy_device', label: 'Mua trang thiết bị', group: 'money', icon: 'receipt' },
+  { value: 'buy_admin', label: 'Mua đồ hành chính', group: 'money', icon: 'receipt' },
+  { value: 'doc_sign', label: 'Ký văn bản', group: 'other', icon: 'signature' },
+  { value: 'proposal', label: 'Đề xuất chủ trương', group: 'other', icon: 'signature' },
+  { value: 'general', label: 'Khác', group: 'other', icon: 'more' },
 ] as const
 /** Short names for the route line under the form. */
 export const STEP_SHORT: Record<string, string> = {
   leader: 'Leader', treasurer: 'Thủ quỹ', ceo: 'CEO', chief: 'Kế toán trưởng', buyer: 'Bộ phận mua', leader_quote: 'Leader chọn báo giá',
   assistant: 'Trợ lý', purchase_head: 'Trưởng bộ phận mua', receive: 'Kế toán nhận', payment_acc: 'KT thanh toán', general_acc: 'KT tổng hợp', cashier: 'Thủ quỹ chi', lock: 'KTT khoá',
+  boss: 'Sếp', hr_check: 'HCNS kiểm tra', hr_pay: 'HCNS chi',
 }
 export const GROUPS = [
   { value: 'need', label: 'Nhu yếu phẩm' },

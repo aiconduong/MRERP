@@ -6,6 +6,7 @@ import {
 } from '@mrerp/core'
 import { FileNotFoundError, content_disposition_header, protected_file_response } from '../config/file_storage.js'
 import { get_actor_employee } from '../people_domain/access.js'
+import { HR, titles_of } from '../people_domain/job_titles.js'
 import type { Employee } from '../platform/identity.js'
 import * as access from './access.js'
 import * as services from './services.js'
@@ -142,10 +143,10 @@ export const OfficialRequestDecide = defineView({
     if (!lookup_ok(ctx)) return html404()
     const user = user_of(ctx)
     const item = await get_object(ctx)
-    const v = DecideSerializer.validate(ctx.data)
+    const v = DecideSerializer.validate(data_without(ctx, 'files'))
     const updated = await services.decide({
       user, request: item, decision: v.decision, note: v.note ?? '', expected_version: v.expected_version ?? null, quote: v.quote ?? null,
-      voucher_no: v.voucher_no ?? '', confirm_lock: v.confirm_lock ?? false,
+      voucher_no: v.voucher_no ?? '', confirm_lock: v.confirm_lock ?? false, paid_amount: v.paid_amount ?? null, uploads: _files(ctx),
     })
     return detail(updated, user)
   },
@@ -254,9 +255,13 @@ export const FormOptionsView = defineView({
     const db = currentDb()
     const team = actor.team_id ? (await db.query<{ uuid: string; name: string }>('SELECT * FROM people_domain_team WHERE uuid = $1', [actor.team_id])).rows[0] ?? null : null
     const probes: Record<string, Req> = {}
-    for (const kind of R.CREATABLE) {
+    for (const kind of [...R.CREATABLE, 'payment']) {
       probes[kind] = services.new_request({ kind, requester_id: actor.uuid, requester: actor, requester_team_id: actor.team_id, requester_team: team })
     }
+    const canBuyAdmin = titles_of(actor).includes(HR) || (await access.position_holders('hr_buyer')).includes(actor.uuid)
+    const creatable = R.CREATABLE.filter(k => k !== 'buy_admin' || canBuyAdmin)
+    const limits: Record<string, number> = {}
+    for (const k of ['buy_digital', 'buy_hard', 'buy_device', 'buy_admin']) limits[k] = await services.limit_for(k, actor)
     const routes: Record<string, unknown> = {}
     for (const [kind, probe] of Object.entries(probes)) routes[kind] = await _route(probe)
     const missing: Record<string, string[]> = {}
@@ -302,8 +307,9 @@ export const FormOptionsView = defineView({
     const category_data = []
     for (const c of categories) category_data.push(await category(c))
     return {
+      creatable, limits,
       resource_types: resource_types.map(ResourceTypeSerializer),
-      route: routes.other, missing: missing.other, routes, missing_by_kind: missing,
+      route: routes.general, missing: missing.general, routes, missing_by_kind: missing,
       missing_steps_by_kind: missing_steps, stand_in_people: pickable, payment_rows,
       categories: category_data,
       payable, pending_lock,
@@ -517,7 +523,7 @@ export const PositionsView = defineView({
     const v = PositionsSerializer.validate(ctx.data)
     await services.set_positions({
       user: user_of(ctx), treasurers: v.treasurers ?? null, payment_accountant: v.payment_accountant ?? null, chief_accountant: v.chief_accountant ?? null,
-      assistants: v.assistants ?? null, general_accountant: v.general_accountant ?? null, purchase_head: v.purchase_head ?? null, director: v.director ?? null,
+      assistants: v.assistants ?? null, general_accountant: v.general_accountant ?? null, purchase_head: v.purchase_head ?? null, director: v.director ?? null, hr_buyer: v.hr_buyer ?? null,
     })
     return positions_view(user_of(ctx))
   },

@@ -293,7 +293,18 @@ export const api = {
   approvalRequests: (scope: 'todo' | 'mine' | 'all') => requestAll<ApprovalRequest>(`/api/v1/approvals/requests/?scope=${scope}`),
   approvalRequest: (uuid: string) => request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/`),
   createApproval: (form: FormData) => request<ApprovalRequestDetail>('/api/v1/approvals/requests/', { method: 'POST', body: form }),
-  decideApproval: (uuid: string, decision: 'approve' | 'reject' | 'refuse', note: string, expected_version: number, extra: { quote?: string; voucher_no?: string; confirm_lock?: boolean } = {}) => request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/decide/`, { method: 'POST', body: JSON.stringify({ decision, note, expected_version, ...extra }) }),
+  decideApproval: (uuid: string, decision: 'approve' | 'reject' | 'refuse', note: string, expected_version: number, extra: { quote?: string; voucher_no?: string; confirm_lock?: boolean; paid_amount?: number; files?: File[] } = {}) => {
+    if (extra.files?.length || extra.paid_amount != null) {
+      const form = new FormData()
+      form.append('decision', decision)
+      form.append('note', note)
+      form.append('expected_version', String(expected_version))
+      if (extra.paid_amount != null) form.append('paid_amount', String(extra.paid_amount))
+      for (const f of extra.files ?? []) form.append('files', f)
+      return request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/decide/`, { method: 'POST', body: form })
+    }
+    return request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/decide/`, { method: 'POST', body: JSON.stringify({ decision, note, expected_version, ...extra }) })
+  },
   addApprovalQuote: (uuid: string, form: FormData) => request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/quotes/`, { method: 'POST', body: form }),
   removeApprovalQuote: (uuid: string, quote: string, expected_version: number) => request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/quotes/${quote}/delete/`, { method: 'POST', body: JSON.stringify({ expected_version }) }),
   approvalCategories: () => request<ApprovalCategory[]>('/api/v1/approvals/settings/categories/'),
@@ -304,7 +315,7 @@ export const api = {
   deleteApproval: (uuid: string, reason: string, expected_version: number) => request<void>(`/api/v1/approvals/requests/${uuid}/delete/`, { method: 'POST', body: JSON.stringify({ reason, expected_version }) }),
   approvalArchive: (params: URLSearchParams) => request<ApprovalArchive>(`/api/v1/approvals/archive/?${params}`),
   approvalPositions: () => request<ApprovalPositions>('/api/v1/approvals/settings/positions/'),
-  saveApprovalPositions: (body: { treasurers: string[]; payment_accountant: string | null; chief_accountant: string | null; assistants: string[]; general_accountant: string | null; purchase_head: string | null; director: string | null }) => request<ApprovalPositions>('/api/v1/approvals/settings/positions/', { method: 'PUT', body: JSON.stringify(body) }),
+  saveApprovalPositions: (body: { treasurers: string[]; payment_accountant: string | null; chief_accountant: string | null; assistants: string[]; general_accountant: string | null; purchase_head: string | null; director: string | null; hr_buyer: string | null }) => request<ApprovalPositions>('/api/v1/approvals/settings/positions/', { method: 'PUT', body: JSON.stringify(body) }),
   approvalResourceTypes: () => request<ApprovalResourceType[]>('/api/v1/approvals/settings/resource-types/'),
   addApprovalResourceType: (name: string) => request<ApprovalResourceType>('/api/v1/approvals/settings/resource-types/', { method: 'POST', body: JSON.stringify({ name }) }),
   toggleApprovalResourceType: (uuid: string, is_active: boolean) => request<ApprovalResourceType>(`/api/v1/approvals/settings/resource-types/${uuid}/`, { method: 'PATCH', body: JSON.stringify({ is_active }) }),

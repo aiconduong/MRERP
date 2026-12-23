@@ -240,4 +240,6 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 
 **Cập nhật được duyệt 23/12/2026:** [ADR-0186](docs/decisions/0186-fund-ledger.md): Quỹ có sổ thu chi, số còn lại được âm; người giữ quỹ xem quỹ và sổ của mình, không sửa. Vị trí "Sếp duyệt" (chọn ở Cài đặt Yêu cầu) quản lý mọi quỹ.
 
+**Cập nhật được duyệt 23/12/2026:** [ADR-0187](docs/decisions/0187-request-kinds-and-limits.md): Thay loại yêu cầu tạo mới bằng 7 loại mới (`buy_digital`, `buy_hard`, `buy_device`, `buy_admin`, `doc_sign`, `proposal`, `general`), hạn mức bỏ bước Sếp (500k/1M), vị trí `hr_buyer`, và bước `hr_pay` nhập số thực chi + bill.
+
 **Cập nhật được duyệt 23/12/2026:** luồng làm việc mới cho ba người: nhánh task → test ở máy → `Staging` → dev.mrecom.vn → `main` → production. Production chỉ dựng từ `main` trên GitHub. Chi tiết ở [.claude/CLAUDE.md](.claude/CLAUDE.md).

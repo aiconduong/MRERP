@@ -88,3 +88,10 @@ Tài khoản bị khoá, hoặc nhân sự tạm nghỉ hay đã nghỉ, đều 
 - Migration: `approval_domain` 0001–0002 (seed loại tài nguyên và quyền cho People CEO), 0004 (ADR-0100: nhóm hàng, báo giá, chủ trương và thanh toán), `dashboard_domain` 0004 (thêm kind `approval`). Trên VPS phải sao lưu DB rồi chạy `migrate` bằng tay, vì image không tự chạy migration.
 - Tệp nằm trong volume `mrerp_media_data`, thư mục `approvals/`, và có trong backup.
 - Rollback: tắt menu, hoặc trả về image cũ có schema tương thích. Dữ liệu giữ nguyên.
+
+## Cập nhật ADR-0187 (23/12/2026)
+
+- Bảng `approval_domain_officialrequest` thêm `paid_amount bigint NULL CHECK (paid_amount > 0)` và ràng buộc `official_request_money_fields_v5`; `approval_domain_requestfile` thêm `is_bill boolean NOT NULL DEFAULT false` ([erp-request-kinds.sql](../../apps/node-backend/schema/erp-request-kinds.sql)).
+- `GET /api/v1/approvals/form-options/` trả thêm `creatable` và `limits` theo người đăng nhập.
+- `POST /api/v1/approvals/requests/<uuid>/decide/` nhận thêm multipart `files` (bill) và `paid_amount` ở bước `hr_pay`.
+- `ApprovalPosition` thêm vị trí đơn người `hr_buyer` ("HCNS mua hàng").

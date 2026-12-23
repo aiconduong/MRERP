@@ -11,8 +11,16 @@ import { ListSkeleton } from './ui'
 
 type Mode = 'day' | 'month' | 'year'
 const WD = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
-const KIND_ICON: Record<string, 'receipt' | 'coins' | 'signature' | 'more'> = { payment_request: 'receipt', payment_approval: 'receipt', payment: 'receipt', purchase: 'coins', signature: 'signature', other: 'more' }
-const KIND_TONE: Record<string, string> = { payment_request: 'primary', payment: 'primary', payment_approval: 'info', purchase: 'warning', signature: 'purple', other: 'neutral' }
+const KIND_ICON: Record<string, 'receipt' | 'coins' | 'signature' | 'more'> = {
+  buy_digital: 'coins', buy_hard: 'coins', buy_device: 'receipt', buy_admin: 'receipt',
+  doc_sign: 'signature', proposal: 'signature', general: 'more',
+  payment_request: 'receipt', payment_approval: 'receipt', payment: 'receipt', purchase: 'coins', signature: 'signature', other: 'more',
+}
+const KIND_TONE: Record<string, string> = {
+  buy_digital: 'warning', buy_hard: 'warning', buy_device: 'primary', buy_admin: 'info',
+  doc_sign: 'purple', proposal: 'purple', general: 'neutral',
+  payment_request: 'primary', payment: 'primary', payment_approval: 'info', purchase: 'warning', signature: 'purple', other: 'neutral',
+}
 const DOT: Record<string, string> = { ok: 'bg-success', open: 'bg-primary', bad: 'bg-danger' }
 
 /** Finance-only archive: pick a day, month or year on a calendar; totals by request kind; detail opens in a dialog. */

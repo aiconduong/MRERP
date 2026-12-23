@@ -14,9 +14,9 @@ import * as access from './access.js'
 import {
   ApprovalPosition, MAX_QUOTES, OfficialRequest, type OfficialRequest as Req, OfficialRequest_category, OfficialRequest_code,
   OfficialRequest_current_key, OfficialRequest_get_group_display, OfficialRequest_get_kind_display, OfficialRequest_parent,
-  OfficialRequest_requester, OfficialRequest_requester_team, OfficialRequest_resource_type, OfficialRequest_returnable_at,
+  OfficialRequest_refusable_at, OfficialRequest_requester, OfficialRequest_requester_team, OfficialRequest_resource_type, OfficialRequest_returnable_at,
   OfficialRequest_status_text, OfficialRequest_step_label_at, OfficialRequest_step_labels, OfficialRequest_title,
-  type PurchaseCategory, type RequestDecision as Decision, type RequestFile, RequestFile_is_image,
+  is_new_flow, type PurchaseCategory, type RequestDecision as Decision, type RequestFile, RequestFile_is_image,
   type RequestQuote, type ResourceType,
 } from './models.js'
 import { LIMIT_MINUTES, REMIND_EVERY_MINUTES, type When, add_working_minutes, iso_utc, working_minutes } from './worktime.js'
@@ -67,6 +67,7 @@ export async function _decision(item: Decision, request: Req) {
 export function _file(item: RequestFile) {
   return {
     uuid: String(item.uuid), name: item.original_name, size: item.size, content_type: item.content_type, round: item.round,
+    is_bill: !!item.is_bill,
     download_url: `/api/v1/approvals/files/${item.uuid}/download/`,
     preview_url: RequestFile_is_image(item) ? `/api/v1/approvals/files/${item.uuid}/preview/` : null,
   }
@@ -167,7 +168,7 @@ export async function detail(item: Req, user: User) {
     can_cancel: (item.status === 'in_review' || item.status === 'rejected') && item.requester_id === actor.uuid,
     can_delete: !!user.is_superuser,
     can_return: !!(can && OfficialRequest_returnable_at(item, item.current_step)),
-    can_refuse: !!(can && item.kind === 'purchase' && current_key === 'ceo'),
+    can_refuse: !!(can && ((item.kind === 'purchase' && current_key === 'ceo') || (is_new_flow(item) && OfficialRequest_refusable_at(item, item.current_step)))),
     can_add_quote: !!(can && current_key === 'buyer' && quotes.length < MAX_QUOTES),
     can_pay: !!(item.kind === 'purchase' && item.status === 'approved' && item.requester_id === actor.uuid
       && !payments.some(x => x.status !== 'cancelled' && x.status !== 'refused')),
@@ -185,6 +186,7 @@ export async function detail(item: Req, user: User) {
     })),
     max_quotes: MAX_QUOTES,
     voucher_no: item.voucher_no,
+    paid_amount: item.paid_amount ?? null,
     my_decision: mine ? await _decision(mine, item) : null,
     blocked_by_other_step: blocked,
     sla_used_minutes: await sla_used(item), sla_limit_minutes: LIMIT_MINUTES, next_reminder_at: next_at,
@@ -208,6 +210,7 @@ export async function positions_view(_user: User | null = null) {
     general_accountant: (holders.general_accountant.length ? holders.general_accountant : [null])[0],
     purchase_head: (holders.purchase_head.length ? holders.purchase_head : [null])[0],
     director: (holders.director.length ? holders.director : [null])[0],
+    hr_buyer: (holders.hr_buyer.length ? holders.hr_buyer : [null])[0],
     ceo: (await employees_in(await access.ceo_ids())).map(person),
     candidates: candidates.map(person),
     accountant_candidates: candidates.filter(e => e.job_title === ACCOUNTANT).map(person),
@@ -297,9 +300,10 @@ export const DecideSerializer = {
     put(out, 'voucher_no', charField(data, 'voucher_no', errors, { required: false, allowBlank: true, maxLength: 60 }))
     put(out, 'confirm_lock', boolField(data, 'confirm_lock', errors, { required: false, default: false }))
     put(out, 'note', charField(data, 'note', errors, { required: false, allowBlank: true, maxLength: 2000 }))
+    put(out, 'paid_amount', intField(data, 'paid_amount', errors, { required: false, allowNull: true, min: 1, max: 10_000_000_000_000 }))
     put(out, 'expected_version', intField(data, 'expected_version', errors, { required: false }))
     raise(errors)
-    return out as { decision: string; quote?: string | null; voucher_no?: string; confirm_lock: boolean; note?: string; expected_version?: number }
+    return out as { decision: string; quote?: string | null; voucher_no?: string; confirm_lock: boolean; note?: string; paid_amount?: number | null; expected_version?: number }
   },
 }
 
@@ -343,10 +347,11 @@ export const PositionsSerializer = {
     put(out, 'general_accountant', uuidField(data, 'general_accountant', errors, { allowNull: true, required: false }))
     put(out, 'purchase_head', uuidField(data, 'purchase_head', errors, { allowNull: true, required: false }))
     put(out, 'director', uuidField(data, 'director', errors, { allowNull: true, required: false }))
+    put(out, 'hr_buyer', uuidField(data, 'hr_buyer', errors, { allowNull: true, required: false }))
     raise(errors)
     return out as {
       treasurers?: string[]; payment_accountant: string | null; chief_accountant: string | null; assistants?: string[]
-      general_accountant?: string | null; purchase_head?: string | null; director?: string | null
+      general_accountant?: string | null; purchase_head?: string | null; director?: string | null; hr_buyer?: string | null
     }
   },
 }

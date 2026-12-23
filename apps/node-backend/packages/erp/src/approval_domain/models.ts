@@ -34,13 +34,14 @@ const Position = {
   general_accountant: 'Kế toán tổng hợp',
   purchase_head: 'Trưởng bộ phận mua',
   director: 'Sếp duyệt',
+  hr_buyer: 'HCNS mua hàng',
 } as const
 export const ApprovalPosition = {
   Position,
   /** Position.values in declaration order. */
   POSITION_VALUES: Object.keys(Position) as (keyof typeof Position)[],
   // User-confirmed 19/11/2026: up to two treasurers; one payment accountant; one chief accountant; any number of assistants.
-  SINGLE: ['payment_accountant', 'chief_accountant', 'general_accountant', 'purchase_head', 'director'] as const,
+  SINGLE: ['payment_accountant', 'chief_accountant', 'general_accountant', 'purchase_head', 'director', 'hr_buyer'] as const,
   MAX_TREASURERS: 2,
   // Both accounting positions require the ERP job title "Kế toán".
   ACCOUNTING: ['payment_accountant', 'chief_accountant', 'general_accountant'] as const,
@@ -91,7 +92,7 @@ export const CeoDelegation = { ORDERING: 'day DESC, created_at DESC', TABLE: 'ap
 
 // ---------------------------------------------------------------- flows
 // ADR-0100: steps of each flow as (key, label). The index of a step is OfficialRequest.current_step.
-export const FLOWS: Record<'legacy' | 'purchase' | 'payment', readonly (readonly [string, string])[]> = {
+export const FLOWS = {
   legacy: [['leader', 'Leader xác nhận'], ['treasurer', 'Thủ quỹ kiểm tra'], ['ceo', 'CEO đồng ý'], ['chief', 'Kế toán trưởng duyệt cuối']],
   purchase: [['leader', 'Leader nhận xét'], ['buyer', 'Bộ phận mua gửi báo giá'], ['leader_quote', 'Leader xác nhận báo giá'],
     ['purchase_head', 'Trưởng bộ phận mua xác nhận'], ['ceo', 'CEO duyệt chủ trương'], ['receive', 'Kế toán nhận, chuẩn bị nguồn tiền']],
@@ -99,13 +100,24 @@ export const FLOWS: Record<'legacy' | 'purchase' | 'payment', readonly (readonly
   payment: [['leader', 'Leader bộ phận'], ['purchase_head', 'Trưởng bộ phận mua xác nhận'], ['payment_acc', 'Kế toán thanh toán kiểm chứng từ'],
     ['general_acc', 'Kế toán tổng hợp kiểm tra'], ['chief', 'Kế toán trưởng duyệt'], ['assistant', 'Trợ lý kiểm tra'],
     ['ceo', 'CEO duyệt thanh toán'], ['cashier', 'Thủ quỹ chi tiền'], ['lock', 'Kế toán trưởng khoá hoàn tất']],
-}
+  buy_goods: [['leader', 'Leader duyệt'], ['boss', 'Sếp duyệt'], ['hr_pay', 'HCNS chuyển khoản, up bill']],
+  buy_device: [['hr_check', 'HCNS kiểm tra'], ['boss', 'Sếp duyệt'], ['hr_pay', 'HCNS mua, up bill']],
+  buy_admin: [['boss', 'Sếp duyệt']],
+  internal: [['ceo', 'CEO duyệt'], ['boss', 'Sếp duyệt']],
+} as const
 export type Flow = keyof typeof FLOWS
-// Steps whose holder may send the request back to the creator. User-confirmed 20/11/2026: in the new flows only
-// the Leader and the payment accountant of Đề nghị thanh toán; the old flow keeps "Từ chối" at every step.
+export const NEW_FLOWS = new Set<Flow>(['buy_goods', 'buy_device', 'buy_admin', 'internal'])
+// Steps whose holder may send the request back to the creator.
 export const RETURNABLE: Record<Flow, Set<string>> = {
-  legacy: new Set(['leader', 'treasurer', 'ceo', 'chief']), purchase: new Set(), payment: new Set(['leader', 'payment_acc']),
+  legacy: new Set(['leader', 'treasurer', 'ceo', 'chief']),
+  purchase: new Set(),
+  payment: new Set(['leader', 'payment_acc']),
+  buy_goods: new Set(['leader', 'boss', 'hr_pay']),
+  buy_device: new Set(['hr_check', 'boss', 'hr_pay']),
+  buy_admin: new Set(['boss']),
+  internal: new Set(['ceo', 'boss']),
 }
+export const REFUSABLE_KEYS = new Set(['leader', 'hr_check', 'boss', 'ceo'])
 export const MAX_QUOTES = 3
 
 // ---------------------------------------------------------------- OfficialRequest
@@ -139,6 +151,7 @@ export interface OfficialRequest {
   voucher_no: string
   category_id: string | null
   chosen_quote_id: string | null
+  paid_amount: number | null
   // Optional preloaded relations (select_related / cached attributes).
   requester?: Employee
   requester_team?: { uuid: string; name: string } | null
@@ -154,6 +167,13 @@ export interface OfficialRequest {
 }
 
 const Kind = {
+  buy_digital: 'Mua nguyên liệu số',
+  buy_hard: 'Mua nguyên liệu cứng',
+  buy_device: 'Mua trang thiết bị',
+  buy_admin: 'Mua đồ hành chính',
+  doc_sign: 'Ký văn bản',
+  proposal: 'Đề xuất chủ trương',
+  general: 'Khác',
   purchase: 'Duyệt chủ trương',
   payment: 'Đề nghị thanh toán',
   payment_request: 'Đề nghị chi tiền',
@@ -175,8 +195,13 @@ export function OfficialRequest_code(r: Pick<OfficialRequest, 'number'>): string
   return `YC-${String(r.number).padStart(4, '0')}`
 }
 export function OfficialRequest_flow(r: Pick<OfficialRequest, 'kind'>): Flow {
+  if (r.kind === 'buy_digital' || r.kind === 'buy_hard') return 'buy_goods'
+  if (r.kind === 'buy_device') return 'buy_device'
+  if (r.kind === 'buy_admin') return 'buy_admin'
+  if (r.kind === 'doc_sign' || r.kind === 'proposal' || r.kind === 'general') return 'internal'
   return r.kind === 'purchase' || r.kind === 'payment' ? r.kind : 'legacy'
 }
+export const is_new_flow = (r: Pick<OfficialRequest, 'kind'>): boolean => NEW_FLOWS.has(OfficialRequest_flow(r))
 export function OfficialRequest_step_keys(r: Pick<OfficialRequest, 'kind'>): string[] {
   return FLOWS[OfficialRequest_flow(r)].map(([key]) => key)
 }
@@ -198,6 +223,9 @@ export function OfficialRequest_current_key(r: Pick<OfficialRequest, 'kind' | 'c
 export function OfficialRequest_returnable_at(r: Pick<OfficialRequest, 'kind'>, step: number): boolean {
   return RETURNABLE[OfficialRequest_flow(r)].has(OfficialRequest_key_at(r, step))
 }
+export function OfficialRequest_refusable_at(r: Pick<OfficialRequest, 'kind'>, step: number): boolean {
+  return is_new_flow(r) && REFUSABLE_KEYS.has(OfficialRequest_key_at(r, step))
+}
 export const OfficialRequest_get_kind_display = (r: Pick<OfficialRequest, 'kind'>): string => (Kind as Record<string, string>)[r.kind] ?? r.kind
 export const OfficialRequest_get_group_display = (r: Pick<OfficialRequest, 'group'>): string | null =>
   r.group == null ? null : (Group as Record<string, string>)[r.group] ?? r.group
@@ -206,9 +234,11 @@ export const OfficialRequest_get_level_display = (r: Pick<OfficialRequest, 'leve
   r.level == null ? null : (Level as Record<string, string>)[r.level] ?? r.level
 
 export function OfficialRequest_status_text(r: Pick<OfficialRequest, 'kind' | 'status'>): string {
+  const flow = OfficialRequest_flow(r)
+  if (r.status === 'approved' && FLOWS[flow].some(([k]) => k === 'hr_pay')) return 'Đã hoàn tất'
   if (r.status === 'approved' && r.kind === 'payment') return 'Đã khoá hoàn tất'
   if (r.status === 'approved' && r.kind === 'purchase') return 'Đã duyệt chủ trương'
-  if (r.status === 'rejected' && OfficialRequest_flow(r) !== 'legacy') return 'Trả về · chờ bổ sung'
+  if (r.status === 'rejected' && flow !== 'legacy') return 'Trả về · chờ bổ sung'
   return OfficialRequest_get_status_display(r)
 }
 
@@ -259,7 +289,7 @@ export async function OfficialRequest_requester_team(r: OfficialRequest): Promis
 /** OfficialRequest.title (a property in Python; async here because it may read the parent or the resource type). */
 export async function OfficialRequest_title(r: OfficialRequest): Promise<string> {
   const content = r.content ?? ''
-  if (r.kind === 'purchase' || r.kind === 'payment') {
+  if (r.kind === 'purchase' || r.kind === 'payment' || is_new_flow(r)) {
     let first = py_strip(content) ? py_first_line(py_strip(content)) : ''
     if (r.kind === 'payment' && !first && r.parent_id) {
       const parent = await OfficialRequest_parent(r)
@@ -281,8 +311,8 @@ export const OfficialRequest = {
   Group,
   Level,
   Status,
-  // ADR-0100: the two old money kinds are history only; new money requests are Duyệt chủ trương / Đề nghị thanh toán.
-  CREATABLE: ['purchase', 'payment', 'signature', 'other'] as const,
+  // ADR-0187: 7 new creatable kinds; payment is also allowed when linked to an approved legacy purchase.
+  CREATABLE: ['buy_digital', 'buy_hard', 'buy_device', 'buy_admin', 'doc_sign', 'proposal', 'general'] as const,
   /** Meta.ordering */
   ORDERING: 'sent_at DESC, number DESC',
   TABLE: 'approval_domain_officialrequest',
@@ -320,6 +350,7 @@ export interface RequestFile {
   size: number
   request_id: string
   uploaded_by_id: string
+  is_bill?: boolean
 }
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 export const RequestFile_is_image = (f: Pick<RequestFile, 'content_type'>) => IMAGE_TYPES.has(f.content_type)

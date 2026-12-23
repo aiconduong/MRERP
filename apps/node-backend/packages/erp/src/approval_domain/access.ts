@@ -3,6 +3,7 @@
 import { type AuthUser, currentDb, localDate, now, permissionDenied } from '@mrerp/core'
 import type { Employee } from '../platform/identity.js'
 import { TEAM_HEADS_SQL, get_actor_employee } from '../people_domain/access.js'
+import { ACCOUNTANT, is_backoffice, titles_of } from '../people_domain/job_titles.js'
 import { MANAGE_APPROVAL_SETTINGS } from './capabilities.js'
 import {
   type CeoDelegation, FLOWS, type OfficialRequest, OfficialRequest_category, OfficialRequest_current_key, OfficialRequest_flow,
@@ -11,7 +12,7 @@ import {
 
 type User = AuthUser
 
-export const FINANCE = ['treasurer', 'payment_accountant', 'general_accountant', 'chief_accountant']
+export const FINANCE = ['treasurer', 'payment_accountant', 'general_accountant', 'chief_accountant', 'director']
 // Step keys each position takes part in; a holder sees a request once it has reached their first such step.
 export const POSITION_KEYS: Record<string, Set<string>> = {
   treasurer: new Set(['treasurer', 'cashier']),
@@ -20,9 +21,17 @@ export const POSITION_KEYS: Record<string, Set<string>> = {
   chief_accountant: new Set(['chief', 'lock']),
   general_accountant: new Set(['general_acc']),
   purchase_head: new Set(['purchase_head']),
+  director: new Set(['boss']),
+  hr_buyer: new Set(['hr_check', 'hr_pay']),
 }
 export const FLOW_KINDS: Record<string, string[]> = {
-  legacy: ['payment_request', 'payment_approval', 'signature', 'other'], purchase: ['purchase'], payment: ['payment'],
+  legacy: ['payment_request', 'payment_approval', 'signature', 'other'],
+  purchase: ['purchase'],
+  payment: ['payment'],
+  buy_goods: ['buy_digital', 'buy_hard'],
+  buy_device: ['buy_device'],
+  buy_admin: ['buy_admin'],
+  internal: ['doc_sign', 'proposal', 'general'],
 }
 export const ACTIVE = new Set(['probation', 'official'])
 
@@ -127,6 +136,8 @@ export async function holders_for_key(request: OfficialRequest, key: string): Pr
   if (key === 'receive' || key === 'payment_acc') return position_holders('payment_accountant')
   if (key === 'general_acc') return position_holders('general_accountant')
   if (key === 'cashier') return position_holders('treasurer')
+  if (key === 'boss') return position_holders('director')
+  if (key === 'hr_check' || key === 'hr_pay') return position_holders('hr_buyer')
   return []
 }
 
@@ -171,11 +182,11 @@ export async function step_actor_ids(request: OfficialRequest, step: number | nu
     ids = await holders_for_key(request, key)
   }
   if (key === 'leader_quote' && await skips_leader(request)) return ids.filter(pk => pk === request.requester_id)
-  // User-confirmed 19/11/2026: someone holding two positions (e.g. Kế toán thanh toán and Trợ lý) may decide
-  // both steps; the route names who decided each one. Only the creator is excluded.
+  // User-confirmed 19/11/2026: someone holding two positions may decide both steps; only the creator is excluded,
+  // except at hr_pay where the hr_buyer creator performs the purchase/transfer and uploads the bill.
   const seen = new Set<string>(), out: string[] = []
   for (const pk of ids) {
-    if (pk !== request.requester_id && !seen.has(pk)) { seen.add(pk); out.push(pk) }
+    if ((pk !== request.requester_id || key === 'hr_pay') && !seen.has(pk)) { seen.add(pk); out.push(pk) }
   }
   return out
 }
@@ -204,7 +215,8 @@ export async function decided_by(request: OfficialRequest, actor_id: string): Pr
 export async function can_decide(user: User, request: OfficialRequest): Promise<boolean> {
   const actor = await get_actor_employee(user) as Employee
   if (request.status !== 'in_review') return false
-  if (request.requester_id === actor.uuid && !(OfficialRequest_current_key(request) === 'leader_quote' && await skips_leader(request))) return false
+  const curKey = OfficialRequest_current_key(request)
+  if (request.requester_id === actor.uuid && curKey !== 'hr_pay' && !(curKey === 'leader_quote' && await skips_leader(request))) return false
   if (await decided_by(request, actor.uuid)) return false
   return (await step_actor_ids(request)).includes(actor.uuid)
 }
@@ -252,6 +264,12 @@ export async function visible_queryset(user: User): Promise<RequestQuery> {
       const kinds = FLOW_KINDS[flow].map(k => `'${k}'`).join(', ')
       scope.push(`(r.kind IN (${kinds}) AND r.furthest_step >= ${first})`)
     }
+  }
+  if (positions.includes('director')) {
+    scope.push("r.kind IN ('buy_digital', 'buy_hard', 'buy_device', 'buy_admin')")
+  }
+  if (titles_of(actor).includes(ACCOUNTANT) && await is_backoffice(actor)) {
+    scope.push("r.kind IN ('buy_digital', 'buy_hard')")
   }
   // The buyer of an item group sees its chủ trương from the quoting step on.
   scope.push(`(r.kind = 'purchase' AND r.furthest_step >= 1

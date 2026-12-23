@@ -131,3 +131,9 @@ Hạn 8 giờ làm việc, nhắc mỗi 2 giờ và thông báo ở mục 5 áp 
 - Đọc kho tài nguyên từ ASSETCONTROL (OD-32).
 - Object storage cho tệp (OD-14).
 - Ngân sách và hạn mức chi.
+
+## Cập nhật ADR-0187 (23/12/2026): Loại yêu cầu mới và hạn mức
+
+- Thay các loại tạo mới cũ bằng 7 loại: `buy_digital`, `buy_hard`, `buy_device`, `buy_admin` (chỉ HCNS / `hr_buyer`), `doc_sign`, `proposal`, `general`. Yêu cầu cũ đang dở tiếp tục chạy luồng cũ; chủ trương cũ đã duyệt vẫn tạo được `payment` gắn `parent`.
+- Áp dụng hạn mức bỏ bước `boss` ("Sếp duyệt"): `500.000` (mặc định), `1.000.000` (Leader/CEO mua nguyên liệu), `0` (không có Leader khi mua nguyên liệu).
+- Flow mới không dùng `stand_in`, hỗ trợ trả về ở mọi bước, từ chối hẳn (`refuse`) ở `leader`, `hr_check`, `boss`, `ceo`, và nhập `paid_amount` + bill (`is_bill`) ở bước `hr_pay`.
