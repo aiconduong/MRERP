@@ -29,7 +29,7 @@ nhánh task ──► test ở máy ──► Staging ──► dev.mrecom.vn �
 | 1. Nhánh task | Tách từ `main` mới nhất. Mỗi việc một nhánh | Mã xong, đã commit |
 | 2. Test ở máy | Chạy lệnh ở mục 5 cho phần đã sửa | Không có lỗi mới |
 | 3. Vào `Staging` | Gộp `main` mới nhất vào nhánh task, test lại, rồi mở pull request vào `Staging` | Hết xung đột, đã gộp |
-| 4. Lên dev | Đưa đúng commit của `Staging` lên `dev.mrecom.vn`, người dùng xem thử | Người dùng nói được |
+| 4. Lên dev | GitHub tự kiểm rồi tự đưa `Staging` lên `dev.mrecom.vn` ([hướng dẫn](../docs/guides/len-dev.md)), người dùng xem thử. Có file SQL mới thì phải chạy tay trên dev trước | Người dùng nói được |
 | 5. Vào `main` | Mở pull request từ `Staging` vào `main` | Đã gộp, `main` có đúng mã vừa xem trên dev |
 | 6. Lên production | Đưa đúng commit của `main` lên `mrecom.vn` | Web chạy khỏe, đã kiểm phần vừa sửa |
 
