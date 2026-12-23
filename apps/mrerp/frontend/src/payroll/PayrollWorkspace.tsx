@@ -5,6 +5,7 @@ import { cx } from '../ui/tw'
 import { PayrollEditModal } from './PayrollEditModal'
 import {
   type EntryPatch,
+  type PaymentMethod,
   type PayrollMonthResponse,
   type PayrollRow,
   currentVnMonth,
@@ -102,6 +103,51 @@ function fmtDateTime(iso: string | null): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
   return d.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })
+}
+
+const PAYMENT_LABEL: Record<PaymentMethod, string> = {
+  transfer: 'Chuyển khoản',
+  cash: 'Tiền mặt',
+}
+
+function PaymentMethodCell({
+  value,
+  locked,
+  name,
+  onSave,
+}: {
+  value: PaymentMethod
+  locked: boolean
+  name: string
+  onSave: (next: PaymentMethod) => Promise<void>
+}) {
+  const [saving, setSaving] = useState(false)
+
+  if (locked) {
+    return <span>{PAYMENT_LABEL[value] ?? PAYMENT_LABEL.transfer}</span>
+  }
+
+  return (
+    <select
+      aria-label={`Hình thức ${name}`}
+      disabled={saving}
+      value={value}
+      onChange={async (e) => {
+        const next = e.target.value as PaymentMethod
+        if (next === value) return
+        setSaving(true)
+        try {
+          await onSave(next)
+        } finally {
+          setSaving(false)
+        }
+      }}
+      className="h-7! w-auto! min-w-[118px] rounded! border border-transparent! bg-transparent! px-1.5! py-0! text-[13px]! font-normal text-ink outline-none! hover:border-line-2! focus:border-primary! focus:bg-surface! disabled:opacity-60"
+    >
+      <option value="transfer">Chuyển khoản</option>
+      <option value="cash">Tiền mặt</option>
+    </select>
+  )
 }
 
 const NO_TEAM = '__none__'
@@ -229,6 +275,15 @@ export function PayrollWorkspace() {
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Không lưu được thay đổi.', 'danger')
       throw err
+    }
+  }
+
+  const savePaymentMethod = async (row: PayrollRow, payment_method: PaymentMethod) => {
+    try {
+      await payrollApi.patchProfile(row.employee_uuid, { payment_method })
+      await loadMonth(month)
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Không lưu được thay đổi.', 'danger')
     }
   }
 
@@ -370,11 +425,11 @@ export function PayrollWorkspace() {
                   <tr>
                     <th colSpan={narrow ? 2 : 3} className={cx(tgCls, 'left-0 z-[5]')}>Nhân sự</th>
                     <th colSpan={6} className={tgCls}/>
-                    <th colSpan={5} className={tgCls}>Công</th>
+                    <th colSpan={6} className={tgCls}>Công</th>
                     <th colSpan={4} className={tgCls}>Lương</th>
                     <th colSpan={8} className={tgCls}>Phụ cấp · KPI · Thưởng</th>
                     <th colSpan={3} className={tgCls}>Khấu trừ</th>
-                    <th colSpan={5} className={tgCls}>Thanh toán</th>
+                    <th colSpan={6} className={tgCls}>Thanh toán</th>
                     <th colSpan={3} className={tgCls}>Nguồn chi</th>
                   </tr>
                   <tr>
@@ -388,6 +443,7 @@ export function PayrollWorkspace() {
                   <th className={thCls}>Ngày bắt đầu</th>
                   <th className={thCls}>Ngày chính thức</th>
                   <th className={thCls}>Công chuẩn</th>
+                  <th className={thCls}>Tổng công</th>
                   <th className={thCls}>Công chính thức</th>
                   <th className={thCls}>Công thử việc</th>
                   <th className={thCls}>Ngày học việc</th>
@@ -410,6 +466,7 @@ export function PayrollWorkspace() {
                   <th className={thCls}>Thực nhận</th>
                   <th className={thCls}>Đã trả</th>
                   <th className={thCls}>Còn lại</th>
+                  <th className={thCls}>Hình thức</th>
                   <th className={thCls}>Lịch trả</th>
                   <th className={thCls}>Ghi chú</th>
                   <th className={thCls}>TK CTY</th>
@@ -448,6 +505,7 @@ export function PayrollWorkspace() {
                       <td className={cx(tdErp, 'text-center tabular-nums')}>{fmtDate(r.joined_on)}</td>
                       <td className={cx(tdErp, 'text-center tabular-nums')}>{fmtDate(r.official_on)}</td>
                       <td className={tdErpNum}>{r.standard}</td>
+                      <td className={tdErpNum}>{r.days_official + r.days_probation}</td>
                       <td className={tdErpNum}><OverrideCell value={r.days_official} auto={r.auto.days_official}/></td>
                       <td className={tdErpNum}><OverrideCell value={r.days_probation} auto={r.auto.days_probation}/></td>
                       <td className={tdErpNum}><OverrideCell value={r.days_t3} auto={r.auto.days_t3}/></td>
@@ -470,6 +528,14 @@ export function PayrollWorkspace() {
                       <td className={cx(tdCalcNum, 'font-semibold')}>{fmtMoney(r.net)}</td>
                       <td className={tdInputNum}><MoneyCell value={r.paid} disabled={false} label={`Đã trả ${r.name}`} onSave={(v) => saveInline(r, 'paid', v)}/></td>
                       <td className={cx(tdCalcNum, 'font-semibold')}>{fmtMoney(r.due)}</td>
+                      <td className={tdInput} title="Áp cho mọi tháng chưa chốt">
+                        <PaymentMethodCell
+                          value={r.payment_method}
+                          locked={locked}
+                          name={r.name}
+                          onSave={(next) => savePaymentMethod(r, next)}
+                        />
+                      </td>
                       <td className={tdCalc}>{paySchedule(month, r.bhxh_enabled)}</td>
                       <td className={cx(tdInput, 'max-w-[200px] truncate')} title={r.note || undefined}>{r.note}</td>
                       <td className={tdCalcNum}><OverrideCell value={r.company_transfer} auto={r.auto.company_transfer} format={fmtMoney}/></td>
@@ -491,6 +557,7 @@ export function PayrollWorkspace() {
                   <td className={tfCls}/>
                   <td className={tfCls}/>
                   <td className={tfCls}/>
+                  <td className={tfCls}>{colSum.days_official + colSum.days_probation}</td>
                   <td className={tfCls}>{colSum.days_official}</td>
                   <td className={tfCls}>{colSum.days_probation}</td>
                   <td className={tfCls}>{colSum.days_t3}</td>
@@ -513,6 +580,7 @@ export function PayrollWorkspace() {
                   <td className={tfCls}>{fmtMoney(colSum.net)}</td>
                   <td className={tfCls}>{fmtMoney(colSum.paid)}</td>
                   <td className={tfCls}>{fmtMoney(colSum.due)}</td>
+                  <td className={tfCls}/>
                   <td className={tfCls}/>
                   <td className={tfCls}/>
                   <td className={tfCls}>{fmtMoney(colSum.company_transfer)}</td>

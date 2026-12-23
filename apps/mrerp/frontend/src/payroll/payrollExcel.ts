@@ -3,21 +3,21 @@ import { type PayrollRow, fmtDate, paySchedule } from './api'
 
 const HEADERS = [
   'STT', 'Mã NV', 'Họ và tên', 'Vị trí', 'Team', 'Khối', 'Thị trường',
-  'Ngày bắt đầu', 'Ngày chính thức', 'Công chuẩn', 'Công chính thức', 'Công thử việc',
+  'Ngày bắt đầu', 'Ngày chính thức', 'Công chuẩn', 'Tổng công', 'Công chính thức', 'Công thử việc',
   'Ngày học việc', 'Số lần muộn', 'Lương cứng', 'Lương theo công', 'Lương thử việc',
   'Lương 3 ngày đầu', 'Phụ cấp trách nhiệm', 'Phụ cấp khác', 'KPI/Win', 'KPI Ads',
   'Cộng khác', 'Thưởng lễ', 'Thưởng tuần/tháng', 'Thưởng quý', 'BHXH',
-  'Phạt đi muộn', 'Trừ khác', 'Thực nhận', 'Đã trả', 'Còn lại', 'Lịch trả',
+  'Phạt đi muộn', 'Trừ khác', 'Thực nhận', 'Đã trả', 'Còn lại', 'Hình thức', 'Lịch trả',
   'Ghi chú', 'TK CTY', 'Tiền mặt', 'CK',
 ]
 
 const WIDTHS = [
   6, 11, 22, 16, 15, 12, 13,
-  13, 14, 11, 13, 13,
+  13, 14, 11, 11, 13, 13,
   12, 12, 14, 15, 14,
   14, 16, 14, 13, 13,
   13, 13, 16, 13, 13,
-  13, 13, 15, 14, 15, 24,
+  13, 13, 15, 14, 15, 14, 24,
   24, 14, 14, 15,
 ]
 
@@ -44,6 +44,7 @@ export function exportPayrollExcel(month: string, rows: PayrollRow[]) {
     { v: fmtDate(r.joined_on), s: 2 },
     { v: fmtDate(r.official_on), s: 2 },
     { v: r.standard, s: 2 },
+    r.days_official + r.days_probation,
     r.days_official,
     r.days_probation,
     r.days_t3,
@@ -66,6 +67,7 @@ export function exportPayrollExcel(month: string, rows: PayrollRow[]) {
     r.net,
     r.paid,
     r.due,
+    r.payment_method === 'cash' ? 'Tiền mặt' : 'Chuyển khoản',
     paySchedule(month, r.bhxh_enabled),
     r.note,
     r.company_transfer,
@@ -78,8 +80,9 @@ export function exportPayrollExcel(month: string, rows: PayrollRow[]) {
 
   const totalRow: XCell[] = [
     '', '', { v: 'Tổng', s: 6 }, '', '', '', '', '', '', '',
+    { v: sum('days_official') + sum('days_probation'), s: 6 },
     ...SUM_COLS.map((k) => ({ v: sum(k), s: 6 as const })),
-    '', '',
+    '', '', '',
     { v: sum('company_transfer'), s: 6 },
     { v: sum('cash'), s: 6 },
     { v: sum('bank'), s: 6 },
