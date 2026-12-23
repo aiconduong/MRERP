@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-type IconName = 'trend' | 'snow' | 'blossom' | 'monitor' | 'search' | 'folder' | 'edit' | 'home' | 'progress' | 'profile' | 'people' | 'leave' | 'admin' | 'feed' | 'tasks' | 'bell' | 'repeat' | 'check' | 'paperclip' | 'comment' | 'share' | 'trash' | 'plus' | 'calendar' | 'goal' | 'close' | 'lock' | 'settings' | 'sun' | 'moon' | 'logout' | 'recruitment' | 'documents' | 'rewards' | 'external' | 'requests' | 'archive' | 'upload' | 'download' | 'zoom' | 'chevronLeft' | 'chevronRight' | 'coins' | 'receipt' | 'signature' | 'more' | 'returned' | 'plug' | 'menu' | 'building' | 'chart' | 'kanban' | 'shield' | 'selector' | 'thumb' | 'pin' | 'cake' | 'sparkle' | 'star' | 'note'
+type IconName = 'trend' | 'snow' | 'blossom' | 'monitor' | 'search' | 'folder' | 'edit' | 'home' | 'progress' | 'profile' | 'people' | 'leave' | 'admin' | 'feed' | 'tasks' | 'bell' | 'repeat' | 'check' | 'paperclip' | 'comment' | 'share' | 'trash' | 'plus' | 'calendar' | 'goal' | 'close' | 'lock' | 'settings' | 'sun' | 'moon' | 'logout' | 'recruitment' | 'documents' | 'rewards' | 'external' | 'requests' | 'archive' | 'upload' | 'download' | 'zoom' | 'chevronLeft' | 'chevronRight' | 'coins' | 'receipt' | 'signature' | 'more' | 'returned' | 'plug' | 'menu' | 'building' | 'chart' | 'kanban' | 'shield' | 'selector' | 'thumb' | 'pin' | 'cake' | 'sparkle' | 'star' | 'note' | 'send'
 
 const paths: Record<IconName, ReactNode> = {
   search: <><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></>,
@@ -64,6 +64,7 @@ const paths: Record<IconName, ReactNode> = {
   kanban: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m6-16v16"/></>,
   shield: <><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="M10 12h4v3h-4zm.5 0v-1.5a1.5 1.5 0 0 1 3 0V12"/></>,
   selector: <path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>,
+  send: <><path d="M21 3 10 14"/><path d="M21 3l-7 18-4-7-7-4z"/></>,
 }
 
 export function AppIcon({ name, size = 18 }: { name: IconName; size?: number }) {

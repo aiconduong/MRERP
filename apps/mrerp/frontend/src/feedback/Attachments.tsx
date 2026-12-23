@@ -95,7 +95,7 @@ export function ImagePicker({
   const inputRef = useRef<HTMLInputElement>(null)
 
   const previews = items.length > 0 && (
-    <div className="flex flex-wrap gap-2">
+    <div className={`flex flex-wrap gap-2${action ? ' px-1.5 sm:px-2' : ''}`}>
       {items.map((item) => (
         <div key={item.id} className="relative size-16 overflow-hidden rounded-lg border border-line bg-surface-2">
           <img src={item.url} alt={item.file.name} className="size-full object-cover"/>
@@ -136,11 +136,10 @@ export function ImagePicker({
               icon="paperclip"
               square
               aria-label="Thêm ảnh"
-              title="Thêm ảnh"
+              title="Thêm ảnh (Ctrl+V để dán, tối đa 5 ảnh, 5 MB)"
               disabled={disabled}
               onClick={() => inputRef.current?.click()}
             />
-            <span className="hidden sm:inline text-[11px] text-ink-3">Ctrl+V để dán · tối đa 5 ảnh, 5 MB</span>
             <div className="ml-auto shrink-0">{action}</div>
           </div>
         </>

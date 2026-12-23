@@ -439,7 +439,7 @@ function FeedbackDetailView({
     if (!el) return
     el.style.height = 'auto'
     el.style.height = `${el.scrollHeight}px`
-  }, [commentText])
+  }, [commentText, commentExpanded])
 
   useEffect(() => {
     let timer = 0
@@ -622,7 +622,7 @@ function FeedbackDetailView({
               <textarea
                 ref={commentRef}
                 rows={1}
-                className="block w-full min-h-[44px] max-h-[40dvh] resize-none rounded-none! border-0! bg-transparent! px-3 py-2.5 text-sm text-ink outline-none! placeholder:text-ink-3 disabled:text-ink-3 sm:px-4"
+                className={cx('block w-full min-h-[44px] max-h-[40dvh] resize-none rounded-none! border-0! bg-transparent! px-3 text-sm text-ink outline-none! placeholder:text-ink-3 disabled:text-ink-3 sm:px-4', commentExpanded ? 'pt-2.5 pb-1' : 'py-2.5')}
                 maxLength={5000}
                 value={commentText}
                 onChange={(e) => setCommentText(e.target.value)}
@@ -631,13 +631,13 @@ function FeedbackDetailView({
                 disabled={commenting}
               />
               {commentExpanded && (
-                <div className="border-t border-line px-3 py-2 sm:px-4">
+                <div className="px-1.5 pb-1.5 sm:px-2">
                   <ImagePicker
                     items={commentImages.items}
                     onAdd={commentImages.addFiles}
                     onRemove={commentImages.remove}
                     disabled={commenting}
-                    action={<Button type="submit" variant="primary" size="sm" busy={commenting} disabled={(!commentText.trim() && commentImages.items.length === 0) || commenting}>Bình luận</Button>}
+                    action={<Button type="submit" variant="ghost" size="sm" square icon="send" aria-label="Bình luận" title="Gửi bình luận" className="text-primary! disabled:text-ink-3!" busy={commenting} disabled={(!commentText.trim() && commentImages.items.length === 0) || commenting}/>}
                   />
                 </div>
               )}
