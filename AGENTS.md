@@ -237,3 +237,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 23/12/2026:** [ADR-0184](docs/decisions/0184-phone-push-notifications.md): thông báo ERP hiện ngoài màn hình khoá điện thoại (Web Push); mỗi người tự bấm Bật một lần và chọn loại ở Cài đặt; đăng xuất hoặc đổi mật khẩu thì máy thôi nhận.
 
 **Cập nhật được duyệt 23/12/2026:** [ADR-0185](docs/decisions/0185-task-steps-and-progress.md): Task có Bước 1, 2, 3…; tiến độ tự tính theo số bước đã tick (4 bước, xong 1 là 25%), hiện ở chi tiết, thẻ, Danh sách và To do; đủ 100% không tự đổi trạng thái.
+
+**Cập nhật được duyệt 23/12/2026:** luồng làm việc mới cho ba người: nhánh task → test ở máy → `Staging` → dev.mrecom.vn → `main` → production. Production chỉ dựng từ `main` trên GitHub. Chi tiết ở [.claude/CLAUDE.md](.claude/CLAUDE.md).

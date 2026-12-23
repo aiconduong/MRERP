@@ -1,0 +1,188 @@
+# CLAUDE.md — Hướng dẫn cho Claude Code trong repo MRERP
+
+@../AGENTS.md
+
+File này nói **làm thế nào**: luồng làm việc, mã nằm ở đâu, lệnh, cách đưa lên web. `AGENTS.md` (được nạp ở dòng trên) nói **được làm gì**: phạm vi, ranh giới dữ liệu, các quyết định đã duyệt. Riêng về nhánh và phát hành, file này là nguồn chính.
+
+File nằm trong `.claude/` vì `CLAUDE.md` ở thư mục gốc dành cho ghi chú riêng của từng máy (đã có trong `.gitignore`). Ghi chú riêng khác với file này thì theo file này.
+
+## 1. Quy tắc quan trọng nhất
+
+Ba người cùng làm trên repo này, mỗi người có thể chạy nhiều phiên Claude cùng lúc.
+
+1. **GitHub là bản gốc.** Mã chưa có trên GitHub thì không được đưa lên dev hay production.
+2. **Production chỉ dựng từ `main`**, dev chỉ dựng từ `Staging`. Không dựng từ mã trên máy cá nhân.
+3. **Không làm tắt bước.** Mọi thay đổi đi đúng luồng ở mục 2, kể cả sửa gấp.
+4. Đưa lên production phải có người dùng nói rõ là đồng ý, từng lần một. Đồng ý lần trước không dùng cho lần sau.
+5. Repo này **công khai**. Không commit mật khẩu, khóa, token, dữ liệu thật của nhân sự hay khách hàng, kể cả trong test, ảnh chụp và tài liệu.
+
+## 2. Luồng làm việc
+
+```text
+nhánh task ──► test ở máy ──► Staging ──► dev.mrecom.vn ──► main ──► mrecom.vn
+    ▲                                          │
+    └────────── cần sửa thì quay lại ──────────┘
+```
+
+| Bước | Làm gì | Qua bước khi |
+|---|---|---|
+| 1. Nhánh task | Tách từ `main` mới nhất. Mỗi việc một nhánh | Mã xong, đã commit |
+| 2. Test ở máy | Chạy lệnh ở mục 5 cho phần đã sửa | Không có lỗi mới |
+| 3. Vào `Staging` | Gộp `main` mới nhất vào nhánh task, test lại, rồi mở pull request vào `Staging` | Hết xung đột, đã gộp |
+| 4. Lên dev | Đưa đúng commit của `Staging` lên `dev.mrecom.vn`, người dùng xem thử | Người dùng nói được |
+| 5. Vào `main` | Mở pull request từ `Staging` vào `main` | Đã gộp, `main` có đúng mã vừa xem trên dev |
+| 6. Lên production | Đưa đúng commit của `main` lên `mrecom.vn` | Web chạy khỏe, đã kiểm phần vừa sửa |
+
+**Chỉ đổi tài liệu:** bỏ qua bước 4 và bước 6, các bước còn lại giữ nguyên.
+
+**Cần sửa ở bước 4:** sửa trên nhánh task, test lại, gộp lại vào `Staging`. Không sửa thẳng trên `Staging`, `main` hay máy chủ.
+
+**`Staging` là chỗ chung.** Gộp `Staging` vào `main` là đưa **mọi** việc đang nằm trong đó.
+- Chỉ gộp vào `Staging` việc đã sẵn sàng lên web.
+- Trước khi gộp vào `main`, xem `git log --oneline origin/main..origin/Staging`. Có việc của người khác chưa được duyệt thì hỏi người đó, hoặc `git revert` việc đó khỏi `Staging`.
+- Không gộp nhánh task thẳng vào `main`.
+
+**Sửa gấp:** vẫn đi đủ sáu bước, chỉ làm nhỏ và nhanh. Production đang hỏng thì quay về bản trước (mục 7), rồi mới sửa.
+
+### Các nhánh
+
+| Nhánh | Vai trò |
+|---|---|
+| `main` | Mã đã duyệt, nguồn duy nhất của production |
+| `Staging` | Mã đang xem thử trên dev. Viết hoa chữ S |
+| `prod` | Chỉ là dấu mốc: commit đang chạy trên web thật. Không làm việc trên nhánh này |
+| `feat/…`, `fix/…`, `docs/…`, `chore/…` | Nhánh task, chữ thường, gạch ngang, không dấu |
+
+Không `git push --force` lên `main`, `Staging`, `prod`. Không xóa nhánh của người khác.
+
+### Bắt đầu một việc
+
+```powershell
+git fetch origin
+git switch -c feat/ten-viec origin/main
+```
+
+Nhiều phiên cùng máy thì mỗi phiên dùng một worktree riêng (`git worktree add ../MRERP-ten-viec -b feat/ten-viec origin/main`). Tên remote ở mỗi máy có thể khác: xem `git remote -v`, remote đúng là `aiconduong/MRERP`.
+
+### Kiểm đồng bộ trước khi đưa lên
+
+```powershell
+git fetch origin
+git status --short
+git log --oneline origin/main..origin/Staging
+git log --oneline origin/Staging..origin/main
+```
+
+- `git status` có dòng nào: còn mã chưa commit, dừng.
+- Lệnh thứ tư có dòng nào ngoài commit gộp: `main` có mã mà `Staging` chưa có. Gộp `main` vào `Staging` trước.
+- Bản đang chạy trên web không tìm thấy trong lịch sử `main`: có người đưa lên bằng cách khác. **Dừng và hỏi**, không ghi đè.
+
+## 3. Hệ thống gồm những gì
+
+| Phần | Thư mục | Công nghệ |
+|---|---|---|
+| Giao diện ERP + CRM | `apps/mrerp/frontend` | React 19, Vite, TypeScript, Tailwind |
+| Máy chủ ERP | `apps/node-backend/packages/erp`, `services/erp-api` | Node 24, TypeScript chạy bằng tsx, Fastify |
+| Máy chủ CRM | `apps/node-backend/packages/crm`, `services/crm-api` | Như trên |
+| Phần dùng chung | `apps/node-backend/packages/core` | Kết nối dữ liệu, phiên đăng nhập, quyền, bộ nhớ tạm |
+| Việc chạy nền | `apps/node-backend/services/workers` | BullMQ, Redis |
+| Bộ đọc quảng cáo và sàn | `apps/node-backend/services/*-reader` | Facebook, Google Ads, Shopee, chỉ đọc |
+| Bảng dữ liệu | `apps/node-backend/schema` | PostgreSQL 16, file SQL chạy tay |
+| Tài liệu, quyết định | `docs`, `docs/decisions` | Markdown |
+
+- ERP và CRM có hai cơ sở dữ liệu riêng. Không bên nào đọc hay sửa thẳng dữ liệu của bên kia.
+- `apps/mrerp/backend` và `apps/mrecrm/backend` là **bản Django cũ**, production không còn chạy (ADR-0140, ADR-0143). Không thêm tính năng vào đó.
+- Mỗi module ERP là một thư mục `*_domain` trong `packages/erp/src`, thường có `urls.ts` (đường dẫn), `views.ts` (xử lý) và file `*.test.ts`. Giao diện tương ứng nằm trong `apps/mrerp/frontend/src/<module>`.
+
+## 4. Viết mã
+
+- Trả lời và viết chữ trên màn hình bằng **tiếng Việt**, ngắn, dễ hiểu. Màn hình chỉ có số và nhãn, không viết đoạn giải thích.
+- Theo cách viết sẵn có của module đang sửa. Chỉ sửa phần thuộc việc đang làm.
+- Quyền phải chặn ở máy chủ. Ẩn nút trên giao diện không phải là chặn quyền. Đường dẫn nhạy cảm cần test đủ: được phép, thiếu quyền, ngoài phạm vi, tài khoản đã khóa.
+- Màu, cỡ chữ, khoảng cách theo [DESIGN.md](../DESIGN.md).
+- Đổi giao diện: gửi người dùng xem trước (ảnh hoặc một file HTML), được duyệt rồi mới làm bước tiếp.
+- Ảnh người dùng gửi có thể là ERP hoặc một app khác trông giống. Không chắc là app nào thì hỏi.
+
+### Quyết định (ADR)
+
+Đổi nghiệp vụ, quyền, dữ liệu hay kiến trúc thì thêm `docs/decisions/NNNN-ten-ngan.md`, một dòng trong `docs/decisions/README.md` và một dòng cuối `AGENTS.md`.
+
+Nhiều người cùng làm nên **số ADR rất dễ trùng**. Xem số đã dùng trên mọi nhánh trước khi đặt, và xem lại ngay trước khi gộp vào `Staging`:
+
+```powershell
+git fetch origin
+git log --remotes --name-only --format= -- docs/decisions | Sort-Object -Unique | Select-Object -Last 15
+```
+
+### Đổi bảng dữ liệu
+
+- Thêm một file mới trong `apps/node-backend/schema` (`erp-….sql` hoặc `crm-….sql`). Không sửa file đã chạy trên production.
+- Viết để chạy lại được nhiều lần: `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`.
+- Bản mã đang chạy phải vẫn chạy được sau khi thêm bảng. Xóa hay đổi tên cột thì tách thành lần phát hành sau.
+- Ghi tên file SQL và thứ tự chạy trong pull request. Quên chạy SQL thì máy chủ mới sẽ lỗi.
+
+## 5. Lệnh ở máy
+
+Cần Node 24 trở lên. Cài thư viện một lần: `npm ci --prefix apps/node-backend` và `npm ci --prefix apps/mrerp/frontend`.
+
+**Máy chủ** (chạy trong `apps/node-backend`):
+
+```powershell
+npx vitest run packages/erp/src/leave_domain
+npx tsc --noEmit -p packages/erp
+```
+
+Test dùng PostgreSQL giả lập trong bộ nhớ (pglite), không cần bật cơ sở dữ liệu. Thay `leave_domain` bằng module đã sửa; đổi phần `core` thì chạy cả `packages/erp` và `packages/crm`.
+
+**Giao diện** (chạy trong `apps/mrerp/frontend`):
+
+```powershell
+npm run lint
+npx tsc --noEmit -p tsconfig.app.json
+npx vite build
+npx vite preview --port 4192 --host 127.0.0.1
+```
+
+Bấm thử tự động, khi trang ở lệnh cuối đang mở:
+
+```powershell
+$env:E2E_BASE_URL='http://127.0.0.1:4192'; npx playwright test e2e/task-steps.spec.ts
+```
+
+- Kiểm kiểu phải dùng `tsconfig.app.json`. Lệnh `tsc -p .` không kiểm gì cả.
+- `npm run build` hiện dừng vì vài lỗi kiểu có từ trước. Không thêm lỗi mới; dựng bằng `npx vite build`.
+
+**Tài liệu:** `python scripts/check_docs.py` và `git diff --check` trước mỗi commit.
+
+Chỉ báo "xong" khi đã chạy lệnh và thấy kết quả. Test nào hỏng hay chưa chạy thì nói rõ.
+
+## 6. Commit và pull request
+
+- Commit: `feat(erp): …`, `fix(crm): …`, `docs: …`. Mỗi commit một mục đích.
+- Chỉ `git add` đúng file của việc mình làm. File lạ trong thư mục có thể của phiên khác: để nguyên, không xóa, không commit hộ.
+- Pull request ghi: đổi gì, đã test gì, có SQL không, ảnh nếu đổi giao diện.
+- Xung đột thì giữ phần của cả hai bên. Không hiểu phần của người kia thì hỏi.
+
+## 7. Đưa lên máy chủ
+
+> Hiện chưa có công cụ tự động cho luồng ở mục 2; người có quyền vào máy chủ làm các bước dưới. Khi có công cụ, thay mục này.
+
+1. Kiểm đồng bộ theo mục 2.
+2. Xem bản đang chạy ngay trước khi đổi. Khác với bản mình đã xem lúc dựng thì dừng.
+3. Dựng từ một bản tải sạch của commit cần đưa lên. Tên image chứa mã commit.
+4. Production: sao lưu cơ sở dữ liệu nếu có SQL. Ghi lại image cũ để quay về.
+5. Thứ tự: **SQL → máy chủ → giao diện**.
+6. Chờ dịch vụ báo khỏe, mở web kiểm phần vừa sửa, xem nhật ký lỗi. Hỏng thì quay về image cũ ngay.
+7. Đổi báo cáo CRM thì xóa bộ nhớ tạm của báo cáo, nếu không màn hình vẫn hiện số cũ.
+8. Dời nhánh `prod` tới commit vừa lên và báo hai người còn lại.
+
+- **Dev** có thể chứa dữ liệu chép từ production, tức là dữ liệu thật. Không đưa ra ngoài, không gửi link công khai.
+- Dev và production chạy chung một máy chủ: không chạy việc nặng, không dừng dịch vụ mình không bật.
+- Không chép địa chỉ máy chủ, khóa hay mật khẩu vào repo.
+
+## 8. Không tự ý làm
+
+- Sửa hay xóa dữ liệu production, chạy lệnh tính lại số liệu khi chưa được duyệt.
+- Thêm, sửa, xóa bất cứ thứ gì trên tài khoản quảng cáo, POS, Shopee, Webcake. Các kết nối đó chỉ đọc.
+- Bấm duyệt đơn, gửi tin hay đăng bài bằng tài khoản thật để thử.
+- Hạ quyền kiểm tra, tắt test hay bỏ bước bảo mật cho qua.
