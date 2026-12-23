@@ -44,6 +44,7 @@ export function Steps({ steps, edit, tick, onSave, className = 'pr-2 pl-4' }: { 
   const [text, setText] = useState('')
   const add = () => { const v = text.trim(); if (v) { setText(''); onSave({ id: crypto.randomUUID(), title: v }) } }
   const next = `Thêm bước ${steps.length + 1}`
+  const share = Math.round(100 / (steps.length || 1)) // what one step is worth
   return <div role="group" aria-label="Các bước" className="pb-1">
     {steps.map((s, i) => <div key={s.id} className={cx('group flex items-center gap-2.5 rounded-md py-0.5 hover:bg-surface-2', className)}>
       <Tick done={s.done} text={`Bước ${i + 1}: ${s.title}`} onClick={tick ? () => onSave({ id: s.id, done: !s.done }) : undefined}/>
@@ -51,6 +52,7 @@ export function Steps({ steps, edit, tick, onSave, className = 'pr-2 pl-4' }: { 
       {edit ? <input key={s.title} aria-label={`Sửa bước ${i + 1}`} defaultValue={s.title} maxLength={300} onBlur={(e) => { const v = e.target.value.trim(); if (!v) e.target.value = s.title; else if (v !== s.title) onSave({ id: s.id, title: v }) }}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur() } }} className={cx(FIELD, 'h-9! min-w-0 flex-1 text-sm', s.done ? 'text-ink-3! line-through' : 'text-ink')}/>
         : <span className={cx('min-w-0 flex-1 py-2 text-sm break-words', s.done ? 'text-ink-3 line-through' : 'text-ink')}>{s.title}</span>}
+      <span title={`Bước này chiếm ${share}%`} className={cx('shrink-0 text-xs font-semibold tabular-nums', s.done ? 'text-primary' : 'text-ink-3')}>{share}%</span>
       {edit && <button type="button" aria-label={`Xóa bước ${i + 1}`} onClick={() => onSave({ id: s.id, remove: true })} className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-ink-3 hover:bg-surface hover:text-ink sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"><AppIcon name="close" size={14}/></button>}
     </div>)}
     {edit && steps.length < MAX_STEPS && <label className={cx('flex cursor-text items-center gap-2.5 py-0.5', className)}><span className="grid size-5 shrink-0 place-items-center text-primary" aria-hidden="true"><AppIcon name="plus" size={16}/></span>

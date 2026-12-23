@@ -16,7 +16,7 @@
 ## Decision
 
 1. Task có các bước đánh số Bước 1, Bước 2, … (tối đa 50), thêm được ngay lúc tạo Task hoặc trong chi tiết.
-2. Tiến độ = số bước đã tick / tổng số bước, mỗi bước bằng nhau, làm tròn (1/4 = 25%). Không lưu số phần trăm nên không lệch với các tick. Task không có bước thì không hiện tiến độ.
+2. Tiến độ = số bước đã tick / tổng số bước, mỗi bước bằng nhau, làm tròn (1/4 = 25%). Không lưu số phần trăm nên không lệch với các tick. Mỗi dòng bước ghi rõ phần trăm của bước đó (4 bước: 25% mỗi bước). Task không có bước thì không hiện tiến độ.
 3. Tiến độ hiện ở chi tiết, thẻ Trello, Danh sách và To do.
 4. Người tạo, người thực hiện và admin Task thêm, sửa, xóa, tick bước. Người khác trong nhóm chỉ xem. Luật tick của To do giữ nguyên (chỉ người làm).
 5. Đủ 100% **không** tự đổi trạng thái Task: loại cần duyệt vẫn phải qua Chờ duyệt. Tick bước không gửi thông báo.
