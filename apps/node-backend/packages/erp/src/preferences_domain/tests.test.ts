@@ -90,7 +90,7 @@ describe('preferences_domain', () => {
 
   it('native identity: idle sessions expire and must-change-password blocks the API', async () => {
     const n = await erpTestApp([register], { db: t.db, config: { identityMode: 'native' } })
-    await n.client.login(staff, { native_seen: Date.now() / 1000 - 31 * 60 })
+    await n.client.login(staff, { native_seen: Date.now() / 1000 - 8 * 86400 })
     let r = await n.client.get('/api/v1/settings/me/')
     expect(r.status).toBe(401)
     expect(r.json).toEqual({ detail: 'Phiên đăng nhập đã hết hiệu lực.', code: 'not_authenticated' })

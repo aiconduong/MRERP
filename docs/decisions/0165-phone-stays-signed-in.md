@@ -6,7 +6,7 @@
 - Related source of truth: `apps/node-backend/packages/erp/src/platform/identity.ts` (nativeSessionAlive, touchNativeSession), [identity-and-authorization.md](../architecture/identity-and-authorization.md)
 - Related open decision: `Không có`
 - Supersedes: `Thời hạn phiên trên điện thoại của ADR-0069 (8 giờ / idle 30 phút)`
-- Superseded by: `Không có`
+- Superseded by: `ADR-0187 (chỉ mục 2, thời hạn trên máy tính)`
 - Status rationale: `Người dùng 18/12/2026: "tại sao trên điện thoại sau 1 ngày lại bị đăng xuất"; chọn "giữ cho đến khi được đăng xuất"`
 
 ## Context
