@@ -117,7 +117,17 @@ export function PayrollWorkspace() {
   const [editingRow, setEditingRow] = useState<PayrollRow | null>(null)
   const [confirmMode, setConfirmMode] = useState<'lock' | 'unlock' | null>(null)
   const [locking, setLocking] = useState(false)
+  const [narrow, setNarrow] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 700px)').matches,
+  )
   const reqIdRef = useRef(0)
+
+  useEffect(() => {
+    const mql = window.matchMedia('(max-width: 700px)')
+    const onChange = () => setNarrow(mql.matches)
+    mql.addEventListener('change', onChange)
+    return () => mql.removeEventListener('change', onChange)
+  }, [])
 
   const loadMonth = useCallback(async (targetMonth: string) => {
     const id = ++reqIdRef.current
@@ -244,10 +254,15 @@ export function PayrollWorkspace() {
   }
 
   const notFinishedMonth = month >= currentVnMonth()
-  const thCls = 'sticky top-0 z-[2] border-b border-r border-line bg-surface-2 px-2.5 py-2 text-center text-xs font-semibold whitespace-nowrap text-ink'
-  const tdCls = 'border-b border-r border-line bg-surface px-2.5 py-1.5 text-[13px] whitespace-nowrap text-ink'
-  const tdNum = cx(tdCls, 'text-right tabular-nums')
-  const tdCalc = 'border-b border-r border-line bg-surface-2/60 px-2.5 py-1.5 text-right text-[13px] whitespace-nowrap text-ink tabular-nums'
+  const tgCls = 'sticky top-0 z-[2] h-7 border-b border-r border-white/20 bg-primary px-2.5 text-center text-[11px] font-semibold tracking-wide whitespace-nowrap text-white! uppercase'
+  const thCls = 'sticky top-7 z-[2] border-b border-r border-line bg-surface-2 px-2.5 py-2 text-center text-xs font-semibold whitespace-nowrap text-ink'
+  const tdBase = 'border-b border-r border-line px-2.5 py-1.5 text-[13px] whitespace-nowrap text-ink'
+  const tdErp = cx(tdBase, 'bg-[color-mix(in_srgb,var(--color-info)_8%,var(--color-surface))]')
+  const tdErpNum = cx(tdErp, 'text-right tabular-nums')
+  const tdInput = cx(tdBase, 'bg-surface')
+  const tdInputNum = cx(tdInput, 'text-right tabular-nums')
+  const tdCalc = cx(tdBase, 'bg-surface-2')
+  const tdCalcNum = cx(tdCalc, 'text-right tabular-nums')
   const tfCls = 'sticky bottom-0 z-[2] border-t-2 border-r border-line bg-surface-2 px-2.5 py-2 text-right text-[13px] font-semibold whitespace-nowrap text-ink tabular-nums'
 
   return (
@@ -333,11 +348,36 @@ export function PayrollWorkspace() {
           <EmptyState icon="coins" title="Không có dữ liệu bảng lương" description="Thử đổi tháng, thị trường hoặc từ khóa tìm kiếm."/>
         </div>
       ) : (
-        <div className={cx(surface, 'min-w-0 overflow-hidden')}>
-          <div className="max-h-[68vh] overflow-auto">
-            <table className="w-max min-w-full border-separate border-spacing-0">
-              <thead>
-                <tr>
+        <div className="grid min-w-0 gap-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-2">
+            <span className="inline-flex items-center gap-1.5">
+              <i className="inline-block size-3 shrink-0 rounded-[3px] border border-line-2 bg-[color-mix(in_srgb,var(--color-info)_8%,var(--color-surface))]" aria-hidden="true"/>
+              Lấy từ ERP (hồ sơ, bảng công)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <i className="inline-block size-3 shrink-0 rounded-[3px] border border-line-2 bg-surface" aria-hidden="true"/>
+              Nhân sự điền tay (gõ trong ô, hoặc bấm vào tên)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <i className="inline-block size-3 shrink-0 rounded-[3px] border border-line-2 bg-surface-2" aria-hidden="true"/>
+              Hệ thống tự tính
+            </span>
+          </div>
+          <div className={cx(surface, 'min-w-0 overflow-hidden')}>
+            <div className="max-h-[68vh] overflow-auto">
+              <table className="w-max min-w-full border-separate border-spacing-0">
+                <thead>
+                  <tr>
+                    <th colSpan={narrow ? 2 : 3} className={cx(tgCls, 'left-0 z-[5]')}>Nhân sự</th>
+                    <th colSpan={6} className={tgCls}/>
+                    <th colSpan={5} className={tgCls}>Công</th>
+                    <th colSpan={4} className={tgCls}>Lương</th>
+                    <th colSpan={8} className={tgCls}>Phụ cấp · KPI · Thưởng</th>
+                    <th colSpan={3} className={tgCls}>Khấu trừ</th>
+                    <th colSpan={5} className={tgCls}>Thanh toán</th>
+                    <th colSpan={3} className={tgCls}>Nguồn chi</th>
+                  </tr>
+                  <tr>
                   <th className={cx(thCls, 'left-0 z-[4] w-[46px] min-w-[46px]')}>STT</th>
                   <th className={cx(thCls, 'left-[46px] z-[4] w-[84px] min-w-[84px] max-[700px]:hidden')}>Mã NV</th>
                   <th className={cx(thCls, 'left-[46px] min-[701px]:left-[130px] z-[4] w-[170px] min-w-[170px] text-left!')}>Họ và tên</th>
@@ -383,9 +423,9 @@ export function PayrollWorkspace() {
                   const locked = !!current?.locked
                   return (
                     <tr key={r.employee_uuid}>
-                      <td className={cx(tdCls, 'sticky left-0 z-[1] text-center tabular-nums text-ink-3')}>{i + 1}</td>
-                      <td className={cx(tdCls, 'sticky left-[46px] z-[1] tabular-nums max-[700px]:hidden')}>{r.code}</td>
-                      <td className={cx(tdCls, 'sticky left-[46px] min-[701px]:left-[130px] z-[1] max-w-[190px]')}>
+                      <td className={cx(tdInput, 'sticky left-0 z-[1] text-center tabular-nums text-ink-3')}>{i + 1}</td>
+                      <td className={cx(tdErp, 'sticky left-[46px] z-[1] tabular-nums max-[700px]:hidden')}>{r.code}</td>
+                      <td className={cx(tdErp, 'sticky left-[46px] min-[701px]:left-[130px] z-[1] max-w-[190px]')}>
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
@@ -401,40 +441,40 @@ export function PayrollWorkspace() {
                           )}
                         </div>
                       </td>
-                      <td className={tdCls}>{r.title}</td>
-                      <td className={tdCls}>{r.department}</td>
-                      <td className={tdCls}>{r.block}</td>
-                      <td className={tdCls}>{r.market}</td>
-                      <td className={cx(tdCls, 'text-center tabular-nums')}>{fmtDate(r.joined_on)}</td>
-                      <td className={cx(tdCls, 'text-center tabular-nums')}>{fmtDate(r.official_on)}</td>
-                      <td className={tdNum}>{r.standard}</td>
-                      <td className={tdNum}><OverrideCell value={r.days_official} auto={r.auto.days_official}/></td>
-                      <td className={tdNum}><OverrideCell value={r.days_probation} auto={r.auto.days_probation}/></td>
-                      <td className={tdNum}><OverrideCell value={r.days_t3} auto={r.auto.days_t3}/></td>
-                      <td className={tdNum}><OverrideCell value={r.late_count} auto={r.auto.late_count}/></td>
-                      <td className={tdNum}>{fmtMoney(r.base_salary)}</td>
-                      <td className={tdCalc}>{fmtMoney(r.byDays)}</td>
-                      <td className={tdCalc}>{fmtMoney(r.trial)}</td>
-                      <td className={tdCalc}>{fmtMoney(r.first3)}</td>
-                      <td className={tdNum}>{fmtMoney(r.responsibility_allowance)}</td>
-                      <td className={tdNum}>{fmtMoney(r.other_allowance)}</td>
-                      <td className={tdNum}><MoneyCell value={r.kpi_win} disabled={locked} label={`KPI/Win ${r.name}`} onSave={(v) => saveInline(r, 'kpi_win', v)}/></td>
-                      <td className={tdNum}><MoneyCell value={r.kpi_ads} disabled={locked} label={`KPI Ads ${r.name}`} onSave={(v) => saveInline(r, 'kpi_ads', v)}/></td>
-                      <td className={tdNum} title={r.add_other_reason || undefined}>{fmtMoney(r.add_other)}</td>
-                      <td className={tdNum}><MoneyCell value={r.bonus_holiday} disabled={locked} label={`Thưởng lễ ${r.name}`} onSave={(v) => saveInline(r, 'bonus_holiday', v)}/></td>
-                      <td className={tdNum}><MoneyCell value={r.bonus_week_month} disabled={locked} label={`Thưởng tuần/tháng ${r.name}`} onSave={(v) => saveInline(r, 'bonus_week_month', v)}/></td>
-                      <td className={tdNum}><MoneyCell value={r.bonus_quarter} disabled={locked} label={`Thưởng quý ${r.name}`} onSave={(v) => saveInline(r, 'bonus_quarter', v)}/></td>
-                      <td className={tdCalc}>{fmtMoney(r.bhxh)}</td>
-                      <td className={tdCalc}>{fmtMoney(r.late_fine)}</td>
-                      <td className={tdNum} title={r.minus_other_reason || undefined}>{fmtMoney(r.minus_other)}</td>
-                      <td className={cx(tdCalc, 'font-semibold')}>{fmtMoney(r.net)}</td>
-                      <td className={tdNum}><MoneyCell value={r.paid} disabled={false} label={`Đã trả ${r.name}`} onSave={(v) => saveInline(r, 'paid', v)}/></td>
-                      <td className={cx(tdCalc, 'font-semibold')}>{fmtMoney(r.due)}</td>
-                      <td className={tdCls}>{paySchedule(month, r.bhxh_enabled)}</td>
-                      <td className={cx(tdCls, 'max-w-[200px] truncate')} title={r.note || undefined}>{r.note}</td>
-                      <td className={tdCalc}><OverrideCell value={r.company_transfer} auto={r.auto.company_transfer} format={fmtMoney}/></td>
-                      <td className={tdCalc}>{fmtMoney(r.cash)}</td>
-                      <td className={tdCalc}>{fmtMoney(r.bank)}</td>
+                      <td className={tdErp}>{r.title}</td>
+                      <td className={tdErp}>{r.department}</td>
+                      <td className={tdErp}>{r.block}</td>
+                      <td className={tdErp}>{r.market}</td>
+                      <td className={cx(tdErp, 'text-center tabular-nums')}>{fmtDate(r.joined_on)}</td>
+                      <td className={cx(tdErp, 'text-center tabular-nums')}>{fmtDate(r.official_on)}</td>
+                      <td className={tdErpNum}>{r.standard}</td>
+                      <td className={tdErpNum}><OverrideCell value={r.days_official} auto={r.auto.days_official}/></td>
+                      <td className={tdErpNum}><OverrideCell value={r.days_probation} auto={r.auto.days_probation}/></td>
+                      <td className={tdErpNum}><OverrideCell value={r.days_t3} auto={r.auto.days_t3}/></td>
+                      <td className={tdErpNum}><OverrideCell value={r.late_count} auto={r.auto.late_count}/></td>
+                      <td className={tdInputNum}>{fmtMoney(r.base_salary)}</td>
+                      <td className={tdCalcNum}>{fmtMoney(r.byDays)}</td>
+                      <td className={tdCalcNum}>{fmtMoney(r.trial)}</td>
+                      <td className={tdCalcNum}>{fmtMoney(r.first3)}</td>
+                      <td className={tdInputNum}>{fmtMoney(r.responsibility_allowance)}</td>
+                      <td className={tdInputNum}>{fmtMoney(r.other_allowance)}</td>
+                      <td className={tdInputNum}><MoneyCell value={r.kpi_win} disabled={locked} label={`KPI/Win ${r.name}`} onSave={(v) => saveInline(r, 'kpi_win', v)}/></td>
+                      <td className={tdInputNum}><MoneyCell value={r.kpi_ads} disabled={locked} label={`KPI Ads ${r.name}`} onSave={(v) => saveInline(r, 'kpi_ads', v)}/></td>
+                      <td className={tdInputNum} title={r.add_other_reason || undefined}>{fmtMoney(r.add_other)}</td>
+                      <td className={tdInputNum}><MoneyCell value={r.bonus_holiday} disabled={locked} label={`Thưởng lễ ${r.name}`} onSave={(v) => saveInline(r, 'bonus_holiday', v)}/></td>
+                      <td className={tdInputNum}><MoneyCell value={r.bonus_week_month} disabled={locked} label={`Thưởng tuần/tháng ${r.name}`} onSave={(v) => saveInline(r, 'bonus_week_month', v)}/></td>
+                      <td className={tdInputNum}><MoneyCell value={r.bonus_quarter} disabled={locked} label={`Thưởng quý ${r.name}`} onSave={(v) => saveInline(r, 'bonus_quarter', v)}/></td>
+                      <td className={tdCalcNum}>{fmtMoney(r.bhxh)}</td>
+                      <td className={tdCalcNum}>{fmtMoney(r.late_fine)}</td>
+                      <td className={tdInputNum} title={r.minus_other_reason || undefined}>{fmtMoney(r.minus_other)}</td>
+                      <td className={cx(tdCalcNum, 'font-semibold')}>{fmtMoney(r.net)}</td>
+                      <td className={tdInputNum}><MoneyCell value={r.paid} disabled={false} label={`Đã trả ${r.name}`} onSave={(v) => saveInline(r, 'paid', v)}/></td>
+                      <td className={cx(tdCalcNum, 'font-semibold')}>{fmtMoney(r.due)}</td>
+                      <td className={tdCalc}>{paySchedule(month, r.bhxh_enabled)}</td>
+                      <td className={cx(tdInput, 'max-w-[200px] truncate')} title={r.note || undefined}>{r.note}</td>
+                      <td className={tdCalcNum}><OverrideCell value={r.company_transfer} auto={r.auto.company_transfer} format={fmtMoney}/></td>
+                      <td className={tdCalcNum}>{fmtMoney(r.cash)}</td>
+                      <td className={tdCalcNum}>{fmtMoney(r.bank)}</td>
                     </tr>
                   )
                 })}
@@ -482,6 +522,7 @@ export function PayrollWorkspace() {
               </tfoot>
             </table>
           </div>
+        </div>
         </div>
       )}
 
