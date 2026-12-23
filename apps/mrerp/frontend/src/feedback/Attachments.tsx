@@ -208,7 +208,7 @@ function LightboxView({ attachment, onClose }: { attachment: Attachment; onClose
         autoFocus
         aria-label="Đóng"
         onClick={onClose}
-        className="absolute top-3 right-3 grid size-10 cursor-pointer place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:shadow-ring focus-visible:outline-none"
+        className="absolute top-3 right-3 grid size-10 cursor-pointer place-items-center rounded-full! bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:shadow-ring focus-visible:outline-none"
       >
         <AppIcon name="close"/>
       </button>
