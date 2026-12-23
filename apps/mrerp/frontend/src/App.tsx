@@ -127,10 +127,11 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
         {navButton('people', 'people', 'Nhân sự')}
         {navButton('leave', 'leave', 'Nghỉ & Công')}
         {navButton('clock', 'check', 'Chấm công')}
-        {navButton('mypay', 'receipt', 'Lương của tôi')}
         {clockViewer && navButton('clockreview', 'shield', 'Quản lý chấm công')}
-        {payrollManager && navButton('payroll', 'coins', 'Bảng lương')}
         {session.capabilities?.includes('recruitment_domain.view_scoped_recruitment') && navButton('recruitment', 'recruitment', 'Tuyển dụng')}
+        {navTitle('Tài chính')}
+        {navButton('mypay', 'receipt', 'Lương của tôi')}
+        {payrollManager && navButton('payroll', 'coins', 'Bảng lương')}
         {navTitle('Công ty')}
         {navButton('documents', 'documents', 'Tài liệu')}
         {rewards && navButton('rewards', 'rewards', 'Đánh giá & Đổi thưởng')}
