@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// ADR-0184 (23/12/2026): a Task has steps; ticking one moves the progress by itself.
+// ADR-0185 (23/12/2026): a Task has steps; ticking one moves the progress by itself.
 type Step = { id: string; title: string; done: boolean }
 const shot = (page: Page, name: string) => process.env.SHOTS ? page.waitForTimeout(500).then(() => page.screenshot({ path: `${process.env.SHOTS}/${name}.png` })) : null
 

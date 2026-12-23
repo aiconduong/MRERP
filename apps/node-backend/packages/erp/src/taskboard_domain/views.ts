@@ -449,7 +449,7 @@ async function task_update(ctx: Ctx) {
   return get_task(task.uuid, me)
 }
 
-/** ADR-0184: one step of a task ({id, title?, done?, remove?}). Whoever works on it (creator, assignee, task-admin) adds, renames, takes out and
+/** ADR-0185: one step of a task ({id, title?, done?, remove?}). Whoever works on it (creator, assignee, task-admin) adds, renames, takes out and
  *  ticks; the rest of the group reads. The progress is counted from the ticks, the status stays theirs to set. Nobody is notified. */
 async function task_step(ctx: Ctx) {
   const actor = await actor_of(ctx)

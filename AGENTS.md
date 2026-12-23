@@ -228,4 +228,4 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 
 **Cập nhật được duyệt 22/12/2026:** [ADR-0182](docs/decisions/0182-captain-decides-when-team-has-no-leader.md): Team không có Leader (Trend Ads, Trend Test) thì Trưởng nhóm duyệt mọi đơn nghỉ/muộn/sớm/ra ngoài, mở remote và bước Leader của Yêu cầu; đơn của Trưởng nhóm gửi CEO; không thêm quyền khác.
 
-**Cập nhật được duyệt 23/12/2026:** [ADR-0184](docs/decisions/0184-task-steps-and-progress.md): Task có Bước 1, 2, 3…; tiến độ tự tính theo số bước đã tick (4 bước, xong 1 là 25%), hiện ở chi tiết, thẻ, Danh sách và To do; đủ 100% không tự đổi trạng thái.
+**Cập nhật được duyệt 23/12/2026:** [ADR-0185](docs/decisions/0185-task-steps-and-progress.md): Task có Bước 1, 2, 3…; tiến độ tự tính theo số bước đã tick (4 bước, xong 1 là 25%), hiện ở chi tiết, thẻ, Danh sách và To do; đủ 100% không tự đổi trạng thái.
