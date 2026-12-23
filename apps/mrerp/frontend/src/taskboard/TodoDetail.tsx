@@ -6,7 +6,8 @@ import { RepeatOptions, Tick, repeatLabel } from '../reports/TaskList'
 import type { IconName } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { INP, parseDate } from './shared'
-import { dayName, daysLate, hm, localDay, type StepChange, type Todo, type TodoPatch, type TodoStep } from './todoApi'
+import { StepProgress, Steps } from './steps'
+import { dayName, daysLate, hm, localDay, type Todo, type TodoPatch } from './todoApi'
 
 type Open = 'remind' | 'due' | 'repeat' | null
 const REMIND_AT = '08:30'
@@ -54,6 +55,7 @@ export function TodoDetail({ t, me, owner, onClose, onSave, onRepeat, onFiles, o
           <Star on={t.important} text={t.title} onClick={worker ? () => onSave({ important: !t.important }) : undefined}/>
         </div>
 
+        <StepProgress steps={t.steps} className="px-4 pb-1.5"/>
         {(work || t.steps.length > 0) && <Steps steps={t.steps} edit={work} tick={worker} onSave={(step) => onSave({ step })}/>}
 
         <div className="mt-2 divide-y divide-line border-y border-line empty:hidden">
@@ -129,22 +131,4 @@ function Note({ value, onSave }: { value: string; onSave: (v: string) => void })
   const [v, setV] = useState(value)
   return <textarea rows={5} aria-label="Ghi chú" placeholder="Thêm ghi chú" maxLength={5000} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { if (v.trim() !== value) onSave(v.trim()) }}
     className={cx(FIELD, 'block min-h-32 w-full resize-y px-4! py-3! text-sm leading-5 text-ink')}/>
-}
-
-function Steps({ steps, edit, tick, onSave }: { steps: TodoStep[]; edit: boolean; tick: boolean; onSave: (step: StepChange) => void }) {
-  const [text, setText] = useState('')
-  const add = () => { const v = text.trim(); if (v) { setText(''); onSave({ id: crypto.randomUUID(), title: v }) } }
-  const next = steps.length ? 'Bước tiếp theo' : 'Thêm bước'
-  return <div role="group" aria-label="Các bước" className="pb-1">
-    {steps.map((s) => <div key={s.id} className="group flex items-center gap-3 py-0.5 pr-2 pl-4 hover:bg-surface-2">
-      <Tick done={s.done} text={s.title} onClick={tick ? () => onSave({ id: s.id, done: !s.done }) : undefined}/>
-      {edit ? <input key={s.title} aria-label={`Sửa bước ${s.title}`} defaultValue={s.title} maxLength={300} onBlur={(e) => { const v = e.target.value.trim(); if (!v) e.target.value = s.title; else if (v !== s.title) onSave({ id: s.id, title: v }) }}
-        onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur() }} className={cx(FIELD, 'h-9! min-w-0 flex-1 text-sm', s.done ? 'text-ink-3! line-through' : 'text-ink')}/>
-        : <span className={cx('min-w-0 flex-1 py-2 text-sm break-words', s.done ? 'text-ink-3 line-through' : 'text-ink')}>{s.title}</span>}
-      {edit && <button type="button" aria-label={`Xóa bước ${s.title}`} onClick={() => onSave({ id: s.id, remove: true })} className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-ink-3 hover:bg-surface hover:text-ink sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"><AppIcon name="close" size={14}/></button>}
-    </div>)}
-    {edit && steps.length < 50 && <label className="flex cursor-text items-center gap-3 py-0.5 pr-3 pl-4"><span className="grid size-5 shrink-0 place-items-center text-primary" aria-hidden="true"><AppIcon name="plus" size={16}/></span>
-      <input value={text} maxLength={300} aria-label={next} placeholder={next} enterKeyHint="done" onChange={(e) => setText(e.target.value)} onBlur={add}
-        onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); add() } }} className={cx(FIELD, 'h-9! min-w-0 flex-1 text-sm text-ink placeholder:text-primary!')}/></label>}
-  </div>
 }

@@ -13,6 +13,7 @@ import {
 import { TaskDetail, taskBody } from './TaskDetail'
 import { TodoView } from './TodoView'
 import { TaskModal, type PickedAssignee, type TaskForm } from './TaskModal'
+import { StepProgress } from './steps'
 import type { TbGroup, TbPerson, TbStatus, TbTask, TbTaskDetail } from './types'
 
 const urlTask = () => new URLSearchParams(window.location.search).get('task')
@@ -118,7 +119,7 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
     await tb.createTask({
       title: form.title, description: form.description || null, priority: form.priority, due_date: form.due_date || null,
       group_id: form.group_id || null, type_id: form.type_id || null, custom_fields: form.custom_fields,
-      assignee_ids: assignees.map((a) => a.user_id).filter((id) => id !== me),
+      assignee_ids: assignees.map((a) => a.user_id).filter((id) => id !== me), steps: form.steps,
     })
     toast('Đã tạo task!')
     refresh()
@@ -261,6 +262,7 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
                     <span className="block truncate text-sm font-semibold text-ink">{t.type_name && <span className="mr-1.5 rounded px-1.5 text-xs" style={{ backgroundColor: `${t.type_color}20`, color: t.type_color ?? undefined }}>{t.type_name}</span>}{t.title}</span>
                     {t.description && <span className="block truncate text-xs text-ink-3">{t.description}</span>}
                   </button>
+                  <StepProgress steps={t.steps} compact className="w-44 max-sm:order-last max-sm:w-full"/>
                   <AssigneeStack assignees={t.assignees} max={3}/>
                   <span className="hidden text-right text-[10px] leading-tight text-ink-3 md:block">🗓 {formatStamp(t.created_at)}{t.completed_at && <><br/><span className="text-success">✅ {formatStamp(t.completed_at)}</span></>}</span>
                   {inGroup

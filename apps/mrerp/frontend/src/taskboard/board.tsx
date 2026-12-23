@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AppIcon } from '../components/AppIcon'
 import { cx } from '../ui/tw'
 import { AssigneeStack, PRIORITY_ICONS, STATUSES, formatDue, priorityInfo } from './shared'
+import { StepProgress } from './steps'
 import type { TbStatus, TbTask } from './types'
 
 /** Kanban card (work.mrecom TaskCard): priority arrow, title, description, assignees, files, comments, due label. */
@@ -18,6 +19,7 @@ export function TaskCard({ task, onClick, onDragStart, isDragging }: { task: TbT
       <p className="line-clamp-2 text-sm leading-snug font-semibold [overflow-wrap:anywhere] text-ink">{task.title}</p>
     </div>
     {task.description && <p className="mb-2.5 ml-4 line-clamp-2 text-xs text-ink-3">{task.description}</p>}
+    <StepProgress steps={task.steps} compact className="mb-2.5 ml-4"/>
     <div className="ml-4 flex items-center justify-between gap-2">
       <AssigneeStack assignees={task.assignees}/>
       <div className="ml-auto flex items-center gap-2 text-xs text-ink-3">

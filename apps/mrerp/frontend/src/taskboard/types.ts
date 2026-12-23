@@ -1,6 +1,8 @@
 // ADR-0145: Quản lý Task copied from work.mrecom.vn. Shapes follow work.mrecom's JSON (field names kept), ids are uuid
 // strings and every user id is an ERP employee uuid (see the taskboard API contract).
 
+import type { TodoStep } from './steps'
+
 export type TbStatus = 'todo' | 'in_progress' | 'review' | 'done' | 'on_hold' | 'cancelled'
 export type TbPriority = 'low' | 'normal' | 'high' | 'urgent'
 
@@ -43,6 +45,7 @@ export type TbTask = {
   group_id?: string | null
   type_id?: string | null
   custom_fields?: Record<string, unknown> | null
+  steps?: TodoStep[]
   completed_at?: string | null
   created_at: string
   updated_at?: string | null
