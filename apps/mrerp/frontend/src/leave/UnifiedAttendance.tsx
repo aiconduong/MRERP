@@ -103,7 +103,7 @@ export function UnifiedAttendance({session}:{session:Session}) {
  </>}
  const heading=mode==='upload'?(replacing?'Thay ảnh bảng công':weekly?'Đăng ảnh tuần':'Nhập Excel tháng'):mode==='preview'?(replacing?'Kiểm tra ảnh mới':'Kiểm tra bảng công'):'Bảng công'
  return <section className="tw grid min-w-0 gap-4" aria-busy={loading||busy}>
-  {mode!=='list'&&<header className="flex flex-wrap items-end justify-between gap-3"><div className="grid gap-0.5"><h2 className="text-lg font-semibold text-ink">{heading}</h2>{mode!=='list'&&<p className="text-[13px] text-ink-3">{`${teamName} · ${periodLabel}`}</p>}</div><Badge tone={mode==='preview'?'probation':'neutral'}>{mode==='preview'?'Chưa đăng':'Bước 1 / 2'}</Badge></header>}
+  {mode!=='list'&&<header className="flex flex-wrap items-end justify-between gap-3"><div className="grid gap-0.5"><h2 className="text-lg font-semibold text-ink">{heading}</h2><p className="text-[13px] text-ink-3">{`${teamName} · ${periodLabel}`}</p></div><Badge tone={mode==='preview'?'probation':'neutral'}>{mode==='preview'?'Chưa đăng':'Bước 1 / 2'}</Badge></header>}
   {error&&<Notice onClose={()=>setError('')}>{error}</Notice>}{notice&&<p role="status" className="unified-notice flex items-start gap-2 rounded-ctl border border-success/20 bg-success-transparent px-3.5 py-2.5 text-sm text-success"><span className="mt-0.5"><AppIcon name="check" size={16}/></span>{notice}</p>}
   {mode==='list'&&!weekly&&<AttendanceMonth key={month} session={session} month={month} team={team} bar={bar}/>}
   {/* A week of "Kỳ xem" (17/12/2026): ERP counts it from phone punches and approved leave, like the month sheet; HR no longer posts a picture. */}

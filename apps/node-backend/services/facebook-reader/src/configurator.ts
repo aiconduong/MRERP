@@ -146,7 +146,7 @@ export class Configuration {
   async restore(actor: string, accounts: string[], source = 'legacy') {
     if (!this.lock.try_acquire()) throw new MetaError('rate_limit', 60)
     try {
-      if ((this.rotated[actor] ?? 0) > clock.monotonic() - 60) throw new MetaError('rate_limit', 60)
+      if ((this.rotated[actor] ?? -Infinity) > clock.monotonic() - 60) throw new MetaError('rate_limit', 60)
       const previous = previous_value(source), current = token_value(source)
       if (!previous) throw new MetaError('not_configured')
       this.rotated[actor] = clock.monotonic()
@@ -200,7 +200,7 @@ export class Configuration {
       delete this.pending[nonce]
       if (!item || item.actor !== actor || item.expires <= clock.monotonic()) throw new MetaError('revision')
       if (!list_eq(accounts, item.accounts) || source !== item.source) throw new MetaError('revision')
-      if ((this.rotated[actor] ?? 0) > clock.monotonic() - 60) throw new MetaError('rate_limit', 60)
+      if ((this.rotated[actor] ?? -Infinity) > clock.monotonic() - 60) throw new MetaError('rate_limit', 60)
       if (item.revision !== this.state(source).revision) throw new MetaError('revision')
       let token: string
       try {

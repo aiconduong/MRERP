@@ -13,7 +13,7 @@ import type { Employee } from '../people_domain/models.js'
 import { audit, isIntegrityError } from '../people_domain/services.js'
 import { require_capability } from '../people_domain/views.js'
 import { GRANT_STARS_COMPANY, VIEW_REWARDS } from './capabilities.js'
-import { can_manage_funds } from './funds.js'
+import { can_manage_funds, is_fund_keeper } from './funds.js'
 import type { StarGift, StarSettings } from './models.js'
 import { ensure_mapping } from './serializers.js'
 import { _deps, star_balance } from './services.js'
@@ -232,11 +232,13 @@ export const WalletView = defineView({
     const sent = (await db.query<GiftRow>(`${GIFT_SELECT} WHERE g.sender_id = $1 ORDER BY g.created_at DESC LIMIT 50`, [me.uuid])).rows
     const received = (await db.query<GiftRow>(`${GIFT_SELECT} WHERE g.recipient_id = $1 ORDER BY g.created_at DESC LIMIT 50`, [me.uuid])).rows
     const positions = await finance_positions(me)
+    const manages_funds = await can_manage_funds(me)
     return {
       // Which money screens this person sees: payer confirms transfers; finance (accountants, HR/CEO) sees every bill.
       can_pay: positions.has('payment_accountant'),
       sees_payments: positions.size > 0 || request.user.hasPerm(GRANT_STARS_COMPANY),
-      sees_funds: await can_manage_funds(me), // ADR-0169: shows the Quỹ tab; funds/ checks again
+      sees_funds: manages_funds || await is_fund_keeper(me), // ADR-0169/0186: shows the Quỹ tab; funds/ checks again
+      manages_funds,
       wallet: { balance, held, vnd: balance * settings.vnd_per_star, monthly: settings.monthly_give, opening: settings.opening_stars, next_on: next_allowance_on(), given_this_month: used },
       // Older screens during the switch: the same one balance under the old names.
       receive: { balance, held, vnd: balance * settings.vnd_per_star },

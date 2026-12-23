@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 
 test('Background report failure and recovery keep table geometry and scroll position', async ({ page }) => {
+  test.setTimeout(90_000) // two 30-second clock runs take 25-35 seconds of real time
   let version = '1', fail = false, reads = 0, metadata = 0
   await page.setViewportSize({ width: 986, height: 892 })
   await page.clock.install()

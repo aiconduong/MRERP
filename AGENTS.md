@@ -238,4 +238,6 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 
 **Cập nhật được duyệt 23/12/2026:** [ADR-0185](docs/decisions/0185-task-steps-and-progress.md): Task có Bước 1, 2, 3…; tiến độ tự tính theo số bước đã tick (4 bước, xong 1 là 25%), hiện ở chi tiết, thẻ, Danh sách và To do; đủ 100% không tự đổi trạng thái.
 
+**Cập nhật được duyệt 23/12/2026:** [ADR-0186](docs/decisions/0186-fund-ledger.md): Quỹ có sổ thu chi, số còn lại được âm; người giữ quỹ xem quỹ và sổ của mình, không sửa. Vị trí "Sếp duyệt" (chọn ở Cài đặt Yêu cầu) quản lý mọi quỹ.
+
 **Cập nhật được duyệt 23/12/2026:** luồng làm việc mới cho ba người: nhánh task → test ở máy → `Staging` → dev.mrecom.vn → `main` → production. Production chỉ dựng từ `main` trên GitHub. Chi tiết ở [.claude/CLAUDE.md](.claude/CLAUDE.md).

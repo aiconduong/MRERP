@@ -90,7 +90,7 @@ Bằng chứng Foundation trước đây ghi 42 backend tests và hai Playwright
 
 Leave/Attendance có backend và Playwright evidence cho Staff tạo/sửa đơn → Leader duyệt → HR thấy/điều chỉnh công dự kiến có loại ngày lễ. Dashboard/Feed/Task bổ sung test audience, scope, state, recurrence và protected download. Bằng chứng giai đoạn đó ghi 87 backend tests và 6 luồng Playwright E2E; không dùng số lịch sử làm kết quả hiện tại.
 
-Workflow `.github/workflows/repository-quality.yml` chạy checker khi push vào `main`, khi có pull request và khi được kích hoạt thủ công.
+**Từ 23/12/2026:** workflow `.github/workflows/repository-quality.yml` kiểm máy chủ Node và giao diện đang chạy trên production, khi có pull request hoặc push vào `Staging` và `main`. Các lệnh Django ở trên thuộc bản cũ, chỉ còn chạy tay bằng `django-cu.yml`. Lệnh hiện hành nằm ở [CLAUDE.md](../../.claude/CLAUDE.md).
 
 Đợt [QA toàn diện ngày 07/10/2026](mrerp-qa-20261007.md) có 207 backend và 33 E2E đạt; CI bổ sung `performance_domain` và runner reset/seed từng spec, workbook giả, guard database. Xem [hướng dẫn fixture](../../apps/mrerp/frontend/e2e/fixtures/README.md) trước khi chạy. Worker/Beat phải dừng khi reset QA; diễn tập queue/restore dùng môi trường riêng. Đây là bằng chứng local, workflow GitHub chưa chạy trong đợt này và nghiệm thu vẫn do người sở hữu sản phẩm.
 

@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { atomic, currentDb, defineView, drfDateTime, validationError } from '@mrerp/core'
 import { LADDER, LATE_FINE_START, fine_for } from '../clock_domain/late_fine.js'
 import { lateCounts, vnParts } from '../clock_domain/views.js'
+import { post_fund_entry } from './fund_ledger.js'
 import { fund_manager } from './funds.js'
 
 export { LADDER, LATE_FINE_START, fine_for }
@@ -20,7 +21,7 @@ async function fined(month: string, today: string): Promise<Fined[]> {
   return (await lateCounts(month, today)).map(p => ({ ...p, fine: fine_for(p.late) })).filter(p => p.fine > 0)
     .sort((a, b) => b.fine - a.fine || num(a.employee_code) - num(b.employee_code))
 }
-const FUND = 'SELECT uuid, name FROM rewards_domain_fund WHERE takes_late_fines AND deleted_at IS NULL'
+const FUND = 'SELECT uuid, name, amount FROM rewards_domain_fund WHERE takes_late_fines AND deleted_at IS NULL'
 
 /** Adds every finished month not added yet, oldest first. Safe to call any number of times, from any process. */
 export async function post_due_late_fines(today: string = vnParts(new Date()).date): Promise<void> {
@@ -31,13 +32,17 @@ export async function post_due_late_fines(today: string = vnParts(new Date()).da
     if (done.has(month)) continue
     await atomic(async () => {
       const db = currentDb()
-      const fund = (await db.query<{ uuid: string; name: string }>(`${FUND} FOR UPDATE`)).rows[0]
+      const fund = (await db.query<{ uuid: string; name: string; amount: string | number }>(`${FUND} FOR UPDATE`)).rows[0]
       if (!fund) return // no Quỹ trà sữa right now: the month waits
       const people = await fined(month, today), total = people.reduce((sum, p) => sum + p.fine, 0)
       const put = await db.query('INSERT INTO rewards_domain_latefinepost (month, fund_id, total, people, posted_at) VALUES ($1, $2, $3, $4, now()) ON CONFLICT (month) DO NOTHING RETURNING month',
         [month, fund.uuid, total, JSON.stringify(people)])
       if (!put.rows.length) return
-      await db.query('UPDATE rewards_domain_fund SET amount = LEAST(amount + $2, $3), updated_at = now() WHERE uuid = $1', [fund.uuid, total, FUND_MAX])
+      const delta = Math.min(total, FUND_MAX - Number(fund.amount))
+      if (delta > 0) {
+        const [y, m] = month.split('-')
+        await post_fund_entry({ fund_uuid: fund.uuid, delta, kind: 'late_fines', note: `Phạt đi muộn tháng ${m}/${y}`, actor_id: null })
+      }
       await db.query(`INSERT INTO people_domain_auditevent (uuid, actor_id, action, target_type, target_uuid, changes, correlation_id, created_at)
         VALUES ($1, NULL, 'rewards.fund.late_fines_added', 'RewardFund', $2, $3, $4, now())`,
         [randomUUID(), fund.uuid, JSON.stringify({ month, total, people: people.length }), randomUUID()])
