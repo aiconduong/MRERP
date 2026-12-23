@@ -93,6 +93,12 @@ export const clockApi = {
 // ---------------------------------------------------------------- device id, soft fingerprint, WebAuthn (as work.mrecom)
 export const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent)
 export const isMobile = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+/** The page is open inside another app (Zalo, Messenger...) instead of Safari/Chrome or the home-screen icon: no key can be made there. */
+export const inAppBrowser = () => {
+  const ua = navigator.userAgent
+  if (/Zalo|FBAN|FBAV|FB_IAB|Instagram|Line\//i.test(ua)) return true
+  return isIos() ? !(navigator as any).standalone && !/Safari\//.test(ua) : /Android.*; wv\)/.test(ua)
+}
 /** Phone model for the device name (Android Chrome gives it, e.g. "SM-A125F"; iPhone does not). Read once. */
 let model: string | undefined
 export async function phoneModel(): Promise<string | undefined> {
@@ -102,7 +108,7 @@ export async function phoneModel(): Promise<string | undefined> {
 }
 /** How the phone unlocks its key, in words. */
 export const methodText = (m: string | null) => (m === 'ios' ? 'Face ID / Touch ID / mật mã' : m === 'android' ? 'Vân tay / mã hình / PIN' : 'Khoá màn hình')
-/** false = the phone reports no screen lock at all (no fingerprint, face, pattern, PIN or password): no key can be made. */
+/** false = the browser says it cannot use a screen lock. Not proof that the phone has none: a phone with Face ID on got it too (22/12/2026). */
 export async function hasScreenLock(): Promise<boolean> {
   try { return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable() } catch { return true }
 }
