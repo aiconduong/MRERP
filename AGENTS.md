@@ -237,3 +237,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 23/12/2026:** [ADR-0184](docs/decisions/0184-phone-push-notifications.md): thông báo ERP hiện ngoài màn hình khoá điện thoại (Web Push); mỗi người tự bấm Bật một lần và chọn loại ở Cài đặt; đăng xuất hoặc đổi mật khẩu thì máy thôi nhận.
 
 **Cập nhật được duyệt 23/12/2026:** [ADR-0185](docs/decisions/0185-task-steps-and-progress.md): Task có Bước 1, 2, 3…; tiến độ tự tính theo số bước đã tick (4 bước, xong 1 là 25%), hiện ở chi tiết, thẻ, Danh sách và To do; đủ 100% không tự đổi trạng thái.
+
+**Cập nhật được duyệt 23/12/2026:** [ADR-0186](docs/decisions/0186-fund-ledger.md): Quỹ có sổ thu chi, số còn lại được âm; người giữ quỹ xem quỹ và sổ của mình, không sửa. Vị trí "Sếp duyệt" (chọn ở Cài đặt Yêu cầu) quản lý mọi quỹ.
