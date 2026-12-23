@@ -249,7 +249,7 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0178 — Chức danh Tech và quyền cấp riêng cho từng người](0178-personal-permission-grants-and-tech-title.md) — Accepted 22/12; bổ sung chức danh Tech cho Team EDU và bảng `people_domain_permissiongrant` (thay một phần ADR-0161).
 - [ADR-0181: Màn hình khi mở app](0181-start-screen.md) — Accepted 22/12/2026.
 - [ADR-0182 — Team không có Leader thì Trưởng nhóm duyệt đơn](0182-captain-decides-when-team-has-no-leader.md)
-- [ADR-0184: Task có các bước, tiến độ tự tính](0184-task-steps-and-progress.md)
+- [ADR-0185: Task có các bước, tiến độ tự tính](0185-task-steps-and-progress.md)
 - [ADR-0171 — Tiền phạt đi muộn tự cộng vào Quỹ trà sữa](0171-late-fines-into-milk-tea-fund.md) — Accepted 19/12 (lần 1–2 không phạt, lần 3 là 80.000đ, mỗi lần sau gấp đôi tới lần 10; tự cộng ngày 1 tháng sau, chỉ vào Quỹ trà sữa; thêm sẵn Quỹ sinh nhật và Quỹ du lịch 0đ).
 - [ADR-0140 — Chuyển backend ERP và CRM sang Node.js](0140-backend-nodejs.md) — Accepted 05/12 (Node 22 + TypeScript, Fastify, Drizzle, BullMQ; giữ nguyên API; lên prod từng đợt sau khi so khớp; tạm dừng tính năng mới).
 - [ADR-0143 — Node.js chạy với dữ liệu bắt đầu lại](0143-node-fresh-data-start.md) — Accepted 07/12 (nguồn prod, giữ bảng; chép nhân sự, Team, cấu hình CRM; tải lại CRM tháng 12; còn lại bắt đầu trống; lên prod một lần).
