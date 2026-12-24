@@ -6,7 +6,7 @@
 - Related source of truth: `docs/02-yeu-cau-san-pham.md`, `apps/node-backend/packages/erp/src/feedback_domain/views.ts`
 - Related open decision: `Không có`
 - Supersedes: `Không có`
-- Superseded by: `Không có`
+- Superseded by: `[ADR-0190](0190-feedback-handler-cannot-close.md) (một phần: đóng/mở lại và bước Đã xong)`
 - Status rationale: `Chủ sản phẩm đã duyệt phương án chia 3 đợt ngày 22/12/2026.`
 
 ## Context
