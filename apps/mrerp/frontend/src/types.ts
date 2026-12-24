@@ -303,6 +303,19 @@ export type FeedPost = {
   can_edit: boolean
   edited_at: string | null
   created_at: string
+  /** ADR-0195: set when the post was written on someone's wall; such a post is not on Bảng tin. */
+  wall_owner?: { uuid: string; name: string; code: string } | null
+}
+
+// ADR-0195: a person's wall. Only what every working employee may see: no phone, e-mail or bank details.
+export type Wall = {
+  person: { uuid: string; employee_code: string; display_name: string; job_title: string; team_name: string | null; joined_on: string | null; /** received this year; null when the viewer may not see rewards */ stars: number | null; working: boolean; birthday: { day: number; month: number } | null }
+  is_me: boolean
+  can_write: boolean
+  can_message: boolean
+  /** wall: written on this wall by anyone; own: the person's Bảng tin posts this viewer may see; wishes: written by others today (birthday). */
+  counts: { wall: number; own: number; wishes: number }
+  teammates: { uuid: string; employee_code: string; display_name: string; job_title: string }[]
 }
 
 // User 03/12/2026 (ADR-0131): Bảng tin side column. Birthdays carry day/month only.

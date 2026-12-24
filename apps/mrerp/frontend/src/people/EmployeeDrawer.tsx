@@ -12,7 +12,9 @@ import { alert, badge, btn, card, cx, field } from '../ui/tw'
 import { Avatar, Button, Segmented } from '../ui/kit'
 import { avatarApi, useAvatarPhoto } from '../ui/avatarPhotos'
 
-export function EmployeeDrawer({ employee, teams, teamMarket = {}, canEdit, canPromote, canManageMembership, onClose, onChanged }: {
+export function EmployeeDrawer({ employee, teams, teamMarket = {}, canEdit, canPromote, canManageMembership, onOpenWall, onClose, onChanged }: {
+  /** ADR-0195: opens this person's wall. */
+  onOpenWall?: () => void
   employee: Employee
   teams: Team[]
   /** Team uuid → the market most of its people work in (fills the second Team's market). */
@@ -140,6 +142,7 @@ export function EmployeeDrawer({ employee, teams, teamMarket = {}, canEdit, canP
           </div>
           {canSeeCareer && <div className="max-sm:w-full"><Segmented label="Các phần của hồ sơ" value={tab} onChange={setTab} options={[['profile', 'Hồ sơ', 'people'], ['career', 'Nhật ký sự nghiệp', 'progress']] as const}/></div>}
           <button ref={closeButtonRef} className={cx(btn.icon, 'absolute top-3 right-3 bg-surface/80 backdrop-blur')} aria-label="Đóng hồ sơ" onClick={onClose}><AppIcon name="close" size={16}/></button>
+          {onOpenWall && <Button size="sm" icon="feed" onClick={onOpenWall}>Trang cá nhân</Button>}
           {contact && photo && photoReason === null && <Button size="sm" onClick={() => setPhotoReason('')}>Gỡ ảnh đại diện</Button>}
           {photoReason !== null && <form className="flex w-full flex-wrap items-center gap-2" onSubmit={(event) => { event.preventDefault(); void run(async () => { await avatarApi.takeDown(employee.uuid, photoReason); setPhotoReason(null) }, 'Đã gỡ ảnh đại diện.') }}>
             <input autoFocus className={cx(I, 'min-w-0 flex-1')} aria-label="Lý do gỡ ảnh" placeholder="Lý do gỡ ảnh, nhân sự sẽ thấy" maxLength={200} value={photoReason} onChange={(event) => setPhotoReason(event.target.value)}/>

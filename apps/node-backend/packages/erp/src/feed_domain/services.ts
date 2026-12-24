@@ -10,6 +10,13 @@ import { audit } from '../people_domain/services.js'
 import { can_moderate } from './access.js'
 import { type Comment, type Post, type PostReaction, type CommentReaction, get_post, set_audience } from './models.js'
 
+/** employment_status values of people still working. */
+export const WORKING = ['probation', 'official']
+
+/** Where a notification about this post opens: the wall it is on (ADR-0195), else Bảng tin. */
+export const post_target = (post: Pick<Post, 'uuid' | 'wall_owner_id'>) =>
+  post.wall_owner_id ? { target_type: 'wall', target_uuid: post.wall_owner_id } : { target_type: 'post', target_uuid: post.uuid }
+
 /** Python str.strip() */
 export const py_strip = (s: string) => s.replace(/^[\s\x1c-\x1f\x85]+|[\s\x1c-\x1f\x85]+$/gu, '')
 const pyHead = (s: string, n: number) => Array.from(s).slice(0, n).join('')
@@ -51,7 +58,7 @@ export async function models_q_direct_or_team(post: Pick<Post, 'uuid'>): Promise
 
 export async function create_post(o: {
   actor: RequestUser; content?: string; company_scope: boolean; employee_uuids: unknown[]; team_uuids: unknown[]; is_official: boolean
-  uploads?: UploadedFile[]; shared_from?: Post | null
+  uploads?: UploadedFile[]; shared_from?: Post | null; wall_owner_uuid?: string | null
 }): Promise<Post> {
   const uploads = o.uploads ?? []
   const shared_from = o.shared_from ?? null
@@ -59,6 +66,16 @@ export async function create_post(o: {
   const actor_employee = await require_employee_profile(actor as any)
   if (o.content === undefined) throw new TypeError("create_post() missing 1 required keyword-only argument: 'content'")
   const { company_scope, employee_uuids, team_uuids, is_official } = o
+  // ADR-0195: a post on someone's wall is open to every colleague, never official, shared or narrowed.
+  let wall_owner: Employee | null = null
+  if (o.wall_owner_uuid) {
+    if (!company_scope || employee_uuids.length || team_uuids.length || is_official || shared_from) {
+      throw validationError({ wall: 'Bài trên trang cá nhân không chọn người nhận, không là thông báo chính thức và không là bài chia sẻ.' })
+    }
+    wall_owner = (await currentDb().query<Employee>('SELECT * FROM people_domain_employee WHERE uuid = $1', [o.wall_owner_uuid])).rows[0] ?? null
+    if (!wall_owner) throw validationError({ wall_owner_uuid: 'Không tìm thấy trang cá nhân này.' })
+    if (!WORKING.includes(wall_owner.employment_status)) throw validationError({ wall_owner_uuid: 'Người này không còn làm việc nên không viết lên trang được.' })
+  }
   if (company_scope && (employee_uuids.length || team_uuids.length)) {
     throw validationError({ audience: 'Phạm vi toàn công ty không kết hợp với người hoặc Team.' })
   }
@@ -90,9 +107,9 @@ export async function create_post(o: {
       const at = now()
       const created = (await currentDb().query<Post>(
         `INSERT INTO feed_domain_post (created_at, updated_at, uuid, content, company_scope, is_official, deleted_at, deletion_mode, author_id,
-           deleted_by_id, shared_from_id, edited_at, pinned_at, pinned_by_id)
-         VALUES ($1, $1, $2, $3, $4, $5, NULL, '', $6, NULL, $7, NULL, NULL, NULL) RETURNING *`,
-        [at, randomUUID(), py_strip(o.content!), company_scope, is_official, actor_employee.uuid, shared_from?.uuid ?? null])).rows[0]
+           deleted_by_id, shared_from_id, edited_at, pinned_at, pinned_by_id, wall_owner_id)
+         VALUES ($1, $1, $2, $3, $4, $5, NULL, '', $6, NULL, $7, NULL, NULL, NULL, $8) RETURNING *`,
+        [at, randomUUID(), py_strip(o.content!), company_scope, is_official, actor_employee.uuid, shared_from?.uuid ?? null, wall_owner?.uuid ?? null])).rows[0]
       await set_audience(created, employees, teams)
       for (const uploaded_file of uploads) {
         const metadata = await save_upload(uploaded_file, 'feed')
@@ -105,10 +122,18 @@ export async function create_post(o: {
       }
       await audit({
         actor, action: 'feed.post.created', target: created, target_type: 'Post',
-        changes: { company_scope, employee_count: employees.length, team_count: teams.length, official: is_official, attachment_count: uploads.length, shared: !!shared_from },
+        changes: { company_scope, employee_count: employees.length, team_count: teams.length, official: is_official, attachment_count: uploads.length, shared: !!shared_from, ...(wall_owner ? { wall_owner_uuid: wall_owner.uuid } : {}) },
       })
       return created
     })
+    if (wall_owner && wall_owner.uuid !== actor_employee.uuid) {
+      await notify({
+        recipient: { uuid: wall_owner.uuid }, kind: Kind.FEED,
+        title: `${actor_employee.display_name || actor_employee.employee_code} đã viết lên trang của bạn`,
+        body: pyHead(post.content, 180) || 'Bài viết có file đính kèm', ...post_target(post),
+        deduplication_key: `feed-wall:${post.uuid}`,
+      })
+    }
     if (!company_scope) {
       await notify_many({
         recipients: _audience_recipients(post),
@@ -150,6 +175,7 @@ export async function share_post(o: {
 }): Promise<Post> {
   const canonical = (o.original.shared_from_id ? await get_post(o.original.shared_from_id) : null) ?? o.original
   if (canonical.deleted_at) throw validationError({ post: 'Nội dung gốc không còn khả dụng.' })
+  if (canonical.wall_owner_id || o.original.wall_owner_id) throw validationError({ post: 'Bài trên trang cá nhân không chia sẻ được.' })
   await _validate_share_subset(canonical, { company_scope: o.company_scope, employee_uuids: o.employee_uuids, team_uuids: o.team_uuids })
   const post = await create_post({
     actor: o.actor, content: o.content, company_scope: o.company_scope, employee_uuids: o.employee_uuids, team_uuids: o.team_uuids,
@@ -182,8 +208,15 @@ export async function add_comment(o: { actor: RequestUser; post: Post; content: 
   const recipient = parent ? parent.author_id : post.author_id
   if (recipient !== actorEmployee.uuid) {
     await notify({
-      recipient: { uuid: recipient }, kind: Kind.FEED, title: 'Có phản hồi mới trên Bảng tin', body: pyHead(comment.content, 180),
-      target_type: 'post', target_uuid: post.uuid, deduplication_key: `feed-comment:${comment.uuid}:${recipient}`,
+      recipient: { uuid: recipient }, kind: Kind.FEED, title: post.wall_owner_id ? 'Có phản hồi mới trên trang cá nhân' : 'Có phản hồi mới trên Bảng tin', body: pyHead(comment.content, 180),
+      ...post_target(post), deduplication_key: `feed-comment:${comment.uuid}:${recipient}`,
+    })
+  }
+  // ADR-0195: the owner of the wall also hears about comments under what others wrote there.
+  if (post.wall_owner_id && post.wall_owner_id !== actorEmployee.uuid && post.wall_owner_id !== recipient) {
+    await notify({
+      recipient: { uuid: post.wall_owner_id }, kind: Kind.FEED, title: 'Có bình luận mới trên trang của bạn', body: pyHead(comment.content, 180),
+      ...post_target(post), deduplication_key: `feed-comment:${comment.uuid}:${post.wall_owner_id}`,
     })
   }
   return comment
@@ -195,12 +228,15 @@ export async function soft_delete<T extends Post | Comment>(o: { actor: RequestU
   const { actor, instance } = o
   const actorEmployee = await require_employee_profile(actor as any)
   const own_content = instance.author_id === actorEmployee.uuid
-  if (!own_content && !can_moderate(actor)) throw permissionDenied('Bạn chỉ được xóa nội dung của mình.')
-  if (instance.deleted_at) return instance
   const post = isPost(instance)
+  // ADR-0195: the owner of a wall removes anything on it, posts and the comments under them.
+  const wall_owner_id = post ? instance.wall_owner_id : (await get_post(instance.post_id))?.wall_owner_id ?? null
+  const my_wall = !!wall_owner_id && wall_owner_id === actorEmployee.uuid
+  if (!own_content && !my_wall && !can_moderate(actor)) throw permissionDenied('Bạn chỉ được xóa nội dung của mình.')
+  if (instance.deleted_at) return instance
   const table = post ? 'feed_domain_post' : 'feed_domain_comment'
   const at = now()
-  const mode = own_content ? 'author' : 'moderation'
+  const mode = own_content ? 'author' : my_wall && !can_moderate(actor) ? 'wall_owner' : 'moderation'
   const updated = (await currentDb().query<T>(
     `UPDATE ${table} SET deleted_at = $1, deleted_by_id = $2, deletion_mode = $3, updated_at = $1 WHERE uuid = $4 RETURNING *`,
     [at, actor.id, mode, instance.uuid])).rows[0]
@@ -230,10 +266,10 @@ export async function set_reaction(o: { actor: RequestUser; target: Post | Comme
       [at, randomUUID(), kind, actorEmployee.uuid, target.uuid])).rows[0]
   })
   if (target.author_id !== actorEmployee.uuid) {
-    const postUuid = post ? target.uuid : (target as Comment).post_id
+    const onPost = post ? target : (await get_post((target as Comment).post_id)) ?? { uuid: (target as Comment).post_id, wall_owner_id: null }
     await notify({
       recipient: { uuid: target.author_id }, kind: Kind.FEED, title: 'Có cảm xúc mới trên nội dung của bạn', body: kind,
-      target_type: 'post', target_uuid: postUuid,
+      ...post_target(onPost),
       deduplication_key: `feed-reaction:${post ? 'Post' : 'Comment'}:${target.uuid}:${actorEmployee.uuid}`,
     })
   }
@@ -251,6 +287,7 @@ export async function set_pinned(o: { actor: RequestUser; post: Post; pinned: bo
     const post = (await db.query<Post>('SELECT * FROM feed_domain_post WHERE uuid = $1 FOR UPDATE', [o.post.uuid])).rows[0]
     if (!post) throw new Error('Post matching query does not exist.')
     if (pinned === (post.pinned_at !== null)) return post
+    if (pinned && post.wall_owner_id) throw validationError({ pin: 'Bài trên trang cá nhân không ghim lên Bảng tin được.' })
     if (pinned) {
       const count = (await db.query<{ n: number }>('SELECT count(*)::int AS n FROM feed_domain_post WHERE pinned_at IS NOT NULL AND deleted_at IS NULL')).rows[0].n
       if (count >= MAX_PINNED) throw validationError({ pin: `Đã ghim đủ ${MAX_PINNED} bài. Bỏ ghim một bài trước.` })

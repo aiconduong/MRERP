@@ -20,7 +20,7 @@ type SortKey = 'name' | 'joined' | 'status'
 // User 03/12/2026 (ADR-0129, phương án C): Nhân sự keeps "Danh bạ" (grouped by Team) and "Sơ đồ tổ chức" (a tree:
 // CEO → Team → people). The old "Team" tab moved into the chart, "Nhật ký" was removed, the profile opens as a dialog.
 // Everyone sees what the server returns for their account; a Staff gets only their own Team.
-export function PeopleWorkspace({ session }: { session: Session }) {
+export function PeopleWorkspace({ session, onOpenWall }: { session: Session; /** ADR-0195 */ onOpenWall?: (who: string) => void }) {
   const capabilities = useMemo(() => new Set(session.capabilities ?? []), [session.capabilities])
   const canCreate = capabilities.has('people_domain.add_employee')
   const canEdit = capabilities.has('people_domain.change_employee')
@@ -250,6 +250,6 @@ export function PeopleWorkspace({ session }: { session: Session }) {
     </div>
 
     {showCreate && <CreateEmployeeModal teams={teams} onClose={() => setShowCreate(false)} onCreated={async (employee) => { setShowCreate(false); await load(); setSelected(employee); toast('Đã tạo hồ sơ nhân sự.') }} />}
-    {selected && <EmployeeDrawer key={`${selected.uuid}:${revision}`} employee={selected} teams={teams} teamMarket={teamMarkets(employees)} canEdit={canEdit} canPromote={canPromote} canManageMembership={canManageMembership} onClose={closeEmployee} onChanged={async () => { const turn = ++opening.current; const refreshed = await api.employee(selected.uuid); if (turn === opening.current) setSelected(refreshed); await load() }} />}
+    {selected && <EmployeeDrawer key={`${selected.uuid}:${revision}`} employee={selected} teams={teams} teamMarket={teamMarkets(employees)} canEdit={canEdit} canPromote={canPromote} canManageMembership={canManageMembership} onOpenWall={onOpenWall && selected.employee_code ? () => { closeEmployee(); onOpenWall(selected.uuid) } : undefined} onClose={closeEmployee} onChanged={async () => { const turn = ++opening.current; const refreshed = await api.employee(selected.uuid); if (turn === opening.current) setSelected(refreshed); await load() }} />}
   </section>
 }

@@ -8,7 +8,7 @@ import { useAvatarPhoto } from '../ui/avatarPhotos'
 const initials = (name?: string) => { const words = (name || 'MR').trim().split(/\s+/); return ((words[0]?.[0] ?? '') + (words.length > 1 ? words[words.length - 1][0] : words[0]?.[1] ?? '')).toUpperCase() }
 
 /** User 03/12/2026: the avatar opens "Hồ sơ của tôi", "Cài đặt cá nhân" and "Đăng xuất" (the gear keeps only the theme). */
-export function UserMenu({ uuid, name, code, onOpenProfile, onOpenSettings, onLogout }: { uuid?: string; name?: string; code?: string; onOpenProfile: () => void; onOpenSettings: () => void; onLogout: () => void }) {
+export function UserMenu({ uuid, name, code, onOpenWall, onOpenProfile, onOpenSettings, onLogout }: { uuid?: string; name?: string; code?: string; /** ADR-0195: my own wall */ onOpenWall?: () => void; onOpenProfile: () => void; onOpenSettings: () => void; onLogout: () => void }) {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const photo = useAvatarPhoto(uuid)
@@ -34,6 +34,7 @@ export function UserMenu({ uuid, name, code, onOpenProfile, onOpenSettings, onLo
         <span className="grid min-w-0 leading-tight"><b className="truncate text-sm font-semibold text-ink">{name}</b><small className="truncate text-xs text-ink-3">{code}</small></span>
       </div>
       <hr className="mx-1 mb-1 border-0 border-t border-line"/>
+      {onOpenWall && <button role="menuitem" className={menuItem} onClick={() => { setOpen(false); onOpenWall() }}><span className="text-ink-3"><AppIcon name="feed" size={16}/></span><span><strong className="font-medium">Trang cá nhân</strong></span></button>}
       <button role="menuitem" className={menuItem} onClick={() => { setOpen(false); onOpenProfile() }}><span className="text-ink-3"><AppIcon name="profile" size={16}/></span><span><strong className="font-medium">Hồ sơ của tôi</strong></span></button>
       <button role="menuitem" className={menuItem} onClick={() => { setOpen(false); onOpenSettings() }}><span className="text-ink-3"><AppIcon name="settings" size={16}/></span><span><strong className="font-medium">Cài đặt cá nhân</strong></span></button>
       <hr className="mx-1 my-1 border-0 border-t border-line"/>

@@ -277,3 +277,4 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 
 - [ADR-0079 — Phạm vi lịch sử CRM và hàng chờ theo ngày](0079-crm-history-window-review-days.md) — Accepted; phần hàng chờ theo ngày thay bởi ADR-0086.
 - [ADR-0193 — Ô chọn kiểu shadcn (Radix Select)](0193-shadcn-style-select.md) — Accepted 24/12/2026 (thay dần theo đợt; đợt 1 ở component `Dropdown` và màn Góp ý).
+- [ADR-0195 — Trang cá nhân (wall)](0195-personal-wall.md) — Accepted 24/12/2026 (bấm tên mở trang; bài viết lên trang không lên Bảng tin; chúc sinh nhật lên trang người đó; nút Nhắn tin).
