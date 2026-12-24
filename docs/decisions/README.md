@@ -279,3 +279,4 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0193 — Ô chọn kiểu shadcn (Radix Select)](0193-shadcn-style-select.md) — Accepted 24/12/2026 (thay dần theo đợt; đợt 1 ở component `Dropdown` và màn Góp ý).
 - [ADR-0195 — Trang cá nhân (wall)](0195-personal-wall.md) — Accepted 24/12/2026 (bấm tên mở trang; bài viết lên trang không lên Bảng tin; chúc sinh nhật lên trang người đó; nút Nhắn tin).
 - [ADR-0196 — Tin nhắn có cảm xúc, nhãn dán, chuyển tiếp và xóa ở phía mình](0196-chat-reactions-stickers-forward.md) — Accepted 24/12/2026 (menu trên từng tin; 6 cảm xúc, 24 nhãn dán có sẵn; chuyển tiếp tới tối đa 10 nơi; xóa chỉ ở phía mình).
+- [ADR-0198 — Cài đặt nhóm, nhắc tên và xem ảnh trong Tin nhắn](0198-chat-group-settings-mentions-photo-viewer.md) — Accepted 24/12/2026 (tên, ảnh, thành viên, màu, hình nền, kiểu chữ; xóa lịch sử phía mình, giải tán nhóm; @ có thông báo riêng; xem ảnh toàn màn hình).

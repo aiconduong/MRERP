@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-type IconName = 'smile' | 'copy' | 'sticker' | 'trend' | 'snow' | 'blossom' | 'monitor' | 'search' | 'folder' | 'edit' | 'home' | 'progress' | 'profile' | 'people' | 'leave' | 'admin' | 'feed' | 'tasks' | 'bell' | 'repeat' | 'check' | 'paperclip' | 'comment' | 'share' | 'trash' | 'plus' | 'calendar' | 'goal' | 'close' | 'lock' | 'settings' | 'sun' | 'moon' | 'logout' | 'recruitment' | 'documents' | 'rewards' | 'external' | 'requests' | 'archive' | 'upload' | 'download' | 'zoom' | 'chevronLeft' | 'chevronRight' | 'coins' | 'receipt' | 'signature' | 'more' | 'returned' | 'plug' | 'menu' | 'building' | 'chart' | 'kanban' | 'shield' | 'selector' | 'thumb' | 'pin' | 'cake' | 'sparkle' | 'star' | 'note' | 'send'
+type IconName = 'rotate' | 'smile' | 'copy' | 'sticker' | 'trend' | 'snow' | 'blossom' | 'monitor' | 'search' | 'folder' | 'edit' | 'home' | 'progress' | 'profile' | 'people' | 'leave' | 'admin' | 'feed' | 'tasks' | 'bell' | 'repeat' | 'check' | 'paperclip' | 'comment' | 'share' | 'trash' | 'plus' | 'calendar' | 'goal' | 'close' | 'lock' | 'settings' | 'sun' | 'moon' | 'logout' | 'recruitment' | 'documents' | 'rewards' | 'external' | 'requests' | 'archive' | 'upload' | 'download' | 'zoom' | 'chevronLeft' | 'chevronRight' | 'coins' | 'receipt' | 'signature' | 'more' | 'returned' | 'plug' | 'menu' | 'building' | 'chart' | 'kanban' | 'shield' | 'selector' | 'thumb' | 'pin' | 'cake' | 'sparkle' | 'star' | 'note' | 'send'
 
 const paths: Record<IconName, ReactNode> = {
   search: <><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></>,
@@ -64,6 +64,7 @@ const paths: Record<IconName, ReactNode> = {
   kanban: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m6-16v16"/></>,
   shield: <><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="M10 12h4v3h-4zm.5 0v-1.5a1.5 1.5 0 0 1 3 0V12"/></>,
   selector: <path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>,
+  rotate: <><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 3.5V8h-4.5"/></>,
   smile: <><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/></>,
   copy: <><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></>,
   sticker: <><path d="M20 12.5V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h5.5z"/><path d="M20 12.5h-4.5a3 3 0 0 0-3 3V20"/><path d="M8.5 10h.01M13 10h.01"/></>,

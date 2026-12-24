@@ -261,3 +261,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 24/12/2026:** [ADR-0195](docs/decisions/0195-personal-wall.md): mỗi nhân sự có Trang cá nhân (bấm tên hoặc ảnh để mở); bài viết lên trang chỉ hiện ở trang đó, không lên Bảng tin; "Chúc mừng sinh nhật" lên trang người đó; nút Nhắn tin mở tin riêng; không hiện SĐT, email, ngân hàng.
 
 **Cập nhật được duyệt 24/12/2026:** [ADR-0196](docs/decisions/0196-chat-reactions-stickers-forward.md): Tin nhắn có menu trên từng tin (6 cảm xúc, Trả lời, Chuyển tiếp tới tối đa 10 nơi, Sao chép, Thu hồi, Xóa ở phía tôi) và 24 nhãn dán có sẵn; xóa chỉ ở phía mình, thu hồi vẫn 15 phút.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0198](docs/decisions/0198-chat-group-settings-mentions-photo-viewer.md): Tin nhắn có Cài đặt nhóm (người lập nhóm đổi tên, ảnh, thêm/mời ra; màu, hình nền, kiểu chữ chung cho cả cuộc trò chuyện; nhóm Team do Leader đổi giao diện), xóa lịch sử ở phía mình, giải tán nhóm, nhắc tên bằng @ có thông báo riêng và khung xem ảnh.

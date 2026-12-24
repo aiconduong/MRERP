@@ -11,8 +11,11 @@ export type ChatFile = { name: string; kind: 'image' | 'file'; url: string; size
 export type Draft = { file: File; name: string; kind: 'image' | 'file'; url: string; size: number }
 /** One feeling on a message: how many gave it, whether I did, and who (for the hover text). */
 export type Reaction = { emoji: string; count: number; mine: boolean; names: string[] }
-export type ChatMessage = { id: number; sender: ChatPerson; mine: boolean; text: string; at: string; reply_to: { id: number; name: string; text: string } | null; files: ChatFile[]; edited: boolean; recalled: boolean; can_recall: boolean; sticker: string; forwarded: boolean; reactions: Reaction[] }
-export type Conversation = { id: string; kind: ChatKind; name: string; peer: ChatPerson | null; members_count: number; last: { text: string; at: string; sender: string; mine: boolean } | null; unread: number; muted: boolean; stamp: string }
+export type ChatMessage = { id: number; sender: ChatPerson; mine: boolean; text: string; at: string; reply_to: { id: number; name: string; text: string } | null; files: ChatFile[]; edited: boolean; recalled: boolean; can_recall: boolean; sticker: string; forwarded: boolean; reactions: Reaction[]; system: boolean; mentions: { code: string; name: string; me: boolean }[] }
+export type Conversation = { id: string; kind: ChatKind; name: string; peer: ChatPerson | null; members_count: number; last: { text: string; at: string; sender: string; mine: boolean } | null; unread: number; muted: boolean; stamp: string;
+  /** Someone named me with @ in what I have not read. */ mentioned: boolean
+  role: 'owner' | 'member'; can_manage: boolean; can_style: boolean; can_leave: boolean; logo: string; color: string; wallpaper: string; font: string }
+export type Look = Pick<Conversation, 'color' | 'wallpaper' | 'font'>
 export type Thread = { messages: ChatMessage[]; has_more: boolean }
 
 export const MAX_FILE = 10 * 1024 * 1024
@@ -33,11 +36,12 @@ const B = '/api/v1/chat/'
 export const chatApi = {
   conversations: () => request<Conversation[]>(`${B}conversations/`),
   thread: (id: string, before?: number) => request<Thread>(`${B}conversations/${id}/messages/${before ? `?before=${before}` : ''}`),
-  send: (id: string, body: { text: string; reply_to: number | null; files: File[] }) => {
-    if (!body.files.length) return request<ChatMessage>(`${B}conversations/${id}/messages/`, { method: 'POST', body: JSON.stringify({ text: body.text, reply_to: body.reply_to }) })
+  send: (id: string, body: { text: string; reply_to: number | null; files: File[]; mentions: string[] }) => {
+    if (!body.files.length) return request<ChatMessage>(`${B}conversations/${id}/messages/`, { method: 'POST', body: JSON.stringify({ text: body.text, reply_to: body.reply_to, mentions: body.mentions }) })
     const form = new FormData()
     form.append('text', body.text)
     if (body.reply_to) form.append('reply_to', String(body.reply_to))
+    if (body.mentions.length) form.append('mentions', body.mentions.join(','))
     for (const file of body.files) form.append('attachments', file, file.name)
     return request<ChatMessage>(`${B}conversations/${id}/messages/`, { method: 'POST', body: form })
   },
@@ -51,6 +55,16 @@ export const chatApi = {
   read: (id: string) => request<unknown>(`${B}conversations/${id}/read/`, { method: 'POST' }),
   mute: (id: string, muted: boolean) => request<Conversation>(`${B}conversations/${id}/mute/`, { method: 'POST', body: JSON.stringify({ muted }) }),
   members: (id: string) => request<ChatMember[]>(`${B}conversations/${id}/members/`),
+  addMembers: (id: string, codes: string[]) => request<ChatMember[]>(`${B}conversations/${id}/members/`, { method: 'POST', body: JSON.stringify({ member_codes: codes }) }),
+  removeMember: (id: string, code: string) => request<ChatMember[]>(`${B}conversations/${id}/members/remove/`, { method: 'POST', body: JSON.stringify({ code }) }),
+  /** ADR-0198: name and picture (group manager), looks (shared by everyone in the conversation). */
+  settings: (id: string, body: { name?: string; remove_logo?: boolean } & Partial<Look>) => request<Conversation>(`${B}conversations/${id}/settings/`, { method: 'POST', body: JSON.stringify(body) }),
+  logo: (id: string, file: File) => { const form = new FormData(); form.append('logo', file, file.name); return request<Conversation>(`${B}conversations/${id}/settings/`, { method: 'POST', body: form }) },
+  /** Gone from my screen only. */
+  clear: (id: string) => request<unknown>(`${B}conversations/${id}/clear/`, { method: 'POST' }),
+  leave: (id: string) => request<unknown>(`${B}conversations/${id}/leave/`, { method: 'POST' }),
+  /** Gone for everyone, for good. */
+  disband: (id: string) => request<unknown>(`${B}conversations/${id}/disband/`, { method: 'POST' }),
   people: () => request<ChatPerson[]>(`${B}people/`),
   open: (codes: string[], name: string) => request<Conversation>(`${B}conversations/`, { method: 'POST', body: JSON.stringify({ member_codes: codes, name }) }),
 }
@@ -72,4 +86,13 @@ export async function shrink(file: File): Promise<File> {
     const blob = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/jpeg', 0.85))
     return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file
   } catch { return file }
+}
+/** A group picture is a small square: the middle of what was picked, 256 px. */
+export async function squareLogo(file: File): Promise<File> {
+  const picture = await createImageBitmap(file), side = Math.min(picture.width, picture.height), canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 256
+  canvas.getContext('2d')!.drawImage(picture, (picture.width - side) / 2, (picture.height - side) / 2, side, side, 0, 0, 256, 256); picture.close()
+  const blob = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/png'))
+  if (!blob) throw new Error('Không đọc được ảnh này.')
+  return new File([blob], 'nhom.png', { type: 'image/png' })
 }
