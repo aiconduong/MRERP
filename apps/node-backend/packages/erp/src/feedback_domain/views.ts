@@ -137,6 +137,7 @@ function canPerform(action: Action, issue: { status: string; author_id: string }
   if (action === 'approve' || action === 'reject') return canReview
   if (action === 'start' || action === 'done') return canHandle
   const authorPending = issue.author_id === actorId && issue.status === 'pending'
+  if (action === 'close') return authorPending || (canReview && issue.status === 'done')
   return authorPending || canReview
 }
 
@@ -145,7 +146,7 @@ function stateAllows(action: Action, issue: { status: string; closed_at: string 
   if (action === 'approve' || action === 'reject') return issue.status === 'pending' && !closed
   if (action === 'start') return issue.status === 'approved' && !closed
   if (action === 'done') return issue.status === 'in_progress' && !closed
-  if (action === 'close') return !closed
+  if (action === 'close') return !closed && (issue.status === 'pending' || issue.status === 'done')
   return closed || issue.status === 'done'
 }
 
@@ -452,7 +453,7 @@ async function issue_action(ctx: Ctx) {
 
   const canReview = ctx.user.hasPerm(REVIEW_FEEDBACK)
   const canHandle = ctx.user.hasPerm(HANDLE_FEEDBACK)
-  let issueInfo!: { uuid: string; number: number; title: string; author_id: string }
+  let issueInfo!: { uuid: string; number: number; title: string; status: string; author_id: string; closed_at: string | null }
 
   await atomic(async () => {
     const issue = (await db().query<{ uuid: string; number: number; title: string; status: string; author_id: string; closed_at: string | null }>(
@@ -490,15 +491,16 @@ async function issue_action(ctx: Ctx) {
     )
   })
 
+  const isDoneReopen = action === 'reopen' && issueInfo.status === 'done' && issueInfo.closed_at === null
   const actionTitle: Record<Action, string> = {
     approve: `Góp ý #${issueInfo.number} đã được duyệt`,
     reject: `Góp ý #${issueInfo.number} đã bị từ chối`,
     start: `Góp ý #${issueInfo.number} đang được xử lý`,
-    done: `Góp ý #${issueInfo.number} đã xong, chờ kiểm`,
-    close: `Góp ý #${issueInfo.number} đã đóng`,
-    reopen: `Góp ý #${issueInfo.number} đã được mở lại`,
+    done: `Góp ý #${issueInfo.number} chờ nghiệm thu`,
+    close: issueInfo.status === 'done' ? `Góp ý #${issueInfo.number} đã hoàn thành` : `Góp ý #${issueInfo.number} đã đóng`,
+    reopen: isDoneReopen ? `Góp ý #${issueInfo.number} cần làm lại` : `Góp ý #${issueInfo.number} đã được mở lại`,
   }
-  const recipientIds = action === 'approve'
+  const recipientIds = action === 'approve' || isDoneReopen
     ? [issueInfo.author_id, ...(await employees_with_permission(HANDLE_FEEDBACK))]
     : action === 'done'
       ? [issueInfo.author_id, ...(await employees_with_permission(REVIEW_FEEDBACK))]
