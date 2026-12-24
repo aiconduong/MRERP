@@ -1,5 +1,7 @@
-import { JobCards, jobsOf, type Job } from './JobCards'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { jobsOf, type Job } from './jobs'
+import { FilterChips, FilterTabs } from '../ui/FilterCards'
+import { SourceLogo } from '../components/PlatformIcons'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from '../api'
 import type { Employee, Session, Team, TeamLeader } from '../types'
 import { CreateEmployeeModal } from './CreateEmployeeModal'
@@ -9,10 +11,10 @@ import { OrgChart } from './OrgChart'
 import { byRank, initials, inTeam, marketsOf, matches, placesOf, teamMarkets, titleOf } from './presentation'
 import { AppIcon } from '../components/AppIcon'
 import { cx } from '../ui/tw'
-import { Avatar, AvatarStack, Badge, Button, EmptyState, Notice, PageHeader, SearchField, Segmented, Select, Skeleton, SortHeader, StatCard, surface, td, th, toast, type Sort } from '../ui/kit'
+import { Avatar, AvatarStack, Badge, Button, EmptyState, Notice, PageHeader, SearchField, Segmented, Select, Skeleton, SortHeader, surface, td, th, toast, type Sort } from '../ui/kit'
 
 type View = 'directory' | 'chart'
-type Status = '' | 'official' | 'probation'
+type Status = 'all' | 'official' | 'probation' | 'away' | 'fresh'
 type SortKey = 'name' | 'joined' | 'status'
 
 // User 03/12/2026 (ADR-0129, phương án C): Nhân sự keeps "Danh bạ" (grouped by Team) and "Sơ đồ tổ chức" (a tree:
@@ -37,8 +39,8 @@ export function PeopleWorkspace({ session }: { session: Session }) {
   const [view, setView] = useState<View>('directory')
   const [search, setSearch] = useState('')
   const [teamFilter, setTeamFilter] = useState('')
-  const [status, setStatus] = useState<Status>('')
-  const [job, setJob] = useState<Job>('')
+  const [status, setStatus] = useState<Status>('all')
+  const [job, setJob] = useState<Job>('all')
   const [error, setError] = useState('')
   const [sort, setSort] = useState<Sort<SortKey>>(null)
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
@@ -122,14 +124,6 @@ export function PeopleWorkspace({ session }: { session: Session }) {
   const term = search.trim().toLocaleLowerCase('vi')
   const today = useMemo(() => new Date(), [])
   const isNew = (item: Employee) => !!item.joined_on && (today.getTime() - new Date(item.joined_on).getTime()) / 86400000 <= 30
-  const counts = useMemo(() => ({
-    all: employees.length,
-    official: employees.filter((item) => item.employment_status === 'official').length,
-    probation: employees.filter((item) => item.employment_status === 'probation').length,
-    fresh: employees.filter(isNew).length,
-    noAccount: employees.filter((item) => item.has_account === false).length,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [employees])
   const statusOrder: Record<string, number> = { probation: 0, official: 1, paused: 2, terminated: 3 }
   const compare = (a: Employee, b: Employee) => {
     if (!sort) return byRank(a, b)
@@ -138,20 +132,29 @@ export function PeopleWorkspace({ session }: { session: Session }) {
     if (sort.key === 'status') return sign * ((statusOrder[a.employment_status ?? ''] ?? 9) - (statusOrder[b.employment_status ?? ''] ?? 9)) || byRank(a, b)
     return sign * (a.display_name || a.employee_code).localeCompare(b.display_name || b.employee_code, 'vi')
   }
-  const shown = employees.filter((item) => matches(item, term) && (!teamFilter || inTeam(item, teamFilter)) && (!status || item.employment_status === status) && (!job || jobsOf(item).includes(job)))
+  // User 24/12/2026: status, position, Team and search are one filter. Each one counts the people it would list with the
+  // other choices as they are, so a number is always the number of rows one gets by pressing it.
+  const isStatus = (item: Employee, key: Status) => key === 'all' || (key === 'fresh' ? isNew(item) : key === 'away' ? !['official', 'probation'].includes(item.employment_status ?? '') : item.employment_status === key)
+  const isJob = (item: Employee, key: Job) => key === 'all' || jobsOf(item).includes(key)
+  const found = employees.filter((item) => matches(item, term)), placed = found.filter((item) => !teamFilter || inTeam(item, teamFilter))
+  const shown = placed.filter((item) => isStatus(item, status) && isJob(item, job))
+  const statusTabs = ([['all', 'Tất cả'], ['official', 'Chính thức'], ['probation', 'Thử việc'], ['fresh', 'Mới vào 30 ngày'], ['away', 'Tạm nghỉ, đã nghỉ']] as [Status, string][])
+    .map(([key, label]) => ({ key, label, count: placed.filter((item) => isJob(item, job) && isStatus(item, key)).length }))
+  const jobChips = ([['google', 'Ads Google', <SourceLogo kind="google" size={16}/>], ['facebook', 'Ads Facebook', <SourceLogo kind="facebook" size={16}/>], ['test', 'Tester', <AppIcon name="zoom" size={15}/>], ['other', 'Vị trí khác', <AppIcon name="people" size={15}/>]] as [Job, string, ReactNode][])
+    .map(([key, label, icon]) => ({ key, label, icon, count: placed.filter((item) => isStatus(item, status) && isJob(item, key)).length }))
+  const inTeamCount = (uuid: string) => found.filter((item) => inTeam(item, uuid) && isStatus(item, status) && isJob(item, job)).length
   const groups = [
     ...teams.filter((team) => !teamFilter || team.uuid === teamFilter).map((team) => ({ key: team.uuid, team, people: shown.filter((item) => inTeam(item, team.uuid)).sort(compare) })),
     { key: 'none', team: null as Team | null, people: shown.filter((item) => !placesOf(item).some((place) => teams.some((team) => team.uuid === place.team))).sort(compare) },
   ].filter((group) => group.people.length > 0)
   const leaderLinks = (uuid: string) => leaders[uuid] ?? []
   const leaderNames = (uuid: string) => leaderLinks(uuid).map((link) => link.leader_name || link.leader_code).join(', ')
-  const filtered = !!(term || teamFilter || status || job)
-  const clearFilters = () => { setSearch(''); setTeamFilter(''); setStatus(''); setJob('') }
+  const filtered = !!(term || teamFilter || status !== 'all' || job !== 'all')
+  const clearFilters = () => { setSearch(''); setTeamFilter(''); setStatus('all'); setJob('all') }
   const toggleGroup = (key: string) => setCollapsed((current) => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next })
 
   const roleOf = (employee: Employee) => ['leader', 'ceo', 'manager'].includes(employee.rank ?? '') ? ({ leader: 'Leader', ceo: 'CEO', manager: 'Manager' } as Record<string, string>)[employee.rank ?? ''] : titleOf(employee)
   const dateText = (value?: string | null) => value ? new Date(value).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : ''
-  const share = (value: number) => counts.all ? value / counts.all : 0
 
   return <section className="tw grid gap-5 pb-12">
     <PageHeader title="Nhân sự" crumbs={['MRERP', 'Con người']}
@@ -160,20 +163,6 @@ export function PeopleWorkspace({ session }: { session: Session }) {
         {canCreate && <Button variant="primary" icon="plus" onClick={() => setShowCreate(true)}>Thêm nhân sự</Button>}
       </>}/>
 
-    <div className="grid grid-cols-4 gap-4 max-xl:grid-cols-2 max-sm:gap-2.5">
-      <div className="contents" role="group" aria-label="Lọc theo trạng thái">
-        <StatCard icon="people" label="Tổng hồ sơ" srLabel="hồ sơ" tone="primary" loading={loading} value={counts.all} active={status === ''} onClick={() => { setStatus(''); setView('directory') }}
-          hint={loading ? ' ' : counts.fresh ? <><b className="font-semibold text-success">+{counts.fresh}</b> người vào trong 30 ngày</> : 'Không có người mới trong 30 ngày'}/>
-        <StatCard icon="check" label="Chính thức" srLabel="chính thức" tone="success" loading={loading} value={counts.official} share={share(counts.official)} active={status === 'official'} onClick={() => { setStatus('official'); setView('directory') }}
-          hint={`${Math.round(share(counts.official) * 100)}% tổng số`}/>
-        <StatCard icon="progress" label="Thử việc" srLabel="thử việc" tone="warning" loading={loading} value={counts.probation} share={share(counts.probation)} active={status === 'probation'} onClick={() => { setStatus('probation'); setView('directory') }}
-          hint={`${Math.round(share(counts.probation) * 100)}% tổng số`}/>
-      </div>
-      <StatCard icon="building" label="Team" tone="info" loading={loading} value={teams.length}
-        hint={counts.noAccount ? `${counts.noAccount} người chưa có tài khoản` : 'Mọi người đều có tài khoản'}/>
-    </div>
-
-    <JobCards people={employees} loading={loading} value={job} onPick={(next) => { setJob(next); setView('directory') }}/>
     {error && <Notice onClose={() => setError('')}>{error}</Notice>}
     {creatingTeam && <div className="animate-pop-in"><CreateTeamForm onDone={async () => { setCreatingTeam(false); await load() }} onCancel={() => setCreatingTeam(false)} /></div>}
 
@@ -181,9 +170,6 @@ export function PeopleWorkspace({ session }: { session: Session }) {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Segmented label="Các chế độ xem Nhân sự" value={view} onChange={setView} options={[['directory', 'Danh bạ', 'people'], ['chart', 'Sơ đồ tổ chức', 'building']] as const}/>
-          <SearchField ref={searchInput} wrapperClassName="w-72 max-sm:w-full" aria-label="Tìm nhân sự" placeholder="Tìm theo tên, mã hoặc vị trí" shortcut="/" value={search} onChange={(event) => setSearch(event.target.value)}/>
-          {teams.length > 1 && <Select aria-label="Lọc theo Team" value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)} className="w-44"><option value="">Tất cả Team</option>{teams.map((team) => <option key={team.uuid} value={team.uuid}>{team.name}</option>)}</Select>}
-          {filtered && <Button variant="ghost" size="sm" icon="close" onClick={clearFilters}>Xóa lọc</Button>}
         </div>
         {view === 'directory' && canImportExport && <div className="flex items-center gap-2">
           <input ref={fileInput} className="visually-hidden" type="file" accept=".csv,text/csv" onChange={(event) => void importCsv(event.target.files?.[0])} />
@@ -192,7 +178,15 @@ export function PeopleWorkspace({ session }: { session: Session }) {
         </div>}
       </div>
 
-      {view === 'directory' && <section aria-label="Danh bạ" aria-busy={loading} className="min-h-80 overflow-auto md:max-h-[calc(100vh-330px)]">
+      {view === 'directory' && <div className="border-b border-line"><FilterTabs label="Lọc theo trạng thái" options={statusTabs} value={status} loading={loading} onPick={setStatus}/></div>}
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+        <SearchField ref={searchInput} wrapperClassName="w-72 max-sm:w-full" aria-label="Tìm nhân sự" placeholder="Tìm theo tên, mã hoặc vị trí" shortcut="/" value={search} onChange={(event) => setSearch(event.target.value)}/>
+        {teams.length > 1 && <Select aria-label="Lọc theo Team" value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)} className="w-44"><option value="">Tất cả Team</option>{teams.map((team) => <option key={team.uuid} value={team.uuid}>{team.name} ({inTeamCount(team.uuid)})</option>)}</Select>}
+        {view === 'directory' && <div className="min-w-0 max-sm:w-full"><FilterChips label="Lọc theo vị trí" options={jobChips} value={job} none="all" loading={loading} onPick={setJob}/></div>}
+        {filtered && <Button variant="ghost" size="sm" icon="close" onClick={clearFilters}>Xóa lọc</Button>}
+      </div>
+
+      {view === 'directory' && <section aria-label="Danh bạ" aria-busy={loading} className="min-h-80 overflow-auto md:max-h-[calc(100vh-300px)]">
         <table className="w-full border-separate md:min-w-[860px] border-spacing-0">
           <thead><tr>
             <SortHeader label="Nhân sự" column="name" sort={sort} onSort={setSort} className="w-[30%] pl-5"/>
@@ -248,7 +242,7 @@ export function PeopleWorkspace({ session }: { session: Session }) {
             })}
         </table>
       </section>}
-      {view === 'directory' && !loading && <footer className="flex items-center justify-between gap-3 px-5 py-2.5 text-xs text-ink-3"><span>Hiển thị <b className="font-semibold text-ink-2 tabular-nums">{shown.length}</b> / {counts.all} hồ sơ</span><span className="max-sm:hidden">Bấm <kbd className="rounded border border-line bg-surface-2 px-1 font-sans">/</kbd> để tìm nhanh</span></footer>}
+      {view === 'directory' && !loading && <footer className="flex items-center justify-between gap-3 px-5 py-2.5 text-xs text-ink-3"><span>Hiển thị <b className="font-semibold text-ink-2 tabular-nums">{shown.length}</b> / {employees.length} hồ sơ</span><span className="max-sm:hidden">Bấm <kbd className="rounded border border-line bg-surface-2 px-1 font-sans">/</kbd> để tìm nhanh</span></footer>}
 
       {view === 'chart' && <div className="p-4">{loading ? <div className="grid gap-3 p-6"><Skeleton className="mx-auto h-9 w-40 rounded-full"/><div className="grid grid-cols-3 gap-3 max-md:grid-cols-1">{[0, 1, 2].map((item) => <Skeleton key={item} className="h-40 rounded-xl"/>)}</div></div>
         // ADR-0147 (09/12/2026): Thị trường → Nhóm → khối → people, four views; replaces the ADR-0142 market tree.
