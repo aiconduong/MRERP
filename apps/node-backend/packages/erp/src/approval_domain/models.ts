@@ -168,6 +168,8 @@ export interface OfficialRequest {
   already_paid: boolean
   /** doc_sign, proposal, general: the one approver the creator chose. */
   signer: Signer | null
+  /** ADR-0199: set on a tạm ứng the app made itself, to the purchase whose fund is short. */
+  advance_for_id: string | null
   // Optional preloaded relations (select_related / cached attributes).
   requester?: Employee
   requester_team?: { uuid: string; name: string } | null

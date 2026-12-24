@@ -136,17 +136,25 @@ Hạn 8 giờ làm việc, nhắc mỗi 2 giờ và thông báo ở mục 5 áp 
 
 - Loại tạo mới có tiền: Nguyên liệu, Thiết bị, Đồ dùng hành chính (chỉ HCNS và Sếp duyệt tạo), Khoản khác. Loại không có tiền: Ký văn bản, Đề xuất chủ trương, Khác. Yêu cầu cũ đang dở chạy tiếp luồng cũ; chủ trương cũ đã duyệt vẫn tạo được Đề nghị thanh toán gắn chủ trương.
 - Đường duyệt:
-  - Nguyên liệu: Leader → Sếp duyệt → HCNS chuyển khoản.
+  - Nguyên liệu: Leader → Sếp duyệt → người giữ quỹ chuyển khoản.
   - Thiết bị: HCNS kiểm tra → Sếp duyệt → HCNS mua.
-  - Đồ dùng hành chính: Sếp duyệt → HCNS mua.
-  - Khoản khác: Leader → HCNS kiểm tra → Sếp duyệt → HCNS chuyển khoản.
+  - Đồ dùng hành chính: Sếp duyệt → người giữ quỹ mua.
+  - Khoản khác: Leader → HCNS kiểm tra → Sếp duyệt → người giữ quỹ chuyển khoản.
 - Không quá mốc thì không qua Sếp duyệt: nhân sự 500.000; Leader, CEO và Admin 1.000.000; HCNS 500.000 với Đồ dùng hành chính và 0 với loại khác; nhân sự ở Team không có Leader là 0 với Nguyên liệu và Khoản khác.
 - Leader tạo thì bỏ bước Leader. HCNS tạo thì bỏ bước Leader và HCNS kiểm tra. Sếp duyệt tạo thì chỉ còn bước chi. Bước chi và up bill không bao giờ bị bỏ.
-- Đã chi: bắt buộc bill mua, ghi ngày đã chi (không ở tương lai), HCNS trả lại tiền ở bước cuối. Chưa chi: không bắt buộc tệp.
+- Đã chi: bắt buộc bill mua, ghi ngày đã chi (không ở tương lai), người chi trả lại tiền ở bước cuối. Chưa chi: không bắt buộc tệp.
 - Trình ký: người tạo chọn CEO hoặc Sếp duyệt, chỉ người đó duyệt; không chọn được chính mình.
 - Loại mới không chọn người xử lý thay, trả về được ở mọi bước, từ chối hẳn được ở bước Leader, HCNS kiểm tra, Sếp duyệt và CEO, không bắt buộc mức độ.
 
 ## Cập nhật ADR-0196 (24/12/2026): Trừ quỹ và Đề nghị tạm ứng
 
 - Đề nghị tạm ứng: Sếp duyệt quyết ở mọi số tiền; Sếp duyệt không tự tạo được.
-- Yêu cầu nối với sổ thu chi quỹ: HCNS chọn quỹ ở bước chi (mọi loại mua, kể cả Đồ dùng hành chính) thì quỹ đó bị trừ đúng số thực chi; Sếp duyệt chọn quỹ cấp khi duyệt tạm ứng thì tiền chuyển sang quỹ của người xin. Ghi sổ trong cùng giao dịch với quyết định.
+- Yêu cầu nối với sổ thu chi quỹ: khi chi, quỹ của đơn bị trừ đúng số thực chi (quỹ nào theo ADR-0198 bên dưới); Sếp duyệt chọn quỹ cấp khi duyệt tạm ứng thì tiền chuyển sang quỹ của người xin. Ghi sổ trong cùng giao dịch với quyết định.
+
+## Cập nhật ADR-0198 và ADR-0199 (24/12/2026): Mỗi loại một quỹ và tự tạm ứng
+
+- Nguyên liệu trừ quỹ nguyên liệu, Đồ dùng hành chính trừ quỹ hành chính, Thiết bị trừ quỹ gốc. Khoản khác do HCNS chọn quỹ, không được chọn quỹ gốc. Sếp duyệt tự tạo đơn mua thì chọn mọi quỹ.
+- Người đang giữ quỹ của đơn là người chi và up bill. Riêng Thiết bị thì HCNS mua, trừ khi Sếp duyệt tạo đơn.
+- Chưa có quỹ dùng được cho một loại thì không tạo được loại đó.
+- Đơn tới bước chi mà quỹ thiếu tiền thì app tự tạo Đề nghị tạm ứng đúng số thiếu, gửi thẳng Sếp duyệt. Sếp duyệt đồng ý thì tiền vào quỹ và người chi được báo để chi tiếp; từ chối thì đơn vẫn chờ và người chi xin lại được.
+- Đơn chờ bị trả về, huỷ hoặc xoá thì tạm ứng tự tạo đóng theo. Quỹ gốc được âm nên không cần tạm ứng.

@@ -25,7 +25,7 @@ import { can_manage_funds } from '../rewards_domain/funds.js'
 import * as access from './access.js'
 import { send_whatsapp } from './channels.js'
 import {
-  ApprovalPosition, type CeoDelegation, MAX_QUOTES, OfficialRequest, OfficialRequest_code, OfficialRequest_current_key,
+  ApprovalPosition, BUY_KINDS, FLOWS, type CeoDelegation, MAX_QUOTES, OfficialRequest, OfficialRequest_code, OfficialRequest_current_key,
   OfficialRequest_flow, OfficialRequest_key_at, OfficialRequest_last_step, OfficialRequest_refusable_at, OfficialRequest_requester,
   OfficialRequest_returnable_at, OfficialRequest_status_text, OfficialRequest_step_keys, OfficialRequest_step_label_at,
   OfficialRequest_title, SIGNER_STEPS, type Signer, type BuyKind, is_buy_kind, is_money_kind, is_new_flow, type PurchaseCategory, RequestDecision, type RequestFile, type RequestQuote,
@@ -111,7 +111,7 @@ const REQUEST_COLUMNS = [
   'uuid', 'number', 'kind', 'group', 'quantity', 'amount', 'due_date', 'level', 'content', 'status', 'current_step', 'furthest_step',
   'round', 'rejected_step', 'sent_at', 'step_started_at', 'rejected_at', 'paused_minutes', 'closed_at', 'version', 'requester_id',
   'requester_team_id', 'resource_type_id', 'parent_id', 'voucher_no', 'category_id', 'chosen_quote_id', 'paid_amount', 'fund_id',
-  'already_paid', 'signer',
+  'already_paid', 'signer', 'advance_for_id',
 ] as const
 
 async function insert_request(r: Req): Promise<void> {
@@ -146,7 +146,7 @@ export function new_request(fields: Partial<Req> & Pick<Req, 'kind' | 'requester
     content: '', status: 'in_review', current_step: 0, furthest_step: 0, round: 1, rejected_step: null, sent_at: '', step_started_at: '',
     rejected_at: null, paused_minutes: 0, closed_at: null, version: 1, requester_team_id: null, resource_type_id: null, parent_id: null,
     voucher_no: '', category_id: null, chosen_quote_id: null, paid_amount: null, fund_id: null,
-    already_paid: false, signer: null, _adding: true, ...fields,
+    already_paid: false, signer: null, advance_for_id: null, _adding: true, ...fields,
   } as Req
 }
 
@@ -173,10 +173,12 @@ export function _due_text(request: Pick<Req, 'kind' | 'due_date'> & Partial<Pick
   return request.due_date ? `cần xử lý ${dmy(String(request.due_date))}` : ''
 }
 
+/** Who hears of a new request before it reaches them. Not the payer of a purchase: they cannot open it until hr_pay, and are told then. */
 export async function chain_ids(request: Req): Promise<string[]> {
   let ids: string[] = []
   const newFlow = is_new_flow(request)
   for (let step = 0; step <= OfficialRequest_last_step(request); step++) {
+    if (OfficialRequest_key_at(request, step) === 'hr_pay') continue
     if (newFlow && (await _skip_reason(request, step)) !== null) continue
     ids = ids.concat(await access.role_holders(request, step))
   }
@@ -285,6 +287,91 @@ async function _record_fund_impact(request: Req, actorId: string, sourceFundUuid
     await post_fund_entry({ fund_uuid: sourceFundUuid!, delta: -Number(request.amount!), kind: 'advance_out', note, actor_id: actorId, request_id: request.uuid })
     await post_fund_entry({ fund_uuid: request.fund_id!, delta: Number(request.amount!), kind: 'advance_in', note, actor_id: actorId, request_id: request.uuid })
   }
+}
+
+// ---------------------------------------------------------------- tạm ứng made by the app (ADR-0199)
+/** Purchases waiting at hr_pay, whose step number differs by kind. */
+const WAITING_TO_PAY = `r.status = 'in_review' AND (${BUY_KINDS.map(kind =>
+  `(r.kind = '${kind}' AND r.current_step = ${FLOWS[kind].findIndex(([key]) => key === 'hr_pay')})`).join(' OR ')})`
+const is_waiting_to_pay = (r: Req) => is_buy_kind(r.kind) && r.status === 'in_review' && OfficialRequest_current_key(r) === 'hr_pay'
+const OPEN_ADVANCE = "r.kind = 'advance' AND r.status IN ('in_review', 'rejected')"
+
+interface ShortFund { uuid: string; name: string; keeper_id: string; missing: number }
+/**
+ * What the fund of this purchase lacks, at most the amount of the purchase, or null. Everything waiting to be paid from the
+ * fund counts, and every tạm ứng still open for it. The root fund may go below 0, and a fund not in use receives nothing.
+ * `lock` takes the fund row first, so two purchases reaching hr_pay together do not count the same money twice.
+ */
+export async function short_fund(request: Req, lock = true): Promise<ShortFund | null> {
+  if (!is_waiting_to_pay(request) || !request.fund_id) return null
+  const db = currentDb()
+  const fund = (await db.query<{ uuid: string; name: string; amount: string | number; keeper_id: string | null; role: string; status: string; deleted_at: string | null }>(
+    `SELECT uuid, name, amount, keeper_id, role, status, deleted_at FROM rewards_domain_fund WHERE uuid = $1${lock ? ' FOR UPDATE' : ''}`, [request.fund_id])).rows[0]
+  if (!fund?.keeper_id || fund.role === 'root' || fund.status !== 'active' || fund.deleted_at !== null) return null
+  const sum = (await db.query<{ waiting: string | number; coming: string | number }>(
+    `SELECT coalesce(sum(r.amount) FILTER (WHERE ${WAITING_TO_PAY}), 0) AS waiting, coalesce(sum(r.amount) FILTER (WHERE ${OPEN_ADVANCE}), 0) AS coming
+       FROM approval_domain_officialrequest r WHERE r.fund_id = $1`, [fund.uuid])).rows[0]
+  const missing = Math.min(Number(request.amount), Number(sum.waiting) - Number(fund.amount) - Number(sum.coming))
+  return missing > 0 ? { uuid: fund.uuid, name: fund.name, keeper_id: fund.keeper_id, missing } : null
+}
+
+export async function has_open_advance(request: Pick<Req, 'uuid'>): Promise<boolean> {
+  return (await currentDb().query(`SELECT 1 FROM approval_domain_officialrequest r WHERE r.advance_for_id = $1 AND ${OPEN_ADVANCE} LIMIT 1`, [request.uuid])).rows.length > 0
+}
+
+/**
+ * The purchase reached hr_pay (saved, its row locked): when its fund is short, a tạm ứng in the keeper's name goes straight to
+ * Sếp duyệt. Never through _enter: a Sếp duyệt who keeps the fund would skip their own step and approve it unseen.
+ */
+export async function auto_advance(waiting: Req, user: User, on_commit: (cb: () => unknown) => void): Promise<Req | null> {
+  if (!is_waiting_to_pay(waiting) || await has_open_advance(waiting)) return null
+  const fund = await short_fund(waiting)
+  if (!fund) return null
+  const keeper = (await employees_in([fund.keeper_id]))[0]
+  const db = currentDb()
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const stamp = nowIso()
+      const item = await atomic(async () => {
+        const top = (await db.query<{ top: number | null }>('SELECT MAX(number) AS top FROM approval_domain_officialrequest')).rows[0].top
+        const item = new_request({
+          number: (top || 0) + 1, kind: 'advance', requester_id: keeper.uuid, requester: keeper, requester_team_id: keeper.team_id, fund_id: fund.uuid,
+          amount: fund.missing, due_date: localDate(now()), advance_for_id: waiting.uuid, sent_at: stamp, step_started_at: stamp,
+          content: `Tự tạo: ${fund.name} thiếu tiền cho ${OfficialRequest_code(waiting)}`,
+        })
+        await insert_request(item)
+        return item
+      })
+      await audit({
+        actor: user, action: 'approval.request.created', target: item, target_type: 'OfficialRequest',
+        changes: { code: OfficialRequest_code(item), kind: item.kind, amount: item.amount, fund_uuid: fund.uuid, advance_for: OfficialRequest_code(waiting) },
+      })
+      on_commit(() => _after_create(item, false))
+      return item
+    } catch (e) {
+      if (!isIntegrityError(e)) throw e
+    }
+  }
+  throw Conflict('Không cấp được mã cho đề nghị tạm ứng. Thử lại.')
+}
+
+/** The purchase stops waiting without being paid: its open tạm ứng is no longer needed. The purchase row is locked first, then the tạm ứng. */
+async function close_advance(waiting: Req, user: User, actor: Employee): Promise<void> {
+  const items = (await currentDb().query<Req>(
+    `SELECT r.* FROM approval_domain_officialrequest r WHERE r.advance_for_id = $1 AND ${OPEN_ADVANCE} FOR UPDATE`, [waiting.uuid])).rows
+  for (const item of items) await _cancel(item, user, actor, { advance_for: OfficialRequest_code(waiting) })
+}
+
+/** The payer asks again after Sếp duyệt refused, or when money left the fund meanwhile. */
+export async function request_advance(o: { user: User; request: Pick<Req, 'uuid'>; expected_version?: number | null }): Promise<void> {
+  const actor = await get_actor_employee(o.user) as Employee
+  await with_on_commit(async on_commit => {
+    const locked = await _locked(o.request, o.expected_version)
+    if (!is_waiting_to_pay(locked)) throw Conflict('Yêu cầu không ở bước chi.')
+    if (!(await access.step_actor_ids(locked)).includes(actor.uuid)) throw permissionDenied('Chỉ người chi của đơn này được xin tạm ứng.')
+    if (await has_open_advance(locked)) throw Conflict('Đơn này đã có đề nghị tạm ứng đang chờ duyệt.')
+    if (!await auto_advance(locked, o.user, on_commit)) throw validationError('Quỹ không còn thiếu.')
+  })
 }
 
 const WITHIN_LIMIT = 'Trong hạn mức.'
@@ -611,8 +698,19 @@ export async function create_request(o: { user: User; data: CreateData; uploads:
       const callbacks: (() => unknown)[] = []
       const request = await atomic(async () => {
         const db = currentDb()
-        actor = (await db.query<Employee>('SELECT * FROM people_domain_employee WHERE uuid = $1 FOR UPDATE', [actor.uuid])).rows[0]
+        actor = (await db.query<Employee>('SELECT * FROM people_domain_employee WHERE uuid = $1 FOR NO KEY UPDATE', [actor.uuid])).rows[0] // not FOR UPDATE: a tạm ứng made in their name meanwhile only refers to them
         const parent = kind === 'payment' && data.parent ? await _purchase_to_pay(actor, data.parent, data.amount as number, true) : null
+        // The fund is locked before the number is taken, the order auto_advance has too: no deadlock.
+        let fund_id: string | null = null
+        if (kind === 'advance') {
+          const fund = await lock_fund(data.fund_uuid!)
+          if (fund?.keeper_id !== actor.uuid) throw validationError(FUND_UNUSABLE)
+          fund_id = fund.uuid
+        } else if (is_buy_kind(kind)) {
+          const rule = await fund_rule(kind, actor)
+          fund_id = rule.from === 'creator' ? await pick_fund(data.fund_uuid, rule.root) : await role_fund_id(kind, actor)
+          if (fund_id && rule.from === 'role') await lock_fund(fund_id)
+        }
         const stamp = nowIso()
         const top = (await db.query<{ top: number | null }>('SELECT MAX(number) AS top FROM approval_domain_officialrequest')).rows[0].top
         const team = actor.team_id ? (await db.query<{ uuid: string; name: string }>('SELECT * FROM people_domain_team WHERE uuid = $1', [actor.team_id])).rows[0] ?? null : null
@@ -622,16 +720,8 @@ export async function create_request(o: { user: User; data: CreateData; uploads:
           amount: kind === 'payment' || is_money_kind(kind) ? (data.amount ?? null) : null,
           due_date: data.due_date ?? null, level: data.level ?? null,
           content: py_strip(data.content || ''), requester_id: actor.uuid, requester: actor, requester_team_id: actor.team_id, requester_team: team,
-          sent_at: stamp, step_started_at: stamp, already_paid, signer: data.signer ?? null,
+          sent_at: stamp, step_started_at: stamp, already_paid, signer: data.signer ?? null, fund_id,
         })
-        if (kind === 'advance') {
-          const fund = await lock_fund(data.fund_uuid!)
-          if (fund?.keeper_id !== actor.uuid) throw validationError(FUND_UNUSABLE)
-          request.fund_id = fund.uuid
-        } else if (is_buy_kind(kind)) {
-          const rule = await fund_rule(kind, actor)
-          request.fund_id = rule.from === 'creator' ? await pick_fund(data.fund_uuid, rule.root) : await role_fund_id(kind, actor)
-        }
         let chosen: Record<string, string[]>
         if (kind === 'payment' && data.handlers !== undefined && data.handlers !== null && data.handlers !== '') {
           chosen = await _payment_handlers(data.handlers, request, actor)
@@ -663,6 +753,7 @@ export async function create_request(o: { user: User; data: CreateData; uploads:
           },
         })
         callbacks.push(() => _after_create(request, done))
+        await auto_advance(request, user, cb => { callbacks.push(cb) })
         return request
       })
       for (const cb of callbacks) await cb()
@@ -752,6 +843,7 @@ export async function decide(o: {
       if ((uploads.length > 0 || o.paid_amount != null) && key !== 'hr_pay') {
         throw validationError({ paid_amount: 'Chỉ bước chi mới nhập số thực chi và bill.' })
       }
+      if (decision === 'reject' && locked.advance_for_id) throw validationError({ decision: 'Tạm ứng tự tạo không trả về được. Chọn Đồng ý hoặc Từ chối hẳn.' })
       if (decision === 'reject' && !OfficialRequest_returnable_at(locked, step)) throw validationError({ decision: 'Bước này không trả về được.' })
       if (decision === 'refuse' && !(locked.kind === 'purchase' && key === 'ceo') && !OfficialRequest_refusable_at(locked, step)) {
         throw validationError({ decision: 'Bước này không từ chối hẳn được.' })
@@ -805,7 +897,9 @@ export async function decide(o: {
           const funds: Record<string, Awaited<ReturnType<typeof lock_fund>>> = {}
           for (const uuid of [o.fund_uuid, locked.fund_id!].sort()) funds[uuid] = await lock_fund(uuid)
           if (!funds[o.fund_uuid]) throw validationError(FUND_UNUSABLE)
-          if (funds[locked.fund_id!]?.keeper_id !== locked.requester_id) throw validationError({ fund_uuid: 'Quỹ nhận không còn hoạt động.' })
+          // One the app made is for the fund, whoever keeps it by now.
+          const target = funds[locked.fund_id!]
+          if (!target || (target.keeper_id !== locked.requester_id && !locked.advance_for_id)) throw validationError({ fund_uuid: 'Quỹ nhận không còn hoạt động.' })
           changes.source_fund_uuid = o.fund_uuid
         }
       }
@@ -845,6 +939,8 @@ export async function decide(o: {
         changes: { step, key, round: locked.round, via, note: note ? 'provided' : 'empty', ...changes },
       })
       on_commit(() => _after_decide(locked, decision, done, actor))
+      if (decision === 'approve') await auto_advance(locked, user, on_commit)
+      else await close_advance(locked, user, actor)
       return locked
     })
   } catch (e) {
@@ -853,8 +949,19 @@ export async function decide(o: {
   }
 }
 
+/** A tạm ứng the app made was decided: the payer of the waiting purchase is told, on that purchase. Nobody once it is paid. */
+async function _after_advance(advance: Req, decision: string, actor: Employee): Promise<void> {
+  const waiting = await get_request(advance.advance_for_id!)
+  if (!waiting || !is_waiting_to_pay(waiting)) return
+  const code = OfficialRequest_code(waiting), title = await OfficialRequest_title(waiting)
+  await _notify(await access.step_actor_ids(waiting), decision === 'approve'
+    ? { title: `${code} đã đủ tiền, chi tiếp`, body: title, request: waiting, key: `approval-funded:${advance.uuid}` }
+    : { title: `${code} chưa được cấp tạm ứng`, body: `${actor.display_name} từ chối ${OfficialRequest_code(advance)}. Xin lại hoặc chờ quỹ có tiền.`, request: waiting, key: `approval-not-funded:${advance.uuid}` })
+}
+
 export async function _after_decide(request: Req, decision: string, done: boolean, actor: Employee): Promise<void> {
   const code = OfficialRequest_code(request)
+  if (request.advance_for_id) return _after_advance(request, decision, actor)
   if (decision === 'reject') {
     await _notify([request.requester_id], {
       title: `${code} bị trả về`, body: `${actor.display_name}: bổ sung rồi trình lại, hoặc huỷ yêu cầu.`,
@@ -994,6 +1101,7 @@ export async function resubmit(o: { user: User; request: Pick<Req, 'uuid'>; note
         title: `${OfficialRequest_code(locked)} trình lại lần ${locked.round}`, body: py_slice(note, 200), request: locked,
         key: `approval-step:${locked.uuid}:${locked.round}:${locked.current_step}`,
       }))
+      await auto_advance(locked, user, on_commit)
       return locked
     })
   } catch (e) {
@@ -1008,17 +1116,23 @@ export async function cancel(o: { user: User; request: Pick<Req, 'uuid'>; expect
   return atomic(async () => {
     const locked = await _locked(request, o.expected_version)
     if (locked.requester_id !== actor.uuid) throw permissionDenied('Chỉ người tạo được huỷ yêu cầu.')
+    if (locked.advance_for_id) throw permissionDenied('Tạm ứng tự tạo không tự huỷ được. Sếp duyệt quyết, hoặc nó tự đóng cùng đơn chờ chi.')
     if (locked.status !== 'in_review' && locked.status !== 'rejected') throw Conflict('Yêu cầu đã kết thúc.')
-    await _log(locked, { step: locked.current_step, action: 'cancel', actor, user })
-    locked.status = 'cancelled'
-    locked.closed_at = nowIso()
-    locked.version += 1
-    await save_request(locked)
-    await audit({
-      actor: user, action: 'approval.request.cancelled', target: locked, target_type: 'OfficialRequest',
-      changes: { step: locked.current_step, round: locked.round },
-    })
+    await _cancel(locked, user, actor)
+    await close_advance(locked, user, actor)
     return locked
+  })
+}
+
+async function _cancel(locked: Req, user: User, actor: Employee, changes: Record<string, unknown> = {}): Promise<void> {
+  await _log(locked, { step: locked.current_step, action: 'cancel', actor, user })
+  locked.status = 'cancelled'
+  locked.closed_at = nowIso()
+  locked.version += 1
+  await save_request(locked)
+  await audit({
+    actor: user, action: 'approval.request.cancelled', target: locked, target_type: 'OfficialRequest',
+    changes: { step: locked.current_step, round: locked.round, ...changes },
   })
 }
 
@@ -1047,6 +1161,7 @@ export async function delete_request(o: { user: User; request: Pick<Req, 'uuid'>
     if ((await db.query('SELECT 1 FROM approval_domain_officialrequest WHERE parent_id = $1 LIMIT 1', [locked.uuid])).rows.length) {
       throw validationError({ reason: 'Chủ trương này đã có đề nghị thanh toán. Xoá đề nghị thanh toán trước.' })
     }
+    await close_advance(locked, user, actor)
     await db.query("DELETE FROM dashboard_domain_notification WHERE target_type = 'approval' AND target_uuid = $1", [locked.uuid])
     locked.chosen_quote_id = null
     await save_request(locked, ['chosen_quote_id'])

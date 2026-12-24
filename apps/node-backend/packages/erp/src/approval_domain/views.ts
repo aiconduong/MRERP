@@ -45,13 +45,13 @@ async function rows_of(q: Query, order = ORDERING, extra = ''): Promise<Req[]> {
 }
 
 /** Open requests the caller can decide now (covers a CEO delegate who otherwise sees nothing). */
-/** Requests waiting for this person. Their own only at hr_pay: whoever pays also pays what they asked for (ADR-0195). */
+/** Requests waiting for this person. Their own only where access.decides_own lets them act on it. */
 export async function actionable_ids(user: User): Promise<string[]> {
   const actor = await get_actor_employee(user) as Employee
   const ids: string[] = []
   const items = await rows_of({ where: "r.status = 'in_review'", params: [] })
   for (const item of items) {
-    if (item.requester_id === actor.uuid && OfficialRequest_key_at(item, item.current_step) !== 'hr_pay') continue
+    if (item.requester_id === actor.uuid && !access.decides_own(item, OfficialRequest_key_at(item, item.current_step))) continue
     if ((await access.step_actor_ids(item)).includes(actor.uuid) && !(await access.decided_by(item, actor.uuid))) ids.push(item.uuid)
   }
   return ids
@@ -172,6 +172,18 @@ export const OfficialRequestCancel = defineView({
     const v = VersionSerializer.validate(ctx.data)
     const updated = await services.cancel({ user, request: item, expected_version: v.expected_version ?? null })
     return detail(updated, user)
+  },
+})
+
+/** ADR-0199: the payer asks Sếp duyệt for the money the fund lacks. */
+export const OfficialRequestAdvance = defineView({
+  async post(ctx) {
+    if (!lookup_ok(ctx)) return html404()
+    const user = user_of(ctx)
+    const item = await get_object(ctx)
+    const v = VersionSerializer.validate(ctx.data)
+    await services.request_advance({ user, request: item, expected_version: v.expected_version ?? null })
+    return detail(await reload(item.uuid), user)
   },
 })
 

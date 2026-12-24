@@ -183,6 +183,9 @@ export async function holds_signer(signer: 'ceo' | 'director', employee_id: stri
   return (signer === 'ceo' ? await ceo_ids() : await position_holders('director')).includes(employee_id)
 }
 
+/** The steps where the person a request is in the name of may act on it: paying, and a tạm ứng nobody asked for by hand. */
+export const decides_own = (request: OfficialRequest, key: string): boolean => key === 'hr_pay' || (key === 'boss' && !!request.advance_for_id)
+
 /** Who may decide the given step of this request right now. */
 export async function step_actor_ids(request: OfficialRequest, step: number | null = null): Promise<string[]> {
   step = step === null || step === undefined ? request.current_step : step
@@ -209,10 +212,11 @@ export async function step_actor_ids(request: OfficialRequest, step: number | nu
   }
   if (key === 'leader_quote' && await skips_leader(request)) return ids.filter(pk => pk === request.requester_id)
   // User-confirmed 19/11/2026: someone holding two positions may decide both steps; only the creator is excluded,
-  // except at hr_pay where the payer performs the purchase/transfer and uploads the bill, also for their own request.
+  // except at hr_pay where the payer performs the purchase/transfer and uploads the bill, also for their own request,
+  // and at a tạm ứng the app made itself: Sếp duyệt decides it also when it is in their name (ADR-0199).
   const seen = new Set<string>(), out: string[] = []
   for (const pk of ids) {
-    if ((pk !== request.requester_id || key === 'hr_pay') && !seen.has(pk)) { seen.add(pk); out.push(pk) }
+    if ((pk !== request.requester_id || decides_own(request, key)) && !seen.has(pk)) { seen.add(pk); out.push(pk) }
   }
   return out
 }
@@ -242,7 +246,7 @@ export async function can_decide(user: User, request: OfficialRequest): Promise<
   const actor = await get_actor_employee(user) as Employee
   if (request.status !== 'in_review') return false
   const curKey = OfficialRequest_current_key(request)
-  if (request.requester_id === actor.uuid && curKey !== 'hr_pay' && !(curKey === 'leader_quote' && await skips_leader(request))) return false
+  if (request.requester_id === actor.uuid && !decides_own(request, curKey) && !(curKey === 'leader_quote' && await skips_leader(request))) return false
   if (await decided_by(request, actor.uuid)) return false
   return (await step_actor_ids(request)).includes(actor.uuid)
 }

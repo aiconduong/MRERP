@@ -129,7 +129,7 @@ export async function detail(item: Req, user: User) {
     const done = await working_minutes(item.step_started_at, now())
     next_at = await add_working_minutes(item.step_started_at, (Math.floor(done / REMIND_EVERY_MINUTES) + 1) * REMIND_EVERY_MINUTES)
   }
-  const { _skip_reason, fund_choices } = await import('./services.js')
+  const { _skip_reason, fund_choices, has_open_advance, short_fund } = await import('./services.js')
   const labels = OfficialRequest_step_labels(item)
   // Later steps of an open request that will be skipped (e.g. a CEO's own request skips the CEO step), with the reason.
   const skips: (string | null)[] = []
@@ -167,6 +167,12 @@ export async function detail(item: Req, user: User) {
       `SELECT f.uuid, f.name FROM rewards_domain_fundentry e JOIN rewards_domain_fund f ON f.uuid = e.fund_id
         WHERE e.request_id = $1 AND e.kind = 'advance_out' LIMIT 1`, [item.uuid])).rows[0] ?? null
     : null
+  // ADR-0199: the newest tạm ứng the app made for this purchase, and the purchase a tạm ứng was made for.
+  const advance = (await db.query<Req>(
+    'SELECT * FROM approval_domain_officialrequest WHERE advance_for_id = $1 ORDER BY number DESC LIMIT 1', [item.uuid])).rows[0]
+  const advanceFor = item.advance_for_id
+    ? (await db.query<Req>('SELECT * FROM approval_domain_officialrequest WHERE uuid = $1', [item.advance_for_id])).rows[0]
+    : undefined
   // ADR-0198: HCNS chooses the fund of Khoản khác, Sếp duyệt the one a tạm ứng is taken from.
   const fundChoices = can && item.kind === 'buy_other' && current_key === 'hr_check' ? await fund_choices(actor, { root: false })
     : can && item.kind === 'advance' && current_key === 'boss' ? await fund_choices(actor, { except: item.fund_id })
@@ -177,9 +183,9 @@ export async function detail(item: Req, user: User) {
     actors: (await employees_in(actor_ids)).map(person),
     can_decide: can,
     can_resubmit: item.status === 'rejected' && item.requester_id === actor.uuid,
-    can_cancel: (item.status === 'in_review' || item.status === 'rejected') && item.requester_id === actor.uuid,
+    can_cancel: (item.status === 'in_review' || item.status === 'rejected') && item.requester_id === actor.uuid && !item.advance_for_id,
     can_delete: !!user.is_superuser,
-    can_return: !!(can && OfficialRequest_returnable_at(item, item.current_step)),
+    can_return: !!(can && !item.advance_for_id && OfficialRequest_returnable_at(item, item.current_step)),
     can_refuse: !!(can && ((item.kind === 'purchase' && current_key === 'ceo') || (is_new_flow(item) && OfficialRequest_refusable_at(item, item.current_step)))),
     can_add_quote: !!(can && current_key === 'buyer' && quotes.length < MAX_QUOTES),
     can_pay: !!(item.kind === 'purchase' && item.status === 'approved' && item.requester_id === actor.uuid
@@ -201,6 +207,9 @@ export async function detail(item: Req, user: User) {
     paid_amount: item.paid_amount ?? null,
     fund: fundRow,
     source_fund: sourceFundRow,
+    advance: advance ? { uuid: advance.uuid, code: OfficialRequest_code(advance), amount: advance.amount, status: advance.status } : null,
+    advance_for: advanceFor ? { uuid: advanceFor.uuid, code: OfficialRequest_code(advanceFor) } : null,
+    can_request_advance: can && current_key === 'hr_pay' && !(await has_open_advance(item)) && (await short_fund(item, false)) !== null,
     ...(fundChoices !== undefined ? { fund_choices: fundChoices } : {}),
     my_decision: mine ? await _decision(mine, item) : null,
     blocked_by_other_step: blocked,

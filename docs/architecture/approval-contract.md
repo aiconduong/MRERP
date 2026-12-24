@@ -66,7 +66,7 @@ Lỗi theo định dạng chung `{code, detail, correlation_id, errors?}`:
 | Bước của Duyệt chủ trương (ADR-0100) | `buyer`: người mua của nhóm hàng. `leader_quote`: Leader của Team người tạo; nếu bước Leader bị bỏ thì chính người tạo. `purchase_head`: Trưởng bộ phận mua. `ceo`: như bước CEO. `receive`: Kế toán thanh toán |
 | Bước của Đề nghị thanh toán (ADR-0100) | Thứ tự theo ADR-0104: `leader`, `purchase_head`, `payment_acc`, `general_acc`, `chief`, `assistant`, `ceo`, `cashier`, `lock`. `purchase_head`: Trưởng bộ phận mua. `assistant`: Trợ lý. `payment_acc`: Kế toán thanh toán. `general_acc`: Kế toán tổng hợp. `chief`, `lock`: Kế toán trưởng. `cashier`: Thủ quỹ. Chỉ người tạo chủ trương đã duyệt mới tạo được, một lần, số tiền không vượt số đã duyệt |
 | Bước không bao giờ bỏ qua | `buyer`, `leader_quote`, `cashier`, `lock`. Không có ai khác người tạo thì `400 errors.route` |
-| Luật chung | Không duyệt yêu cầu của mình; một quyết định cho mỗi người, mỗi bước, mỗi lần trình (ràng buộc unique trong DB). Từ 19/11/2026, người giữ hai vị trí được duyệt cả hai bước (trường `blocked_by_other_step` luôn `false`, giữ lại để không đổi contract) |
+| Luật chung | Không duyệt yêu cầu của mình (ngoại lệ: người chi ở `hr_pay` theo ADR-0195, và Sếp duyệt với tạm ứng tự tạo theo ADR-0199); một quyết định cho mỗi người, mỗi bước, mỗi lần trình (ràng buộc unique trong DB). Từ 19/11/2026, người giữ hai vị trí được duyệt cả hai bước (trường `blocked_by_other_step` luôn `false`, giữ lại để không đổi contract) |
 | Trình lại, huỷ | Chỉ người tạo |
 | Xoá yêu cầu | Chỉ Admin (superuser), bắt buộc lý do (20/11/2026). Chủ trương đã có đề nghị thanh toán thì phải xoá đề nghị thanh toán trước (400) |
 | Xem danh sách và chi tiết | Người tạo; Leader của Team người tạo; người đã từng quyết; CEO; superuser; người đang duyệt được (ví dụ người nhận uỷ quyền). Mỗi vị trí thấy yêu cầu khi `furthest_step` đã tới bước đầu tiên của vị trí đó trong luồng (`POSITION_KEYS`); người mua thấy chủ trương của nhóm hàng mình từ bước `buyer` |
@@ -103,4 +103,15 @@ Tài khoản bị khoá, hoặc nhân sự tạm nghỉ hay đã nghỉ, đều 
 
 - Bảng `approval_domain_officialrequest` thêm cột `fund_id uuid NULL REFERENCES rewards_domain_fund (uuid) ON DELETE SET NULL`.
 - `GET /api/v1/approvals/form-options/` trả thêm `funds` (quỹ đang giữ và hoạt động của người đăng nhập).
-- `POST /api/v1/approvals/requests/` nhận `fund_uuid` chỉ với `advance`; `/decide/` nhận `fund_uuid` ở `hr_pay` và ở bước `boss` của `advance`. Chi tiết yêu cầu trả `fund`, `source_fund` và `fund_choices` (chỉ cho người đang được quyết ở bước chọn quỹ).
+- `POST /api/v1/approvals/requests/` nhận `fund_uuid` chỉ với `advance`; `/decide/` nhận `fund_uuid` ở bước `boss` của `advance`. Chi tiết yêu cầu trả `fund`, `source_fund` và `fund_choices` (chỉ cho người đang được quyết ở bước chọn quỹ). Quỹ của đơn mua theo ADR-0198 bên dưới.
+
+## Cập nhật ADR-0198 và ADR-0199 (24/12/2026)
+
+- Quỹ của đơn mua (`fund_id`) và người chi theo bảng ở [ADR-0198](../decisions/0198-fund-per-request-kind.md). `POST /requests/` nhận `fund_uuid` khi người tạo phải chọn quỹ (`create_fund_choices` ở `form-options/` có loại đó); `/decide/` nhận `fund_uuid` ở `hr_check` của `buy_other` và ở bước `boss` của `advance`. Gửi ở chỗ khác, kể cả `hr_pay`, thì 400.
+- Mỗi lựa chọn trong `fund_choices` và `create_fund_choices` là `{uuid, name, amount}`; `amount` là `null` khi người xem không được xem quỹ đó.
+- Thiếu quỹ theo vai trò thì tạo đơn trả `400 errors.route`; `missing_by_kind` ở `form-options/` báo trước.
+- Bảng `approval_domain_officialrequest` thêm `advance_for_id` ([erp-request-advance.sql](../../apps/node-backend/schema/erp-request-advance.sql)): đơn chờ chi mà app tự tạo tạm ứng này cho nó ([ADR-0199](../decisions/0199-auto-advance.md)).
+- `POST /api/v1/approvals/requests/<uuid>/advance/` `{expected_version?}`: người chi xin lại tạm ứng, trả chi tiết đơn chờ. `403` nếu không phải người chi; `409` nếu đơn không ở `hr_pay` hoặc đang có tạm ứng tự tạo mở; `400` "Quỹ không còn thiếu.".
+- Chi tiết yêu cầu trả thêm `advance` (`{uuid, code, amount, status}` của tạm ứng tự tạo mới nhất, hoặc `null`), `advance_for` (`{uuid, code}` hoặc `null`) và `can_request_advance`.
+- Tạm ứng tự tạo: `reject` trả 400, người đứng tên huỷ trả 403.
+- Thông báo "Yêu cầu mới" không gửi cho người ở bước `hr_pay`.
