@@ -1,75 +1,89 @@
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { api } from '../api'
-import { AppIcon } from '../components/AppIcon'
-import type { ApprovalFormOptions, ApprovalKind, ApprovalLevel, ApprovalRequestDetail } from '../types'
-import { Button, Notice, control, surface } from '../ui/kit'
+import type { ApprovalFormOptions, ApprovalKind, ApprovalRequestDetail, ApprovalSigner } from '../types'
+import { Button, Notice, Select, control, surface } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { FilePicker } from './FilePicker'
-import { Fixed, Line, MultiPick } from './RequestSettings'
-import { KINDS, LEVELS, STEP_SHORT, errorText, money, notifyChanged } from './format'
-import { Field, pick, textarea } from './ui'
+import { PaymentForm } from './PaymentForm'
+import { RoutePanel } from './RoutePanel'
+import { KINDS, errorText, fundOption, localToday, notifyChanged } from './format'
+import { isMoneyKind, planRoute } from './route'
+import { Field, textarea } from './ui'
 
-type Errors = Partial<Record<'category' | 'parent' | 'amount' | 'due_date' | 'level' | 'content' | 'files', string>>
+type Group = 'money' | 'other'
+type Errors = Partial<Record<'due_date' | 'content', string>>
+type Props = { options: ApprovalFormOptions; onCancel: () => void; onCreated: (item: ApprovalRequestDetail) => void }
 
-function localToday() {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const GROUPS = [['money', 'Chi tiền'], ['other', 'Trình ký, đề xuất']] as const
+const PAID = [['no', 'Chưa chi'], ['yes', 'Tôi đã chi, xin trả lại']] as const
+const SIGNERS: Record<ApprovalSigner, string> = { director: 'Sếp duyệt', ceo: 'CEO' }
+const input = cx(control, 'h-12! [.err_&]:border-danger!')
+
+function Section({ title, children }: { title?: string; children: ReactNode }) {
+  return <div className="grid gap-2.5 border-b border-line px-5 py-[18px] max-sm:px-4">{title && <h3 className="text-[13px] font-semibold text-ink">{title}</h3>}{children}</div>
 }
 
-const input = cx(control, '[.err_&]:border-danger!')
-const select = cx(control, 'cursor-pointer')
-
-/** A numbered block of the form: step number, title, then fields. */
-function Block({ n, title, children, className }: { n: number; title: string; children: ReactNode; className?: string }) {
-  return <div className={cx('grid gap-4 border-b border-line px-6 py-5 max-sm:px-4 sm:grid-cols-[180px_minmax(0,1fr)]', className)}>
-    <div className="flex items-start gap-2.5 sm:pt-0.5"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-2 text-xs font-semibold text-ink-2 ring-1 ring-line tabular-nums">{n}</span><span className="text-sm font-semibold text-ink">{title}</span></div>
-    <div className="grid min-w-0 gap-4">{children}</div>
+/** Two or more exclusive buttons in one track. */
+function Switch<T extends string>({ label, value, options, onChange }: { label: string; value: T | null; options: readonly (readonly [T, string])[]; onChange: (value: T) => void }) {
+  return <div role="group" aria-label={label} className="inline-flex max-w-full flex-wrap gap-0.5 justify-self-start rounded-ctl bg-surface-2 p-[3px] ring-1 ring-line ring-inset">
+    {options.map(([key, text]) => <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}
+      className={cx('min-h-8 cursor-pointer rounded-md! px-3.5 text-sm font-medium transition-colors duration-150 focus-visible:shadow-ring focus-visible:outline-none pointer-coarse:min-h-11', value === key ? 'bg-surface text-ink shadow-xs ring-1 ring-line' : 'text-ink-2 hover:text-ink')}>{text}</button>)}
   </div>
 }
 
-/** One short form whose fields follow the request kind (ADR-0093, ADR-0100). */
-export function RequestForm({ options, initial, onCancel, onCreated }: {
-  options: ApprovalFormOptions; initial?: { kind: ApprovalKind; parent?: string } | null; onCancel: () => void; onCreated: (item: ApprovalRequestDetail) => void
-}) {
-  const startParent = initial?.parent ? options.payable.find(p => p.uuid === initial.parent) : undefined
-  const [kind, setKind] = useState<ApprovalKind | null>(initial?.kind ?? null)
-  const [category, setCategory] = useState('')
-  const [parent, setParent] = useState(startParent?.uuid ?? '')
-  const [amount, setAmount] = useState(startParent?.amount ? startParent.amount.toLocaleString('vi-VN') : '')
+/** Đề nghị thanh toán keeps its own form; every other kind shares one (ADR-0205). */
+export function RequestForm({ initial, ...props }: Props & { initial?: { kind: ApprovalKind; parent?: string } | null }) {
+  return initial?.kind === 'payment' ? <PaymentForm {...props} parent={initial.parent}/> : <NewRequestForm {...props}/>
+}
+
+function NewRequestForm({ options, onCancel, onCreated }: Props) {
+  const allowed = KINDS.filter(k => options.creatable ? options.creatable.includes(k.value) : k.value !== 'advance')
+  const groups = GROUPS.filter(([g]) => allowed.some(k => k.group === g))
+  const [kind, setKind] = useState<ApprovalKind | null>(allowed[0]?.value ?? null)
+  const [paid, setPaid] = useState(false)
+  const [signer, setSigner] = useState<ApprovalSigner | null>(null)
+  const [amount, setAmount] = useState('')
+  const [chosenFund, setChosenFund] = useState('')
   const [dueDate, setDueDate] = useState('')
-  const [level, setLevel] = useState<ApprovalLevel | null>(null)
   const [content, setContent] = useState('')
   const [files, setFiles] = useState<File[]>([])
-  const [standIn, setStandIn] = useState('')
-  const [handlers, setHandlers] = useState<Record<string, string[]>>({})
   const [errors, setErrors] = useState<Errors>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const purchase = kind === 'purchase'
-  const payment = kind === 'payment'
-  const amountValue = Number(amount.replace(/\D/g, ''))
-  const chosenParent = options.payable.find(p => p.uuid === parent)
+  if (!kind) return <Notice tone="info">Bạn chưa tạo được loại yêu cầu nào.</Notice>
 
-  function chooseKind(value: ApprovalKind) {
-    setKind(value); setCategory(''); setParent(''); setAmount(''); setErrors({}); setError(''); setStandIn(''); setHandlers({})
+  const buy = isMoneyKind(kind)
+  const advance = kind === 'advance'
+  const spent = buy && !advance && paid
+  // The fund a tạm ứng goes to, or the one this creator pays from. undefined: the app or HCNS picks it (ADR-0203).
+  const funds = advance ? options.funds ?? [] : options.create_fund_choices?.[kind]
+  const fund = funds?.some(f => f.uuid === chosenFund) ? chosenFund : advance && funds?.length === 1 ? funds[0].uuid : ''
+  const amountValue = Number(amount.replace(/\D/g, ''))
+  const today = localToday()
+  const plan = planRoute(options, { kind, amount: amountValue, paid: spent, signer })
+  const fileNeed = spent ? 'bill mua' : kind === 'doc_sign' ? 'văn bản cần ký' : ''
+  const lacks = [!buy && !signer && 'người duyệt', buy && !(amountValue > 0) && 'số tiền', funds && !fund && 'quỹ', fileNeed && !files.length && fileNeed].filter(Boolean)
+  const path = plan.steps.filter(s => !s.skip).map(s => s.label).join(', rồi ')
+
+  /** The date means "needed by" or "paid on": one of them never carries over to the other. */
+  function choose(nextKind: ApprovalKind, nextPaid = paid) {
+    if ((isMoneyKind(nextKind) && nextKind !== 'advance' && nextPaid) !== spent) setDueDate('')
+    setKind(nextKind); setPaid(nextPaid); setChosenFund(''); setErrors({}); setError('')
   }
-  function chooseParent(uuid: string) {
-    setParent(uuid)
-    const p = options.payable.find(x => x.uuid === uuid)
-    setAmount(p?.amount ? p.amount.toLocaleString('vi-VN') : '')
+  function chooseGroup(group: Group) {
+    if (group === (buy ? 'money' : 'other')) return
+    const first = allowed.find(k => k.group === group)
+    if (first) choose(first.value)
   }
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!kind) return
+    if (!kind || busy || lacks.length || plan.missing.length) return
     const next: Errors = {}
-    if (purchase && !category && options.categories.length) next.category = 'Chọn nhóm hàng.'
-    if (payment && !(amountValue > 0)) next.amount = 'Nhập số tiền.'
-    if (payment && chosenParent?.amount != null && amountValue > chosenParent.amount) next.amount = `Không vượt số đã duyệt (${money(chosenParent.amount)}).`
     if (!dueDate) next.due_date = 'Chọn ngày.'
-    if (!level) next.level = 'Chọn mức độ.'
+    else if (spent && dueDate > today) next.due_date = 'Ngày đã chi không sau hôm nay.'
+    else if (!spent && dueDate < today) next.due_date = 'Chọn từ hôm nay trở đi.'
     if (!content.trim()) next.content = 'Ghi nội dung.'
-    if (!purchase && !files.length) next.files = 'Cần ít nhất 1 tệp.'
     setErrors(next)
     if (Object.keys(next).length) {
       document.querySelector('.rq-form .err')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -77,14 +91,13 @@ export function RequestForm({ options, initial, onCancel, onCreated }: {
     }
     const form = new FormData()
     form.append('kind', kind)
-    if (purchase && category) form.append('category', category)  // no item group yet: send nothing, not ""
-    if (payment) { if (parent) form.append('parent', parent); form.append('amount', String(amountValue)) }  // ADR-0117: chủ trương optional
+    if (buy) form.append('amount', String(amountValue))
+    if (buy && !advance) form.append('already_paid', String(spent))
+    if (!buy && signer) form.append('signer', signer)
     form.append('due_date', dueDate)
-    form.append('level', level ?? '')
     form.append('content', content.trim())
-    files.forEach(f => form.append('files', f))
-    if (payment) form.append('handlers', JSON.stringify(Object.fromEntries(payRows.map(r => [r.row, picked(r)]))))
-    else if (steps.length && standIn) form.append('stand_in', standIn)
+    if (fund) form.append('fund_uuid', fund)
+    if (!advance) files.forEach(f => form.append('files', f))
     setBusy(true)
     setError('')
     try {
@@ -98,97 +111,51 @@ export function RequestForm({ options, initial, onCancel, onCreated }: {
     }
   }
 
-  const route = (kind ? options.routes[kind] ?? [] : []).filter(step => !step.skipped)
-  const buyer = options.categories.find(c => c.uuid === category)?.buyer
-  const order = (key: string) => (kind ? options.routes[kind] ?? [] : []).findIndex(s => s.key === key)
-  // 27/11: each step nobody can decide gets a person picked by the creator (no more "Liên hệ CEO hoặc Admin").
-  const steps = [...(kind ? options.missing_steps_by_kind?.[kind] ?? [] : []),
-    ...(purchase && (!options.categories.length || (category !== '' && !buyer)) ? options.missing_steps_by_kind?.purchase_no_buyer ?? [] : [])]
-    .sort((a, b) => order(a.key) - order(b.key))
-  // User 01/12/2026: a Đề nghị thanh toán shows every position of Cài đặt, filled with its holders; the creator may pick
-  // other people for this request. The Leader is the creator's Leader (skipped when the creator is one), the CEO is fixed.
-  const payRows = options.payment_rows ?? []
-  const picked = (r: { row: string; people: { uuid: string }[] }) => handlers[r.row] ?? r.people.map(p => p.uuid)
-  const payRoute = options.routes.payment ?? []
-  const leaderStep = payRoute.find(s => s.key === 'leader'), ceoStep = payRoute.find(s => s.key === 'ceo')
-  const emptyRows = payment ? payRows.filter(r => !r.skipped && !picked(r).length) : []
-  const blocked = payment ? emptyRows.length > 0 : steps.length > 0 && !standIn  // ADR-0117: a payment no longer needs a chủ trương
-  const people = options.stand_in_people ?? []
-  const rowLabel: Record<string, string> = { leader: 'Leader', purchase_head: 'Trưởng bộ phận mua', payment_acc: 'Kế toán thanh toán', general_acc: 'Kế toán tổng hợp', chief: 'Kế toán trưởng', assistant: 'Trợ lý', cashier: 'Thủ quỹ' }
-  const rowLine = (r: typeof payRows[number]) => <Line key={r.row} label={rowLabel[r.row] ?? r.label} className={cx(!r.skipped && !picked(r).length && 'err')}>
-    {r.most > 1
-      ? <MultiPick label={`Thêm ${rowLabel[r.row] ?? r.label}`} value={picked(r)} options={people} max={r.most} onChange={v => setHandlers({ ...handlers, [r.row]: v })}/>
-      : <select aria-label={rowLabel[r.row] ?? r.label} className={cx(select, '[.err_&]:border-danger!')} value={picked(r)[0] ?? ''} onChange={e => setHandlers({ ...handlers, [r.row]: e.target.value ? [e.target.value] : [] })}>
-          <option value="">{r.skipped ? '— Bỏ qua (bạn giữ vị trí này) —' : '— Chưa gán —'}</option>
-          {people.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}</select>}</Line>
-  let n = 1
-  const dateField = (label: string, className?: string) => <Field label={label} error={errors.due_date} className={className}><input className={cx(input, 'tabular-nums')} type="date" min={localToday()} value={dueDate} onChange={e => setDueDate(e.target.value)} /></Field>
-
-  return <form className={cx(surface, 'rq-form min-w-0 overflow-hidden')} onSubmit={submit} noValidate>
-    <div className="flex flex-wrap items-center gap-3 border-b border-line bg-surface-2/60 px-6 py-3.5 max-sm:px-4">
-      <Button variant="ghost" size="sm" icon="chevronLeft" onClick={onCancel}>Quay lại</Button>
-      <span className="h-5 w-px bg-line" aria-hidden="true"/>
-      <h2 className="text-[15px] font-semibold text-ink">Tạo yêu cầu mới</h2>
-    </div>
-    <Block n={n++} title="Loại yêu cầu">
-      <div className="grid grid-cols-4 gap-2 max-md:grid-cols-2" role="group" aria-label="Loại yêu cầu">
-        {KINDS.map(k => <button key={k.value} type="button" aria-pressed={kind === k.value} onClick={() => chooseKind(k.value)}
-          className={cx('group grid cursor-pointer content-start gap-2.5 rounded-card border p-3 text-left transition-[border-color,box-shadow,background] duration-150 focus-visible:shadow-ring focus-visible:outline-none',
-            kind === k.value ? 'border-primary bg-primary-transparent ring-1 ring-primary' : 'border-line bg-surface hover:border-line-2 hover:shadow-xs')}>
-          <span className={cx('grid size-8 place-items-center rounded-lg', kind === k.value ? 'bg-primary text-white' : 'bg-surface-2 text-ink-2 ring-1 ring-line')}><AppIcon name={k.icon} size={17}/></span>
-          <span className="grid gap-0.5 text-[13px] font-semibold text-ink">{k.label}<small className="text-xs font-normal text-ink-3">{k.hint}</small></span></button>)}
-      </div>
-    </Block>
-    {kind && !payment && steps.length > 0 && <Block n={n++} title="Người xử lý" className="rq-standins">
-      <Field label="Người xử lý thay" hint={steps.map(s => s.label).join(', ')}>
-        <select aria-label="Người xử lý thay" className={cx(select, 'max-w-sm')} value={standIn} onChange={e => setStandIn(e.target.value)}>
-          <option value="">— Chọn người —</option>
-          {(options.stand_in_people ?? []).map(p => <option key={p.uuid} value={p.uuid}>{p.code} · {p.name}</option>)}
-        </select></Field>
-    </Block>}
-    {kind && <>
-      {purchase && <Block n={n++} title="Hàng cần mua">
-        {options.categories.length > 0 && <Field as="div" label="Nhóm hàng" error={errors.category}>
-          <div className="flex flex-wrap gap-1.5">{options.categories.map(c => <button key={c.uuid} type="button" className={pick(category === c.uuid)} aria-pressed={category === c.uuid} onClick={() => setCategory(c.uuid)}>{c.name}</button>)}</div>
-          {category && buyer && <small className="text-xs text-ink-3">Người mua: {buyer.name} · {buyer.code}</small>}</Field>}
-        {dateField('Ngày cần hàng', 'max-w-64')}
-      </Block>}
-      {payment && <Block n={n++} title="Số tiền">
-        {options.payable.length > 0 && <Field label="Theo chủ trương" hint="không bắt buộc" error={errors.parent}>
-          <select className={select} value={parent} onChange={e => chooseParent(e.target.value)}><option value="">Không theo chủ trương</option>
-            {options.payable.map(p => <option key={p.uuid} value={p.uuid}>{p.code} · {p.title} · {money(p.amount)}</option>)}</select></Field>}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Số tiền" hint={chosenParent ? 'không vượt số đã duyệt' : undefined} error={errors.amount}><input className={cx(input, 'tabular-nums')} inputMode="numeric" placeholder="0 ₫" value={amount}
-            onChange={e => setAmount(e.target.value)} onBlur={() => amountValue && setAmount(amountValue.toLocaleString('vi-VN'))} /></Field>
-          {dateField('Ngày cần thanh toán')}
+  return <div className="grid w-full max-w-[1080px] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <form className={cx(surface, 'rq-form min-w-0 overflow-hidden')} onSubmit={submit} noValidate>
+      <Section>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-ink">Tạo yêu cầu</h2>
+          <Button variant="ghost" size="sm" icon="chevronLeft" onClick={onCancel}>Quay lại</Button>
         </div>
-      </Block>}
-      {!purchase && !payment && <Block n={n++} title="Thời hạn">{dateField('Ngày cần xử lý', 'max-w-64')}</Block>}
-      <Block n={n++} title="Chi tiết">
-        <Field as="div" label="Mức độ" error={errors.level}>
-          <div className="flex flex-wrap gap-1.5">{LEVELS.map(l => <button key={l.value} type="button" className={pick(level === l.value, l.value)} aria-pressed={level === l.value} onClick={() => setLevel(l.value)}>{l.label}</button>)}</div></Field>
-        <Field label="Nội dung" error={errors.content}><textarea rows={4} className={textarea} value={content}
-          placeholder={purchase ? 'Cần mua gì, số lượng, quy cách, vì sao' : payment ? 'Thanh toán cho gì' : 'Cần trình gì, vì sao'} onChange={e => setContent(e.target.value)} /></Field>
-      </Block>
-      <Block n={n++} title="Tệp đính kèm">
-        <Field as="div" label={purchase ? 'Tệp tham khảo' : payment ? 'Hoá đơn, chứng từ' : 'Bằng chứng'} hint={purchase ? 'tuỳ chọn' : undefined} error={errors.files}><FilePicker files={files} onChange={setFiles}/></Field>
-      </Block>
-      {payment && <section className="grid gap-4 border-b border-line px-6 py-5 max-sm:px-4 sm:grid-cols-[180px_minmax(0,1fr)]" aria-label="Người xử lý">
-        <div className="flex items-start gap-2.5"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-2 text-xs font-semibold text-ink-2 ring-1 ring-line tabular-nums">{n++}</span><span className="text-sm font-semibold text-ink">Người xử lý</span></div>
-        <div className="min-w-0 overflow-hidden rounded-card border border-line [&_.rq-line]:px-4!">
-          {!payRows.some(r => r.row === 'leader') && <Line label="Leader"><Fixed>{leaderStep?.skipped ? 'Bỏ qua · bạn là Leader của Team' : leaderStep?.people.length ? leaderStep.people.map(p => `${p.name} · ${p.code}`).join(', ') : 'Leader của Team bạn'}</Fixed></Line>}
-          {payRows.filter(r => r.row === 'leader').map(rowLine)}
-          {payRows.filter(r => r.row !== 'leader' && r.row !== 'cashier').map(rowLine)}
-          <Line label="CEO"><Fixed>{ceoStep?.people.map(p => `${p.name} · ${p.code}`).join(', ') || 'CEO'}</Fixed></Line>
-          {payRows.filter(r => r.row === 'cashier').map(rowLine)}
-          {emptyRows.length > 0 && <small className="block border-t border-danger/15 bg-danger-transparent px-4 py-2 text-xs text-danger">Chọn người cho: {emptyRows.map(r => rowLabel[r.row] ?? r.label).join(', ')}</small>}
+        {groups.length > 1 && <Switch label="Nhóm yêu cầu" value={buy ? 'money' : 'other'} options={groups} onChange={chooseGroup}/>}
+        <div role="group" aria-label="Loại yêu cầu" className="grid gap-2 sm:grid-cols-2">
+          {allowed.filter(k => (k.group === 'money') === buy).map(k => <button key={k.value} type="button" aria-pressed={kind === k.value} onClick={() => choose(k.value)}
+            className={cx('grid cursor-pointer content-start rounded-card! border px-3 py-2.5 text-left transition-[border-color,background] duration-150 focus-visible:shadow-ring focus-visible:outline-none',
+              kind === k.value ? 'border-primary bg-primary-transparent ring-1 ring-primary' : 'border-line bg-surface hover:border-line-2')}>
+            <strong className="text-sm font-semibold text-ink">{k.label}</strong><span className="text-xs text-ink-3">{k.hint}</span></button>)}
         </div>
-      </section>}
-      {error && <div className="px-6 pt-4 max-sm:px-4"><Notice onClose={() => setError('')}>{error}</Notice></div>}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 px-6 py-4 max-sm:px-4">
-        <Button variant="primary" size="lg" type="submit" icon="upload" busy={busy} disabled={blocked}>{busy ? 'Đang gửi…' : 'Gửi yêu cầu'}</Button>
-        <span className="flex flex-wrap items-center gap-1 text-xs text-ink-3" aria-label="Đường duyệt">{route.map((step, i) => <span key={step.step} className="inline-flex items-center gap-1">{i > 0 && <AppIcon name="chevronRight" size={12}/>}<strong className="rounded-md bg-surface-2 px-1.5 py-0.5 font-medium text-ink-2 ring-1 ring-line ring-inset">{STEP_SHORT[step.key] ?? step.label}</strong></span>)}</span>
+      </Section>
+      {advance ? null : buy ? <Section title="Đã chi tiền chưa?">
+        <Switch label="Đã chi tiền chưa?" value={paid ? 'yes' : 'no'} options={PAID} onChange={v => choose(kind, v === 'yes')}/>
+        {paid && <Notice tone="warning">Chỉ dùng khi khẩn cấp. Phải gửi kèm bill mua. Bị từ chối thì bạn tự chịu khoản này.</Notice>}
+      </Section> : <Section title="Ai duyệt?">
+        <Switch label="Ai duyệt?" value={signer} options={(options.signer_options ?? []).map(s => [s, SIGNERS[s]] as const)} onChange={setSigner}/>
+      </Section>}
+      <Section>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {buy && <Field label="Số tiền (₫)"><input className={cx(input, 'text-[22px]! font-semibold! tabular-nums')} inputMode="numeric" placeholder="0" value={amount}
+            onChange={e => setAmount(e.target.value)} onBlur={() => amountValue && setAmount(amountValue.toLocaleString('vi-VN'))}/></Field>}
+          <Field label={spent ? 'Ngày đã chi' : buy ? 'Ngày cần' : 'Ngày cần xử lý'} error={errors.due_date}>
+            <input className={cx(input, 'tabular-nums')} type="date" min={spent ? undefined : today} max={spent ? today : undefined} value={dueDate} onChange={e => setDueDate(e.target.value)}/></Field>
+        </div>
+        {funds && <Field label={advance ? 'Quỹ nhận' : 'Chi từ quỹ'}><Select className="h-12! w-full!" value={fund} disabled={!funds.length} onChange={e => setChosenFund(e.target.value)}>
+          <option value="">{funds.length ? 'Chọn quỹ' : 'Chưa có quỹ dùng được'}</option>{funds.map(f => <option key={f.uuid} value={f.uuid}>{fundOption(f)}</option>)}</Select></Field>}
+        {kind === 'buy_other' && !funds && <p className="text-[13px] text-ink-3">HCNS sẽ chọn quỹ khi kiểm tra.</p>}
+        <Field label="Nội dung" error={errors.content}><textarea rows={3} className={textarea} value={content}
+          placeholder={advance ? 'Cần thêm tiền để làm gì' : buy ? 'Cần gì, dùng cho việc gì' : 'Cần trình gì, vì sao'} onChange={e => setContent(e.target.value)}/></Field>
+        {!advance && <Field as="div" label={spent ? 'Bill mua' : kind === 'doc_sign' ? 'Văn bản cần ký' : 'Báo giá, ảnh minh chứng'} hint={fileNeed ? 'bắt buộc' : undefined}><FilePicker files={files} onChange={setFiles}/></Field>}
+      </Section>
+      <div className="grid gap-2.5 px-5 py-[18px] max-sm:px-4">
+        {plan.missing.length > 0 && <Notice>{plan.missing.join(' ')}</Notice>}
+        {error && <Notice onClose={() => setError('')}>{error}</Notice>}
+        {path && <p className="text-[13px] text-ink-3 lg:hidden">Đơn này sẽ đi: {path}.</p>}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button variant="primary" size="lg" type="submit" busy={busy} disabled={lacks.length > 0 || plan.missing.length > 0} aria-describedby={lacks.length ? 'rq-lacks' : undefined}>{busy ? 'Đang gửi…' : 'Gửi yêu cầu'}</Button>
+          {lacks.length > 0 && <span id="rq-lacks" className="text-[13px] text-ink-3">Thiếu {lacks.join(', ')}.</span>}
+        </div>
       </div>
-    </>}
-  </form>
+    </form>
+    <RoutePanel plan={plan}/>
+  </div>
 }

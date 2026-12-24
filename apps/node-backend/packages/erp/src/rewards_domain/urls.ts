@@ -2,8 +2,8 @@
 // DefaultRouter("recognitions", RecognitionViewSet) adds the list route and the API root at the include prefix.
 // Not ported: the router's format-suffix variants (recognitions.json, …).
 import type { App } from '@mrerp/core'
-import { FundEntriesView } from './fund_ledger.js'
-import { FundDetailView, FundOptionsView, FundPhotoView, FundsView } from './funds.js'
+import { FundEntriesView, FundEntryEvidenceView } from './fund_ledger.js'
+import { FundAdjustView, FundDetailView, FundOptionsView, FundPhotoView, FundTransferView, FundsView } from './funds.js'
 import { LateFinesView } from './late_fines.js'
 import { TestLeaderboardView } from './kanban_ranking.js'
 import { RankingSnapshotView } from './ranking_sync.js'
@@ -33,13 +33,16 @@ export function register(app: App): void {
   app.mount(PREFIX + 'wallets/', WalletsAdminView)
   app.mount(PREFIX + 'star-settings/', StarSettingsView)
   app.mount(PREFIX + 'allowances/', AllowancesView)
-  // ADR-0169: funds (BackOffice HR, accountants and Leader, plus the CEO).
+  // ADR-0169: funds (seen by BackOffice HR, accountants and Leader, plus the CEO). ADR-0202: only the director changes them.
   app.mount(PREFIX + 'funds/', FundsView)
   app.mount(PREFIX + 'funds/options/', FundOptionsView)
+  app.mount(PREFIX + 'funds/transfer/', FundTransferView)
   // ADR-0171: late fines of a month, added to Quỹ trà sữa on the 1st of the next month.
   app.mount(PREFIX + 'funds/late-fines/', LateFinesView)
   app.mount(PREFIX + 'funds/<uuid:uuid>/', FundDetailView)
+  app.mount(PREFIX + 'funds/<uuid:uuid>/adjust/', FundAdjustView)
   app.mount(PREFIX + 'funds/<uuid:uuid>/entries/', FundEntriesView)
+  app.mount(PREFIX + 'funds/<uuid:uuid>/entries/<int:id>/evidence/', FundEntryEvidenceView)
   app.mount(PREFIX + 'funds/<uuid:uuid>/photo/', FundPhotoView)
   // include(router.urls)
   app.mount(PREFIX + 'recognitions/', RecognitionViewSet.list)

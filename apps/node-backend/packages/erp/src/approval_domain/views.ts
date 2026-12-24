@@ -10,8 +10,8 @@ import type { Employee } from '../platform/identity.js'
 import * as access from './access.js'
 import * as services from './services.js'
 import {
-  FLOWS, OfficialRequest, type OfficialRequest as Req, OfficialRequest_key_at, OfficialRequest_last_step, OfficialRequest_step_label_at,
-  type PurchaseCategory, type RequestFile, RequestFile_is_image, type ResourceType,
+  BUY_KINDS, FLOWS, OfficialRequest, type OfficialRequest as Req, OfficialRequest_key_at, OfficialRequest_last_step, OfficialRequest_step_label_at,
+  type PurchaseCategory, type RequestFile, RequestFile_is_image, type ResourceType, SIGNERS, type Signer,
 } from './models.js'
 import {
   CategoryWriteSerializer, DecideSerializer, DelegationSerializer, DeleteSerializer, PositionsSerializer, QuoteCreateSerializer,
@@ -45,11 +45,13 @@ async function rows_of(q: Query, order = ORDERING, extra = ''): Promise<Req[]> {
 }
 
 /** Open requests the caller can decide now (covers a CEO delegate who otherwise sees nothing). */
+/** Requests waiting for this person. Their own only where access.decides_own lets them act on it. */
 export async function actionable_ids(user: User): Promise<string[]> {
   const actor = await get_actor_employee(user) as Employee
   const ids: string[] = []
-  const items = await rows_of({ where: "r.status = 'in_review' AND NOT (r.requester_id = $1)", params: [actor.uuid] })
+  const items = await rows_of({ where: "r.status = 'in_review'", params: [] })
   for (const item of items) {
+    if (item.requester_id === actor.uuid && !access.decides_own(item, OfficialRequest_key_at(item, item.current_step))) continue
     if ((await access.step_actor_ids(item)).includes(actor.uuid) && !(await access.decided_by(item, actor.uuid))) ids.push(item.uuid)
   }
   return ids
@@ -142,10 +144,10 @@ export const OfficialRequestDecide = defineView({
     if (!lookup_ok(ctx)) return html404()
     const user = user_of(ctx)
     const item = await get_object(ctx)
-    const v = DecideSerializer.validate(ctx.data)
+    const v = DecideSerializer.validate(data_without(ctx, 'files'))
     const updated = await services.decide({
       user, request: item, decision: v.decision, note: v.note ?? '', expected_version: v.expected_version ?? null, quote: v.quote ?? null,
-      voucher_no: v.voucher_no ?? '', confirm_lock: v.confirm_lock ?? false,
+      voucher_no: v.voucher_no ?? '', confirm_lock: v.confirm_lock ?? false, paid_amount: v.paid_amount ?? null, fund_uuid: v.fund_uuid ?? null, uploads: _files(ctx),
     })
     return detail(updated, user)
   },
@@ -170,6 +172,18 @@ export const OfficialRequestCancel = defineView({
     const v = VersionSerializer.validate(ctx.data)
     const updated = await services.cancel({ user, request: item, expected_version: v.expected_version ?? null })
     return detail(updated, user)
+  },
+})
+
+/** ADR-0204: the payer asks Sếp duyệt for the money the fund lacks. */
+export const OfficialRequestAdvance = defineView({
+  async post(ctx) {
+    if (!lookup_ok(ctx)) return html404()
+    const user = user_of(ctx)
+    const item = await get_object(ctx)
+    const v = VersionSerializer.validate(ctx.data)
+    await services.request_advance({ user, request: item, expected_version: v.expected_version ?? null })
+    return detail(await reload(item.uuid), user)
   },
 })
 
@@ -254,9 +268,24 @@ export const FormOptionsView = defineView({
     const db = currentDb()
     const team = actor.team_id ? (await db.query<{ uuid: string; name: string }>('SELECT * FROM people_domain_team WHERE uuid = $1', [actor.team_id])).rows[0] ?? null : null
     const probes: Record<string, Req> = {}
-    for (const kind of R.CREATABLE) {
+    for (const kind of [...R.CREATABLE, 'payment']) {
       probes[kind] = services.new_request({ kind, requester_id: actor.uuid, requester: actor, requester_team_id: actor.team_id, requester_team: team })
+      probes[kind].fund_id = await services.role_fund_id(kind, actor)
     }
+    const funds = await services.usable_funds_for(actor.uuid)
+    const canBuyAdmin = await services.can_buy_admin(actor)
+    const canAdvance = !(await access.position_holders('director')).includes(actor.uuid) && funds.length > 0
+    const creatable = R.CREATABLE.filter(k => (k !== 'buy_admin' || canBuyAdmin) && (k !== 'advance' || canAdvance))
+    const create_fund_choices: Record<string, services.FundChoice[]> = {}
+    for (const kind of BUY_KINDS) {
+      if (!creatable.includes(kind)) continue
+      const rule = await services.fund_rule(kind, actor)
+      if (rule.from === 'creator') create_fund_choices[kind] = await services.fund_choices(actor, { root: rule.root })
+    }
+    const limits: Record<string, number> = {}
+    for (const k of BUY_KINDS) limits[k] = await services.limit_for(k, actor)
+    const signer_options: Signer[] = []
+    for (const signer of SIGNERS) if (!(await access.holds_signer(signer, actor.uuid))) signer_options.push(signer)
     const routes: Record<string, unknown> = {}
     for (const [kind, probe] of Object.entries(probes)) routes[kind] = await _route(probe)
     const missing: Record<string, string[]> = {}
@@ -279,11 +308,11 @@ export const FormOptionsView = defineView({
       row, label: r.label, skipped: r.skipped, most: services.PAYMENT_ROWS[row][1],
       people: r.people.filter(pk => people_by_pk.has(pk)).map(pk => person(people_by_pk.get(pk))),
     }))
-    const visible = await access.visible_queryset(user)
+    const visible = await visible_for(user)
     const others = await db.query(
       `SELECT 1 FROM approval_domain_officialrequest r WHERE (${visible.where}) AND NOT (r.requester_id = $${visible.params.length + 1}) LIMIT 1`,
       [...visible.params, actor.uuid])
-    const sees_others = others.rows.length > 0 || (await actionable_ids(user)).length > 0
+    const sees_others = others.rows.length > 0
     const rejected = Number((await db.query<{ n: number }>(
       "SELECT count(*)::int AS n FROM approval_domain_officialrequest WHERE requester_id = $1 AND status = 'rejected'", [actor.uuid])).rows[0].n)
     const todo = (await actionable_ids(user)).length + rejected
@@ -302,8 +331,9 @@ export const FormOptionsView = defineView({
     const category_data = []
     for (const c of categories) category_data.push(await category(c))
     return {
+      creatable, limits, funds, create_fund_choices, signer_options,
       resource_types: resource_types.map(ResourceTypeSerializer),
-      route: routes.other, missing: missing.other, routes, missing_by_kind: missing,
+      route: routes.general, missing: missing.general, routes, missing_by_kind: missing,
       missing_steps_by_kind: missing_steps, stand_in_people: pickable, payment_rows,
       categories: category_data,
       payable, pending_lock,
@@ -517,7 +547,7 @@ export const PositionsView = defineView({
     const v = PositionsSerializer.validate(ctx.data)
     await services.set_positions({
       user: user_of(ctx), treasurers: v.treasurers ?? null, payment_accountant: v.payment_accountant ?? null, chief_accountant: v.chief_accountant ?? null,
-      assistants: v.assistants ?? null, general_accountant: v.general_accountant ?? null, purchase_head: v.purchase_head ?? null, director: v.director ?? null,
+      assistants: v.assistants ?? null, general_accountant: v.general_accountant ?? null, purchase_head: v.purchase_head ?? null, director: v.director ?? null, hr_buyer: v.hr_buyer ?? null,
     })
     return positions_view(user_of(ctx))
   },

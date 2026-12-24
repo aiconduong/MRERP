@@ -88,10 +88,12 @@ class Base {
     await this.make('ngoc', 'NG01', { team: this.alpha })
     await this.make('admin', 'MRE0', { superuser: true })
     for (const [n, p] of [['tq', 'treasurer'], ['tl', 'payment_accountant'], ['ktt', 'chief_accountant'], ['kt', 'ceo_assistant']]) await this.position(n, p)
+    services._deps.allow_retired = true
   }
 
   tearDown() {
     services._deps.notify = null
+    services._deps.allow_retired = false
     services._set_max_file_size(null)
     rmSync(this.media, { recursive: true, force: true })
   }

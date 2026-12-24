@@ -56,7 +56,7 @@ export function RewardsWorkspace({session}:{session:Session;reviewTarget?:number
   const one=walletOf(wallet)
   const notices=<>{error&&<Notice>{error}</Notice>}{success&&<Notice tone="success">{success}</Notice>}</>
   const menuItem='flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg! px-2.5 text-left text-[13.5px] font-medium whitespace-nowrap text-ink-2 hover:bg-surface-2 hover:text-ink'
-  return <section className="tw rewards-store grid min-w-0 content-start gap-5 pb-12" aria-busy={busy||loading}>
+  return <section className="tw rewards-store grid min-w-0 grid-cols-1 content-start gap-5 pb-12" aria-busy={busy||loading}>
     <div className="store-heading flex flex-col justify-end">
       <PageHeader title="Đánh giá & Đổi thưởng" crumbs={['MRERP','Công ty']}/>
     </div>
