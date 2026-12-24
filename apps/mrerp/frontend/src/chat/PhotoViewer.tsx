@@ -12,7 +12,8 @@ const word = 'inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounde
 
 export function PhotoViewer({ photos, at, when, onStep, onClose, onReact, onReply, onForward }: {
   photos: Photo[]; at: number; when: (iso: string) => string; onStep: (at: number) => void; onClose: () => void
-  onReact: (m: ChatMessage, emoji: string) => void; onReply?: (m: ChatMessage) => void; onForward: (m: ChatMessage) => void
+  /** Without these the photo is only looked at (the list of what was sent before). */
+  onReact?: (m: ChatMessage, emoji: string) => void; onReply?: (m: ChatMessage) => void; onForward?: (m: ChatMessage) => void
 }) {
   const [view, setView] = useState({ scale: 1, x: 0, y: 0, turn: 0 })
   const stage = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null)
@@ -64,7 +65,7 @@ export function PhotoViewer({ photos, at, when, onStep, onClose, onReact, onRepl
       {at > 0 && <button type="button" aria-label="Ảnh trước" className={cx(tool, 'absolute left-4 max-md:left-2')} onClick={() => step(-1)}><AppIcon name="chevronLeft" size={20} /></button>}
       {at < photos.length - 1 && <button type="button" aria-label="Ảnh sau" className={cx(tool, 'absolute right-4 max-md:right-2')} onClick={() => step(1)}><span className="grid -scale-x-100"><AppIcon name="chevronLeft" size={20} /></span></button>}
     </div>
-    <footer className="grid justify-items-center gap-2 px-4 py-3 max-md:px-2">
+    {onReact && onForward && <footer className="grid justify-items-center gap-2 px-4 py-3 max-md:px-2">
       {m.text && <p className="line-clamp-2 max-w-2xl text-center text-sm text-white/90">{m.text}</p>}
       <div className="flex flex-wrap items-center justify-center gap-1.5">
         <div role="group" aria-label="Thả cảm xúc" className="flex rounded-full bg-white/12 px-1.5">{REACTIONS.map(emoji => { const felt = m.reactions.find(x => x.emoji === emoji)
@@ -72,6 +73,6 @@ export function PhotoViewer({ photos, at, when, onStep, onClose, onReact, onRepl
         {onReply && <button type="button" className={word} onClick={() => onReply(m)}><AppIcon name="returned" size={16} />Trả lời</button>}
         <button type="button" className={word} onClick={() => onForward(m)}><AppIcon name="share" size={16} />Chuyển tiếp</button>
       </div>
-    </footer>
+    </footer>}
   </div>
 }

@@ -5,13 +5,13 @@
 - Deciders: `User`
 - Related source of truth: `apps/node-backend/packages/erp/src/approval_domain/services.ts`, `apps/node-backend/packages/erp/src/approval_domain/access.ts`
 - Related open decision: `Không có`
-- Supersedes: `ADR-0201 (một phần: HCNS chọn quỹ lúc chi, quỹ cấp tạm ứng phải do Sếp duyệt giữ)`
+- Supersedes: `ADR-0206 (một phần: HCNS chọn quỹ lúc chi, quỹ cấp tạm ứng phải do Sếp duyệt giữ)`
 - Superseded by: `Không có`
 - Status rationale: `Sơ đồ luồng Yêu cầu (phần 2) giao trong TASK-CT-005 ngày 24/12/2026: mỗi loại chi trừ đúng một quỹ và người giữ quỹ đó chi; thiết bị thì HCNS đi mua.`
 
 ## Context
 
-- Theo [ADR-0201](0201-fund-deduction-reimburse-advance.md), HCNS chi mọi loại mua và chọn quỹ mình giữ ngay lúc chi, nên một loại chi có thể trừ nhiều quỹ khác nhau.
+- Theo [ADR-0206](0206-fund-deduction-reimburse-advance.md), HCNS chi mọi loại mua và chọn quỹ mình giữ ngay lúc chi, nên một loại chi có thể trừ nhiều quỹ khác nhau.
 - [ADR-0202](0202-fund-roles-and-director-rights.md) đã cho quỹ vai trò gốc, nguyên liệu, hành chính.
 
 ## Decision
@@ -54,7 +54,7 @@
 
 ## Documentation updates
 
-- Cập nhật [ADR-0201](0201-fund-deduction-reimburse-advance.md), [README.md](README.md) và [AGENTS.md](../../AGENTS.md).
+- Cập nhật [ADR-0206](0206-fund-deduction-reimburse-advance.md), [README.md](README.md) và [AGENTS.md](../../AGENTS.md).
 
 ## Approval record
 

@@ -1,4 +1,4 @@
-// ADR-0205 / ADR-0201 / ADR-0203: request kinds, routes and limits by creator, already paid, the chosen signer, hr_pay and funds.
+// ADR-0205 / ADR-0206 / ADR-0203: request kinds, routes and limits by creator, already paid, the chosen signer, hr_pay and funds.
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,7 +25,7 @@ function multipart(fields: Record<string, unknown>, files: { name: string; data:
   return [Buffer.concat(parts), { 'content-type': `multipart/form-data; boundary=${b}` }] as const
 }
 
-describe('Request kinds and limits (ADR-0205 / ADR-0201)', () => {
+describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
   let t: TestApp, media: string, alpha: string, bo: string, noLead: string
   let hrFund: string, bossFund: string, staffFund: string, matFund: string, otherFund: string
   const uid: Record<string, number> = {}, emp: Record<string, string> = {}

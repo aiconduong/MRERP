@@ -270,9 +270,11 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 
 **Cập nhật được duyệt 24/12/2026:** [ADR-0200](docs/decisions/0200-phone-frame.md): khung điện thoại ERP mới: thanh dưới Bảng tin, Tin nhắn, Chấm công, Task, Thêm (thu gọn được); Thêm là danh sách theo nhóm; mở cuộc trò chuyện thì ẩn thanh trên và thanh dưới; từ 768px menu ở bên trái. CRM chưa đổi.
 
+**Cập nhật được duyệt 24/12/2026:** [ADR-0201](docs/decisions/0201-chat-like-messenger.md): Tin nhắn giống Messenger: ai trong nhóm cũng đổi tên, ảnh, màu và thêm người (mời ra vẫn chỉ quản lý nhóm, nhóm có nhiều quản lý); nút ba chấm ở từng cuộc trò chuyện (Tắt thông báo, Ẩn, Xóa); biệt danh trong tin riêng và nhóm tự lập; xem lại ảnh, tệp, link đã gửi.
+
 **Cập nhật được duyệt 24/12/2026:** [ADR-0205](docs/decisions/0205-request-kinds-and-limits.md): Yêu cầu có 4 loại mua (Nguyên liệu, Thiết bị, Đồ dùng hành chính, Khoản khác) và 3 loại trình ký; bước duyệt theo loại và theo người tạo, trong mốc 500k (nhân sự) hoặc 1 triệu (Leader) thì không qua Sếp duyệt; chọn đã chi / chưa chi; HCNS chi và up bill; trình ký chọn một người duyệt.
 
-**Cập nhật được duyệt 24/12/2026:** [ADR-0201](docs/decisions/0201-fund-deduction-reimburse-advance.md): Đề nghị tạm ứng, và yêu cầu tự ghi sổ thu chi quỹ: HCNS chọn quỹ ở bước chi (kể cả Đồ dùng hành chính), Sếp duyệt chọn quỹ cấp khi duyệt tạm ứng.
+**Cập nhật được duyệt 24/12/2026:** [ADR-0206](docs/decisions/0206-fund-deduction-reimburse-advance.md): Đề nghị tạm ứng, và yêu cầu tự ghi sổ thu chi quỹ: HCNS chọn quỹ ở bước chi (kể cả Đồ dùng hành chính), Sếp duyệt chọn quỹ cấp khi duyệt tạm ứng.
 
 **Cập nhật được duyệt 24/12/2026:** [ADR-0202](docs/decisions/0202-fund-roles-and-director-rights.md): chỉ Sếp duyệt tạo, sửa, xoá, chuyển và điều chỉnh quỹ (CEO, HCNS, Kế toán, Leader BackOffice chỉ xem); quỹ có vai trò gốc / nguyên liệu / hành chính; số dư chỉ đổi bằng Chuyển hoặc Điều chỉnh có chứng từ; quỹ con không được âm.
 

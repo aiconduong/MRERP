@@ -146,7 +146,7 @@ Hạn 8 giờ làm việc, nhắc mỗi 2 giờ và thông báo ở mục 5 áp 
 - Trình ký: người tạo chọn CEO hoặc Sếp duyệt, chỉ người đó duyệt; không chọn được chính mình.
 - Loại mới không chọn người xử lý thay, trả về được ở mọi bước, từ chối hẳn được ở bước Leader, HCNS kiểm tra, Sếp duyệt và CEO, không bắt buộc mức độ.
 
-## Cập nhật ADR-0201 (24/12/2026): Trừ quỹ và Đề nghị tạm ứng
+## Cập nhật ADR-0206 (24/12/2026): Trừ quỹ và Đề nghị tạm ứng
 
 - Đề nghị tạm ứng: Sếp duyệt quyết ở mọi số tiền; Sếp duyệt không tự tạo được.
 - Yêu cầu nối với sổ thu chi quỹ: khi chi, quỹ của đơn bị trừ đúng số thực chi (quỹ nào theo ADR-0203 bên dưới); Sếp duyệt chọn quỹ cấp khi duyệt tạm ứng thì tiền chuyển sang quỹ của người xin. Ghi sổ trong cùng giao dịch với quyết định.

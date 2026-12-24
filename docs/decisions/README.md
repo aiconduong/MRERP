@@ -283,8 +283,9 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0198 — Bảng tin có nhắc tên, bình chọn, bình luận ảnh và nhãn dán, lưu bài, ai đã xem](0198-feed-interactions.md) — Accepted 24/12/2026 (@ trong bài và bình luận; HCNS/CEO xem ai chưa xem thông báo chính thức; khung bài gọn 680px, chữ dài gấp lại).
 - [ADR-0199 — Cài đặt nhóm, nhắc tên và xem ảnh trong Tin nhắn](0199-chat-group-settings-mentions-photo-viewer.md) — Accepted 24/12/2026 (tên, ảnh, thành viên, màu, hình nền, kiểu chữ; xóa lịch sử phía mình, giải tán nhóm; @ có thông báo riêng; xem ảnh toàn màn hình).
 - [ADR-0200 — Khung điện thoại mới cho ERP](0200-phone-frame.md) — Accepted 24/12/2026 (thanh dưới có Tin nhắn và thu gọn được; Thêm là danh sách theo nhóm; cuộc trò chuyện toàn màn hình; từ 768px menu ở bên trái).
+- [ADR-0201 — Tin nhắn giống Messenger](0201-chat-like-messenger.md) — Accepted 24/12/2026 (ai cũng đổi tên, ảnh, màu nhóm và thêm người; chỉ quản lý mời ra; nút ba chấm Tắt báo / Ẩn / Xóa; biệt danh; ảnh, tệp, link đã gửi).
 - [ADR-0205 — Loại yêu cầu mới, hạn mức và đường duyệt](0205-request-kinds-and-limits.md) — Accepted 24/12/2026 (đường duyệt theo loại và theo người tạo; đã chi / chưa chi; trình ký chọn một người duyệt).
-- [ADR-0201 — Nối yêu cầu với quỹ, khoản đã chi và Đề nghị tạm ứng](0201-fund-deduction-reimburse-advance.md) — Accepted 24/12/2026.
+- [ADR-0206 — Nối yêu cầu với quỹ, khoản đã chi và Đề nghị tạm ứng](0206-fund-deduction-reimburse-advance.md) — Accepted 24/12/2026.
 - [ADR-0202 — Vai trò của quỹ, chỉ Sếp duyệt thay đổi quỹ, quỹ con không âm](0202-fund-roles-and-director-rights.md) — Accepted 24/12/2026 (thay một phần ADR-0169 và ADR-0186; số dư chỉ đổi bằng Chuyển hoặc Điều chỉnh có chứng từ).
-- [ADR-0203 — Mỗi loại mua trừ đúng một quỹ, người giữ quỹ đó chi](0203-fund-per-request-kind.md) — Accepted 24/12/2026 (thay một phần ADR-0201; thiết bị vẫn do HCNS mua).
+- [ADR-0203 — Mỗi loại mua trừ đúng một quỹ, người giữ quỹ đó chi](0203-fund-per-request-kind.md) — Accepted 24/12/2026 (thay một phần ADR-0206; thiết bị vẫn do HCNS mua).
 - [ADR-0204 — Quỹ thiếu tiền thì tự tạo Đề nghị tạm ứng](0204-auto-advance.md) — Accepted 24/12/2026 (gửi thẳng Sếp duyệt; đơn chờ chi chạy tiếp khi tiền về quỹ).
