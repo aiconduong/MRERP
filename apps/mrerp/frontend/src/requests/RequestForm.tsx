@@ -2,12 +2,12 @@ import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { api } from '../api'
 import type { ApprovalFormOptions, ApprovalKind, ApprovalRequestDetail, ApprovalSigner } from '../types'
-import { Button, Notice, control, surface } from '../ui/kit'
+import { Button, Notice, Select, control, surface } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { FilePicker } from './FilePicker'
 import { PaymentForm } from './PaymentForm'
 import { RoutePanel } from './RoutePanel'
-import { KINDS, errorText, localToday, notifyChanged } from './format'
+import { KINDS, errorText, fundOption, localToday, notifyChanged } from './format'
 import { isMoneyKind, planRoute } from './route'
 import { Field, textarea } from './ui'
 
@@ -38,12 +38,13 @@ export function RequestForm({ initial, ...props }: Props & { initial?: { kind: A
 }
 
 function NewRequestForm({ options, onCancel, onCreated }: Props) {
-  const allowed = KINDS.filter(k => k.value !== 'advance' && (!options.creatable || options.creatable.includes(k.value)))
+  const allowed = KINDS.filter(k => options.creatable ? options.creatable.includes(k.value) : k.value !== 'advance')
   const groups = GROUPS.filter(([g]) => allowed.some(k => k.group === g))
   const [kind, setKind] = useState<ApprovalKind | null>(allowed[0]?.value ?? null)
   const [paid, setPaid] = useState(false)
   const [signer, setSigner] = useState<ApprovalSigner | null>(null)
   const [amount, setAmount] = useState('')
+  const [chosenFund, setChosenFund] = useState('')
   const [dueDate, setDueDate] = useState('')
   const [content, setContent] = useState('')
   const [files, setFiles] = useState<File[]>([])
@@ -53,18 +54,22 @@ function NewRequestForm({ options, onCancel, onCreated }: Props) {
   if (!kind) return <Notice tone="info">Bạn chưa tạo được loại yêu cầu nào.</Notice>
 
   const buy = isMoneyKind(kind)
-  const spent = buy && paid
+  const advance = kind === 'advance'
+  const spent = buy && !advance && paid
+  // The fund a tạm ứng goes to, or the one this creator pays from. undefined: the app or HCNS picks it (ADR-0198).
+  const funds = advance ? options.funds ?? [] : options.create_fund_choices?.[kind]
+  const fund = funds?.some(f => f.uuid === chosenFund) ? chosenFund : advance && funds?.length === 1 ? funds[0].uuid : ''
   const amountValue = Number(amount.replace(/\D/g, ''))
   const today = localToday()
   const plan = planRoute(options, { kind, amount: amountValue, paid: spent, signer })
   const fileNeed = spent ? 'bill mua' : kind === 'doc_sign' ? 'văn bản cần ký' : ''
-  const lacks = [!buy && !signer && 'người duyệt', buy && !(amountValue > 0) && 'số tiền', fileNeed && !files.length && fileNeed].filter(Boolean)
+  const lacks = [!buy && !signer && 'người duyệt', buy && !(amountValue > 0) && 'số tiền', funds && !fund && 'quỹ', fileNeed && !files.length && fileNeed].filter(Boolean)
   const path = plan.steps.filter(s => !s.skip).map(s => s.label).join(', rồi ')
 
   /** The date means "needed by" or "paid on": one of them never carries over to the other. */
   function choose(nextKind: ApprovalKind, nextPaid = paid) {
-    if ((isMoneyKind(nextKind) && nextPaid) !== spent) setDueDate('')
-    setKind(nextKind); setPaid(nextPaid); setErrors({}); setError('')
+    if ((isMoneyKind(nextKind) && nextKind !== 'advance' && nextPaid) !== spent) setDueDate('')
+    setKind(nextKind); setPaid(nextPaid); setChosenFund(''); setErrors({}); setError('')
   }
   function chooseGroup(group: Group) {
     if (group === (buy ? 'money' : 'other')) return
@@ -86,11 +91,13 @@ function NewRequestForm({ options, onCancel, onCreated }: Props) {
     }
     const form = new FormData()
     form.append('kind', kind)
-    if (buy) { form.append('amount', String(amountValue)); form.append('already_paid', String(spent)) }
-    else if (signer) form.append('signer', signer)
+    if (buy) form.append('amount', String(amountValue))
+    if (buy && !advance) form.append('already_paid', String(spent))
+    if (!buy && signer) form.append('signer', signer)
     form.append('due_date', dueDate)
     form.append('content', content.trim())
-    files.forEach(f => form.append('files', f))
+    if (fund) form.append('fund_uuid', fund)
+    if (!advance) files.forEach(f => form.append('files', f))
     setBusy(true)
     setError('')
     try {
@@ -119,7 +126,7 @@ function NewRequestForm({ options, onCancel, onCreated }: Props) {
             <strong className="text-sm font-semibold text-ink">{k.label}</strong><span className="text-xs text-ink-3">{k.hint}</span></button>)}
         </div>
       </Section>
-      {buy ? <Section title="Đã chi tiền chưa?">
+      {advance ? null : buy ? <Section title="Đã chi tiền chưa?">
         <Switch label="Đã chi tiền chưa?" value={paid ? 'yes' : 'no'} options={PAID} onChange={v => choose(kind, v === 'yes')}/>
         {paid && <Notice tone="warning">Chỉ dùng khi khẩn cấp. Phải gửi kèm bill mua. Bị từ chối thì bạn tự chịu khoản này.</Notice>}
       </Section> : <Section title="Ai duyệt?">
@@ -132,9 +139,12 @@ function NewRequestForm({ options, onCancel, onCreated }: Props) {
           <Field label={spent ? 'Ngày đã chi' : buy ? 'Ngày cần' : 'Ngày cần xử lý'} error={errors.due_date}>
             <input className={cx(input, 'tabular-nums')} type="date" min={spent ? undefined : today} max={spent ? today : undefined} value={dueDate} onChange={e => setDueDate(e.target.value)}/></Field>
         </div>
+        {funds && <Field label={advance ? 'Quỹ nhận' : 'Chi từ quỹ'}><Select className="h-12! w-full!" value={fund} disabled={!funds.length} onChange={e => setChosenFund(e.target.value)}>
+          <option value="">{funds.length ? 'Chọn quỹ' : 'Chưa có quỹ dùng được'}</option>{funds.map(f => <option key={f.uuid} value={f.uuid}>{fundOption(f)}</option>)}</Select></Field>}
+        {kind === 'buy_other' && !funds && <p className="text-[13px] text-ink-3">HCNS sẽ chọn quỹ khi kiểm tra.</p>}
         <Field label="Nội dung" error={errors.content}><textarea rows={3} className={textarea} value={content}
-          placeholder={buy ? 'Cần gì, dùng cho việc gì' : 'Cần trình gì, vì sao'} onChange={e => setContent(e.target.value)}/></Field>
-        <Field as="div" label={spent ? 'Bill mua' : kind === 'doc_sign' ? 'Văn bản cần ký' : 'Báo giá, ảnh minh chứng'} hint={fileNeed ? 'bắt buộc' : undefined}><FilePicker files={files} onChange={setFiles}/></Field>
+          placeholder={advance ? 'Cần thêm tiền để làm gì' : buy ? 'Cần gì, dùng cho việc gì' : 'Cần trình gì, vì sao'} onChange={e => setContent(e.target.value)}/></Field>
+        {!advance && <Field as="div" label={spent ? 'Bill mua' : kind === 'doc_sign' ? 'Văn bản cần ký' : 'Báo giá, ảnh minh chứng'} hint={fileNeed ? 'bắt buộc' : undefined}><FilePicker files={files} onChange={setFiles}/></Field>}
       </Section>
       <div className="grid gap-2.5 px-5 py-[18px] max-sm:px-4">
         {plan.missing.length > 0 && <Notice>{plan.missing.join(' ')}</Notice>}

@@ -313,6 +313,7 @@ export const api = {
   updateApprovalCategory: (uuid: string, body: { name?: string; buyer_uuid?: string | null; is_active?: boolean }) => request<ApprovalCategory>(`/api/v1/approvals/settings/categories/${uuid}/`, { method: 'PATCH', body: JSON.stringify(body) }),
   resubmitApproval: (uuid: string, form: FormData) => request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/resubmit/`, { method: 'POST', body: form }),
   cancelApproval: (uuid: string, expected_version: number) => request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/cancel/`, { method: 'POST', body: JSON.stringify({ expected_version }) }),
+  requestAdvance: (uuid: string, expected_version: number) => request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/advance/`, { method: 'POST', body: JSON.stringify({ expected_version }) }),
   deleteApproval: (uuid: string, reason: string, expected_version: number) => request<void>(`/api/v1/approvals/requests/${uuid}/delete/`, { method: 'POST', body: JSON.stringify({ reason, expected_version }) }),
   approvalArchive: (params: URLSearchParams) => request<ApprovalArchive>(`/api/v1/approvals/archive/?${params}`),
   approvalPositions: () => request<ApprovalPositions>('/api/v1/approvals/settings/positions/'),

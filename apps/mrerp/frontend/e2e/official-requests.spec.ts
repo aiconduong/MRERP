@@ -28,6 +28,7 @@ const steps = (list: [string, string, number?, boolean?][]) => list.map(([key, l
 const BUY_MATERIAL = steps([['leader', 'Leader duyệt', 3], ['boss', 'Sếp duyệt'], ['hr_pay', 'HCNS chuyển khoản, up bill']])
 const BUY_DEVICE = steps([['leader', 'Leader duyệt', 0, true], ['hr_check', 'HCNS kiểm tra'], ['boss', 'Sếp duyệt'], ['hr_pay', 'HCNS mua, up bill']])
 const BUY_OTHER = steps([['hr_pay', 'HCNS chuyển khoản, up bill']])
+const ADVANCE = steps([['boss', 'Sếp duyệt']])
 const INTERNAL = steps([['ceo', 'CEO duyệt'], ['boss', 'Sếp duyệt']])
 
 async function setup(page: Page, role: Role, { request = {}, options = {} }: { request?: Record<string, unknown>; options?: Record<string, unknown> } = {}) {
@@ -39,11 +40,11 @@ async function setup(page: Page, role: Role, { request = {}, options = {} }: { r
     const req = route.request(), url = new URL(req.url()), p = url.pathname
     if (p === '/api/v1/auth/session/') return route.fulfill({ json: { authenticated: true, username: role, display_name: 'Demo', employee_code: 'DEMO01', employee_uuid: 'me', capabilities: [] } })
     if (p === '/api/v1/approvals/form-options/') return route.fulfill({ json: {
-      creatable: ['buy_material', 'buy_device', 'buy_other', 'advance', 'doc_sign', 'proposal', 'general'],
+      creatable: ['buy_material', 'buy_device', 'buy_other', 'doc_sign', 'proposal', 'general'],
       limits: { buy_material: 500000, buy_device: 500000, buy_admin: 500000, buy_other: 0 }, signer_options: ['ceo', 'director'],
       resource_types: [{ uuid: 't', code: 'chatgpt', name: 'ChatGPT', is_active: true, sort: 60 }, { uuid: 'v', code: 'via', name: 'Via', is_active: true, sort: 20 }],
       route: INTERNAL,
-      routes: { buy_material: BUY_MATERIAL, buy_device: BUY_DEVICE, buy_other: BUY_OTHER, doc_sign: INTERNAL, proposal: INTERNAL, general: INTERNAL, purchase: ROUTE, payment: ROUTE, signature: ROUTE }, missing_by_kind: {}, missing_steps_by_kind: {}, categories: [], payable: [], pending_lock: 0, stand_in_people: [],
+      routes: { buy_material: BUY_MATERIAL, buy_device: BUY_DEVICE, buy_other: BUY_OTHER, advance: ADVANCE, doc_sign: INTERNAL, proposal: INTERNAL, general: INTERNAL, purchase: ROUTE, payment: ROUTE, signature: ROUTE }, missing_by_kind: {}, missing_steps_by_kind: {}, categories: [], payable: [], pending_lock: 0, stand_in_people: [],
       missing: [], team_name: 'Alpha', stock_connected: false, can_view_archive: role === 'finance', can_manage_settings: false, can_delegate: false,
       todo_count: role === 'leader' ? 1 : 0, sees_others: role !== 'staff', ...options } })
     if (p === '/api/v1/approvals/requests/' && req.method() === 'POST') { writes.push({ path: p, body: req.postData() }); return route.fulfill({ status: 201, json: item }) }
@@ -59,6 +60,13 @@ async function setup(page: Page, role: Role, { request = {}, options = {} }: { r
         decisions: [{ round: 1, step: 0, step_label: 'Leader xác nhận', action: 'reject', via: 'direct', delegation_day: null, actor: { uuid: 'me', code: 'LDR01', name: 'Leader Demo' }, note: body.note, created_at: '2026-11-19T03:20:00Z' }] })
       return route.fulfill({ json: item })
     }
+    if (p === '/api/v1/approvals/requests/r1/advance/') {
+      writes.push({ path: p, body: req.postDataJSON() })
+      item = { ...item, advance: { uuid: 'a1', code: 'YC-0002', amount: 150000, status: 'in_review' }, can_request_advance: false } as typeof item
+      return route.fulfill({ json: item })
+    }
+    if (p === '/api/v1/approvals/requests/a1/') return route.fulfill({ json: detail({ uuid: 'a1', code: 'YC-0002', title: 'Tự tạo: Quỹ nguyên liệu thiếu tiền', kind: 'advance', kind_label: 'Đề nghị tạm ứng', step_key: 'boss', step_label: 'Sếp duyệt', step_labels: ['Sếp duyệt'],
+      can_cancel: false, advance_for: { uuid: 'r1', code: 'YC-0001' } }) })
     if (p === '/api/v1/approvals/requests/r1/') return route.fulfill({ json: item })
     if (p === '/api/v1/approvals/archive/') return route.fulfill({ json: {
       summary: { by_kind: [{ kind: 'payment_request', label: 'Đề nghị chi tiền', count: 1, amount: 1500000 }, { kind: 'payment_approval', label: 'Phê duyệt thanh toán', count: 0, amount: null }, { kind: 'signature', label: 'Trình ký', count: 0, amount: null }, { kind: 'other', label: 'Khác', count: 0, amount: null }],
@@ -88,7 +96,7 @@ test('Nhân sự: chỉ một danh sách, form đổi theo nhóm, trình ký g�
   await openForm(page)
   const kinds = page.getByRole('group', { name: 'Loại yêu cầu' }).getByRole('button')
   await expect(page.getByRole('button', { name: 'Chi tiền', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(kinds).toHaveText([/^Nguyên liệu/, /^Thiết bị/, /^Khoản khác/])  // no Đồ dùng hành chính for this person, never tạm ứng
+  await expect(kinds).toHaveText([/^Nguyên liệu/, /^Thiết bị/, /^Khoản khác/])  // no Đồ dùng hành chính nor tạm ứng for this person
   await expect(page.getByLabel('Ngày cần', { exact: true })).toBeVisible()
   await expect(page.getByText('Mức độ')).toHaveCount(0)
 
@@ -231,7 +239,7 @@ test('Form không cuộn ngang ở 1280px và 375px', async ({ page }) => {
 test('HCNS chi: không bill thì không Hoàn tất được, đơn đã chi ghi rõ', async ({ page }) => {
   const writes = await setup(page, 'leader', { request: {
     kind: 'buy_material', kind_label: 'Nguyên liệu', group: null, group_label: null, resource_type: null, quantity: null, amount: 450000, level: null, already_paid: true, due_date: '2026-11-10',
-    step_key: 'hr_pay', step_label: 'HCNS trả lại tiền, up bill', step_labels: ['HCNS trả lại tiền, up bill'], can_refuse: false, fund_choices: [{ uuid: 'q1', name: 'Quỹ HCNS', amount: 300000 }] } })
+    step_key: 'hr_pay', step_label: 'HCNS trả lại tiền, up bill', step_labels: ['HCNS trả lại tiền, up bill'], can_refuse: false, fund: { uuid: 'q1', name: 'Quỹ nguyên liệu', amount: 900000, root: false } } })
   await page.getByRole('row', { name: /ChatGPT × 3/ }).click()
   const drawer = page.getByRole('complementary', { name: 'Chi tiết YC-0001' })
   await expect(drawer.getByText('Đã chi trước')).toBeVisible()
@@ -240,6 +248,8 @@ test('HCNS chi: không bill thì không Hoàn tất được, đơn đã chi ghi
   await expect(page.getByRole('row', { name: /ChatGPT × 3/ })).not.toContainText('Quá')
   await expect(drawer.getByText('Mức độ')).toHaveCount(0)
   await expect(drawer.getByText('Bill trả lại tiền')).toBeVisible()
+  await expect(drawer.getByText('Chi từ: Quỹ nguyên liệu · còn 900.000 ₫')).toBeVisible()
+  await expect(drawer.getByRole('combobox')).toHaveCount(0)
   const done = drawer.getByRole('button', { name: 'Hoàn tất' })
   await expect(done).toBeDisabled()
   await expect(drawer.getByText('Cần bill mới hoàn tất được.')).toBeVisible()
@@ -250,8 +260,145 @@ test('HCNS chi: không bill thì không Hoàn tất được, đơn đã chi ghi
   await done.click()
   await expect.poll(() => writes.length).toBe(1)
   expect(field(writes[0].body, 'paid_amount')).toBe('450000')
-  expect(field(writes[0].body, 'fund_uuid')).toBe('q1')
+  expect(field(writes[0].body, 'fund_uuid')).toBeUndefined()
 })
+
+const FUNDS = [{ uuid: 'q1', name: 'Quỹ nguyên liệu', amount: 350000 }, { uuid: 'q2', name: 'Quỹ trà sữa', amount: null }]
+const BUY = { group: null, group_label: null, resource_type: null, quantity: null, amount: 450000, level: null, can_refuse: false }
+const openDrawer = async (page: Page) => { await page.getByRole('row', { name: /ChatGPT × 3/ }).click(); return page.getByRole('complementary', { name: 'Chi tiết YC-0001' }) }
+const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('aside:not(.dx-sidebar)')].every(el => el.scrollWidth <= el.clientWidth))
+const shoot = async (page: Page, name: string) => {
+  fs.mkdirSync(root, { recursive: true })
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await fits(page), `${name} ${width}`).toBeTruthy()
+    await page.screenshot({ path: path.join(root, `${name}-${width}.png`), fullPage: true })
+  }
+}
+
+test('Tạo yêu cầu: chọn quỹ chỉ khi máy chủ cho chọn', async ({ page }) => {
+  const writes = await setup(page, 'staff', { options: { create_fund_choices: { buy_other: FUNDS } } })
+  await openForm(page)
+  await expect(page.getByLabel('Chi từ quỹ')).toHaveCount(0)
+  await expect(page.getByText('HCNS sẽ chọn quỹ khi kiểm tra.')).toHaveCount(0)
+  await page.getByRole('button', { name: /^Khoản khác/ }).click()
+  const fund = page.getByLabel('Chi từ quỹ')
+  await expect(fund.locator('option')).toHaveText(['Chọn quỹ', 'Quỹ nguyên liệu · còn 350.000 ₫', 'Quỹ trà sữa'])
+  await page.getByLabel('Số tiền (₫)').fill('300000')
+  await expect(page.getByText('Thiếu quỹ.')).toBeVisible()
+  await expect(send(page)).toBeDisabled()
+  await fund.selectOption('q2')
+  await page.getByLabel('Ngày cần', { exact: true }).fill('2030-01-10')
+  await page.getByLabel('Nội dung').fill('Mua quà cho khách')
+  await shoot(page, 'official-requests-form-fund')
+  await send(page).click()
+  await expect(page.getByText('YC-0001 đã gửi.')).toBeVisible()
+  expect(field(writes[0].body, 'fund_uuid')).toBe('q2')
+})
+
+test('Tạo Khoản khác khi không được chọn quỹ: chỉ có dòng báo, không gửi quỹ', async ({ page }) => {
+  const writes = await setup(page, 'staff')
+  await openForm(page)
+  await page.getByRole('button', { name: /^Khoản khác/ }).click()
+  await expect(page.getByText('HCNS sẽ chọn quỹ khi kiểm tra.')).toBeVisible()
+  await expect(page.getByLabel('Chi từ quỹ')).toHaveCount(0)
+  await page.getByLabel('Số tiền (₫)').fill('300000')
+  await page.getByLabel('Ngày cần', { exact: true }).fill('2030-01-10')
+  await page.getByLabel('Nội dung').fill('Mua quà cho khách')
+  await send(page).click()
+  await expect(page.getByText('YC-0001 đã gửi.')).toBeVisible()
+  expect(field(writes[0].body, 'fund_uuid')).toBeUndefined()
+})
+
+test('Người giữ quỹ tạo tạm ứng: chọn quỹ nhận, không có Đã chi', async ({ page }) => {
+  const writes = await setup(page, 'staff', { options: { creatable: ['buy_material', 'advance', 'general'], funds: [FUNDS[0], { uuid: 'q3', name: 'Quỹ hành chính', amount: 0 }] } })
+  await openForm(page)
+  await page.getByRole('button', { name: 'Tôi đã chi, xin trả lại' }).click()
+  await page.getByRole('button', { name: /^Đề nghị tạm ứng/ }).click()
+  await expect(page.getByRole('group', { name: 'Đã chi tiền chưa?' })).toHaveCount(0)
+  await expect(page.locator('.rq-drop')).toHaveCount(0)
+  await expect(routePanel(page).getByRole('listitem')).toHaveText([/Sếp duyệt/])
+  await expect(page.getByText('Thiếu số tiền, quỹ.')).toBeVisible()
+  await page.getByLabel('Quỹ nhận').selectOption('q1')
+  await page.getByLabel('Số tiền (₫)').fill('500000')
+  await page.getByLabel('Ngày cần', { exact: true }).fill('2030-01-10')
+  await page.getByLabel('Nội dung').fill('Bổ sung quỹ tuần này')
+  await shoot(page, 'official-requests-form-advance')
+  await send(page).click()
+  await expect(page.getByText('YC-0001 đã gửi.')).toBeVisible()
+  const body = writes[0].body
+  expect([field(body, 'kind'), field(body, 'amount'), field(body, 'fund_uuid'), field(body, 'already_paid')]).toEqual(['advance', '500000', 'q1', undefined])
+})
+
+test('HCNS kiểm tra Khoản khác: phải chọn quỹ mới Đồng ý được', async ({ page }) => {
+  const writes = await setup(page, 'leader', { request: { ...BUY, kind: 'buy_other', kind_label: 'Khoản khác', step_key: 'hr_check', step_label: 'HCNS kiểm tra', can_refuse: true, fund_choices: FUNDS } })
+  const drawer = await openDrawer(page), ok = drawer.getByRole('button', { name: 'Duyệt', exact: true })
+  await expect(ok).toBeDisabled()
+  await expect(drawer.getByRole('button', { name: 'Trả về bổ sung' })).toBeEnabled()
+  await expect(drawer.getByRole('button', { name: 'Từ chối' })).toBeEnabled()
+  await drawer.getByLabel('Chi từ quỹ').selectOption('q2')
+  await ok.click()
+  await expect.poll(() => writes.length).toBe(1)
+  expect(writes[0].body).toMatchObject({ decision: 'approve', fund_uuid: 'q2' })
+})
+
+test('HCNS trả về Khoản khác không cần chọn quỹ', async ({ page }) => {
+  const writes = await setup(page, 'leader', { request: { ...BUY, kind: 'buy_other', kind_label: 'Khoản khác', step_key: 'hr_check', step_label: 'HCNS kiểm tra', can_refuse: true, fund_choices: FUNDS } })
+  const drawer = await openDrawer(page)
+  await drawer.getByLabel('Lý do / nhận xét').fill('Thiếu báo giá')
+  await drawer.getByRole('button', { name: 'Trả về bổ sung' }).click()
+  await expect.poll(() => writes.length).toBe(1)
+  expect(writes[0].body).toMatchObject({ decision: 'reject', note: 'Thiếu báo giá' })
+  expect(writes[0].body).not.toHaveProperty('fund_uuid')
+})
+
+test('Duyệt tạm ứng tự tạo: chọn quỹ cấp, không có nút trả về, mở được đơn đang chờ', async ({ page }) => {
+  const writes = await setup(page, 'leader', { request: { ...BUY, kind: 'advance', kind_label: 'Đề nghị tạm ứng', step_key: 'boss', step_label: 'Sếp duyệt', step_labels: ['Sếp duyệt'], can_return: false, can_refuse: true, can_cancel: false,
+    fund: { uuid: 'q1', name: 'Quỹ nguyên liệu', amount: 350000, root: false }, fund_choices: [FUNDS[1]], advance_for: { uuid: 'a1', code: 'YC-0002' } } })
+  const drawer = await openDrawer(page)
+  await expect(drawer.getByRole('button', { name: 'Trả về bổ sung' })).toHaveCount(0)
+  await expect(drawer.getByRole('button', { name: 'Huỷ yêu cầu' })).toHaveCount(0)
+  await expect(drawer.getByLabel('Lấy từ quỹ').locator('option')).toHaveText(['Chọn quỹ', 'Quỹ trà sữa'])
+  await expect(drawer.getByRole('button', { name: 'Duyệt', exact: true })).toBeDisabled()
+  await shoot(page, 'official-requests-advance-drawer')
+  await drawer.getByLabel('Lấy từ quỹ').selectOption('q2')
+  await drawer.getByRole('button', { name: 'Duyệt', exact: true }).click()
+  await expect.poll(() => writes.length).toBe(1)
+  expect(writes[0].body).toMatchObject({ decision: 'approve', fund_uuid: 'q2' })
+})
+
+test('Quỹ thiếu: khoá Hoàn tất, xin lại tạm ứng, mở được tạm ứng', async ({ page }) => {
+  const writes = await setup(page, 'leader', { request: { ...BUY, kind: 'buy_material', kind_label: 'Nguyên liệu', step_key: 'hr_pay', step_label: 'Người giữ quỹ chuyển khoản, up bill',
+    fund: { uuid: 'q1', name: 'Quỹ nguyên liệu', amount: 300000, root: false }, advance: { uuid: 'a1', code: 'YC-0002', amount: 150000, status: 'refused' }, can_request_advance: true } })
+  const drawer = await openDrawer(page), done = drawer.getByRole('button', { name: 'Hoàn tất' })
+  await drawer.locator('.rq-drop input[type=file]').setInputFiles({ name: 'bill.png', mimeType: 'image/png', buffer: PNG })
+  await expect(drawer.getByText('Quỹ thiếu 150.000 ₫.')).toBeVisible()
+  await expect(done).toBeDisabled()
+  await expect(drawer.getByText('Sếp duyệt đã từ chối tạm ứng YC-0002.')).toBeVisible()
+  await shoot(page, 'official-requests-pay-short')
+  await drawer.getByLabel('Số thực chi').fill('300000')  // what is in the fund is enough for a smaller bill
+  await expect(done).toBeEnabled()
+  await drawer.getByRole('button', { name: 'Xin tạm ứng lại' }).click()
+  await expect(drawer.getByText('Đã gửi tạm ứng YC-0002 cho Sếp duyệt.')).toBeVisible()
+  await expect(drawer.getByRole('button', { name: /Xin tạm ứng/ })).toHaveCount(0)
+  expect(writes).toEqual([{ path: '/api/v1/approvals/requests/r1/advance/', body: { expected_version: 1 } }])
+  await expect(drawer.getByLabel('Số thực chi')).toHaveValue('300.000')
+  await drawer.getByRole('button', { name: 'YC-0002' }).click()
+  const other = page.getByRole('complementary', { name: 'Chi tiết YC-0002' })
+  await other.getByRole('button', { name: 'YC-0001' }).click()
+  await expect(drawer).toBeVisible()
+})
+
+for (const [name, fund] of [['quỹ gốc', { uuid: 'q0', name: 'Quỹ gốc', amount: -5000, root: true }], ['người không xem được số dư', { uuid: 'q1', name: 'Quỹ nguyên liệu', amount: null, root: false }]] as const) {
+  test(`Bước chi không khoá vì thiếu tiền: ${name}`, async ({ page }) => {
+    await setup(page, 'leader', { request: { ...BUY, kind: 'buy_device', kind_label: 'Thiết bị', step_key: 'hr_pay', step_label: 'HCNS mua, up bill', fund } })
+    const drawer = await openDrawer(page)
+    await drawer.locator('.rq-drop input[type=file]').setInputFiles({ name: 'bill.png', mimeType: 'image/png', buffer: PNG })
+    await expect(drawer.getByRole('button', { name: 'Hoàn tất' })).toBeEnabled()
+    await expect(drawer.getByText(fund.amount == null ? /^Chi từ: Quỹ nguyên liệu$/ : 'Chi từ: Quỹ gốc · còn -5.000 ₫')).toBeVisible()
+    await expect(drawer.getByText(/Quỹ thiếu/)).toHaveCount(0)
+  })
+}
 
 for (const paid of [true, false]) {
   test(`Ngày hôm qua: đơn ${paid ? 'đã chi không tính là quá ngày' : 'chưa chi vẫn tính là quá ngày'}`, async ({ page }) => {

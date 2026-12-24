@@ -1,12 +1,12 @@
 import type { ApprovalKind, ApprovalLevel, ApprovalRequest } from '../types'
 
-/** Kinds of the new flow (ADR-0195, ADR-0196). `advance` is only shown on requests that exist, the form does not offer it. */
+/** Kinds of the new flow (ADR-0195, ADR-0196). The form offers those in `creatable`: `advance` only to a fund keeper. */
 export const KINDS: { value: ApprovalKind; label: string; group: 'money' | 'other'; hint: string }[] = [
   { value: 'buy_material', label: 'Nguyên liệu', group: 'money', hint: 'Domain, voice, email, BM, AI, sách' },
   { value: 'buy_device', label: 'Thiết bị', group: 'money', hint: 'Màn hình, chuột, ổ cứng, bàn phím' },
   { value: 'buy_admin', label: 'Đồ dùng hành chính', group: 'money', hint: 'Văn phòng phẩm, đồ chung' },
   { value: 'buy_other', label: 'Khoản khác', group: 'money', hint: 'Không thuộc các loại trên' },
-  { value: 'advance', label: 'Đề nghị tạm ứng', group: 'money', hint: '' },
+  { value: 'advance', label: 'Đề nghị tạm ứng', group: 'money', hint: 'Xin thêm tiền cho quỹ bạn giữ' },
   { value: 'doc_sign', label: 'Ký văn bản', group: 'other', hint: 'Đính kèm văn bản cần ký' },
   { value: 'proposal', label: 'Đề xuất chủ trương', group: 'other', hint: 'Xin ý kiến trước khi làm' },
   { value: 'general', label: 'Khác', group: 'other', hint: 'Việc không có tiền đi ra' },
@@ -15,7 +15,7 @@ export const KINDS: { value: ApprovalKind; label: string; group: 'money' | 'othe
 export const STEP_SHORT: Record<string, string> = {
   leader: 'Leader', treasurer: 'Thủ quỹ', ceo: 'CEO', chief: 'Kế toán trưởng', buyer: 'Bộ phận mua', leader_quote: 'Leader chọn báo giá',
   assistant: 'Trợ lý', purchase_head: 'Trưởng bộ phận mua', receive: 'Kế toán nhận', payment_acc: 'KT thanh toán', general_acc: 'KT tổng hợp', cashier: 'Thủ quỹ chi', lock: 'KTT khoá',
-  boss: 'Sếp', hr_check: 'HCNS kiểm tra', hr_pay: 'HCNS chi',
+  boss: 'Sếp', hr_check: 'HCNS kiểm tra', hr_pay: 'Chi tiền',
 }
 export const GROUPS = [
   { value: 'need', label: 'Nhu yếu phẩm' },
@@ -29,6 +29,8 @@ export const LEVELS: { value: ApprovalLevel; label: string }[] = [
 ]
 
 export const money = (value: number | null) => value == null ? '—' : `${value.toLocaleString('vi-VN')} ₫`
+/** A fund in a list of choices; the balance only when the server tells it. */
+export const fundOption = (fund: { name: string; amount: number | null }) => fund.amount == null ? fund.name : `${fund.name} · còn ${money(fund.amount)}`
 export const short = (value: number | null) => !value ? '—' : value >= 1e9
   ? `${(value / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tỷ`
   : `${(value / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tr`

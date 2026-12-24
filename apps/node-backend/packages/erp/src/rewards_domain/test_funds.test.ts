@@ -218,6 +218,7 @@ describe('Funds (ADR-0169)', () => {
     await login('boss')
     const [tea] = await list(), fund = await funded(500_000, { keeper_uuid: await uuidOf('OTH01') })
     expect(fund).toMatchObject({ role: '', can_edit: true }); expect(tea.can_edit).toBe(true)
+    expect((await t.client.get(`${F}options/`)).json.can_edit).toBe(true)
     const evidence = (await entries(fund.uuid))[0].evidence_url
     await t.db.query('UPDATE people_domain_teamleadership SET team_id = $1 WHERE leader_id = $2', [await backoffice(), await uuidOf('LDR01')])
     const writes = () => [
@@ -229,6 +230,8 @@ describe('Funds (ADR-0169)', () => {
       const seen = await list()
       expect(seen.map(f => f.uuid), who).toEqual(who === 'other' ? [fund.uuid] : [tea.uuid, fund.uuid])
       expect(seen.every(f => f.can_edit === false), who).toBe(true)
+      const options = await t.client.get(`${F}options/`) // a keeper has no use for it
+      expect(who === 'other' ? options.status : options.json.can_edit, who).toBe(who === 'other' ? 403 : false)
       expect((await t.client.get(evidence)).status, who).toBe(200)
       for (const [name, sent] of writes()) {
         const r = await sent

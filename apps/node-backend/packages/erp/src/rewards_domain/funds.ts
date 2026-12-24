@@ -299,15 +299,15 @@ export const FundAdjustView = defineView({
   },
 })
 
-/** GET rewards/funds/options/: people who can keep a fund and Teams it can be for. */
+/** GET rewards/funds/options/: people who can keep a fund, Teams it can be for, and whether this person changes funds. */
 export const FundOptionsView = defineView({
   async get(request) {
-    await manager(request)
+    const e = await manager(request)
     const db = currentDb()
     const people = (await db.query<Keeper>(`SELECT e.uuid, e.employee_code, e.display_name, t.name AS team_name FROM people_domain_employee e
       LEFT JOIN people_domain_team t ON t.uuid = e.team_id WHERE ${KEEPERS} ORDER BY e.display_name, e.employee_code`)).rows
     const teams = (await db.query<{ uuid: string; name: string }>('SELECT uuid, name FROM people_domain_team WHERE is_active ORDER BY name')).rows
-    return { people, teams }
+    return { people, teams, can_edit: await is_director(e) }
   },
 })
 

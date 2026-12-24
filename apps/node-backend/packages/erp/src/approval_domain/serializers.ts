@@ -10,6 +10,7 @@ import {
 import type { Employee } from '../platform/identity.js'
 import { get_actor_employee } from '../people_domain/access.js'
 import { ACCOUNTANT } from '../people_domain/job_titles.js'
+import { can_manage_funds } from '../rewards_domain/funds.js'
 import * as access from './access.js'
 import {
   ApprovalPosition, MAX_QUOTES, OfficialRequest, type OfficialRequest as Req, OfficialRequest_category, OfficialRequest_code,
@@ -160,8 +161,11 @@ export async function detail(item: Req, user: User) {
   for (const x of payments) paymentData.push(await linked(x))
   const current_key = OfficialRequest_current_key(item)
   const fundRow = item.fund_id
-    ? (await db.query<{ uuid: string; name: string }>('SELECT uuid, name FROM rewards_domain_fund WHERE uuid = $1', [item.fund_id])).rows[0] ?? null
+    ? (await db.query<{ uuid: string; name: string; amount: string | number; role: string; keeper_id: string | null }>(
+      'SELECT uuid, name, amount, role, keeper_id FROM rewards_domain_fund WHERE uuid = $1', [item.fund_id])).rows[0] ?? null
     : null
+  // The money left is told only to those who see the fund in the Quỹ tab, as in fund_choices.
+  const seesFund = !!fundRow && (fundRow.keeper_id === actor.uuid || await can_manage_funds(actor))
   const sourceFundRow = item.kind === 'advance' && item.status === 'approved'
     ? (await db.query<{ uuid: string; name: string }>(
       `SELECT f.uuid, f.name FROM rewards_domain_fundentry e JOIN rewards_domain_fund f ON f.uuid = e.fund_id
@@ -205,7 +209,7 @@ export async function detail(item: Req, user: User) {
     max_quotes: MAX_QUOTES,
     voucher_no: item.voucher_no,
     paid_amount: item.paid_amount ?? null,
-    fund: fundRow,
+    fund: fundRow ? { uuid: fundRow.uuid, name: fundRow.name, amount: seesFund ? Number(fundRow.amount) : null, root: fundRow.role === 'root' } : null,
     source_fund: sourceFundRow,
     advance: advance ? { uuid: advance.uuid, code: OfficialRequest_code(advance), amount: advance.amount, status: advance.status } : null,
     advance_for: advanceFor ? { uuid: advanceFor.uuid, code: OfficialRequest_code(advanceFor) } : null,

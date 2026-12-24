@@ -531,7 +531,10 @@ describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
     await setFund(matFund, "amount = 1200000, role = ''") // the role moves on; the request keeps its fund
     const v = r.json.version
     const paid = await pay('keeper_m', id, 450_000, { expected_version: v })
-    expect(paid.status, paid.text).toBe(200); expect(paid.json.fund).toEqual({ uuid: matFund, name: 'Quỹ nguyên liệu' })
+    expect(paid.status, paid.text).toBe(200); expect(paid.json.fund).toEqual({ uuid: matFund, name: 'Quỹ nguyên liệu', amount: 750_000, root: false })
+    // The balance is told only to those who see the fund in the Quỹ tab.
+    for (const who of ['ceo', 'boss']) expect((await get(who, id)).json.fund?.amount, who).toBe(750_000)
+    expect((await get('leader', id)).json.fund).toEqual({ uuid: matFund, name: 'Quỹ nguyên liệu', amount: null, root: false })
     expect(await bal(matFund)).toBe(750_000)
     expect(await entries(matFund)).toEqual([{ kind: 'request_out', delta: -450_000, note: expect.stringContaining('Mua domain') }])
     expect((await pay('keeper_m', id, 450_000, { expected_version: v })).status).toBe(409)
@@ -596,7 +599,7 @@ describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
 
     const done = await decide('boss', id, 'approve', '', { fund_uuid: matFund }) // kept by somebody else
     expect(done.status, done.text).toBe(200)
-    expect(done.json.fund).toEqual({ uuid: staffFund, name: 'Quỹ nhân viên' }); expect(done.json.source_fund).toEqual({ uuid: matFund, name: 'Quỹ nguyên liệu' })
+    expect(done.json.fund).toEqual({ uuid: staffFund, name: 'Quỹ nhân viên', amount: 2_300_000, root: false }); expect(done.json.source_fund).toEqual({ uuid: matFund, name: 'Quỹ nguyên liệu' })
     expect([await bal(matFund), await bal(staffFund)]).toEqual([98_000_000, 2_300_000])
     expect((await entries(matFund))[0]).toMatchObject({ kind: 'advance_out', delta: -2_000_000 })
     expect((await entries(staffFund))[0]).toMatchObject({ kind: 'advance_in', delta: 2_000_000 })
