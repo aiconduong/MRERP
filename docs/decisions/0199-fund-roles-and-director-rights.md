@@ -1,4 +1,4 @@
-# ADR-0197: Vai trò của quỹ, chỉ Sếp duyệt thay đổi quỹ, quỹ con không âm
+# ADR-0199: Vai trò của quỹ, chỉ Sếp duyệt thay đổi quỹ, quỹ con không âm
 
 - Status: `Accepted`
 - Date: `2026-12-24`
@@ -24,7 +24,7 @@
 3. **Số dư chỉ đổi qua sổ**: quỹ mới luôn bằng 0; tạo và sửa quỹ không đổi được số dư. Còn hai thao tác tay:
    - **Chuyển** (`POST funds/transfer/`, cũng dùng để phân bổ): hai quỹ đang dùng, bắt buộc ghi chú, ghi hai dòng `transfer_out` / `transfer_in` trong một giao dịch.
    - **Điều chỉnh** (`POST funds/<uuid>/adjust/`): bắt buộc ghi chú và một chứng từ (PNG, JPG, WebP hoặc PDF, tối đa 5 MB), ghi dòng `adjust`. Ai xem được sổ thì xem được chứng từ.
-4. **Quỹ con không âm**: lệnh trừ tiền làm số dư dưới 0 bị từ chối ("Quỹ không đủ số dư."), trừ quỹ `root` và bút toán đính chính phạt đi muộn. Quỹ đang âm từ trước vẫn nhận tiền vào được. Luật này áp cho cả bước chi và tạm ứng của Yêu cầu ([ADR-0196](0196-fund-deduction-reimburse-advance.md)).
+4. **Quỹ con không âm**: lệnh trừ tiền làm số dư dưới 0 bị từ chối ("Quỹ không đủ số dư."), trừ quỹ `root` và bút toán đính chính phạt đi muộn. Quỹ đang âm từ trước vẫn nhận tiền vào được. Luật này áp cho cả bước chi và tạm ứng của Yêu cầu ([ADR-0198](0198-fund-deduction-reimburse-advance.md)).
 5. **Xoá quỹ** bị từ chối khi quỹ đang giữ vai trò, số dư khác 0, hoặc còn yêu cầu đang duyệt (`in_review`) trỏ tới quỹ.
 
 ## Trade-offs và giới hạn

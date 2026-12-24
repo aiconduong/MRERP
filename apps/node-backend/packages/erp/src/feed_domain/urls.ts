@@ -3,7 +3,7 @@
 // Not ported: the router's format-suffix variants (posts.json, …), see TODO-PORT.md.
 import type { App } from '@mrerp/core'
 import {
-  APIRootView, AttachmentDownloadView, AudienceOptionsView, CommentDetailView, CommentReactionView, FeedHighlightsView, PostViewSet,
+  APIRootView, AttachmentDownloadView, AudienceOptionsView, CommentDetailView, CommentReactionView, FeedHighlightsView, PostViewSet, WallView,
 } from './views.js'
 
 const P = '/api/v1/feed/'
@@ -22,6 +22,8 @@ export function register(app: App): void {
   app.mount(`${P}attachments/<uuid:attachment_uuid>/download/`, AttachmentDownloadView)
   app.mount(`${P}audience-options/`, AudienceOptionsView)
   app.mount(`${P}highlights/`, FeedHighlightsView)
+  // ADR-0195: a person's wall, by uuid or staff code.
+  app.mount(`${P}walls/<who>/`, WallView)
 }
 
 export const urlpatterns = [register]

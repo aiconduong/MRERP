@@ -164,7 +164,10 @@ test('Đã chi: bắt buộc bill, ngày đã chi không sau hôm nay, gửi alr
   await expect(page.getByText('Chỉ dùng khi khẩn cấp. Phải gửi kèm bill mua. Bị từ chối thì bạn tự chịu khoản này.')).toBeVisible()
   await expect(send(page)).toBeDisabled()
   await expect(page.getByText('Thiếu bill mua.')).toBeVisible()
+  await expect(routePanel(page)).toContainText('Người giữ quỹ trả lại tiền, up bill')
+  await page.getByRole('button', { name: /^Thiết bị/ }).click()
   await expect(routePanel(page)).toContainText('HCNS trả lại tiền, up bill')
+  await page.getByRole('button', { name: /^Nguyên liệu/ }).click()
   await attach(page, 'bill.png')
   await page.getByLabel('Nội dung').fill('Mua tên miền gấp')
   const date = page.getByLabel('Ngày đã chi')
@@ -239,7 +242,7 @@ test('Form không cuộn ngang ở 1280px và 375px', async ({ page }) => {
 test('HCNS chi: không bill thì không Hoàn tất được, đơn đã chi ghi rõ', async ({ page }) => {
   const writes = await setup(page, 'leader', { request: {
     kind: 'buy_material', kind_label: 'Nguyên liệu', group: null, group_label: null, resource_type: null, quantity: null, amount: 450000, level: null, already_paid: true, due_date: '2026-11-10',
-    step_key: 'hr_pay', step_label: 'HCNS trả lại tiền, up bill', step_labels: ['HCNS trả lại tiền, up bill'], can_refuse: false, fund: { uuid: 'q1', name: 'Quỹ nguyên liệu', amount: 900000, root: false } } })
+    step_key: 'hr_pay', step_label: 'Người giữ quỹ trả lại tiền, up bill', step_labels: ['Người giữ quỹ trả lại tiền, up bill'], can_refuse: false, fund: { uuid: 'q1', name: 'Quỹ nguyên liệu', amount: 900000, root: false } } })
   await page.getByRole('row', { name: /ChatGPT × 3/ }).click()
   const drawer = page.getByRole('complementary', { name: 'Chi tiết YC-0001' })
   await expect(drawer.getByText('Đã chi trước')).toBeVisible()

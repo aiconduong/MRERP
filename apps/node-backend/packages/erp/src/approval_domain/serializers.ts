@@ -171,13 +171,13 @@ export async function detail(item: Req, user: User) {
       `SELECT f.uuid, f.name FROM rewards_domain_fundentry e JOIN rewards_domain_fund f ON f.uuid = e.fund_id
         WHERE e.request_id = $1 AND e.kind = 'advance_out' LIMIT 1`, [item.uuid])).rows[0] ?? null
     : null
-  // ADR-0199: the newest tạm ứng the app made for this purchase, and the purchase a tạm ứng was made for.
+  // ADR-0201: the newest tạm ứng the app made for this purchase, and the purchase a tạm ứng was made for.
   const advance = (await db.query<Req>(
     'SELECT * FROM approval_domain_officialrequest WHERE advance_for_id = $1 ORDER BY number DESC LIMIT 1', [item.uuid])).rows[0]
   const advanceFor = item.advance_for_id
     ? (await db.query<Req>('SELECT * FROM approval_domain_officialrequest WHERE uuid = $1', [item.advance_for_id])).rows[0]
     : undefined
-  // ADR-0198: HCNS chooses the fund of Khoản khác, Sếp duyệt the one a tạm ứng is taken from.
+  // ADR-0200: HCNS chooses the fund of Khoản khác, Sếp duyệt the one a tạm ứng is taken from.
   const fundChoices = can && item.kind === 'buy_other' && current_key === 'hr_check' ? await fund_choices(actor, { root: false })
     : can && item.kind === 'advance' && current_key === 'boss' ? await fund_choices(actor, { except: item.fund_id })
     : undefined

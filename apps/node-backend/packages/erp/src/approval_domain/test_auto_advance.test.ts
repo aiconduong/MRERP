@@ -1,4 +1,4 @@
-// ADR-0199: a purchase reaching hr_pay with a fund that is short makes its own tạm ứng for Sếp duyệt.
+// ADR-0201: a purchase reaching hr_pay with a fund that is short makes its own tạm ứng for Sếp duyệt.
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,7 +17,7 @@ function multipart(fields: Record<string, unknown>, file = false) {
   return [Buffer.concat([...parts, Buffer.from(`--${b}--\r\n`)]), { 'content-type': `multipart/form-data; boundary=${b}` }] as const
 }
 
-describe('Automatic tạm ứng (ADR-0199)', () => {
+describe('Automatic tạm ứng (ADR-0201)', () => {
   let t: TestApp, media: string, fund: string, bank: string
   const uid: Record<string, number> = {}, emp: Record<string, string> = {}
   const as_ = (who: string) => t.client.login(uid[who])

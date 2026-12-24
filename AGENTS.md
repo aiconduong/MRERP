@@ -240,16 +240,6 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 
 **Cập nhật được duyệt 23/12/2026:** [ADR-0186](docs/decisions/0186-fund-ledger.md): Quỹ có sổ thu chi, số còn lại được âm; người giữ quỹ xem quỹ và sổ của mình, không sửa. Vị trí "Sếp duyệt" (chọn ở Cài đặt Yêu cầu) quản lý mọi quỹ.
 
-**Cập nhật được duyệt 24/12/2026:** [ADR-0195](docs/decisions/0195-request-kinds-and-limits.md): Yêu cầu có 4 loại mua (Nguyên liệu, Thiết bị, Đồ dùng hành chính, Khoản khác) và 3 loại trình ký; bước duyệt theo loại và theo người tạo, trong mốc 500k (nhân sự) hoặc 1 triệu (Leader) thì không qua Sếp duyệt; chọn đã chi / chưa chi; HCNS chi và up bill; trình ký chọn một người duyệt.
-
-**Cập nhật được duyệt 24/12/2026:** [ADR-0196](docs/decisions/0196-fund-deduction-reimburse-advance.md): Đề nghị tạm ứng, và yêu cầu tự ghi sổ thu chi quỹ: HCNS chọn quỹ ở bước chi (kể cả Đồ dùng hành chính), Sếp duyệt chọn quỹ cấp khi duyệt tạm ứng.
-
-**Cập nhật được duyệt 24/12/2026:** [ADR-0197](docs/decisions/0197-fund-roles-and-director-rights.md): chỉ Sếp duyệt tạo, sửa, xoá, chuyển và điều chỉnh quỹ (CEO, HCNS, Kế toán, Leader BackOffice chỉ xem); quỹ có vai trò gốc / nguyên liệu / hành chính; số dư chỉ đổi bằng Chuyển hoặc Điều chỉnh có chứng từ; quỹ con không được âm.
-
-**Cập nhật được duyệt 24/12/2026:** [ADR-0198](docs/decisions/0198-fund-per-request-kind.md): mỗi loại mua trừ đúng một quỹ (nguyên liệu, hành chính, thiết bị là quỹ gốc; Khoản khác HCNS chọn; Sếp duyệt tự chọn) và người giữ quỹ đó chi, riêng thiết bị HCNS mua; tạm ứng lấy từ mọi quỹ đang dùng trừ quỹ nhận.
-
-**Cập nhật được duyệt 24/12/2026:** [ADR-0199](docs/decisions/0199-auto-advance.md): đơn mua tới bước chi mà quỹ thiếu tiền thì app tự tạo Đề nghị tạm ứng đúng số thiếu, gửi thẳng Sếp duyệt (chỉ đồng ý hoặc từ chối hẳn); bị từ chối thì người chi xin lại được; quỹ gốc không bao giờ tạm ứng.
-
 **Cập nhật được duyệt 23/12/2026:** luồng làm việc mới cho ba người: nhánh task → test ở máy → `Staging` → dev.mrecom.vn → `main` → production. Production chỉ dựng từ `main` trên GitHub. Chi tiết ở [.claude/CLAUDE.md](.claude/CLAUDE.md).
 
 **Cập nhật được duyệt 23/12/2026:** [ADR-0187](docs/decisions/0187-computer-stays-signed-in-7-days.md): đăng nhập trên máy tính giữ 7 ngày kể từ lần dùng gần nhất (bỏ luật 8 giờ / 30 phút không dùng); đổi mật khẩu, khóa hoặc nghỉ việc thì hết ngay; điện thoại không đổi.
@@ -267,3 +257,17 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 24/12/2026:** [ADR-0193](docs/decisions/0193-shadcn-style-select.md): ô chọn dùng Radix Select (`Dropdown`) kiểu shadcn, thay dần theo đợt (đợt 1 ở màn Góp ý); ô chưa đổi giữ `<select>`.
 
 **Cập nhật được duyệt 24/12/2026:** [ADR-0194](docs/decisions/0194-chat-in-erp.md): menu Làm việc có "Tin nhắn" (tin riêng, nhóm tự tạo, nhóm Team và Toàn công ty đi theo ERP); chỉ thành viên đọc được, CEO và Admin không đọc tin người khác; chữ giữ mãi, tệp 12 tháng; thu hồi trong 15 phút.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0195](docs/decisions/0195-personal-wall.md): mỗi nhân sự có Trang cá nhân (bấm tên hoặc ảnh để mở); bài viết lên trang chỉ hiện ở trang đó, không lên Bảng tin; "Chúc mừng sinh nhật" lên trang người đó; nút Nhắn tin mở tin riêng; không hiện SĐT, email, ngân hàng.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0196](docs/decisions/0196-chat-reactions-stickers-forward.md): Tin nhắn có menu trên từng tin (6 cảm xúc, Trả lời, Chuyển tiếp tới tối đa 10 nơi, Sao chép, Thu hồi, Xóa ở phía tôi) và 24 nhãn dán có sẵn; xóa chỉ ở phía mình, thu hồi vẫn 15 phút.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0197](docs/decisions/0197-request-kinds-and-limits.md): Yêu cầu có 4 loại mua (Nguyên liệu, Thiết bị, Đồ dùng hành chính, Khoản khác) và 3 loại trình ký; bước duyệt theo loại và theo người tạo, trong mốc 500k (nhân sự) hoặc 1 triệu (Leader) thì không qua Sếp duyệt; chọn đã chi / chưa chi; HCNS chi và up bill; trình ký chọn một người duyệt.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0198](docs/decisions/0198-fund-deduction-reimburse-advance.md): Đề nghị tạm ứng, và yêu cầu tự ghi sổ thu chi quỹ: HCNS chọn quỹ ở bước chi (kể cả Đồ dùng hành chính), Sếp duyệt chọn quỹ cấp khi duyệt tạm ứng.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0199](docs/decisions/0199-fund-roles-and-director-rights.md): chỉ Sếp duyệt tạo, sửa, xoá, chuyển và điều chỉnh quỹ (CEO, HCNS, Kế toán, Leader BackOffice chỉ xem); quỹ có vai trò gốc / nguyên liệu / hành chính; số dư chỉ đổi bằng Chuyển hoặc Điều chỉnh có chứng từ; quỹ con không được âm.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0200](docs/decisions/0200-fund-per-request-kind.md): mỗi loại mua trừ đúng một quỹ (nguyên liệu, hành chính, thiết bị là quỹ gốc; Khoản khác HCNS chọn; Sếp duyệt tự chọn) và người giữ quỹ đó chi, riêng thiết bị HCNS mua; tạm ứng lấy từ mọi quỹ đang dùng trừ quỹ nhận.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0201](docs/decisions/0201-auto-advance.md): đơn mua tới bước chi mà quỹ thiếu tiền thì app tự tạo Đề nghị tạm ứng đúng số thiếu, gửi thẳng Sếp duyệt (chỉ đồng ý hoặc từ chối hẳn); bị từ chối thì người chi xin lại được; quỹ gốc không bao giờ tạm ứng.

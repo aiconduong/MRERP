@@ -303,6 +303,19 @@ export type FeedPost = {
   can_edit: boolean
   edited_at: string | null
   created_at: string
+  /** ADR-0195: set when the post was written on someone's wall; such a post is not on Bảng tin. */
+  wall_owner?: { uuid: string; name: string; code: string } | null
+}
+
+// ADR-0195: a person's wall. Only what every working employee may see: no phone, e-mail or bank details.
+export type Wall = {
+  person: { uuid: string; employee_code: string; display_name: string; job_title: string; team_name: string | null; joined_on: string | null; /** received this year; null when the viewer may not see rewards */ stars: number | null; working: boolean; birthday: { day: number; month: number } | null }
+  is_me: boolean
+  can_write: boolean
+  can_message: boolean
+  /** wall: written on this wall by anyone; own: the person's Bảng tin posts this viewer may see; wishes: written by others today (birthday). */
+  counts: { wall: number; own: number; wishes: number }
+  teammates: { uuid: string; employee_code: string; display_name: string; job_title: string }[]
 }
 
 // User 03/12/2026 (ADR-0131): Bảng tin side column. Birthdays carry day/month only.
@@ -595,7 +608,7 @@ export type LeaderboardRow = {
   stars: number
 }
 
-// ADR-0093 / ADR-0195 / ADR-0196 Yêu cầu chính thức
+// ADR-0093 / ADR-0197 / ADR-0198 Yêu cầu chính thức
 export type ApprovalKind = 'buy_material' | 'buy_device' | 'buy_admin' | 'buy_other' | 'advance' | 'doc_sign' | 'proposal' | 'general' | 'purchase' | 'payment' | 'payment_request' | 'payment_approval' | 'signature' | 'other'
 /** Who a signing request goes to: `ceo` = CEO, `director` = Sếp duyệt. */
 export type ApprovalSigner = 'ceo' | 'director'
@@ -622,7 +635,7 @@ export type ApprovalRequestDetail = ApprovalRequest & {
   can_return: boolean; can_refuse: boolean; can_add_quote: boolean; can_pay: boolean; step_labels: string[]; step_actors?: ApprovalPerson[][]; step_skips?: (string | null)[]; step_started_at?: string | null
   category: ApprovalCategory | null; parent: ApprovalLinked | null; payments: ApprovalLinked[]; quotes: ApprovalQuote[]; max_quotes: number; voucher_no: string; paid_amount?: number | null
   fund?: (ApprovalFund & { root: boolean }) | null; source_fund?: { uuid: string; name: string } | null; fund_choices?: ApprovalFund[]
-  /** ADR-0199: the newest tạm ứng the app made for this purchase, and the purchase a tạm ứng was made for. */
+  /** ADR-0201: the newest tạm ứng the app made for this purchase, and the purchase a tạm ứng was made for. */
   advance?: { uuid: string; code: string; amount: number; status: ApprovalStatus } | null; advance_for?: { uuid: string; code: string } | null; can_request_advance?: boolean
 }
 export type ApprovalCategory = { uuid: string; name: string; buyer: ApprovalPerson | null; is_active: boolean }
@@ -631,7 +644,7 @@ export type ApprovalQuote = { uuid: string; vendor: string; description: string;
 export type ApprovalRouteStep = { step: number; key: string; label: string; people: ApprovalPerson[]; skipped: boolean }
 export type ApprovalFormOptions = {
   creatable?: ApprovalKind[]; signer_options?: ApprovalSigner[]; limits?: Record<string, number>; funds?: ApprovalFund[]
-  /** ADR-0198: kinds whose fund the creator chooses, with the funds they may choose. */
+  /** ADR-0200: kinds whose fund the creator chooses, with the funds they may choose. */
   create_fund_choices?: Partial<Record<ApprovalKind, ApprovalFund[]>>
   resource_types: ApprovalResourceType[]; route: ApprovalRouteStep[]; missing: string[]
   routes: Record<string, ApprovalRouteStep[]>; missing_by_kind: Record<string, string[]>; categories: ApprovalCategory[]; payable: ApprovalLinked[]; pending_lock: number

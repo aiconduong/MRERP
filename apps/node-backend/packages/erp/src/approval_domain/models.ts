@@ -100,8 +100,8 @@ export const FLOWS = {
   payment: [['leader', 'Leader bộ phận'], ['purchase_head', 'Trưởng bộ phận mua xác nhận'], ['payment_acc', 'Kế toán thanh toán kiểm chứng từ'],
     ['general_acc', 'Kế toán tổng hợp kiểm tra'], ['chief', 'Kế toán trưởng duyệt'], ['assistant', 'Trợ lý kiểm tra'],
     ['ceo', 'CEO duyệt thanh toán'], ['cashier', 'Thủ quỹ chi tiền'], ['lock', 'Kế toán trưởng khoá hoàn tất']],
-  // ADR-0198: hr_pay is done by the keeper of the request's fund (access.payer_ids); the key keeps its old name.
-  // ADR-0195: one flow per kind; who created it only decides which steps are skipped (services._skip_reason).
+  // ADR-0200: hr_pay is done by the keeper of the request's fund (access.payer_ids); the key keeps its old name.
+  // ADR-0197: one flow per kind; who created it only decides which steps are skipped (services._skip_reason).
   buy_material: [['leader', 'Leader duyệt'], ['boss', 'Sếp duyệt'], ['hr_pay', 'Người giữ quỹ chuyển khoản, up bill']],
   buy_device: [['hr_check', 'HCNS kiểm tra'], ['boss', 'Sếp duyệt'], ['hr_pay', 'HCNS mua, up bill']],
   buy_admin: [['boss', 'Sếp duyệt'], ['hr_pay', 'Người giữ quỹ mua, up bill']],
@@ -114,8 +114,8 @@ export const BUY_KINDS = ['buy_material', 'buy_device', 'buy_admin', 'buy_other'
 export type BuyKind = typeof BUY_KINDS[number]
 export const is_buy_kind = (kind: string): kind is BuyKind => (BUY_KINDS as readonly string[]).includes(kind)
 export const NEW_FLOWS = new Set<Flow>([...BUY_KINDS, 'advance', 'internal'])
-/** Label of hr_pay when the creator already paid (already_paid). */
-export const PAY_BACK_LABEL = 'HCNS trả lại tiền, up bill'
+/** Label of hr_pay when the creator already paid (already_paid). Thiết bị is paid by HCNS, the rest by the keeper of the fund (ADR-0200). */
+export const pay_back_label = (kind: string): string => `${kind === 'buy_device' ? 'HCNS' : 'Người giữ quỹ'} trả lại tiền, up bill`
 // Steps whose holder may send the request back to the creator.
 export const RETURNABLE: Record<Flow, Set<string>> = {
   legacy: new Set(['leader', 'treasurer', 'ceo', 'chief']),
@@ -168,7 +168,7 @@ export interface OfficialRequest {
   already_paid: boolean
   /** doc_sign, proposal, general: the one approver the creator chose. */
   signer: Signer | null
-  /** ADR-0199: set on a tạm ứng the app made itself, to the purchase whose fund is short. */
+  /** ADR-0201: set on a tạm ứng the app made itself, to the purchase whose fund is short. */
   advance_for_id: string | null
   // Optional preloaded relations (select_related / cached attributes).
   requester?: Employee
@@ -242,7 +242,7 @@ export function OfficialRequest_key_at(r: Pick<OfficialRequest, 'kind'>, step: n
   return FLOWS[OfficialRequest_flow(r)][Math.min(step, OfficialRequest_last_step(r))][0]
 }
 export function OfficialRequest_step_label_at(r: Labelled, step: number): string {
-  if (r.already_paid && OfficialRequest_key_at(r, step) === 'hr_pay') return PAY_BACK_LABEL
+  if (r.already_paid && OfficialRequest_key_at(r, step) === 'hr_pay') return pay_back_label(r.kind)
   return FLOWS[OfficialRequest_flow(r)][Math.min(step, OfficialRequest_last_step(r))][1]
 }
 export function OfficialRequest_current_key(r: Pick<OfficialRequest, 'kind' | 'current_step'>): string {
@@ -339,7 +339,7 @@ export const OfficialRequest = {
   Group,
   Level,
   Status,
-  // ADR-0195: the creatable kinds; payment is also allowed when linked to an approved legacy purchase.
+  // ADR-0197: the creatable kinds; payment is also allowed when linked to an approved legacy purchase.
   CREATABLE: [...BUY_KINDS, 'advance', 'doc_sign', 'proposal', 'general'] as const,
   /** Meta.ordering */
   ORDERING: 'sent_at DESC, number DESC',

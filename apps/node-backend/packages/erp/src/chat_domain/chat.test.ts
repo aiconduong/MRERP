@@ -205,6 +205,84 @@ describe('chat_domain', () => {
     expect((await t.client.get(`${B}/conversations/${g.id}/messages/`)).json.messages[0].files).toMatchObject([{ name: 'báo cáo.rar', expired: true, url: '' }, { name: 'trang.html', expired: false }])
   })
 
+  it('feelings: one per person, the same one again takes it back, only readers, never on a recalled message', async () => {
+    await as('anna'); const g = await open(['STF02', 'STF03'], 'Nhóm cảm xúc'), m = await say(g.id, 'Chốt nhé')
+    const feel = (emoji: unknown, id = m.id) => t.client.post(`${B}/conversations/${g.id}/messages/${id}/react/`, { emoji })
+    const stamp = async () => (await list()).find(c => c.id === g.id).stamp
+    const before = await stamp()
+    await as('binh'); expect((await feel('👍')).json.reactions).toEqual([{ emoji: '👍', count: 1, mine: true, names: ['binh'] }])
+    await as('chi'); expect((await feel('👍')).json.reactions).toEqual([{ emoji: '👍', count: 2, mine: true, names: ['binh', 'chi'] }])
+    expect((await feel('❤️')).json.reactions).toEqual([{ emoji: '👍', count: 1, mine: false, names: ['binh'] }, { emoji: '❤️', count: 1, mine: true, names: ['chi'] }]) // changed, not added
+    expect((await feel('❤️')).json.reactions).toEqual([{ emoji: '👍', count: 1, mine: false, names: ['binh'] }]) // the same again takes it back
+    for (const wrong of ['🔥', 'x', 5, null, undefined]) expect((await feel(wrong)).status, String(wrong)).toBe(400)
+    await as('anna'); expect(await stamp()).not.toBe(before) // the others' screens are told to read again
+    expect((await t.client.get(`${B}/conversations/${g.id}/messages/`)).json.messages[0].reactions).toEqual([{ emoji: '👍', count: 1, mine: false, names: ['binh'] }])
+    for (const outsider of ['ceo', 'prob']) { await as(outsider); expect((await feel('👍')).status, outsider).toBe(404) }
+    await as('paused'); expect((await feel('👍')).status).toBe(403)
+    await as('anna'); await t.client.post(`${B}/conversations/${g.id}/messages/${m.id}/recall/`)
+    await as('binh'); expect((await feel('👍')).status).toBe(400)
+    expect((await t.db.query('SELECT 1 FROM chat_domain_reaction WHERE message_id = $1', [m.id])).rows.length).toBe(0)
+    expect((await feel('👍', 999999)).status).toBe(404)
+  })
+
+  it('stickers: a name only, never with text or files; shown in the list, the bell and a reply', async () => {
+    await as('anna'); const c = await open(['STF02'])
+    const post = (body: Record<string, unknown>) => t.client.post(`${B}/conversations/${c.id}/messages/`, body)
+    for (const wrong of ['../x', 'A B', 'x'.repeat(41), '<b>']) expect((await post({ sticker: wrong })).status, wrong).toBe(400)
+    expect((await post({ sticker: 'cam-on', text: 'kèm chữ' })).status).toBe(400)
+    const sent = (await post({ sticker: 'cam-on' })).json
+    expect(sent).toMatchObject({ sticker: 'cam-on', text: '', files: [], forwarded: false, reactions: [] })
+    expect((await list())[0].last.text).toBe('Nhãn dán')
+    expect((await bell('binh'))[0].body).toBe('Đã gửi nhãn dán')
+    await as('binh'); expect((await say(c.id, 'ok', { reply_to: sent.id })).reply_to).toMatchObject({ text: 'Nhãn dán' })
+  })
+
+  it('delete on my side: gone for me only, any message, nothing changes for the others', async () => {
+    await as('anna'); const c = await open(['STF02']); const a = await say(c.id, 'một'), b = await say(c.id, 'hai')
+    await as('binh')
+    expect((await t.client.post(`${B}/conversations/${c.id}/messages/${b.id}/hide/`)).json).toEqual({ ok: true })
+    expect((await t.client.post(`${B}/conversations/${c.id}/messages/${b.id}/hide/`)).status).toBe(404) // already gone for me
+    expect(await texts(c.id)).toEqual(['một'])
+    expect((await list())[0].last.text).toBe('Bạn đã xóa một tin nhắn')
+    expect((await t.client.post(`${B}/conversations/${c.id}/messages/${b.id}/react/`, { emoji: '👍' })).status).toBe(404)
+    expect((await t.client.post(`${B}/conversations/${c.id}/messages/${b.id}/forward/`, { to: [c.id] })).status).toBe(404)
+    await as('anna'); expect(await texts(c.id)).toEqual(['một', 'hai']); expect((await list())[0].last.text).toBe('hai')
+    await as('ceo'); expect((await t.client.post(`${B}/conversations/${c.id}/messages/${a.id}/hide/`)).status).toBe(404)
+    await as('left'); expect((await t.client.post(`${B}/conversations/${c.id}/messages/${a.id}/hide/`)).status).toBe(403)
+  })
+
+  it('forward: only what I can read, only to where I can write, all places or none; files are copied', async () => {
+    await as('anna'); const src = await open(['STF02']), g = await open(['STF02', 'STF03'], 'Nhóm nhận'), teamA = (await list()).find(c => c.kind === 'team')
+    const m = multipart({ text: 'Số liệu đây' }, [{ name: 'a.png', data: PNG, type: 'image/png' }])
+    const sent = (await t.client.post(`${B}/conversations/${src.id}/messages/`, m.body, m.headers)).json
+    const fwd = (from: string, id: number, to: unknown) => t.client.post(`${B}/conversations/${from}/messages/${id}/forward/`, { to })
+    for (const wrong of [[], 'x', ['not-a-uuid'], Array.from({ length: 11 }, (_, i) => `00000000-0000-4000-8000-0000000000${String(i).padStart(2, '0')}`)]) expect((await fwd(src.id, sent.id, wrong)).status, JSON.stringify(wrong).slice(0, 30)).toBe(400)
+    await as('chi'); const chiPrivate = await open(['PRB01']); expect((await fwd(src.id, sent.id, [g.id])).status).toBe(404) // cannot read the source
+    await as('binh')
+    expect((await fwd(src.id, sent.id, [g.id, chiPrivate.id])).status).toBe(404) // one place I am not in: nothing is sent anywhere
+    expect(await (async () => { await as('chi'); return texts(g.id) })()).toEqual([])
+    await as('binh'); expect((await fwd(src.id, sent.id, [g.id, teamA.id, g.id])).json).toEqual({ sent: 2 })
+    const copy = (await t.client.get(`${B}/conversations/${g.id}/messages/`)).json.messages[0]
+    expect(copy).toMatchObject({ text: 'Số liệu đây', forwarded: true, mine: true, sender: { code: 'STF02' }, reply_to: null, files: [{ name: 'a.png', kind: 'image' }] })
+    expect(copy.files[0].url).not.toBe(sent.files[0].url)
+    expect((await bell('chi')).at(-1)).toMatchObject({ title: 'binh · Nhóm nhận', body: 'Số liệu đây' })
+    // recalling the original leaves the copies whole
+    await as('anna'); await t.client.post(`${B}/conversations/${src.id}/messages/${sent.id}/recall/`)
+    expect((await fwd(src.id, sent.id, [g.id])).status).toBe(400)
+    await as('chi'); expect((await t.client.get(copy.files[0].url)).status).toBe(200)
+    expect(await onDisk()).toBe(2) // the group's copy and the Team's copy
+    // a private chat with someone who left takes nothing more
+    await as('binh'); const note = await say(g.id, 'ghi chú')
+    await t.db.query("UPDATE people_domain_employee SET employment_status = 'terminated' WHERE uuid = $1", [emp.anna])
+    expect((await fwd(g.id, note.id, [src.id])).status).toBe(400)
+  })
+
+  it('erp-chat-actions.sql can be run again', async () => {
+    const sql = (f: string) => readFileSync(fileURLToPath(new URL('../../../../schema/' + f, import.meta.url)), 'utf8')
+    const db = await pgliteDb([sql('erp.sql'), sql('erp-reference.sql'), sql('erp-chat.sql'), sql('erp-chat-actions.sql'), sql('erp-chat-actions.sql')])
+    expect((await db.query("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_name LIKE 'chat_domain_%'")).rows[0].n).toBe(6)
+  })
+
   it('erp-chat.sql can be run again', async () => {
     const sql = (f: string) => readFileSync(fileURLToPath(new URL('../../../../schema/' + f, import.meta.url)), 'utf8')
     const db = await pgliteDb([sql('erp.sql'), sql('erp-reference.sql'), sql('erp-chat.sql'), sql('erp-chat.sql')])

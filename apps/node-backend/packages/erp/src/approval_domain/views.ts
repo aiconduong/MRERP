@@ -175,7 +175,7 @@ export const OfficialRequestCancel = defineView({
   },
 })
 
-/** ADR-0199: the payer asks Sếp duyệt for the money the fund lacks. */
+/** ADR-0201: the payer asks Sếp duyệt for the money the fund lacks. */
 export const OfficialRequestAdvance = defineView({
   async post(ctx) {
     if (!lookup_ok(ctx)) return html404()

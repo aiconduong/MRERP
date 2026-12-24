@@ -1,4 +1,4 @@
--- ADR-0197 (24/12/2026): vai trò của quỹ (gốc, nguyên liệu, hành chính), dòng sổ chuyển / điều chỉnh và chứng từ.
+-- ADR-0199 (24/12/2026): vai trò của quỹ (gốc, nguyên liệu, hành chính), dòng sổ chuyển / điều chỉnh và chứng từ.
 -- Chỉ thêm cột và nới ràng buộc. Chạy lại không đổi gì. Dùng cho test (platform/testing.ts) và prod (một lần trong mrerp_node).
 SET search_path = public;
 

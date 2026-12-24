@@ -33,7 +33,7 @@ export function register(app: App): void {
   app.mount(PREFIX + 'wallets/', WalletsAdminView)
   app.mount(PREFIX + 'star-settings/', StarSettingsView)
   app.mount(PREFIX + 'allowances/', AllowancesView)
-  // ADR-0169: funds (seen by BackOffice HR, accountants and Leader, plus the CEO). ADR-0197: only the director changes them.
+  // ADR-0169: funds (seen by BackOffice HR, accountants and Leader, plus the CEO). ADR-0199: only the director changes them.
   app.mount(PREFIX + 'funds/', FundsView)
   app.mount(PREFIX + 'funds/options/', FundOptionsView)
   app.mount(PREFIX + 'funds/transfer/', FundTransferView)

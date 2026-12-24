@@ -1,4 +1,4 @@
-import type { AdminOverview, MatrixData, PermissionGrant, RoleMember, ApprovalArchive, ApprovalCategory, ApprovalFormOptions, ApprovalPositions, ApprovalRequest, ApprovalRequestDetail, ApprovalResourceType, AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, CareerInput, CareerLog, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedHighlights, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask, ReactionPerson } from './types'
+import type { Wall, AdminOverview, MatrixData, PermissionGrant, RoleMember, ApprovalArchive, ApprovalCategory, ApprovalFormOptions, ApprovalPositions, ApprovalRequest, ApprovalRequestDetail, ApprovalResourceType, AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, CareerInput, CareerLog, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedHighlights, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask, ReactionPerson } from './types'
 import { fetchAllPages } from './pages'
 
 let csrfCookieName = import.meta.env.VITE_CSRF_COOKIE_NAME || 'csrftoken'
@@ -194,11 +194,14 @@ export const api = {
   dashboard: () => request<DashboardData>('/api/v1/dashboard/'),
   readNotification: (uuid: string) => request<void>(`/api/v1/dashboard/notifications/${uuid}/read/`, { method: 'POST' }),
   readAllNotifications: () => request<void>('/api/v1/dashboard/notifications/read-all/', { method: 'POST' }),
-  feedPosts: (page = 1, filter: '' | 'official' | 'team' = '') => request<Page<FeedPost>>(`/api/v1/feed/posts/?page=${page}${filter ? `&filter=${filter}` : ''}`),
+  feedPosts: (page = 1, filter: '' | 'official' | 'team' = '', wall = '') => request<Page<FeedPost>>(`/api/v1/feed/posts/?page=${page}${filter ? `&filter=${filter}` : ''}${wall ? `&wall=${encodeURIComponent(wall)}` : ''}`),
+  /** ADR-0195: `who` is an employee uuid or staff code. */
+  wall: (who: string) => request<Wall>(`/api/v1/feed/walls/${encodeURIComponent(who)}/`),
   feedHighlights: () => request<FeedHighlights>('/api/v1/feed/highlights/'),
   feedAudience: () => request<FeedAudienceOptions>('/api/v1/feed/audience-options/'),
-  createFeedPost: (payload: { content: string; company_scope: boolean; employee_uuids: string[]; team_uuids: string[]; is_official: boolean; attachments: File[] }) => {
+  createFeedPost: (payload: { content: string; company_scope: boolean; employee_uuids: string[]; team_uuids: string[]; is_official: boolean; attachments: File[]; wall_owner_uuid?: string }) => {
     const form = new FormData()
+    if (payload.wall_owner_uuid) form.append('wall_owner_uuid', payload.wall_owner_uuid)
     form.append('content', payload.content)
     form.append('company_scope', String(payload.company_scope))
     form.append('employee_uuids', JSON.stringify(payload.employee_uuids))

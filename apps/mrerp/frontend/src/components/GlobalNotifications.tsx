@@ -5,7 +5,7 @@ import { AppIcon } from './AppIcon'
 import { popover } from '../settings/ui'
 import { cx } from '../ui/tw'
 
-type Destination = 'profile' | 'feed' | 'tasks' | 'leave' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests' | 'calendar' | 'taskboard' | 'notes' | 'reports' | 'feedback' | 'clock' | 'chat'
+type Destination = 'profile' | 'feed' | 'tasks' | 'leave' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests' | 'calendar' | 'taskboard' | 'notes' | 'reports' | 'feedback' | 'clock' | 'chat' | 'wall'
 
 function destinationFor(notification: DashboardNotification): Destination {
   if ((notification.target_type as string) === 'chat') return 'chat'
@@ -15,6 +15,7 @@ function destinationFor(notification: DashboardNotification): Destination {
   if ((notification.target_type as string) === 'report') return 'reports'
   if (notification.target_type === 'attendance_clock') return 'clock'
   if (notification.target_type === 'star_gift' || notification.target_type === 'reward_redemption') return 'rewards'
+  if ((notification.target_type as string) === 'wall') return 'wall' // ADR-0195: target_uuid is the wall's owner
   if (notification.target_type === 'post') return 'feed'
   if (notification.target_type === 'task' || notification.target_type === 'goal') return 'taskboard'
   if ((notification.target_type as string) === 'doc' || (notification.target_type as string) === 'doc_folder') return 'documents'

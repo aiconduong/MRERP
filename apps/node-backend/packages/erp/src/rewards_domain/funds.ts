@@ -1,5 +1,5 @@
 // ADR-0169 (user 19/12/2026): "Quỹ" tab of Đổi thưởng. Seen by the HR, the accountants and the Leader of BackOffice, plus
-// the CEO; a keeper sees the funds they keep. ADR-0197 (24/12/2026): only the holder of the "Sếp duyệt" position (director)
+// the CEO; a keeper sees the funds they keep. ADR-0199 (24/12/2026): only the holder of the "Sếp duyệt" position (director)
 // changes funds, and the money left moves only through Chuyển, Điều chỉnh and the ledger (fund_ledger.ts).
 // budget and max_spend only inform.
 import { randomUUID } from 'node:crypto'

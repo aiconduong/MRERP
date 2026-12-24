@@ -1,22 +1,22 @@
-# ADR-0198: Mỗi loại mua trừ đúng một quỹ, người giữ quỹ đó chi
+# ADR-0200: Mỗi loại mua trừ đúng một quỹ, người giữ quỹ đó chi
 
 - Status: `Accepted`
 - Date: `2026-12-24`
 - Deciders: `User`
 - Related source of truth: `apps/node-backend/packages/erp/src/approval_domain/services.ts`, `apps/node-backend/packages/erp/src/approval_domain/access.ts`
 - Related open decision: `Không có`
-- Supersedes: `ADR-0196 (một phần: HCNS chọn quỹ lúc chi, quỹ cấp tạm ứng phải do Sếp duyệt giữ)`
+- Supersedes: `ADR-0198 (một phần: HCNS chọn quỹ lúc chi, quỹ cấp tạm ứng phải do Sếp duyệt giữ)`
 - Superseded by: `Không có`
 - Status rationale: `Sơ đồ luồng Yêu cầu (phần 2) giao trong TASK-CT-005 ngày 24/12/2026: mỗi loại chi trừ đúng một quỹ và người giữ quỹ đó chi; thiết bị thì HCNS đi mua.`
 
 ## Context
 
-- Theo [ADR-0196](0196-fund-deduction-reimburse-advance.md), HCNS chi mọi loại mua và chọn quỹ mình giữ ngay lúc chi, nên một loại chi có thể trừ nhiều quỹ khác nhau.
-- [ADR-0197](0197-fund-roles-and-director-rights.md) đã cho quỹ vai trò gốc, nguyên liệu, hành chính.
+- Theo [ADR-0198](0198-fund-deduction-reimburse-advance.md), HCNS chi mọi loại mua và chọn quỹ mình giữ ngay lúc chi, nên một loại chi có thể trừ nhiều quỹ khác nhau.
+- [ADR-0199](0199-fund-roles-and-director-rights.md) đã cho quỹ vai trò gốc, nguyên liệu, hành chính.
 
 ## Decision
 
-1. **Quỹ của đơn mua** (`fund_id`), theo người tạo ([ADR-0195](0195-request-kinds-and-limits.md)) và loại:
+1. **Quỹ của đơn mua** (`fund_id`), theo người tạo ([ADR-0197](0197-request-kinds-and-limits.md)) và loại:
 
    | Người tạo | Loại | Quỹ | Khi nào ghi |
    | :-- | :-- | :-- | :-- |
@@ -54,7 +54,7 @@
 
 ## Documentation updates
 
-- Cập nhật [ADR-0196](0196-fund-deduction-reimburse-advance.md), [README.md](README.md) và [AGENTS.md](../../AGENTS.md).
+- Cập nhật [ADR-0198](0198-fund-deduction-reimburse-advance.md), [README.md](README.md) và [AGENTS.md](../../AGENTS.md).
 
 ## Approval record
 

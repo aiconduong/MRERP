@@ -20,12 +20,15 @@ import './birthday.css'
 // Local Tailwind kit pass: the classes fd, fd-head, fd-seg and fd-rail stay because theme/winter.css (snowman header,
 // garland on the right card) targets them; fd-compose, fd-post, fd-acts and fd-share stay for the e2e suites.
 type Filter = '' | 'official' | 'team'
+/** ADR-0195: opens a person's wall; `who` is their uuid or staff code, `greet` a text to start writing with. */
+export type OpenWall = (who: string, greet?: string) => void
+const nameLink = 'min-w-0 cursor-pointer truncate rounded-sm! text-left hover:underline focus-visible:underline focus-visible:outline-none!'
 type AudienceValue = { company: boolean; employees: string[]; teams: string[] }
 
 function initials(name: string) {
   return (name || 'MR').split(' ').filter(Boolean).map((part) => part[0]).join('').slice(-2).toUpperCase()
 }
-function Avatar({ name, seed, small = false }: { name: string; seed?: string; small?: boolean }) {
+export function Avatar({ name, seed, small = false }: { name: string; seed?: string; small?: boolean }) {
   return <KitAvatar name={initials(name)} seed={seed || name} size={small ? 30 : 40}/>
 }
 
@@ -48,8 +51,8 @@ function audienceLabel(value: AudienceValue, options: FeedAudienceOptions) {
 }
 
 /* class strings shared inside this screen */
-const chip = 'relative inline-flex h-8 max-w-[280px] min-w-0 cursor-pointer items-center gap-1.5 rounded-full! border border-line-2 bg-surface px-3 text-[13px] font-medium whitespace-nowrap text-ink-2 shadow-xs transition-colors hover:border-ink-3 hover:text-ink aria-expanded:border-primary aria-expanded:text-ink max-[520px]:max-w-full'
-const textArea = 'w-full resize-y rounded-xl! border border-line-2! bg-surface px-3.5 py-2.5 text-[14.5px] leading-relaxed text-ink shadow-xs outline-none! placeholder:text-ink-3 focus:border-primary! focus:shadow-ring'
+export const chip = 'relative inline-flex h-8 max-w-[280px] min-w-0 cursor-pointer items-center gap-1.5 rounded-full! border border-line-2 bg-surface px-3 text-[13px] font-medium whitespace-nowrap text-ink-2 shadow-xs transition-colors hover:border-ink-3 hover:text-ink aria-expanded:border-primary aria-expanded:text-ink max-[520px]:max-w-full'
+export const textArea = 'w-full resize-y rounded-xl! border border-line-2! bg-surface px-3.5 py-2.5 text-[14.5px] leading-relaxed text-ink shadow-xs outline-none! placeholder:text-ink-3 focus:border-primary! focus:shadow-ring'
 const pillInput = 'h-9 min-w-0 flex-1 rounded-full! border border-transparent! bg-surface-2 px-3.5 text-[13.5px] text-ink outline-none! ring-1 ring-line ring-inset placeholder:text-ink-3 focus:border-primary! focus:bg-surface focus:shadow-ring'
 const railHead = 'mb-2 flex items-center gap-2 text-[14px] font-semibold text-ink'
 
@@ -127,7 +130,7 @@ function ReactionButton({ mine, disabled, onPick, count = 0, summary = '' }: { m
   </div>
 }
 
-function CommentItem({ post, comment, onRefresh, depth = 0 }: { post: FeedPost; comment: FeedComment; onRefresh: () => Promise<void>; depth?: number }) {
+function CommentItem({ post, comment, onRefresh, onOpenWall, depth = 0 }: { post: FeedPost; comment: FeedComment; onRefresh: () => Promise<void>; onOpenWall?: OpenWall; depth?: number }) {
   const [replying, setReplying] = useState(false)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -141,7 +144,7 @@ function CommentItem({ post, comment, onRefresh, depth = 0 }: { post: FeedPost; 
   return <div className={cx('flex items-start gap-2', depth > 0 && 'mt-2')}>
     <Avatar small name={comment.author_name} seed={comment.author_code}/>
     <div className="min-w-0">
-      <div className="inline-block max-w-full rounded-2xl rounded-tl-md bg-surface-2 px-3 py-1.5 ring-1 ring-line ring-inset"><b className="block text-[12.5px] font-semibold text-ink">{comment.author_name}</b><p className={cx('text-[13.5px] break-words whitespace-pre-wrap', comment.deleted_at ? 'text-ink-3 italic' : 'text-ink-2')}>{comment.deleted_at ? 'Bình luận đã bị xóa.' : comment.content}</p></div>
+      <div className="inline-block max-w-full rounded-2xl rounded-tl-md bg-surface-2 px-3 py-1.5 ring-1 ring-line ring-inset">{onOpenWall && comment.author_code ? <button type="button" className={cx(nameLink, 'block text-[12.5px] font-semibold text-ink')} onClick={() => onOpenWall(comment.author_code)}>{comment.author_name}</button> : <b className="block text-[12.5px] font-semibold text-ink">{comment.author_name}</b>}<p className={cx('text-[13.5px] break-words whitespace-pre-wrap', comment.deleted_at ? 'text-ink-3 italic' : 'text-ink-2')}>{comment.deleted_at ? 'Bình luận đã bị xóa.' : comment.content}</p></div>
       {!comment.deleted_at && <div className="mt-1 ml-2.5 flex items-center gap-3 text-[11.5px] text-ink-3">
         <button type="button" className={cx(meta, mine && 'text-primary hover:text-primary')} disabled={busy} onClick={() => run(() => api.reactComment(comment.uuid, mine ? null : 'like'))}>{mine ? mine.label : 'Thích'}</button>
         {total > 0 && <button type="button" className={cx(meta, 'inline-flex items-center gap-1')} aria-label={`Xem ${total} người đã thả cảm xúc`} onClick={() => setPeople(true)}><span aria-hidden="true">{reactions.filter((item) => comment.reaction_summary.counts[item.value] > 0).map((item) => item.emoji).join('')}</span><span className="tabular-nums">{total}</span></button>}
@@ -150,14 +153,14 @@ function CommentItem({ post, comment, onRefresh, depth = 0 }: { post: FeedPost; 
         <span>{ago(comment.created_at)}</span>
       </div>}
       {replying && <div className="mt-1.5 flex items-center gap-2"><input autoFocus aria-label="Viết trả lời" className={pillInput} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void sendReply() }} placeholder="Viết trả lời…"/><Button size="sm" variant="ghost" className="text-primary!" disabled={busy || !text.trim()} onClick={sendReply}>Gửi</Button></div>}
-      {comment.replies.map((reply) => <CommentItem key={reply.uuid} post={post} comment={reply} onRefresh={onRefresh} depth={1}/>)}
+      {comment.replies.map((reply) => <CommentItem key={reply.uuid} post={post} comment={reply} onRefresh={onRefresh} onOpenWall={onOpenWall} depth={1}/>)}
     </div>
     {people && <ReactionPeople load={() => api.commentReactions(comment.uuid)} onClose={() => setPeople(false)}/>}
     {confirming && <ConfirmDialog title="Xóa bình luận?" message="Bình luận sẽ hiện là “Bình luận đã bị xóa” với mọi người." confirmLabel="Xóa bình luận" busy={busy} onCancel={() => setConfirming(false)} onConfirm={() => void run(() => api.deleteFeedComment(comment.uuid)).finally(() => setConfirming(false))}/>}
   </div>
 }
 
-function PostCard({ post, options, me, meUuid, onRefresh }: { post: FeedPost; options: FeedAudienceOptions; me: string; meUuid?: string; onRefresh: () => Promise<void> }) {
+export function PostCard({ post, options, me, meUuid, onRefresh, onOpenWall, onWall }: { post: FeedPost; options: FeedAudienceOptions; me: string; meUuid?: string; onRefresh: () => Promise<void>; onOpenWall?: OpenWall; onWall?: string }) {
   const [comment, setComment] = useState('')
   const [showComments, setShowComments] = useState(false)
   const [allComments, setAllComments] = useState(false)
@@ -201,7 +204,8 @@ function PostCard({ post, options, me, meUuid, onRefresh }: { post: FeedPost; op
   async function submitComment() { if (!comment.trim()) return; await run(() => api.commentPost(post.uuid, comment)); setComment('') }
   async function submitShare() { await run(() => api.sharePost(post.uuid, { content: shareText, company_scope: shareAudience.company, employee_uuids: shareAudience.employees, team_uuids: shareAudience.teams })); setSharing(false); setShareText('') }
 
-  const audienceText = post.company_scope ? 'Toàn công ty' : [...post.audience_team_names.map((name) => `Team ${name}`), ...post.audience_employee_names].join(', ')
+  const wallOwner = post.wall_owner ?? null
+  const audienceText = wallOwner ? `Trên trang của ${wallOwner.name}` : post.company_scope ? 'Toàn công ty' : [...post.audience_team_names.map((name) => `Team ${name}`), ...post.audience_employee_names].join(', ')
   const reactionSummary = reactions.filter((item) => counts[item.value] > 0).map((item) => `${item.emoji} ${counts[item.value]}`).join('  ')
   const menuItem = 'flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg! px-2.5 text-[13.5px] font-medium whitespace-nowrap text-ink-2 hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50'
 
@@ -211,12 +215,12 @@ function PostCard({ post, options, me, meUuid, onRefresh }: { post: FeedPost; op
       {post.is_official && <span className="inline-flex h-[22px] items-center gap-1 rounded-full bg-primary px-2.5 text-xs font-semibold text-white"><AppIcon name="bell" size={13}/>Thông báo chính thức</span>}
     </p>}
     <div className="grid grid-cols-[40px_minmax(0,1fr)] gap-3 max-[520px]:grid-cols-[36px_minmax(0,1fr)] max-[520px]:gap-2.5">
-      <Avatar name={post.author_name} seed={post.author_code}/>
+      {onOpenWall ? <button type="button" className="size-fit cursor-pointer rounded-full!" aria-label={`Trang của ${post.author_name}`} onClick={() => onOpenWall(post.author)}><Avatar name={post.author_name} seed={post.author_code}/></button> : <Avatar name={post.author_name} seed={post.author_code}/>}
       <div className="min-w-0">
         <header className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <p className="flex items-baseline gap-1.5 text-[13px] whitespace-nowrap text-ink-3"><b className="truncate text-[15px] font-semibold tracking-[-0.01em] text-ink">{post.author_name}</b><span aria-hidden="true">·</span><time className="shrink-0" dateTime={post.created_at} title={new Date(post.created_at).toLocaleString('vi-VN')}>{ago(post.created_at)}</time>{post.edited_at && <span className="shrink-0" title={new Date(post.edited_at).toLocaleString('vi-VN')}>· Đã chỉnh sửa</span>}</p>
-            <small className="mt-px flex items-center gap-1 text-[12.5px] text-ink-3"><AppIcon name={post.company_scope ? 'building' : 'people'} size={13}/><span className="truncate">{audienceText}</span></small>
+            <p className="flex items-baseline gap-1.5 text-[13px] whitespace-nowrap text-ink-3">{onOpenWall ? <button type="button" className={cx(nameLink, 'text-[15px] font-semibold tracking-[-0.01em] text-ink')} onClick={() => onOpenWall(post.author)}>{post.author_name}</button> : <b className="truncate text-[15px] font-semibold tracking-[-0.01em] text-ink">{post.author_name}</b>}{wallOwner && wallOwner.uuid !== post.author && wallOwner.uuid !== onWall && <><span aria-hidden="true" className="text-ink-3">▸</span><button type="button" className={cx(nameLink, 'text-[15px] font-semibold tracking-[-0.01em] text-ink')} onClick={() => onOpenWall?.(wallOwner.uuid)}>{wallOwner.name}</button></>}<span aria-hidden="true">·</span><time className="shrink-0" dateTime={post.created_at} title={new Date(post.created_at).toLocaleString('vi-VN')}>{ago(post.created_at)}</time>{post.edited_at && <span className="shrink-0" title={new Date(post.edited_at).toLocaleString('vi-VN')}>· Đã chỉnh sửa</span>}</p>
+            <small className="mt-px flex items-center gap-1 text-[12.5px] text-ink-3"><AppIcon name={wallOwner ? 'profile' : post.company_scope ? 'building' : 'people'} size={13}/><span className="truncate">{audienceText}</span></small>
           </div>
           {hasMenu && <div className="relative -mt-1 -mr-1.5" ref={menuRef}>
             <Button variant="ghost" size="sm" square icon="more" aria-label="Tùy chọn bài viết" aria-expanded={menu} className="rounded-full! aria-expanded:bg-surface-2 aria-expanded:text-ink" onClick={() => setMenu((value) => !value)}/>
@@ -239,7 +243,7 @@ function PostCard({ post, options, me, meUuid, onRefresh }: { post: FeedPost; op
         <div className="fd-acts mt-2 -ml-1 flex items-center gap-1">
           <ReactionButton mine={post.reaction_summary.mine} count={totalReactions} summary={reactionSummary} disabled={busy} onPick={(kind) => run(() => api.reactPost(post.uuid, kind))}/>
           <button type="button" className={act} aria-label="Bình luận" onClick={() => { setShowComments(true); if (commentCount > 0) setAllComments(true); window.setTimeout(() => commentInput.current?.focus(), 0) }}><span className={cx(actIcon, 'hover:bg-surface-2')}><AppIcon name="comment" size={18}/></span>{commentCount > 0 && <span className="tabular-nums">{commentCount}</span>}</button>
-          <button type="button" className={act} aria-label="Chia sẻ" aria-expanded={sharing} onClick={() => setSharing((value) => !value)}><span className={cx(actIcon, 'hover:bg-surface-2', sharing && 'bg-surface-2')}><AppIcon name="share" size={18}/></span></button>
+          {!wallOwner && <button type="button" className={act} aria-label="Chia sẻ" aria-expanded={sharing} onClick={() => setSharing((value) => !value)}><span className={cx(actIcon, 'hover:bg-surface-2', sharing && 'bg-surface-2')}><AppIcon name="share" size={18}/></span></button>}
           {totalReactions > 0 && <button type="button" className="ml-auto inline-flex cursor-pointer items-center rounded-full! py-1 pr-1 pl-2.5 transition-colors hover:bg-surface-2 focus-visible:shadow-ring focus-visible:outline-none!" aria-label={`Xem ${totalReactions} người đã thả cảm xúc`} title="Xem ai đã thả cảm xúc" onClick={() => setPeople(true)}>{top.map((item) => <i key={item.value} className="-ml-1.5 grid size-[22px] place-items-center rounded-full border-2 border-surface bg-surface-2 text-xs not-italic">{item.emoji}</i>)}</button>}
         </div>
       </div>
@@ -252,7 +256,7 @@ function PostCard({ post, options, me, meUuid, onRefresh }: { post: FeedPost; op
     </div>}
     {open && <div className="-mx-5 mt-1.5 grid gap-2.5 border-t border-line py-3 pr-5 pl-[72px] max-[520px]:-mx-3.5 max-[520px]:px-3.5">
       {!allComments && post.comments.length > 2 && <button type="button" className="cursor-pointer justify-self-start text-[13px] font-semibold text-ink-3 hover:text-ink hover:underline" onClick={() => setAllComments(true)}>Xem {post.comments.length - 2} bình luận trước</button>}
-      {visibleComments.map((item) => <CommentItem key={item.uuid} post={post} comment={item} onRefresh={onRefresh}/>)}
+      {visibleComments.map((item) => <CommentItem key={item.uuid} post={post} comment={item} onRefresh={onRefresh} onOpenWall={onOpenWall}/>)}
       <div className="flex items-center gap-2"><Avatar small name={me} seed={meUuid}/><input ref={commentInput} aria-label="Viết bình luận" className={pillInput} value={comment} onChange={(event) => setComment(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void submitComment() }} placeholder="Viết bình luận…"/><Button size="sm" variant="ghost" className="text-primary!" disabled={busy || !comment.trim()} onClick={submitComment}>Gửi</Button></div>
     </div>}
     {people && <ReactionPeople load={() => api.postReactions(post.uuid)} onClose={() => setPeople(false)}/>}
@@ -274,7 +278,7 @@ function topStars(rows: LeaderboardRow[]): LeaderboardRow[] {
   return kept.map((row, i) => ({ ...row, rank: i > 0 && row.stars === kept[i - 1].stars ? kept.findIndex(r => r.stars === row.stars) + 1 : i + 1 }))
 }
 
-function SideColumn({ highlights, ranking, sales, onGreet }: { highlights: FeedHighlights | null; ranking: LeaderboardRow[] | null; sales: TopSeller[] | 'loading' | null; onGreet: (text: string) => void }) {
+function SideColumn({ highlights, ranking, sales, onGreet, onOpenWall }: { highlights: FeedHighlights | null; ranking: LeaderboardRow[] | null; sales: TopSeller[] | 'loading' | null; onGreet: (text: string) => void; onOpenWall?: OpenWall }) {
   const month = new Date().getMonth() + 1
   const ddmm = (day: number, monthValue: number) => `${String(day).padStart(2, '0')}/${String(monthValue).padStart(2, '0')}`
   // User 16/12/2026: "hôm nay" is the viewer's computer date, not the server's; those people go first, framed.
@@ -289,7 +293,7 @@ function SideColumn({ highlights, ranking, sales, onGreet }: { highlights: FeedH
   const loading = <div className="grid gap-2.5 py-1">{[0, 1].map((key) => <span key={key} className="flex items-center gap-2.5"><Skeleton className="size-[30px] rounded-full"/><span className="grid flex-1 gap-1.5"><Skeleton className="h-3 w-2/3"/><Skeleton className="h-2.5 w-1/3"/></span></span>)}<span className="sr-only">Đang tải…</span></div>
   const empty = (text: string) => <p className="pt-0.5 pb-1 text-[13px] text-ink-3">{text}</p>
   const person = (key: string, name: string, seed: string, hint: ReactNode, lead?: ReactNode, end?: ReactNode) =>
-    <div className="flex items-center gap-2.5 py-1.5" key={key}>{lead}<Avatar small name={name} seed={seed}/><div className="grid min-w-0 flex-1"><b className="truncate text-[13.5px] font-semibold text-ink">{name}</b>{hint && <small className="truncate text-xs text-ink-3">{hint}</small>}</div>{end}</div>
+    <div className="flex items-center gap-2.5 py-1.5" key={key}>{lead}<Avatar small name={name} seed={seed}/><div className="grid min-w-0 flex-1">{onOpenWall ? <button type="button" className={cx(nameLink, 'text-[13.5px] font-semibold text-ink')} onClick={() => onOpenWall(seed)}>{name}</button> : <b className="truncate text-[13.5px] font-semibold text-ink">{name}</b>}{hint && <small className="truncate text-xs text-ink-3">{hint}</small>}</div>{end}</div>
   return <aside className={cx('fd-rail sticky top-[calc(var(--clean-bar,48px)+16px)] grid min-w-0', surface, 'py-1 max-[1100px]:static max-[1100px]:order-first max-[1100px]:flex max-[1100px]:snap-x max-[1100px]:snap-mandatory max-[1100px]:gap-2.5 max-[1100px]:overflow-x-auto max-[1100px]:rounded-none max-[1100px]:border-0 max-[1100px]:bg-transparent max-[1100px]:p-0 max-[1100px]:pb-1 max-[1100px]:shadow-none')} aria-label="Tin nhanh"><ChristmasFrame />
     <section className={section} aria-label="Sinh nhật">
       <h2 className={railHead}>{ico('cake', 'bg-pink-transparent text-pink')}Sinh nhật<em className={em}>Tháng {month}</em></h2>
@@ -297,10 +301,10 @@ function SideColumn({ highlights, ranking, sales, onGreet }: { highlights: FeedH
         {today.map((item) => <div className="bd-today mt-2.5 mb-2 px-2.5 py-2" key={item.employee_uuid} data-testid="birthday-today">
           <div className="flex items-center gap-2.5">
             <Avatar small name={item.display_name} seed={item.employee_uuid}/>
-            <div className="grid min-w-0 flex-1"><b className="truncate text-[13.5px] font-semibold text-ink">{item.display_name}</b><small className="truncate text-xs font-semibold bd-ink">Sinh nhật hôm nay{item.team_name ? ` · Team ${item.team_name}` : ''}</small></div>
+            <div className="grid min-w-0 flex-1">{onOpenWall ? <button type="button" className={cx(nameLink, 'text-[13.5px] font-semibold text-ink')} onClick={() => onOpenWall(item.employee_uuid)}>{item.display_name}</button> : <b className="truncate text-[13.5px] font-semibold text-ink">{item.display_name}</b>}<small className="truncate text-xs font-semibold bd-ink">Sinh nhật hôm nay{item.team_name ? ` · Team ${item.team_name}` : ''}</small></div>
             <span className="shrink-0 rounded-md bg-pink-transparent px-1.5 py-0.5 text-xs font-bold bd-ink tabular-nums">{ddmm(item.day, item.month)}</span>
           </div>
-          <Button size="xs" variant="primary" className="mt-2 w-full rounded-full!" onClick={() => onGreet(`Chúc mừng sinh nhật ${item.display_name}! 🎂`)}>Chúc mừng sinh nhật</Button>
+          <Button size="xs" variant="primary" className="mt-2 w-full rounded-full!" onClick={() => { const text = `Chúc mừng sinh nhật ${item.display_name}! 🎂`; if (onOpenWall) onOpenWall(item.employee_uuid, text); else onGreet(text) }}>Chúc mừng sinh nhật</Button>
         </div>)}
         {later.map((item) => person(item.employee_uuid, item.display_name, item.employee_uuid, item.team_name ? `Team ${item.team_name}` : '', undefined, <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-semibold text-ink-2 tabular-nums ring-1 ring-line ring-inset">{ddmm(item.day, item.month)}</span>))}
       </>}
@@ -327,14 +331,14 @@ function SideColumn({ highlights, ranking, sales, onGreet }: { highlights: FeedH
   </aside>
 }
 
-function PostSkeleton() {
+export function PostSkeleton() {
   return <div className={cx(surface, 'grid gap-3 p-5')} aria-hidden="true">
     <span className="flex items-center gap-3"><Skeleton className="size-10 rounded-full"/><span className="grid flex-1 gap-1.5"><Skeleton className="h-3.5 w-48 max-w-full"/><Skeleton className="h-2.5 w-24"/></span></span>
     <Skeleton className="ml-[52px] h-3 w-[70%]"/><Skeleton className="ml-[52px] h-3 w-[45%]"/>
   </div>
 }
 
-export function FeedWorkspace({ session }: { session: Session }) {
+export function FeedWorkspace({ session, onOpenWall }: { session: Session; onOpenWall?: OpenWall }) {
   const [posts, setPosts] = useState<FeedPost[]>([])
   const [next, setNext] = useState<number | null>(null)
   const [filter, setFilter] = useState<Filter>('')
@@ -472,11 +476,11 @@ export function FeedWorkspace({ session }: { session: Session }) {
         {loading ? <div className="grid gap-3.5" role="status"><span className="sr-only">Đang tải Bảng tin…</span><PostSkeleton/><PostSkeleton/><PostSkeleton/></div>
           : posts.length === 0 ? <div className={surface}><EmptyState icon={filter === 'official' ? 'bell' : filter === 'team' ? 'people' : 'feed'} title={filter === 'official' ? 'Chưa có thông báo chính thức' : filter === 'team' ? 'Team của bạn chưa có bài' : 'Bảng tin đang trống'} description={filter ? 'Chọn "Tất cả" để xem mọi bài.' : undefined}/></div>
           : <div className="grid min-w-0 gap-3.5">
-            {posts.map((post) => <PostCard key={post.uuid} post={post} options={options} me={me} meUuid={session.employee_uuid} onRefresh={refresh}/>)}
+            {posts.map((post) => <PostCard key={post.uuid} post={post} options={options} me={me} meUuid={session.employee_uuid} onRefresh={refresh} onOpenWall={onOpenWall}/>)}
             {next && <Button className="justify-self-center rounded-full! px-5" onClick={() => void loadPosts(filter, next).catch(() => setError('Không tải thêm được bài.'))}>Xem thêm bài</Button>}
           </div>}
       </div>
-      <SideColumn highlights={highlights} ranking={ranking} sales={sales} onGreet={startWriting}/>
+      <SideColumn highlights={highlights} ranking={ranking} sales={sales} onGreet={startWriting} onOpenWall={onOpenWall}/>
     </div>
   </section>
 }

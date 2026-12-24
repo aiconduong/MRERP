@@ -1,4 +1,4 @@
-// ADR-0195 / ADR-0196 / ADR-0198: request kinds, routes and limits by creator, already paid, the chosen signer, hr_pay and funds.
+// ADR-0197 / ADR-0198 / ADR-0200: request kinds, routes and limits by creator, already paid, the chosen signer, hr_pay and funds.
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,7 +25,7 @@ function multipart(fields: Record<string, unknown>, files: { name: string; data:
   return [Buffer.concat(parts), { 'content-type': `multipart/form-data; boundary=${b}` }] as const
 }
 
-describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
+describe('Request kinds and limits (ADR-0197 / ADR-0198)', () => {
   let t: TestApp, media: string, alpha: string, bo: string, noLead: string
   let hrFund: string, bossFund: string, staffFund: string, matFund: string, otherFund: string
   const uid: Record<string, number> = {}, emp: Record<string, string> = {}
@@ -45,7 +45,7 @@ describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
     return t.client.post(`${BASE}/requests/${uuid}/decide/`, { decision, note, ...extra })
   }
   const DECIDER: Record<string, string> = { leader: 'leader', hr_check: 'hr_buyer', boss: 'boss' }
-  /** ADR-0198: what this creator has to send for this kind. */
+  /** ADR-0200: what this creator has to send for this kind. */
   const chosenFund = (who: string, kind: string) => (who === 'boss' || (kind === 'buy_other' && who.startsWith('hr_')) ? { fund_uuid: otherFund } : {})
   /** Approves a purchase to its end and returns the steps somebody really decided. */
   const walk = async (first: any): Promise<string[]> => {
@@ -195,7 +195,7 @@ describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
       const r = await create('staff', { ...paid, kind, due_date: day(-3) })
       expect(r.status, r.text).toBe(201)
       expect(r.json.already_paid).toBe(true)
-      expect(r.json.step_labels.at(-1)).toBe('HCNS trả lại tiền, up bill')
+      expect(r.json.step_labels.at(-1)).toBe(`${kind === 'buy_device' ? 'HCNS' : 'Người giữ quỹ'} trả lại tiền, up bill`)
       expect(r.json.files.map((f: any) => f.is_bill)).toEqual([true])
       const row = (await t.db.query('SELECT already_paid, signer FROM approval_domain_officialrequest WHERE uuid = $1', [r.json.uuid])).rows[0]
       expect(row).toEqual({ already_paid: true, signer: null })
@@ -394,7 +394,7 @@ describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
     }
   })
 
-  // ---------------------------------------------------------------- ADR-0198: one fund per kind, paid by its keeper
+  // ---------------------------------------------------------------- ADR-0200: one fund per kind, paid by its keeper
   const bal = async (id: string) => Number((await t.db.query('SELECT amount FROM rewards_domain_fund WHERE uuid = $1', [id])).rows[0].amount)
   const entries = async (id: string) => (await t.db.query<{ kind: string; delta: string; note: string }>(
     'SELECT kind, delta, note FROM rewards_domain_fundentry WHERE fund_id = $1 ORDER BY id DESC', [id])).rows
@@ -540,7 +540,7 @@ describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
     expect((await pay('keeper_m', id, 450_000, { expected_version: v })).status).toBe(409)
     expect(await entries(matFund)).toHaveLength(1)
 
-    // A purchase from before ADR-0198 has no fund.
+    // A purchase from before ADR-0200 has no fund.
     const old = await create('hr_buyer', { kind: 'buy_device', amount: 100_000 }, [])
     await decide('boss', old.json.uuid, 'approve')
     await t.db.query('UPDATE approval_domain_officialrequest SET fund_id = NULL WHERE uuid = $1', [old.json.uuid])

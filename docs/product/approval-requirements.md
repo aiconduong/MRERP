@@ -132,7 +132,7 @@ Hạn 8 giờ làm việc, nhắc mỗi 2 giờ và thông báo ở mục 5 áp 
 - Object storage cho tệp (OD-14).
 - Ngân sách và hạn mức chi.
 
-## Cập nhật ADR-0195 (24/12/2026): Loại yêu cầu mới và hạn mức
+## Cập nhật ADR-0197 (24/12/2026): Loại yêu cầu mới và hạn mức
 
 - Loại tạo mới có tiền: Nguyên liệu, Thiết bị, Đồ dùng hành chính (chỉ HCNS và Sếp duyệt tạo), Khoản khác. Loại không có tiền: Ký văn bản, Đề xuất chủ trương, Khác. Yêu cầu cũ đang dở chạy tiếp luồng cũ; chủ trương cũ đã duyệt vẫn tạo được Đề nghị thanh toán gắn chủ trương.
 - Đường duyệt:
@@ -146,12 +146,12 @@ Hạn 8 giờ làm việc, nhắc mỗi 2 giờ và thông báo ở mục 5 áp 
 - Trình ký: người tạo chọn CEO hoặc Sếp duyệt, chỉ người đó duyệt; không chọn được chính mình.
 - Loại mới không chọn người xử lý thay, trả về được ở mọi bước, từ chối hẳn được ở bước Leader, HCNS kiểm tra, Sếp duyệt và CEO, không bắt buộc mức độ.
 
-## Cập nhật ADR-0196 (24/12/2026): Trừ quỹ và Đề nghị tạm ứng
+## Cập nhật ADR-0198 (24/12/2026): Trừ quỹ và Đề nghị tạm ứng
 
 - Đề nghị tạm ứng: Sếp duyệt quyết ở mọi số tiền; Sếp duyệt không tự tạo được.
-- Yêu cầu nối với sổ thu chi quỹ: khi chi, quỹ của đơn bị trừ đúng số thực chi (quỹ nào theo ADR-0198 bên dưới); Sếp duyệt chọn quỹ cấp khi duyệt tạm ứng thì tiền chuyển sang quỹ của người xin. Ghi sổ trong cùng giao dịch với quyết định.
+- Yêu cầu nối với sổ thu chi quỹ: khi chi, quỹ của đơn bị trừ đúng số thực chi (quỹ nào theo ADR-0200 bên dưới); Sếp duyệt chọn quỹ cấp khi duyệt tạm ứng thì tiền chuyển sang quỹ của người xin. Ghi sổ trong cùng giao dịch với quyết định.
 
-## Cập nhật ADR-0198 và ADR-0199 (24/12/2026): Mỗi loại một quỹ và tự tạm ứng
+## Cập nhật ADR-0200 và ADR-0201 (24/12/2026): Mỗi loại một quỹ và tự tạm ứng
 
 - Nguyên liệu trừ quỹ nguyên liệu, Đồ dùng hành chính trừ quỹ hành chính, Thiết bị trừ quỹ gốc. Khoản khác do HCNS chọn quỹ, không được chọn quỹ gốc. Sếp duyệt tự tạo đơn mua thì chọn mọi quỹ.
 - Người đang giữ quỹ của đơn là người chi và up bill. Riêng Thiết bị thì HCNS mua, trừ khi Sếp duyệt tạo đơn.
