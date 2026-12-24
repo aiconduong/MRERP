@@ -276,3 +276,4 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0080 — Cấu hình kết nối theo Team: API Webcake và một nguồn CPQC](0080-leader-team-ad-accounts.md) — Proposed 14/11; chờ duyệt mockup `tmp/team-source-panel`, chưa code.
 
 - [ADR-0079 — Phạm vi lịch sử CRM và hàng chờ theo ngày](0079-crm-history-window-review-days.md) — Accepted; phần hàng chờ theo ngày thay bởi ADR-0086.
+- [ADR-0193 — Ô chọn kiểu shadcn (Radix Select)](0193-shadcn-style-select.md) — Accepted 24/12/2026 (thay dần theo đợt; đợt 1 ở component `Dropdown` và màn Góp ý).
