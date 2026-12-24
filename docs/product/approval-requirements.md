@@ -132,13 +132,21 @@ Hạn 8 giờ làm việc, nhắc mỗi 2 giờ và thông báo ở mục 5 áp 
 - Object storage cho tệp (OD-14).
 - Ngân sách và hạn mức chi.
 
-## Cập nhật ADR-0187 (23/12/2026): Loại yêu cầu mới và hạn mức
+## Cập nhật ADR-0195 (24/12/2026): Loại yêu cầu mới và hạn mức
 
-- Thay các loại tạo mới cũ bằng 7 loại: `buy_digital`, `buy_hard`, `buy_device`, `buy_admin` (chỉ HCNS / `hr_buyer`), `doc_sign`, `proposal`, `general`. Yêu cầu cũ đang dở tiếp tục chạy luồng cũ; chủ trương cũ đã duyệt vẫn tạo được `payment` gắn `parent`.
-- Áp dụng hạn mức bỏ bước `boss` ("Sếp duyệt"): `500.000` (mặc định), `1.000.000` (Leader/CEO mua nguyên liệu), `0` (không có Leader khi mua nguyên liệu).
-- Flow mới không dùng `stand_in`, hỗ trợ trả về ở mọi bước, từ chối hẳn (`refuse`) ở `leader`, `hr_check`, `boss`, `ceo`, và nhập `paid_amount` + bill (`is_bill`) ở bước `hr_pay`.
+- Loại tạo mới có tiền: Nguyên liệu, Thiết bị, Đồ dùng hành chính (chỉ HCNS và Sếp duyệt tạo), Khoản khác. Loại không có tiền: Ký văn bản, Đề xuất chủ trương, Khác. Yêu cầu cũ đang dở chạy tiếp luồng cũ; chủ trương cũ đã duyệt vẫn tạo được Đề nghị thanh toán gắn chủ trương.
+- Đường duyệt:
+  - Nguyên liệu: Leader → Sếp duyệt → HCNS chuyển khoản.
+  - Thiết bị: HCNS kiểm tra → Sếp duyệt → HCNS mua.
+  - Đồ dùng hành chính: Sếp duyệt → HCNS mua.
+  - Khoản khác: Leader → HCNS kiểm tra → Sếp duyệt → HCNS chuyển khoản.
+- Không quá mốc thì không qua Sếp duyệt: nhân sự 500.000; Leader, CEO và Admin 1.000.000; HCNS 500.000 với Đồ dùng hành chính và 0 với loại khác; nhân sự ở Team không có Leader là 0 với Nguyên liệu và Khoản khác.
+- Leader tạo thì bỏ bước Leader. HCNS tạo thì bỏ bước Leader và HCNS kiểm tra. Sếp duyệt tạo thì chỉ còn bước chi. Bước chi và up bill không bao giờ bị bỏ.
+- Đã chi: bắt buộc bill mua, ghi ngày đã chi (không ở tương lai), HCNS trả lại tiền ở bước cuối. Chưa chi: không bắt buộc tệp.
+- Trình ký: người tạo chọn CEO hoặc Sếp duyệt, chỉ người đó duyệt; không chọn được chính mình.
+- Loại mới không chọn người xử lý thay, trả về được ở mọi bước, từ chối hẳn được ở bước Leader, HCNS kiểm tra, Sếp duyệt và CEO, không bắt buộc mức độ.
 
-## Cập nhật ADR-0188 (23/12/2026): Trừ quỹ, Đề nghị duyệt chi, Đề nghị tạm ứng
+## Cập nhật ADR-0196 (24/12/2026): Trừ quỹ và Đề nghị tạm ứng
 
-- Thêm `reimburse` ("Đề nghị duyệt chi": `hr_check` → `boss` → `hr_pay`, bắt buộc minh chứng, hạn mức `500.000` hoặc `0` với `hr_buyer`) và `advance` ("Đề nghị tạm ứng": `boss`, không bỏ theo tiền, `director` không được tạo).
-- Nối với sổ thu chi quỹ (`rewards_domain_fundentry`): tạo `buy_admin`/`advance`, duyệt `boss` của `advance` (chọn quỹ cấp), và duyệt `hr_pay` (chọn quỹ chi) tự động ghi dòng `request_out` / `advance_out` + `advance_in` trong cùng giao dịch.
+- Đề nghị tạm ứng: Sếp duyệt quyết ở mọi số tiền; Sếp duyệt không tự tạo được.
+- Yêu cầu nối với sổ thu chi quỹ: HCNS chọn quỹ ở bước chi (mọi loại mua, kể cả Đồ dùng hành chính) thì quỹ đó bị trừ đúng số thực chi; Sếp duyệt chọn quỹ cấp khi duyệt tạm ứng thì tiền chuyển sang quỹ của người xin. Ghi sổ trong cùng giao dịch với quyết định.

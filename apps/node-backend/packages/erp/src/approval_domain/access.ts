@@ -3,11 +3,11 @@
 import { type AuthUser, currentDb, localDate, now, permissionDenied } from '@mrerp/core'
 import type { Employee } from '../platform/identity.js'
 import { TEAM_HEADS_SQL, get_actor_employee } from '../people_domain/access.js'
-import { ACCOUNTANT, is_backoffice, titles_of } from '../people_domain/job_titles.js'
+import { ACCOUNTANT, HR, is_backoffice, titles_of } from '../people_domain/job_titles.js'
 import { MANAGE_APPROVAL_SETTINGS } from './capabilities.js'
 import {
-  type CeoDelegation, FLOWS, type OfficialRequest, OfficialRequest_category, OfficialRequest_current_key, OfficialRequest_flow,
-  OfficialRequest_key_at, OfficialRequest_requester, type RequestDecision,
+  BUY_KINDS, type CeoDelegation, FLOWS, type OfficialRequest, OfficialRequest_category, OfficialRequest_current_key, OfficialRequest_flow,
+  OfficialRequest_key_at, OfficialRequest_requester, type RequestDecision, SIGNERS, SIGNER_STEPS,
 } from './models.js'
 
 type User = AuthUser
@@ -28,10 +28,7 @@ export const FLOW_KINDS: Record<string, string[]> = {
   legacy: ['payment_request', 'payment_approval', 'signature', 'other'],
   purchase: ['purchase'],
   payment: ['payment'],
-  buy_goods: ['buy_digital', 'buy_hard'],
-  buy_device: ['buy_device'],
-  buy_admin: ['buy_admin'],
-  reimburse: ['reimburse'],
+  ...Object.fromEntries(BUY_KINDS.map(kind => [kind, [kind]])),
   advance: ['advance'],
   internal: ['doc_sign', 'proposal', 'general'],
 }
@@ -159,6 +156,21 @@ export async function is_ceo_or_admin(employee: Employee): Promise<boolean> {
   return !!r.rows[0]?.is_superuser
 }
 
+export type CreatorRole = 'director' | 'hr' | 'lead' | 'staff'
+
+/** ADR-0195: what the creator of a BUY_KINDS request counts as; the first match wins. */
+export async function creator_role(requester: Employee): Promise<CreatorRole> {
+  if ((await position_holders('director')).includes(requester.uuid)) return 'director'
+  if (titles_of(requester).includes(HR) || (await position_holders('hr_buyer')).includes(requester.uuid)) return 'hr'
+  if ((await leader_ids(requester.team_id)).includes(requester.uuid) || await is_ceo_or_admin(requester)) return 'lead'
+  return 'staff'
+}
+
+/** Whether this person is the one a signer value points to (the CEO, or Sếp duyệt). */
+export async function holds_signer(signer: 'ceo' | 'director', employee_id: string): Promise<boolean> {
+  return (signer === 'ceo' ? await ceo_ids() : await position_holders('director')).includes(employee_id)
+}
+
 /** Who may decide the given step of this request right now. */
 export async function step_actor_ids(request: OfficialRequest, step: number | null = null): Promise<string[]> {
   step = step === null || step === undefined ? request.current_step : step
@@ -261,6 +273,13 @@ export async function visible_queryset(user: User): Promise<RequestQuery> {
   const keys = new Set<string>()
   for (const position of positions) for (const k of POSITION_KEYS[position] ?? []) keys.add(k)
   for (const [flow, steps] of Object.entries(FLOWS)) {
+    if (flow === 'internal') {
+      // ADR-0195: only the chosen approver has a step here, so the other position does not see the request.
+      for (const signer of SIGNERS) {
+        if (keys.has(SIGNER_STEPS[signer])) scope.push(`(r.kind IN (${FLOW_KINDS[flow].map(k => `'${k}'`).join(', ')}) AND r.signer = '${signer}')`)
+      }
+      continue
+    }
     const first = steps.findIndex(([key]) => keys.has(key))
     if (first >= 0) {
       const kinds = FLOW_KINDS[flow].map(k => `'${k}'`).join(', ')
@@ -268,10 +287,10 @@ export async function visible_queryset(user: User): Promise<RequestQuery> {
     }
   }
   if (positions.includes('director')) {
-    scope.push("r.kind IN ('buy_digital', 'buy_hard', 'buy_device', 'buy_admin', 'reimburse', 'advance')")
+    scope.push(`r.kind IN (${[...BUY_KINDS, 'advance'].map(k => `'${k}'`).join(', ')})`)
   }
   if (titles_of(actor).includes(ACCOUNTANT) && await is_backoffice(actor)) {
-    scope.push("r.kind IN ('buy_digital', 'buy_hard')")
+    scope.push(`r.kind IN (${BUY_KINDS.map(k => `'${k}'`).join(', ')})`)
   }
   // The buyer of an item group sees its chủ trương from the quoting step on.
   scope.push(`(r.kind = 'purchase' AND r.furthest_step >= 1

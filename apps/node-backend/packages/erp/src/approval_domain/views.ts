@@ -6,13 +6,12 @@ import {
 } from '@mrerp/core'
 import { FileNotFoundError, content_disposition_header, protected_file_response } from '../config/file_storage.js'
 import { get_actor_employee } from '../people_domain/access.js'
-import { HR, titles_of } from '../people_domain/job_titles.js'
 import type { Employee } from '../platform/identity.js'
 import * as access from './access.js'
 import * as services from './services.js'
 import {
-  FLOWS, OfficialRequest, type OfficialRequest as Req, OfficialRequest_key_at, OfficialRequest_last_step, OfficialRequest_step_label_at,
-  type PurchaseCategory, type RequestFile, RequestFile_is_image, type ResourceType,
+  BUY_KINDS, FLOWS, OfficialRequest, type OfficialRequest as Req, OfficialRequest_key_at, OfficialRequest_last_step, OfficialRequest_step_label_at,
+  type PurchaseCategory, type RequestFile, RequestFile_is_image, type ResourceType, SIGNERS, type Signer,
 } from './models.js'
 import {
   CategoryWriteSerializer, DecideSerializer, DelegationSerializer, DeleteSerializer, PositionsSerializer, QuoteCreateSerializer,
@@ -259,11 +258,13 @@ export const FormOptionsView = defineView({
       probes[kind] = services.new_request({ kind, requester_id: actor.uuid, requester: actor, requester_team_id: actor.team_id, requester_team: team })
     }
     const funds = await services.usable_funds_for(actor.uuid)
-    const canBuyAdmin = (titles_of(actor).includes(HR) || (await access.position_holders('hr_buyer')).includes(actor.uuid)) && funds.length > 0
+    const canBuyAdmin = await services.can_buy_admin(actor)
     const canAdvance = !(await access.position_holders('director')).includes(actor.uuid) && funds.length > 0
     const creatable = R.CREATABLE.filter(k => (k !== 'buy_admin' || canBuyAdmin) && (k !== 'advance' || canAdvance))
     const limits: Record<string, number> = {}
-    for (const k of ['buy_digital', 'buy_hard', 'buy_device', 'buy_admin', 'reimburse', 'advance']) limits[k] = await services.limit_for(k, actor)
+    for (const k of BUY_KINDS) limits[k] = await services.limit_for(k, actor)
+    const signer_options: Signer[] = []
+    for (const signer of SIGNERS) if (!(await access.holds_signer(signer, actor.uuid))) signer_options.push(signer)
     const routes: Record<string, unknown> = {}
     for (const [kind, probe] of Object.entries(probes)) routes[kind] = await _route(probe)
     const missing: Record<string, string[]> = {}
@@ -309,7 +310,7 @@ export const FormOptionsView = defineView({
     const category_data = []
     for (const c of categories) category_data.push(await category(c))
     return {
-      creatable, limits, funds,
+      creatable, limits, funds, signer_options,
       resource_types: resource_types.map(ResourceTypeSerializer),
       route: routes.general, missing: missing.general, routes, missing_by_kind: missing,
       missing_steps_by_kind: missing_steps, stand_in_people: pickable, payment_rows,

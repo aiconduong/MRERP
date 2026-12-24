@@ -89,15 +89,18 @@ Tài khoản bị khoá, hoặc nhân sự tạm nghỉ hay đã nghỉ, đều 
 - Tệp nằm trong volume `mrerp_media_data`, thư mục `approvals/`, và có trong backup.
 - Rollback: tắt menu, hoặc trả về image cũ có schema tương thích. Dữ liệu giữ nguyên.
 
-## Cập nhật ADR-0187 (23/12/2026)
+## Cập nhật ADR-0195 (24/12/2026)
 
-- Bảng `approval_domain_officialrequest` thêm `paid_amount bigint NULL CHECK (paid_amount > 0)` và ràng buộc `official_request_money_fields_v5`; `approval_domain_requestfile` thêm `is_bill boolean NOT NULL DEFAULT false` ([erp-request-kinds.sql](../../apps/node-backend/schema/erp-request-kinds.sql)).
-- `GET /api/v1/approvals/form-options/` trả thêm `creatable` và `limits` theo người đăng nhập.
+- Loại tạo mới: `buy_material`, `buy_device`, `buy_admin`, `buy_other`, `advance`, `doc_sign`, `proposal`, `general`. Các bước và hạn mức theo [ADR-0195](../decisions/0195-request-kinds-and-limits.md).
+- Bảng `approval_domain_officialrequest` thêm `paid_amount bigint NULL CHECK (paid_amount > 0)`, `already_paid boolean NOT NULL DEFAULT false`, `signer varchar(16) NULL` (`ceo` hoặc `director`), cùng các ràng buộc `official_request_money_fields_v5`, `official_request_already_paid`, `official_request_signer`, `official_request_due_level_v2`; `approval_domain_requestfile` thêm `is_bill boolean NOT NULL DEFAULT false` ([erp-request-kinds.sql](../../apps/node-backend/schema/erp-request-kinds.sql)).
+- `POST /api/v1/approvals/requests/` nhận thêm `already_paid` (`true` / `false`, chỉ 4 loại mua) và `signer` (bắt buộc với `doc_sign`, `proposal`, `general`; loại khác gửi lên thì 400). `level` không bắt buộc với loại mới. `due_date` là ngày đã chi khi `already_paid`.
+- Danh sách và chi tiết yêu cầu trả thêm `already_paid`, `signer`. `step_labels` của bước `hr_pay` đổi theo `already_paid`.
+- `GET /api/v1/approvals/form-options/` trả thêm `creatable`, `limits` (đủ 4 loại mua) và `signer_options` (bỏ vị trí người đăng nhập đang giữ). `limits` của Sếp duyệt là 0 và không dùng: xem `skipped` trong `routes`.
 - `POST /api/v1/approvals/requests/<uuid>/decide/` nhận thêm multipart `files` (bill) và `paid_amount` ở bước `hr_pay`.
 - `ApprovalPosition` thêm vị trí đơn người `hr_buyer` ("HCNS mua hàng").
 
-## Cập nhật ADR-0188 (23/12/2026)
+## Cập nhật ADR-0196 (24/12/2026)
 
-- Bảng `approval_domain_officialrequest` thêm cột `fund_id uuid NULL REFERENCES rewards_domain_fund (uuid) ON DELETE SET NULL` và mở rộng `official_request_money_fields_v5` cho `reimburse`, `advance`.
+- Bảng `approval_domain_officialrequest` thêm cột `fund_id uuid NULL REFERENCES rewards_domain_fund (uuid) ON DELETE SET NULL`.
 - `GET /api/v1/approvals/form-options/` trả thêm `funds` (quỹ đang giữ và hoạt động của người đăng nhập).
-- `POST /api/v1/approvals/requests/` và `/decide/` nhận `fund_uuid`; chi tiết yêu cầu trả `fund`, `source_fund` và `fund_choices` (chỉ cho người đang được quyết ở bước chọn quỹ).
+- `POST /api/v1/approvals/requests/` nhận `fund_uuid` chỉ với `advance`; `/decide/` nhận `fund_uuid` ở `hr_pay` và ở bước `boss` của `advance`. Chi tiết yêu cầu trả `fund`, `source_fund` và `fund_choices` (chỉ cho người đang được quyết ở bước chọn quỹ).

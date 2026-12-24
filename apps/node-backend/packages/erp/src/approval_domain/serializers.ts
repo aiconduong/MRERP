@@ -17,7 +17,7 @@ import {
   OfficialRequest_refusable_at, OfficialRequest_requester, OfficialRequest_requester_team, OfficialRequest_resource_type, OfficialRequest_returnable_at,
   OfficialRequest_status_text, OfficialRequest_step_label_at, OfficialRequest_step_labels, OfficialRequest_title,
   is_new_flow, type PurchaseCategory, type RequestDecision as Decision, type RequestFile, RequestFile_is_image,
-  type RequestQuote, type ResourceType,
+  type RequestQuote, type ResourceType, SIGNERS, type Signer,
 } from './models.js'
 import { LIMIT_MINUTES, REMIND_EVERY_MINUTES, type When, add_working_minutes, iso_utc, working_minutes } from './worktime.js'
 
@@ -102,7 +102,7 @@ export async function summary(item: Req, file_count: number | null = null) {
     status: item.status, status_label: OfficialRequest_status_text(item), current_step: item.current_step,
     step_label: OfficialRequest_step_label_at(item, item.current_step), round: item.round, rejected_step: item.rejected_step,
     sent_at: iso_utc(item.sent_at), closed_at: iso_utc(item.closed_at), version: item.version,
-    file_count: count,
+    file_count: count, already_paid: !!item.already_paid, signer: item.signer ?? null,
   }
 }
 
@@ -300,11 +300,13 @@ export const RequestCreateSerializer = {
     put(out, 'stand_in', blankUuidField(data, 'stand_in', errors, { required: false, allowNull: true }))
     put(out, 'handlers', charField(data, 'handlers', errors, { required: false, allowBlank: true, maxLength: 4000 }))
     put(out, 'fund_uuid', blankUuidField(data, 'fund_uuid', errors, { required: false, allowNull: true }))
+    put(out, 'already_paid', boolField(data, 'already_paid', errors, { required: false }))
+    put(out, 'signer', choiceField(data, 'signer', errors, SIGNERS, { required: false, allowNull: true, allowBlank: true }))
     raise(errors)
     return out as {
       kind: string; category?: string | null; parent?: string | null; group?: string | null; resource_type?: string; quantity?: number | null
       amount?: number | null; due_date?: string | null; level?: string | null; content?: string; stand_in?: string | null; handlers?: string
-      fund_uuid?: string | null
+      fund_uuid?: string | null; already_paid?: boolean; signer?: Signer | null
     }
   },
 }

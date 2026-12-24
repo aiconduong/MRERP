@@ -240,9 +240,9 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 
 **Cập nhật được duyệt 23/12/2026:** [ADR-0186](docs/decisions/0186-fund-ledger.md): Quỹ có sổ thu chi, số còn lại được âm; người giữ quỹ xem quỹ và sổ của mình, không sửa. Vị trí "Sếp duyệt" (chọn ở Cài đặt Yêu cầu) quản lý mọi quỹ.
 
-**Cập nhật được duyệt 23/12/2026:** [ADR-0187](docs/decisions/0187-request-kinds-and-limits.md): Thay loại yêu cầu tạo mới bằng 7 loại mới (`buy_digital`, `buy_hard`, `buy_device`, `buy_admin`, `doc_sign`, `proposal`, `general`), hạn mức bỏ bước Sếp (500k/1M), vị trí `hr_buyer`, và bước `hr_pay` nhập số thực chi + bill.
+**Cập nhật được duyệt 24/12/2026:** [ADR-0195](docs/decisions/0195-request-kinds-and-limits.md): Yêu cầu có 4 loại mua (Nguyên liệu, Thiết bị, Đồ dùng hành chính, Khoản khác) và 3 loại trình ký; bước duyệt theo loại và theo người tạo, trong mốc 500k (nhân sự) hoặc 1 triệu (Leader) thì không qua Sếp duyệt; chọn đã chi / chưa chi; HCNS chi và up bill; trình ký chọn một người duyệt.
 
-**Cập nhật được duyệt 23/12/2026:** [ADR-0188](docs/decisions/0188-fund-deduction-reimburse-advance.md): Thêm `reimburse` và `advance`; nối `buy_admin`, `advance` và bước `hr_pay` với sổ thu chi quỹ (`request_out`, `advance_out`/`advance_in`).
+**Cập nhật được duyệt 24/12/2026:** [ADR-0196](docs/decisions/0196-fund-deduction-reimburse-advance.md): Đề nghị tạm ứng, và yêu cầu tự ghi sổ thu chi quỹ: HCNS chọn quỹ ở bước chi (kể cả Đồ dùng hành chính), Sếp duyệt chọn quỹ cấp khi duyệt tạm ứng.
 
 **Cập nhật được duyệt 23/12/2026:** luồng làm việc mới cho ba người: nhánh task → test ở máy → `Staging` → dev.mrecom.vn → `main` → production. Production chỉ dựng từ `main` trên GitHub. Chi tiết ở [.claude/CLAUDE.md](.claude/CLAUDE.md).
 

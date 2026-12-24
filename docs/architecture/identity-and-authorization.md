@@ -139,6 +139,8 @@ Các điểm đã chốt gồm Captain có permission nền như Staff; Leader q
 - Uỷ quyền: chỉ Employee `rank=ceo` được uỷ quyền bước CEO cho một người, trong một ngày.
 - Không ai tự duyệt yêu cầu của mình; không ai duyệt hai bước của cùng yêu cầu; một quyết định cho mỗi người, mỗi bước, mỗi lần trình.
 - Lưu trữ chỉ mở cho nhóm tài chính, CEO và Admin.
+- Theo [ADR-0195](../decisions/0195-request-kinds-and-limits.md), với 4 loại mua máy chủ xếp người tạo vào một vai (Sếp duyệt, HCNS, Leader, nhân sự) để biết bước nào bỏ và hạn mức nào áp dụng. Trong hạn mức thì không qua bước Sếp duyệt; bước HCNS chi không bao giờ bị bỏ và là bước duy nhất người tạo được tự làm (khi giữ vị trí HCNS mua hàng).
+- Yêu cầu trình ký do đúng một người được chọn (CEO hoặc Sếp duyệt) quyết, không chọn được chính mình.
 - Ma trận đầy đủ: [approval-contract.md](approval-contract.md).
 
 ## Admin "xem như" — 19/11/2026
