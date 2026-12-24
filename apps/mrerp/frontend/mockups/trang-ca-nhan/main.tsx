@@ -44,7 +44,18 @@ type Post = { id: string; author: string; wall: string | null; content: string; 
 let seq = 100
 const react = (...pairs: [number, string][]): R => Object.fromEntries(pairs.map(([n, k]) => [uid(n), k]))
 const c = (author: number, content: string, minutes: number, replies: C[] = []): C => ({ id: uid(++seq), author: uid(author), content, at: iso(minutes), likes: {}, replies })
+// Stars given this year: [to, from, amount, days ago, message]. Khánh (7) is new and has none, to show the empty tabs.
+const gifts = ([
+  [2, 4, 5, 2, 'Chốt 3 camp Google trong một tuần, CPQC về 21%. Làm rất chắc tay.'], [2, 1, 3, 6, 'Cảm ơn em hỗ trợ camp Google hôm trước.'], [2, 3, 2, 11, 'Chị Bình chỉ em cách đặt tên camp, test nhanh hơn hẳn.'],
+  [2, 5, 5, 34, 'Luôn nộp báo cáo đúng giờ, HCNS không phải nhắc lần nào.'], [2, 4, 5, 63, 'Dẫn người mới của Team rất tận tình.'], [2, 6, 2, 98, 'Hóa đơn quảng cáo gửi đủ và sớm.'], [2, 1, 4, 140, 'Chia sẻ cách đọc báo cáo Google cho cả Team.'],
+  [2, 4, 5, 190, 'Tháng 6 vượt mục tiêu doanh số.'], [2, 3, 3, 250, ''], [2, 5, 3, 300, 'Hỗ trợ tổ chức team building.'],
+  [1, 4, 5, 3, 'Camp Facebook tháng 12 vượt mục tiêu tuần.'], [1, 3, 3, 4, 'Anh An ở lại hướng dẫn em đọc báo cáo chi phí.'], [1, 2, 2, 45, 'Cảm ơn anh đã mời cà phê cả Team.'], [1, 5, 4, 120, 'Góp ý rất kỹ cho quy trình xin nghỉ mới.'],
+  [3, 2, 4, 5, 'Test giúp mẫu quảng cáo mới, ra kết quả trong một buổi.'], [3, 4, 3, 70, 'Tìm ra 2 mã win trong tháng.'], [4, 2, 5, 8, 'Anh Dương mời cả Team ăn mừng chốt quý.'], [4, 5, 5, 160, 'Leader duyệt đơn nhanh nhất công ty.'],
+] as const).map(([to, from, amount, days, message], i) => ({ to: uid(to), from: by(uid(from))!, amount, message, at: iso(60 * 24 * days), id: uid(900 + i) })).filter(g => new Date(g.at).getFullYear() === now.getFullYear())
 let posts: Post[] = [
+  { id: uid(++seq), author: uid(6), wall: uid(2), content: 'Bình ơi, cảm ơn em tháng này gửi hóa đơn quảng cáo sớm, chị khóa sổ kịp ngày 5.', at: iso(60 * 24 * 3), reacts: react([2, 'love']), comments: [] },
+  { id: uid(++seq), author: uid(3), wall: uid(2), content: 'Nhờ chị Bình chỉ cách đặt tên camp mà em test nhanh hơn hẳn. Cảm ơn chị nhiều!', at: iso(60 * 24 * 11), reacts: react([2, 'like'], [4, 'like']), comments: [] },
+  { id: uid(++seq), author: uid(4), wall: uid(2), content: 'Một năm vào Team rồi đấy. Từ người mới thành người dẫn người mới.\nCảm ơn em vì đã luôn làm việc tử tế.', at: iso(60 * 24 * 30), reacts: react([2, 'love'], [1, 'love'], [3, 'like']), comments: [] },
   { id: uid(++seq), author: uid(4), wall: uid(2), content: 'Chúc mừng sinh nhật Bình! Chúc em tuổi mới nhiều sức khỏe, camp nào cũng xanh. Cả Team mời trà sữa chiều nay nhé 🎂', at: iso(25), image: gift, reacts: react([1, 'love'], [3, 'celebrate'], [5, 'celebrate'], [6, 'love']), comments: [c(2, 'Em cảm ơn anh Dương và cả Team ạ!', 18), c(6, 'Chiều nay 3 giờ nha mọi người.', 12)] },
   { id: uid(++seq), author: uid(3), wall: uid(2), content: 'Sinh nhật vui vẻ chị Bình ơi 🎉', at: iso(48), reacts: react([2, 'love'], [4, 'like']), comments: [] },
   { id: uid(++seq), author: uid(5), wall: uid(2), content: 'HCNS chúc Bình sinh nhật thật vui. Quà của công ty chị để ở bàn em rồi nhé.', at: iso(95), image: milkTea, reacts: react([2, 'love']), comments: [c(2, 'Em nhận được rồi, cảm ơn chị Giang!', 80)] },
@@ -81,7 +92,7 @@ let convs: Conv[] = [
   { id: uid(902), peer: uid(3), muted: false, read: 13, messages: [{ id: 13, from: uid(3), text: 'Em cảm ơn anh nhiều!', at: iso(60 * 19) }] },
 ]
 const person = (p: P) => ({ code: p.code, name: p.name, title: p.title, working: true })
-const message = (m: Msg) => ({ id: m.id, sender: person(by(m.from)!), mine: m.from === ME.uuid, text: m.text, at: m.at, reply_to: null, files: [], recalled: false, can_recall: false })
+const message = (m: Msg) => ({ id: m.id, sender: person(by(m.from)!), mine: m.from === ME.uuid, text: m.text, at: m.at, reply_to: null, files: [], recalled: false, can_recall: false, reactions: [], sticker: null, forwarded: false })
 const conv = (x: Conv) => { const last = x.messages.at(-1), peer = by(x.peer)!
   return { id: x.id, kind: 'direct', name: peer.name, peer: person(peer), members_count: 2, muted: x.muted, unread: x.messages.filter(m => m.id > x.read && m.from !== ME.uuid).length, stamp: last?.at ?? '', last: last ? { text: last.text, at: last.at, sender: by(last.from)!.name, mine: last.from === ME.uuid } : null } }
 
@@ -113,9 +124,9 @@ window.fetch = async (input, init) => {
     const wall = /^walls\/([^/]+)\/$/.exec(r)
     if (wall) { const o = by(decodeURIComponent(wall[1])); if (!o) return J({ detail: 'Không tìm thấy người này.' }, 404)
       const today = o.day === now.getDate() && o.month === now.getMonth() + 1
-      return J({ person: { uuid: o.uuid, employee_code: o.code, display_name: o.name, job_title: o.title, team_name: o.team, joined_on: o.joined, stars: o.stars, working: true, birthday: { day: o.day, month: o.month } }, is_me: o.uuid === ME.uuid, can_write: true, can_message: o.uuid !== ME.uuid,
+      return J({ person: { uuid: o.uuid, employee_code: o.code, display_name: o.name, job_title: o.title, team_name: o.team, stars: o === people[6] ? 0 : gifts.filter(g => g.to === o.uuid).reduce((n, g) => n + g.amount, 0), working: true, birthday: { day: o.day, month: o.month } }, is_me: o.uuid === ME.uuid, can_write: true, star_gifts: gifts.filter(g => g.to === o.uuid).map(g => ({ uuid: g.id, from_uuid: g.from.uuid, from_name: g.from.name, from_code: g.from.code, amount: g.amount, message: g.message, created_at: g.at })), can_message: o.uuid !== ME.uuid,
         teammates: people.filter(x => x.team === o.team && x !== o).map(x => ({ uuid: x.uuid, employee_code: x.code, display_name: x.name, job_title: x.title })),
-        counts: { wall: posts.filter(x => x.wall === o.uuid).length, own: posts.filter(x => x.author === o.uuid && !x.wall).length, wishes: today ? posts.filter(x => x.wall === o.uuid && x.author !== o.uuid && Date.now() - new Date(x.at).getTime() < 86400000).length : 0 } }) }
+        counts: { wall: posts.filter(x => x.wall === o.uuid).length, own: posts.filter(x => x.author === o.uuid && !x.wall).length, notes: posts.filter(x => x.wall === o.uuid && x.author !== o.uuid).length, wishes: today ? posts.filter(x => x.wall === o.uuid && x.author !== o.uuid && Date.now() - new Date(x.at).getTime() < 86400000).length : 0 } }) }
     const one = /^posts\/([^/]+)\/(?:(comments|reaction|pin|share)\/)?$/.exec(r), post = one && posts.find(x => x.id === one[1])
     if (one && post) {
       if (!one[2] && method === 'DELETE') { posts = posts.filter(x => x !== post); return J(null, 204) }

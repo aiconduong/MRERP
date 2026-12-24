@@ -6,7 +6,7 @@
 - Related source of truth: `apps/node-backend/packages/erp/src/feed_domain/views.ts`, `apps/node-backend/packages/erp/src/feed_domain/services.ts`, `apps/node-backend/schema/erp-wall.sql`, `apps/mrerp/frontend/src/feed/WallWorkspace.tsx`
 - Related open decision: `Không có`
 - Supersedes: `Phần nút "Chúc mừng sinh nhật" của ADR-0131 (trước đây điền sẵn ô đăng của Bảng tin)`
-- Superseded by: `Không có`
+- Superseded by: `ADR-0197 (một phần: dòng dưới tên và bốn tab)`
 - Status rationale: `Người dùng chốt ngày 24/12/2026: "làm kiểu giống facebook, chúc mừng sinh nhật thay vì lên bảng tin thì lên wall người đó"; duyệt mẫu màn hình bản 2 (bố cục hồ sơ kiểu X, lưới ảnh kiểu Instagram): "Duyệt, làm tiếp".`
 
 ## Context
