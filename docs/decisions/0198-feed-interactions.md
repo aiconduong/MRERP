@@ -35,7 +35,7 @@
 ## Consequences
 
 - Thêm cột và bảng trong `erp-feed-interactions.sql`; phải chạy file này trước khi đổi bản máy chủ, và đổi giao diện cùng lúc.
-- Thông báo nhắc tên và nhắc xem theo công tắc thông báo Bảng tin của mỗi người: ai đã tắt thì không nhận.
+- Thông báo nhắc tên và nhắc xem theo công tắc thông báo Bảng tin của mỗi người: ai đã tắt thì không nhận. Riêng nhắc tên luôn ra điện thoại đã bật thông báo, không cần bật loại Bảng tin (loại này mặc định tắt theo ADR-0184).
 
 ## Chưa làm
 
