@@ -5,9 +5,10 @@ import { AppIcon } from './AppIcon'
 import { popover } from '../settings/ui'
 import { cx } from '../ui/tw'
 
-type Destination = 'profile' | 'feed' | 'tasks' | 'leave' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests' | 'calendar' | 'taskboard' | 'notes' | 'reports' | 'feedback' | 'clock'
+type Destination = 'profile' | 'feed' | 'tasks' | 'leave' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests' | 'calendar' | 'taskboard' | 'notes' | 'reports' | 'feedback' | 'clock' | 'chat'
 
 function destinationFor(notification: DashboardNotification): Destination {
+  if ((notification.target_type as string) === 'chat') return 'chat'
   if (notification.target_type === 'calendar') return 'calendar'
   if (notification.target_type === 'taskboard_task' || notification.target_type === 'taskboard_todo' || notification.target_type === 'taskboard_group') return 'taskboard'
   if (notification.target_type === 'note' || notification.target_type === 'note_folder') return 'notes'
