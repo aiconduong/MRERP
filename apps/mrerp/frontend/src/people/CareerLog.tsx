@@ -3,7 +3,7 @@ import { api } from '../api'
 import type { CareerInput, CareerLog as Log, CareerMilestone, CareerPeriod } from '../types'
 import { MARKET_LABELS } from '../components/PlatformIcons'
 import { AppIcon } from '../components/AppIcon'
-import { Button, EmptyState, Notice, Skeleton, surface, toast } from '../ui/kit'
+import { Button, EmptyState, Notice, Skeleton, surface, toast, Select } from '../ui/kit'
 import { cx, field } from '../ui/tw'
 import { rankLabels } from './presentation'
 
@@ -66,7 +66,7 @@ export function CareerLog({ uuid, name }: { uuid: string; name?: string }) {
       <label className={field.label}>Từ ngày<input type="date" autoFocus className={field.input} value={form.from ?? ''} onChange={(event) => set({ from: event.target.value })}/></label>
       <label className={field.label}>Đến ngày<input type="date" className={field.input} value={form.to ?? ''} onChange={(event) => set({ to: event.target.value })}/></label>
       <label className={field.label}>Vị trí<input className={field.input} list="career-titles" maxLength={120} placeholder="VD: Ads Facebook" value={form.job_title} onChange={(event) => set({ job_title: event.target.value })}/></label>
-      <label className={field.label}>Thị trường<select className={field.select} value={form.market} onChange={(event) => set({ market: event.target.value })}><option value="">Không ghi</option>{Object.entries(MARKET_LABELS).map(([code, text]) => <option key={code} value={code}>{text}</option>)}</select></label>
+      <label className={field.label}>Thị trường<Select className={field.select} value={form.market} onChange={(event) => set({ market: event.target.value })}><option value="">Không ghi</option>{Object.entries(MARKET_LABELS).map(([code, text]) => <option key={code} value={code}>{text}</option>)}</Select></label>
       <label className={field.label}>Team<input className={field.input} list="career-teams" maxLength={120} value={form.team_name} onChange={(event) => set({ team_name: event.target.value })}/></label>
       <label className={field.label}>Ghi chú<input className={field.input} maxLength={300} value={form.note} onChange={(event) => set({ note: event.target.value })}/></label>
       <datalist id="career-titles">{log.job_titles?.map((item) => <option key={item} value={item}/>)}</datalist>

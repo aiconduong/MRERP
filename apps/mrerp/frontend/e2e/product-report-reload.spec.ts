@@ -46,7 +46,8 @@ test('Reload reads newly published Facebook cost without starting another collec
   await expect(stamp).toHaveText('Facebook: chưa kiểm tra được')
   await expect(total).toHaveText('125.000')
   metadataError = false; publishedAt = null
-  await page.getByRole('combobox', { name: 'Team', exact: true }).selectOption('team-b')
+  await page.getByRole('combobox', { name: 'Team', exact: true }).click()
+  await page.getByRole('option', { name: 'QB', exact: true }).click()
   await expect(stamp).toHaveText('Facebook: chưa có lần thành công')
   expect(writes).toBe(0)
 })

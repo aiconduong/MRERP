@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
@@ -23,7 +24,7 @@ test('HR nhập Excel công tháng → Leader xem Team → Staff giữ dữ li�
   // The synthetic row 001 has no saved mapping: HR maps it to the Staff persona once.
   const mapping = page.getByLabel('Ghép nhân sự 001')
   await expect(mapping).toBeVisible()
-  await mapping.selectOption(await mapping.locator('option', { hasText: 'STF01' }).getAttribute('value') ?? '')
+  await pickOption(page, mapping, /STF01/)
   const done = page.getByRole('button', { name: 'Xong', exact: true })
   if (await done.isVisible()) await done.click()
   await page.getByRole('button', { name: 'Nhập 1 người đã ghép', exact: true }).click()

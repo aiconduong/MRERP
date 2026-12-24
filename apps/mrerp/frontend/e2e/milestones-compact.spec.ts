@@ -10,7 +10,10 @@ for(const width of [1440,390]) test(`KPI registration and Leader return ${width}
  });
  await page.route('**/milestone-harness*',route=>route.fulfill({contentType:'text/html',body:`<html lang="vi"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">import RefreshRuntime from '/@react-refresh';RefreshRuntime.injectIntoGlobalHook(window);window.$RefreshReg$=()=>{};window.$RefreshSig$=()=>type=>type;window.__vite_plugin_react_preamble_installed__=true;const {default:React}=await import('/node_modules/.vite/deps/react.js');const {default:ReactDOM}=await import('/node_modules/.vite/deps/react-dom_client.js');await import('/src/index.css');await import('/src/App.css');const {MonthlyMilestones}=await import('/src/performance/MonthlyMilestones.tsx');ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(MonthlyMilestones,{month:'2026-11',session:{employee_uuid:location.search?'leader':'staff',capabilities:location.search?['performance_domain.view_own_reviews','performance_domain.manage_team_reviews']:['performance_domain.view_own_reviews']}}));</script></html>`}));
  await page.goto('/milestone-harness');
- await page.getByLabel('Mốc KPI của tôi').selectOption('130000000');
+ await page.getByRole('button',{name:'Gửi duyệt',exact:true}).click({force:true});
+ expect(body).toBeUndefined();
+ await page.getByRole('combobox',{name:'Mốc KPI của tôi',exact:true}).click();
+ await page.getByRole('option',{name:'130 triệu',exact:true}).click();
  await page.getByRole('button',{name:'Gửi duyệt',exact:true}).click();
  await expect(page.getByText(/Mốc của tôi:.*Chờ duyệt/)).toBeVisible();
  expect(body.target).toBe(130000000);

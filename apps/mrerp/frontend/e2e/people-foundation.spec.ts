@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 
 test('HR tạo hồ sơ và gán Team, Leader chuyển lên Chính thức', async ({ page }) => {
   const demoPassword = process.env.E2E_DEMO_PASSWORD ?? 'Playwright-Only-1234!'
@@ -22,7 +23,7 @@ test('HR tạo hồ sơ và gán Team, Leader chuyển lên Chính thức', asyn
   await drawer.getByRole('button', { name: 'Lưu hồ sơ chi tiết' }).click()
   await expect(drawer.getByRole('heading', { name: 'Vũ Hoài An' })).toBeVisible()
   // ADR-0084: a Leader sees only the Teams they lead, so HR gives the new profile its Team first.
-  await drawer.getByLabel('Team hiện tại').selectOption({ label: 'Alpha' })
+  await pickOption(page, drawer.getByLabel('Team hiện tại'), 'Alpha')
   await drawer.getByRole('button', { name: 'Cập nhật Team' }).click()
   await expect(drawer.getByText('Alpha', { exact: true }).first()).toBeVisible()
   await drawer.getByRole('button', { name: 'Đóng hồ sơ' }).click()

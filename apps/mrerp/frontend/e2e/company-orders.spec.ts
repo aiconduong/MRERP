@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 test('Company file preview and duplicate review on desktop/mobile',async({page})=>{
   let resolved=false
   const row={row_number:1,state:'ready',errors:[],source_code:'ADSQA',date:'2026-10-01',customer_name:'Khách thử nghiệm',customer_phone:'63900000001',product:'Sách hướng dẫn thực hành',package:'Combo 2 sách',employee_name:'Nhân sự QA',team_name:'Team QA'}
@@ -11,7 +12,7 @@ test('Company file preview and duplicate review on desktop/mobile',async({page})
     return route.fulfill({json:{count:resolved?0:1,results:resolved?[]:[{uuid:'s',version:1,row,matches:[{code:'WC-QA',customer_name:'Khách thử nghiệm',placed_at:'2026-10-01',package:'Combo 2 sách'}]}]}})
   })
   await page.goto('/e2e/fixtures/company-orders-qa.html')
-  await page.getByRole('combobox',{name:'Định dạng',exact:true}).selectOption('company')
+  await pickOption(page, 'Định dạng', 'File đơn hàng công ty')
   await page.locator('input[type=file]').setInputFiles({name:'qa.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from('mock fixture')})
   await page.getByRole('button',{name:'Xem trước',exact:true}).click()
   await expect(page.getByRole('cell',{name:/Khách thử nghiệm/})).toBeVisible()

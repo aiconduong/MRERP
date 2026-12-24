@@ -2,7 +2,7 @@
 .crm-sync-drawer .ads-last-updated{display:block;margin:2px 0 0;padding:0;font-size:12px}
 .mc-form{padding:20px 22px;display:grid;gap:14px;min-width:min(380px,calc(100vw - 32px))}
 .mc-form label{display:grid;gap:6px;font-size:13px;font-weight:600}
-.mc-form input,.mc-form select{font:inherit;font-weight:400;padding:9px 10px;border:1px solid #cfcfc8;background:#fff;width:100%;box-sizing:border-box;min-width:0}
+.mc-form input,.mc-form select,.mc-form [role="combobox"]{font:inherit;font-weight:400;padding:9px 10px;border:1px solid #cfcfc8;background:#fff;width:100%;box-sizing:border-box;min-width:0}
 .mc-form p{margin:0;font-size:14px;line-height:1.5}
 .mc-row2{display:grid;grid-template-columns:1fr 110px;gap:10px}
 .mc-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;padding-top:6px}

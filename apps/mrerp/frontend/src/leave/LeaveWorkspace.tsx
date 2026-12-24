@@ -11,7 +11,7 @@ import { UnifiedAttendance } from './UnifiedAttendance'
 import { ActualAttendance } from './ActualAttendance'
 import { RewardDialog } from '../rewards/RewardDialog'
 import { cx } from '../ui/tw'
-import { Avatar, Badge, Button, EmptyState, Notice, PageHeader, Skeleton, surface, th, td, toast } from '../ui/kit'
+import { Avatar, Badge, Button, EmptyState, Notice, PageHeader, Skeleton, surface, th, td, toast, Select } from '../ui/kit'
 import { AppIcon } from '../components/AppIcon'
 import { fieldLabel, input, PressedTabs, textarea, textLink } from './ui'
 import { TeamToday } from './TeamToday'
@@ -347,16 +347,16 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
           <span className="text-[13px] text-ink-3 tabular-nums"><b className="font-semibold text-ink">{review ? card.label : 'Đơn của tôi'}</b>{loading ? '' : ` · ${num(shown.length)} đơn`}</span>
           <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
             {filtered && <button type="button" onClick={clearFilters} className={cx(textLink, 'mr-1 max-sm:col-span-2 max-sm:justify-self-end')}>Bỏ lọc</button>}
-            {review && <select aria-label="Nhân viên" className={cx(select, 'w-48!', !detailed && 'max-sm:col-span-2')} value={person} onChange={e => setPerson(e.target.value)}>
-              <option value="">Tất cả nhân viên</option>{people.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select>}
+            {review && <Select aria-label="Nhân viên" wrapperClassName={!detailed ? 'max-sm:col-span-2' : undefined} className={cx(select, 'w-48!')} value={person} onChange={e => setPerson(e.target.value)}>
+              <option value="">Tất cả nhân viên</option>{people.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</Select>}
             {detailed && <>
-              <select aria-label="Loại đơn" className={cx(select, 'w-36!')} value={kindFilter} onChange={e => setKindFilter(e.target.value as Kind | '')}>
-                <option value="">Mọi loại đơn</option>{(Object.keys(KINDS) as Kind[]).map(k => <option key={k} value={k}>{KINDS[k].tab}</option>)}</select>
-              <select aria-label="Trạng thái" className={cx(select, 'w-44!')} value={status} onChange={e => setStatus(e.target.value as Status)}>
+              <Select aria-label="Loại đơn" className={cx(select, 'w-36!')} value={kindFilter} onChange={e => setKindFilter(e.target.value as Kind | '')}>
+                <option value="">Mọi loại đơn</option>{(Object.keys(KINDS) as Kind[]).map(k => <option key={k} value={k}>{KINDS[k].tab}</option>)}</Select>
+              <Select aria-label="Trạng thái" className={cx(select, 'w-44!')} value={status} onChange={e => setStatus(e.target.value as Status)}>
                 {STATUS.map(([v, label]) => { const n = inKind.filter(r => !v || r.status === v).length
-                  return <option key={v} value={v}>{v ? label : 'Mọi trạng thái'}{n ? ` (${n})` : ''}</option> })}</select>
-              <select aria-label="Thời gian" className={cx(select, 'w-36!')} value={range} onChange={e => setRange(e.target.value as Range)}>
-                <option value="all">Mọi thời gian</option><option value="week">Tuần này</option><option value="month">Tháng này</option></select>
+                  return <option key={v} value={v}>{v ? label : 'Mọi trạng thái'}{n ? ` (${n})` : ''}</option> })}</Select>
+              <Select aria-label="Thời gian" className={cx(select, 'w-36!')} value={range} onChange={e => setRange(e.target.value as Range)}>
+                <option value="all">Mọi thời gian</option><option value="week">Tuần này</option><option value="month">Tháng này</option></Select>
             </>}
           </div>
         </div>
@@ -413,37 +413,37 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
             onClick={() => { setType(v); setArrive(String(KINDS[v].preset ?? '')); setKind(KINDS[v].usual ?? ''); setNote(''); setTimeError(''); if (v === 'remote') setForm(f => f && { ...f, start_date: openDays[0].date, end_date: openDays[0].date, ...span(openDays[0].period) }); else if (type === 'remote') setForm(f => f && { ...f, start_date: dayNow(), end_date: dayNow(), ...span() }) }} className={cx('inline-flex h-full flex-1 cursor-pointer items-center justify-center rounded-md! px-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 max-sm:flex-auto max-sm:px-0.5! max-sm:text-xs', type === v ? KINDS[v].on : KINDS[v].idle)}>{KINDS[v].tab}</button>)}
         </PressedTabs></div>}
         <div className="grid grid-cols-2 gap-3">
-          {type === 'remote' ? <><label className={fieldLabel}>Ngày<select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.start_date} onChange={e => { const v = e.target.value; setForm(f => f && { ...f, start_date: v, end_date: v, ...span(openDays.find(g => g.date === v)?.period) }) }}>
-            {openDays.map(g => <option key={g.uuid} value={g.date}>{dayLong(g.date)}</option>)}</select></label>
-            <label className={fieldLabel}>Buổi<select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.start_period === form.end_period ? form.start_period : 'all'} onChange={e => { const v = e.target.value as Part; setForm(f => f && { ...f, ...span(v) }) }}>
-              {PARTS.filter(([p]) => { const only = openDays.find(g => g.date === form.start_date)?.period ?? 'all'; return only === 'all' || only === p }).map(([p, label]) => <option key={p} value={p}>{label}</option>)}</select></label></>
+          {type === 'remote' ? <><label className={fieldLabel}>Ngày<Select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.start_date} onChange={e => { const v = e.target.value; setForm(f => f && { ...f, start_date: v, end_date: v, ...span(openDays.find(g => g.date === v)?.period) }) }}>
+            {openDays.map(g => <option key={g.uuid} value={g.date}>{dayLong(g.date)}</option>)}</Select></label>
+            <label className={fieldLabel}>Buổi<Select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.start_period === form.end_period ? form.start_period : 'all'} onChange={e => { const v = e.target.value as Part; setForm(f => f && { ...f, ...span(v) }) }}>
+              {PARTS.filter(([p]) => { const only = openDays.find(g => g.date === form.start_date)?.period ?? 'all'; return only === 'all' || only === p }).map(([p, label]) => <option key={p} value={p}>{label}</option>)}</Select></label></>
           : type === 'leave' ? <>
             <label className={fieldLabel}>Từ ngày<input type="date" className={input} required disabled={busy} value={form.start_date} onChange={e => { const v = e.target.value; setTimeError(''); setForm(f => f && withDates(f, v, f.end_date === f.start_date || f.end_date < v ? v : f.end_date)) }} /></label>
             <label className={fieldLabel}>Đến ngày<input type="date" className={input} required disabled={busy} min={form.start_date} value={form.end_date} onChange={e => { const v = e.target.value; setTimeError(v && v < form.start_date ? END_FIRST : ''); setForm(f => f && withDates(f, f.start_date, v)) }} /></label></>
           : !KINDS[type].today && <label className={fieldLabel}>Ngày<input type="date" className={input} required disabled={busy} value={form.start_date} onChange={e => { const v = e.target.value; setTimeError(''); setForm(f => f && { ...f, start_date: v, end_date: v }) }} /></label>}
           {type === 'remote' ? null : KINDS[type].minutes
             ? <label className={cx(fieldLabel, KINDS[type].today && 'col-span-2')}>{KINDS[type].minutes}<span className="relative"><input type="number" inputMode="numeric" min={KINDS[type].least ?? 1} max={480} step={1} placeholder={String(KINDS[type].preset)} className={cx(input, 'pr-12')} required disabled={busy} value={arrive} onChange={e => { setArrive(e.target.value); setTimeError('') }} /><span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm font-normal text-ink-3">phút</span></span></label>
-            : form.start_date === form.end_date ? <label className={cx(fieldLabel, 'col-span-2')}>Buổi<select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.start_period === form.end_period ? form.start_period : 'all'}
+            : form.start_date === form.end_date ? <label className={cx(fieldLabel, 'col-span-2')}>Buổi<Select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.start_period === form.end_period ? form.start_period : 'all'}
                 onChange={e => { const v = e.target.value as Part; setForm(f => f && { ...f, ...span(v) }) }}>
-                <option value="all">Cả ngày</option><option value="am">Buổi sáng</option><option value="pm">Buổi chiều</option></select></label>
-            : <><label className={fieldLabel}>Ngày đầu<select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.start_period} onChange={e => { const v = e.target.value as 'am' | 'pm'; setForm(f => f && { ...f, start_period: v }) }}>
-                <option value="am">Cả ngày</option><option value="pm">Chỉ buổi chiều</option></select></label>
-              <label className={fieldLabel}>Ngày cuối<select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.end_period} onChange={e => { const v = e.target.value as 'am' | 'pm'; setForm(f => f && { ...f, end_period: v }) }}>
-                <option value="pm">Cả ngày</option><option value="am">Chỉ buổi sáng</option></select></label></>}
+                <option value="all">Cả ngày</option><option value="am">Buổi sáng</option><option value="pm">Buổi chiều</option></Select></label>
+            : <><label className={fieldLabel}>Ngày đầu<Select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.start_period} onChange={e => { const v = e.target.value as 'am' | 'pm'; setForm(f => f && { ...f, start_period: v }) }}>
+                <option value="am">Cả ngày</option><option value="pm">Chỉ buổi chiều</option></Select></label>
+              <label className={fieldLabel}>Ngày cuối<Select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.end_period} onChange={e => { const v = e.target.value as 'am' | 'pm'; setForm(f => f && { ...f, end_period: v }) }}>
+                <option value="pm">Cả ngày</option><option value="am">Chỉ buổi sáng</option></Select></label></>}
         </div>
         {timeError && <p role="alert" className="text-[13px] text-danger">{timeError}</p>}
         <div className="grid gap-2"><span className="text-[13px] font-medium text-ink">Lý do</span>
           <div role="group" aria-label="Lý do" className="flex flex-wrap gap-1.5">{KINDS[type].reasons.map(k => <button key={k} type="button" aria-pressed={kind === k} disabled={busy} onClick={() => { setKind(k); setTimeError('') }} className={cx('inline-flex h-8 cursor-pointer items-center rounded-full border px-3 text-[13px] font-medium transition-colors', kind === k ? 'border-primary bg-primary-transparent text-primary' : 'border-line-2 bg-surface text-ink-2 hover:text-ink')}>{k}</button>)}</div>
           {kind && <textarea aria-label={kind === 'Khác' ? 'Lý do' : 'Ghi chú'} className={textarea} required={kind === 'Khác'} maxLength={1900} rows={2} placeholder={kind === 'Khác' ? 'Ghi lý do' : 'Ghi chú thêm (không bắt buộc)'} value={note} onChange={e => setNote(e.target.value)} />}
         </div>
-        {type !== 'remote' && <label className={fieldLabel}>Người duyệt<select className={cx(input, 'cursor-pointer')} required value={approver} disabled={busy || !approvers?.approvers.length} onChange={e => setApprover(e.target.value)}>
+        {type !== 'remote' && <label className={fieldLabel}>Người duyệt<Select className={cx(input, 'cursor-pointer')} aria-label="Người duyệt" required value={approver} disabled={busy || !approvers?.approvers.length} onChange={e => setApprover(e.target.value)}>
           {!approver && <option value="">{approvers ? 'Chưa có người duyệt' : approverError ? 'Không tải được người duyệt' : 'Đang tải…'}</option>}
           {approvers?.approvers.map(a => <option key={a.uuid} value={a.uuid}>{a.display_name || a.employee_code} · {{ ceo: 'CEO', captain: 'Trưởng nhóm', team: 'Leader' }[approvers.route]}</option>)}
-        </select></label>}
-        <label className={fieldLabel}>Hành chính nhân sự<select className={cx(input, 'cursor-pointer')} required value={hr} disabled={busy || !approvers?.hr_followers?.length} onChange={e => setHr(e.target.value)}>
+        </Select></label>}
+        <label className={fieldLabel}>Hành chính nhân sự<Select className={cx(input, 'cursor-pointer')} aria-label="Hành chính nhân sự" required value={hr} disabled={busy || !approvers?.hr_followers?.length} onChange={e => setHr(e.target.value)}>
           {!hr && <option value="">{approvers ? 'Chưa có người hành chính nhân sự' : approverError ? 'Không tải được danh sách' : 'Đang tải…'}</option>}
           {approvers?.hr_followers?.map(a => <option key={a.uuid} value={a.uuid}>{a.display_name || a.employee_code}</option>)}
-        </select></label>
+        </Select></label>
         {approverError && <p role="alert" className="flex flex-wrap items-center gap-2 text-[13px] text-danger">{approverError}<Button size="xs" onClick={loadApprovers}>Thử lại</Button></p>}
         {approvers && !approvers.approvers.length && <p className="text-xs text-ink-3">Liên hệ HR để cấu hình người duyệt.</p>}
         <div className="sticky bottom-0 z-[1] -mx-6 -mb-6 flex justify-end gap-2 border-t border-line bg-surface px-6 py-4 max-sm:-mx-4 max-sm:-mb-4 max-sm:px-4 max-sm:py-3 max-sm:[&>button]:h-11 max-sm:[&>button:last-child]:flex-1"><Button disabled={busy} onClick={() => { setForm(null); setEditing(null) }}>Hủy</Button><Button type="submit" variant="primary" busy={busy} disabled={(type !== 'remote' && !approver) || (!!approvers?.hr_followers?.length && !hr)}>{editing ? 'Lưu' : type === 'remote' ? 'Xác nhận' : 'Gửi đơn'}</Button></div>
@@ -453,9 +453,9 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
     {granting && grants && <RewardDialog size="sm" title="Cho làm remote" busy={busy} onClose={() => setGranting(false)}>
       <div className="grid gap-4">
         <form className="grid grid-cols-[1fr_auto] items-end gap-3 max-sm:grid-cols-1" onSubmit={grant}>
-          <label className={cx(fieldLabel, 'col-span-full')}>Nhân sự<select className={cx(input, 'cursor-pointer')} required disabled={busy} value={gPerson} onChange={e => setGPerson(e.target.value)}>{grants.people.map(p => <option key={p.code} value={p.code}>{p.name}</option>)}</select></label>
+          <label className={cx(fieldLabel, 'col-span-full')}>Nhân sự<Select className={cx(input, 'cursor-pointer')} required disabled={busy} value={gPerson} onChange={e => setGPerson(e.target.value)}>{grants.people.map(p => <option key={p.code} value={p.code}>{p.name}</option>)}</Select></label>
           <div className="grid grid-cols-2 gap-3"><label className={fieldLabel}>Ngày<input type="date" className={input} required disabled={busy} min={today} value={gDate} onChange={e => setGDate(e.target.value)} /></label>
-            <label className={fieldLabel}>Buổi<select className={cx(input, 'cursor-pointer')} disabled={busy} value={gPart} onChange={e => setGPart(e.target.value as Part)}>{PARTS.map(([p, label]) => <option key={p} value={p}>{label}</option>)}</select></label></div>
+            <label className={fieldLabel}>Buổi<Select className={cx(input, 'cursor-pointer')} disabled={busy} value={gPart} onChange={e => setGPart(e.target.value as Part)}>{PARTS.map(([p, label]) => <option key={p} value={p}>{label}</option>)}</Select></label></div>
           <Button type="submit" variant="primary" busy={busy} disabled={!gPerson || !gDate}>Mở</Button>
         </form>
         {grants.given.length > 0 && <ul className="m-0 grid list-none gap-0 divide-y divide-line border-t border-line p-0">

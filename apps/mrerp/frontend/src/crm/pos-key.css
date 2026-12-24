@@ -28,10 +28,10 @@
 /* 01/12: the shop table fits the drawer (no side scroll, "Dùng cho" never cut). */
 .wc-drawer.pos-dialog .pos-table { width: 100%; min-width: 0 !important; table-layout: auto; }
 .wc-drawer.pos-dialog .pos-table th, .wc-drawer.pos-dialog .pos-table td { padding-left: 8px; padding-right: 8px; white-space: normal; }
-.wc-drawer.pos-dialog .pos-table select { min-width: 108px; }
+.wc-drawer.pos-dialog .pos-table select,.wc-drawer.pos-dialog .pos-table [role="combobox"] { min-width: 108px; }
 .wc-drawer.pos-dialog .pos-table td:first-child strong { overflow-wrap: anywhere; }
 @media (max-width: 560px) { .wc-drawer.pos-dialog .pos-table th:nth-child(2), .wc-drawer.pos-dialog .pos-table td:nth-child(2), .wc-drawer.pos-dialog .pos-table th:nth-child(3), .wc-drawer.pos-dialog .pos-table td:nth-child(3) { display: none; } }
 @media (max-width: 560px) { .wc-drawer.pos-dialog .pos-table th, .wc-drawer.pos-dialog .pos-table td { padding-left: 6px; padding-right: 6px; } }
-@media (max-width: 560px) { .wc-drawer.pos-dialog .pos-table select { min-width: 100px; max-width: 100px; } .wc-drawer.pos-dialog .pos-table td:last-child { font-size: 12px; } }
+@media (max-width: 560px) { .wc-drawer.pos-dialog .pos-table select,.wc-drawer.pos-dialog .pos-table [role="combobox"] { min-width: 100px; max-width: 100px; } .wc-drawer.pos-dialog .pos-table td:last-child { font-size: 12px; } }
 
 }

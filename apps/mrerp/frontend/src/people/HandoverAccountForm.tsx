@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api } from '../api'
 import type { AccountCommandResponse, Employee, Team } from '../types'
 import { alert, btn, card, cx, field } from '../ui/tw'
+import { Select } from '../ui/kit'
 
 export function HandoverAccountForm({ employee, teams, onChanged, onCancel }: {
   employee: Employee; teams: Team[]; onChanged: () => Promise<void>; onCancel: () => void
@@ -43,7 +44,7 @@ export function HandoverAccountForm({ employee, teams, onChanged, onCancel }: {
           <label className={L}>Mã nhân sự người mới<input className={I} required placeholder="MRE075" pattern="[Mm][Rr][Ee][0-9]+" maxLength={64} value={form.employee_code} onChange={e => setForm({ ...form, employee_code: e.target.value })} /><small className={field.hint}>Mã riêng cho hồ sơ mới; tên đăng nhập vẫn giữ nguyên.</small></label>
           <label className={L}>Ngày nghỉ của người cũ<input className={I} type="date" required value={form.ended_on} onChange={e => setForm({ ...form, ended_on: e.target.value })} /></label>
           <label className={L}>Ngày gia nhập người mới<input className={I} type="date" required min={form.ended_on || undefined} value={form.joined_on} onChange={e => setForm({ ...form, joined_on: e.target.value })} /></label>
-          <label className={L}>Team người mới<select className={field.select} value={form.team} onChange={e => setForm({ ...form, team: e.target.value })}><option value="">Gán sau</option>{teams.filter(t => t.is_active).map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</select></label>
+          <label className={L}>Team người mới<Select className={field.select} value={form.team} onChange={e => setForm({ ...form, team: e.target.value })}><option value="">Gán sau</option>{teams.filter(t => t.is_active).map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</Select></label>
           <label className={cx(L, 'sm:col-span-2')}>Ghi chú bàn giao<textarea className={field.textarea} required maxLength={2000} value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} /></label>
         </div>
         <span className="flex gap-2"><button className={btn.primary} type="submit">{busy ? 'Đang bàn giao…' : 'Tạo hồ sơ mới và bàn giao'}</button><button className={btn.light} type="button" onClick={onCancel}>Hủy</button></span>

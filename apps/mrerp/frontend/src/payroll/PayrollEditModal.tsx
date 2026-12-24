@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppIcon } from '../components/AppIcon'
 import { Modal } from '../taskboard/shared'
-import { Button, type IconName, Notice } from '../ui/kit'
+import { Button, type IconName, Notice, Select } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { type EntryPatch, type PaymentMethod, type PayrollRow, type ProfilePatch, fmtDate, fmtMoney, payrollApi } from './api'
 
@@ -374,10 +374,10 @@ export function PayrollEditModal({
             </Prop>
             <Prop label="Hình thức" icon="receipt">
               {locked ? <span className={readOnlyCls}>{row.payment_method === 'cash' ? 'Tiền mặt' : 'Chuyển khoản'}</span> : (
-                <select aria-label="Hình thức" className={plainCls} disabled={saving} value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}>
+                <Select aria-label="Hình thức" className={plainCls} disabled={saving} value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}>
                   <option value="transfer">Chuyển khoản</option>
                   <option value="cash">Tiền mặt</option>
-                </select>
+                </Select>
               )}
             </Prop>
             <Prop label="Đóng BHXH" icon="shield">

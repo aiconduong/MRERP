@@ -1,4 +1,5 @@
 import { devices, expect, test, type Page } from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 
 // ADR-0162 (22/12/2026): a leave runs from one day to another; the other kinds stay on one day.
 const { defaultBrowserType: _browser, ...iphone } = devices['iPhone 13']
@@ -33,11 +34,11 @@ const shot = (page: Page, name: string) => process.env.SHOTS ? page.waitForTimeo
 
 test('a leave over several days sends both dates', async ({ page }) => {
   const sent = await openLeave(page), form = await newLeave(page)
-  await expect(form.getByLabel('Buổi')).toHaveValue('all')
+  await expect(form.getByLabel('Buổi')).toHaveText('Cả ngày')
   await shot(page, '1-mot-ngay')
   await form.getByLabel('Từ ngày').fill('2026-12-24')
   await expect(form.getByLabel('Đến ngày')).toHaveValue('2026-12-24')
-  await form.getByLabel('Buổi').selectOption('am')
+  await pickOption(page, form.getByLabel('Buổi'), 'Buổi sáng')
   await form.getByLabel('Đến ngày').fill('2026-12-26')
   await expect(form.getByLabel(/^Buổi/)).toHaveCount(0)
   await form.getByRole('button', { name: 'Việc gia đình' }).click()
@@ -56,8 +57,8 @@ test('first day from noon, last day until noon; an end before the start is refus
   await page.waitForTimeout(200)
   expect(sent).toHaveLength(0)
   await form.getByLabel('Đến ngày').fill('2026-12-25')
-  await form.getByLabel('Ngày đầu').selectOption('pm')
-  await form.getByLabel('Ngày cuối').selectOption('am')
+  await pickOption(page, form.getByLabel('Ngày đầu'), 'Chỉ buổi chiều')
+  await pickOption(page, form.getByLabel('Ngày cuối'), 'Chỉ buổi sáng')
   await form.getByRole('button', { name: 'Gửi đơn' }).click()
   await expect.poll(() => sent.length).toBe(1)
   expect(sent[0]).toMatchObject({ start_date: '2026-12-24', end_date: '2026-12-25', start_period: 'pm', end_period: 'am' })
@@ -68,7 +69,7 @@ test('half a day still works, and a later start moves the end', async ({ page })
   await form.getByLabel('Đến ngày').fill('2026-12-23')
   await form.getByLabel('Từ ngày').fill('2026-12-29')
   await expect(form.getByLabel('Đến ngày')).toHaveValue('2026-12-29')
-  await form.getByLabel('Buổi').selectOption('pm')
+  await pickOption(page, form.getByLabel('Buổi'), 'Buổi chiều')
   await form.getByRole('button', { name: 'Việc gia đình' }).click()
   await form.getByRole('button', { name: 'Gửi đơn' }).click()
   await expect.poll(() => sent.length).toBe(1)
@@ -81,7 +82,7 @@ test('editing a request of several days keeps its dates', async ({ page }) => {
   await page.getByRole('button', { name: 'Sửa', exact: true }).first().click()
   const form = page.getByRole('dialog')
   await expect(form.getByLabel('Đến ngày')).toHaveValue('2026-12-30')
-  await expect(form.getByLabel('Ngày đầu')).toHaveValue('pm')
+  await expect(form.getByLabel('Ngày đầu')).toHaveText('Chỉ buổi chiều')
   await form.getByRole('button', { name: 'Lưu' }).click()
   await expect.poll(() => sent.length).toBe(1)
   expect(sent[0]).toMatchObject({ start_date: '2026-12-28', end_date: '2026-12-30', start_period: 'pm', end_period: 'pm' })
@@ -89,7 +90,9 @@ test('editing a request of several days keeps its dates', async ({ page }) => {
 
 test('ADR-0182: staff of a Team with no Leader send to the Trưởng nhóm', async ({ page }) => {
   const sent = await openLeave(page, [], { route: 'captain', approvers: [{ uuid: 'cap', employee_code: 'MRE020', display_name: 'Trưởng nhóm Demo' }], default_approver_uuid: 'cap' }), form = await newLeave(page)
-  await expect(form.getByLabel('Người duyệt').locator('option')).toHaveText(['Trưởng nhóm Demo · Trưởng nhóm'])
+  await form.getByLabel('Người duyệt').click()
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText(['Trưởng nhóm Demo · Trưởng nhóm'])
+  await page.keyboard.press('Escape')
   await shot(page, '3-truong-nhom')
   await form.getByRole('button', { name: 'Việc gia đình' }).click()
   await form.getByRole('button', { name: 'Gửi đơn' }).click()

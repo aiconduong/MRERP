@@ -3,7 +3,7 @@ import { api } from '../api'
 import './documents-tw.css'
 import { AppIcon } from '../components/AppIcon'
 import type { DocumentFolder, InternalDocument, Phase3AudienceOptions, Session } from '../types'
-import { Badge, Button, EmptyState, Notice, Skeleton, StatCard, control, surface } from '../ui/kit'
+import { Badge, Button, EmptyState, Notice, Select, Skeleton, StatCard, control, surface } from '../ui/kit'
 import { cx } from '../ui/tw'
 
 function formatDate(value: string) { return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(value)) }
@@ -149,7 +149,7 @@ export function DocumentsWorkspace({ session }: { session: Session }) {
       <div className="grid gap-4 p-5 md:grid-cols-2 xl:grid-cols-4">
         <label className={label}>Tiêu đề<input className={control} required maxLength={180} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label>
         <label className={label}>Phân loại<input className={control} maxLength={80} placeholder="Ví dụ: Hướng dẫn, Chính sách" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} /></label>
-        <label className={label}>Phạm vi<select className={cx(control, 'cursor-pointer')} value={form.scope} onChange={(event) => setForm({ ...form, scope: event.target.value as InternalDocument['scope'], team_uuids: [], employee_uuids: [] })}><option value="teams">Team</option><option value="employees">Nhân sự cụ thể</option>{canManageAll && <option value="company">Toàn công ty</option>}{canManageAll && <option value="hr_confidential">HR confidential</option>}</select></label>
+        <label className={label}>Phạm vi<Select wrapperClassName="w-full" value={form.scope} onChange={(event) => setForm({ ...form, scope: event.target.value as InternalDocument['scope'], team_uuids: [], employee_uuids: [] })}><option value="teams">Team</option><option value="employees">Nhân sự cụ thể</option>{canManageAll && <option value="company">Toàn công ty</option>}{canManageAll && <option value="hr_confidential">HR confidential</option>}</Select></label>
         {form.scope === 'teams' && <label className={label}>Team<select multiple required className={multi} value={form.team_uuids} onChange={(event) => setForm({ ...form, team_uuids: Array.from(event.target.selectedOptions, (option) => option.value) })}>{audience.teams.map((team) => <option key={team.uuid} value={team.uuid}>{team.name}</option>)}</select></label>}
         {form.scope === 'employees' && <label className={label}>Người nhận<select multiple required className={multi} value={form.employee_uuids} onChange={(event) => setForm({ ...form, employee_uuids: Array.from(event.target.selectedOptions, (option) => option.value) })}>{audience.employees.map((employee) => <option key={employee.uuid} value={employee.uuid}>{employee.display_name || employee.employee_code} · {employee.team_name ?? 'Chưa có Team'}</option>)}</select></label>}
         <label className={cx(label, 'md:col-span-2')}>Mô tả<textarea className={cx(control, 'h-auto min-h-24 resize-y py-2')} maxLength={5000} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>

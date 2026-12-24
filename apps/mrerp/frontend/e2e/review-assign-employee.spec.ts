@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 
 // ADR-0085: an order whose Ads could not be identified is recorded for the employee the reviewer picks.
 test('Review: choose the employee of an unidentified-Ads order, history shows automatic drops',async({page,context})=>{
@@ -27,11 +28,11 @@ test('Review: choose the employee of an unidentified-Ads order, history shows au
  await expect(review.getByLabel('Ghi nhận cho')).toHaveCount(0)
  await expect(review.getByRole('button',{name:'Ghi nhận đơn'})).toHaveCount(0)
  await review.getByRole('button',{name:'#U1',exact:true}).click()
- const who=review.getByLabel('Ghi nhận cho')
- await expect(who).toHaveValue('e2')  // the form's Ads code owner is suggested
+ const who=review.getByRole('combobox',{name:'Ghi nhận cho'})
+ await expect(who).toHaveText('Trần B (gợi ý)')  // the form's Ads code owner is suggested
  const record=review.getByRole('button',{name:'Ghi nhận đơn'})
  await expect(record).toBeDisabled()  // a reason is still required
- await who.selectOption('e1')
+ await pickOption(page, who, 'Nguyễn A')
  await review.getByLabel('Lý do xử lý').fill('Đã hỏi người chạy quảng cáo')
  await page.screenshot({path:'../../../tmp/review-assign/desktop.png',fullPage:true})
  await record.click()
