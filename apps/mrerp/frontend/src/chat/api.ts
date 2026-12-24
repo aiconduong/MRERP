@@ -9,12 +9,26 @@ export type ChatKind = 'direct' | 'group' | 'team' | 'company'
 export type ChatFile = { name: string; kind: 'image' | 'file'; url: string; size: number; expired: boolean }
 /** A file picked but not sent yet. */
 export type Draft = { file: File; name: string; kind: 'image' | 'file'; url: string; size: number }
-export type ChatMessage = { id: number; sender: ChatPerson; mine: boolean; text: string; at: string; reply_to: { id: number; name: string; text: string } | null; files: ChatFile[]; edited: boolean; recalled: boolean; can_recall: boolean }
+/** One feeling on a message: how many gave it, whether I did, and who (for the hover text). */
+export type Reaction = { emoji: string; count: number; mine: boolean; names: string[] }
+export type ChatMessage = { id: number; sender: ChatPerson; mine: boolean; text: string; at: string; reply_to: { id: number; name: string; text: string } | null; files: ChatFile[]; edited: boolean; recalled: boolean; can_recall: boolean; sticker: string; forwarded: boolean; reactions: Reaction[] }
 export type Conversation = { id: string; kind: ChatKind; name: string; peer: ChatPerson | null; members_count: number; last: { text: string; at: string; sender: string; mine: boolean } | null; unread: number; muted: boolean; stamp: string }
 export type Thread = { messages: ChatMessage[]; has_more: boolean }
 
 export const MAX_FILE = 10 * 1024 * 1024
 export const MAX_FILES = 5
+export const MAX_FORWARD = 10
+/** ADR-0196: the six feelings, the same list the server accepts. */
+export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏']
+/** Stickers are a name on the wire; the picture and the caption live here. A name this build does not know shows as "Nhãn dán". */
+export const STICKERS: { id: string; face: string; label: string; tone: string }[] = [
+  ['xin-chao', '👋', 'Xin chào', '#2E90FA'], ['cam-on', '🙏', 'Cảm ơn', '#F79009'], ['ok-luon', '👍', 'Ok luôn', '#12B76A'], ['da-xong', '✅', 'Đã xong', '#12B76A'],
+  ['chot-don', '💰', 'Chốt đơn', '#F79009'], ['len-luon', '🚀', 'Lên luôn', '#7A5AF8'], ['dat-muc-tieu', '🎯', 'Đạt mục tiêu', '#F04438'], ['doanh-so-tang', '📈', 'Tăng số', '#12B76A'],
+  ['chuc-mung', '🎉', 'Chúc mừng', '#EE46BC'], ['co-len', '💪', 'Cố lên', '#F04438'], ['chay-qua', '🔥', 'Cháy quá', '#F04438'], ['hop-tac', '🤝', 'Hợp tác', '#2E90FA'],
+  ['cuoi-xiu', '😂', 'Cười xỉu', '#F79009'], ['khoc-rong', '😭', 'Khóc ròng', '#2E90FA'], ['de-nghi', '🤔', 'Để nghĩ', '#7A5AF8'], ['xin-loi', '🙇', 'Xin lỗi', '#667085'],
+  ['yeu-thuong', '❤️', 'Yêu thương', '#F04438'], ['tre-roi', '⏰', 'Trễ rồi', '#F04438'], ['buon-ngu', '😴', 'Buồn ngủ', '#667085'], ['ca-phe', '☕', 'Cà phê', '#B54708'],
+  ['tra-sua', '🧋', 'Trà sữa', '#B54708'], ['di-an', '🍜', 'Đi ăn thôi', '#F79009'], ['sinh-nhat', '🎂', 'Sinh nhật', '#EE46BC'], ['ngu-ngon', '🌙', 'Ngủ ngon', '#7A5AF8'],
+].map(([id, face, label, tone]) => ({ id, face, label, tone }))
 const B = '/api/v1/chat/'
 export const chatApi = {
   conversations: () => request<Conversation[]>(`${B}conversations/`),
@@ -27,6 +41,12 @@ export const chatApi = {
     for (const file of body.files) form.append('attachments', file, file.name)
     return request<ChatMessage>(`${B}conversations/${id}/messages/`, { method: 'POST', body: form })
   },
+  sticker: (id: string, sticker: string, reply_to: number | null) => request<ChatMessage>(`${B}conversations/${id}/messages/`, { method: 'POST', body: JSON.stringify({ sticker, reply_to }) }),
+  /** The same feeling again takes it back. */
+  react: (id: string, message: number, emoji: string) => request<ChatMessage>(`${B}conversations/${id}/messages/${message}/react/`, { method: 'POST', body: JSON.stringify({ emoji }) }),
+  /** Gone from my screen only. */
+  hide: (id: string, message: number) => request<unknown>(`${B}conversations/${id}/messages/${message}/hide/`, { method: 'POST' }),
+  forward: (id: string, message: number, to: string[]) => request<{ sent: number }>(`${B}conversations/${id}/messages/${message}/forward/`, { method: 'POST', body: JSON.stringify({ to }) }),
   recall: (id: string, message: number) => request<ChatMessage>(`${B}conversations/${id}/messages/${message}/recall/`, { method: 'POST' }),
   read: (id: string) => request<unknown>(`${B}conversations/${id}/read/`, { method: 'POST' }),
   mute: (id: string, muted: boolean) => request<Conversation>(`${B}conversations/${id}/mute/`, { method: 'POST', body: JSON.stringify({ muted }) }),

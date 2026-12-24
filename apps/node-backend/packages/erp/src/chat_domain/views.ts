@@ -2,8 +2,11 @@
 // Who may read is decided here on every call: a member row for direct / group, the person's current Teams for a Team
 // group, a working employment for the company group. Nobody else (CEO and Admin included) reads a conversation.
 import { randomUUID } from 'node:crypto'
+import { copyFile, mkdir } from 'node:fs/promises'
+import { dirname, extname, join } from 'node:path'
 import { type Ctx, type UploadedFile, type ViewDef, apiError, atomic, currentDb, defineView, drfDateTime, notFound, now, permissionDenied, validationError } from '@mrerp/core'
-import { FileNotFoundError, MAX_FILE_SIZE, delete_stored_file, protected_file_response, save_upload } from '../config/file_storage.js'
+import { FileNotFoundError, MAX_FILE_SIZE, type StoredFile, delete_stored_file, protected_file_response, save_upload } from '../config/file_storage.js'
+import { settings } from '../config/settings.js'
 import { Kind } from '../dashboard_domain/models.js'
 import { real_user } from '../identity_domain/view_as.js'
 import { get_actor_employee, not_admin_sql } from '../people_domain/access.js'
@@ -14,6 +17,10 @@ export const MAX_TEXT = 4000
 export const MAX_FILES = 5
 export const MAX_GROUP_MEMBERS = 100
 export const RECALL_MS = 15 * 60_000
+/** ADR-0196: the feelings a message can get (one per person), and how many conversations one forward reaches. */
+export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏']
+export const MAX_FORWARD = 10
+const STICKER = /^[a-z0-9-]{1,40}$/
 /** Files are kept this long, then only their name stays; text is kept for good. */
 export const FILE_RETENTION_MS = 365 * 86_400_000
 
@@ -21,6 +28,7 @@ type Kind4 = 'direct' | 'group' | 'team' | 'company'
 const db = () => currentDb()
 const bad = (message: string) => apiError(400, message, 'validation_error')
 const gone = () => notFound('Không tìm thấy cuộc trò chuyện.')
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const WORKING = "e.employment_status IN ('probation', 'official')"
 const NAME = "COALESCE(NULLIF(e.display_name, ''), e.employee_code)"
 /** People who can be written to: working, and not the Administrator login. */
@@ -79,11 +87,11 @@ async function accessOf(id: string, me: string): Promise<Access> {
 interface ListRow {
   uuid: string; kind: Kind4; name: string; team_name: string | null; muted: boolean; unread: number; members_count: number; updated_at: string
   peer_code: string | null; peer_name: string | null; peer_title: string | null; peer_working: boolean | null
-  last_id: string | null; last_body: string | null; last_at: string | null; last_recalled: boolean | null; last_sender_id: string | null; last_sender: string | null; last_files: number | null; last_image: boolean | null
+  last_id: string | null; last_body: string | null; last_at: string | null; last_recalled: boolean | null; last_sender_id: string | null; last_sender: string | null; last_files: number | null; last_image: boolean | null; last_sticker: string | null; last_hidden: boolean | null
 }
 const lastWord = (name: string) => name.trim().split(/\s+/).at(-1) ?? name
-const preview = (r: { body: string | null; recalled: boolean | null; files: number | null; image: boolean | null }) =>
-  r.recalled ? 'Tin nhắn đã thu hồi' : r.body ? r.body : r.files ? (r.image ? 'Ảnh' : 'Tệp đính kèm') : ''
+const preview = (r: { body: string | null; recalled: boolean | null; files: number | null; image: boolean | null; sticker: string | null; hidden: boolean | null }) =>
+  r.recalled ? 'Tin nhắn đã thu hồi' : r.hidden ? 'Bạn đã xóa một tin nhắn' : r.sticker ? 'Nhãn dán' : r.body ? r.body : r.files ? (r.image ? 'Ảnh' : 'Tệp đính kèm') : ''
 
 async function listFor(me: string, only?: string) {
   const teams = await myTeams(me)
@@ -96,7 +104,8 @@ async function listFor(me: string, only?: string) {
        lm.id AS last_id, lm.body AS last_body, lm.created_at AS last_at, lm.recalled_at IS NOT NULL AS last_recalled, lm.sender_id AS last_sender_id,
        COALESCE(NULLIF(ls.display_name, ''), ls.employee_code) AS last_sender,
        (SELECT COUNT(*)::int FROM chat_domain_attachment a WHERE a.message_id = lm.id) AS last_files,
-       EXISTS (SELECT 1 FROM chat_domain_attachment a WHERE a.message_id = lm.id AND a.content_type LIKE 'image/%') AS last_image
+       EXISTS (SELECT 1 FROM chat_domain_attachment a WHERE a.message_id = lm.id AND a.content_type LIKE 'image/%') AS last_image,
+       lm.sticker AS last_sticker, EXISTS (SELECT 1 FROM chat_domain_hidden h WHERE h.message_id = lm.id AND h.employee_id = $1) AS last_hidden
      FROM chat_domain_member m JOIN chat_domain_conversation c ON c.uuid = m.conversation_id
      LEFT JOIN people_domain_team t ON t.uuid = c.team_id
      LEFT JOIN chat_domain_member pm ON c.kind = 'direct' AND pm.conversation_id = c.uuid AND pm.employee_id <> $1
@@ -110,26 +119,30 @@ async function listFor(me: string, only?: string) {
     name: r.kind === 'direct' ? r.peer_name ?? '' : r.kind === 'team' ? r.team_name ?? '' : r.name,
     peer: r.kind === 'direct' && r.peer_code ? { code: r.peer_code, name: r.peer_name!, title: r.peer_title ?? '', working: !!r.peer_working } : null,
     members_count: r.kind === 'direct' ? 2 : Number(r.members_count), muted: r.muted, unread: Number(r.unread), stamp: drfDateTime(r.updated_at),
-    last: r.last_id ? { text: preview({ body: r.last_body, recalled: r.last_recalled, files: r.last_files, image: r.last_image }), at: drfDateTime(r.last_at!), sender: lastWord(r.last_sender ?? ''), mine: r.last_sender_id === me } : null,
+    last: r.last_id ? { text: preview({ body: r.last_body, recalled: r.last_recalled, files: r.last_files, image: r.last_image, sticker: r.last_sticker, hidden: r.last_hidden }), at: drfDateTime(r.last_at!), sender: lastWord(r.last_sender ?? ''), mine: r.last_sender_id === me } : null,
   }))
 }
 
 async function conversations(ctx: Ctx) { return listFor((await actorOf(ctx)).uuid) }
 
 // ---------------------------------------------------------------- messages
-interface MessageRow { id: string; sender_id: string; sender_code: string; sender_name: string; body: string; created_at: string; recalled_at: string | null; reply_to_id: string | null; reply_name: string | null; reply_sender_id: string | null; reply_body: string | null; reply_recalled: boolean | null }
+interface MessageRow { id: string; sender_id: string; sender_code: string; sender_name: string; body: string; created_at: string; recalled_at: string | null; reply_to_id: string | null; reply_name: string | null; reply_sender_id: string | null; reply_body: string | null; reply_recalled: boolean | null; sticker: string; forwarded: boolean; reply_sticker: string | null }
 interface FileRow { uuid: string; message_id: string; original_name: string; content_type: string; size: number; removed_at: string | null }
 
 async function messagesOut(rows: MessageRow[], me: string) {
   const files = rows.length ? (await db().query<FileRow>(
     'SELECT uuid, message_id, original_name, content_type, size, removed_at FROM chat_domain_attachment WHERE message_id = ANY($1::bigint[]) ORDER BY message_id, position', [rows.map(r => r.id)])).rows : []
+  const felt = rows.length ? (await db().query<{ message_id: string; emoji: string; employee_id: string; name: string }>(
+    `SELECT x.message_id, x.emoji, x.employee_id, ${NAME} AS name FROM chat_domain_reaction x JOIN people_domain_employee e ON e.uuid = x.employee_id WHERE x.message_id = ANY($1::bigint[]) ORDER BY x.created_at`, [rows.map(r => r.id)])).rows : []
   const at = now().getTime()
   return rows.map(r => {
-    const recalled = r.recalled_at !== null
+    const recalled = r.recalled_at !== null, mine_felt = felt.filter(f => f.message_id === r.id)
     return {
+      sticker: recalled ? '' : r.sticker, forwarded: !recalled && r.forwarded,
+      reactions: recalled ? [] : REACTIONS.map(emoji => { const who = mine_felt.filter(f => f.emoji === emoji); return { emoji, count: who.length, mine: who.some(f => f.employee_id === me), names: who.map(f => f.name) } }).filter(x => x.count),
       id: Number(r.id), sender: { code: r.sender_code, name: r.sender_name }, mine: r.sender_id === me, text: recalled ? '' : r.body, at: drfDateTime(r.created_at), edited: false, recalled,
       can_recall: !recalled && r.sender_id === me && at - new Date(r.created_at).getTime() < RECALL_MS,
-      reply_to: r.reply_to_id && !recalled ? { id: Number(r.reply_to_id), name: r.reply_sender_id === me ? 'Bạn' : r.reply_name ?? '', text: r.reply_recalled ? 'Tin nhắn đã thu hồi' : r.reply_body || 'Tệp đính kèm' } : null,
+      reply_to: r.reply_to_id && !recalled ? { id: Number(r.reply_to_id), name: r.reply_sender_id === me ? 'Bạn' : r.reply_name ?? '', text: r.reply_recalled ? 'Tin nhắn đã thu hồi' : r.reply_sticker ? 'Nhãn dán' : r.reply_body || 'Tệp đính kèm' } : null,
       files: recalled ? [] : files.filter(f => f.message_id === r.id).map(f => ({
         name: f.original_name, kind: f.content_type.startsWith('image/') ? 'image' as const : 'file' as const, size: Number(f.size),
         expired: f.removed_at !== null, url: f.removed_at === null ? `${PREFIX}attachments/${f.uuid}/` : '',
@@ -137,7 +150,7 @@ async function messagesOut(rows: MessageRow[], me: string) {
     }
   })
 }
-const MESSAGE_SELECT = `SELECT g.id, g.sender_id, e.employee_code AS sender_code, ${NAME} AS sender_name, g.body, g.created_at, g.recalled_at, g.reply_to_id,
+const MESSAGE_SELECT = `SELECT g.id, g.sender_id, e.employee_code AS sender_code, ${NAME} AS sender_name, g.body, g.created_at, g.recalled_at, g.reply_to_id, g.sticker, g.forwarded, r.sticker AS reply_sticker,
     COALESCE(NULLIF(re.display_name, ''), re.employee_code) AS reply_name, r.sender_id AS reply_sender_id, r.body AS reply_body, r.recalled_at IS NOT NULL AS reply_recalled
   FROM chat_domain_message g JOIN people_domain_employee e ON e.uuid = g.sender_id
   LEFT JOIN chat_domain_message r ON r.id = g.reply_to_id LEFT JOIN people_domain_employee re ON re.uuid = r.sender_id`
@@ -145,13 +158,14 @@ const MESSAGE_SELECT = `SELECT g.id, g.sender_id, e.employee_code AS sender_code
 async function thread(ctx: Ctx) {
   const me = await actorOf(ctx), c = await accessOf(ctx.params.conversation, me.uuid)
   const before = /^\d{1,15}$/.test(ctx.query.before ?? '') ? ctx.query.before : null
-  const rows = (await db().query<MessageRow>(`${MESSAGE_SELECT} WHERE g.conversation_id = $1 AND ($2::bigint IS NULL OR g.id < $2) ORDER BY g.id DESC LIMIT ${PAGE + 1}`, [c.uuid, before])).rows
+  const rows = (await db().query<MessageRow>(`${MESSAGE_SELECT} WHERE g.conversation_id = $1 AND ($2::bigint IS NULL OR g.id < $2)
+     AND NOT EXISTS (SELECT 1 FROM chat_domain_hidden h WHERE h.message_id = g.id AND h.employee_id = $3) ORDER BY g.id DESC LIMIT ${PAGE + 1}`, [c.uuid, before, me.uuid])).rows
   return { has_more: rows.length > PAGE, messages: await messagesOut(rows.slice(0, PAGE).reverse(), me.uuid) }
 }
 
-async function announce(c: Access, sender: { uuid: string; name: string }, text: string, images: number, files: number) {
+async function announce(c: Access, sender: { uuid: string; name: string }, text: string, images: number, files: number, sticker = '') {
   const group = c.kind === 'direct' ? '' : c.kind === 'team' ? (await db().query<{ name: string }>('SELECT name FROM people_domain_team WHERE uuid = $1', [c.team_id])).rows[0]?.name ?? '' : c.name
-  const body = text || (files > images ? 'Đã gửi tệp đính kèm' : 'Đã gửi ảnh')
+  const body = text || (sticker ? 'Đã gửi nhãn dán' : files > images ? 'Đã gửi tệp đính kèm' : 'Đã gửi ảnh')
   // One line in the bell (and one buzz on the phone) per conversation until it is opened: the key holds what the
   // person had read, so further messages of the same unread run add nothing.
   await db().query(
@@ -164,44 +178,111 @@ async function announce(c: Access, sender: { uuid: string; name: string }, text:
     [c.uuid, Kind.CHAT, (group ? `${sender.name} · ${group}` : sender.name).slice(0, 200), Array.from(body).slice(0, 200).join(''), now(), sender.uuid])
 }
 
+const one = async (id: string, me: string) => (await messagesOut((await db().query<MessageRow>(`${MESSAGE_SELECT} WHERE g.id = $1`, [id])).rows, me))[0]
+
+/** A private chat with someone who left stays readable, but nothing more is written into it. */
+async function writable(c: Access, me: string): Promise<void> {
+  if (c.kind === 'direct' && !(await db().query(
+    `SELECT 1 FROM chat_domain_member m JOIN people_domain_employee e ON e.uuid = m.employee_id WHERE m.conversation_id = $1 AND m.employee_id <> $2 AND ${REACHABLE}`, [c.uuid, me])).rows.length) throw bad('Người này không còn làm việc.')
+}
+
+/** Writes one message whose files are already on the disk; if the write fails the caller removes those files. */
+async function create_message(c: Access, me: { uuid: string; display_name: string; employee_code: string }, o: { text: string; sticker?: string; reply?: string | null; forwarded?: boolean; files: StoredFile[] }): Promise<string> {
+  const id = await atomic(async () => {
+    const t = now()
+    // Team and company groups: everyone who may read it now gets the message as unread, even before first opening Tin nhắn.
+    if (c.kind === 'team' || c.kind === 'company') await db().query(
+      `INSERT INTO chat_domain_member (conversation_id, employee_id, last_read_id, joined_at)
+       SELECT c.uuid, e.uuid, c.last_message_id, $2 FROM chat_domain_conversation c JOIN people_domain_employee e ON ${REACHABLE} AND ${READERS} WHERE c.uuid = $1 ON CONFLICT DO NOTHING`, [c.uuid, t])
+    const made = (await db().query<{ id: string }>('INSERT INTO chat_domain_message (conversation_id, sender_id, body, reply_to_id, sticker, forwarded, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
+      [c.uuid, me.uuid, o.text, o.reply ?? null, o.sticker ?? '', !!o.forwarded, t])).rows[0].id
+    for (const [position, f] of o.files.entries()) await db().query(
+      'INSERT INTO chat_domain_attachment (uuid, message_id, original_name, storage_key, content_type, size, position, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+      [randomUUID(), made, f.original_name, f.storage_key, f.content_type, f.size, position, t])
+    await db().query('UPDATE chat_domain_conversation SET last_message_id = GREATEST(last_message_id, $2), updated_at = $3 WHERE uuid = $1', [c.uuid, made, t])
+    await db().query('UPDATE chat_domain_member SET last_read_id = GREATEST(last_read_id, $3) WHERE conversation_id = $1 AND employee_id = $2', [c.uuid, me.uuid, made])
+    return made
+  })
+  const images = o.files.filter(f => f.content_type.startsWith('image/')).length
+  try { await announce(c, { uuid: me.uuid, name: me.display_name || me.employee_code }, o.text, images, o.files.length, o.sticker) }
+  catch (e) { console.error('chat notification failed', e instanceof Error ? e.message : e) }
+  return id
+}
+const forget = async (files: StoredFile[]) => { for (const f of files) await delete_stored_file(f.storage_key).catch(() => undefined) }
+
 async function send(ctx: Ctx) {
   const me = await actorOf(ctx), c = await accessOf(ctx.params.conversation, me.uuid), d = ctx.data ?? {}
   const text = typeof d.text === 'string' ? d.text.trim() : ''
   if (text.length > MAX_TEXT) throw bad(`Tin nhắn tối đa ${MAX_TEXT} ký tự.`)
   const uploads: UploadedFile[] = ctx.files.filter(f => f.field === 'attachments')
   if (uploads.length > MAX_FILES) throw validationError({ attachments: `Mỗi tin tối đa ${MAX_FILES} tệp.` })
-  if (!text && !uploads.length) throw bad('Tin nhắn chưa có nội dung.')
+  const sticker = d.sticker === undefined || d.sticker === null || d.sticker === '' ? '' : String(d.sticker)
+  if (sticker && (!STICKER.test(sticker) || text || uploads.length)) throw bad('Nhãn dán không hợp lệ.')
+  if (!text && !uploads.length && !sticker) throw bad('Tin nhắn chưa có nội dung.')
   const reply = d.reply_to === undefined || d.reply_to === null || d.reply_to === '' ? null : String(d.reply_to)
   if (reply !== null && (!/^\d{1,15}$/.test(reply) || !(await db().query('SELECT 1 FROM chat_domain_message WHERE id = $1 AND conversation_id = $2', [reply, c.uuid])).rows.length)) throw bad('Tin được trả lời không thuộc cuộc trò chuyện này.')
-  if (c.kind === 'direct' && !(await db().query(
-    `SELECT 1 FROM chat_domain_member m JOIN people_domain_employee e ON e.uuid = m.employee_id WHERE m.conversation_id = $1 AND m.employee_id <> $2 AND ${REACHABLE}`, [c.uuid, me.uuid])).rows.length) throw bad('Người này không còn làm việc.')
-  const stored: string[] = []
-  let id = ''
+  await writable(c, me.uuid)
+  const stored: StoredFile[] = []
   try {
-    id = await atomic(async () => {
-      const t = now()
-      // Team and company groups: everyone who may read it now gets the message as unread, even before first opening Tin nhắn.
-      if (c.kind === 'team' || c.kind === 'company') await db().query(
-        `INSERT INTO chat_domain_member (conversation_id, employee_id, last_read_id, joined_at)
-         SELECT c.uuid, e.uuid, c.last_message_id, $2 FROM chat_domain_conversation c JOIN people_domain_employee e ON ${REACHABLE} AND ${READERS} WHERE c.uuid = $1 ON CONFLICT DO NOTHING`, [c.uuid, t])
-      const made = (await db().query<{ id: string }>('INSERT INTO chat_domain_message (conversation_id, sender_id, body, reply_to_id, created_at) VALUES ($1, $2, $3, $4, $5) RETURNING id', [c.uuid, me.uuid, text, reply, t])).rows[0].id
-      for (const [position, f] of uploads.entries()) {
-        const meta = await save_upload(f, 'chat', { max_file_size: MAX_FILE_SIZE, any_type: true })
-        stored.push(meta.storage_key)
-        await db().query('INSERT INTO chat_domain_attachment (uuid, message_id, original_name, storage_key, content_type, size, position, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
-          [randomUUID(), made, meta.original_name, meta.storage_key, meta.content_type, meta.size, position, t])
+    for (const f of uploads) stored.push(await save_upload(f, 'chat', { max_file_size: MAX_FILE_SIZE, any_type: true }))
+    return await one(await create_message(c, me, { text, sticker, reply, files: stored }), me.uuid)
+  } catch (e) { await forget(stored); throw e }
+}
+
+/** The message, if this person can see it: in a conversation they read, not recalled, not removed on their side. */
+async function seen(ctx: Ctx, me: string, c: Access) {
+  const m = (await db().query<{ id: string; sender_id: string; body: string; sticker: string; created_at: string; recalled_at: string | null }>(
+    `SELECT g.id, g.sender_id, g.body, g.sticker, g.created_at, g.recalled_at FROM chat_domain_message g WHERE g.id = $1 AND g.conversation_id = $2
+       AND NOT EXISTS (SELECT 1 FROM chat_domain_hidden h WHERE h.message_id = g.id AND h.employee_id = $3)`, [ctx.params.message, c.uuid, me])).rows[0]
+  if (!m) throw notFound('Không tìm thấy tin nhắn.')
+  return m
+}
+
+async function react(ctx: Ctx) {
+  const me = await actorOf(ctx), c = await accessOf(ctx.params.conversation, me.uuid), m = await seen(ctx, me.uuid, c)
+  const emoji = ctx.data?.emoji
+  if (emoji !== '' && !REACTIONS.includes(emoji)) throw bad('Cảm xúc không hợp lệ.')
+  if (m.recalled_at !== null) throw bad('Tin nhắn đã thu hồi.')
+  const had = (await db().query<{ emoji: string }>('SELECT emoji FROM chat_domain_reaction WHERE message_id = $1 AND employee_id = $2', [m.id, me.uuid])).rows[0]?.emoji
+  // Pressing the feeling already given takes it back.
+  if (emoji === '' || emoji === had) await db().query('DELETE FROM chat_domain_reaction WHERE message_id = $1 AND employee_id = $2', [m.id, me.uuid])
+  else await db().query('INSERT INTO chat_domain_reaction (message_id, employee_id, emoji, created_at) VALUES ($1, $2, $3, $4) ON CONFLICT (message_id, employee_id) DO UPDATE SET emoji = EXCLUDED.emoji, created_at = EXCLUDED.created_at', [m.id, me.uuid, emoji, now()])
+  await db().query('UPDATE chat_domain_conversation SET updated_at = $2 WHERE uuid = $1', [c.uuid, now()])
+  return one(m.id, me.uuid)
+}
+
+/** "Xóa ở phía tôi": gone from this person's screen only. */
+async function hide(ctx: Ctx) {
+  const me = await actorOf(ctx), c = await accessOf(ctx.params.conversation, me.uuid), m = await seen(ctx, me.uuid, c)
+  await db().query('INSERT INTO chat_domain_hidden (message_id, employee_id, created_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [m.id, me.uuid, now()])
+  return { ok: true }
+}
+
+async function forward(ctx: Ctx) {
+  const me = await actorOf(ctx), c = await accessOf(ctx.params.conversation, me.uuid), m = await seen(ctx, me.uuid, c)
+  if (m.recalled_at !== null) throw bad('Tin nhắn đã thu hồi.')
+  const to = ctx.data?.to
+  if (!Array.isArray(to) || !to.length || to.some((x: unknown) => typeof x !== 'string' || !UUID.test(x))) throw bad('Chưa chọn nơi nhận.')
+  const targets = [...new Set(to as string[])]
+  if (targets.length > MAX_FORWARD) throw bad(`Mỗi lần chuyển tiếp tới tối đa ${MAX_FORWARD} cuộc trò chuyện.`)
+  // Every place is checked before anything is written: all of them, or none.
+  const places: Access[] = []
+  for (const id of targets) { const place = await accessOf(id, me.uuid); await writable(place, me.uuid); places.push(place) }
+  const files = (await db().query<StoredFile>('SELECT original_name, storage_key, content_type, size FROM chat_domain_attachment WHERE message_id = $1 AND removed_at IS NULL ORDER BY position', [m.id])).rows
+  if (!m.body && !m.sticker && !files.length) throw bad('Tin này không còn nội dung để chuyển tiếp.')
+  const root = settings().MEDIA_ROOT
+  for (const place of places) {
+    const copies: StoredFile[] = []
+    try {
+      for (const f of files) { // each place keeps its own copy, so recalling or expiring one never empties another
+        const key = `chat/${randomUUID().replace(/-/g, '')}${extname(f.storage_key)}`
+        await mkdir(dirname(join(root, key)), { recursive: true }); await copyFile(join(root, f.storage_key), join(root, key))
+        copies.push({ original_name: f.original_name, storage_key: key, content_type: f.content_type, size: Number(f.size) })
       }
-      await db().query('UPDATE chat_domain_conversation SET last_message_id = GREATEST(last_message_id, $2), updated_at = $3 WHERE uuid = $1', [c.uuid, made, t])
-      await db().query('UPDATE chat_domain_member SET last_read_id = GREATEST(last_read_id, $3) WHERE conversation_id = $1 AND employee_id = $2', [c.uuid, me.uuid, made])
-      return made
-    })
-  } catch (e) {
-    for (const key of stored) await delete_stored_file(key).catch(() => undefined)
-    throw e
+      await create_message(place, me, { text: m.body, sticker: m.sticker, forwarded: true, files: copies })
+    } catch (e) { await forget(copies); throw e }
   }
-  try { await announce(c, { uuid: me.uuid, name: me.display_name || me.employee_code }, text, uploads.filter(f => f.mimetype.startsWith('image/')).length, uploads.length) }
-  catch (e) { console.error('chat notification failed', e instanceof Error ? e.message : e) }
-  return (await messagesOut((await db().query<MessageRow>(`${MESSAGE_SELECT} WHERE g.id = $1`, [id])).rows, me.uuid))[0]
+  return { sent: places.length }
 }
 
 async function recall(ctx: Ctx) {
@@ -213,8 +294,9 @@ async function recall(ctx: Ctx) {
     if (now().getTime() - new Date(m.created_at).getTime() >= RECALL_MS) throw bad('Chỉ thu hồi được trong 15 phút sau khi gửi.')
     const keys = await atomic(async () => {
       const t = now()
-      await db().query("UPDATE chat_domain_message SET recalled_at = $2, body = '' WHERE id = $1", [m.id, t])
+      await db().query("UPDATE chat_domain_message SET recalled_at = $2, body = '', sticker = '' WHERE id = $1", [m.id, t])
       await db().query('UPDATE chat_domain_conversation SET updated_at = $2 WHERE uuid = $1', [c.uuid, t])
+      await db().query('DELETE FROM chat_domain_reaction WHERE message_id = $1', [m.id])
       return (await db().query<{ storage_key: string }>('DELETE FROM chat_domain_attachment WHERE message_id = $1 RETURNING storage_key', [m.id])).rows.map(r => r.storage_key)
     })
     for (const key of keys) if (key) await delete_stored_file(key).catch(e => console.error('chat file not deleted', key, e))
@@ -306,6 +388,9 @@ export const views: [string, ViewDef][] = [
   ['conversations/', defineView({ get: conversations, post: open })],
   ['conversations/<uuid:conversation>/messages/', defineView({ get: thread, post: send })],
   ['conversations/<uuid:conversation>/messages/<int:message>/recall/', defineView({ post: recall })],
+  ['conversations/<uuid:conversation>/messages/<int:message>/react/', defineView({ post: react })],
+  ['conversations/<uuid:conversation>/messages/<int:message>/hide/', defineView({ post: hide })],
+  ['conversations/<uuid:conversation>/messages/<int:message>/forward/', defineView({ post: forward })],
   ['conversations/<uuid:conversation>/read/', defineView({ post: read })],
   ['conversations/<uuid:conversation>/mute/', defineView({ post: mute })],
   ['conversations/<uuid:conversation>/members/', defineView({ get: members })],
