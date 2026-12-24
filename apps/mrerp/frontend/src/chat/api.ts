@@ -3,7 +3,11 @@
 // touching the screen.
 import { request } from '../api'
 
-export type ChatPerson = { code: string; name: string; title?: string; working?: boolean }
+/** `nick`: what this person is called in this conversation (ADR-0200); '' when they go by their name. */
+export type ChatPerson = { code: string; name: string; nick?: string; title?: string; working?: boolean }
+/** Something sent before: a photo, a file or a link. */
+export type SharedKind = 'media' | 'file' | 'link'
+export type SharedItem = { message: number; at: string; sender: string; url: string; name: string; size: number }
 export type ChatMember = ChatPerson & { role: 'owner' | 'member' }
 export type ChatKind = 'direct' | 'group' | 'team' | 'company'
 export type ChatFile = { name: string; kind: 'image' | 'file'; url: string; size: number; expired: boolean }
@@ -14,7 +18,9 @@ export type Reaction = { emoji: string; count: number; mine: boolean; names: str
 export type ChatMessage = { id: number; sender: ChatPerson; mine: boolean; text: string; at: string; reply_to: { id: number; name: string; text: string } | null; files: ChatFile[]; edited: boolean; recalled: boolean; can_recall: boolean; sticker: string; forwarded: boolean; reactions: Reaction[]; system: boolean; mentions: { code: string; name: string; me: boolean }[] }
 export type Conversation = { id: string; kind: ChatKind; name: string; peer: ChatPerson | null; members_count: number; last: { text: string; at: string; sender: string; mine: boolean } | null; unread: number; muted: boolean; stamp: string;
   /** Someone named me with @ in what I have not read. */ mentioned: boolean
-  role: 'owner' | 'member'; can_manage: boolean; can_style: boolean; can_leave: boolean; logo: string; color: string; wallpaper: string; font: string }
+  /** Out of my list until someone writes again. */ hidden: boolean
+  /** The Team's name in the ERP; the group may go by another one here. */ team_name: string
+  role: 'owner' | 'member'; can_manage: boolean; can_edit: boolean; can_invite: boolean; can_nick: boolean; can_style: boolean; can_leave: boolean; logo: string; color: string; wallpaper: string; font: string }
 export type Look = Pick<Conversation, 'color' | 'wallpaper' | 'font'>
 export type Thread = { messages: ChatMessage[]; has_more: boolean }
 
@@ -57,11 +63,16 @@ export const chatApi = {
   members: (id: string) => request<ChatMember[]>(`${B}conversations/${id}/members/`),
   addMembers: (id: string, codes: string[]) => request<ChatMember[]>(`${B}conversations/${id}/members/`, { method: 'POST', body: JSON.stringify({ member_codes: codes }) }),
   removeMember: (id: string, code: string) => request<ChatMember[]>(`${B}conversations/${id}/members/remove/`, { method: 'POST', body: JSON.stringify({ code }) }),
-  /** ADR-0199: name and picture (group manager), looks (shared by everyone in the conversation). */
+  /** ADR-0200: a manager makes another member a manager, or takes it back. */
+  setManager: (id: string, code: string, manager: boolean) => request<ChatMember[]>(`${B}conversations/${id}/members/role/`, { method: 'POST', body: JSON.stringify({ code, manager }) }),
+  nickname: (id: string, code: string, nickname: string) => request<ChatMember[]>(`${B}conversations/${id}/members/nickname/`, { method: 'POST', body: JSON.stringify({ code, nickname }) }),
+  shared: (id: string, kind: SharedKind, before?: number | null) => request<{ items: SharedItem[]; has_more: boolean; next: number | null }>(`${B}conversations/${id}/shared/?kind=${kind}${before ? `&before=${before}` : ''}`),
+  hideConversation: (id: string, hidden: boolean) => request<unknown>(`${B}conversations/${id}/hide/`, { method: 'POST', body: JSON.stringify({ hidden }) }),
+  /** ADR-0199, ADR-0200: name, picture and looks, by anyone in the conversation, shared by everyone in it. */
   settings: (id: string, body: { name?: string; remove_logo?: boolean } & Partial<Look>) => request<Conversation>(`${B}conversations/${id}/settings/`, { method: 'POST', body: JSON.stringify(body) }),
   logo: (id: string, file: File) => { const form = new FormData(); form.append('logo', file, file.name); return request<Conversation>(`${B}conversations/${id}/settings/`, { method: 'POST', body: form }) },
-  /** Gone from my screen only. */
-  clear: (id: string) => request<unknown>(`${B}conversations/${id}/clear/`, { method: 'POST' }),
+  /** Old messages gone from my screen only; `hide` takes the conversation out of my list too. */
+  clear: (id: string, hide = false) => request<unknown>(`${B}conversations/${id}/clear/`, { method: 'POST', body: JSON.stringify({ hide }) }),
   leave: (id: string) => request<unknown>(`${B}conversations/${id}/leave/`, { method: 'POST' }),
   /** Gone for everyone, for good. */
   disband: (id: string) => request<unknown>(`${B}conversations/${id}/disband/`, { method: 'POST' }),

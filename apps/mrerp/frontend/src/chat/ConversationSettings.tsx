@@ -16,15 +16,17 @@ const row = 'flex w-full cursor-pointer items-center gap-3 rounded-lg! border-0 
 export function ConversationSettings({ c, me, onClose, onChanged, onCleared, onGone }: { c: Conversation; me: string; onClose: () => void; onChanged: () => void; onCleared: () => void; onGone: () => void }) {
   const [tab, setTab] = useState<Tab>('general')
   const [name, setName] = useState(c.name)
+  const [who, setWho] = useState('') // the member whose menu is open
+  const [nick, setNick] = useState<string | null>(null) // the nickname being typed for that member
   const [look, setLook] = useState<Look>({ color: c.color, wallpaper: c.wallpaper, font: c.font })
   const [members, setMembers] = useState<ChatMember[] | null>(null)
   const [adding, setAdding] = useState<string[] | null>(null)
   const [busy, setBusy] = useState('')
   const [confirm, confirmDialog] = useConfirm()
   const picker = useRef<HTMLInputElement>(null)
-  const grouped = c.kind !== 'direct'
-  useEffect(() => { if (grouped) chatApi.members(c.id).then(setMembers).catch(() => setMembers([])) }, [c.id, grouped])
-  const tabs: [Tab, string][] = [['general', 'Chung'], ...(c.can_style ? [['look', 'Giao diện'] as [Tab, string]] : []), ...(grouped ? [['members', `Thành viên ${c.members_count}`] as [Tab, string]] : [])]
+  const grouped = c.kind !== 'direct', picked = members?.find(p => p.code === who)
+  useEffect(() => { if (grouped || c.can_nick) chatApi.members(c.id).then(setMembers).catch(() => setMembers([])) }, [c.id, grouped, c.can_nick])
+  const tabs: [Tab, string][] = [['general', 'Chung'], ...(c.can_style ? [['look', 'Giao diện'] as [Tab, string]] : []), ...(grouped ? [['members', `Thành viên ${c.members_count}`] as [Tab, string]] : c.can_nick ? [['members', 'Biệt danh'] as [Tab, string]] : [])]
   const restyled = look.color !== c.color || look.wallpaper !== c.wallpaper || look.font !== c.font
 
   async function run(key: string, work: () => Promise<unknown>, done: string, otherwise: string) {
@@ -43,13 +45,22 @@ export function ConversationSettings({ c, me, onClose, onChanged, onCleared, onG
     if (await run('add', () => chatApi.addMembers(c.id, adding).then(setMembers), `Đã thêm ${adding.length} người`, 'Không thêm được.')) { setAdding(null); onChanged() }
   }
   async function remove(p: ChatMember) {
+    setWho('')
     if (await confirm(`Mời ${p.name} ra khỏi nhóm?`, { confirmLabel: 'Mời ra', danger: true }) && await run(p.code, () => chatApi.removeMember(c.id, p.code).then(setMembers), '', 'Không mời ra được.')) onChanged()
+  }
+  async function rename(p: ChatMember) {
+    const value = (nick ?? '').trim()
+    if (await run(p.code, () => chatApi.nickname(c.id, p.code, value).then(setMembers), value ? 'Đã đặt biệt danh' : 'Đã xóa biệt danh', 'Không đặt được biệt danh.')) { setNick(null); setWho(''); onChanged() }
+  }
+  async function appoint(p: ChatMember, manager: boolean) {
+    setWho('')
+    if (await run(p.code, () => chatApi.setManager(c.id, p.code, manager).then(setMembers), manager ? `${p.name} đã là quản lý nhóm` : 'Đã gỡ quyền quản lý', 'Không đổi được quyền.')) onChanged()
   }
   async function clear() {
     if (await confirm('Xóa toàn bộ tin nhắn cũ ở phía bạn? Người khác vẫn thấy. Không khôi phục được.', { confirmLabel: 'Xóa lịch sử', danger: true }) && await run('clear', () => chatApi.clear(c.id), 'Đã xóa lịch sử ở phía bạn', 'Không xóa được.')) onCleared()
   }
   async function leave() {
-    if (await confirm(c.can_manage && c.members_count > 1 ? 'Rời nhóm? Người vào nhóm sớm nhất sẽ thành quản lý nhóm.' : 'Rời nhóm này?', { confirmLabel: 'Rời nhóm', danger: true }) && await run('leave', () => chatApi.leave(c.id), 'Đã rời nhóm', 'Không rời được nhóm.')) onGone()
+    if (await confirm(c.can_manage && c.members_count > 1 ? 'Rời nhóm? Nếu nhóm không còn quản lý, người vào nhóm sớm nhất sẽ thay bạn.' : 'Rời nhóm này?', { confirmLabel: 'Rời nhóm', danger: true }) && await run('leave', () => chatApi.leave(c.id), 'Đã rời nhóm', 'Không rời được nhóm.')) onGone()
   }
   async function disband() {
     if (await confirm(`Giải tán "${c.name}"? Toàn bộ tin nhắn và tệp bị xóa với mọi người, không khôi phục được.`, { confirmLabel: 'Giải tán nhóm', danger: true }) && await run('disband', () => chatApi.disband(c.id), 'Đã giải tán nhóm', 'Không giải tán được.')) onGone()
@@ -67,11 +78,11 @@ export function ConversationSettings({ c, me, onClose, onChanged, onCleared, onG
       {tab === 'general' && <>
         <div className="flex items-center gap-4 px-5 py-4">
           <Face c={c} size={64} />
-          {c.can_manage ? <div className="flex flex-wrap gap-2"><input ref={picker} type="file" aria-label="Chọn ảnh nhóm" accept="image/png,image/jpeg,image/webp" className="visually-hidden" onChange={e => changeLogo(e.target.files?.[0])} />
+          {c.can_edit ? <div className="flex flex-wrap gap-2"><input ref={picker} type="file" aria-label="Chọn ảnh nhóm" accept="image/png,image/jpeg,image/webp" className="visually-hidden" onChange={e => changeLogo(e.target.files?.[0])} />
             <Button size="sm" icon="edit" busy={busy === 'logo'} onClick={() => picker.current?.click()}>Đổi ảnh</Button>{c.logo && <Button size="sm" variant="ghost" onClick={dropLogo}>Gỡ ảnh</Button>}</div>
-            : <span className="grid min-w-0"><b className="truncate text-[15px] font-semibold text-ink">{c.name}</b><small className="text-xs text-ink-3">{c.kind === 'direct' ? c.peer?.title : c.kind === 'group' ? 'Quản lý nhóm đổi được tên và ảnh' : 'Tên và thành viên theo ERP'}</small></span>}
+            : <span className="grid min-w-0"><b className="truncate text-[15px] font-semibold text-ink">{c.name}</b><small className="text-xs text-ink-3">{c.kind === 'direct' ? c.peer?.title : 'Tên và thành viên theo ERP'}</small></span>}
         </div>
-        {c.can_manage && <form className="flex gap-2 px-5 pb-4" onSubmit={e => { e.preventDefault(); void saveName() }}><input aria-label="Tên nhóm" maxLength={60} className={INP} value={name} onChange={e => setName(e.target.value)} /><Button type="submit" variant="primary" busy={busy === 'name'} disabled={!name.trim() || name.trim() === c.name}>Lưu</Button></form>}
+        {c.can_edit && <form className="flex gap-2 px-5 pb-4" onSubmit={e => { e.preventDefault(); void saveName() }}><input aria-label="Tên nhóm" maxLength={60} placeholder={c.team_name} className={INP} value={name} onChange={e => setName(e.target.value)} /><Button type="submit" variant="primary" busy={busy === 'name'} disabled={(!name.trim() && !c.team_name) || name.trim() === c.name}>Lưu</Button></form>}
         <div className="grid border-t border-line p-2">
           <button type="button" className={cx(row, 'text-ink')} onClick={clear}><AppIcon name="trash" size={17} />Xóa lịch sử trò chuyện</button>
           {c.can_leave && <button type="button" className={cx(row, 'text-danger')} onClick={leave}><AppIcon name="logout" size={17} />Rời nhóm</button>}
@@ -87,11 +98,18 @@ export function ConversationSettings({ c, me, onClose, onChanged, onCleared, onG
         <Choice label="Kiểu chữ"><div className="grid grid-cols-2 gap-2">{FONTS.map(([id, label, family]) => <button key={id} type="button" role="radio" aria-checked={look.font === id} onClick={() => setLook({ ...look, font: id })} style={{ fontFamily: family }} className={cx('h-10 cursor-pointer rounded-lg! border bg-surface px-3! text-center text-sm text-ink focus-visible:shadow-ring focus-visible:outline-none', look.font === id ? 'border-ink ring-1 ring-ink' : 'border-line hover:bg-surface-2')}>{label}</button>)}</div></Choice>
       </div>}
       {tab === 'members' && <div className="p-2">
-        {c.can_manage && <button type="button" className={cx(row, 'text-primary')} onClick={() => setAdding([])}><span className="grid size-[34px] place-items-center rounded-full bg-primary-transparent"><AppIcon name="plus" size={17} /></span>Thêm người</button>}
+        {c.can_invite && <button type="button" className={cx(row, 'text-primary')} onClick={() => setAdding([])}><span className="grid size-[34px] place-items-center rounded-full bg-primary-transparent"><AppIcon name="plus" size={17} /></span>Thêm người</button>}
         <ul className="m-0 min-h-24 list-none p-0">{!members ? <li className="p-3"><Skeleton className="h-9 w-full" /></li> : members.map(p => <li key={p.code} className="flex items-center gap-3 rounded-lg px-3 py-2">
-          <Avatar name={initials(p.name)} seed={p.code} size={34} /><span className="grid min-w-0 flex-1"><b className="truncate text-sm font-medium text-ink">{p.name}{p.code === me && <span className="font-normal text-ink-3"> (bạn)</span>}</b><small className="truncate text-xs text-ink-3">{p.title}</small></span>
+          <Avatar name={initials(p.name)} seed={p.code} size={34} /><span className="grid min-w-0 flex-1"><b className="truncate text-sm font-medium text-ink">{p.nick || p.name}{p.code === me && <span className="font-normal text-ink-3"> (bạn)</span>}</b><small className="truncate text-xs text-ink-3">{p.nick ? [p.name, p.title].filter(Boolean).join(' · ') : p.title}</small></span>
           {p.role === 'owner' && <span className="rounded-full bg-primary-transparent px-2 py-0.5 text-[11px] font-medium text-primary">Quản lý nhóm</span>}
-          {c.can_manage && p.code !== me && <Button size="sm" variant="ghost" busy={busy === p.code} aria-label={`Mời ${p.name} ra khỏi nhóm`} onClick={() => remove(p)}>Mời ra</Button>}</li>)}</ul>
+          {(c.can_nick || (c.can_manage && p.code !== me)) && <span className="relative"><button type="button" aria-label={`Tùy chọn với ${p.name}`} aria-haspopup="menu" aria-expanded={who === p.code} disabled={busy === p.code} onClick={() => { setNick(null); setWho(who === p.code ? '' : p.code) }} className="grid size-9 cursor-pointer place-items-center rounded-full! border-0 bg-transparent text-ink-3 hover:bg-surface-2 hover:text-ink focus-visible:shadow-ring focus-visible:outline-none"><AppIcon name="more" size={18} /></button></span>}
+          </li>)}</ul>
+        {picked && who && <div role="group" aria-label={`Tùy chọn với ${picked.name}`} className="sticky bottom-0 grid border-t border-line bg-surface pt-1">
+          <span className="px-3 pt-1.5 text-[12.5px] text-ink-3">{picked.name}</span>
+          {nick !== null ? <form className="flex gap-2 px-3 py-2" onSubmit={e => { e.preventDefault(); void rename(picked) }}><input autoFocus aria-label={`Biệt danh của ${picked.name}`} maxLength={40} placeholder={picked.name} className={INP} value={nick} onChange={e => setNick(e.target.value)} /><Button type="submit" variant="primary" busy={busy === picked.code} disabled={nick.trim() === (picked.nick ?? '')}>Lưu</Button><Button variant="ghost" onClick={() => setNick(null)}>Hủy</Button></form> : <>
+          {c.can_nick && <button type="button" className={cx(row, 'text-ink')} onClick={() => setNick(picked.nick ?? '')}><AppIcon name="edit" size={17} />{picked.nick ? 'Đổi biệt danh' : 'Đặt biệt danh'}</button>}
+          {c.can_manage && picked.code !== me && <><button type="button" className={cx(row, 'text-ink')} onClick={() => appoint(picked, picked.role !== 'owner')}><AppIcon name="people" size={17} />{picked.role === 'owner' ? 'Gỡ quyền quản lý nhóm' : 'Chỉ định làm quản lý nhóm'}</button>
+          <button type="button" className={cx(row, 'text-danger')} onClick={() => remove(picked)}><AppIcon name="logout" size={17} />Mời ra khỏi nhóm</button></>}</>}</div>}
       </div>}
     </div>
     {tab === 'look' && <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3"><span className="text-[13px] text-ink-3">Mọi người trong cuộc trò chuyện đều thấy</span><Button variant="primary" busy={busy === 'look'} disabled={!restyled} onClick={saveLook}>Lưu</Button></div>}

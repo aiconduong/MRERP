@@ -267,3 +267,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 24/12/2026:** [ADR-0198](docs/decisions/0198-feed-interactions.md): Bảng tin nhắc tên bằng @ (bài và bình luận), bình chọn, bình luận ảnh/nhãn dán, lưu bài, HCNS/CEO xem ai chưa xem thông báo chính thức và nhắc; khung bài gọn 680px. Hashtag, story, video chưa làm.
 
 **Cập nhật được duyệt 24/12/2026:** [ADR-0199](docs/decisions/0199-chat-group-settings-mentions-photo-viewer.md): Tin nhắn có Cài đặt nhóm (người lập nhóm đổi tên, ảnh, thêm/mời ra; màu, hình nền, kiểu chữ chung cho cả cuộc trò chuyện; nhóm Team do Leader đổi giao diện), xóa lịch sử ở phía mình, giải tán nhóm, nhắc tên bằng @ có thông báo riêng và khung xem ảnh.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0200](docs/decisions/0200-chat-like-messenger.md): Tin nhắn giống Messenger: ai trong nhóm cũng đổi tên, ảnh, màu và thêm người (mời ra vẫn chỉ quản lý nhóm, nhóm có nhiều quản lý); nút ba chấm ở từng cuộc trò chuyện (Tắt thông báo, Ẩn, Xóa); biệt danh trong tin riêng và nhóm tự lập; xem lại ảnh, tệp, link đã gửi.
