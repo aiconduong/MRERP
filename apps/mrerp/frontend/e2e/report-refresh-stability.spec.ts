@@ -107,7 +107,8 @@ test('MKT Team selection hides old scope, restores scroll and aborts superseded 
   const { state, ledger, geometry, release } = await setup(page, 'sales')
   const before = await geometry()
   state.hold = true
-  await page.getByRole('combobox', { name: 'Team', exact: true }).selectOption('team-b')
+  await page.getByRole('combobox', { name: 'Team', exact: true }).click()
+  await page.getByRole('option', { name: 'QA Team B', exact: true }).click()
   await expect(ledger).toHaveCount(0) // never label EDU data as another Team
   await release()
   await expect(ledger).toContainText('QA Team B')
@@ -115,9 +116,11 @@ test('MKT Team selection hides old scope, restores scroll and aborts superseded 
   state.hold = true
   let aborted = 0
   page.on('requestfailed', req => { if (new URL(req.url()).pathname.endsWith('/reports/')) aborted++ })
-  await page.getByRole('combobox', { name: 'Team', exact: true }).selectOption('team-a')
+  await page.getByRole('combobox', { name: 'Team', exact: true }).click()
+  await page.getByRole('option', { name: 'EDU', exact: true }).click()
   await expect.poll(() => state.releases.length).toBeGreaterThan(0)
-  await page.getByRole('combobox', { name: 'Team', exact: true }).selectOption('team-b')
+  await page.getByRole('combobox', { name: 'Team', exact: true }).click()
+  await page.getByRole('option', { name: 'QA Team B', exact: true }).click()
   await expect.poll(() => state.releases.length).toBe(2)
   await release()
   await expect(ledger).toContainText('QA Team B')

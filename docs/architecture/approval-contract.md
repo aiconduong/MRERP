@@ -66,7 +66,7 @@ Lỗi theo định dạng chung `{code, detail, correlation_id, errors?}`:
 | Bước của Duyệt chủ trương (ADR-0100) | `buyer`: người mua của nhóm hàng. `leader_quote`: Leader của Team người tạo; nếu bước Leader bị bỏ thì chính người tạo. `purchase_head`: Trưởng bộ phận mua. `ceo`: như bước CEO. `receive`: Kế toán thanh toán |
 | Bước của Đề nghị thanh toán (ADR-0100) | Thứ tự theo ADR-0104: `leader`, `purchase_head`, `payment_acc`, `general_acc`, `chief`, `assistant`, `ceo`, `cashier`, `lock`. `purchase_head`: Trưởng bộ phận mua. `assistant`: Trợ lý. `payment_acc`: Kế toán thanh toán. `general_acc`: Kế toán tổng hợp. `chief`, `lock`: Kế toán trưởng. `cashier`: Thủ quỹ. Chỉ người tạo chủ trương đã duyệt mới tạo được, một lần, số tiền không vượt số đã duyệt |
 | Bước không bao giờ bỏ qua | `buyer`, `leader_quote`, `cashier`, `lock`. Không có ai khác người tạo thì `400 errors.route` |
-| Luật chung | Không duyệt yêu cầu của mình (ngoại lệ: người chi ở `hr_pay` theo ADR-0200, và Sếp duyệt với tạm ứng tự tạo theo ADR-0204); một quyết định cho mỗi người, mỗi bước, mỗi lần trình (ràng buộc unique trong DB). Từ 19/11/2026, người giữ hai vị trí được duyệt cả hai bước (trường `blocked_by_other_step` luôn `false`, giữ lại để không đổi contract) |
+| Luật chung | Không duyệt yêu cầu của mình (ngoại lệ: người chi ở `hr_pay` theo ADR-0205, và Sếp duyệt với tạm ứng tự tạo theo ADR-0204); một quyết định cho mỗi người, mỗi bước, mỗi lần trình (ràng buộc unique trong DB). Từ 19/11/2026, người giữ hai vị trí được duyệt cả hai bước (trường `blocked_by_other_step` luôn `false`, giữ lại để không đổi contract) |
 | Trình lại, huỷ | Chỉ người tạo |
 | Xoá yêu cầu | Chỉ Admin (superuser), bắt buộc lý do (20/11/2026). Chủ trương đã có đề nghị thanh toán thì phải xoá đề nghị thanh toán trước (400) |
 | Xem danh sách và chi tiết | Người tạo; Leader của Team người tạo; người đã từng quyết; CEO; superuser; người đang duyệt được (ví dụ người nhận uỷ quyền). Mỗi vị trí thấy yêu cầu khi `furthest_step` đã tới bước đầu tiên của vị trí đó trong luồng (`POSITION_KEYS`); người mua thấy chủ trương của nhóm hàng mình từ bước `buyer` |
@@ -89,9 +89,9 @@ Tài khoản bị khoá, hoặc nhân sự tạm nghỉ hay đã nghỉ, đều 
 - Tệp nằm trong volume `mrerp_media_data`, thư mục `approvals/`, và có trong backup.
 - Rollback: tắt menu, hoặc trả về image cũ có schema tương thích. Dữ liệu giữ nguyên.
 
-## Cập nhật ADR-0200 (24/12/2026)
+## Cập nhật ADR-0205 (24/12/2026)
 
-- Loại tạo mới: `buy_material`, `buy_device`, `buy_admin`, `buy_other`, `advance`, `doc_sign`, `proposal`, `general`. Các bước và hạn mức theo [ADR-0200](../decisions/0200-request-kinds-and-limits.md).
+- Loại tạo mới: `buy_material`, `buy_device`, `buy_admin`, `buy_other`, `advance`, `doc_sign`, `proposal`, `general`. Các bước và hạn mức theo [ADR-0205](../decisions/0205-request-kinds-and-limits.md).
 - Bảng `approval_domain_officialrequest` thêm `paid_amount bigint NULL CHECK (paid_amount > 0)`, `already_paid boolean NOT NULL DEFAULT false`, `signer varchar(16) NULL` (`ceo` hoặc `director`), cùng các ràng buộc `official_request_money_fields_v5`, `official_request_already_paid`, `official_request_signer`, `official_request_due_level_v2`; `approval_domain_requestfile` thêm `is_bill boolean NOT NULL DEFAULT false` ([erp-request-kinds.sql](../../apps/node-backend/schema/erp-request-kinds.sql)).
 - `POST /api/v1/approvals/requests/` nhận thêm `already_paid` (`true` / `false`, chỉ 4 loại mua) và `signer` (bắt buộc với `doc_sign`, `proposal`, `general`; loại khác gửi lên thì 400). `level` không bắt buộc với loại mới. `due_date` là ngày đã chi khi `already_paid`.
 - Danh sách và chi tiết yêu cầu trả thêm `already_paid`, `signer`. `step_labels` của bước `hr_pay` đổi theo `already_paid`.

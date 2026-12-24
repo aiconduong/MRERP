@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 
 // "Chưa xác định sản phẩm": accounting sees which product each amount carries and why, and the groups reconcile.
 const team = '00000000-0000-0000-0000-000000000001', employee = '00000000-0000-0000-0000-000000000002', product = '00000000-0000-0000-0000-000000000003'
@@ -42,7 +43,7 @@ test('unknown product row opens a reconcilable breakdown; Leader/CEO assigns a r
   await expect(dialog.getByRole('row', { name: /Combo 2 sách/ })).not.toContainText('Gán vào sản phẩm')
   // Raw name not in the catalogue: assign it to an existing product.
   await dialog.getByRole('button', { name: 'Gán vào sản phẩm…' }).click()
-  await dialog.getByLabel('Gán PHONG THUY CHO NHA O vào sản phẩm').selectOption(product)
+  await pickOption(page, dialog.getByRole('combobox', { name: 'Gán PHONG THUY CHO NHA O vào sản phẩm' }), 'PHONG THỦY NHÀ Ở')
   await dialog.getByRole('button', { name: 'Gán', exact: true }).click()
   await expect(dialog).toContainText('Đã gán “PHONG THUY CHO NHA O” vào PHONG THỦY NHÀ Ở.')
   expect(posts).toEqual([{ team, product, alias: 'PHONG THUY CHO NHA O', version: 3 }])

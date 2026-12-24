@@ -1,3 +1,4 @@
+import { Select } from '../ui/kit'
 import { useEffect, useState } from 'react'
 import { request } from '../api'
 import { OrderOverlay } from './OrderOverlay'
@@ -64,8 +65,8 @@ export function PosKeyDialog({ team, onClose, onChanged }: { team: string; onClo
         <thead><tr><th>Shop</th><th>Khóa</th><th>Tiền</th><th>Dùng cho</th><th>Tình trạng</th></tr></thead>
         <tbody>{listed.map(x => { const own = shopOf(x.shop_id), taken = s.taken_shops.includes(x.shop_id); return <tr key={x.shop_id}>
           <td><strong>{x.name || 'Shop'}</strong><small className="wc-muted"> · {x.shop_id}</small></td><td className="pos-nowrap">{own?.key_hint ? `…${own.key_hint}` : '—'}</td><td>{own?.currency || '—'}</td>
-          <td><select aria-label={`Dùng shop ${x.name}`} disabled={taken || busy} value={own?.enabled ? 'on' : 'off'} onChange={e => void call('', 'PATCH', { shops: [{ shop_id: x.shop_id, enabled: e.target.value === 'on' }] })}>
-            {taken ? <option value="off">Thuộc Team khác</option> : <><option value="on">Team này</option><option value="off">Không dùng</option></>}</select></td>
+          <td><Select aria-label={`Dùng shop ${x.name}`} wrapperClassName="w-[108px] max-sm:w-[100px]" className="h-8! px-2! gap-1! text-xs!" disabled={taken || busy} value={own?.enabled ? 'on' : 'off'} onChange={e => void call('', 'PATCH', { shops: [{ shop_id: x.shop_id, enabled: e.target.value === 'on' }] })}>
+            {taken ? <option value="off">Thuộc Team khác</option> : <><option value="on">Team này</option><option value="off">Không dùng</option></>}</Select></td>
           <td>{!own?.enabled ? <span className="wc-muted">—</span> : own.state === 'error' ? <span className="wc-state attention">{ERROR[own.last_error] || own.last_error}</span> : <span className="wc-state active">{own.state === 'ok' ? 'Đang đọc' : 'Chờ đọc'}</span>}</td></tr> })}</tbody>
       </table></div></>}
     </>}

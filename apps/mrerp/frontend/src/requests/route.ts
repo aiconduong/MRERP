@@ -7,7 +7,7 @@ export type Plan = { steps: PlannedStep[]; why: string; missing: string[] }
 const SIGNER_STEP: Record<ApprovalSigner, string> = { ceo: 'ceo', director: 'boss' }
 export const isMoneyKind = (kind: ApprovalKind) => KINDS.some(k => k.value === kind && k.group === 'money')
 
-/** The path a request would take, from the routes and limits the server gives this creator (ADR-0200). */
+/** The path a request would take, from the routes and limits the server gives this creator (ADR-0205). */
 export function planRoute(options: ApprovalFormOptions, { kind, amount, paid, signer }: { kind: ApprovalKind; amount: number; paid: boolean; signer: ApprovalSigner | null }): Plan {
   const buy = isMoneyKind(kind)
   const limit = options.limits?.[kind] ?? 0

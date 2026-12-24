@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { request } from '../api'
+import { Select } from '../ui/kit'
 import { OrderOverlay } from './OrderOverlay'
 import type { ProductCostDetail } from './crm-api'
 
@@ -44,11 +45,11 @@ export function ManualCostEditor({ team, options, products, row, startDelete = f
       <label>Ngày<input type="date" required max={today()} value={form.date} onChange={set('date')}/></label>
       <label>Sản phẩm<input required maxLength={200} list="mc-products" value={form.product} onChange={set('product')} placeholder="Chọn hoặc gõ tên"/></label>
       <datalist id="mc-products">{products.map(p => <option key={p} value={p}/>)}</datalist>
-      <label>Nhân sự<select required value={form.employee_uuid} onChange={set('employee_uuid')} disabled={options.level === 'own'}><option value="" disabled>Chọn nhân sự</option>{options.people.map(p => <option key={p.uuid} value={p.uuid}>{p.code} · {p.name}</option>)}</select></label>
+      <label>Nhân sự<Select wrapperClassName="w-full" required value={form.employee_uuid} onChange={set('employee_uuid')} disabled={options.level === 'own'}><option value="" disabled>Chọn nhân sự</option>{options.people.map(p => <option key={p.uuid} value={p.uuid}>{p.code} · {p.name}</option>)}</Select></label>
       <div className="mc-row2"><label>Số tiền<input required inputMode="decimal" value={form.amount} onChange={set('amount')} placeholder="0"/></label>
-        <label>Tiền tệ<select value={form.currency} onChange={set('currency')}>{options.currencies.map(c => <option key={c}>{c}</option>)}</select></label></div>
+        <label>Tiền tệ<Select wrapperClassName="w-full" value={form.currency} onChange={set('currency')}>{options.currencies.map(c => <option key={c}>{c}</option>)}</Select></label></div>
       <label>Tài khoản chạy<input maxLength={120} value={form.account_label} onChange={set('account_label')} placeholder="Không bắt buộc"/></label>
-      <label>Ghi chú<select value={form.note} onChange={set('note')}>{options.notes.map(n => <option key={n}>{n}</option>)}</select></label>
+      <label>Ghi chú<Select wrapperClassName="w-full" value={form.note} onChange={set('note')}>{options.notes.map(n => <option key={n}>{n}</option>)}</Select></label>
       {error && <p className="crm-error" role="alert">{error}</p>}
       <div className="mc-actions">{row && <button type="button" className="mc-danger mc-left" disabled={busy} onClick={() => setConfirm(true)}>Xóa dòng</button>}<button type="button" disabled={busy} onClick={onClose}>Hủy</button><button className="crm-primary" disabled={busy}>{busy ? 'Đang lưu…' : row ? 'Lưu thay đổi' : 'Lưu dòng'}</button></div>
     </form>

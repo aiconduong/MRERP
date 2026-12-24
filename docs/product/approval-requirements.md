@@ -132,7 +132,7 @@ Hạn 8 giờ làm việc, nhắc mỗi 2 giờ và thông báo ở mục 5 áp 
 - Object storage cho tệp (OD-14).
 - Ngân sách và hạn mức chi.
 
-## Cập nhật ADR-0200 (24/12/2026): Loại yêu cầu mới và hạn mức
+## Cập nhật ADR-0205 (24/12/2026): Loại yêu cầu mới và hạn mức
 
 - Loại tạo mới có tiền: Nguyên liệu, Thiết bị, Đồ dùng hành chính (chỉ HCNS và Sếp duyệt tạo), Khoản khác. Loại không có tiền: Ký văn bản, Đề xuất chủ trương, Khác. Yêu cầu cũ đang dở chạy tiếp luồng cũ; chủ trương cũ đã duyệt vẫn tạo được Đề nghị thanh toán gắn chủ trương.
 - Đường duyệt:

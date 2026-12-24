@@ -101,7 +101,7 @@ export const FLOWS = {
     ['general_acc', 'Kế toán tổng hợp kiểm tra'], ['chief', 'Kế toán trưởng duyệt'], ['assistant', 'Trợ lý kiểm tra'],
     ['ceo', 'CEO duyệt thanh toán'], ['cashier', 'Thủ quỹ chi tiền'], ['lock', 'Kế toán trưởng khoá hoàn tất']],
   // ADR-0203: hr_pay is done by the keeper of the request's fund (access.payer_ids); the key keeps its old name.
-  // ADR-0200: one flow per kind; who created it only decides which steps are skipped (services._skip_reason).
+  // ADR-0205: one flow per kind; who created it only decides which steps are skipped (services._skip_reason).
   buy_material: [['leader', 'Leader duyệt'], ['boss', 'Sếp duyệt'], ['hr_pay', 'Người giữ quỹ chuyển khoản, up bill']],
   buy_device: [['hr_check', 'HCNS kiểm tra'], ['boss', 'Sếp duyệt'], ['hr_pay', 'HCNS mua, up bill']],
   buy_admin: [['boss', 'Sếp duyệt'], ['hr_pay', 'Người giữ quỹ mua, up bill']],
@@ -339,7 +339,7 @@ export const OfficialRequest = {
   Group,
   Level,
   Status,
-  // ADR-0200: the creatable kinds; payment is also allowed when linked to an approved legacy purchase.
+  // ADR-0205: the creatable kinds; payment is also allowed when linked to an approved legacy purchase.
   CREATABLE: [...BUY_KINDS, 'advance', 'doc_sign', 'proposal', 'general'] as const,
   /** Meta.ordering */
   ORDERING: 'sent_at DESC, number DESC',

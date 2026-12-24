@@ -95,7 +95,7 @@ export function RequestArchive() {
           className={cx('cursor-pointer rounded-md! text-[13px] font-medium transition-colors', mode === v ? 'bg-surface text-ink shadow-xs ring-1 ring-line' : 'text-ink-2 hover:text-ink')}>{v === 'day' ? 'Ngày' : v === 'month' ? 'Tháng' : 'Năm'}</button>)}</div>
         <div className="flex items-center gap-1.5">
           <button type="button" className={navButton} aria-label="Trước" onClick={() => shift(-1)}><AppIcon name="chevronLeft" size={16}/></button>
-          <div className="flex min-w-0 flex-1 gap-1.5 [&>span]:min-w-0 [&>span]:flex-1 [&_select]:w-full">
+          <div className="flex min-w-0 flex-1 gap-1.5 [&>span]:min-w-0 [&>span]:flex-1 [&>span>button]:w-full">
             {mode !== 'year' && <Select aria-label="Tháng" value={m} onChange={e => { setM(Number(e.target.value)); setD(1) }}>{Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>Tháng {i + 1}</option>)}</Select>}
             <Select aria-label="Năm" value={y} onChange={e => setY(Number(e.target.value))}>{years.map(v => <option key={v} value={v}>{v}</option>)}</Select>
           </div>

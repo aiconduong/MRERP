@@ -1,6 +1,6 @@
 // "Chia sẻ" pieces of Tài liệu (ADR-0152), moved here unchanged so Báo cáo uses the very same ones.
 import { useState } from 'react'
-import { Button } from '../ui/kit'
+import { Button, Select } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { INP, LABEL, vnIncludes } from '../taskboard/shared'
 import type { DocPerson, DocTeam, Permission, PersonShare, TeamShare, Visibility } from './api'
@@ -47,8 +47,8 @@ export function PersonList({ shares, withPermission, onPermission, onRemove }: {
   return <div className="space-y-2">{shares.map((s) => <div key={s.shared_with} className="flex items-center gap-3 rounded-lg border border-line bg-surface-2 px-3 py-2">
     <Initial name={s.full_name || s.username}/>
     <p className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{s.full_name || s.username}</p>
-    {withPermission && onPermission && <select aria-label="Quyền" value={s.permission} onChange={(e) => onPermission(s.shared_with, e.target.value as Permission)} className="shrink-0 rounded-lg! border border-line! bg-surface px-2 py-1 text-xs text-ink-2">
-      <option value="view">👁️ Xem</option><option value="edit">✏️ Sửa</option></select>}
+    {withPermission && onPermission && <Select aria-label="Quyền" value={s.permission} onChange={(e) => onPermission(s.shared_with, e.target.value as Permission)} wrapperClassName="shrink-0" className="h-7 rounded-lg! border-line! px-2 py-1 text-xs! text-ink-2">
+      <option value="view">👁️ Xem</option><option value="edit">✏️ Sửa</option></Select>}
     <button type="button" aria-label="Gỡ chia sẻ" title="Gỡ chia sẻ" onClick={() => onRemove(s.shared_with)} className="shrink-0 cursor-pointer rounded-lg p-1.5 text-ink-3 transition hover:bg-danger-transparent hover:text-danger">{P(ICON.close)}</button>
   </div>)}</div>
 }
@@ -58,8 +58,8 @@ export function TeamShares({ teams, shares, onAdd, onRemove, id }: { teams: DocT
   return <div>
     <label className={LABEL} htmlFor={id}>Chia sẻ theo Team</label>
     <div className="mb-2 flex gap-2">
-      <select id={id} value={pick} onChange={(e) => setPick(e.target.value)} className={cx(INP, 'flex-1')}>
-        <option value="">-- Chọn Team --</option>{free.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+      <Select id={id} value={pick} onChange={(e) => setPick(e.target.value)} wrapperClassName="flex-1" className={INP}>
+        <option value="">-- Chọn Team --</option>{free.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select>
       <Button variant="primary" disabled={!pick} onClick={() => { onAdd(pick); setPick('') }}>Thêm</Button>
     </div>
     {shares.length ? <div className="flex flex-wrap gap-2">{shares.map((s) => <span key={s.team_id} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 py-1 pr-1 pl-3 text-xs font-medium text-ink-2">

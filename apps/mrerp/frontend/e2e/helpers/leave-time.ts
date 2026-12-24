@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { pickOption } from './dropdown'
 
 export async function chooseLeaveTime(page: Page, start: string, end = start, startPeriod: 'am' | 'pm' = 'am', endPeriod: 'am' | 'pm' = 'pm') {
   await page.getByRole('button', { name: 'Thời gian nghỉ', exact: true }).click()
@@ -11,8 +12,8 @@ export async function chooseLeaveTime(page: Page, start: string, end = start, st
     await picker.getByRole('button', { name: label(end), exact: true }).click()
     if (startPeriod !== 'am' || endPeriod !== 'pm') {
       await picker.locator('summary').click()
-      await picker.getByLabel('Buổi bắt đầu nghỉ').selectOption(startPeriod)
-      await picker.getByLabel('Buổi kết thúc nghỉ').selectOption(endPeriod)
+      await pickOption(page, picker.getByLabel('Buổi bắt đầu nghỉ'), startPeriod === 'am' ? 'Từ buổi sáng' : 'Từ buổi chiều')
+      await pickOption(page, picker.getByLabel('Buổi kết thúc nghỉ'), endPeriod === 'pm' ? 'Hết buổi chiều' : 'Hết buổi sáng')
     }
   } else {
     await picker.getByRole('button', { name: startPeriod === endPeriod ? startPeriod === 'am' ? 'Buổi sáng' : 'Buổi chiều' : 'Cả ngày', exact: true }).click()

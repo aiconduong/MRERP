@@ -1,4 +1,5 @@
 import {expect,test,Page} from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 import { chooseLeaveTime } from './helpers/leave-time'
 async function login(page:Page,name:string){await page.goto('/');await page.getByLabel('Tài khoản',{exact:true}).fill(name);await page.getByLabel('Mật khẩu',{exact:true}).fill(process.env.E2E_DEMO_PASSWORD??'Playwright-Only-1234!');await page.getByRole('button',{name:'Đăng nhập MRERP'}).click();await expect(page.getByLabel('Xem theo vai trò debug')).toBeVisible()}
 async function persona(page:Page,name:string){await page.getByLabel('Xem theo vai trò debug').selectOption(name);await expect(page.getByLabel('Xem theo vai trò debug')).toHaveValue(name)}
@@ -8,12 +9,12 @@ test('Tuyển dụng C: kết quả riêng, mở bằng bàn phím và chọn gi
  await login(page,'leader.demo'); await page.getByRole('button',{name:'Tuyển dụng',exact:true}).click();
  await expect(page.locator('.pipeline-column')).toHaveCount(3);
  await expect(page.locator('.candidate-quick-create')).toHaveCount(0);
- await page.getByLabel('Trạng thái',{exact:true}).selectOption('hired');
+ await pickOption(page, 'Trạng thái', 'Đã tuyển');
  await expect(page.locator('.pipeline-column')).toHaveCount(1);
  await expect(page.locator('.pipeline-column h3')).toHaveText('Đã tuyển');
- await page.getByLabel('Trạng thái',{exact:true}).selectOption('rejected');
+ await pickOption(page, 'Trạng thái', 'Từ chối');
  await expect(page.locator('.pipeline-column h3')).toHaveText('Từ chối');
- await page.getByLabel('Trạng thái',{exact:true}).selectOption('');
+ await pickOption(page, 'Trạng thái', 'Đang xử lý');
  const candidate=page.locator('.candidate-card').first(); await candidate.focus(); await page.keyboard.press('Enter');
  await expect(page.locator('.candidate-inspector')).toBeFocused(); await page.keyboard.press('Escape'); await expect(candidate).toBeFocused();
  await page.setViewportSize({width:390,height:844});

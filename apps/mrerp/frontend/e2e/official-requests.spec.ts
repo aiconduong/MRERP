@@ -1,6 +1,7 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
+import { pickOption } from './helpers/dropdown'
 
 // ADR-0093 Yêu cầu: menu item, kind-driven form, one decision per round, finance-only archive with a detail dialog.
 const root = path.resolve(process.cwd(), '.impeccable/review')
@@ -279,6 +280,25 @@ const shoot = async (page: Page, name: string) => {
   }
 }
 
+/** Opens the fund list at both widths: these choices, the empty one selected, whole on the screen, as wide as the form. */
+const checkFundList = async (page: Page, trigger: Locator, options: string[], name: string) => {
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(trigger).toHaveText('Chọn quỹ')
+    const box = (await trigger.boundingBox())!, field = (await trigger.locator('xpath=ancestor::label').boundingBox())!
+    expect(Math.abs(box.width - field.width), `${name} ${width}: width of the field`).toBeLessThanOrEqual(1)
+    await trigger.click()
+    await expect(page.getByRole('option')).toHaveText(options)
+    await expect(page.getByRole('option', { name: 'Chọn quỹ', exact: true })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('listbox')).toBeInViewport({ ratio: 1 })
+    expect(await fits(page), `${name} ${width}: list open`).toBeTruthy()
+    fs.mkdirSync(root, { recursive: true })
+    await page.screenshot({ path: path.join(root, `${name}-list-${width}.png`) })
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('listbox')).toHaveCount(0)
+  }
+}
+
 test('Tạo yêu cầu: chọn quỹ chỉ khi máy chủ cho chọn', async ({ page }) => {
   const writes = await setup(page, 'staff', { options: { create_fund_choices: { buy_other: FUNDS } } })
   await openForm(page)
@@ -286,11 +306,11 @@ test('Tạo yêu cầu: chọn quỹ chỉ khi máy chủ cho chọn', async ({ 
   await expect(page.getByText('HCNS sẽ chọn quỹ khi kiểm tra.')).toHaveCount(0)
   await page.getByRole('button', { name: /^Khoản khác/ }).click()
   const fund = page.getByLabel('Chi từ quỹ')
-  await expect(fund.locator('option')).toHaveText(['Chọn quỹ', 'Quỹ nguyên liệu · còn 350.000 ₫', 'Quỹ trà sữa'])
+  await checkFundList(page, fund, ['Chọn quỹ', 'Quỹ nguyên liệu · còn 350.000 ₫', 'Quỹ trà sữa'], 'official-requests-form-fund')
   await page.getByLabel('Số tiền (₫)').fill('300000')
   await expect(page.getByText('Thiếu quỹ.')).toBeVisible()
   await expect(send(page)).toBeDisabled()
-  await fund.selectOption('q2')
+  await pickOption(page, fund, 'Quỹ trà sữa')
   await page.getByLabel('Ngày cần', { exact: true }).fill('2030-01-10')
   await page.getByLabel('Nội dung').fill('Mua quà cho khách')
   await shoot(page, 'official-requests-form-fund')
@@ -322,7 +342,7 @@ test('Người giữ quỹ tạo tạm ứng: chọn quỹ nhận, không có Đ
   await expect(page.locator('.rq-drop')).toHaveCount(0)
   await expect(routePanel(page).getByRole('listitem')).toHaveText([/Sếp duyệt/])
   await expect(page.getByText('Thiếu số tiền, quỹ.')).toBeVisible()
-  await page.getByLabel('Quỹ nhận').selectOption('q1')
+  await pickOption(page, page.getByLabel('Quỹ nhận'), 'Quỹ nguyên liệu · còn 350.000 ₫')
   await page.getByLabel('Số tiền (₫)').fill('500000')
   await page.getByLabel('Ngày cần', { exact: true }).fill('2030-01-10')
   await page.getByLabel('Nội dung').fill('Bổ sung quỹ tuần này')
@@ -339,7 +359,7 @@ test('HCNS kiểm tra Khoản khác: phải chọn quỹ mới Đồng ý đư�
   await expect(ok).toBeDisabled()
   await expect(drawer.getByRole('button', { name: 'Trả về bổ sung' })).toBeEnabled()
   await expect(drawer.getByRole('button', { name: 'Từ chối' })).toBeEnabled()
-  await drawer.getByLabel('Chi từ quỹ').selectOption('q2')
+  await pickOption(page, drawer.getByLabel('Chi từ quỹ'), 'Quỹ trà sữa')
   await ok.click()
   await expect.poll(() => writes.length).toBe(1)
   expect(writes[0].body).toMatchObject({ decision: 'approve', fund_uuid: 'q2' })
@@ -361,10 +381,10 @@ test('Duyệt tạm ứng tự tạo: chọn quỹ cấp, không có nút trả 
   const drawer = await openDrawer(page)
   await expect(drawer.getByRole('button', { name: 'Trả về bổ sung' })).toHaveCount(0)
   await expect(drawer.getByRole('button', { name: 'Huỷ yêu cầu' })).toHaveCount(0)
-  await expect(drawer.getByLabel('Lấy từ quỹ').locator('option')).toHaveText(['Chọn quỹ', 'Quỹ trà sữa'])
+  await checkFundList(page, drawer.getByLabel('Lấy từ quỹ'), ['Chọn quỹ', 'Quỹ trà sữa'], 'official-requests-advance-drawer')
   await expect(drawer.getByRole('button', { name: 'Duyệt', exact: true })).toBeDisabled()
   await shoot(page, 'official-requests-advance-drawer')
-  await drawer.getByLabel('Lấy từ quỹ').selectOption('q2')
+  await pickOption(page, drawer.getByLabel('Lấy từ quỹ'), 'Quỹ trà sữa')
   await drawer.getByRole('button', { name: 'Duyệt', exact: true }).click()
   await expect.poll(() => writes.length).toBe(1)
   expect(writes[0].body).toMatchObject({ decision: 'approve', fund_uuid: 'q2' })
@@ -452,6 +472,15 @@ test('Kế toán: Lưu trữ theo lịch, popup chi tiết có ảnh bằng ch�
   await setup(page, 'finance')
   await page.getByRole('tab', { name: 'Lưu trữ' }).click()
   await expect(page.getByRole('button', { name: /Đề nghị chi tiền\s*1/ })).toBeVisible()
+  const archiveMonth = (month: string) => page.waitForRequest(request => {
+    const url = new URL(request.url())
+    return url.pathname === '/api/v1/approvals/archive/' && url.searchParams.get('month') === month
+  })
+  for (const month of ['10', '11']) {
+    const requested = archiveMonth(month)
+    await pickOption(page, 'Tháng', `Tháng ${month}`)
+    await requested
+  }
   await page.getByRole('button', { name: 'Ngày 19: 1 yêu cầu' }).click()  // the archive is a calendar: open the day first
   await page.getByRole('row', { name: /ChatGPT × 3/ }).click()
   const dialog = page.locator('dialog.rq-dialog')

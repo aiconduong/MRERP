@@ -1,4 +1,4 @@
-# ADR-0200: Loại yêu cầu mới, hạn mức và đường duyệt
+# ADR-0205: Loại yêu cầu mới, hạn mức và đường duyệt
 
 - Status: `Accepted`
 - Date: `2026-12-24`

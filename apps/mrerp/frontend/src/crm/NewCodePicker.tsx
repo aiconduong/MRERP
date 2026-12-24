@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { request } from '../api'
+import { Select } from '../ui/kit'
 
 type Person = { uuid: string; name: string; code: string; former?: boolean; pickable?: boolean }
 type Codes = { people?: Person[] }
@@ -59,12 +60,12 @@ export function NewCodePicker({ team, code }: { team: string; code: string }) {
     } catch (e) { setError(e instanceof Error ? e.message : 'Không gắn được mã.') } finally { setBusy(false) }
   }
   if (done) return <span className="ncp-done" role="status">Đã gắn cho {done}</span>
-  if (people && !people.length) return <span className="ncp"><select disabled aria-label={`Nhân sự ERP cho mã ${code}`}><option>Chưa có hồ sơ ERP</option></select><small className="ncp-hint">Nhờ HCNS tạo hồ sơ có chức danh Ads trong Team</small></span>
+  if (people && !people.length) return <span className="ncp"><Select disabled value="Chưa có hồ sơ ERP" onChange={() => {}} aria-label={`Nhân sự ERP cho mã ${code}`} wrapperClassName="w-full max-w-[190px]" className="h-7 text-xs!"><option>Chưa có hồ sơ ERP</option></Select><small className="ncp-hint">Nhờ HCNS tạo hồ sơ có chức danh Ads trong Team</small></span>
   return <span className="ncp">
-    <select aria-label={`Nhân sự ERP cho mã ${code}`} value={pick} disabled={!people || busy} onChange={e => { setPick(e.target.value); setError('') }}>
+    <Select aria-label={`Nhân sự ERP cho mã ${code}`} value={pick} disabled={!people || busy} onChange={e => { setPick(e.target.value); setError('') }} wrapperClassName="w-full max-w-[190px]" className="h-7 text-xs!">
       <option value="">{people ? 'Chọn người…' : 'Đang tải…'}</option>
       {people?.map(p => <option key={p.uuid} value={p.uuid}>{p.name}{p.code ? ` · ${p.code}` : ''}</option>)}
-    </select>
+    </Select>
     <button type="button" className="crm-primary" disabled={!pick || busy} onClick={() => void save()}>{busy ? 'Đang gắn…' : 'Gắn'}</button>
     {error && <small className="ncp-error" role="alert">{error}</small>}
   </span>

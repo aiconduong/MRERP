@@ -32,7 +32,7 @@ function Switch<T extends string>({ label, value, options, onChange }: { label: 
   </div>
 }
 
-/** Đề nghị thanh toán keeps its own form; every other kind shares one (ADR-0200). */
+/** Đề nghị thanh toán keeps its own form; every other kind shares one (ADR-0205). */
 export function RequestForm({ initial, ...props }: Props & { initial?: { kind: ApprovalKind; parent?: string } | null }) {
   return initial?.kind === 'payment' ? <PaymentForm {...props} parent={initial.parent}/> : <NewRequestForm {...props}/>
 }

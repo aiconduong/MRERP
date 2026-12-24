@@ -625,7 +625,7 @@ export type LeaderboardRow = {
   stars: number
 }
 
-// ADR-0093 / ADR-0200 / ADR-0201 Yêu cầu chính thức
+// ADR-0093 / ADR-0205 / ADR-0201 Yêu cầu chính thức
 export type ApprovalKind = 'buy_material' | 'buy_device' | 'buy_admin' | 'buy_other' | 'advance' | 'doc_sign' | 'proposal' | 'general' | 'purchase' | 'payment' | 'payment_request' | 'payment_approval' | 'signature' | 'other'
 /** Who a signing request goes to: `ceo` = CEO, `director` = Sếp duyệt. */
 export type ApprovalSigner = 'ceo' | 'director'

@@ -1,3 +1,4 @@
+import { Select } from '../ui/kit'
 import { CRMChanges } from './CRMChanges'
 import { CompanyOrderImport } from './CompanyOrders'
 import { useRef, useState } from 'react'
@@ -27,7 +28,7 @@ export function CRMImport({ kind, onClose, onCommitted }: { kind: Kind; onClose:
   }
   return <section {...kitRoot} className="tw kit-auto crm-import grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 rounded-card border border-line bg-surface p-6 shadow-card max-sm:p-4 in-[.order-overlay]:rounded-none in-[.order-overlay]:border-0 in-[.order-overlay]:shadow-none" aria-busy={busy}>
     <div className="crm-section-heading flex in-[.order-overlay]:hidden items-start justify-between gap-4 max-sm:flex-col max-sm:gap-2"><div className="grid gap-1"><h2 ref={titleRef} tabIndex={-1} className="text-[17px] outline-none">Nhập {titles[kind].toLocaleLowerCase('vi')}</h2><p className="text-ink-3">Kiểm tra dữ liệu trước khi cập nhật vào CRM.</p></div><button onClick={onClose} disabled={busy}>Đóng</button></div>
-    {kind==='orders'&&<label className="max-w-xs">Định dạng<select value={format} onChange={e=>{setFormat(e.target.value);setPreview(null)}}><option value="standard">Mẫu CRM</option><option value="company">File đơn hàng công ty</option></select></label>}
+    {kind==='orders'&&<label className="max-w-xs">Định dạng<Select wrapperClassName="w-full" value={format} onChange={e=>{setFormat(e.target.value);setPreview(null)}}><option value="standard">Mẫu CRM</option><option value="company">File đơn hàng công ty</option></Select></label>}
     {format==='company'?<CompanyOrderImport onClose={onClose} onCommitted={onCommitted}/>:<>
     {error && <div className="crm-error" role="alert">{error}</div>}
     {preview?.committed_at ? <div className="crm-success grid justify-items-start gap-2" role="status"><h3>Đã nhập dữ liệu</h3><p>{preview.result.created} mới · {preview.result.updated} cập nhật · {preview.result.unchanged} không đổi.</p><button className="crm-primary" onClick={onClose}>Xem bảng dữ liệu</button></div> : <>

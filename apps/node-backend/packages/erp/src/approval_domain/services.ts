@@ -204,7 +204,7 @@ export const NEVER_SKIPPED = new Set(['leader_quote', 'buyer', 'cashier', 'lock'
 export const LIMIT_STAFF = 500_000
 export const LIMIT_LEADER = 1_000_000
 
-/** ADR-0200: up to this amount the boss step is skipped. */
+/** ADR-0205: up to this amount the boss step is skipped. */
 export async function limit_for(kind: string, requester: Employee): Promise<number> {
   if (!is_buy_kind(kind)) return 0
   const role = await access.creator_role(requester)
@@ -387,7 +387,7 @@ export async function _skip_reason(request: Req, step: number): Promise<string |
     if (role === 'hr' && (key === 'leader' || key === 'hr_check')) return 'HCNS tạo, không qua bước này.'
   }
   if (OfficialRequest_flow(request) === 'internal') {
-    // ADR-0200: exactly the chosen step, never skipped, so nobody's own request approves itself.
+    // ADR-0205: exactly the chosen step, never skipped, so nobody's own request approves itself.
     if (request.signer) return SIGNER_STEPS[request.signer] === key ? null : 'Người tạo chọn người duyệt khác.'
     return holders.includes(request.requester_id) ? 'Người tạo giữ vị trí của bước này.' : null // the form, before choosing
   }
@@ -605,7 +605,7 @@ export interface CreateData {
   fund_uuid?: string | null; already_paid?: boolean; signer?: Signer | null
 }
 
-/** ADR-0200: who may create Đồ dùng hành chính. */
+/** ADR-0205: who may create Đồ dùng hành chính. */
 export async function can_buy_admin(actor: Employee): Promise<boolean> {
   return ['hr', 'director'].includes(await access.creator_role(actor))
 }

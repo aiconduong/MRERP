@@ -123,6 +123,19 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
     answered.current = asked // one request per press, also when React runs the effect twice
     chatApi.open([openWith.code], '').then(async c => { await loadList(); pick(c.id) }).catch(e => toast(e instanceof Error ? e.message : 'Không mở được cuộc trò chuyện.', 'danger'))
   }, [asked]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Phone (user 24/12/2026): an open conversation takes the whole screen (the shell hides its bars), stays above the
+  // keyboard, and the phone's Back closes it instead of leaving the app.
+  const opened = !!openId
+  useEffect(() => {
+    if (!opened || !window.matchMedia('(max-width: 767.98px)').matches) return
+    const root = document.documentElement, view = window.visualViewport
+    const fit = () => { root.style.setProperty('--vvh', `${view?.height ?? window.innerHeight}px`); root.style.setProperty('--vvt', `${view?.offsetTop ?? 0}px`) }
+    const back = () => setOpenId('')
+    root.classList.add('dx-focus'); fit()
+    if (!window.history.state?.chat) window.history.pushState({ ...window.history.state, chat: true }, '')
+    view?.addEventListener('resize', fit); view?.addEventListener('scroll', fit); window.addEventListener('popstate', back)
+    return () => { root.classList.remove('dx-focus'); root.style.removeProperty('--vvh'); root.style.removeProperty('--vvt'); view?.removeEventListener('resize', fit); view?.removeEventListener('scroll', fit); window.removeEventListener('popstate', back) }
+  }, [opened])
   function pick(id: string) { if (id === openId) return; setMenu(null); setStickers(null); setOpenId(id); setThread(null); setOlder(null); setReplyTo(null); setText(''); setNamed([]); setTag(null); setConfiguring(false); setPhoto(''); dropFiles(files); seen.current = 0; setTimeout(() => input.current?.focus(), 50) }
   // A wide screen opens the newest conversation by itself; a phone shows the list first.
   useEffect(() => { if (!openId && !openWith && list?.length && window.matchMedia('(min-width: 768px)').matches) pick(list[0].id) })
@@ -199,9 +212,9 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
   const closed = open?.kind === 'direct' && open.peer?.working === false
 
   if (refused) return <section className="tw grid min-h-[320px] place-items-center rounded-card border border-line bg-surface shadow-card"><EmptyState icon="lock" title="Không mở được Tin nhắn" description={refused} /></section>
-  return <section className="tw relative flex h-[calc(100dvh-96px)] min-h-[520px] overflow-hidden max-lg:h-[calc(100dvh-var(--chat-off,176px))] max-lg:min-h-0 rounded-card border border-line bg-surface shadow-card lg:h-[calc(100dvh-128px)]">
-    <aside aria-label="Cuộc trò chuyện" className={cx('flex w-[340px] shrink-0 flex-col border-r border-line max-md:w-full max-md:border-r-0', open && 'max-md:hidden')}>
-      <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3"><h2 className="text-lg font-semibold text-ink">Tin nhắn</h2><Button size="sm" variant="primary" icon="edit" onClick={() => setCreating(true)}>Tin mới</Button></div>
+  return <section className={cx('tw relative flex overflow-hidden bg-surface md:h-[calc(100dvh-128px)] md:min-h-[520px] md:rounded-card md:border md:border-line md:shadow-card', openId ? 'max-md:fixed max-md:inset-x-0 max-md:top-[var(--vvt,0px)] max-md:z-[60] max-md:h-[var(--vvh,100dvh)]' : 'max-md:h-[calc(100dvh-var(--dx-top)-var(--dx-bottom))]')}>
+    <aside aria-label="Cuộc trò chuyện" className={cx('flex w-[340px] md:max-lg:w-[280px] shrink-0 flex-col border-r border-line max-md:w-full max-md:border-r-0', open && 'max-md:hidden')}>
+      <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3"><h2 className="text-lg font-semibold text-ink max-md:sr-only">Tin nhắn</h2><Button size="sm" variant="primary" icon="edit" onClick={() => setCreating(true)}>Tin mới</Button></div>
       <div className="px-4"><SearchField aria-label="Tìm cuộc trò chuyện" placeholder="Tìm người hoặc nhóm" value={search} onChange={e => setSearch(e.target.value)} /></div>
       <div role="group" aria-label="Lọc cuộc trò chuyện" className="flex gap-1.5 px-4 py-3">{FILTERS.map(([key, label]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}
         className={cx('inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full! border px-3 text-[13px] font-medium transition-colors', filter === key ? 'border-primary bg-primary-transparent text-primary' : 'border-line bg-surface text-ink-2 hover:bg-surface-2')}>{label}{key === 'unread' && unread > 0 && <span className="tabular-nums">{unread}</span>}</button>)}</div>
@@ -221,8 +234,8 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
 
     {!open ? <div className="grid flex-1 place-items-center max-md:hidden"><EmptyState icon="comment" title="Chọn một cuộc trò chuyện" /></div>
       : <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-3 border-b border-line px-4 py-2.5 max-md:px-2">
-          <button type="button" aria-label="Quay lại" className={cx(iconButton, 'md:hidden')} onClick={() => setOpenId('')}><AppIcon name="chevronLeft" size={18} /></button>
+        <header className="flex items-center gap-3 border-b border-line px-4 py-2.5 max-md:px-2 max-md:pt-[max(10px,env(safe-area-inset-top))]">
+          <button type="button" aria-label="Quay lại" className={cx(iconButton, 'md:hidden')} onClick={() => { if (window.history.state?.chat) window.history.back(); else setOpenId('') }}><AppIcon name="chevronLeft" size={18} /></button>
           <Face c={open} size={36} />
           <span className="grid min-w-0 flex-1">{onOpenWall && open.peer ? <button type="button" title="Xem trang cá nhân" className="min-w-0 cursor-pointer truncate rounded-sm! text-left hover:underline" onClick={() => onOpenWall(open.peer!.code)}><b className="text-[15px] font-semibold text-ink">{open.name}</b></button> : <b className="truncate text-[15px] font-semibold text-ink">{open.name}</b>}<small className="truncate text-xs text-ink-3">{grouped ? `${open.members_count} thành viên` : open.peer?.title ?? ''}</small></span>
           <button type="button" aria-label={open.muted ? 'Bật thông báo' : 'Tắt thông báo'} aria-pressed={open.muted} title={open.muted ? 'Bật thông báo' : 'Tắt thông báo'} className={cx(iconButton, open.muted && 'text-warning')} onClick={mute}><AppIcon name="bell" size={18} /></button>
@@ -261,7 +274,7 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
           <div ref={end} />
         </div>
 
-        {closed ? <p className="border-t border-line px-4 py-3 text-center text-[13px] text-ink-3">Người này không còn làm việc.</p> : <footer className="border-t border-line px-3 py-2.5">
+        {closed ? <p className="border-t border-line px-4 py-3 text-center text-[13px] text-ink-3">Người này không còn làm việc.</p> : <footer className="border-t border-line px-3 py-2.5 max-md:pb-[max(10px,env(safe-area-inset-bottom))]">
           {replyTo && <p className="mb-2 flex items-center gap-2 rounded-lg bg-surface-2 py-1.5 pr-1 pl-3 text-[13px] text-ink-2"><span className="min-w-0 flex-1 truncate"><b className="font-semibold text-ink">{replyTo.mine ? 'Bạn' : replyTo.sender.name}</b> {gist(replyTo)}</span><button type="button" aria-label="Bỏ trả lời" className={cx(iconButton, 'size-7')} onClick={() => setReplyTo(null)}><AppIcon name="close" size={14} /></button></p>}
           {files.length > 0 && <ul className="m-0 mb-2 flex list-none flex-wrap gap-2 p-0">{files.map(f => <li key={f.url} className="flex items-center gap-2 rounded-lg border border-line bg-surface py-1 pr-1 pl-1.5 text-[13px] text-ink">
             {f.kind === 'image' ? <img src={f.url} alt="" className="size-8 rounded object-cover" /> : <AppIcon name="paperclip" size={15} />}<span className="max-w-40 truncate">{f.name}</span>

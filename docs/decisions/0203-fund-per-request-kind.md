@@ -16,7 +16,7 @@
 
 ## Decision
 
-1. **Quỹ của đơn mua** (`fund_id`), theo người tạo ([ADR-0200](0200-request-kinds-and-limits.md)) và loại:
+1. **Quỹ của đơn mua** (`fund_id`), theo người tạo ([ADR-0205](0205-request-kinds-and-limits.md)) và loại:
 
    | Người tạo | Loại | Quỹ | Khi nào ghi |
    | :-- | :-- | :-- | :-- |

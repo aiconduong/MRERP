@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { request } from '../api'
 import { AppIcon } from '../components/AppIcon'
 import { useConfirm } from '../taskboard/shared'
-import { Badge, Button, EmptyState, Notice, Segmented, Skeleton, surface, toast } from '../ui/kit'
+import { Badge, Button, EmptyState, Notice, Segmented, Select, Skeleton, surface, toast } from '../ui/kit'
 import { cx, field } from '../ui/tw'
 import { FundLedger } from './FundLedger'
 import { LateFineLine, LateFines, type LateFineMonth, loadLateFines } from './LateFines'
@@ -123,9 +123,9 @@ function FundForm({ fund, options, busy, error, onSave, onClose }: { fund: Fund 
       <div className="col-span-3! max-md:col-span-1!"><KeeperField people={options.people} value={keeper} onChange={setKeeper}/></div>
       <label className={field.label}>Dùng cho loại chi<select className={choice} value={role} onChange={e => setRole(e.target.value as Role)}>{ROLES.map(([k,, text]) => <option key={k} value={k}>{text}</option>)}</select></label>
       <Money label="Ngân sách mỗi kỳ" hint="Không đặt" value={budget} onChange={setBudget}/>
-      <label className={field.label}>Kỳ cấp<select className={choice} value={period} onChange={e => setPeriod(e.target.value as Period)}>{!period && <option value="">Chưa chọn</option>}{PERIODS.map(([k, text]) => <option key={k} value={k}>{text}</option>)}</select></label>
-      <label className={field.label}>Nguồn tiền<select className={choice} value={source} onChange={e => setSource(e.target.value as Source)}>{!source && <option value="">Chưa chọn</option>}{SOURCES.map(([k, text]) => <option key={k} value={k}>{text}</option>)}</select></label>
-      <label className={field.label}>Dùng cho<select className={choice} value={byTeam ? 'teams' : 'all'} onChange={e => setByTeam(e.target.value === 'teams')}><option value="all">Cả công ty</option><option value="teams">Chọn Team</option></select></label>
+      <label className={field.label}>Kỳ cấp<Select wrapperClassName="w-full" className={choice} value={period} onChange={e => setPeriod(e.target.value as Period)}>{!period && <option value="">Chưa chọn</option>}{PERIODS.map(([k, text]) => <option key={k} value={k}>{text}</option>)}</Select></label>
+      <label className={field.label}>Nguồn tiền<Select wrapperClassName="w-full" className={choice} value={source} onChange={e => setSource(e.target.value as Source)}>{!source && <option value="">Chưa chọn</option>}{SOURCES.map(([k, text]) => <option key={k} value={k}>{text}</option>)}</Select></label>
+      <label className={field.label}>Dùng cho<Select wrapperClassName="w-full" className={choice} value={byTeam ? 'teams' : 'all'} onChange={e => setByTeam(e.target.value === 'teams')}><option value="all">Cả công ty</option><option value="teams">Chọn Team</option></Select></label>
       <Money label="Chi tối đa mỗi lần" hint="Không giới hạn" value={maxSpend} onChange={setMaxSpend}/>
       {byTeam && <div className="col-span-full! flex flex-wrap gap-2" role="group" aria-label="Team được dùng quỹ">{choices.map(x => { const on = teams.includes(x.uuid)
         return <button key={x.uuid} type="button" aria-pressed={on} onClick={() => setTeams(on ? teams.filter(k => k !== x.uuid) : [...teams, x.uuid])}

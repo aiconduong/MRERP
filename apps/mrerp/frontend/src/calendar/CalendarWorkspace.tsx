@@ -124,7 +124,7 @@ export function CalendarWorkspace({ session, onReport }: { session: Session; onR
   const today = new Date()
   const typeRows = [...types.map(t => ({ key: String(t.id), name: t.name, color: t.color })), { key: 'none', name: 'Chưa phân loại', color: NONE_COLOR }]
 
-  return <div className="tw flex h-[calc(100dvh-96px)] min-h-[520px] overflow-hidden rounded-card border border-line bg-surface shadow-card lg:h-[calc(100dvh-112px)]">
+  return <div className="tw flex h-[calc(100dvh-96px)] min-h-[520px] max-md:h-[calc(100dvh-var(--dx-top)-var(--dx-bottom)-40px)] max-md:min-h-[420px] overflow-hidden rounded-card border border-line bg-surface shadow-card md:h-[calc(100dvh-112px)]">
     {/* ── Left column: mini month + Loại lịch filter ── */}
     <aside className="hidden w-[256px] shrink-0 flex-col overflow-y-auto border-r border-line lg:flex" aria-label="Lịch nhỏ và loại lịch">
       <div className="grid gap-2 border-b border-line p-4">

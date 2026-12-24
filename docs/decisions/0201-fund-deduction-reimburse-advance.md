@@ -11,12 +11,12 @@
 
 ## Context
 
-- Sau [ADR-0186](0186-fund-ledger.md) (quỹ có sổ thu chi, được âm) và [ADR-0200](0200-request-kinds-and-limits.md) (loại yêu cầu mới và hạn mức), bước tiếp theo là nối trực tiếp các yêu cầu liên quan tiền vào sổ thu chi quỹ và bổ sung loại `advance` ("Đề nghị tạm ứng").
+- Sau [ADR-0186](0186-fund-ledger.md) (quỹ có sổ thu chi, được âm) và [ADR-0205](0205-request-kinds-and-limits.md) (loại yêu cầu mới và hạn mức), bước tiếp theo là nối trực tiếp các yêu cầu liên quan tiền vào sổ thu chi quỹ và bổ sung loại `advance` ("Đề nghị tạm ứng").
 
 ## Decision
 
 1. **Khoản đã chi và tạm ứng**:
-   - Nhân sự đã tự chi thì chọn "đã chi" (`already_paid`) ngay trong yêu cầu mua, kèm bill mua. Không có loại "Đề nghị duyệt chi" riêng; đường duyệt và hạn mức theo ADR-0200, ở `hr_pay` HCNS trả lại tiền cho người tạo.
+   - Nhân sự đã tự chi thì chọn "đã chi" (`already_paid`) ngay trong yêu cầu mua, kèm bill mua. Không có loại "Đề nghị duyệt chi" riêng; đường duyệt và hạn mức theo ADR-0205, ở `hr_pay` HCNS trả lại tiền cho người tạo.
    - `advance` (`boss`): tệp tùy chọn; không bỏ `boss` theo tiền; người giữ vị trí `director` không được tạo (403).
 2. **Chọn quỹ dùng được (`status = 'active'`, `deleted_at IS NULL`, `keeper_id` = người thao tác)**:
    - Tạo `advance` (chọn "Quỹ nhận"): bắt buộc có quỹ dùng được. Các loại khác không chọn quỹ khi tạo.

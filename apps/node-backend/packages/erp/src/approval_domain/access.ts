@@ -170,7 +170,7 @@ export async function is_ceo_or_admin(employee: Employee): Promise<boolean> {
 
 export type CreatorRole = 'director' | 'hr' | 'lead' | 'staff'
 
-/** ADR-0200: what the creator of a BUY_KINDS request counts as; the first match wins. */
+/** ADR-0205: what the creator of a BUY_KINDS request counts as; the first match wins. */
 export async function creator_role(requester: Employee): Promise<CreatorRole> {
   if ((await position_holders('director')).includes(requester.uuid)) return 'director'
   if (titles_of(requester).includes(HR) || (await position_holders('hr_buyer')).includes(requester.uuid)) return 'hr'
@@ -290,7 +290,7 @@ export async function visible_queryset(user: User): Promise<RequestQuery> {
   for (const position of positions) for (const k of POSITION_KEYS[position] ?? []) keys.add(k)
   for (const [flow, steps] of Object.entries(FLOWS)) {
     if (flow === 'internal') {
-      // ADR-0200: only the chosen approver has a step here, so the other position does not see the request.
+      // ADR-0205: only the chosen approver has a step here, so the other position does not see the request.
       for (const signer of SIGNERS) {
         if (keys.has(SIGNER_STEPS[signer])) scope.push(`(r.kind IN (${FLOW_KINDS[flow].map(k => `'${k}'`).join(', ')}) AND r.signer = '${signer}')`)
       }

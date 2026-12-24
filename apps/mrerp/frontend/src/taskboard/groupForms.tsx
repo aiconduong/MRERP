@@ -1,6 +1,6 @@
 // Nhóm tác vụ dialogs (work.mrecom TaskGroups.jsx): create/edit group, members, types with custom fields.
 import { useState, type FormEvent } from 'react'
-import { Button, toast } from '../ui/kit'
+import { Button, Select, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { errorText, tb, type TypePayload } from './api'
 import { Avatar, EmojiIcon, INP, LABEL_SOFT, Modal, ModalHeader, PRESET_COLORS, PRESET_ICONS, fieldOptions, parseSchema, useConfirm, vnIncludes } from './shared'
@@ -159,9 +159,9 @@ function FieldBuilder({ fields, onChange }: { fields: TbField[]; onChange: (fiel
     {editing === null ? <Button onClick={() => setEditing('new')}>+ Thêm trường dữ liệu</Button> : <div className="grid gap-3 rounded-lg border border-primary p-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <label><span className={LABEL_SOFT}>Tên trường *</span><input className={INP} autoFocus value={field.label} onChange={(e) => setField({ ...field, label: e.target.value })} placeholder="VD: Tên tài khoản..."/></label>
-        <label><span className={LABEL_SOFT}>Kiểu dữ liệu</span><select className={INP} value={field.type} onChange={(e) => setField({ ...field, type: e.target.value as TbField['type'] })}>
+        <label><span className={LABEL_SOFT}>Kiểu dữ liệu</span><Select wrapperClassName="w-full" className={INP} value={field.type} onChange={(e) => setField({ ...field, type: e.target.value as TbField['type'] })}>
           {FIELD_TYPES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select></label>
+        </Select></label>
       </div>
       {field.type === 'select' && <label><span className={LABEL_SOFT}>Các lựa chọn (cách nhau bởi dấu phẩy)</span><input className={INP} value={field.options} onChange={(e) => setField({ ...field, options: e.target.value })} placeholder="TikTok, Facebook, YouTube..."/></label>}
       <label className="flex items-center gap-2 text-sm text-ink"><input type="checkbox" checked={field.required} onChange={(e) => setField({ ...field, required: e.target.checked })}/> Bắt buộc điền</label>
