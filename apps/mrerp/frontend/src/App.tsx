@@ -1,5 +1,5 @@
 import { RequiredPasswordChange } from './components/RequiredPasswordChange'
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import './App.css'
 import { api } from './api'
 import { Login } from './components/Login'
@@ -90,17 +90,15 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
   const titled = !['feed', 'people', 'performance', 'rewards', 'recruitment', 'documents', 'requests', 'payroll', 'mypay'].includes(tab)
   const [navOpen, setNavOpen] = useState(false)
   // User 02/12/2026: the sidebar can fold to an icon rail; a per-viewer convenience kept in this browser only.
-  // User 24/12/2026: the button sits on the menu's edge, and a folded menu opens over the page while the mouse is on it.
+  // User 24/12/2026: the button sits at the vertical middle of the menu edge; the menu folds and unfolds only via the button.
   const [folded, setFolded] = useState(() => { try { return window.localStorage.getItem('erp-sidebar-rail') === '1' } catch { return false } })
-  const [peek, setPeek] = useState(false)
   const [wide, setWide] = useState(() => window.matchMedia('(min-width: 1024px)').matches)
-  const peekTimer = useRef(0)
-  const rail = wide && folded && !peek
-  const toggleRail = () => { setPeek(false); setFolded(v => { try { window.localStorage.setItem('erp-sidebar-rail', v ? '0' : '1') } catch { /* this page only */ } return !v }) }
+  const rail = wide && folded
+  const toggleRail = () => { setFolded(v => { try { window.localStorage.setItem('erp-sidebar-rail', v ? '0' : '1') } catch { /* this page only */ } return !v }) }
   useEffect(() => {
     const query = window.matchMedia('(min-width: 1024px)'), change = () => { setWide(query.matches); setNavOpen(false) }
     query.addEventListener('change', change)
-    return () => { query.removeEventListener('change', change); window.clearTimeout(peekTimer.current) }
+    return () => query.removeEventListener('change', change)
   }, [])
   useEffect(() => {
     if (!navOpen) return
@@ -130,9 +128,9 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
   return <div className={`dx-app app-shell--${tab} ${session.view_as ? 'app-shell--view-as' : ''} ${rail ? 'dx-rail' : ''}`} aria-busy={switchingPersona}>
     {winter}
     <ViewAsBanner session={session}/>
-    <aside id="erp-sidebar" onPointerEnter={(event) => { if (wide && folded && event.pointerType === 'mouse') peekTimer.current = window.setTimeout(() => setPeek(true), 180) }} onPointerLeave={() => { window.clearTimeout(peekTimer.current); setPeek(false) }}
-      className={`dx-sidebar fixed z-[70] flex flex-col border border-line bg-surface shadow-card transition-[width,transform] duration-200 max-lg:inset-x-0 max-lg:bottom-0 max-lg:max-h-[85dvh] max-lg:rounded-t-2xl max-lg:pb-[env(safe-area-inset-bottom)] lg:inset-y-3 lg:left-3 lg:rounded-card ${rail ? 'lg:w-[56px]' : 'lg:w-[242px]'} ${peek ? 'lg:shadow-xl' : ''} ${navOpen ? '' : 'max-lg:invisible max-lg:translate-y-full'}`} inert={switchingPersona}>
-      <button type="button" aria-label={folded ? 'Mở rộng menu' : 'Thu gọn menu'} title={folded ? 'Giữ menu mở' : 'Thu gọn menu'} aria-expanded={!folded} aria-controls="erp-sidebar" onClick={toggleRail} className="absolute top-3.5 -right-3 z-10 hidden size-7 cursor-pointer place-items-center rounded-full! border border-line bg-surface p-0 text-ink-2 shadow-card hover:bg-ink hover:text-surface lg:grid"><AppIcon name={folded ? 'chevronRight' : 'chevronLeft'} size={14}/></button>
+    <aside id="erp-sidebar"
+      className={`dx-sidebar fixed z-[70] flex flex-col border border-line bg-surface shadow-card transition-[width,transform] duration-200 max-lg:inset-x-0 max-lg:bottom-0 max-lg:max-h-[85dvh] max-lg:rounded-t-2xl max-lg:pb-[env(safe-area-inset-bottom)] lg:inset-y-3 lg:left-3 lg:rounded-card ${rail ? 'lg:w-[56px]' : 'lg:w-[242px]'} ${navOpen ? '' : 'max-lg:invisible max-lg:translate-y-full'}`} inert={switchingPersona}>
+      <button type="button" aria-label={folded ? 'Mở rộng menu' : 'Thu gọn menu'} title={folded ? 'Mở rộng menu' : 'Thu gọn menu'} aria-expanded={!folded} aria-controls="erp-sidebar" onClick={toggleRail} className="absolute top-1/2 -right-3 z-10 hidden size-7 -translate-y-1/2 cursor-pointer place-items-center rounded-full! border border-line bg-surface p-0 text-ink-2 shadow-card hover:bg-ink hover:text-surface lg:grid"><AppIcon name={folded ? 'chevronRight' : 'chevronLeft'} size={14}/></button>
       <div className={`dx-logo flex h-14 shrink-0 items-center border-b border-border-color ${rail ? 'justify-center px-1' : 'px-3'}`}>
         <ProductSwitcher assets={!!session.product_entitlements?.includes('assetcontrol')} kanban={!!session.product_entitlements?.includes('kanban')} onHome={() => go('feed')}/>
         <button type="button" aria-label="Đóng menu" onClick={() => setNavOpen(false)} className="ml-2 grid size-11 shrink-0 place-items-center rounded-full border-0 bg-surface-2 text-ink lg:hidden"><AppIcon name="close" size={18}/></button>
