@@ -63,6 +63,7 @@ export type TbTask = {
 
 export type TbAttachment = {
   id: string
+  kind?: 'file' | 'doc' | 'link'
   original_name: string
   file_size?: number | null
   mime_type?: string | null

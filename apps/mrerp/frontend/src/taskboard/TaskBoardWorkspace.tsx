@@ -4,7 +4,7 @@ import type { Session } from '../types'
 import { AppIcon } from '../components/AppIcon'
 import { Button, EmptyState, SearchField, Select, Spinner, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
-import { errorText, tb } from './api'
+import { errorText, tb, uploadAll } from './api'
 import { KanbanBoard } from './board'
 import { GroupFormModal, MembersModal, TypesModal } from './groupForms'
 import {
@@ -137,12 +137,13 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
   const refresh = () => { void loadTasks(); loadGroups(); if (groupId) void loadGroup(groupId) }
 
   const createTask = async (form: TaskForm, assignees: PickedAssignee[]) => {
-    await tb.createTask({
+    const made = await tb.createTask({
       title: form.title, description: form.description || null, priority: form.priority, due_date: form.due_date || null,
       group_id: form.group_id || null, type_id: form.type_id || null, custom_fields: form.custom_fields,
-      assignee_ids: assignees.map((a) => a.user_id).filter((id) => id !== me), steps: form.steps,
+      assignee_ids: assignees.map((a) => a.user_id).filter((id) => id !== me), steps: form.steps, attachments_add: form.attachments_add,
     })
-    toast('Đã tạo task!')
+    const failed = await uploadAll(made.id, form.files ?? [])
+    if (failed.length) toast(`Chưa tải được: ${failed.join(', ')}`, 'danger'); else toast('Đã tạo task')
     refresh()
   }
   const move = async (task: TbTask, next: TbStatus) => {
