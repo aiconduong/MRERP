@@ -41,9 +41,14 @@ for (const role of ['own','ceo','backoffice'] as const) {
       await page.goto(path)
       await expect.poll(()=>new URL(page.url()).searchParams.get('team')).toBe(selected)
       await expect(page.getByRole('button',{name:'BackOffice',exact:true})).toHaveCount(0)
-      await expect(page.getByRole('option',{name:'BackOffice',exact:true})).toHaveCount(0)
       await expect(page.getByRole('button',{name:'Trend',exact:true})).toHaveCount(0)
+      if (path === '/crm/orders') {
+        await page.getByRole('combobox',{name:'Team',exact:true}).click()
+        await expect(page.getByRole('listbox')).toBeVisible()
+      }
+      await expect(page.getByRole('option',{name:'BackOffice',exact:true})).toHaveCount(0)
       await expect(page.getByRole('option',{name:'Trend',exact:true})).toHaveCount(0)
+      if (path === '/crm/orders') await page.keyboard.press('Escape')
     }
     await page.goto('/crm/reports?team=')
     await expect(page.getByText('Chọn Team', {exact:false}).last()).toBeVisible()

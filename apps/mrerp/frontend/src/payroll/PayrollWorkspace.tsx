@@ -128,7 +128,7 @@ function PaymentMethodCell({
   }
 
   return (
-    <select
+    <Select
       aria-label={`Hình thức ${name}`}
       disabled={saving}
       value={value}
@@ -146,7 +146,7 @@ function PaymentMethodCell({
     >
       <option value="transfer">Chuyển khoản</option>
       <option value="cash">Tiền mặt</option>
-    </select>
+    </Select>
   )
 }
 

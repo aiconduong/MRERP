@@ -1,6 +1,7 @@
 import {currentMonthAllowed} from './current-month'
 import { useEffect, useState } from 'react'
 import { request } from '../api'
+import { Select } from '../ui/kit'
 import './facebook-source.css'
 
 type Account = { id: string; name: string; currency: string; timezone: string; today: string; default_from: string; default_to: string }
@@ -86,7 +87,7 @@ export function FacebookSource() {
     
     {error && <div role="alert" className="crm-error"><p>{error}</p><button onClick={() => { setError(''); setRevision(v => v + 1) }}>Tải lại</button></div>}
     <form className="fb-source-filters" onSubmit={collect}>
-      <label>Tài khoản quảng cáo<select required value={accountId} onChange={e => { const a = accounts.find(x => x.id === e.target.value); setAccountId(e.target.value); setFrom(a?.default_from || ''); setTo(a?.default_to || '') }}><option value="">Chọn tài khoản</option>{accounts.map(a => <option value={a.id} key={a.id}>{a.name} · {a.id.replace('act_', '')} · {a.currency}</option>)}</select></label>
+      <label>Tài khoản quảng cáo<Select wrapperClassName="w-full" required value={accountId} onChange={e => { const a = accounts.find(x => x.id === e.target.value); setAccountId(e.target.value); setFrom(a?.default_from || ''); setTo(a?.default_to || '') }}><option value="">Chọn tài khoản</option>{accounts.map(a => <option value={a.id} key={a.id}>{a.name} · {a.id.replace('act_', '')} · {a.currency}</option>)}</Select></label>
       <label>Từ ngày<input type="date" required value={from} max={to || account?.today} onChange={e => setFrom(e.target.value)}/></label>
       <label>Đến ngày<input type="date" required value={to} min={from} max={account?.today} onChange={e => setTo(e.target.value)}/></label>
       <button className="crm-primary" disabled={!account || !configured || busy || active(run) || !currentMonthAllowed(from,to)}>Lấy dữ liệu</button>{from && to && !currentMonthAllowed(from,to) && <span>Chỉ cập nhật tháng hiện tại</span>}

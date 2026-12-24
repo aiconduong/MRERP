@@ -7,7 +7,7 @@ type IconName = Parameters<typeof AppIcon>[0]['name']
 import { MARKET_LABELS } from '../components/PlatformIcons'
 import { initials, inTeam, matches, placesOf, titleOf } from './presentation'
 import { alert, btn, card, cx, field } from '../ui/tw'
-import { Avatar } from '../ui/kit'
+import { Avatar, Select } from '../ui/kit'
 import './orgchart.css'
 
 // User 09/12/2026 (ADR-0147): Sơ đồ tổ chức rebuilt.
@@ -487,7 +487,7 @@ function TeamSettings({ team, canManage, teams, employees, leaders, onClose, onT
         </div>
         <div className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
           <label className={field.label}>Nhóm trên sơ đồ<input className={cx(field.input, 'h-8')} list="oc-groups" placeholder="Để trống = tên Team" value={form.group_name} onChange={(event) => setForm({ ...form, group_name: event.target.value })}/><datalist id="oc-groups">{groups.map((item) => <option key={item} value={item}/>)}</datalist></label>
-          <label className={field.label}>Chia khối<select className={cx(field.select, 'h-8')} value={form.block_split} onChange={(event) => setForm({ ...form, block_split: event.target.value as Team['block_split'] & string })}>{Object.entries(SPLITS).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}</select></label>
+          <label className={field.label}>Chia khối<Select className={cx(field.select, 'h-8')} value={form.block_split} onChange={(event) => setForm({ ...form, block_split: event.target.value as Team['block_split'] & string })}>{Object.entries(SPLITS).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}</Select></label>
         </div>
         <small className="text-xs text-ink-3">Team cùng Nhóm hiện chung một nhánh.</small>
         <button type="button" className={cx(btn.sm, 'justify-self-start')} disabled={busy !== '' || !changed || !form.code.trim() || !form.name.trim()} onClick={() => void run('save', async () => { await api.updateTeam(team.uuid, form); await onTeamChanged() })}>{busy === 'save' ? 'Đang lưu…' : 'Lưu'}</button>
@@ -500,11 +500,11 @@ function TeamSettings({ team, canManage, teams, employees, leaders, onClose, onT
           {list.map((employee) => <li key={employee.uuid} className="flex items-center gap-2 px-1.5 py-1">
             <Avatar name={initials(employee)} seed={employee.employee_code} size={22}/>
             <span className="grid min-w-0 flex-1 leading-tight"><span className="truncate text-[13px] text-ink">{nameOf(employee)}</span><small className="truncate text-[11px] text-ink-3">{titleOf(employee) || 'Chưa có vị trí'}</small></span>
-            <select aria-label={`Khối của ${nameOf(employee)}`} className={cx(field.select, 'h-7 w-40 text-[12.5px]', !auto(employee) && !placed(employee) && 'border-warning!')} value={placed(employee)} disabled={busy !== ''}
+            <Select aria-label={`Khối của ${nameOf(employee)}`} className={cx(field.select, 'h-7 w-40 text-[12.5px]', !auto(employee) && !placed(employee) && 'border-warning!')} value={placed(employee)} disabled={busy !== ''}
               onChange={(event) => { const value = event.target.value; void run(`block-${employee.uuid}`, async () => { await api.setTeamBlock(team.uuid, employee.uuid, value); setBlocks((current) => ({ ...current, [employee.uuid]: value })); await onTeamChanged() }) }}>
               <option value="">{auto(employee) ? `Tự động (${label(auto(employee))})` : 'Chưa chọn'}</option>
               {options.map(([value, text]) => <option key={value} value={value}>{team.name} {text}</option>)}
-            </select>
+            </Select>
           </li>)}
           {!list.length && <li className="px-1.5 py-1 text-xs text-ink-3">Team chưa có ai.</li>}
         </ul>
@@ -513,7 +513,7 @@ function TeamSettings({ team, canManage, teams, employees, leaders, onClose, onT
       {canManage && <div className={section}>
         <span className="text-[13px] font-medium text-ink">Leader</span>
         <span className="flex flex-wrap gap-1.5">{leaders.length === 0 ? <em className="text-[13px] text-ink-3">Chưa có Leader</em> : leaders.map((link) => <span key={link.uuid} className="inline-flex items-center gap-1 rounded bg-primary-transparent py-0.5 pr-1 pl-2 text-xs font-medium text-primary">{link.leader_name || link.leader_code}<button type="button" className="grid size-4 cursor-pointer place-items-center rounded-full! hover:bg-primary/15" aria-label={`Gỡ ${link.leader_name || link.leader_code}`} disabled={busy !== ''} onClick={() => void run(`remove-${link.leader}`, async () => { await api.removeLeader(team.uuid, link.leader); await onLeadersChanged() })}><AppIcon name="close" size={12}/></button></span>)}</span>
-        <span className="flex flex-wrap gap-2"><select className={cx(field.select, 'h-8 min-w-40 flex-1 text-[13px]')} aria-label={`Chọn Leader cho ${team.name}`} value={leader} onChange={(event) => setLeader(event.target.value)}><option value="">Chọn nhân sự cấp Leader</option>{candidates.map((item) => <option key={item.uuid} value={item.uuid}>{nameOf(item)}</option>)}</select><button type="button" className={btn.sm} disabled={busy !== '' || !leader} onClick={() => void run('add', async () => { await api.addLeader(team.uuid, leader); setLeader(''); await onLeadersChanged() })}>Gán Leader</button></span>
+        <span className="flex flex-wrap gap-2"><Select wrapperClassName="min-w-40 flex-1" className={cx(field.select, 'h-8 text-[13px]')} aria-label={`Chọn Leader cho ${team.name}`} value={leader} onChange={(event) => setLeader(event.target.value)}><option value="">Chọn nhân sự cấp Leader</option>{candidates.map((item) => <option key={item.uuid} value={item.uuid}>{nameOf(item)}</option>)}</Select><button type="button" className={btn.sm} disabled={busy !== '' || !leader} onClick={() => void run('add', async () => { await api.addLeader(team.uuid, leader); setLeader(''); await onLeadersChanged() })}>Gán Leader</button></span>
       </div>}
 
       {canManage && <div className="flex items-center justify-between gap-2 border-t border-line pt-3.5">

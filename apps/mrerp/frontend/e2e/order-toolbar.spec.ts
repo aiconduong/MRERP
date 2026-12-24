@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 test('Compact order filters preserve filtering, review and export',async({page})=>{
   await page.route('**/api/v1/crm/**',route=>{
     if(route.request().url().includes('/context/')) return route.fulfill({json:{role:'ceo',teams:[{uuid:'t',code:'EDU',name:'EDU'}],employees:[]}})
@@ -16,7 +17,7 @@ test('Compact order filters preserve filtering, review and export',async({page})
   await expect(list.getByText('Chưa có dữ liệu giao hàng',{exact:true})).toHaveCount(0)
   await page.screenshot({path:'test-results/order-toolbar-desktop.png',fullPage:true})
   await page.getByRole('button',{name:'Bộ lọc',exact:true}).click()
-  await page.getByRole('combobox',{name:'Giao hàng',exact:true}).selectOption('Chưa có dữ liệu giao hàng')
+  await pickOption(page, 'Giao hàng', 'Chưa có dữ liệu giao hàng')
   await expect(page.getByRole('button',{name:'Bộ lọc (1)',exact:true})).toBeVisible()
   await page.getByText('•••',{exact:true}).click()
   await expect(page.getByRole('link',{name:'Xuất Excel'})).toHaveAttribute('href',/status=/)

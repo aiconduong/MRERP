@@ -12,7 +12,7 @@
 .crm-app .crm-sales-filters details label{margin-top:12px}.crm-app .crm-sales-filters summary{font-size:12px}
 .crm-app .crm-sales-filter-actions{display:flex;gap:8px;position:sticky;bottom:-14px;background:var(--color-surface);padding:12px 0 0}.crm-app .crm-sales-filter-actions button{flex:1;padding:9px 6px;font-size:12px}
 .crm-app .crm-sales-result{min-width:0}.crm-app .crm-sales-result-heading{display:flex;justify-content:space-between;gap:14px;align-items:center;margin-bottom:14px}
-.crm-app .crm-sales-result-heading h2{font:600 15px/1.4 var(--font);margin:0;color:var(--color-ink)}.crm-app .crm-sales-result-heading p{font-size:12px;color:var(--color-ink-3);margin:5px 0 0;font-variant-numeric:tabular-nums}.crm-app .crm-sales-result-heading select{width:130px;height:36px}
+.crm-app .crm-sales-result-heading h2{font:600 15px/1.4 var(--font);margin:0;color:var(--color-ink)}.crm-app .crm-sales-result-heading p{font-size:12px;color:var(--color-ink-3);margin:5px 0 0;font-variant-numeric:tabular-nums}.crm-app .crm-sales-result-heading select,.crm-app .crm-sales-result-heading [role="combobox"]{width:130px;height:36px}
 .crm-app .crm-sales-ledger{height:calc(100dvh - 250px);min-height:280px;scrollbar-color:var(--color-line-2) transparent;scrollbar-width:thin;border-color:var(--color-line);border-radius:12px;box-shadow:var(--shadow-card)}
 .crm-app .crm-sales-ledger table{border-collapse:separate;border-spacing:0;min-width:740px;table-layout:fixed;font-variant-numeric:tabular-nums}
 .crm-app .crm-sales-ledger th,.crm-app .crm-sales-ledger td{padding:10px 10px;border-right:1px solid var(--color-line);background:var(--color-surface);color:var(--color-ink);font-size:12px}
@@ -29,7 +29,7 @@
 .crm-app .crm-sales-ledger .order-link{white-space:normal;overflow-wrap:anywhere;font-size:12px;color:var(--ink)}
 .crm-app .crm-sales-ledger th small{display:block;font-weight:400;font-size:11px;color:var(--color-ink-3);margin-top:3px}
 .crm-app .crm-sales-pagination{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center;margin:14px 0;font-size:12px}
-.crm-app .crm-sales-pagination label,.crm-app .crm-sales-pagination>div{display:flex;align-items:center;gap:8px}.crm-app .crm-sales-pagination select{width:65px;height:34px}.crm-app .crm-sales-pagination button{font-size:12px}
+.crm-app .crm-sales-pagination label,.crm-app .crm-sales-pagination>div{display:flex;align-items:center;gap:8px}.crm-app .crm-sales-pagination select,.crm-app .crm-sales-pagination [role="combobox"]{width:65px;height:34px}.crm-app .crm-sales-pagination button{font-size:12px}
 @media(max-width:900px){.crm-app .crm-sales-layout,.crm-app .crm-sales-layout.crm-sales-collapsed{grid-template-columns:minmax(0,1fr);gap:16px}.crm-app .crm-sales-collapsed .crm-sales-filter-heading{justify-content:flex-start}.crm-app .crm-sales-filters form{max-height:none;overflow:visible;grid-template-columns:repeat(2,minmax(0,1fr))}.crm-app .crm-sales-source,.crm-app .crm-sales-presets,.crm-app .crm-sales-filters details,.crm-app .crm-sales-filter-actions{grid-column:1/-1}.crm-app .crm-sales-filter-actions{position:static}.crm-app .crm-sales-result-heading{align-items:start;flex-wrap:wrap}.crm-app .crm-sales-ledger{max-height:60dvh}.crm-app .crm-sales-ledger .crm-sales-index,.crm-app .crm-sales-ledger .crm-sales-identity,.crm-app .crm-sales-ledger .crm-sales-total .crm-sales-total-label{left:auto}}
 
 [data-theme=dark] .crm-app .crm-sales-ledger thead th{color:var(--color-ink-2)!important}

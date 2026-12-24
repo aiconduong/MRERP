@@ -41,7 +41,7 @@ for (const [name, device] of [['iPhone 13', devices['iPhone 13']], ['Pixel 7', d
     await expect(bar.getByRole('button', { name: 'Mở menu' })).toHaveClass(/text-primary/)
     // Tin nhắn: the list keeps the bar; a conversation hides the bar and the top bar; Back closes it
     await bar.getByRole('button', { name: 'Tin nhắn' }).click()
-    await page.getByRole('button', { name: /Demo Hai/ }).click()
+    await page.getByRole('button', { name: /^(?!Tùy chọn).*Demo Hai/ }).click()
     await expect(page.getByRole('log')).toBeVisible()
     await expect(bar).toBeHidden(); await expect(page.locator('.dx-topbar')).toBeHidden()
     const field = (await page.getByLabel('Soạn tin nhắn').boundingBox())!
