@@ -6,7 +6,7 @@
 - Related source of truth: `apps/node-backend/packages/erp/src/rewards_domain/funds.ts`, [identity-and-authorization.md](../architecture/identity-and-authorization.md)
 - Related open decision: `Không có`
 - Supersedes: `Không có`
-- Superseded by: `[ADR-0186](0186-fund-ledger.md) (một phần: sổ thu chi, số âm, quyền xem của người giữ quỹ và vị trí Sếp duyệt)`
+- Superseded by: `[ADR-0186](0186-fund-ledger.md) (một phần: sổ thu chi, số âm, quyền xem của người giữ quỹ và vị trí Sếp duyệt); thay một phần bởi [ADR-0202](0202-fund-roles-and-director-rights.md) (chỉ Sếp duyệt thay đổi quỹ)`
 - Status rationale: `Người dùng 19/12/2026: "làm cái tính năng thêm sửa xóa quỹ trong phần đổi thưởng, chỉ team backoffice ( HR + leader + kế toán nhìn thấy ) + CEO nhìn thấy … tạo mẫu sẵn cái quỹ trà sữa + hình ảnh minh họa trà sữa thật"; duyệt mockup cùng ngày ("Duyệt, làm thật").`
 
 ## Context

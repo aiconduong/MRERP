@@ -4,7 +4,7 @@
 import type { App } from '@mrerp/core'
 import {
   ApprovalsRoot, ArchiveView, ArchiveZipView, CategoriesView, CategoryDetailView, DelegationView, FileDownloadView, FilePreviewView, FormOptionsView,
-  OfficialRequestAddQuote, OfficialRequestCancel, OfficialRequestDecide, OfficialRequestDetail, OfficialRequestList, OfficialRequestRemove,
+  OfficialRequestAddQuote, OfficialRequestAdvance, OfficialRequestCancel, OfficialRequestDecide, OfficialRequestDetail, OfficialRequestList, OfficialRequestRemove,
   OfficialRequestRemoveQuote, OfficialRequestResubmit, PositionsView, ResourceTypeDetailView, ResourceTypesView,
 } from './views.js'
 
@@ -25,6 +25,7 @@ export function register(app: App): void {
   // *router.urls
   app.mount(PREFIX + 'requests/', OfficialRequestList)
   app.mount(PREFIX + 'requests/<pk>/', OfficialRequestDetail)
+  app.mount(PREFIX + 'requests/<pk>/advance/', OfficialRequestAdvance)
   app.mount(PREFIX + 'requests/<pk>/cancel/', OfficialRequestCancel)
   app.mount(PREFIX + 'requests/<pk>/decide/', OfficialRequestDecide)
   app.mount(PREFIX + 'requests/<pk>/delete/', OfficialRequestRemove)
