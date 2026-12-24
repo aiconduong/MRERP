@@ -86,7 +86,7 @@ test('the menu folds via its middle-edge button and stays folded under the mouse
   await page.getByRole('button', { name: 'Mở rộng menu', exact: true }).click(); await page.mouse.move(800, 600); await page.waitForTimeout(400); expect(await width()).toBe(242)
 })
 
-for (const width of [360, 390, 768]) test(`the phone bar and the menu sheet (${width}px)`, async ({ page }) => {
+for (const width of [360, 390, 600]) test(`the phone bar and the menu sheet (${width}px)`, async ({ page }) => {
   await open(page, width); await page.goto('/?workspace=taskboard'); const bar = page.getByRole('navigation', { name: 'Mở nhanh' }), menu = page.locator('#erp-sidebar'), title = page.locator('header h1')
   await expect(bar.getByRole('button', { name: 'Task' })).toHaveAttribute('aria-current', 'page'); await expect(menu).toBeHidden()
   await bar.getByRole('button', { name: 'Mở menu' }).click(); await expect(menu).toBeInViewport({ ratio: 1 }); await page.keyboard.press('Escape'); await expect(menu).toBeHidden()
