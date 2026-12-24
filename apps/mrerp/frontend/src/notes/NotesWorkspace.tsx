@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { Session } from '../types'
-import { Button, toast } from '../ui/kit'
+import { Button, Select, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { errorText } from '../taskboard/api'
 import { INP, Modal, ModalHeader, useConfirm, vnIncludes } from '../taskboard/shared'
@@ -232,11 +232,11 @@ function NoteDetailPanel({ note, folders, people, onUpdate, onDelete }: { note: 
   return <div className="flex min-h-0 flex-1 flex-col" style={{ backgroundColor: color }}>
     {/* Meta bar */}
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-black/10 bg-white/40 px-4 py-2">
-      <select aria-label="Thư mục" value={folder} disabled={!canEdit} onChange={(e) => { setFolder(e.target.value); setDirty(true) }}
-        className="max-w-[160px] rounded-lg! border border-black/10! bg-white/70 px-2 py-1.5 text-xs text-ink-2 outline-none!">
+      <Select aria-label="Thư mục" value={folder} disabled={!canEdit} onChange={(e) => { setFolder(e.target.value); setDirty(true) }}
+        wrapperClassName="max-w-[160px]" className="h-7 rounded-lg! border-black/10! bg-white/70 px-2 py-1 text-xs! text-ink-2">
         <option value="">📁 Thư mục</option>
         {folders.map((f) => <option key={f.id} value={f.id}>{f.icon} {f.name}</option>)}
-      </select>
+      </Select>
       {canEdit && <div className="relative" onMouseLeave={() => setColorOpen(false)}>
         <button type="button" title="Màu nền" aria-label="Màu nền" onClick={() => setColorOpen((o) => !o)} onMouseEnter={() => setColorOpen(true)} className="flex cursor-pointer items-center gap-1 rounded-lg p-1.5 transition hover:bg-black/10">
           <span className="size-4 rounded-full border border-line" style={{ backgroundColor: color }}/>
@@ -423,7 +423,7 @@ export function NotesWorkspace({ session }: { session: Session }) {
     {list.length === 0 ? <p className="px-2 py-1 text-[11px] text-ink-3">Chưa có thư mục</p> : list.map(folderItem)}
   </>
 
-  return <div className="tw relative flex h-[calc(100dvh-96px)] min-h-[520px] overflow-hidden rounded-card border border-line bg-surface shadow-card lg:h-[calc(100dvh-112px)]">
+  return <div className="tw relative flex h-[calc(100dvh-96px)] min-h-[520px] max-md:h-[calc(100dvh-var(--dx-top)-var(--dx-bottom)-40px)] max-md:min-h-[420px] overflow-hidden rounded-card border border-line bg-surface shadow-card md:h-[calc(100dvh-112px)]">
     <style>{EDITOR_STYLES}</style>
     {col1Open && <div className="absolute inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setCol1Open(false)}/>}
 

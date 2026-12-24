@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 import {execFileSync} from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -33,8 +34,8 @@ test('HR thay ảnh tháng cũ; file hết hạn giữ công và lịch sử, St
  const legacy=await page.request.post('/api/v1/leave/team-boards/upload-preview/',{headers,multipart:{team_uuid:team,month:'2026-10',title:'Ảnh bảng công tháng cũ',file:{name:'bang-cong-thang-cu.png',mimeType:'image/png',buffer:image}}})
  expect(legacy.status()).toBe(201);const original=await legacy.json()
  const posted=await page.request.post(`/api/v1/leave/team-boards/${original.uuid}/publish/`,{headers,data:{}});expect(posted.status()).toBe(200);const postedOriginal=await posted.json()
- const open=async(month='2026-10')=>{await page.getByRole('button',{name:'Nghỉ & Công',exact:true}).click();await page.getByRole('button',{name:'Bảng công',exact:true}).click();await page.getByLabel('Tháng bảng công Team').fill(month);await page.getByLabel('Kỳ xem bảng công').selectOption('month')}
- await open();await page.getByLabel('Team bảng công').selectOption({label:'Alpha'});await expect(page.getByRole('button',{name:'Thay ảnh',exact:true})).toBeVisible();await decodeShownImage();await capture('legacy-month')
+ const open=async(month='2026-10')=>{await page.getByRole('button',{name:'Nghỉ & Công',exact:true}).click();await page.getByRole('button',{name:'Bảng công',exact:true}).click();await page.getByLabel('Tháng bảng công Team').fill(month);await pickOption(page, 'Kỳ xem bảng công', /^Cả tháng/)}
+ await open();await pickOption(page, 'Team bảng công', 'Alpha');await expect(page.getByRole('button',{name:'Thay ảnh',exact:true})).toBeVisible();await decodeShownImage();await capture('legacy-month')
  await page.getByRole('button',{name:'Thay ảnh',exact:true}).click();await expect(page.getByLabel('Team đăng bảng công')).toHaveCount(0);await expect(page.getByLabel('File bảng công')).toHaveAttribute('accept','.png,.jpg,.jpeg')
  await page.getByLabel('File bảng công').setInputFiles({name:'bang-cong-da-sua.png',mimeType:'image/png',buffer:image});await page.getByRole('button',{name:'Xem trước',exact:true}).click();await expect(page.getByRole('heading',{name:'Kiểm tra ảnh mới',exact:true})).toBeVisible();await decodeShownImage();await capture('legacy-replacement-preview')
  await page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();await expect(page.locator('.unified-notice')).toContainText('Đã thay ảnh bảng công');await expect(page.getByRole('button',{name:'Thay ảnh',exact:true})).toBeVisible()
@@ -50,7 +51,7 @@ test('HR thay ảnh tháng cũ; file hết hạn giữ công và lịch sử, St
  expect(septPublished.status(),await septPublished.text()).toBe(200)
  const monthly=await(await page.request.get(`/api/v1/leave/team-boards/?team_uuid=${team}&month=2026-09&period=month`)).json()
  execFileSync(python,[path.join(root,'apps/mrerp/frontend/e2e/fixtures/expire_attendance_sources.py'),original.uuid,versions[0].uuid,monthly[0].uuid],{cwd:root,env})
- await page.reload();await open();await page.getByLabel('Team bảng công').selectOption({label:'Alpha'});await expect(page.getByRole('button',{name:'Thay ảnh',exact:true})).toBeVisible();await expect(page.getByRole('link',{name:'Tải ảnh gốc',exact:true})).toHaveCount(0);await expect(page.locator('.unified-input-note')).toContainText('File gốc đã hết thời gian lưu 3 tháng.');await expect(page.locator('.team-board-image img')).toHaveCount(0);await capture('expired-image')
+ await page.reload();await open();await pickOption(page, 'Team bảng công', 'Alpha');await expect(page.getByRole('button',{name:'Thay ảnh',exact:true})).toBeVisible();await expect(page.getByRole('link',{name:'Tải ảnh gốc',exact:true})).toHaveCount(0);await expect(page.locator('.unified-input-note')).toContainText('File gốc đã hết thời gian lưu 3 tháng.');await expect(page.locator('.team-board-image img')).toHaveCount(0);await capture('expired-image')
  await open('2026-09');const hrMonth=page.getByRole('region',{name:'Tổng hợp công HR'});await expect(hrMonth).toContainText('Nguyễn Minh Anh');await expect(hrMonth.getByRole('row').filter({hasText:'Nguyễn Minh Anh'})).toContainText('0,5');await expect(page.getByRole('button',{name:'Xem file HR',exact:true})).toHaveCount(0);await capture('expired-month')
  expect((await page.request.get(monthly[0].download_url)).status()).toBe(410)
  for(const user of ['leader.demo','staff.demo']){await page.getByLabel('Xem theo vai trò debug').selectOption(user);await expect(page.getByLabel('Xem theo vai trò debug')).toBeEnabled();await open();await expect(page.locator('.unified-input-note')).toContainText('File gốc đã hết thời gian lưu 3 tháng.');await expect(page.getByRole('button',{name:'Thay ảnh',exact:true})).toHaveCount(0)}

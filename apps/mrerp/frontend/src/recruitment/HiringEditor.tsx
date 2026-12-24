@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, request } from "../api";
 import { AppIcon } from "../components/AppIcon";
 import type { HiringRequest } from "../types";
-import { Button, Notice, control, surface } from "../ui/kit";
+import { Button, Notice, Select, control, surface } from "../ui/kit";
 import { cx } from "../ui/tw";
 
 const empty = {
@@ -88,8 +88,8 @@ export function HiringEditor({
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_120px]">
         <label className={cx(label, "sm:col-span-2")}>
           Team
-          <select
-            className={cx(control, "cursor-pointer")}
+          <Select
+            wrapperClassName="w-full"
             required
             disabled={!!id || teams.length === 1}
             value={team}
@@ -100,16 +100,16 @@ export function HiringEditor({
                 {t.name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className={label}>Vị trí
           {typing ? <input className={control} required maxLength={160} disabled={busy} placeholder="Tên vị trí" value={form.title} onChange={e => setForm({ ...form, jd_document: '', title: e.target.value })} />
-          : <select className={cx(control, "cursor-pointer")} required disabled={busy || loadingPositions} value={form.jd_document ?? ''} onChange={e => { if (e.target.value === '__own') { setOwn(true); setForm({ ...form, jd_document: '', title: '' }); return } const jd = positions.find(p => p.uuid === e.target.value); setForm({ ...form, jd_document: e.target.value, title: jd?.title ?? '' }); }}>
+          : <Select wrapperClassName="w-full" required disabled={busy || loadingPositions} value={form.jd_document ?? ''} onChange={e => { if (e.target.value === '__own') { setOwn(true); setForm({ ...form, jd_document: '', title: '' }); return } const jd = positions.find(p => p.uuid === e.target.value); setForm({ ...form, jd_document: e.target.value, title: jd?.title ?? '' }); }}>
             <option value="">{loadingPositions ? 'Đang tải JD…' : item && !form.jd_document ? item.title : 'Chọn vị trí'}</option>
             {form.jd_document && !selectedJD && <option value={form.jd_document}>{form.title} · JD cần kiểm tra</option>}
             {positions.map(p => <option key={p.uuid} value={p.uuid}>{p.title}</option>)}
             {!loadingPositions && <option value="__own">Vị trí khác (chưa có JD)</option>}
-          </select>}
+          </Select>}
         </label>
         <label className={label}>
           Số lượng

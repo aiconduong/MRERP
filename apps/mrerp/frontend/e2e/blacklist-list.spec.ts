@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 
 test('Blacklist shows blocked numbers, clear actions and keeps version checks', async ({page,context}) => {
  let version=3
@@ -39,14 +40,14 @@ test('Blacklist shows blocked numbers, clear actions and keeps version checks', 
  await page.getByRole('button',{name:'Bỏ chặn 639000000001',exact:true}).click()
  await page.getByRole('button',{name:'Xác nhận',exact:true}).click()
  await expect(page.getByText('1 số đang chặn')).toBeVisible()
- await page.getByRole('combobox',{name:'Trạng thái blacklist'}).selectOption('unblocked')
+ await pickOption(page, 'Trạng thái blacklist', 'Đã bỏ chặn')
  await expect(page.getByText('2 số đã bỏ chặn')).toBeVisible()
  await page.getByRole('searchbox',{name:'Tìm SĐT trong blacklist'}).fill('639000000001')
  await expect(page.getByText('1 số đã bỏ chặn')).toBeVisible()
  await page.getByRole('searchbox',{name:'Tìm SĐT trong blacklist'}).fill('notfound')
  await expect(page.getByText('Không tìm thấy số này.')).toBeVisible()
  await page.getByRole('searchbox',{name:'Tìm SĐT trong blacklist'}).fill('')
- await page.getByRole('combobox',{name:'Trạng thái blacklist'}).selectOption('blocked')
+ await pickOption(page, 'Trạng thái blacklist', 'Đang chặn')
  await page.getByRole('button',{name:'Thêm số',exact:true}).click()
  await page.getByLabel('Số điện thoại',{exact:true}).fill('abc')
  await page.getByRole('button',{name:'Kiểm tra',exact:true}).click()

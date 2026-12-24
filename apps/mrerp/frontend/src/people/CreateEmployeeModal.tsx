@@ -5,6 +5,7 @@ import { api, request } from '../api'
 import type { Employee, Team } from '../types'
 import { AppIcon } from '../components/AppIcon'
 import { alert, btn, cx, field } from '../ui/tw'
+import { Select } from '../ui/kit'
 
 export function CreateEmployeeModal({ onClose, onCreated, teams = [] }: { onClose: () => void; onCreated: (employee: Employee) => Promise<void>; teams?: Team[] }) {
   // ADR-0155: only the code and the name are required; status is HR's choice.
@@ -43,7 +44,7 @@ export function CreateEmployeeModal({ onClose, onCreated, teams = [] }: { onClos
       <p className="text-sm text-ink-2">Không tạo tài khoản. Mã đã dùng không cấp lại cho người khác.</p>
       <label className={L}>Mã nhân sự<input className={I} placeholder="VD: MRE020" value={archived.employee_code} onChange={(event) => setArchived({ ...archived, employee_code: event.target.value })} required /></label>
       <label className={L}>Họ tên<input className={I} value={archived.display_name} onChange={(event) => setArchived({ ...archived, display_name: event.target.value })} required /></label>
-      <label className={L}>Team<select className={field.select} value={archived.team} onChange={(event) => setArchived({ ...archived, team: event.target.value })} required><option value="">Chọn Team</option>{teams.map((team) => <option key={team.uuid} value={team.uuid}>{team.name}</option>)}</select></label>
+      <label className={L}>Team<Select className={field.select} value={archived.team} onChange={(event) => setArchived({ ...archived, team: event.target.value })} required><option value="">Chọn Team</option>{teams.map((team) => <option key={team.uuid} value={team.uuid}>{team.name}</option>)}</Select></label>
       <label className={L}>Chức danh<input className={I} placeholder="VD: Ads Google" value={archived.job_title} onChange={(event) => setArchived({ ...archived, job_title: event.target.value })} /></label>
       <label className={L}>Ngày nghỉ<input className={I} type="date" value={archived.left_on} onChange={(event) => setArchived({ ...archived, left_on: event.target.value })} required /></label>
       <label className={L}>Trạng thái<input className={I} value="Nghỉ việc · không tài khoản" disabled /></label>
@@ -53,8 +54,8 @@ export function CreateEmployeeModal({ onClose, onCreated, teams = [] }: { onClos
       <label className={L}><span>Mã nhân sự <span className="text-danger">*</span></span><input className={I} placeholder="VD: MRE001" value={form.employee_code} onChange={(event) => setForm({ ...form, employee_code: event.target.value })} required /></label>
       <label className={L}><span>Họ tên <span className="text-danger">*</span></span><input className={I} placeholder="VD: Nguyễn Văn A" maxLength={160} value={form.display_name} onChange={(event) => setForm({ ...form, display_name: event.target.value })} required /></label>
       <label className={L}>Ngày nhận việc<input className={I} type="date" value={form.joined_on} onChange={(event) => setForm({ ...form, joined_on: event.target.value })} /></label>
-      <label className={L}>Trạng thái<select className={field.select} value={form.employment_status} onChange={(event) => setForm({ ...form, employment_status: event.target.value })}>{catalog.statuses.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
-      <label className={L}>Nguồn tuyển dụng<select className={field.select} value={form.hire_source} onChange={(event) => setForm({ ...form, hire_source: event.target.value })}><option value="">Chưa chọn</option>{catalog.sources.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
+      <label className={L}>Trạng thái<Select className={field.select} value={form.employment_status} onChange={(event) => setForm({ ...form, employment_status: event.target.value })}>{catalog.statuses.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</Select></label>
+      <label className={L}>Nguồn tuyển dụng<Select className={field.select} value={form.hire_source} onChange={(event) => setForm({ ...form, hire_source: event.target.value })}><option value="">Chưa chọn</option>{catalog.sources.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</Select></label>
       <label className={L}>Link CV<input className={I} type="url" inputMode="url" placeholder="https://…" maxLength={500} value={form.cv_url} onChange={(event) => setForm({ ...form, cv_url: event.target.value })} /></label>
     </div>
     <label className="flex cursor-pointer items-start gap-2.5 rounded-[10px] border border-line p-3.5 transition-colors has-[:checked]:border-primary/40 has-[:checked]:bg-primary-transparent"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={form.create_account} onChange={(event) => setForm({ ...form, create_account: event.target.checked })} /><span className="grid"><strong className="text-sm font-semibold text-ink">Tạo tài khoản đăng nhập</strong><small className={field.hint}>Bỏ chọn nếu hiện tại chỉ cần tạo hồ sơ nhân sự.</small></span></label>

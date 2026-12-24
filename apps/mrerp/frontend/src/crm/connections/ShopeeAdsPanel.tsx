@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { kitRoot } from '../ops-ui'
+import { Select } from '../../ui/kit'
 import { request } from '../../api'
 
 /** ADR-0149: one Shopee app (partner_id + partner_key) per Team; the Leader authorises shops; each shop belongs to one person. */
@@ -94,7 +95,7 @@ export function ShopeeAdsPanel({ team, onChanged }: { team: string; onChanged?: 
     <div className="cx-fields">
       <label>Partner ID<input inputMode="numeric" autoComplete="off" placeholder="2038754" value={partner} onChange={e => { setPartner(e.target.value); setFormError('') }}/></label>
       <label>Partner Key<input type="password" autoComplete="off" value={key} onChange={e => { setKey(e.target.value); setFormError('') }}/></label>
-      <label>Môi trường<select value={environment} onChange={e => setEnvironment(e.target.value)}><option value="live">Live (số thật)</option><option value="test">Test (thử)</option></select></label>
+      <label>Môi trường<Select wrapperClassName="w-full" value={environment} onChange={e => setEnvironment(e.target.value)}><option value="live">Live (số thật)</option><option value="test">Test (thử)</option></Select></label>
     </div>
     
     {formError && <p role="alert" className="crm-error">{formError}</p>}
@@ -117,7 +118,7 @@ export function ShopeeAdsPanel({ team, onChanged }: { team: string; onChanged?: 
       <tbody>{config.shops.map(s => <tr key={s.uuid}>
         <td>{s.shop_name || '—'}<small> · {s.shop_id}</small></td>
         <td>{picking === s.uuid
-          ? <span className="cx-actions"><select aria-label={`Nhân sự giữ shop ${s.shop_name}`} value={person} onChange={e => setPerson(e.target.value)}><option value="" disabled>Chọn nhân sự</option>{(config.employees ?? []).map(e => <option key={e.uuid} value={e.uuid}>{e.name}{e.code ? ` · ${e.code}` : ''}</option>)}</select><button className="crm-primary" disabled={busy || !person} onClick={() => void setOwner(s)}>Lưu</button><button disabled={busy} onClick={() => setPicking('')}>Hủy</button></span>
+          ? <span className="cx-actions"><Select aria-label={`Nhân sự giữ shop ${s.shop_name}`} value={person} onChange={e => setPerson(e.target.value)}><option value="" disabled>Chọn nhân sự</option>{(config.employees ?? []).map(e => <option key={e.uuid} value={e.uuid}>{e.name}{e.code ? ` · ${e.code}` : ''}</option>)}</Select><button className="crm-primary" disabled={busy || !person} onClick={() => void setOwner(s)}>Lưu</button><button disabled={busy} onClick={() => setPicking('')}>Hủy</button></span>
           : <>{s.owner ? <>{s.owner.name}{s.owner.code && <small> · {s.owner.code}</small>}<small> · từ {day(s.owner.valid_from)}</small></> : <span className="wc-muted">Chưa nhận diện</span>}
             {config.can_configure && <><button className="wc-link" onClick={() => { setPicking(s.uuid); setPerson(s.owner?.uuid ?? '') }}>{s.owner ? 'Đổi' : 'Gắn người'}</button>{s.owner && <button className="wc-link" disabled={busy} onClick={() => void setOwner(s, true)}>Gỡ</button>}</>}</>}
         </td>

@@ -1,4 +1,4 @@
--- ADR-0200 (24/12/2026): ẩn cuộc trò chuyện khỏi danh sách của một người, biệt danh trong cuộc trò chuyện. Chạy lại nhiều lần vẫn an toàn.
+-- ADR-0201 (24/12/2026): ẩn cuộc trò chuyện khỏi danh sách của một người, biệt danh trong cuộc trò chuyện. Chạy lại nhiều lần vẫn an toàn.
 SET search_path = public;
 
 -- Ẩn tới tin số này: có tin mới (số lớn hơn) thì cuộc trò chuyện tự hiện lại. -1 là không ẩn.

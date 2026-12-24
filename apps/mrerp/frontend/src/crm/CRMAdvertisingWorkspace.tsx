@@ -15,6 +15,7 @@ import './crm-report-table.css'
 import './crm-performance.css'
 import './crm-advertising.css'
 import './report-legacy.css'
+import { Select } from '../ui/kit'
 import { ReportEmpty, ReportError, kit } from './report-ui'
 import { cx } from '../ui/tw'
 
@@ -119,7 +120,8 @@ export function CRMAdvertisingWorkspace({ context }: { context: CRMContext }) {
     window.history.pushState(null, '', `/crm/ads${normalized}`)
     setSearch(normalized)
   }
-  const control = 'h-[30px] rounded-md border border-line-2 bg-surface px-2 text-[12px] text-ink shadow-xs outline-none focus:border-primary focus:shadow-ring max-[700px]:w-full max-[700px]:max-w-none max-[700px]:min-w-0'
+  const selectStyle = 'h-[30px] rounded-md px-2 text-[12px]!'
+  const selectWrap = 'min-w-[110px] max-[700px]:w-full max-[700px]:max-w-none max-[700px]:min-w-0'
   const filter = 'ads-filter m-0 block min-w-0 max-[700px]:w-auto'
   const button = 'inline-flex h-[30px] cursor-pointer items-center justify-center rounded-md border px-2.5 text-[12px] font-medium shadow-xs disabled:cursor-not-allowed disabled:opacity-50 max-[700px]:w-full'
   const floating = 'absolute right-2.5 bottom-[35px] z-[4] m-0 max-w-[calc(100%-20px)] rounded-lg border px-3 py-2 text-[12px] shadow-pop'
@@ -131,10 +133,10 @@ export function CRMAdvertisingWorkspace({ context }: { context: CRMContext }) {
     <section ref={frame} className="crm-sales-frame crm-advertising-frame relative m-0 flex min-h-0 min-w-0 flex-1 flex-col fullscreen:overflow-auto fullscreen:bg-canvas fullscreen:p-4" aria-label="Bảng chi phí sản phẩm">
       <div className="ads-primary-toolbar ads-compact-toolbar m-0 flex flex-none flex-wrap items-center gap-1.5 border-b border-line py-1 max-[700px]:grid max-[700px]:grid-cols-2">
         <h1 className="sr-only">Quảng cáo</h1>
-        <label className={filter}><span className="sr-only">Kỳ báo cáo</span><input className={cx(control, 'w-[138px] tabular-nums')} aria-label="Kỳ báo cáo" type="month" min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} value={from.slice(0, 7)} onChange={e => { if (e.target.value) apply(monthPeriod(e.target.value)) }}/></label>
-        <label className={filter}><span className="sr-only">Team</span><select className={cx(control, 'w-auto min-w-[110px] max-w-[220px] cursor-pointer')} aria-label="Team" value={teamValue} onChange={e => apply({ team: e.target.value })}><option value="">Chọn một Team</option>{teamChoices(context).map(c => <option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
-        <label className={cx(filter, 'ads-employee-filter')}><span className="sr-only">Nhân sự</span><select className={cx(control, 'w-auto min-w-[110px] max-w-[200px] cursor-pointer')} aria-label="Nhân sự" value={params.get('employee') || ''} onChange={e => apply({ employee: e.target.value })}><option value="">Tất cả nhân sự</option>{people.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}{params.get('employee') && !people.some(p => p.uuid === params.get('employee')) && <option value={params.get('employee')!}>Nhân sự đã chọn</option>}</select></label>
-        <label className={filter}><span className="sr-only">Tài khoản chạy</span><select className={cx(control, 'w-auto min-w-[110px] max-w-[220px] cursor-pointer')} aria-label="Tài khoản chạy" value={params.get('account') || ''} onChange={e => apply({ account: e.target.value })}><option value="">Tất cả tài khoản</option>{report?.accounts?.map(a => <option key={a.uuid} value={a.uuid}>{a.name}</option>)}{params.get('account') && !report?.accounts?.some(a => a.uuid === params.get('account')) && <option value={params.get('account')!}>Tài khoản đã chọn</option>}</select></label>
+        <label className={filter}><span className="sr-only">Kỳ báo cáo</span><input className="h-[30px] w-[138px] rounded-md border border-line-2 bg-surface px-2 text-[12px] text-ink tabular-nums shadow-xs outline-none focus:border-primary focus:shadow-ring max-[700px]:w-full max-[700px]:max-w-none max-[700px]:min-w-0" aria-label="Kỳ báo cáo" type="month" min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} value={from.slice(0, 7)} onChange={e => { if (e.target.value) apply(monthPeriod(e.target.value)) }}/></label>
+        <label className={filter}><span className="sr-only">Team</span><Select wrapperClassName={cx(selectWrap, 'max-w-[220px]')} className={selectStyle} aria-label="Team" value={teamValue} onChange={e => apply({ team: e.target.value })}><option value="">Chọn một Team</option>{teamChoices(context).map(c => <option key={c.value} value={c.value}>{c.label}</option>)}</Select></label>
+        <label className={cx(filter, 'ads-employee-filter')}><span className="sr-only">Nhân sự</span><Select wrapperClassName={cx(selectWrap, 'max-w-[200px]')} className={selectStyle} aria-label="Nhân sự" value={params.get('employee') || ''} onChange={e => apply({ employee: e.target.value })}><option value="">Tất cả nhân sự</option>{people.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}{params.get('employee') && !people.some(p => p.uuid === params.get('employee')) && <option value={params.get('employee')!}>Nhân sự đã chọn</option>}</Select></label>
+        <label className={filter}><span className="sr-only">Tài khoản chạy</span><Select wrapperClassName={cx(selectWrap, 'max-w-[220px]')} className={selectStyle} aria-label="Tài khoản chạy" value={params.get('account') || ''} onChange={e => apply({ account: e.target.value })}><option value="">Tất cả tài khoản</option>{report?.accounts?.map(a => <option key={a.uuid} value={a.uuid}>{a.name}</option>)}{params.get('account') && !report?.accounts?.some(a => a.uuid === params.get('account')) && <option value={params.get('account')!}>Tài khoản đã chọn</option>}</Select></label>
         <span className="ads-product-tools contents" ref={setProductTools}/>
         <div className="report-collection-actions crm-legacy ml-auto flex items-center gap-1.5 max-[700px]:col-span-full max-[700px]:ml-0 max-[700px]:[&>*]:flex-1" ref={setActions}/>
         {manualOptions?.can_add && <button className={cx('manual-cost-add', button, 'border-primary bg-primary text-white hover:enabled:bg-primary/90')} disabled={!report} onClick={() => setEditor({})}>+ Thêm dòng</button>}

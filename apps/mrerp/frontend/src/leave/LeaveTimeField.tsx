@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { AppIcon } from '../components/AppIcon'
 import { cx } from '../ui/tw'
-import { Button } from '../ui/kit'
+import { Button, Select } from '../ui/kit'
 
 export type LeaveTimeRange = {
   start_date: string
@@ -60,6 +60,7 @@ export function LeaveTimeField({ value, onChange, disabled = false, error = '' }
     if (!open) return
     monthInput.current?.focus()
     const dismiss = (event: PointerEvent) => {
+      if (wrapper.current?.querySelector('[role=combobox][aria-expanded=true]')) return
       if (!wrapper.current?.contains(event.target as Node)) setOpen(false)
     }
     document.addEventListener('pointerdown', dismiss)
@@ -161,8 +162,8 @@ export function LeaveTimeField({ value, onChange, disabled = false, error = '' }
         })}
       </div> : <details className="group rounded-ctl border border-line text-[13px]" open={!fullDay || undefined}>
         <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 font-medium text-ink [&::-webkit-details-marker]:hidden"><span className="transition-transform group-open:rotate-90"><AppIcon name="chevronRight" size={14}/></span>Chọn buổi đầu / cuối <span className="font-normal text-ink-3">(nếu nghỉ nửa ngày)</span></summary>
-        <div className="grid grid-cols-2 gap-3 border-t border-line px-3 py-3 max-sm:grid-cols-1"><label className="grid min-w-0 gap-1.5 text-xs font-medium text-ink-2">Ngày đầu · {dateLabel(draft.start_date)}<select className="h-9 w-full min-w-0 cursor-pointer rounded-ctl! border border-line-2! bg-surface px-2 text-[13px] text-ink outline-none! focus:border-primary! focus:shadow-ring" aria-label="Buổi bắt đầu nghỉ" value={draft.start_period} onChange={event => setDraft({ ...draft, start_period: event.target.value as 'am' | 'pm' })}><option value="am">Từ buổi sáng</option><option value="pm">Từ buổi chiều</option></select></label>
-          <label className="grid min-w-0 gap-1.5 text-xs font-medium text-ink-2">Ngày cuối · {dateLabel(draft.end_date)}<select className="h-9 w-full min-w-0 cursor-pointer rounded-ctl! border border-line-2! bg-surface px-2 text-[13px] text-ink outline-none! focus:border-primary! focus:shadow-ring" aria-label="Buổi kết thúc nghỉ" value={draft.end_period} onChange={event => setDraft({ ...draft, end_period: event.target.value as 'am' | 'pm' })}><option value="pm">Hết buổi chiều</option><option value="am">Hết buổi sáng</option></select></label></div>
+        <div className="grid grid-cols-2 gap-3 border-t border-line px-3 py-3 max-sm:grid-cols-1"><label className="grid min-w-0 gap-1.5 text-xs font-medium text-ink-2">Ngày đầu · {dateLabel(draft.start_date)}<Select className="h-9 w-full min-w-0 cursor-pointer rounded-ctl! border border-line-2! bg-surface px-2 text-[13px] text-ink outline-none! focus:border-primary! focus:shadow-ring" aria-label="Buổi bắt đầu nghỉ" value={draft.start_period} onChange={event => setDraft({ ...draft, start_period: event.target.value as 'am' | 'pm' })}><option value="am">Từ buổi sáng</option><option value="pm">Từ buổi chiều</option></Select></label>
+          <label className="grid min-w-0 gap-1.5 text-xs font-medium text-ink-2">Ngày cuối · {dateLabel(draft.end_date)}<Select className="h-9 w-full min-w-0 cursor-pointer rounded-ctl! border border-line-2! bg-surface px-2 text-[13px] text-ink outline-none! focus:border-primary! focus:shadow-ring" aria-label="Buổi kết thúc nghỉ" value={draft.end_period} onChange={event => setDraft({ ...draft, end_period: event.target.value as 'am' | 'pm' })}><option value="pm">Hết buổi chiều</option><option value="am">Hết buổi sáng</option></Select></label></div>
       </details>}
       <p className="rounded-ctl bg-surface-2 px-3 py-2 text-[13px] font-medium text-ink tabular-nums" aria-live="polite">{describeTime(draft)}</p>
       <div className="flex justify-end gap-2">

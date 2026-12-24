@@ -93,7 +93,7 @@
 :root[data-ui=nex][data-palette=bien] .dx-nav-item[aria-current=page] { color: var(--brand-ink); }
 
 /* ---------- 5. Frame of each look (wide screens; phones keep the sliding menu) ---------- */
-@media (min-width: 1024px) {
+@media (min-width: 768px) {
   /* Invenza: full-height white menu with a hairline, a 64 px top bar across the page. */
   :root[data-ui=inv] .dx-sidebar { top: 0; bottom: 0; left: 0; border-width: 0 1px 0 0; border-radius: 0; box-shadow: 2px 0 8px rgba(15, 23, 42, .03); }
   :root[data-ui=inv] .dx-sidebar .dx-logo { height: 64px; }

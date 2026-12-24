@@ -310,7 +310,7 @@ describe('chat_domain', () => {
     expect(second.logo).not.toBe(withLogo.logo); expect(existsSync(join(media, first))).toBe(false) // the old picture leaves the disk
     expect((await set(g.id, { remove_logo: true })).json.logo).toBe('')
     expect((await t.client.get(withLogo.logo)).status).toBe(404)
-    // ADR-0200: any member names the group; an outsider and a paused account do not
+    // ADR-0201: any member names the group; an outsider and a paused account do not
     await as('binh'); expect(await row(g.id)).toMatchObject({ role: 'member', can_manage: false, can_edit: true, can_invite: true, can_style: true })
     expect((await set(g.id, { name: 'Của Bình' })).json.name).toBe('Của Bình'); expect((await t.client.post(`${B}/conversations/${g.id}/settings/`, ...logoForm(REAL_PNG))).json.logo).not.toBe(''); expect((await set(g.id, { remove_logo: true })).json.logo).toBe('')
     await as('ceo'); expect((await set(g.id, { name: 'CEO' })).status).toBe(404)
@@ -330,14 +330,14 @@ describe('chat_domain', () => {
     expect((await set(g.id, { color: '' })).json).toMatchObject({ color: '', wallpaper: 'dots' }) // back to the app's own colour, the rest stays
     expect((await set(d.id, { wallpaper: 'mint' })).json.wallpaper).toBe('mint')
     await as('ceo'); expect((await set(g.id, { color: 'red' })).status).toBe(404)
-    // Team group: anyone in the Team (ADR-0200). Company group: nobody yet.
+    // Team group: anyone in the Team (ADR-0201). Company group: nobody yet.
     await as('anna'); const teamA = (await list()).find(c => c.kind === 'team'), all = (await list()).find(c => c.kind === 'company')
     expect(teamA.can_style).toBe(true); expect((await set(teamA.id, { color: 'green' })).json.color).toBe('green')
     expect(all.can_style).toBe(false); expect((await set(all.id, { color: 'green' })).status).toBe(403)
     await as('ceo'); expect((await set(all.id, { color: 'green' })).status).toBe(403); expect((await set(teamA.id, { color: 'red' })).status).toBe(404)
   })
 
-  it('ADR-0200: anyone in a Team group names it in Tin nhắn; the Team in the ERP keeps its name, an empty name brings it back', async () => {
+  it('ADR-0201: anyone in a Team group names it in Tin nhắn; the Team in the ERP keeps its name, an empty name brings it back', async () => {
     await as('anna'); const g = (await list()).find(c => c.kind === 'team'), before = (await t.db.query<{ name: string }>('SELECT name FROM people_domain_team WHERE uuid = $1', [team.a])).rows[0].name
     expect(g).toMatchObject({ name: before, team_name: before, can_edit: true, can_invite: false, can_manage: false })
     expect((await set(g.id, { name: 'Nhà A' })).json).toMatchObject({ name: 'Nhà A', team_name: before })
@@ -347,7 +347,7 @@ describe('chat_domain', () => {
     await as('ceo'); expect((await set(g.id, { name: 'x' })).status).toBe(404); await as('paused'); expect((await set(g.id, { name: 'x' })).status).toBe(403)
   })
 
-  it('ADR-0200: managers like Messenger: made and unmade by a manager, any of them removes people, never none left', async () => {
+  it('ADR-0201: managers like Messenger: made and unmade by a manager, any of them removes people, never none left', async () => {
     await as('anna'); const g = await open(['STF02', 'STF03'], 'Nhóm quản lý')
     const make_ = (code: unknown, manager: unknown) => t.client.post(`${B}/conversations/${g.id}/members/role/`, { code, manager }), kick = (code: string) => t.client.post(`${B}/conversations/${g.id}/members/remove/`, { code })
     const managers = async () => ((await t.client.get(`${B}/conversations/${g.id}/members/`)).json as any[]).filter(m => m.role === 'owner').map(m => m.code)
@@ -363,7 +363,7 @@ describe('chat_domain', () => {
     await as('anna'); for (const c of (await list()).filter(c => c.kind !== 'group')) expect((await t.client.post(`${B}/conversations/${c.id}/members/role/`, { code: 'STF01', manager: true })).status, c.kind).toBe(400)
   })
 
-  it('ADR-0200: hide and delete from the list: mine only, back when someone writes or when I ask for the person', async () => {
+  it('ADR-0201: hide and delete from the list: mine only, back when someone writes or when I ask for the person', async () => {
     await as('anna'); const g = await open(['STF02', 'STF03'], 'Nhóm ẩn'), d = await open(['STF02']), teamA = (await list()).find(c => c.kind === 'team')
     const hide = (id: string, hidden: unknown = true) => t.client.post(`${B}/conversations/${id}/hide/`, { hidden })
     for (const c of [g, d, teamA]) {
@@ -474,7 +474,7 @@ describe('chat_domain', () => {
     expect((await t.db.query('SELECT 1 FROM chat_domain_message WHERE conversation_id = $1', [g.id])).rows.length).toBe(0)
   })
 
-  it('ADR-0200: nicknames in a private chat and a self-made group: anyone for anyone, seen by all there, only there', async () => {
+  it('ADR-0201: nicknames in a private chat and a self-made group: anyone for anyone, seen by all there, only there', async () => {
     await as('anna'); const d = await open(['STF02']), g = await open(['STF02', 'STF03'], 'Nhóm tên'), teamA = (await list()).find(c => c.kind === 'team'), all = (await list()).find(c => c.kind === 'company')
     const nick = (id: string, code: unknown, nickname: unknown) => t.client.post(`${B}/conversations/${id}/members/nickname/`, { code, nickname })
     expect(d).toMatchObject({ can_nick: true, name: 'binh' }); expect(g.can_nick).toBe(true); expect(teamA.can_nick).toBe(false)
@@ -494,7 +494,7 @@ describe('chat_domain', () => {
     await t.db.query("UPDATE people_domain_employee SET employment_status = 'terminated' WHERE uuid = $1", [emp.binh]); await as('anna'); expect((await nick(d.id, 'STF02', 'x')).status).toBe(400)
   })
 
-  it('ADR-0200: photos, files and links sent before: newest first, only what I may still see', async () => {
+  it('ADR-0201: photos, files and links sent before: newest first, only what I may still see', async () => {
     await as('anna'); const g = await open(['STF02', 'STF03'], 'Nhóm kho')
     const shared = async (kind: string, q = '') => { const r = await t.client.get(`${B}/conversations/${g.id}/shared/?kind=${kind}${q}`); return r.status === 200 ? r.json : r.status }
     const file = async (name: string, type: string, text = '') => { const f = multipart({ text }, [{ name, data: PNG, type }]); return (await t.client.post(`${B}/conversations/${g.id}/messages/`, f.body, f.headers)).json }

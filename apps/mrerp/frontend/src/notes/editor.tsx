@@ -13,6 +13,7 @@ import { Placeholder } from '@tiptap/extension-placeholder'
 import { TaskList } from '@tiptap/extension-task-list'
 import { TaskItem } from '@tiptap/extension-task-item'
 import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table'
+import { Select } from '../ui/kit'
 import { cx } from '../ui/tw'
 
 // ─── Nested lists: Tab / Shift+Tab, marker style per level (utils/listIndent.js) ─────────────────────────────────────
@@ -161,16 +162,16 @@ export function NoteToolbar({ editor, onAskLink, extra }: { editor: Editor | nul
     <Btn onClick={() => editor.chain().focus().undo().run()} title="Hoàn tác" disabled={!editor.can().undo()}>{I('M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6')}</Btn>
     <Btn onClick={() => editor.chain().focus().redo().run()} title="Làm lại" disabled={!editor.can().redo()}>{I('M21 10H11a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6')}</Btn>
     <Div/>
-    <select aria-label="Kiểu chữ" value={heading} onChange={(e) => {
+    <Select aria-label="Kiểu chữ" value={heading} onChange={(e) => {
       const v = e.target.value
       if (v === '0') editor.chain().focus().setParagraph().run()
       else editor.chain().focus().setHeading({ level: Number(v) as 1 | 2 | 3 }).run()
-    }} className="shrink-0 rounded-md! border border-line! bg-surface px-1.5 py-1 text-xs text-ink-2 outline-none! focus:border-primary!">
+    }} wrapperClassName="shrink-0" className="h-7 rounded-md! border-line! px-2 py-1 text-xs! text-ink-2" onCloseAutoFocus={(e) => { e.preventDefault(); editor.commands.focus() }}>
       <option value="0">Văn bản</option>
       <option value="1">Tiêu đề 1</option>
       <option value="2">Tiêu đề 2</option>
       <option value="3">Tiêu đề 3</option>
-    </select>
+    </Select>
     <Div/>
     <Btn active={editor.isActive('bold')} onClick={() => editor.chain().focus().toggleBold().run()} title="Đậm">{I('M15.6 10.79c.97-.67 1.65-1.77 1.65-2.79 0-2.26-1.75-4-4-4H7v14h7.04c2.09 0 3.71-1.7 3.71-3.79 0-1.52-.86-2.82-2.15-3.42zM10 6.5h3c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5h-3v-3zm3.5 9H10v-3h3.5c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5z', true)}</Btn>
     <Btn active={editor.isActive('italic')} onClick={() => editor.chain().focus().toggleItalic().run()} title="Nghiêng">{I('M10 4v3h2.21l-3.42 8H6v3h8v-3h-2.21l3.42-8H18V4z', true)}</Btn>

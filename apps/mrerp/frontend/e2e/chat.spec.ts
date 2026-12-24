@@ -76,7 +76,7 @@ async function open(page: Page, o: { working?: boolean } = {}) {
     return route.fulfill({ status: 403, json: { detail: 'No fixture' } })
   })
   await page.goto('/')
-  if (page.viewportSize()!.width < 1024) await page.getByRole('button', { name: 'Mở menu' }).click() // a phone keeps it under Menu
+  if (page.viewportSize()!.width < 768) await page.getByRole('button', { name: 'Mở menu' }).click() // a phone keeps the whole list under Thêm
   await page.getByRole('button', { name: 'Tin nhắn', exact: true }).click()
   return { sent, convs, receive: (index: number, text: string, tags?: string[]) => { convs[index].msgs.push({ id: ++n, from: 'DEMO002', text, tags }); convs[index].stamp = ++clock } }
 }
@@ -212,7 +212,7 @@ test('group settings: name, picture, looks, people, clear, disband', async ({ pa
   await expect(page.getByRole('button', { name: /^(?!Tùy chọn).*Nhóm mới/ })).toHaveCount(0)
 })
 
-test('ADR-0200: a Team group is named and coloured by anyone in it, and keeps the Team name as the way back', async ({ page }) => {
+test('ADR-0201: a Team group is named and coloured by anyone in it, and keeps the Team name as the way back', async ({ page }) => {
   await open(page); await page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ }).click()
   await page.getByRole('button', { name: 'Cài đặt cuộc trò chuyện' }).click(); const d = page.getByRole('dialog')
   await d.getByLabel('Tên nhóm').fill('Nhà mình'); await d.getByRole('button', { name: 'Lưu' }).click(); await expect(page.locator('header b')).toHaveText('Nhà mình')
@@ -221,7 +221,7 @@ test('ADR-0200: a Team group is named and coloured by anyone in it, and keeps th
   await expect.poll(() => page.getByRole('log').evaluate(e => getComputedStyle(e).getPropertyValue('--chat-tone').trim())).toBe('#C01048')
 })
 
-for (const width of [1440, 390]) test(`ADR-0200: the list at ${width}: long lines end in "…", and "⋯" mutes, hides, deletes`, async ({ page }) => {
+for (const width of [1440, 390]) test(`ADR-0201: the list at ${width}: long lines end in "…", and "⋯" mutes, hides, deletes`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 })
   const server = await open(page), list = page.getByRole('complementary', { name: 'Cuộc trò chuyện' }), row = list.getByRole('listitem').filter({ hasText: 'Team Demo' }), more = row.getByRole('button', { name: 'Tùy chọn với Team Demo' })
   await expect(list.getByRole('listitem')).toHaveCount(2) // the first read is done: what comes next is news
@@ -243,7 +243,7 @@ for (const width of [1440, 390]) test(`ADR-0200: the list at ${width}: long line
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
 })
 
-test('ADR-0200: a nickname in a private chat, and the photos, files and links sent before', async ({ page }) => {
+test('ADR-0201: a nickname in a private chat, and the photos, files and links sent before', async ({ page }) => {
   await open(page); const log = page.getByRole('log'), box = page.getByLabel('Soạn tin nhắn')
   await expect(page.locator('header b')).toHaveText('Demo Hai')
   await page.getByRole('button', { name: 'Cài đặt cuộc trò chuyện' }).click(); const d = page.getByRole('dialog')
@@ -265,7 +265,7 @@ test('ADR-0200: a nickname in a private chat, and the photos, files and links se
   await expect(link).toHaveAttribute('href', 'https://mrecom.vn/bang-gia'); await expect(link).toHaveAttribute('target', '_blank'); await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
 })
 
-test('ADR-0200: the face stands beside the last bubble of a run, level with it', async ({ page }) => {
+test('ADR-0201: the face stands beside the last bubble of a run, level with it', async ({ page }) => {
   const server = await open(page); const log = page.getByRole('log')
   await expect(page.locator('header b')).toHaveText('Demo Hai')
   server.receive(1, 'tin một'); server.receive(1, 'tin hai'); await expect(log.getByText('tin hai')).toBeVisible({ timeout: 8000 })
@@ -329,8 +329,10 @@ test.describe('phone', () => {
     await page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ }).click()
     await expect(page.getByRole('log').getByText('Ok anh')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
-    const box = await page.getByLabel('Soạn tin nhắn').boundingBox(), nav = await page.getByRole('navigation', { name: 'Mở nhanh' }).boundingBox()
-    expect(box!.y + box!.height).toBeLessThanOrEqual(nav!.y)
+    // an open conversation owns the screen: the shell's bars are gone and the composer sits at the bottom
+    const box = await page.getByLabel('Soạn tin nhắn').boundingBox(), nav = page.getByRole('navigation', { name: 'Mở nhanh' })
+    await expect(nav).toBeHidden(); await expect(page.locator('.dx-topbar')).toBeHidden()
+    expect(box!.y + box!.height).toBeLessThanOrEqual(844); expect(box!.y).toBeGreaterThan(740)
     // the menu and the stickers stay inside the screen
     const inside = async (name: string) => { const b = (await page.getByRole('menu', { name }).boundingBox())!; expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(390); expect(b.y).toBeGreaterThanOrEqual(0); expect(b.y + b.height).toBeLessThanOrEqual(844) }
     await page.getByRole('log').getByRole('button', { name: 'Tùy chọn tin nhắn' }).last().click()

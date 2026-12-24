@@ -2,4 +2,4 @@
    .debug-role-switcher look of the top bar. Only the room the fixed banner needs stays here. */
 .app-shell--view-as .workspace{padding-bottom:110px}
 .view-as-switcher{position:relative}
-.view-as-switcher select{max-width:280px}
+.view-as-switcher [role="combobox"]{max-width:280px}

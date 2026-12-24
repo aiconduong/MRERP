@@ -14,7 +14,7 @@
 .crm-app .report-data-actions{display:flex;align-items:start;flex-wrap:wrap;gap:8px}
 .ads-new-tag{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:9px;background:var(--color-warning-transparent);color:var(--color-warning);margin-bottom:3px}
 .ncp{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:6px}
-.ncp select{width:100%;max-width:190px;font-size:12px;padding:5px 6px;border:1px solid #E8E9EC;border-radius:5px;background:#fff}
+.ncp select,.ncp [role="combobox"]{width:100%;max-width:190px;font-size:12px;padding:5px 6px;border:1px solid #E8E9EC;border-radius:5px;background:#fff}
 .ncp button{font-size:12px;padding:5px 10px}
 .ncp-hint{color:#a96900;font-size:11px;white-space:normal}
 .ncp-error{color:#B91C1C;font-size:11px;white-space:normal}

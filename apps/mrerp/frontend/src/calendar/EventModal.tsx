@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '../types'
 import { AppIcon } from '../components/AppIcon'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { Button, Select, control, toast } from '../ui/kit'
+import { Button, control, toast } from '../ui/kit'
+import { Dropdown } from '../ui/select'
 import { cx } from '../ui/tw'
 import { calendarApi } from './calendarApi'
 import { CalIcon, type CalIconName } from './icons'
@@ -210,16 +211,18 @@ export function EventModal({ event, initial, types, session, onSaved, onDeleted,
         <div className="flex flex-wrap items-center gap-2">
           <input type="date" aria-label="Ngày" value={form.sd} onChange={e => setForm(f => ({ ...f, sd: e.target.value, ed: e.target.value }))} className={cx(control, 'w-auto!')}/>
           {!form.all_day && <input type="time" aria-label="Giờ" value={form.st} onChange={e => set('st', e.target.value)} className={cx(control, 'w-auto!')}/>}
-          <Select aria-label="Lặp lại" value={repeat?.freq || ''} onChange={e => {
-            const v = e.target.value as Recurrence['freq'] | ''
-            setRepeat(v ? { freq: v, days: v === 'days' ? (repeat?.days?.length ? repeat.days : [day.getDay()]) : undefined, until: repeat?.until ?? null } : null)
-          }}>
-            {!checkin && <option value="">Không lặp lại</option>}
-            <option value="daily">Hằng ngày</option>
-            <option value="weekly">Hằng tuần vào {WEEKDAYS_LONG[day.getDay()].toLowerCase()}</option>
-            <option value="monthly">Hằng tháng vào ngày {day.getDate()}</option>
-            {!checkin && <option value="days">Theo thứ trong tuần…</option>}
-          </Select>
+          <Dropdown<Recurrence['freq'] | ''>
+            aria-label="Lặp lại"
+            value={repeat?.freq || ''}
+            options={([
+              ['', 'Không lặp lại'],
+              ['daily', 'Hằng ngày'],
+              ['weekly', `Hằng tuần vào ${WEEKDAYS_LONG[day.getDay()].toLowerCase()}`],
+              ['monthly', `Hằng tháng vào ngày ${day.getDate()}`],
+              ['days', 'Theo thứ trong tuần…'],
+            ] as const).filter(([freq]) => !checkin || (freq && freq !== 'days'))}
+            onValueChange={v => setRepeat(v ? { freq: v, days: v === 'days' ? (repeat?.days?.length ? repeat.days : [day.getDay()]) : undefined, until: repeat?.until ?? null } : null)}
+          />
         </div>
       </Row>
       {repeat && <div className="-mt-1 grid gap-2 pl-[30px]">
@@ -230,13 +233,15 @@ export function EventModal({ event, initial, types, session, onSaved, onDeleted,
               className={cx('grid size-8 cursor-pointer place-items-center rounded-full border text-[12px] font-semibold transition-colors', on ? 'border-primary bg-primary text-white' : 'border-line-2 bg-surface text-ink-2 hover:text-ink')}>{WEEKDAYS[x]}</button>
           })}
         </div>}
-        <label className="inline-flex flex-wrap items-center gap-2 text-[13px] text-ink-2">Kết thúc
-          <Select aria-label="Kết thúc lặp" value={repeat.until ? 'on' : ''} onChange={e => setRepeat(r => r && ({ ...r, until: e.target.value ? (r.until || form.sd) : null }))}>
-            <option value="">Không bao giờ</option>
-            <option value="on">Vào ngày</option>
-          </Select>
+        <div className="inline-flex flex-wrap items-center gap-2 text-[13px] text-ink-2">Kết thúc
+          <Dropdown
+            aria-label="Kết thúc lặp"
+            value={repeat.until ? 'on' : ''}
+            options={[['', 'Không bao giờ'], ['on', 'Vào ngày']]}
+            onValueChange={v => setRepeat(r => r && ({ ...r, until: v ? (r.until || form.sd) : null }))}
+          />
           {repeat.until && <input type="date" aria-label="Ngày kết thúc lặp" min={form.sd} value={repeat.until} onChange={e => setRepeat(r => r && ({ ...r, until: e.target.value || null }))} className={cx(control, 'w-auto!')}/>}
-        </label>
+        </div>
       </div>}
       {checkin && repeat && <Row app="progress" top={false}>
         <span className="text-[13px] text-ink-2">Mỗi lần kèm <b className="font-semibold text-ink">{KIND[checkinKind(repeat.freq) ?? 'week'].title.toLowerCase()}</b> của người tham dự</span>
@@ -339,10 +344,13 @@ export function EventModal({ event, initial, types, session, onSaved, onDeleted,
 
       {/* Reminder */}
       <Row app="bell" top={false}>
-        <Select aria-label="Nhắc lịch" value={String(form.reminder_minutes)} onChange={e => set('reminder_minutes', Number(e.target.value))}>
-          {REMINDER_OPTIONS.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
-        </Select>
-              </Row>
+        <Dropdown
+          aria-label="Nhắc lịch"
+          value={String(form.reminder_minutes)}
+          options={REMINDER_OPTIONS.map(o => [String(o.v), o.l])}
+          onValueChange={v => set('reminder_minutes', Number(v))}
+        />
+      </Row>
     </div>
 
     <div className="flex shrink-0 items-center gap-2 border-t border-line bg-surface-2 px-4 py-2.5">

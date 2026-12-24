@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Avatar as KitAvatar, Button } from '../ui/kit'
+import { Avatar as KitAvatar, Button, Select } from '../ui/kit'
 import { cx } from '../ui/tw'
 import type { TbAssignee, TbField, TbPriority, TbStatus } from './types'
 
@@ -229,9 +229,9 @@ export function Pagination({ page, perPage, total, onPage, onPerPage }: { page: 
   return <nav aria-label="Phân trang" className="flex flex-wrap items-center justify-between gap-2 px-1 pt-3 text-xs text-ink-3 tabular-nums">
     <span>Hiển thị <b className="font-semibold text-ink-2">{from}–{to}</b> / {total}</span>
     <div className="flex items-center gap-1">
-      <select aria-label="Số dòng mỗi trang" value={perPage} onChange={(event) => onPerPage(Number(event.target.value))} className="mr-2 h-7 cursor-pointer rounded-md border border-line-2 bg-surface px-1.5 text-xs text-ink">
+      <Select aria-label="Số dòng mỗi trang" value={perPage} onChange={(event) => onPerPage(Number(event.target.value))} wrapperClassName="mr-2" className="h-7 rounded-md px-1.5 text-xs!">
         {[10, 20, 50, 100].map((n) => <option key={n} value={n}>{n} / trang</option>)}
-      </select>
+      </Select>
       <button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)} className="h-7 cursor-pointer rounded-md border border-line-2 bg-surface px-2 text-ink-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40">‹</button>
       {around.map((p, i) => <span key={p} className="flex items-center gap-1">
         {i > 0 && around[i - 1] !== p - 1 && <span className="px-0.5">…</span>}

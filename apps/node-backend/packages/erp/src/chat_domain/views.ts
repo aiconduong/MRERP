@@ -124,7 +124,7 @@ async function listFor(me: string, only?: string) {
      WHERE m.employee_id = $1 AND (c.kind <> 'team' OR c.team_id = ANY($2::uuid[])) AND ($3::uuid IS NULL OR c.uuid = $3)
      ORDER BY c.last_message_id DESC, c.created_at DESC`, [me, teams, only ?? null])).rows
   return rows.map(r => ({
-    // ADR-0200. edit: name, picture. style: colour, wallpaper, font. invite: bring people in. manage: take people out, managers, disband.
+    // ADR-0201. edit: name, picture. style: colour, wallpaper, font. invite: bring people in. manage: take people out, managers, disband.
     role: r.kind === 'group' ? r.role : 'member', can_manage: r.kind === 'group' && r.role === 'owner', can_edit: may_edit(r), can_style: r.kind !== 'company', can_invite: r.kind === 'group', can_nick: may_nick(r), can_leave: r.kind === 'group',
     logo: r.logo_key ? `${PREFIX}conversations/${r.uuid}/logo/?v=${r.logo_key.slice(-12, -4)}` : '', color: r.color, wallpaper: r.wallpaper, font: r.font,
     id: r.uuid, kind: r.kind,
@@ -466,7 +466,7 @@ async function logo(ctx: Ctx) {
 
 async function add_members(ctx: Ctx) {
   const me = await actorOf(ctx), c = await accessOf(ctx.params.conversation, me.uuid), d = ctx.data ?? {}
-  grouped(c) // anyone in the group brings people in (ADR-0200)
+  grouped(c) // anyone in the group brings people in (ADR-0201)
   if (!Array.isArray(d.member_codes) || !d.member_codes.length || d.member_codes.some((x: unknown) => typeof x !== 'string')) throw bad('Chưa chọn người.')
   const codes = [...new Set(d.member_codes as string[])]
   const found = (await db().query<{ uuid: string }>(
@@ -488,7 +488,7 @@ const managing = <T>(c: Access, me: string, work: () => Promise<T>) => atomic(as
   return work()
 })
 
-/** ADR-0200: a manager makes another member a manager, or takes that back (also from themselves); the last one stays. */
+/** ADR-0201: a manager makes another member a manager, or takes that back (also from themselves); the last one stays. */
 async function member_role(ctx: Ctx) {
   const me = await actorOf(ctx), c = await accessOf(ctx.params.conversation, me.uuid), manager = ctx.data?.manager
   owned(c)
@@ -534,7 +534,7 @@ async function leave(ctx: Ctx) {
   return { ok: true }
 }
 
-/** ADR-0200: a nickname inside one conversation, set by anyone in it for anyone in it; everyone there sees it. '' takes it away. */
+/** ADR-0201: a nickname inside one conversation, set by anyone in it for anyone in it; everyone there sees it. '' takes it away. */
 async function nickname(ctx: Ctx) {
   const me = await actorOf(ctx), c = await accessOf(ctx.params.conversation, me.uuid), raw = ctx.data?.nickname
   if (!may_nick(c)) throw bad('Chỉ tin riêng và nhóm tự lập đặt được biệt danh.')
@@ -555,7 +555,7 @@ async function nickname(ctx: Ctx) {
 
 const LINK = /https?:\/\/[^\s<>"'`]+/gi
 export const SHARED_PAGE = 30
-/** ADR-0200: what was sent here before: photos, files or links, newest first, only what this person can still see. */
+/** ADR-0201: what was sent here before: photos, files or links, newest first, only what this person can still see. */
 async function shared(ctx: Ctx) {
   const me = await actorOf(ctx), c = await accessOf(ctx.params.conversation, me.uuid), kind = ctx.query.kind
   if (kind !== 'media' && kind !== 'file' && kind !== 'link') throw bad('Chưa chọn loại cần xem.')

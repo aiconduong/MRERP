@@ -1,4 +1,4 @@
-// ADR-0200: what was sent in this conversation before: photos, files, links. Newest first, a page at a time.
+// ADR-0201: what was sent in this conversation before: photos, files, links. Newest first, a page at a time.
 import { useEffect, useState } from 'react'
 import { AppIcon } from '../components/AppIcon'
 import { Button, EmptyState, Segmented, Skeleton } from '../ui/kit'

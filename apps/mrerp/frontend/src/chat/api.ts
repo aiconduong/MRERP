@@ -3,7 +3,7 @@
 // touching the screen.
 import { request } from '../api'
 
-/** `nick`: what this person is called in this conversation (ADR-0200); '' when they go by their name. */
+/** `nick`: what this person is called in this conversation (ADR-0201); '' when they go by their name. */
 export type ChatPerson = { code: string; name: string; nick?: string; title?: string; working?: boolean }
 /** Something sent before: a photo, a file or a link. */
 export type SharedKind = 'media' | 'file' | 'link'
@@ -63,12 +63,12 @@ export const chatApi = {
   members: (id: string) => request<ChatMember[]>(`${B}conversations/${id}/members/`),
   addMembers: (id: string, codes: string[]) => request<ChatMember[]>(`${B}conversations/${id}/members/`, { method: 'POST', body: JSON.stringify({ member_codes: codes }) }),
   removeMember: (id: string, code: string) => request<ChatMember[]>(`${B}conversations/${id}/members/remove/`, { method: 'POST', body: JSON.stringify({ code }) }),
-  /** ADR-0200: a manager makes another member a manager, or takes it back. */
+  /** ADR-0201: a manager makes another member a manager, or takes it back. */
   setManager: (id: string, code: string, manager: boolean) => request<ChatMember[]>(`${B}conversations/${id}/members/role/`, { method: 'POST', body: JSON.stringify({ code, manager }) }),
   nickname: (id: string, code: string, nickname: string) => request<ChatMember[]>(`${B}conversations/${id}/members/nickname/`, { method: 'POST', body: JSON.stringify({ code, nickname }) }),
   shared: (id: string, kind: SharedKind, before?: number | null) => request<{ items: SharedItem[]; has_more: boolean; next: number | null }>(`${B}conversations/${id}/shared/?kind=${kind}${before ? `&before=${before}` : ''}`),
   hideConversation: (id: string, hidden: boolean) => request<unknown>(`${B}conversations/${id}/hide/`, { method: 'POST', body: JSON.stringify({ hidden }) }),
-  /** ADR-0199, ADR-0200: name, picture and looks, by anyone in the conversation, shared by everyone in it. */
+  /** ADR-0199, ADR-0201: name, picture and looks, by anyone in the conversation, shared by everyone in it. */
   settings: (id: string, body: { name?: string; remove_logo?: boolean } & Partial<Look>) => request<Conversation>(`${B}conversations/${id}/settings/`, { method: 'POST', body: JSON.stringify(body) }),
   logo: (id: string, file: File) => { const form = new FormData(); form.append('logo', file, file.name); return request<Conversation>(`${B}conversations/${id}/settings/`, { method: 'POST', body: form }) },
   /** Old messages gone from my screen only; `hide` takes the conversation out of my list too. */

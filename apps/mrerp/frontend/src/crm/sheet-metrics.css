@@ -9,7 +9,7 @@
 .sheet-import p { margin: 8px 0 16px; }
 .sheet-import fieldset { border: 0; padding: 12px 0; min-width: 0; }
 .sheet-import label { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
-.sheet-import textarea, .sheet-import select, .sheet-import input:not([type=checkbox]) { padding: 10px; border: 1px solid #b9b9ae; border-radius: 4px; font: inherit; max-width: 100%; }
+.sheet-import textarea, .sheet-import select, .sheet-import [role="combobox"], .sheet-import input:not([type=checkbox]) { padding: 10px; border: 1px solid #b9b9ae; border-radius: 4px; font: inherit; max-width: 100%; }
 .sheet-import textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 .sheet-import-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 .sheet-import .sheet-check { flex-direction: row; align-items: flex-start; }
@@ -20,7 +20,7 @@
 .sheet-preview-rows { max-height: 380px; overflow: auto; }
 .sheet-source-tools { margin: 8px 0; }
 .sheet-source-tools label { display: flex; align-items: center; gap: 8px; }
-.sheet-source-tools select { padding: 8px; }
+.sheet-source-tools select, .sheet-source-tools [role="combobox"] { padding: 8px; }
 @media(max-width: 700px) { .sheet-import { padding: 12px; } .sheet-import-inputs { grid-template-columns: 1fr; } }
 @media(max-width: 700px) {
   .crm-app .ads-report-footer { flex-direction: column; align-items: stretch; gap: 12px; }

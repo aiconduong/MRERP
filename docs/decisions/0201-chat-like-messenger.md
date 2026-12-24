@@ -1,4 +1,4 @@
-# ADR-0200: Tin nhắn giống Messenger: ai cũng đổi tên nhóm, nút ba chấm, biệt danh, ảnh tệp link đã gửi
+# ADR-0201: Tin nhắn giống Messenger: ai cũng đổi tên nhóm, nút ba chấm, biệt danh, ảnh tệp link đã gửi
 
 - Status: `Accepted`
 - Date: `2026-12-24`
