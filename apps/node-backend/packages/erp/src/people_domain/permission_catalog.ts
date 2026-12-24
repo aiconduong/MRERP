@@ -106,8 +106,8 @@ export const PERMISSION_CATALOG: CatalogEntry[] = [
   row('Việc (cũ)', 'task_domain.manage_company_goals', 'Quản lý mục tiêu công ty', 'Mục tiêu công ty và mọi Team.', N),
   row('Việc (cũ)', 'task_domain.manage_recurrences', 'Việc lặp lại', 'Tạo chuỗi việc lặp lại.', N),
   // Góp ý
-  row('Góp ý', REVIEW_FEEDBACK, 'Duyệt góp ý', 'Duyệt, từ chối, đóng và mở lại góp ý, báo lỗi về web. Mặc định CEO.', N),
-  row('Góp ý', HANDLE_FEEDBACK, 'Xử lý góp ý', 'Chuyển góp ý sang Đang làm, Đã xong.', N),
+  row('Góp ý', REVIEW_FEEDBACK, 'Duyệt góp ý', 'Duyệt, từ chối, nghiệm thu và mở lại góp ý, báo lỗi về web. Mặc định CEO.', N),
+  row('Góp ý', HANDLE_FEEDBACK, 'Xử lý góp ý', 'Chuyển góp ý sang Đang làm, Báo xong chờ nghiệm thu.', N),
   // Cá nhân
   row('Cá nhân', 'people_domain.change_own_profile', 'Sửa hồ sơ của mình', 'Họ tên, ngày sinh, địa chỉ.', N),
   row('Cá nhân', 'people_domain.change_own_password', 'Đổi mật khẩu của mình', 'Đổi mật khẩu đăng nhập.', N),
