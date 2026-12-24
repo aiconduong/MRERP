@@ -2,7 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { AppIcon } from '../components/AppIcon'
 import { Modal, ModalHeader, initials, useConfirm, useDebounced } from '../taskboard/shared'
 import type { Session } from '../types'
-import { Avatar, Badge, Button, EmptyState, Notice, SearchField, Segmented, Select, Skeleton, control, surface, toast } from '../ui/kit'
+import { Avatar, Badge, Button, EmptyState, Notice, SearchField, Segmented, Skeleton, control, surface, toast } from '../ui/kit'
+import { Dropdown } from '../ui/select'
 import { cx } from '../ui/tw'
 import { type Action, type Attachment, type Comment, type IssueDetail, type IssueSummary, type Kind, type ListResult, type Status, feedbackApi } from './api'
 import { AttachmentGrid, ImageLightbox, ImagePicker, useImageAttachments } from './Attachments'
@@ -201,26 +202,28 @@ export function FeedbackWorkspace({ session, target, onTargetUsed }: { session: 
           placeholder="Tìm tiêu đề, mô tả…"
           wrapperClassName="w-full sm:w-56"
         />
-        <Select
+        <Dropdown
           aria-label="Loại góp ý"
           value={kind}
-          onChange={(e) => changeKind(e.target.value as '' | Kind)}
+          onValueChange={changeKind}
+          options={[
+            ['', 'Tất cả'],
+            ['bug', 'Lỗi'],
+            ['improvement', 'Cải thiện'],
+          ] as const}
           className="w-auto min-w-[120px]"
-        >
-          <option value="">Tất cả</option>
-          <option value="bug">Lỗi</option>
-          <option value="improvement">Cải thiện</option>
-        </Select>
-        <Select
+        />
+        <Dropdown
           aria-label="Sắp xếp và lọc"
           value={view}
-          onChange={(e) => changeView(e.target.value as 'new' | 'votes' | 'mine')}
+          onValueChange={changeView}
+          options={[
+            ['new', 'Mới nhất'],
+            ['votes', 'Nhiều người gặp'],
+            ['mine', 'Của tôi'],
+          ] as const}
           className="w-auto min-w-[140px]"
-        >
-          <option value="new">Mới nhất</option>
-          <option value="votes">Nhiều người gặp</option>
-          <option value="mine">Của tôi</option>
-        </Select>
+        />
         <Button variant="primary" icon="plus" className="ml-auto" onClick={() => setCreateOpen(true)}>
           Gửi góp ý
         </Button>
