@@ -316,6 +316,8 @@ export type Wall = {
   /** wall: written on this wall by anyone; own: the person's Bảng tin posts this viewer may see; wishes: written by others today (birthday). */
   counts: { wall: number; own: number; wishes: number }
   teammates: { uuid: string; employee_code: string; display_name: string; job_title: string }[]
+  /** stars this person was given this year, newest first; absent when the viewer may not see rewards */
+  star_gifts?: { uuid: string; from_uuid: string; from_name: string; from_code: string; amount: number; message: string; created_at: string }[]
 }
 
 // User 03/12/2026 (ADR-0131): Bảng tin side column. Birthdays carry day/month only.
