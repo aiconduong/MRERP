@@ -1,9 +1,16 @@
 import * as SelectPrimitive from '@radix-ui/react-select'
+import { useState } from 'react'
 import { AppIcon } from '../components/AppIcon'
+import { useEscapeLayer } from '../taskboard/shared'
 import { control } from './kit'
 import { cx } from './tw'
 
 const EMPTY = '__empty__'
+
+function EscapeLayer({ onClose }: { onClose: () => void }) {
+  useEscapeLayer(onClose)
+  return null
+}
 
 export function Dropdown<T extends string>({
   value,
@@ -11,21 +18,28 @@ export function Dropdown<T extends string>({
   onValueChange,
   'aria-label': ariaLabel,
   className,
+  disabled,
+  id,
 }: {
   value: T
   options: readonly (readonly [T, string])[]
   onValueChange: (value: T) => void
   'aria-label': string
   className?: string
+  disabled?: boolean
+  id?: string
 }) {
+  const [open, setOpen] = useState(false)
   const toRadix = (v: T) => (v === '' ? EMPTY : v)
   const fromRadix = (v: string) => (v === EMPTY ? '' : v) as T
 
   return (
-    <SelectPrimitive.Root value={toRadix(value)} onValueChange={(v) => onValueChange(fromRadix(v))}>
+    <SelectPrimitive.Root value={toRadix(value)} onValueChange={(v) => onValueChange(fromRadix(v))} disabled={disabled} open={open} onOpenChange={setOpen}>
+      {open && <EscapeLayer onClose={() => setOpen(false)}/>}
       <span className="relative inline-flex">
         <SelectPrimitive.Trigger
           aria-label={ariaLabel}
+          id={id}
           className={cx(
             control,
             'inline-flex cursor-pointer items-center justify-between gap-2 data-[state=open]:border-primary! data-[state=open]:shadow-ring pointer-coarse:h-11 pointer-coarse:text-[15px]',
@@ -44,7 +58,7 @@ export function Dropdown<T extends string>({
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}
-          className="tw z-50 max-h-[min(300px,var(--radix-select-content-available-height))] min-w-(--radix-select-trigger-width) overflow-hidden rounded-[10px] border border-line bg-surface text-ink shadow-card"
+          className="tw z-[200] max-h-[min(300px,var(--radix-select-content-available-height))] min-w-(--radix-select-trigger-width) overflow-hidden rounded-[10px] border border-line bg-surface text-ink shadow-card"
         >
           <SelectPrimitive.ScrollUpButton className="flex h-[22px] cursor-default items-center justify-center text-ink-3">
             <span className="inline-flex -rotate-90">
