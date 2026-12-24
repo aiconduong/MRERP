@@ -9,7 +9,8 @@ import {
 } from './models.js'
 
 /** serializer context={"request": request}: the user and user.employee_profile.pk (null without a profile). */
-export interface SerializerContext { request?: { user: RequestUser; employee_uuid: string | null } }
+/** wall_owner_id: set while serializing the comments of a wall post, whose owner may delete them (ADR-0195). */
+export interface SerializerContext { request?: { user: RequestUser; employee_uuid: string | null }; wall_owner_id?: string | null }
 
 // ---------------------------------------------------------------- output
 
@@ -67,7 +68,8 @@ export async function CommentSerializer(comment: Comment, context: SerializerCon
     deletion_mode: comment.deletion_mode,
     reaction_summary: await reaction_summary('feed_domain_commentreaction', 'comment_id', comment.uuid, context),
     replies,
-    can_delete: !!(request && (comment.author_id === request.employee_uuid || request.user.hasPerm(MODERATE))),
+    can_delete: !!(request && (comment.author_id === request.employee_uuid || request.user.hasPerm(MODERATE)
+      || (!!context.wall_owner_id && context.wall_owner_id === request.employee_uuid))),
     created_at: drfDateTime(comment.created_at),
   }
 }
@@ -119,6 +121,8 @@ export async function PostSerializer(post: Post, context: SerializerContext): Pr
     : (await db.query<PostAttachment>('SELECT * FROM feed_domain_postattachment WHERE post_id = $1 AND deleted_at IS NULL ORDER BY created_at ASC', [post.uuid])).rows.map(AttachmentSerializer)
   const roots = (await db.query<Comment>('SELECT * FROM feed_domain_comment WHERE post_id = $1 AND parent_id IS NULL ORDER BY created_at ASC', [post.uuid])).rows
   const shared = post.shared_from_id ? await get_post(post.shared_from_id) : null
+  const wall_owner = post.wall_owner_id ? await employee(post.wall_owner_id) : null
+  const on_my_wall = !!(request && wall_owner && wall_owner.uuid === request.employee_uuid)
   return {
     uuid: post.uuid,
     author: post.author_id,
@@ -133,16 +137,18 @@ export async function PostSerializer(post: Post, context: SerializerContext): Pr
     is_official: post.is_official,
     shared_post: shared ? await OriginalPostSerializer(shared) : null,
     attachments,
-    comments: await CommentSerializer.many(roots, context),
+    comments: await CommentSerializer.many(roots, { ...context, wall_owner_id: post.wall_owner_id ?? null }),
     reaction_summary: await reaction_summary('feed_domain_postreaction', 'post_id', post.uuid, context),
     deleted_at: drfDateTime(post.deleted_at),
     deletion_mode: post.deletion_mode,
-    can_delete: !!(request && (post.author_id === request.employee_uuid || request.user.hasPerm(MODERATE))),
+    can_delete: !!(request && (post.author_id === request.employee_uuid || request.user.hasPerm(MODERATE) || on_my_wall)),
     pinned: post.pinned_at !== null,
-    can_pin: !!(request && post.deleted_at === null && request.user.hasPerm(PUBLISH_OFFICIAL)),
+    can_pin: !!(request && post.deleted_at === null && !wall_owner && request.user.hasPerm(PUBLISH_OFFICIAL)),
     can_edit: !!(request && post.deleted_at === null && post.author_id === request.employee_uuid),
     edited_at: drfDateTime(post.edited_at),
     created_at: drfDateTime(post.created_at),
+    // ADR-0195: whose wall this is on; null for a Bảng tin post.
+    wall_owner: wall_owner ? { uuid: wall_owner.uuid, name: wall_owner.display_name || wall_owner.employee_code, code: wall_owner.employee_code } : null,
   }
 }
 PostSerializer.many = async (rows: Post[], context: SerializerContext) => {
@@ -183,6 +189,7 @@ function pyJsonLoads(text: string): unknown {
 }
 
 export interface PostCreateData {
+  wall_owner_uuid: string | null
   content?: string
   company_scope: boolean
   employee_uuids: unknown[]
@@ -200,8 +207,11 @@ export function PostCreateSerializer(data: any): PostCreateData {
   const team_uuids = jsonBinaryField(data, 'team_uuids', errors)
   if (team_uuids !== undefined && !errors.team_uuids && !Array.isArray(team_uuids)) errors.team_uuids = ['Danh sách Team không hợp lệ.']
   const is_official = boolField(data, 'is_official', errors, { default: false })
+  // ADR-0195: the employee whose wall the post is written on.
+  const wall_owner_uuid = charField(data, 'wall_owner_uuid', errors, { required: false, allowBlank: true, maxLength: 36 })
+  if (wall_owner_uuid && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(wall_owner_uuid)) errors.wall_owner_uuid = ['Trang cá nhân không hợp lệ.']
   fail(errors)
-  const out: PostCreateData = { company_scope: !!company_scope, employee_uuids: employee_uuids as unknown[], team_uuids: team_uuids as unknown[], is_official: !!is_official }
+  const out: PostCreateData = { wall_owner_uuid: wall_owner_uuid ? wall_owner_uuid.toLowerCase() : null, company_scope: !!company_scope, employee_uuids: employee_uuids as unknown[], team_uuids: team_uuids as unknown[], is_official: !!is_official }
   if (content !== undefined && content !== null) out.content = content
   return out
 }

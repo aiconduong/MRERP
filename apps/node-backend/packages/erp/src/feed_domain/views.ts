@@ -1,9 +1,11 @@
 // Port of feed_domain/views.py (PostViewSet + APIViews). urls.ts mounts them like urls.py (DefaultRouter "posts").
 import type { Ctx, RequestUser, ViewDef } from '@mrerp/core'
-import { currentDb, defineView, noContent, notFound, pageWindow, permissionDenied, rawResponse, respond, validationError } from '@mrerp/core'
+import { currentDb, defineView, localDate, noContent, notFound, now, pageWindow, permissionDenied, rawResponse, respond, validationError } from '@mrerp/core'
 import { FileNotFoundError, protected_file_response } from '../config/file_storage.js'
 import { get_actor_employee } from '../people_domain/access.js'
+import { title_sql } from '../people_domain/job_titles.js'
 import { employee_profile } from '../people_domain/models.js'
+import { VIEW_REWARDS } from '../rewards_domain/capabilities.js'
 import { require_capability } from '../people_domain/views.js'
 import { type PostQuery, count_posts, select_posts, visible_posts } from './access.js'
 import { COMMENT, CREATE_POST, REACT, SHARE, VIEW_FEED } from './capabilities.js'
@@ -13,7 +15,7 @@ import {
   CommentCreateSerializer, CommentSerializer, PostCreateSerializer, PostEditSerializer, PostSerializer, ReactionSerializer, reaction_people,
   type SerializerContext, ShareSerializer,
 } from './serializers.js'
-import { add_comment, create_post, edit_post, set_pinned, set_reaction, share_post, soft_delete } from './services.js'
+import { WORKING, add_comment, create_post, edit_post, set_pinned, set_reaction, share_post, soft_delete } from './services.js'
 
 const DJANGO_404 = '<!doctype html>\n<html lang="en">\n<head>\n  <title>Not Found</title>\n</head>\n<body>\n  <h1>Not Found</h1><p>The requested resource was not found on this server.</p>\n</body>\n</html>\n'
 const html404 = () => rawResponse(404, DJANGO_404, 'text/html; charset=utf-8')
@@ -38,31 +40,107 @@ export async function serializer_context(ctx: Ctx): Promise<SerializerContext> {
   return { request: { user: ctx.user, employee_uuid: profile?.uuid ?? null } }
 }
 
+// ---------------------------------------------------------------- walls (ADR-0195)
+
+interface WallPerson {
+  uuid: string; employee_code: string; display_name: string; job_title: string; team_id: string | null; team_name: string | null
+  date_of_birth: string | null; joined_on: string | null; employment_status: string
+}
+
+/** The person whose wall is asked for, by uuid or staff code (people who left included), or 404. */
+async function wall_person(who: string): Promise<WallPerson> {
+  const uuid = pyUuid(who)
+  const person = (await currentDb().query<WallPerson>(
+    `SELECT e.uuid, e.employee_code, e.display_name, ${title_sql()} AS job_title, e.team_id, t.name AS team_name,
+        e.date_of_birth::text AS date_of_birth, e.joined_on::text AS joined_on, e.employment_status
+     FROM people_domain_employee e LEFT JOIN people_domain_team t ON t.uuid = e.team_id
+     WHERE ${uuid ? 'e.uuid = $1' : 'upper(e.employee_code) = upper($1)'} LIMIT 1`, [uuid ?? who])).rows[0]
+  if (!person) throw notFound('Không tìm thấy trang cá nhân này.')
+  return person
+}
+
+/** What is on a wall: written on it by anyone, plus the owner's own Bảng tin posts ($n = the owner). */
+const on_wall = (n: number) => `(p.wall_owner_id = $${n} OR (p.author_id = $${n} AND p.wall_owner_id IS NULL))`
+
+/**
+ * GET feed/walls/<uuid or staff code>/: the head of a person's wall. Only what every colleague may already know:
+ * name, staff code, position, Team, the day they joined, birthday as day and month. Never the year of birth, phone,
+ * e-mail or bank details. Stars are those received this year (the public leaderboard number), not the wallet balance.
+ */
+export const WallView = defineView({
+  async get(ctx) {
+    const actor = await get_actor_employee(ctx.user)
+    const q = await visible_posts(ctx.user)
+    const person = await wall_person(ctx.params.who)
+    const db = currentDb()
+    const n = q.params.length + 1
+    const today = localDate(now())
+    const working = WORKING.includes(person.employment_status)
+    const is_me = person.uuid === actor.uuid
+    const stars = ctx.user.hasPerm(VIEW_REWARDS)
+      ? Math.max(0, Number((await db.query<{ stars: string | null }>(
+        `SELECT SUM(amount) AS stars FROM rewards_domain_starledgerentry
+         WHERE employee_id = $1 AND created_at >= $2 AND entry_type IN ('grant', 'adjustment', 'gift')`,
+        [person.uuid, `${today.slice(0, 4)}-01-01T00:00:00+07:00`])).rows[0].stars ?? 0))
+      : null
+    const teammates = person.team_id
+      ? (await db.query<{ uuid: string; employee_code: string; display_name: string; job_title: string }>(
+        `SELECT e.uuid, e.employee_code, e.display_name, ${title_sql()} AS job_title FROM people_domain_employee e
+         WHERE e.team_id = $1 AND e.uuid <> $2 AND e.employment_status = ANY($3::text[]) ORDER BY e.employee_code ASC LIMIT 8`,
+        [person.team_id, person.uuid, WORKING])).rows
+      : []
+    return {
+      person: {
+        uuid: person.uuid, employee_code: person.employee_code, display_name: person.display_name || person.employee_code,
+        job_title: person.job_title || '', team_name: person.team_name ?? null, joined_on: person.joined_on, stars, working,
+        birthday: person.date_of_birth ? { day: Number(person.date_of_birth.slice(8, 10)), month: Number(person.date_of_birth.slice(5, 7)) } : null,
+      },
+      is_me,
+      can_write: working && ctx.user.hasPerm(CREATE_POST),
+      can_message: working && !is_me,
+      counts: {
+        wall: await count_posts(q, `p.wall_owner_id = $${n}`, [person.uuid]),
+        own: await count_posts(q, `p.author_id = $${n} AND p.wall_owner_id IS NULL`, [person.uuid]),
+        wishes: await count_posts(q, `p.wall_owner_id = $${n} AND p.author_id <> $${n} AND p.created_at >= $${n + 1}`, [person.uuid, `${today}T00:00:00+07:00`]),
+      },
+      teammates: teammates.map(item => ({ uuid: item.uuid, employee_code: item.employee_code, display_name: item.display_name || item.employee_code, job_title: item.job_title || '' })),
+    }
+  },
+})
+
 // ---------------------------------------------------------------- PostViewSet
 
-/** get_queryset() for the list action: pinned first (latest pin on top), then filter=official|team. */
-async function list_queryset(ctx: Ctx): Promise<{ q: PostQuery; extra: string; extraParams: unknown[]; none: boolean }> {
+/** get_queryset() for the list action: pinned first (latest pin on top), then filter=official|team; or one wall. */
+async function list_queryset(ctx: Ctx): Promise<{ q: PostQuery; extra: string; extraParams: unknown[]; none: boolean; order: string }> {
   const q = await visible_posts(ctx.user)
+  const n = q.params.length + 1
+  // ADR-0195: ?wall=<uuid or staff code> lists that wall, newest first. Bảng tin never lists what is on a wall.
+  if (ctx.query.wall) {
+    const person = await wall_person(ctx.query.wall)
+    return { q, extra: on_wall(n), extraParams: [person.uuid], none: false, order: 'p.created_at DESC' }
+  }
+  const order = 'p.pinned_at DESC NULLS LAST, p.created_at DESC'
+  const feed = 'p.wall_owner_id IS NULL'
   // User 03/12/2026 (ADR-0131): "Thông báo chính thức" / "Team của tôi", always inside what the actor can see.
   const wanted = ctx.query.filter ?? ''
-  if (wanted === 'official') return { q, extra: 'p.is_official = true', extraParams: [], none: false }
+  if (wanted === 'official') return { q, extra: `${feed} AND p.is_official = true`, extraParams: [], none: false, order }
   if (wanted === 'team') {
     const team_id = (await get_actor_employee(ctx.user)).team_id
-    if (!team_id) return { q, extra: '', extraParams: [], none: true }
+    if (!team_id) return { q, extra: '', extraParams: [], none: true, order }
     return {
-      q, none: false, extraParams: [team_id],
-      extra: `EXISTS (SELECT 1 FROM feed_domain_post_audience_teams ft WHERE ft.post_id = p.uuid AND ft.team_id = $${q.params.length + 1})`,
+      q, none: false, extraParams: [team_id], order,
+      extra: `${feed} AND EXISTS (SELECT 1 FROM feed_domain_post_audience_teams ft WHERE ft.post_id = p.uuid AND ft.team_id = $${n})`,
     }
   }
   if (wanted) throw validationError({ filter: 'Chọn official hoặc team.' })
-  return { q, extra: '', extraParams: [], none: false }
+  return { q, extra: feed, extraParams: [], none: false, order }
 }
 
 async function post_list(ctx: Ctx) {
-  const { q, extra, extraParams, none } = await list_queryset(ctx)
+  const { q, extra, extraParams, none, order } = await list_queryset(ctx)
   const count = none ? 0 : await count_posts(q, extra, extraParams)
   const page = pageWindow({ absoluteUrl: ctx.absoluteUrl(), query: ctx.query }, count)
-  const rows = none ? [] : await select_posts(q, extra, extraParams, 'p.pinned_at DESC NULLS LAST, p.created_at DESC', page.limit, page.offset)
+  const rows = none ? [] : await select_posts(q, extra, extraParams, order, page.limit, page.offset)
   return page.body(await PostSerializer.many(rows, await serializer_context(ctx)))
 }
 

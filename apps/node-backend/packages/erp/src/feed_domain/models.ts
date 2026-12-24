@@ -16,6 +16,8 @@ export interface Post extends TimeStampedModel {
   pinned_at: string | null
   pinned_by_id: number | null
   edited_at: string | null
+  /** ADR-0195: the employee whose wall this was written on; null = a Bảng tin post. */
+  wall_owner_id: string | null
 }
 
 /** Post.Meta.permissions */
