@@ -58,8 +58,8 @@ export function Card({ title, description, actions, children, className, bodyCla
 export function PageHeader({ title, description, crumbs, actions, children }: { title: ReactNode; description?: ReactNode; crumbs?: string[]; actions?: ReactNode; children?: ReactNode }) {
   return <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
     <div className="grid min-w-0 gap-1">
-      {crumbs && <nav aria-label="Đường dẫn" className="flex items-center gap-1 text-xs text-ink-3">{crumbs.map((item, index) => <span key={item} className="inline-flex items-center gap-1">{index > 0 && <AppIcon name="chevronRight" size={12}/>}{item}</span>)}</nav>}
-      <h1 className="text-[22px] leading-tight font-semibold tracking-[-0.01em] text-ink">{title}</h1>
+      {crumbs && <nav aria-label="Đường dẫn" className="max-md:hidden flex items-center gap-1 text-xs text-ink-3">{crumbs.map((item, index) => <span key={item} className="inline-flex items-center gap-1">{index > 0 && <AppIcon name="chevronRight" size={12}/>}{item}</span>)}</nav>}
+      <h1 className="text-[22px] leading-tight font-semibold tracking-[-0.01em] text-ink max-md:sr-only">{title}</h1>
       {description && <p className="text-sm text-ink-2">{description}</p>}
       {children}
     </div>

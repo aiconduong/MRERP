@@ -423,7 +423,7 @@ export function NotesWorkspace({ session }: { session: Session }) {
     {list.length === 0 ? <p className="px-2 py-1 text-[11px] text-ink-3">Chưa có thư mục</p> : list.map(folderItem)}
   </>
 
-  return <div className="tw relative flex h-[calc(100dvh-96px)] min-h-[520px] overflow-hidden rounded-card border border-line bg-surface shadow-card lg:h-[calc(100dvh-112px)]">
+  return <div className="tw relative flex h-[calc(100dvh-96px)] min-h-[520px] max-md:h-[calc(100dvh-var(--dx-top)-var(--dx-bottom)-40px)] max-md:min-h-[420px] overflow-hidden rounded-card border border-line bg-surface shadow-card md:h-[calc(100dvh-112px)]">
     <style>{EDITOR_STYLES}</style>
     {col1Open && <div className="absolute inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setCol1Open(false)}/>}
 

@@ -7,15 +7,30 @@ html, body { font-family: var(--font); }
 [data-theme=dark] body:has(.dx-app) { background: var(--color-canvas); }
 
 /* page area beside the floating menu */
+.dx-app { --dx-top: 68px; --dx-bottom: 0px; }
 .dx-app > .workspace { grid-column: auto; margin: 0; max-width: none; width: auto; min-width: 0; min-height: calc(100vh - 68px); padding: 20px 12px 40px; }
-@media (min-width: 1024px) {
+@media (min-width: 768px) {
   .dx-app > .workspace { margin-left: 254px; padding: 20px 12px 40px 12px; }
   .dx-app > .workspace.dx-main--rail { margin-left: 68px; }
 }
 
-@media (max-width: 1023.98px) {
-  .dx-app > .workspace.dx-main--bar { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+/* Phone frame (user 24/12/2026). --dx-top and --dx-bottom are the heights the shell's bars take: a screen that fills
+   the phone (Tin nhắn) sizes itself from them instead of guessing. */
+@media (max-width: 767.98px) {
+  .dx-app { --dx-top: calc(48px + env(safe-area-inset-top)); --dx-bottom: calc(60px + env(safe-area-inset-bottom)); }
+  .dx-app.dx-bar-hidden { --dx-bottom: env(safe-area-inset-bottom); }
+  .dx-app .dx-topbar { height: var(--dx-top); padding-top: env(safe-area-inset-top); }
+  .dx-app > .workspace.dx-main--bar { min-height: calc(100dvh - var(--dx-top)); padding: 12px 12px calc(var(--dx-bottom) + 28px); }
+  .dx-app.app-shell--chat > .workspace.dx-main--bar { padding: 0; }
   body:has(.dx-tabbar) .tw-toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .dx-user #user-popover { top: calc(100% + 6px); bottom: auto; }
+  /* an open conversation owns the screen */
+  :root.dx-focus body { overflow: hidden; }
+  :root.dx-focus :is(.dx-topbar, .dx-tabbar, .dx-tabpull) { display: none; }
+}
+/* iOS zooms the page when a field under 16px takes focus */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 767.98px) { .dx-app :is(input:not([type=checkbox], [type=radio], [type=range]), textarea, select) { font-size: 16px !important; } }
 }
 
 /* product switcher inside the logo row */
@@ -69,7 +84,7 @@ html, body { font-family: var(--font); }
 .crm-app.dx-crm .shell { display: block; max-width: none; width: auto; margin: 0; }
 .crm-app.dx-crm.crm-reports-compact .shell { display: grid; grid-template-columns: minmax(0, 1fr); }
 .crm-app.dx-crm .shell > main { padding-top: 16px; }
-@media (min-width: 1024px) {
+@media (min-width: 768px) {
   .crm-app.dx-crm .shell { margin-left: 254px; margin-right: 0; }
   .crm-app.dx-crm.dx-rail .shell { margin-left: 68px; }
 }

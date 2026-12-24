@@ -71,7 +71,7 @@ async function open(page: Page, o: { working?: boolean } = {}) {
     return route.fulfill({ status: 403, json: { detail: 'No fixture' } })
   })
   await page.goto('/')
-  if (page.viewportSize()!.width < 1024) await page.getByRole('button', { name: 'Mở menu' }).click() // a phone keeps it under Menu
+  if (page.viewportSize()!.width < 768) await page.getByRole('button', { name: 'Mở menu' }).click() // a phone keeps the whole list under Thêm
   await page.getByRole('button', { name: 'Tin nhắn', exact: true }).click()
   return { sent, convs, receive: (index: number, text: string, tags?: string[]) => { convs[index].msgs.push({ id: ++n, from: 'DEMO002', text, tags }); convs[index].stamp = ++clock } }
 }
@@ -257,8 +257,10 @@ test.describe('phone', () => {
     await page.getByRole('button', { name: /Team Demo/ }).click()
     await expect(page.getByRole('log').getByText('Ok anh')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
-    const box = await page.getByLabel('Soạn tin nhắn').boundingBox(), nav = await page.getByRole('navigation', { name: 'Mở nhanh' }).boundingBox()
-    expect(box!.y + box!.height).toBeLessThanOrEqual(nav!.y)
+    // an open conversation owns the screen: the shell's bars are gone and the composer sits at the bottom
+    const box = await page.getByLabel('Soạn tin nhắn').boundingBox(), nav = page.getByRole('navigation', { name: 'Mở nhanh' })
+    await expect(nav).toBeHidden(); await expect(page.locator('.dx-topbar')).toBeHidden()
+    expect(box!.y + box!.height).toBeLessThanOrEqual(844); expect(box!.y).toBeGreaterThan(740)
     // the menu and the stickers stay inside the screen
     const inside = async (name: string) => { const b = (await page.getByRole('menu', { name }).boundingBox())!; expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(390); expect(b.y).toBeGreaterThanOrEqual(0); expect(b.y + b.height).toBeLessThanOrEqual(844) }
     await page.getByRole('log').getByRole('button', { name: 'Tùy chọn tin nhắn' }).last().click()
