@@ -209,7 +209,7 @@ describe('approval_domain access', () => {
       const s = await summary(r)
       expect(Object.keys(s)).toEqual(['uuid', 'code', 'title', 'kind', 'kind_label', 'group', 'group_label', 'resource_type', 'quantity', 'amount',
         'due_date', 'level', 'content', 'category_name', 'parent_code', 'step_key', 'requester', 'team_name', 'status', 'status_label',
-        'current_step', 'step_label', 'round', 'rejected_step', 'sent_at', 'closed_at', 'version', 'file_count'])
+        'current_step', 'step_label', 'round', 'rejected_step', 'sent_at', 'closed_at', 'version', 'file_count', 'already_paid', 'signer'])
       expect(s).toMatchObject({ code: 'YC-0001', kind_label: 'Đề nghị chi tiền', group_label: 'Nhu yếu phẩm', team_name: 'Alpha',
         step_key: 'leader', step_label: 'Leader xác nhận', sent_at: '2026-11-19T04:00:00Z', file_count: 0, requester: { code: 'ST01', name: 'ST01' } })
       expect(await linked(r)).toEqual({ uuid: r.uuid, code: 'YC-0001', title: 'Nhu yếu phẩm · Gia hạn ChatGPT', amount: 1500000, status: 'in_review', status_label: 'Đang duyệt' })

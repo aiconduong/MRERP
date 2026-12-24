@@ -11,8 +11,16 @@ import { ListSkeleton } from './ui'
 
 type Mode = 'day' | 'month' | 'year'
 const WD = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
-const KIND_ICON: Record<string, 'receipt' | 'coins' | 'signature' | 'more'> = { payment_request: 'receipt', payment_approval: 'receipt', payment: 'receipt', purchase: 'coins', signature: 'signature', other: 'more' }
-const KIND_TONE: Record<string, string> = { payment_request: 'primary', payment: 'primary', payment_approval: 'info', purchase: 'warning', signature: 'purple', other: 'neutral' }
+const KIND_ICON: Record<string, 'receipt' | 'coins' | 'signature' | 'more'> = {
+  buy_material: 'coins', buy_device: 'receipt', buy_admin: 'receipt', buy_other: 'receipt', advance: 'coins',
+  doc_sign: 'signature', proposal: 'signature', general: 'more',
+  payment_request: 'receipt', payment_approval: 'receipt', payment: 'receipt', purchase: 'coins', signature: 'signature', other: 'more',
+}
+const KIND_TONE: Record<string, string> = {
+  buy_material: 'warning', buy_device: 'primary', buy_admin: 'info', buy_other: 'info', advance: 'warning',
+  doc_sign: 'purple', proposal: 'purple', general: 'neutral',
+  payment_request: 'primary', payment: 'primary', payment_approval: 'info', purchase: 'warning', signature: 'purple', other: 'neutral',
+}
 const DOT: Record<string, string> = { ok: 'bg-success', open: 'bg-primary', bad: 'bg-danger' }
 
 /** Finance-only archive: pick a day, month or year on a calendar; totals by request kind; detail opens in a dialog. */
@@ -144,7 +152,7 @@ function RequestDialog({ item, onClose }: { item: ApprovalRequestDetail; onClose
     ['Gửi lúc', clock(item.sent_at)],
     ['Loại', typeLine(item)],
     ...(item.resource_type ? [['Tài nguyên', `${item.resource_type.name} × ${item.quantity}`] as [string, string]] : []),
-    [item.kind === 'payment_request' || item.kind === 'payment_approval' ? 'Ngày cần thanh toán' : 'Ngày cần xử lý', due(item).text],
+    [item.already_paid ? 'Ngày đã chi' : item.kind === 'payment_request' || item.kind === 'payment_approval' ? 'Ngày cần thanh toán' : 'Ngày cần xử lý', due(item).text],
     ...(item.level ? [['Mức độ', levelLabel(item.level)] as [string, string]] : []),
   ]
   const h3 = 'mb-2.5 text-xs font-semibold tracking-wide text-ink-3 uppercase'

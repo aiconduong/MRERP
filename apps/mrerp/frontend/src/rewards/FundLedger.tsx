@@ -14,6 +14,7 @@ export interface FundEntry {
   note: string
   actor_name: string
   request_code: string | null
+  evidence_url?: string | null
 }
 
 const vnDateTime = (iso: string) =>
@@ -78,7 +79,7 @@ export function FundLedger({ fundUuid }: { fundUuid: string }) {
           <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               <span className="text-[13px] font-semibold text-ink">{item.kind_label}</span>
-              {item.request_code && <Badge tone="neutral">{item.request_code}</Badge>}
+              {item.request_code && !item.note.startsWith(item.request_code) && <Badge tone="neutral">{item.request_code}</Badge>}
             </div>
             <span className={cx('shrink-0 text-sm font-semibold tabular-nums', positive ? 'text-success' : 'text-danger')}>
               {positive ? `+${vnd(item.delta)}` : vnd(item.delta)}
@@ -87,6 +88,7 @@ export function FundLedger({ fundUuid }: { fundUuid: string }) {
           {item.note && <p className="m-0 text-[13px] break-words text-ink-2">{item.note}</p>}
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs text-ink-3 tabular-nums">
             <span className="min-w-0 truncate">{[vnDateTime(item.created_at), item.actor_name].filter(Boolean).join(' · ')}</span>
+            {item.evidence_url && <a className="font-medium text-primary hover:underline" href={item.evidence_url} target="_blank" rel="noreferrer">Chứng từ</a>}
             <span className={cx('shrink-0', item.balance_after < 0 && 'font-medium text-danger')}>Số dư: {vnd(item.balance_after)}</span>
           </div>
         </li>

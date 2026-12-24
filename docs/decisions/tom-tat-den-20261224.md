@@ -187,3 +187,13 @@ Các dòng này trước đây nằm trong `AGENTS.md`, chuyển sang đây nguy
 **Cập nhật được duyệt 24/12/2026:** [ADR-0200](0200-phone-frame.md): khung điện thoại ERP mới: thanh dưới Bảng tin, Tin nhắn, Chấm công, Task, Thêm (thu gọn được); Thêm là danh sách theo nhóm; mở cuộc trò chuyện thì ẩn thanh trên và thanh dưới; từ 768px menu ở bên trái. CRM chưa đổi.
 
 **Cập nhật được duyệt 24/12/2026:** [ADR-0201](0201-chat-like-messenger.md): Tin nhắn giống Messenger: ai trong nhóm cũng đổi tên, ảnh, màu và thêm người (mời ra vẫn chỉ quản lý nhóm, nhóm có nhiều quản lý); nút ba chấm ở từng cuộc trò chuyện (Tắt thông báo, Ẩn, Xóa); biệt danh trong tin riêng và nhóm tự lập; xem lại ảnh, tệp, link đã gửi.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0205](0205-request-kinds-and-limits.md): Yêu cầu có 4 loại mua (Nguyên liệu, Thiết bị, Đồ dùng hành chính, Khoản khác) và 3 loại trình ký; bước duyệt theo loại và theo người tạo, trong mốc 500k (nhân sự) hoặc 1 triệu (Leader) thì không qua Sếp duyệt; chọn đã chi / chưa chi; HCNS chi và up bill; trình ký chọn một người duyệt.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0206](0206-fund-deduction-reimburse-advance.md): Đề nghị tạm ứng, và yêu cầu tự ghi sổ thu chi quỹ: HCNS chọn quỹ ở bước chi (kể cả Đồ dùng hành chính), Sếp duyệt chọn quỹ cấp khi duyệt tạm ứng.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0202](0202-fund-roles-and-director-rights.md): chỉ Sếp duyệt tạo, sửa, xoá, chuyển và điều chỉnh quỹ (CEO, HCNS, Kế toán, Leader BackOffice chỉ xem); quỹ có vai trò gốc / nguyên liệu / hành chính; số dư chỉ đổi bằng Chuyển hoặc Điều chỉnh có chứng từ; quỹ con không được âm.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0203](0203-fund-per-request-kind.md): mỗi loại mua trừ đúng một quỹ (nguyên liệu, hành chính, thiết bị là quỹ gốc; Khoản khác HCNS chọn; Sếp duyệt tự chọn) và người giữ quỹ đó chi, riêng thiết bị HCNS mua; tạm ứng lấy từ mọi quỹ đang dùng trừ quỹ nhận.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0204](0204-auto-advance.md): đơn mua tới bước chi mà quỹ thiếu tiền thì app tự tạo Đề nghị tạm ứng đúng số thiếu, gửi thẳng Sếp duyệt (chỉ đồng ý hoặc từ chối hẳn); bị từ chối thì người chi xin lại được; quỹ gốc không bao giờ tạm ứng.

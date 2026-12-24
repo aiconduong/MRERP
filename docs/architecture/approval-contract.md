@@ -66,7 +66,7 @@ Lỗi theo định dạng chung `{code, detail, correlation_id, errors?}`:
 | Bước của Duyệt chủ trương (ADR-0100) | `buyer`: người mua của nhóm hàng. `leader_quote`: Leader của Team người tạo; nếu bước Leader bị bỏ thì chính người tạo. `purchase_head`: Trưởng bộ phận mua. `ceo`: như bước CEO. `receive`: Kế toán thanh toán |
 | Bước của Đề nghị thanh toán (ADR-0100) | Thứ tự theo ADR-0104: `leader`, `purchase_head`, `payment_acc`, `general_acc`, `chief`, `assistant`, `ceo`, `cashier`, `lock`. `purchase_head`: Trưởng bộ phận mua. `assistant`: Trợ lý. `payment_acc`: Kế toán thanh toán. `general_acc`: Kế toán tổng hợp. `chief`, `lock`: Kế toán trưởng. `cashier`: Thủ quỹ. Chỉ người tạo chủ trương đã duyệt mới tạo được, một lần, số tiền không vượt số đã duyệt |
 | Bước không bao giờ bỏ qua | `buyer`, `leader_quote`, `cashier`, `lock`. Không có ai khác người tạo thì `400 errors.route` |
-| Luật chung | Không duyệt yêu cầu của mình; một quyết định cho mỗi người, mỗi bước, mỗi lần trình (ràng buộc unique trong DB). Từ 19/11/2026, người giữ hai vị trí được duyệt cả hai bước (trường `blocked_by_other_step` luôn `false`, giữ lại để không đổi contract) |
+| Luật chung | Không duyệt yêu cầu của mình (ngoại lệ: người chi ở `hr_pay` theo ADR-0205, và Sếp duyệt với tạm ứng tự tạo theo ADR-0204); một quyết định cho mỗi người, mỗi bước, mỗi lần trình (ràng buộc unique trong DB). Từ 19/11/2026, người giữ hai vị trí được duyệt cả hai bước (trường `blocked_by_other_step` luôn `false`, giữ lại để không đổi contract) |
 | Trình lại, huỷ | Chỉ người tạo |
 | Xoá yêu cầu | Chỉ Admin (superuser), bắt buộc lý do (20/11/2026). Chủ trương đã có đề nghị thanh toán thì phải xoá đề nghị thanh toán trước (400) |
 | Xem danh sách và chi tiết | Người tạo; Leader của Team người tạo; người đã từng quyết; CEO; superuser; người đang duyệt được (ví dụ người nhận uỷ quyền). Mỗi vị trí thấy yêu cầu khi `furthest_step` đã tới bước đầu tiên của vị trí đó trong luồng (`POSITION_KEYS`); người mua thấy chủ trương của nhóm hàng mình từ bước `buyer` |
@@ -88,3 +88,33 @@ Tài khoản bị khoá, hoặc nhân sự tạm nghỉ hay đã nghỉ, đều 
 - Migration: `approval_domain` 0001–0002 (seed loại tài nguyên và quyền cho People CEO), 0004 (ADR-0100: nhóm hàng, báo giá, chủ trương và thanh toán), `dashboard_domain` 0004 (thêm kind `approval`). Trên VPS phải sao lưu DB rồi chạy `migrate` bằng tay, vì image không tự chạy migration.
 - Tệp nằm trong volume `mrerp_media_data`, thư mục `approvals/`, và có trong backup.
 - Rollback: tắt menu, hoặc trả về image cũ có schema tương thích. Dữ liệu giữ nguyên.
+
+## Cập nhật ADR-0205 (24/12/2026)
+
+- Loại tạo mới: `buy_material`, `buy_device`, `buy_admin`, `buy_other`, `advance`, `doc_sign`, `proposal`, `general`. Các bước và hạn mức theo [ADR-0205](../decisions/0205-request-kinds-and-limits.md).
+- Bảng `approval_domain_officialrequest` thêm `paid_amount bigint NULL CHECK (paid_amount > 0)`, `already_paid boolean NOT NULL DEFAULT false`, `signer varchar(16) NULL` (`ceo` hoặc `director`), cùng các ràng buộc `official_request_money_fields_v5`, `official_request_already_paid`, `official_request_signer`, `official_request_due_level_v2`; `approval_domain_requestfile` thêm `is_bill boolean NOT NULL DEFAULT false` ([erp-request-kinds.sql](../../apps/node-backend/schema/erp-request-kinds.sql)).
+- `POST /api/v1/approvals/requests/` nhận thêm `already_paid` (`true` / `false`, chỉ 4 loại mua) và `signer` (bắt buộc với `doc_sign`, `proposal`, `general`; loại khác gửi lên thì 400). `level` không bắt buộc với loại mới. `due_date` là ngày đã chi khi `already_paid`.
+- Danh sách và chi tiết yêu cầu trả thêm `already_paid`, `signer`. `step_labels` của bước `hr_pay` đổi theo `already_paid`.
+- `GET /api/v1/approvals/form-options/` trả thêm `creatable`, `limits` (đủ 4 loại mua) và `signer_options` (bỏ vị trí người đăng nhập đang giữ). `limits` của Sếp duyệt là 0 và không dùng: xem `skipped` trong `routes`.
+- `POST /api/v1/approvals/requests/<uuid>/decide/` nhận thêm multipart `files` (bill) và `paid_amount` ở bước `hr_pay`.
+- `ApprovalPosition` thêm vị trí đơn người `hr_buyer` ("HCNS mua hàng").
+
+## Cập nhật ADR-0206 (24/12/2026)
+
+- Bảng `approval_domain_officialrequest` thêm cột `fund_id uuid NULL REFERENCES rewards_domain_fund (uuid) ON DELETE SET NULL`.
+- `GET /api/v1/approvals/form-options/` trả thêm `funds` (quỹ đang giữ và hoạt động của người đăng nhập).
+- `POST /api/v1/approvals/requests/` nhận `fund_uuid` chỉ với `advance`; `/decide/` nhận `fund_uuid` ở bước `boss` của `advance`. Chi tiết yêu cầu trả `fund`, `source_fund` và `fund_choices` (chỉ cho người đang được quyết ở bước chọn quỹ). Quỹ của đơn mua theo ADR-0203 bên dưới.
+
+## Cập nhật ADR-0203 và ADR-0204 (24/12/2026)
+
+- Quỹ của đơn mua (`fund_id`) và người chi theo bảng ở [ADR-0203](../decisions/0203-fund-per-request-kind.md). `POST /requests/` nhận `fund_uuid` khi người tạo phải chọn quỹ (`create_fund_choices` ở `form-options/` có loại đó); `/decide/` nhận `fund_uuid` ở `hr_check` của `buy_other` và ở bước `boss` của `advance`. Gửi ở chỗ khác, kể cả `hr_pay`, thì 400.
+- Mỗi lựa chọn trong `fund_choices` và `create_fund_choices` là `{uuid, name, amount}`; `amount` là `null` khi người xem không được xem quỹ đó.
+- Thiếu quỹ theo vai trò thì tạo đơn trả `400 errors.route`; `missing_by_kind` ở `form-options/` báo trước.
+- Bảng `approval_domain_officialrequest` thêm `advance_for_id` ([erp-request-advance.sql](../../apps/node-backend/schema/erp-request-advance.sql)): đơn chờ chi mà app tự tạo tạm ứng này cho nó ([ADR-0204](../decisions/0204-auto-advance.md)).
+- `POST /api/v1/approvals/requests/<uuid>/advance/` `{expected_version?}`: người chi xin lại tạm ứng, trả chi tiết đơn chờ. `403` nếu không phải người chi; `409` nếu đơn không ở `hr_pay` hoặc đang có tạm ứng tự tạo mở; `400` "Quỹ không còn thiếu.".
+- Chi tiết yêu cầu trả thêm `advance` (`{uuid, code, amount, status}` của tạm ứng tự tạo mới nhất, hoặc `null`), `advance_for` (`{uuid, code}` hoặc `null`) và `can_request_advance`.
+- Tạm ứng tự tạo: `reject` trả 400, người đứng tên huỷ trả 403.
+- Thông báo "Yêu cầu mới" không gửi cho người ở bước `hr_pay`.
+- Chi tiết yêu cầu: `fund` là `{uuid, name, amount, root}` hoặc `null`. `amount` là số dư hiện tại, `null` khi người xem không được xem quỹ đó (không thuộc nhóm xem mọi quỹ và không giữ quỹ). `root` là `true` với quỹ gốc, quỹ duy nhất được âm. `source_fund` là `{uuid, name}` hoặc `null`.
+- `GET /api/v1/rewards/funds/options/` trả `{people, teams, can_edit}`. `can_edit` là `true` khi người gọi là Sếp duyệt, người duy nhất được thay đổi quỹ. Người chỉ giữ quỹ nhận `403`.
+- Nhãn bước `hr_pay` khi `already_paid`: `buy_device` là "HCNS trả lại tiền, up bill", loại khác là "Người giữ quỹ trả lại tiền, up bill".
