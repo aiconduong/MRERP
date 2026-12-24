@@ -92,7 +92,7 @@ let convs: Conv[] = [
   { id: uid(902), peer: uid(3), muted: false, read: 13, messages: [{ id: 13, from: uid(3), text: 'Em cảm ơn anh nhiều!', at: iso(60 * 19) }] },
 ]
 const person = (p: P) => ({ code: p.code, name: p.name, title: p.title, working: true })
-const message = (m: Msg) => ({ id: m.id, sender: person(by(m.from)!), mine: m.from === ME.uuid, text: m.text, at: m.at, reply_to: null, files: [], recalled: false, can_recall: false })
+const message = (m: Msg) => ({ id: m.id, sender: person(by(m.from)!), mine: m.from === ME.uuid, text: m.text, at: m.at, reply_to: null, files: [], recalled: false, can_recall: false, reactions: [], sticker: null, forwarded: false })
 const conv = (x: Conv) => { const last = x.messages.at(-1), peer = by(x.peer)!
   return { id: x.id, kind: 'direct', name: peer.name, peer: person(peer), members_count: 2, muted: x.muted, unread: x.messages.filter(m => m.id > x.read && m.from !== ME.uuid).length, stamp: last?.at ?? '', last: last ? { text: last.text, at: last.at, sender: by(last.from)!.name, mine: last.from === ME.uuid } : null } }
 
