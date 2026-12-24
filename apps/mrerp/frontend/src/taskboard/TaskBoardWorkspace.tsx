@@ -16,11 +16,12 @@ import { TaskModal, type PickedAssignee, type TaskForm } from './TaskModal'
 import { StepProgress } from './steps'
 import type { TbGroup, TbPerson, TbStatus, TbTask, TbTaskDetail } from './types'
 
-const urlTask = () => new URLSearchParams(window.location.search).get('task')
+/** ?todo= is in notifications sent while there was a To do screen. */
+const urlTask = () => { const q = new URLSearchParams(window.location.search); return q.get('task') || q.get('todo') }
 const dropUrl = () => {
   const url = new URL(window.location.href)
-  if (!url.searchParams.has('task')) return
-  url.searchParams.delete('task')
+  if (!url.searchParams.has('task') && !url.searchParams.has('todo')) return
+  url.searchParams.delete('task'); url.searchParams.delete('todo')
   window.history.replaceState(null, '', url)
 }
 type Layout = 'kanban' | 'list'
@@ -111,7 +112,7 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
   const source = inGroup ? groupTasks : tasks
   // The creator is always an assignee too, so "Tôi giao" = mine to follow (someone else works on it) and "Tôi làm" = the rest.
   const given = (t: TbTask) => t.created_by === me && (t.assignees ?? []).some((a) => a.user_id !== me)
-  const inScope = (t: TbTask, key: Scope) => key === 'given' ? given(t) : key === 'mine' ? !given(t) : key === 'review' ? t.status === 'review' && (admin || groups.some((g) => g.id === t.group_id && g.my_role === 'owner')) : true
+  const inScope = (t: TbTask, key: Scope) => key === 'given' ? given(t) : key === 'mine' ? !given(t) && (!!t.is_assignee || t.created_by === me) : key === 'review' ? !!t.awaits_me : true
   const scoped = source.filter((t) => inGroup ? !typeFilter || t.type_id === typeFilter : inScope(t, scope))
   const filtered = scoped
     .filter((t) => (layout === 'kanban' || !status || t.status === status) && (!priority || t.priority === priority) && (!search || vnIncludes(t.title, search))

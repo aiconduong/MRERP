@@ -177,7 +177,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
       </div>
     </header>
     {/* User 24/12/2026: on a phone the daily screens are one tap away at the thumb; "Menu" opens the rest as a sheet. */}
-    <nav aria-label="Mở nhanh" className="dx-tabbar fixed inset-x-0 bottom-0 z-[19] grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden" inert={switchingPersona}>
+    <nav aria-label="Mở nhanh" className="dx-tabbar fixed inset-x-0 bottom-0 z-[19] grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden" inert={switchingPersona || navOpen} aria-hidden={navOpen || undefined}>
       {([['feed', 'feed', 'Bảng tin'], ['taskboard', 'kanban', 'Task'], ['clock', 'check', 'Chấm công'], ['leave', 'leave', 'Nghỉ']] as const).map(([key, icon, label]) =>
         <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => go(key)} className={`flex h-[60px] flex-col items-center justify-center gap-1 border-0 bg-transparent p-0 text-[11px] font-medium ${tab === key ? 'text-primary' : 'text-ink-2'}`}><AppIcon name={icon} size={22}/>{label}</button>)}
       <button type="button" aria-label="Mở menu" aria-expanded={navOpen} aria-controls="erp-sidebar" onClick={() => setNavOpen(true)} className={`relative flex h-[60px] flex-col items-center justify-center gap-1 border-0 bg-transparent p-0 text-[11px] font-medium ${['feed', 'taskboard', 'clock', 'leave'].includes(tab) ? 'text-ink-2' : 'text-primary'}`}><AppIcon name="menu" size={22}/>Menu{role.count > 0 && <span className="absolute top-2 left-[calc(50%+8px)] size-2 rounded-full bg-danger"/>}</button>
