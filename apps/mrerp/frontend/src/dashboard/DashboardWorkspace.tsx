@@ -16,7 +16,7 @@ function when(value: string) {
 }
 
 function targetFor(notification: DashboardNotification): Destination {
-  if (notification.target_type === 'post') return 'feed'
+  if (notification.target_type === 'post' || (notification.target_type as string) === 'wall') return 'feed'
   if (notification.target_type === 'task' || notification.target_type === 'goal') return 'tasks'
   if (notification.target_type === 'leave') return 'leave'
   if (notification.target_type === 'approval') return 'requests'

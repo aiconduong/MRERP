@@ -153,8 +153,9 @@ describe('FeedApiTests', () => {
     const created = await create_post()
     expect(Object.keys(created.json)).toEqual(['uuid', 'author', 'author_name', 'author_code', 'content', 'company_scope', 'audience_employees',
       'audience_employee_names', 'audience_teams', 'audience_team_names', 'is_official', 'shared_post', 'attachments', 'comments', 'reaction_summary',
-      'deleted_at', 'deletion_mode', 'can_delete', 'pinned', 'can_pin', 'can_edit', 'edited_at', 'created_at'])
-    expect(created.json.reaction_summary).toEqual({ counts: { like: 0, love: 0, celebrate: 0, support: 0, insightful: 0 }, mine: null })
+      'deleted_at', 'deletion_mode', 'can_delete', 'pinned', 'can_pin', 'can_edit', 'edited_at', 'created_at',
+      'mentions', 'poll', 'saved', 'seen', 'unseen', 'wall_owner'])
+    expect(created.json.reaction_summary).toEqual({ counts: { like: 0, love: 0, celebrate: 0, support: 0, insightful: 0 }, mine: null, names: [] })
     expect(created.json.created_at).toMatch(/\+07:00$/)
   })
 })

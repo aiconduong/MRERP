@@ -255,3 +255,15 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 24/12/2026:** [ADR-0191](docs/decisions/0191-number-filters-and-team-today.md): ô số trên màn Nghỉ phép và Nhân sự chính là bộ lọc (số luôn bằng số dòng hiện ra); tab "Team hôm nay" cho mọi nhân sự xem ai đi làm, ai nghỉ trong Team mình, không hiện lý do nghỉ và giờ chấm.
 
 **Cập nhật được duyệt 24/12/2026:** [ADR-0193](docs/decisions/0193-shadcn-style-select.md): ô chọn dùng Radix Select (`Dropdown`) kiểu shadcn, thay dần theo đợt (đợt 1 ở màn Góp ý); ô chưa đổi giữ `<select>`.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0194](docs/decisions/0194-chat-in-erp.md): menu Làm việc có "Tin nhắn" (tin riêng, nhóm tự tạo, nhóm Team và Toàn công ty đi theo ERP); chỉ thành viên đọc được, CEO và Admin không đọc tin người khác; chữ giữ mãi, tệp 12 tháng; thu hồi trong 15 phút.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0195](docs/decisions/0195-personal-wall.md): mỗi nhân sự có Trang cá nhân (bấm tên hoặc ảnh để mở); bài viết lên trang chỉ hiện ở trang đó, không lên Bảng tin; "Chúc mừng sinh nhật" lên trang người đó; nút Nhắn tin mở tin riêng; không hiện SĐT, email, ngân hàng.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0196](docs/decisions/0196-chat-reactions-stickers-forward.md): Tin nhắn có menu trên từng tin (6 cảm xúc, Trả lời, Chuyển tiếp tới tối đa 10 nơi, Sao chép, Thu hồi, Xóa ở phía tôi) và 24 nhãn dán có sẵn; xóa chỉ ở phía mình, thu hồi vẫn 15 phút.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0197](docs/decisions/0197-wall-tabs-notes-and-stars.md): Trang cá nhân bỏ dòng Vào công ty và Sinh nhật; bốn tab là Dòng thời gian, Lưu bút, Sao, Ảnh; tab Sao cho mọi người có quyền xem Đổi thưởng thấy ai tặng sao và lời nhắn trong năm (số dư ví vẫn riêng tư).
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0198](docs/decisions/0198-feed-interactions.md): Bảng tin nhắc tên bằng @ (bài và bình luận), bình chọn, bình luận ảnh/nhãn dán, lưu bài, HCNS/CEO xem ai chưa xem thông báo chính thức và nhắc; khung bài gọn 680px. Hashtag, story, video chưa làm.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0199](docs/decisions/0199-chat-group-settings-mentions-photo-viewer.md): Tin nhắn có Cài đặt nhóm (người lập nhóm đổi tên, ảnh, thêm/mời ra; màu, hình nền, kiểu chữ chung cho cả cuộc trò chuyện; nhóm Team do Leader đổi giao diện), xóa lịch sử ở phía mình, giải tán nhóm, nhắc tên bằng @ có thông báo riêng và khung xem ảnh.

@@ -72,10 +72,16 @@ test('a file that fails is named and the task is not made twice', async ({ page 
   await form.getByRole('button', { name: 'Tạo task' }).click(); await expect(page.getByText('Chưa tải được: hong.pdf')).toBeVisible(); await expect(form).toHaveCount(0); expect(sent.created).toHaveLength(1)
 })
 
-test('the menu folds at its edge, opens under the mouse and stays as left', async ({ page }) => {
+test('the menu folds via its middle-edge button and stays folded under the mouse', async ({ page }) => {
   await open(page); await page.goto('/?workspace=taskboard'); const menu = page.locator('#erp-sidebar'), width = async () => Math.round((await menu.boundingBox())!.width)
+  const checkCentered = async (btnName: string) => {
+    const m = (await menu.boundingBox())!, b = (await page.getByRole('button', { name: btnName, exact: true }).boundingBox())!
+    expect(Math.abs((b.y + b.height / 2) - (m.y + m.height / 2))).toBeLessThanOrEqual(2)
+  }
+  await checkCentered('Thu gọn menu')
   await page.getByRole('button', { name: 'Thu gọn menu', exact: true }).click(); await page.mouse.move(800, 600); await expect.poll(width).toBe(56)
-  await page.mouse.move(40, 300); await expect.poll(width).toBe(242); await page.mouse.move(800, 600); await expect.poll(width).toBe(56)
+  await checkCentered('Mở rộng menu')
+  await page.mouse.move(40, 300); await page.waitForTimeout(400); expect(await width()).toBe(56)
   await page.reload(); await expect.poll(width).toBe(56)
   await page.getByRole('button', { name: 'Mở rộng menu', exact: true }).click(); await page.mouse.move(800, 600); await page.waitForTimeout(400); expect(await width()).toBe(242)
 })

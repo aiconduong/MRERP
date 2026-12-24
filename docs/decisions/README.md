@@ -256,6 +256,7 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0187 — Máy tính giữ đăng nhập 7 ngày](0187-computer-stays-signed-in-7-days.md) — Accepted 23/12 (tính từ lần dùng gần nhất; bỏ luật 8 giờ / idle 30 phút).
 - [ADR-0188 — Cho một người tự đăng ký điện thoại chấm công](0188-register-phone-without-hr-for-one-person.md) — Accepted 23/12 (chỉ khi đang chấm bằng wifi; bật theo từng người).
 - [ADR-0192 — Quản lý Task còn một bảng, bỏ To do; menu ERP mới](0192-one-task-board-no-todo.md) — Accepted 24/12 (thay màn To do của ADR-0173; Task gắn được tài liệu và link).
+- [ADR-0194 — Tin nhắn trong ERP](0194-chat-in-erp.md) — Accepted 24/12/2026 (tin riêng và nhóm trong MRERP Core; chỉ thành viên đọc được).
 - [ADR-0186 — Quỹ có sổ thu chi, số còn lại được âm, người giữ xem quỹ và vị trí Sếp duyệt](0186-fund-ledger.md) — Accepted 23/12/2026.
 - [ADR-0171 — Tiền phạt đi muộn tự cộng vào Quỹ trà sữa](0171-late-fines-into-milk-tea-fund.md) — Accepted 19/12 (lần 1–2 không phạt, lần 3 là 80.000đ, mỗi lần sau gấp đôi tới lần 10; tự cộng ngày 1 tháng sau, chỉ vào Quỹ trà sữa; thêm sẵn Quỹ sinh nhật và Quỹ du lịch 0đ).
 - [ADR-0140 — Chuyển backend ERP và CRM sang Node.js](0140-backend-nodejs.md) — Accepted 05/12 (Node 22 + TypeScript, Fastify, Drizzle, BullMQ; giữ nguyên API; lên prod từng đợt sau khi so khớp; tạm dừng tính năng mới).
@@ -276,3 +277,8 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 
 - [ADR-0079 — Phạm vi lịch sử CRM và hàng chờ theo ngày](0079-crm-history-window-review-days.md) — Accepted; phần hàng chờ theo ngày thay bởi ADR-0086.
 - [ADR-0193 — Ô chọn kiểu shadcn (Radix Select)](0193-shadcn-style-select.md) — Accepted 24/12/2026 (thay dần theo đợt; đợt 1 ở component `Dropdown` và màn Góp ý).
+- [ADR-0195 — Trang cá nhân (wall)](0195-personal-wall.md) — Accepted 24/12/2026 (bấm tên mở trang; bài viết lên trang không lên Bảng tin; chúc sinh nhật lên trang người đó; nút Nhắn tin).
+- [ADR-0196 — Tin nhắn có cảm xúc, nhãn dán, chuyển tiếp và xóa ở phía mình](0196-chat-reactions-stickers-forward.md) — Accepted 24/12/2026 (menu trên từng tin; 6 cảm xúc, 24 nhãn dán có sẵn; chuyển tiếp tới tối đa 10 nơi; xóa chỉ ở phía mình).
+- [ADR-0197 — Trang cá nhân có tab Lưu bút và Sao](0197-wall-tabs-notes-and-stars.md) — Accepted 24/12/2026 (bỏ dòng Vào công ty và Sinh nhật; tab Dòng thời gian / Lưu bút / Sao / Ảnh; tab Sao công khai người tặng và lời nhắn trong năm).
+- [ADR-0198 — Bảng tin có nhắc tên, bình chọn, bình luận ảnh và nhãn dán, lưu bài, ai đã xem](0198-feed-interactions.md) — Accepted 24/12/2026 (@ trong bài và bình luận; HCNS/CEO xem ai chưa xem thông báo chính thức; khung bài gọn 680px, chữ dài gấp lại).
+- [ADR-0199 — Cài đặt nhóm, nhắc tên và xem ảnh trong Tin nhắn](0199-chat-group-settings-mentions-photo-viewer.md) — Accepted 24/12/2026 (tên, ảnh, thành viên, màu, hình nền, kiểu chữ; xóa lịch sử phía mình, giải tán nhóm; @ có thông báo riêng; xem ảnh toàn màn hình).

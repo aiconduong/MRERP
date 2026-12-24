@@ -1,5 +1,5 @@
 import { RequiredPasswordChange } from './components/RequiredPasswordChange'
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import './App.css'
 import { api } from './api'
 import { Login } from './components/Login'
@@ -13,6 +13,7 @@ import { startScreenOf } from './profile/startScreens'
 import { AdminWorkspace } from './admin/AdminWorkspace'
 import { ProductSwitcher } from './components/ProductSwitcher'
 import { FeedWorkspace } from './feed/FeedWorkspace'
+import { WallWorkspace } from './feed/WallWorkspace'
 import { CalendarWorkspace } from './calendar/CalendarWorkspace'
 import { TaskBoardWorkspace } from './taskboard/TaskBoardWorkspace'
 import { AppIcon } from './components/AppIcon'
@@ -41,6 +42,7 @@ const ClockReview = lazy(() => import('./clock/ClockReview').then((m) => ({ defa
 import type { ReportGoal } from './reports/CheckinPanel'
 import { deskApi, type DeskRole } from './reports/deskApi'
 const ReportDesk = lazy(() => import('./reports/ReportDesk').then((m) => ({ default: m.ReportDesk })))
+const ChatWorkspace = lazy(() => import('./chat/ChatWorkspace').then((m) => ({ default: m.ChatWorkspace })))
 const NotesWorkspace = lazy(() => import('./notes/NotesWorkspace').then((m) => ({ default: m.NotesWorkspace })))
 const FeedbackWorkspace = lazy(() => import('./feedback/FeedbackWorkspace').then((m) => ({ default: m.FeedbackWorkspace })))
 const PayrollWorkspace = lazy(() => import('./payroll/PayrollWorkspace').then((m) => ({ default: m.PayrollWorkspace })))
@@ -53,7 +55,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
   // User 16/12/2026: spring (falling cherry petals) is the other season; one at a time.
   const winter = effect === 'winter' ? <WinterEffect /> : effect === 'spring' ? <SpringEffect /> : null
   useEffect(() => { document.documentElement.dataset.effect = effect }, [effect])
-  const [tab, setTab] = useState<'feed' | 'tasks' | 'people' | 'leave' | 'progress' | 'profile' | 'admin' | 'settings' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests' | 'calendar' | 'taskboard' | 'notes' | 'reports' | 'clock' | 'clockreview' | 'payroll' | 'mypay' | 'feedback'>(() => { const view = new URLSearchParams(window.location.search).get('workspace'); if (session.profile_confirmed === false && !session.view_as) return 'profile'; return view === 'profile' || view === 'settings' || view === 'people' || view === 'calendar' || view === 'taskboard' || view === 'notes' || view === 'reports' || view === 'documents' || view === 'feedback' ? view : startScreenOf(session.start_screen) })
+  const [tab, setTab] = useState<'feed' | 'tasks' | 'people' | 'leave' | 'progress' | 'profile' | 'admin' | 'settings' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests' | 'calendar' | 'taskboard' | 'notes' | 'reports' | 'clock' | 'clockreview' | 'payroll' | 'mypay' | 'feedback' | 'chat' | 'wall'>(() => { const view = new URLSearchParams(window.location.search).get('workspace'); if (session.profile_confirmed === false && !session.view_as) return 'profile'; return view === 'profile' || view === 'settings' || view === 'people' || view === 'calendar' || view === 'taskboard' || view === 'notes' || view === 'reports' || view === 'documents' || view === 'feedback' ? view : startScreenOf(session.start_screen) })
   const push = usePush(session) // ADR-0184
   const isCRM = /^\/crm(?:\/|$)/.test(window.location.pathname)
   const [switchingPersona, setSwitchingPersona] = useState(false)
@@ -61,6 +63,10 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
   const [leaveTarget, setLeaveTarget] = useState<{uuid:string;revision:number}|null>(null)
   const [leaveNew, setLeaveNew] = useState<{ at: number; kind: 'leave' | 'late' }>({ at: 0, kind: 'leave' }) // "Xin nghỉ" / "Xin đến muộn" from Chấm công → open the form
   const [requestTarget, setRequestTarget] = useState<{uuid:string;revision:number}|null>(null)
+  // ADR-0195: a person's wall, opened from a name anywhere; "Nhắn tin" there opens the private conversation.
+  const [wall, setWall] = useState<{ who: string; greet: string; at: number; from: typeof tab } | null>(null)
+  const [chatWith, setChatWith] = useState<{ code: string; at: number } | null>(null)
+  const openWall = (who: string, greet = '') => { setWall(was => ({ who, greet, at: Date.now(), from: tab === 'wall' ? was?.from ?? 'feed' : tab })); setTab('wall'); setNavOpen(false); window.scrollTo({ top: 0 }) }
   const [feedbackTarget, setFeedbackTarget] = useState<{uuid:string;revision:number}|null>(null)
   const [docTarget, setDocTarget] = useState<{uuid:string;revision:number}|null>(null)
   const [reportTarget, setReportTarget] = useState<(ReportGoal&{revision:number})|null>(null)
@@ -85,23 +91,21 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
     }
   }
 
-  const pageTitle = tab === 'performance' ? 'Đánh giá nhân sự' : tab === 'feed' ? 'Bảng tin' : tab === 'tasks' ? 'Giao việc & Tiến độ' : tab === 'people' ? 'Nhân sự' : tab === 'leave' ? 'Nghỉ & Công' : tab === 'profile' ? 'Hồ sơ của tôi' : tab === 'admin' ? 'Quản trị' : tab === 'settings' ? 'Cài đặt cá nhân' : tab === 'recruitment' ? 'Tuyển dụng' : tab === 'documents' ? 'Tài liệu' : tab === 'rewards' ? 'Đánh giá & Đổi thưởng' : tab === 'requests' ? 'Yêu cầu' : tab === 'calendar' ? 'Lịch' : tab === 'taskboard' ? 'Quản lý Task' : tab === 'reports' ? 'Báo cáo' : tab === 'notes' ? 'Ghi chú' : tab === 'clock' ? 'Chấm công' : tab === 'clockreview' ? 'Quản lý chấm công' : tab === 'payroll' ? 'Bảng lương' : tab === 'mypay' ? 'Lương của tôi' : tab === 'feedback' ? 'Góp ý & Báo lỗi' : 'Tiến độ dự án'
+  const pageTitle = tab === 'wall' ? 'Trang cá nhân' : tab === 'chat' ? 'Tin nhắn' : tab === 'performance' ? 'Đánh giá nhân sự' : tab === 'feed' ? 'Bảng tin' : tab === 'tasks' ? 'Giao việc & Tiến độ' : tab === 'people' ? 'Nhân sự' : tab === 'leave' ? 'Nghỉ & Công' : tab === 'profile' ? 'Hồ sơ của tôi' : tab === 'admin' ? 'Quản trị' : tab === 'settings' ? 'Cài đặt cá nhân' : tab === 'recruitment' ? 'Tuyển dụng' : tab === 'documents' ? 'Tài liệu' : tab === 'rewards' ? 'Đánh giá & Đổi thưởng' : tab === 'requests' ? 'Yêu cầu' : tab === 'calendar' ? 'Lịch' : tab === 'taskboard' ? 'Quản lý Task' : tab === 'reports' ? 'Báo cáo' : tab === 'notes' ? 'Ghi chú' : tab === 'clock' ? 'Chấm công' : tab === 'clockreview' ? 'Quản lý chấm công' : tab === 'payroll' ? 'Bảng lương' : tab === 'mypay' ? 'Lương của tôi' : tab === 'feedback' ? 'Góp ý & Báo lỗi' : 'Tiến độ dự án'
   const payrollManager = session.rank === 'ceo' || !!session.capabilities?.includes('people_domain.manage_payroll')
   // These workspaces draw their own heading; the others get the page title as the bar's <h1>.
-  const titled = !['feed', 'people', 'performance', 'rewards', 'recruitment', 'documents', 'requests', 'payroll', 'mypay'].includes(tab)
+  const titled = !['wall', 'chat', 'feed', 'people', 'performance', 'rewards', 'recruitment', 'documents', 'requests', 'payroll', 'mypay'].includes(tab)
   const [navOpen, setNavOpen] = useState(false)
   // User 02/12/2026: the sidebar can fold to an icon rail; a per-viewer convenience kept in this browser only.
-  // User 24/12/2026: the button sits on the menu's edge, and a folded menu opens over the page while the mouse is on it.
+  // User 24/12/2026: the button sits at the vertical middle of the menu edge; the menu folds and unfolds only via the button.
   const [folded, setFolded] = useState(() => { try { return window.localStorage.getItem('erp-sidebar-rail') === '1' } catch { return false } })
-  const [peek, setPeek] = useState(false)
   const [wide, setWide] = useState(() => window.matchMedia('(min-width: 1024px)').matches)
-  const peekTimer = useRef(0)
-  const rail = wide && folded && !peek
-  const toggleRail = () => { setPeek(false); setFolded(v => { try { window.localStorage.setItem('erp-sidebar-rail', v ? '0' : '1') } catch { /* this page only */ } return !v }) }
+  const rail = wide && folded
+  const toggleRail = () => { setFolded(v => { try { window.localStorage.setItem('erp-sidebar-rail', v ? '0' : '1') } catch { /* this page only */ } return !v }) }
   useEffect(() => {
     const query = window.matchMedia('(min-width: 1024px)'), change = () => { setWide(query.matches); setNavOpen(false) }
     query.addEventListener('change', change)
-    return () => { query.removeEventListener('change', change); window.clearTimeout(peekTimer.current) }
+    return () => query.removeEventListener('change', change)
   }, [])
   useEffect(() => {
     if (!navOpen) return
@@ -131,9 +135,9 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
   return <div className={`dx-app app-shell--${tab} ${session.view_as ? 'app-shell--view-as' : ''} ${rail ? 'dx-rail' : ''}`} aria-busy={switchingPersona}>
     {winter}
     <ViewAsBanner session={session}/>
-    <aside id="erp-sidebar" onPointerEnter={(event) => { if (wide && folded && event.pointerType === 'mouse') peekTimer.current = window.setTimeout(() => setPeek(true), 180) }} onPointerLeave={() => { window.clearTimeout(peekTimer.current); setPeek(false) }}
-      className={`dx-sidebar fixed z-[70] flex flex-col border border-line bg-surface shadow-card transition-[width,transform] duration-200 max-lg:inset-x-0 max-lg:bottom-0 max-lg:max-h-[85dvh] max-lg:rounded-t-2xl max-lg:pb-[env(safe-area-inset-bottom)] lg:inset-y-3 lg:left-3 lg:rounded-card ${rail ? 'lg:w-[56px]' : 'lg:w-[242px]'} ${peek ? 'lg:shadow-xl' : ''} ${navOpen ? '' : 'max-lg:invisible max-lg:translate-y-full'}`} inert={switchingPersona}>
-      <button type="button" aria-label={folded ? 'Mở rộng menu' : 'Thu gọn menu'} title={folded ? 'Giữ menu mở' : 'Thu gọn menu'} aria-expanded={!folded} aria-controls="erp-sidebar" onClick={toggleRail} className="absolute top-3.5 -right-3 z-10 hidden size-7 cursor-pointer place-items-center rounded-full! border border-line bg-surface p-0 text-ink-2 shadow-card hover:bg-ink hover:text-surface lg:grid"><AppIcon name={folded ? 'chevronRight' : 'chevronLeft'} size={14}/></button>
+    <aside id="erp-sidebar"
+      className={`dx-sidebar fixed z-[70] flex flex-col border border-line bg-surface shadow-card transition-[width,transform] duration-200 max-lg:inset-x-0 max-lg:bottom-0 max-lg:max-h-[85dvh] max-lg:rounded-t-2xl max-lg:pb-[env(safe-area-inset-bottom)] lg:inset-y-3 lg:left-3 lg:rounded-card ${rail ? 'lg:w-[56px]' : 'lg:w-[242px]'} ${navOpen ? '' : 'max-lg:invisible max-lg:translate-y-full'}`} inert={switchingPersona}>
+      <button type="button" aria-label={folded ? 'Mở rộng menu' : 'Thu gọn menu'} title={folded ? 'Mở rộng menu' : 'Thu gọn menu'} aria-expanded={!folded} aria-controls="erp-sidebar" onClick={toggleRail} className="absolute top-1/2 -right-3 z-10 hidden h-12 w-6 -translate-y-1/2 cursor-pointer place-items-center rounded-full! border-2 border-surface bg-ink p-0 text-surface shadow-card hover:bg-primary lg:grid"><AppIcon name={folded ? 'chevronRight' : 'chevronLeft'} size={16}/></button>
       <div className={`dx-logo flex h-14 shrink-0 items-center border-b border-border-color ${rail ? 'justify-center px-1' : 'px-3'}`}>
         <ProductSwitcher assets={!!session.product_entitlements?.includes('assetcontrol')} kanban={!!session.product_entitlements?.includes('kanban')} onHome={() => go('feed')}/>
         <button type="button" aria-label="Đóng menu" onClick={() => setNavOpen(false)} className="ml-2 grid size-11 shrink-0 place-items-center rounded-full border-0 bg-surface-2 text-ink lg:hidden"><AppIcon name="close" size={18}/></button>
@@ -141,6 +145,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
       <nav aria-label="Chức năng MRERP" className={`dx-nav flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain max-lg:grid max-lg:grid-cols-4 max-lg:auto-rows-max max-lg:content-start max-lg:gap-1.5 ${rail ? 'p-2' : 'p-4'}`}>
         {navTitle('Làm việc')}
         {navButton('feed', 'feed', 'Bảng tin')}
+        {navButton('chat', 'send', 'Tin nhắn')}
         {navButton('taskboard', 'kanban', 'Quản lý Task')}
         {navButton('calendar', 'calendar', 'Lịch')}
         {navButton('reports', 'progress', 'Báo cáo')}
@@ -164,7 +169,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
         {session.capabilities?.includes('people_domain.view_people_admin_panel') && navButton('admin', 'admin', 'Quản trị hệ thống')}
       </nav>
       {/* ADR-0135: the account card sits at the foot of the menu; it opens upward. */}
-      <div className="dx-user shrink-0 border-t border-border-color p-2"><UserMenu uuid={session.employee_uuid} name={session.display_name} code={session.employee_code} onOpenProfile={() => go('profile')} onOpenSettings={() => go('settings')} onLogout={onLogout} /></div>
+      <div className="dx-user shrink-0 border-t border-border-color p-2"><UserMenu uuid={session.employee_uuid} name={session.display_name} code={session.employee_code} onOpenWall={session.employee_uuid ? () => openWall(session.employee_uuid!) : undefined} onOpenProfile={() => go('profile')} onOpenSettings={() => go('settings')} onLogout={onLogout} /></div>
     </aside>
     {navOpen && <button className="fixed inset-0 z-[65] border-0 bg-black/40 lg:hidden" aria-label="Đóng menu (nền)" tabIndex={-1} onClick={() => setNavOpen(false)}/>}
     <header className={`dx-topbar sticky top-0 z-50 flex h-14 items-center gap-3 border-b border-line bg-surface/85 px-3 backdrop-blur-md backdrop-saturate-150 lg:top-3 lg:mt-3 lg:mr-3 lg:rounded-card lg:border lg:shadow-card ${folded ? 'lg:ml-[80px]' : 'lg:ml-[266px]'}`} inert={switchingPersona}>
@@ -173,7 +178,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
         {session.mock_identity && (session.debug_personas?.length ?? 0) > 0 && <label className="debug-role-switcher debug-role-switcher--dark"><span><i className="live-dot" />Vai trò</span><Select aria-label="Xem theo vai trò debug" className="h-7 min-w-[170px] text-[11px] font-bold" value={session.username ?? ''} disabled={switchingPersona} onChange={(event) => switchPersona(event.target.value)}>{session.debug_personas?.map((persona) => <option key={persona.username} value={persona.username}>{persona.label}</option>)}</Select></label>}
         <ViewAsControl session={session}/>
         <Toaster />
-        <GlobalNotifications key={session.employee_uuid} refreshKey={tab} onNavigate={(target,uuid) => {openTab(target==='clock'&&clockReviewer?'clockreview':target);if(target==='leave'&&uuid)setLeaveTarget({uuid,revision:Date.now()});if(target==='requests'&&uuid)setRequestTarget({uuid,revision:Date.now()});if(target==='documents'&&uuid)setDocTarget({uuid,revision:Date.now()});if(target==='reports'&&uuid)setReportTarget({uuid,revision:Date.now()});if(target==='feedback'&&uuid)setFeedbackTarget({uuid,revision:Date.now()})}} />
+        <GlobalNotifications key={session.employee_uuid} refreshKey={tab} onNavigate={(target,uuid) => {if(target==='wall'){if(uuid)openWall(uuid);else openTab('feed');return}openTab(target==='clock'&&clockReviewer?'clockreview':target);if(target==='leave'&&uuid)setLeaveTarget({uuid,revision:Date.now()});if(target==='requests'&&uuid)setRequestTarget({uuid,revision:Date.now()});if(target==='documents'&&uuid)setDocTarget({uuid,revision:Date.now()});if(target==='reports'&&uuid)setReportTarget({uuid,revision:Date.now()});if(target==='feedback'&&uuid)setFeedbackTarget({uuid,revision:Date.now()})}} />
         <SettingsMenu theme={theme} onThemeChange={onThemeChange} effect={effect} onEffectChange={changeEffect} />
       </div>
     </header>
@@ -186,7 +191,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
     <main className={`workspace dx-main dx-main--bar ${folded ? 'dx-main--rail' : ''}`} inert={switchingPersona}>
       {personaError && <div className="alert alert--error persona-error">{personaError}</div>}
       {tab !== 'settings' && <PushPrompt push={push}/>}
-      {tab === 'feed' ? <FeedWorkspace session={session} /> : tab === 'progress' ? <ProjectProgress /> : tab === 'calendar' ? <CalendarWorkspace session={session} onReport={(goal) => { openTab('reports'); setReportTarget({ ...goal, revision: Date.now() }) }} /> : tab === 'taskboard' ? <TaskBoardWorkspace session={session} /> : tab === 'reports' ? <Suspense fallback={null}><ReportDesk session={session} role={role} target={reportTarget} onSent={countDue} onBoard={() => openTab('taskboard')}/></Suspense> : tab === 'notes' ? <Suspense fallback={null}><NotesWorkspace session={session} /></Suspense> : tab === 'feedback' ? <Suspense fallback={null}><FeedbackWorkspace session={session} target={feedbackTarget} onTargetUsed={() => setFeedbackTarget(null)} /></Suspense> : tab === 'clock' ? <Suspense fallback={null}><ClockMine onLeave={kind => { openTab('leave'); setLeaveNew({ at: Date.now(), kind }) }} /></Suspense> : tab === 'mypay' ? <Suspense fallback={null}><MyPayslip /></Suspense> : tab === 'clockreview' ? <Suspense fallback={null}><ClockReview canReview={clockReviewer} /></Suspense> : tab === 'payroll' ? <Suspense fallback={null}><PayrollWorkspace /></Suspense> : tab === 'leave' ? <LeaveWorkspace session={session} target={leaveTarget} newAt={leaveNew.at} newKind={leaveNew.kind} /> : tab === 'profile' ? <ProfileWorkspace session={session} onStartScreen={(start_screen) => onSwitchSession({ ...session, start_screen })} onProfileUpdated={(employee) => onSwitchSession({ ...session, display_name: employee.display_name, profile_confirmed: session.profile_confirmed || !!employee.profile_confirmed_at })} /> : tab === 'settings' ? <SettingsWorkspace push={push} /> : tab === 'recruitment' ? <RecruitmentWorkspace session={session} /> : tab === 'documents' ? <Suspense fallback={null}><DocsWorkspace session={session} target={docTarget} /></Suspense> : tab === 'rewards' ? <RewardsWorkspace key={reviewTarget} session={session} reviewTarget={reviewTarget} /> : tab === 'requests' ? <RequestsWorkspace session={session} target={requestTarget} /> : tab === 'admin' ? <AdminWorkspace session={session} /> : <PeopleWorkspace session={session} />}
+      {tab === 'wall' && wall ? <WallWorkspace key={`${wall.who}:${wall.at}`} session={session} onGiveStars={rewards ? () => openTab('rewards') : undefined} who={wall.who} greet={wall.greet} onOpenWall={openWall} onBack={() => openTab(wall.from === 'wall' ? 'feed' : wall.from)} onMessage={(code) => { setChatWith({ code, at: Date.now() }); openTab('chat') }} onEditProfile={() => openTab('profile')} /> : tab === 'chat' ? <ChatWorkspace session={session} openWith={chatWith} onOpenWall={openWall} /> : tab === 'feed' ? <FeedWorkspace session={session} onOpenWall={openWall} /> : tab === 'progress' ? <ProjectProgress /> : tab === 'calendar' ? <CalendarWorkspace session={session} onReport={(goal) => { openTab('reports'); setReportTarget({ ...goal, revision: Date.now() }) }} /> : tab === 'taskboard' ? <TaskBoardWorkspace session={session} /> : tab === 'reports' ? <Suspense fallback={null}><ReportDesk session={session} role={role} target={reportTarget} onSent={countDue} onBoard={() => openTab('taskboard')}/></Suspense> : tab === 'notes' ? <Suspense fallback={null}><NotesWorkspace session={session} /></Suspense> : tab === 'feedback' ? <Suspense fallback={null}><FeedbackWorkspace session={session} target={feedbackTarget} onTargetUsed={() => setFeedbackTarget(null)} /></Suspense> : tab === 'clock' ? <Suspense fallback={null}><ClockMine onLeave={kind => { openTab('leave'); setLeaveNew({ at: Date.now(), kind }) }} /></Suspense> : tab === 'mypay' ? <Suspense fallback={null}><MyPayslip /></Suspense> : tab === 'clockreview' ? <Suspense fallback={null}><ClockReview canReview={clockReviewer} /></Suspense> : tab === 'payroll' ? <Suspense fallback={null}><PayrollWorkspace /></Suspense> : tab === 'leave' ? <LeaveWorkspace session={session} target={leaveTarget} newAt={leaveNew.at} newKind={leaveNew.kind} /> : tab === 'profile' ? <ProfileWorkspace session={session} onStartScreen={(start_screen) => onSwitchSession({ ...session, start_screen })} onProfileUpdated={(employee) => onSwitchSession({ ...session, display_name: employee.display_name, profile_confirmed: session.profile_confirmed || !!employee.profile_confirmed_at })} /> : tab === 'settings' ? <SettingsWorkspace push={push} /> : tab === 'recruitment' ? <RecruitmentWorkspace session={session} /> : tab === 'documents' ? <Suspense fallback={null}><DocsWorkspace session={session} target={docTarget} /></Suspense> : tab === 'rewards' ? <RewardsWorkspace key={reviewTarget} session={session} reviewTarget={reviewTarget} /> : tab === 'requests' ? <RequestsWorkspace session={session} target={requestTarget} /> : tab === 'admin' ? <AdminWorkspace session={session} /> : <PeopleWorkspace session={session} onOpenWall={openWall} />}
     </main>
   </div>
 }

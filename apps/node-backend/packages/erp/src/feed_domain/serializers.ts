@@ -2,6 +2,7 @@
 // input serializers validate request data with the DRF field helpers and throw the DRF 400 on failure.
 import { boolField, charField, choiceField, currentDb, drfDateTime, listField, uuidField, validationError } from '@mrerp/core'
 import type { Errors, RequestUser } from '@mrerp/core'
+import { type FeedExtras, MAX_MENTIONS, POLL_DAYS, type PollInput, load_extras } from './interactions.js'
 import type { Employee } from '../people_domain/models.js'
 import { MODERATE, PUBLISH_OFFICIAL } from './capabilities.js'
 import {
@@ -9,7 +10,8 @@ import {
 } from './models.js'
 
 /** serializer context={"request": request}: the user and user.employee_profile.pk (null without a profile). */
-export interface SerializerContext { request?: { user: RequestUser; employee_uuid: string | null } }
+/** wall_owner_id: set while serializing the comments of a wall post, whose owner may delete them (ADR-0195). */
+export interface SerializerContext { request?: { user: RequestUser; employee_uuid: string | null }; wall_owner_id?: string | null; extras?: FeedExtras }
 
 // ---------------------------------------------------------------- output
 
@@ -28,13 +30,15 @@ async function reaction_summary(table: 'feed_domain_postreaction' | 'feed_domain
   const summary: Record<string, number> = Object.fromEntries(REACTION_KIND_CHOICES.map(k => [k, 0]))
   const actor_id = context.request?.employee_uuid ?? null
   let my_reaction: string | null = null
-  const rows = (await currentDb().query<{ kind: string; actor_id: string }>(`SELECT kind, actor_id FROM ${table} WHERE ${column} = $1`, [pk])).rows
+  const rows = (await currentDb().query<{ kind: string; actor_id: string; name: string }>(
+    `SELECT r.kind, r.actor_id, coalesce(nullif(e.display_name, ''), e.employee_code) AS name FROM ${table} r JOIN people_domain_employee e ON e.uuid = r.actor_id WHERE r.${column} = $1 ORDER BY r.updated_at DESC`, [pk])).rows
   for (const reaction of rows) {
     if (!(reaction.kind in summary)) throw new Error(`KeyError: '${reaction.kind}'`)
     summary[reaction.kind] += 1
     if (reaction.actor_id === actor_id) my_reaction = reaction.kind
   }
-  return { counts: summary, mine: my_reaction }
+  // ADR-0198: the two latest colleagues, the reader left out, for "Lan, Minh và 12 người khác".
+  return { counts: summary, mine: my_reaction, names: rows.filter(r => r.actor_id !== actor_id).slice(0, 2).map(r => r.name) }
 }
 
 /** User 22/12/2026: who reacted, latest first. Callers check that the reader may see the post. */
@@ -63,11 +67,15 @@ export async function CommentSerializer(comment: Comment, context: SerializerCon
     author_code: author.employee_code,
     parent: comment.parent_id ?? null,
     content: comment.deleted_at ? 'Bình luận đã bị xóa' : comment.content,
+    sticker: comment.deleted_at ? '' : comment.sticker,
+    photo_url: comment.deleted_at || !comment.photo_key ? null : `/api/v1/feed/comments/${comment.uuid}/photo/`,
+    mentions: comment.deleted_at ? [] : context.extras?.mentions.get(comment.uuid) ?? [],
     deleted_at: drfDateTime(comment.deleted_at),
     deletion_mode: comment.deletion_mode,
     reaction_summary: await reaction_summary('feed_domain_commentreaction', 'comment_id', comment.uuid, context),
     replies,
-    can_delete: !!(request && (comment.author_id === request.employee_uuid || request.user.hasPerm(MODERATE))),
+    can_delete: !!(request && (comment.author_id === request.employee_uuid || request.user.hasPerm(MODERATE)
+      || (!!context.wall_owner_id && context.wall_owner_id === request.employee_uuid))),
     created_at: drfDateTime(comment.created_at),
   }
 }
@@ -119,6 +127,10 @@ export async function PostSerializer(post: Post, context: SerializerContext): Pr
     : (await db.query<PostAttachment>('SELECT * FROM feed_domain_postattachment WHERE post_id = $1 AND deleted_at IS NULL ORDER BY created_at ASC', [post.uuid])).rows.map(AttachmentSerializer)
   const roots = (await db.query<Comment>('SELECT * FROM feed_domain_comment WHERE post_id = $1 AND parent_id IS NULL ORDER BY created_at ASC', [post.uuid])).rows
   const shared = post.shared_from_id ? await get_post(post.shared_from_id) : null
+  const wall_owner = post.wall_owner_id ? await employee(post.wall_owner_id) : null
+  const official = !!request?.user.hasPerm(PUBLISH_OFFICIAL)
+  const extras = context.extras ?? await load_extras([post], request?.employee_uuid ?? null, official)
+  const on_my_wall = !!(request && wall_owner && wall_owner.uuid === request.employee_uuid)
   return {
     uuid: post.uuid,
     author: post.author_id,
@@ -133,21 +145,30 @@ export async function PostSerializer(post: Post, context: SerializerContext): Pr
     is_official: post.is_official,
     shared_post: shared ? await OriginalPostSerializer(shared) : null,
     attachments,
-    comments: await CommentSerializer.many(roots, context),
+    comments: await CommentSerializer.many(roots, { ...context, extras, wall_owner_id: post.wall_owner_id ?? null }),
     reaction_summary: await reaction_summary('feed_domain_postreaction', 'post_id', post.uuid, context),
     deleted_at: drfDateTime(post.deleted_at),
     deletion_mode: post.deletion_mode,
-    can_delete: !!(request && (post.author_id === request.employee_uuid || request.user.hasPerm(MODERATE))),
+    can_delete: !!(request && (post.author_id === request.employee_uuid || request.user.hasPerm(MODERATE) || on_my_wall)),
     pinned: post.pinned_at !== null,
-    can_pin: !!(request && post.deleted_at === null && request.user.hasPerm(PUBLISH_OFFICIAL)),
+    can_pin: !!(request && post.deleted_at === null && !wall_owner && request.user.hasPerm(PUBLISH_OFFICIAL)),
     can_edit: !!(request && post.deleted_at === null && post.author_id === request.employee_uuid),
     edited_at: drfDateTime(post.edited_at),
     created_at: drfDateTime(post.created_at),
+    // ADR-0198
+    mentions: extras.mentions.get(post.uuid) ?? [],
+    poll: extras.polls.get(post.uuid) ?? null,
+    saved: extras.saved.has(post.uuid),
+    seen: extras.seen.get(post.uuid) ?? null,
+    unseen: post.track_seen && !extras.seen_by_me.has(post.uuid) && post.author_id !== request?.employee_uuid,
+    // ADR-0195: whose wall this is on; null for a Bảng tin post.
+    wall_owner: wall_owner ? { uuid: wall_owner.uuid, name: wall_owner.display_name || wall_owner.employee_code, code: wall_owner.employee_code } : null,
   }
 }
 PostSerializer.many = async (rows: Post[], context: SerializerContext) => {
   const out: Record<string, unknown>[] = []
-  for (const row of rows) out.push(await PostSerializer(row, context))
+  const extras = await load_extras(rows, context.request?.employee_uuid ?? null, !!context.request?.user.hasPerm(PUBLISH_OFFICIAL))
+  for (const row of rows) out.push(await PostSerializer(row, { ...context, extras }))
   return out
 }
 
@@ -182,7 +203,37 @@ function pyJsonLoads(text: string): unknown {
   return JSON.parse(text)
 }
 
+const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** A list or object sent as itself (JSON body) or as JSON text (form). */
+function loose(data: any, name: string): unknown {
+  const value = data != null && typeof data === 'object' ? data[name] : undefined
+  if (typeof value !== 'string') return value ?? undefined
+  if (!value) return undefined
+  try { return JSON.parse(value) } catch { return NaN }
+}
+/** ADR-0198: uuids of the people named with "@". */
+function mentionsField(data: any, errors: Errors): string[] {
+  const value = loose(data, 'mentions')
+  if (value === undefined) return []
+  if (!Array.isArray(value) || value.length > MAX_MENTIONS || !value.every(v => typeof v === 'string' && UUID_TEXT.test(v))) { errors.mentions = [`Nhắc tên không hợp lệ (tối đa ${MAX_MENTIONS} người).`]; return [] }
+  return value.map(v => v.toLowerCase())
+}
+/** ADR-0198: 2–6 different choices of at most 80 characters, open for 1, 3 or 7 days. */
+function pollField(data: any, errors: Errors): PollInput | null {
+  const value = loose(data, 'poll') as any
+  if (value === undefined) return null
+  const options = Array.isArray(value?.options) && value.options.every((v: unknown) => typeof v === 'string') ? value.options.map((v: string) => v.trim()) : []
+  if (options.length < 2 || options.length > 6 || options.some((v: string) => !v || Array.from(v).length > 80) || new Set(options.map((v: string) => v.toLocaleLowerCase('vi'))).size !== options.length) {
+    errors.poll = ['Bình chọn cần 2 đến 6 lựa chọn khác nhau, mỗi lựa chọn tối đa 80 ký tự.']; return null
+  }
+  if (!POLL_DAYS.includes(value.days)) { errors.poll = ['Bình chọn kết thúc sau 1, 3 hoặc 7 ngày.']; return null }
+  return { options, multiple: value.multiple === true, days: value.days }
+}
+
 export interface PostCreateData {
+  mentions: string[]
+  poll: PollInput | null
+  wall_owner_uuid: string | null
   content?: string
   company_scope: boolean
   employee_uuids: unknown[]
@@ -200,27 +251,38 @@ export function PostCreateSerializer(data: any): PostCreateData {
   const team_uuids = jsonBinaryField(data, 'team_uuids', errors)
   if (team_uuids !== undefined && !errors.team_uuids && !Array.isArray(team_uuids)) errors.team_uuids = ['Danh sách Team không hợp lệ.']
   const is_official = boolField(data, 'is_official', errors, { default: false })
+  // ADR-0195: the employee whose wall the post is written on.
+  const wall_owner_uuid = charField(data, 'wall_owner_uuid', errors, { required: false, allowBlank: true, maxLength: 36 })
+  if (wall_owner_uuid && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(wall_owner_uuid)) errors.wall_owner_uuid = ['Trang cá nhân không hợp lệ.']
+  const mentions = mentionsField(data, errors), poll = pollField(data, errors)
   fail(errors)
-  const out: PostCreateData = { company_scope: !!company_scope, employee_uuids: employee_uuids as unknown[], team_uuids: team_uuids as unknown[], is_official: !!is_official }
+  const out: PostCreateData = { mentions, poll, wall_owner_uuid: wall_owner_uuid ? wall_owner_uuid.toLowerCase() : null, company_scope: !!company_scope, employee_uuids: employee_uuids as unknown[], team_uuids: team_uuids as unknown[], is_official: !!is_official }
   if (content !== undefined && content !== null) out.content = content
   return out
 }
 
 /** PostEditSerializer: content = CharField(allow_blank=True, max_length=12000, trim_whitespace=False) */
-export function PostEditSerializer(data: any): { content: string } {
+export function PostEditSerializer(data: any): { content: string; mentions: string[] } {
   const errors: Errors = {}
   const content = charField(data, 'content', errors, { allowBlank: true, maxLength: 12000, trim: false })
+  const mentions = mentionsField(data, errors)
   fail(errors)
-  return { content: content as string }
+  return { content: content as string, mentions }
 }
 
-/** CommentCreateSerializer: content (1..4000), parent_uuid (optional, nullable UUID). */
-export function CommentCreateSerializer(data: any): { content: string; parent_uuid?: string | null } {
+export interface CommentCreateData { content: string; parent_uuid?: string | null; mentions: string[]; sticker: string }
+/** CommentCreateSerializer: content (1..4000, empty only beside a photo or instead of a sticker), parent_uuid (optional, nullable UUID). */
+export function CommentCreateSerializer(data: any, has_photo = false): CommentCreateData {
   const errors: Errors = {}
-  const content = charField(data, 'content', errors, { minLength: 1, maxLength: 4000 })
+  const sticker = charField(data, 'sticker', errors, { required: false, allowBlank: true, maxLength: 40 }) ?? ''
+  const free = has_photo || !!sticker
+  const content = charField(data, 'content', errors, free ? { required: false, allowBlank: true, maxLength: 4000 } : { minLength: 1, maxLength: 4000 }) ?? ''
   const parent_uuid = uuidField(data, 'parent_uuid', errors, { required: false, allowNull: true })
+  const mentions = mentionsField(data, errors)
+  // The same names as in Tin nhắn (ADR-0196); a sticker goes alone.
+  if (sticker && (!/^[a-z0-9-]{1,40}$/.test(sticker) || content || has_photo)) errors.sticker = ['Nhãn dán không hợp lệ.']
   fail(errors)
-  const out: { content: string; parent_uuid?: string | null } = { content: content as string }
+  const out: CommentCreateData = { content, mentions, sticker }
   if (parent_uuid !== undefined) out.parent_uuid = parent_uuid
   return out
 }

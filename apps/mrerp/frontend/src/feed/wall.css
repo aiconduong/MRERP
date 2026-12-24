@@ -1,0 +1,38 @@
+/* ADR-0195 Trang cá nhân: one column like a profile timeline. Posts sit flat in the column, split by hairlines. */
+.wl ::selection { background: color-mix(in srgb, var(--color-primary) 22%, transparent); }
+.wl-col { overflow: clip; }
+.wl-stream > div > article.fd-post { border: 0; border-bottom: 1px solid var(--color-line); border-radius: 0; box-shadow: none; background: transparent; transition: background-color .15s; }
+.wl-stream > div:last-child > article.fd-post { border-bottom: 0; }
+.wl-stream > div > article.fd-post:hover { background: color-mix(in srgb, var(--color-surface-2) 60%, transparent); }
+.wl-stream > div.wl-flash > article.fd-post { animation: wl-flash 1.6s cubic-bezier(.16, 1, .3, 1); }
+@keyframes wl-flash { from { background: color-mix(in srgb, var(--color-primary) 12%, transparent); } to { background: transparent; } }
+/* The cover takes the person's avatar colour: a flat field with ring geometry, no picture. */
+.wl-cover { background: color-mix(in srgb, var(--wl-fg) 14%, var(--color-surface)); color: var(--wl-fg); }
+/* Birthday: the avatar wears a ring, like a story. */
+.wl-ring { background: conic-gradient(from 210deg, #ff5fa2, #ffb347, #ffd84d, #6cc6ff, #b48cff, #ff5fa2); }
+.wl-text { field-sizing: content; caret-color: var(--color-primary); }
+.wl-text::placeholder { color: var(--color-ink-3); }
+.wl-tile > span { opacity: 0; transition: opacity .15s; }
+.wl-tile:hover > span, .wl-tile:focus-visible > span { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .wl-stream > div.wl-flash > article.fd-post { animation: none; } }
+/* Sticky parts stop just under the app's own top bar (a floating card on desktop, a flush bar on phones). */
+.wl-bar { top: var(--wl-top, 68px); }
+.wl-rail { top: calc(var(--wl-top, 68px) + 12px); }
+@media (max-width: 1023px) { .wl-bar { top: var(--wl-top, 56px); } }
+/* Lưu bút: notes pinned in two columns, each tinted by its writer's colour. */
+.wl-notes { columns: 2; column-gap: 12px; }
+.wl-note { break-inside: avoid; margin-bottom: 12px; padding: 14px; border-radius: 14px !important; background: color-mix(in srgb, var(--wl-note, var(--color-ink-3)) 9%, var(--color-surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wl-note, var(--color-ink-3)) 16%, transparent); transition: transform .18s cubic-bezier(.16, 1, .3, 1), box-shadow .18s; }
+.wl-note:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wl-note, var(--color-ink-3)) 30%, transparent), 0 6px 16px -10px rgb(0 0 0 / .35); }
+.wl-note-add { min-height: 96px; background: transparent; box-shadow: none; border: 1.5px dashed var(--color-line); }
+.wl-note-add:hover { transform: none; box-shadow: none; border-color: var(--color-primary); color: var(--color-primary); }
+@media (max-width: 520px) { .wl-notes { columns: 1; } }
+/* Sao: one bar per month of the year. */
+.wl-bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; height: 92px; }
+.wl-bars > span { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 5px; justify-items: center; }
+.wl-bars i { align-self: end; width: 100%; max-width: 22px; min-height: 2px; border-radius: 4px 4px 1px 1px; background: color-mix(in srgb, var(--color-warning, #d99a1c) 38%, var(--color-surface-2)); }
+.wl-bars .is-now i { background: var(--color-warning, #d99a1c); }
+.wl-bars small { font-size: 11px; line-height: 1; color: var(--color-ink-3); font-variant-numeric: tabular-nums; }
+.wl-bars .is-now small { color: var(--color-ink); font-weight: 700; }
+.wl-star { background: color-mix(in srgb, var(--color-warning, #d99a1c) 14%, transparent); color: color-mix(in srgb, var(--color-warning, #d99a1c) 72%, var(--color-ink)); }
+.wl-blank { background: color-mix(in srgb, var(--wl-fg) 12%, var(--color-surface)); color: var(--wl-fg); }
+@media (prefers-reduced-motion: reduce) { .wl-note { transition: none; } .wl-note:hover { transform: none; } }

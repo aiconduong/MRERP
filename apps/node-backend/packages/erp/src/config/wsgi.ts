@@ -9,6 +9,7 @@ import { type Env, type ErpSettings, core_settings, erp_config, load_settings } 
 import { register } from './urls.js'
 import { post_due_late_fines } from '../rewards_domain/late_fines.js'
 import { send_pending } from '../push_domain/service.js'
+import { purge_old_files } from '../chat_domain/views.js'
 
 export async function get_wsgi_application(env: Env = process.env, o: { reminders?: boolean } = {}): Promise<App> {
   const s = load_settings(env)
@@ -41,6 +42,8 @@ function start_reminders(rt: Parameters<typeof runWith>[0]): void {
     }
   }
   setInterval(pass, 60_000).unref()
+  // ADR-0194: chat files past their keeping time leave the disk (one cheap query when nothing is due).
+  setInterval(() => { runWith(rt, () => purge_old_files()).catch(e => console.error('chat purge failed', e instanceof Error ? e.message : e)) }, 3_600_000).unref()
   // ADR-0184: phones hear of a notification within seconds. One pass at a time; a slow Apple / Google only delays the next.
   let sending = false
   setInterval(async () => {

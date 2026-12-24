@@ -103,6 +103,8 @@ export function Badge({ tone = 'neutral', dot = true, children, className }: { t
 }
 
 const avatarHues = [['#E0F2F1', '#0F766E'], ['#E0EAFF', '#3538CD'], ['#FCE7F6', '#C11574'], ['#FEF0C7', '#B54708'], ['#D1FADF', '#027A48'], ['#F4EBFF', '#6941C6'], ['#FFE4E8', '#C01048'], ['#E0F2FE', '#026AA2']]
+/** The [soft, strong] colour pair a person's initials avatar uses; the wall's cover takes the same pair. */
+export const avatarTone = (seed: string) => hue(seed)
 function hue(seed: string) { let h = 0; for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return avatarHues[h % avatarHues.length] }
 /** Initials, or the person's photo when `seed` is their uuid or staff code and they set one (ADR-0179). */
 export function Avatar({ name, seed, size = 32, ring }: { name: string; seed?: string; size?: number; ring?: boolean }) {

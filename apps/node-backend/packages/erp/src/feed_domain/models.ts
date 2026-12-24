@@ -16,6 +16,10 @@ export interface Post extends TimeStampedModel {
   pinned_at: string | null
   pinned_by_id: number | null
   edited_at: string | null
+  /** ADR-0195: the employee whose wall this was written on; null = a Bảng tin post. */
+  wall_owner_id: string | null
+  /** ADR-0198: an official post that counts who has seen it. */
+  track_seen: boolean
 }
 
 /** Post.Meta.permissions */
@@ -43,6 +47,11 @@ export interface Comment extends TimeStampedModel {
   author_id: string
   parent_id: string | null
   content: string
+  /** ADR-0198: a sticker name, or one photo. */
+  sticker: string
+  photo_key: string
+  photo_name: string
+  photo_type: string
   deleted_at: string | null
   deleted_by_id: number | null
   deletion_mode: string

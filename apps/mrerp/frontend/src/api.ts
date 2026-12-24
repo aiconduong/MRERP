@@ -1,4 +1,4 @@
-import type { AdminOverview, MatrixData, PermissionGrant, RoleMember, ApprovalArchive, ApprovalCategory, ApprovalFormOptions, ApprovalPositions, ApprovalRequest, ApprovalRequestDetail, ApprovalResourceType, AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, CareerInput, CareerLog, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedHighlights, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask, ReactionPerson } from './types'
+import type { Wall, AdminOverview, MatrixData, PermissionGrant, RoleMember, ApprovalArchive, ApprovalCategory, ApprovalFormOptions, ApprovalPositions, ApprovalRequest, ApprovalRequestDetail, ApprovalResourceType, AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, CareerInput, CareerLog, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedHighlights, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask, ReactionPerson } from './types'
 import { fetchAllPages } from './pages'
 
 let csrfCookieName = import.meta.env.VITE_CSRF_COOKIE_NAME || 'csrftoken'
@@ -194,23 +194,43 @@ export const api = {
   dashboard: () => request<DashboardData>('/api/v1/dashboard/'),
   readNotification: (uuid: string) => request<void>(`/api/v1/dashboard/notifications/${uuid}/read/`, { method: 'POST' }),
   readAllNotifications: () => request<void>('/api/v1/dashboard/notifications/read-all/', { method: 'POST' }),
-  feedPosts: (page = 1, filter: '' | 'official' | 'team' = '') => request<Page<FeedPost>>(`/api/v1/feed/posts/?page=${page}${filter ? `&filter=${filter}` : ''}`),
+  feedPosts: (page = 1, filter: '' | 'official' | 'team' | 'saved' = '', wall = '') => request<Page<FeedPost>>(`/api/v1/feed/posts/?page=${page}${filter ? `&filter=${filter}` : ''}${wall ? `&wall=${encodeURIComponent(wall)}` : ''}`),
+  /** ADR-0195: `who` is an employee uuid or staff code. */
+  wall: (who: string) => request<Wall>(`/api/v1/feed/walls/${encodeURIComponent(who)}/`),
   feedHighlights: () => request<FeedHighlights>('/api/v1/feed/highlights/'),
   feedAudience: () => request<FeedAudienceOptions>('/api/v1/feed/audience-options/'),
-  createFeedPost: (payload: { content: string; company_scope: boolean; employee_uuids: string[]; team_uuids: string[]; is_official: boolean; attachments: File[] }) => {
+  feedPost: (uuid: string) => request<FeedPost>(`/api/v1/feed/posts/${uuid}/`),
+  /** how many posts others wrote after this moment */
+  feedFresh: (after: string, filter: string) => request<{ count: number }>(`/api/v1/feed/fresh/?after=${encodeURIComponent(after)}${filter ? `&filter=${filter}` : ''}`),
+  createFeedPost: (payload: { mentions?: string[]; content: string; company_scope: boolean; employee_uuids: string[]; team_uuids: string[]; is_official: boolean; attachments: File[]; wall_owner_uuid?: string; poll?: { options: string[]; multiple: boolean; days: number } }) => {
     const form = new FormData()
+    if (payload.wall_owner_uuid) form.append('wall_owner_uuid', payload.wall_owner_uuid)
     form.append('content', payload.content)
     form.append('company_scope', String(payload.company_scope))
     form.append('employee_uuids', JSON.stringify(payload.employee_uuids))
     form.append('team_uuids', JSON.stringify(payload.team_uuids))
     form.append('is_official', String(payload.is_official))
     payload.attachments.forEach((file) => form.append('attachments', file))
+    if (payload.mentions?.length) form.append('mentions', JSON.stringify(payload.mentions))
+    if (payload.poll) form.append('poll', JSON.stringify(payload.poll))
     return request<FeedPost>('/api/v1/feed/posts/', { method: 'POST', body: form })
   },
   deleteFeedPost: (uuid: string) => request<void>(`/api/v1/feed/posts/${uuid}/`, { method: 'DELETE' }),
-  editFeedPost: (uuid: string, content: string) => request<FeedPost>(`/api/v1/feed/posts/${uuid}/`, { method: 'PATCH', body: JSON.stringify({ content }) }),
+  editFeedPost: (uuid: string, content: string, mentions: string[] = []) => request<FeedPost>(`/api/v1/feed/posts/${uuid}/`, { method: 'PATCH', body: JSON.stringify({ content, mentions }) }),
   pinFeedPost: (uuid: string, pinned: boolean) => request<FeedPost>(`/api/v1/feed/posts/${uuid}/pin/`, { method: pinned ? 'PUT' : 'DELETE' }),
-  commentPost: (uuid: string, content: string, parent_uuid?: string) => request<FeedComment>(`/api/v1/feed/posts/${uuid}/comments/`, { method: 'POST', body: JSON.stringify({ content, parent_uuid }) }),
+  commentPost: (uuid: string, draft: { content: string; photo?: File; sticker?: string; mentions?: string[] }, parent_uuid?: string) => {
+    if (!draft.photo) return request<FeedComment>(`/api/v1/feed/posts/${uuid}/comments/`, { method: 'POST', body: JSON.stringify({ content: draft.content, sticker: draft.sticker, mentions: draft.mentions, parent_uuid }) })
+    const form = new FormData()
+    form.append('content', draft.content); form.append('photo', draft.photo)
+    if (draft.mentions?.length) form.append('mentions', JSON.stringify(draft.mentions))
+    if (parent_uuid) form.append('parent_uuid', parent_uuid)
+    return request<FeedComment>(`/api/v1/feed/posts/${uuid}/comments/`, { method: 'POST', body: form })
+  },
+  votePoll: (uuid: string, option: string) => request<void>(`/api/v1/feed/posts/${uuid}/vote/`, { method: 'PUT', body: JSON.stringify({ option }) }),
+  saveFeedPost: (uuid: string, saved: boolean) => request<void>(`/api/v1/feed/posts/${uuid}/save/`, { method: saved ? 'PUT' : 'DELETE' }),
+  feedPostSeen: (uuid: string) => request<{ seen: FeedAudienceOptions['employees']; waiting: FeedAudienceOptions['employees'] }>(`/api/v1/feed/posts/${uuid}/seen/`),
+  markFeedPostSeen: (uuid: string) => request<void>(`/api/v1/feed/posts/${uuid}/seen/`, { method: 'POST' }),
+  remindFeedPost: (uuid: string) => request<{ sent: number }>(`/api/v1/feed/posts/${uuid}/remind/`, { method: 'POST' }),
   deleteFeedComment: (uuid: string) => request<void>(`/api/v1/feed/comments/${uuid}/`, { method: 'DELETE' }),
   reactPost: (uuid: string, kind: ReactionKind | null) => request<void>(`/api/v1/feed/posts/${uuid}/reaction/`, kind ? { method: 'PUT', body: JSON.stringify({ kind }) } : { method: 'DELETE' }),
   postReactions: (uuid: string) => request<{ results: ReactionPerson[] }>(`/api/v1/feed/posts/${uuid}/reaction/`),
