@@ -18,7 +18,7 @@
 
 1. Dùng Web Push chuẩn, gửi thẳng qua Apple và Google; không cần app trên App Store / CH Play và không qua dịch vụ trung gian.
 2. Mỗi người tự bấm **Bật thông báo** một lần trên từng điện thoại. "Để sau" thì một tuần sau hỏi lại. Máy tính không có phần này.
-3. Cài đặt cá nhân chọn được loại. Bật sẵn: Nghỉ phép và yêu cầu; Chấm công; Task, lịch, báo cáo. Tắt sẵn: Bảng tin và tặng sao; Tài liệu và ghi chú. Thông báo tài khoản luôn gửi. Chuông trong ERP không đổi.
+3. Cài đặt cá nhân chọn được loại. Bật sẵn: Nghỉ phép và yêu cầu; Chấm công; Task, lịch, báo cáo. Tắt sẵn: Bảng tin và tặng sao; Tài liệu và ghi chú. Thông báo tài khoản luôn gửi. Chuông trong ERP không đổi. Từ 24/12/2026: thông báo được nhắc tên (@) cũng luôn gửi, dù loại Bảng tin đang tắt (người dùng báo bị nhắc tên mà điện thoại không báo).
 4. Màn hình khoá hiện đủ tiêu đề và nội dung như ở chuông. Bấm vào mở đúng đơn hoặc màn.
 5. Máy ngừng nhận khi: tắt ở Cài đặt, đăng xuất, đổi mật khẩu (mở lại ERP thì tự nối lại), khoá tài khoản, nghỉ việc, hoặc người khác đăng nhập trên máy đó.
 
