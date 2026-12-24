@@ -595,8 +595,10 @@ export type LeaderboardRow = {
   stars: number
 }
 
-// ADR-0093 / ADR-0187 / ADR-0188 Yêu cầu chính thức
-export type ApprovalKind = 'buy_digital' | 'buy_hard' | 'buy_device' | 'buy_admin' | 'reimburse' | 'advance' | 'doc_sign' | 'proposal' | 'general' | 'purchase' | 'payment' | 'payment_request' | 'payment_approval' | 'signature' | 'other'
+// ADR-0093 / ADR-0195 / ADR-0196 Yêu cầu chính thức
+export type ApprovalKind = 'buy_material' | 'buy_device' | 'buy_admin' | 'buy_other' | 'advance' | 'doc_sign' | 'proposal' | 'general' | 'purchase' | 'payment' | 'payment_request' | 'payment_approval' | 'signature' | 'other'
+/** Who a signing request goes to: `ceo` = CEO, `director` = Sếp duyệt. */
+export type ApprovalSigner = 'ceo' | 'director'
 export type ApprovalFund = { uuid: string; name: string; amount?: number }
 export type ApprovalGroup = 'need' | 'device' | 'resource'
 export type ApprovalLevel = 'high' | 'medium' | 'low'
@@ -611,6 +613,7 @@ export type ApprovalRequest = {
   content: string; requester: ApprovalPerson; team_name: string | null; status: ApprovalStatus; status_label: string; current_step: number
   category_name: string | null; parent_code: string | null; step_key: string
   step_label: string; round: number; rejected_step: number | null; sent_at: string; closed_at: string | null; version: number; file_count: number
+  already_paid: boolean; signer: ApprovalSigner | null
 }
 export type ApprovalRequestDetail = ApprovalRequest & {
   files: ApprovalFile[]; decisions: ApprovalDecision[]; actors: ApprovalPerson[]; can_decide: boolean; can_resubmit: boolean; can_cancel: boolean; can_delete: boolean
@@ -624,7 +627,7 @@ export type ApprovalLinked = { uuid: string; code: string; title: string; amount
 export type ApprovalQuote = { uuid: string; vendor: string; description: string; price: number; file: ApprovalFile | null; chosen: boolean }
 export type ApprovalRouteStep = { step: number; key: string; label: string; people: ApprovalPerson[]; skipped: boolean }
 export type ApprovalFormOptions = {
-  creatable?: ApprovalKind[]; limits?: Record<string, number>; funds?: { uuid: string; name: string; amount: number }[]
+  creatable?: ApprovalKind[]; signer_options?: ApprovalSigner[]; limits?: Record<string, number>; funds?: { uuid: string; name: string; amount: number }[]
   resource_types: ApprovalResourceType[]; route: ApprovalRouteStep[]; missing: string[]
   routes: Record<string, ApprovalRouteStep[]>; missing_by_kind: Record<string, string[]>; categories: ApprovalCategory[]; payable: ApprovalLinked[]; pending_lock: number
   team_name: string | null; stock_connected: boolean; can_view_archive: boolean; can_manage_settings: boolean; can_delegate: boolean; todo_count: number; sees_others: boolean

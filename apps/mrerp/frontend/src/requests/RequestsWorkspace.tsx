@@ -75,11 +75,11 @@ export function RequestsWorkspace({ session, target }: { session: Session; targe
   const tabs: [View, string, number?][] = [['todo', 'Cần tôi xử lý', options.todo_count], ['list', options.sees_others ? 'Yêu cầu' : 'Yêu cầu của tôi']]
   if (options.can_view_archive) tabs.push(['arc', 'Lưu trữ'])
   if (options.can_manage_settings) tabs.push(['set', 'Cài đặt'])
-  const dueToday = view === 'todo' ? (rows ?? []).filter(r => r.status === 'in_review' && r.due_date && new Date(`${r.due_date}T23:59:59`) <= new Date(new Date().setHours(23, 59, 59))) : []
+  const dueToday = view === 'todo' ? (rows ?? []).filter(r => r.status === 'in_review' && !r.already_paid && r.due_date && new Date(`${r.due_date}T23:59:59`) <= new Date(new Date().setHours(23, 59, 59))) : []
   const listing = view === 'todo' || view === 'list'
   const list = rows ?? []
   const inReview = list.filter(r => r.status === 'in_review').length
-  const overdue = list.filter(r => r.status === 'in_review' && r.due_date && r.due_date < new Date().toLocaleDateString('sv-SE')).length
+  const overdue = list.filter(r => r.status === 'in_review' && !r.already_paid && r.due_date && r.due_date < new Date().toLocaleDateString('sv-SE')).length
   const total = list.reduce((sum, r) => sum + (r.amount ?? 0), 0)
 
   return <section className="tw grid gap-5 pb-12">

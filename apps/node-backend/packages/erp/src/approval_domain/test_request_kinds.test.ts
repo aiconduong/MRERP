@@ -455,6 +455,17 @@ describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
     for (const s of stmts) await t.db.query(s)
   })
 
+  it('lists the own request of the HCNS buyer in "Cần tôi xử lý" only at the paying step', async () => {
+    const paying = await create('hr_buyer', { kind: 'buy_admin', amount: H })
+    expect(paying.json, paying.text).toMatchObject({ step_key: 'hr_pay' })
+    const waiting = await create('hr_buyer', { kind: 'buy_material', amount: H })
+    expect(waiting.json, waiting.text).toMatchObject({ step_key: 'boss' })
+    const todo = (await t.client.get(`${BASE}/requests/?scope=todo`)).json.results.map((r: any) => r.uuid)
+    expect(todo).toEqual([paying.json.uuid])
+    // Their own work does not count as somebody else's request.
+    expect((await t.client.get(`${BASE}/form-options/`)).json).toMatchObject({ todo_count: 1, sees_others: false })
+  })
+
   it('approves legacy payment through lock without touching any fund', async () => {
     const parentId = (await t.db.query<{ uuid: string }>(
       `INSERT INTO approval_domain_officialrequest (created_at, updated_at, uuid, number, kind, content, amount, due_date, level, status, current_step, furthest_step, round, version, paused_minutes, voucher_no, sent_at, step_started_at, requester_id)

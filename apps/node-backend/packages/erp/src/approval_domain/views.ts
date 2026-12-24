@@ -45,11 +45,13 @@ async function rows_of(q: Query, order = ORDERING, extra = ''): Promise<Req[]> {
 }
 
 /** Open requests the caller can decide now (covers a CEO delegate who otherwise sees nothing). */
+/** Requests waiting for this person. Their own only at hr_pay: the HCNS buyer pays what they asked for too (ADR-0195). */
 export async function actionable_ids(user: User): Promise<string[]> {
   const actor = await get_actor_employee(user) as Employee
   const ids: string[] = []
-  const items = await rows_of({ where: "r.status = 'in_review' AND NOT (r.requester_id = $1)", params: [actor.uuid] })
+  const items = await rows_of({ where: "r.status = 'in_review'", params: [] })
   for (const item of items) {
+    if (item.requester_id === actor.uuid && OfficialRequest_key_at(item, item.current_step) !== 'hr_pay') continue
     if ((await access.step_actor_ids(item)).includes(actor.uuid) && !(await access.decided_by(item, actor.uuid))) ids.push(item.uuid)
   }
   return ids
@@ -287,11 +289,11 @@ export const FormOptionsView = defineView({
       row, label: r.label, skipped: r.skipped, most: services.PAYMENT_ROWS[row][1],
       people: r.people.filter(pk => people_by_pk.has(pk)).map(pk => person(people_by_pk.get(pk))),
     }))
-    const visible = await access.visible_queryset(user)
+    const visible = await visible_for(user)
     const others = await db.query(
       `SELECT 1 FROM approval_domain_officialrequest r WHERE (${visible.where}) AND NOT (r.requester_id = $${visible.params.length + 1}) LIMIT 1`,
       [...visible.params, actor.uuid])
-    const sees_others = others.rows.length > 0 || (await actionable_ids(user)).length > 0
+    const sees_others = others.rows.length > 0
     const rejected = Number((await db.query<{ n: number }>(
       "SELECT count(*)::int AS n FROM approval_domain_officialrequest WHERE requester_id = $1 AND status = 'rejected'", [actor.uuid])).rows[0].n)
     const todo = (await actionable_ids(user)).length + rejected

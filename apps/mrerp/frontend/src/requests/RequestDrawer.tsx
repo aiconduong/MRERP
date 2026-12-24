@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
 import type { ApprovalRequestDetail, Session } from '../types'
-import { Button, EmptyState, Notice, control } from '../ui/kit'
+import { Badge, Button, EmptyState, Notice, Select, control } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { ApprovalChain } from './ApprovalChain'
 import { FilePicker } from './FilePicker'
-import { clock, due, errorText, levelLabel, money, notifyChanged, typeLine } from './format'
+import { KINDS, clock, due, errorText, levelLabel, money, notifyChanged, typeLine } from './format'
 import { Field, PanelSection, StatusBadge, dueTone, textarea } from './ui'
 
 const LOCK_CHECKS = ['Hoá đơn khớp số tiền đã chi', 'Phiếu chi đã có chữ ký', 'Đã hạch toán']
@@ -15,7 +15,7 @@ const APPROVE_LABEL: Record<string, string> = {
   assistant: 'Đã kiểm tra', buyer: 'Gửi báo giá', leader_quote: 'Xác nhận báo giá', ceo: 'Duyệt', receive: 'Đã nhận, chuẩn bị tiền', cashier: 'Đã chi tiền', lock: 'Khoá hoàn tất',
   boss: 'Duyệt', hr_check: 'Duyệt', hr_pay: 'Hoàn tất',
 }
-const NEW_KINDS = new Set(['buy_digital', 'buy_hard', 'buy_device', 'buy_admin', 'reimburse', 'advance', 'doc_sign', 'proposal', 'general'])
+const NEW_KINDS = new Set<string>(KINDS.map(k => k.value))
 
 const linked = 'flex w-full cursor-pointer items-center justify-between gap-3 rounded-ctl! border border-line bg-surface px-3 py-2.5 text-left text-sm text-ink transition-colors hover:border-line-2 hover:bg-surface-2'
 
@@ -141,6 +141,11 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen, onPay }: {
     void run(() => api.cancelApproval(current.uuid, current.version))
   }
 
+  const fundSelect = <Select className="w-full!" value={fundUuid} onChange={e => setFundUuid(e.target.value)} disabled={!fundChoices.length}>
+    <option value="">{fundChoices.length ? '— Chọn quỹ —' : 'Bạn chưa được giao quỹ nào.'}</option>
+    {fundChoices.map(f => <option key={f.uuid} value={f.uuid}>{f.name} · còn {money(f.amount)}</option>)}
+  </Select>
+  const noBill = item.step_key === 'hr_pay' && !billFiles.length
   const d = due(item)
   const lastReject = [...item.decisions].reverse().find(x => x.action === 'reject')
   const decideBox = 'grid gap-3 border-b border-line bg-surface-2/70 px-5 py-4'
@@ -152,13 +157,13 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen, onPay }: {
       <div className="relative grid gap-2">
         <div className="flex flex-wrap items-center gap-2"><small className="text-xs text-ink-3"><span className="font-mono">{item.code}</span> · {typeLine(item)}</small></div>
         <h2 className="text-lg leading-snug font-semibold text-ink [overflow-wrap:anywhere]">{item.title}</h2>
-        <div className="flex flex-wrap items-center gap-2"><StatusBadge status={item.status}>{item.status === 'in_review' ? item.step_label : item.status_label}</StatusBadge>{item.round > 1 && <span className="text-xs text-ink-3">Lần trình {item.round}</span>}</div>
+        <div className="flex flex-wrap items-center gap-2"><StatusBadge status={item.status}>{item.status === 'in_review' ? item.step_label : item.status_label}</StatusBadge>{item.already_paid && <Badge tone="probation" dot={false}>Đã chi trước</Badge>}{item.round > 1 && <span className="text-xs text-ink-3">Lần trình {item.round}</span>}</div>
         {item.amount != null && <p className="mt-1 text-[26px] leading-none font-semibold tracking-tight text-ink tabular-nums">{money(item.amount)}</p>}
         {item.paid_amount != null && <p className="text-sm font-medium text-ink-2 tabular-nums">Số thực chi: <strong className="font-semibold text-ink">{money(item.paid_amount)}</strong></p>}
-        <dl className="mt-2 grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-line bg-line text-xs">
+        <dl className="mt-2 grid auto-cols-fr grid-flow-col gap-px overflow-hidden rounded-lg border border-line bg-line text-xs">
           <div className="grid gap-0.5 bg-surface px-3 py-2"><dt className="text-ink-3">Người tạo</dt><dd className="truncate font-medium text-ink">{item.requester.name}</dd></div>
-          <div className="grid gap-0.5 bg-surface px-3 py-2"><dt className="text-ink-3">Ngày cần</dt><dd className={cx('font-medium tabular-nums', d.tone === 'muted' ? 'text-ink' : dueTone(d.tone))}>{d.text}</dd></div>
-          <div className="grid gap-0.5 bg-surface px-3 py-2"><dt className="text-ink-3">Mức độ</dt><dd className="font-medium text-ink">{item.level ? levelLabel(item.level) : '—'}</dd></div>
+          <div className="grid gap-0.5 bg-surface px-3 py-2"><dt className="text-ink-3">{item.already_paid ? 'Ngày đã chi' : 'Ngày cần'}</dt><dd className={cx('font-medium tabular-nums', d.tone === 'muted' && !item.already_paid ? 'text-ink' : dueTone(d.tone))}>{d.text}</dd></div>
+          {item.level && <div className="grid gap-0.5 bg-surface px-3 py-2"><dt className="text-ink-3">Mức độ</dt><dd className="font-medium text-ink">{levelLabel(item.level)}</dd></div>}
         </dl>
       </div>
     </header>
@@ -196,27 +201,22 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen, onPay }: {
             <input className={control} value={note} onChange={e => { setNote(e.target.value); setNeedNote(false) }} /></Field>
         </div>
         <Field label="Quỹ chi" error={!fundChoices.length ? 'Bạn chưa được giao quỹ nào.' : undefined}>
-          <select className={control} value={fundUuid} onChange={e => setFundUuid(e.target.value)} disabled={!fundChoices.length}>
-            <option value="">{fundChoices.length ? '— Chọn quỹ —' : 'Bạn chưa được giao quỹ nào.'}</option>
-            {fundChoices.map(f => <option key={f.uuid} value={f.uuid}>{f.name} · còn {money(f.amount)}</option>)}
-          </select>
+          {fundSelect}
         </Field>
-        <Field as="div" label="Bill chuyển khoản"><FilePicker files={billFiles} onChange={setBillFiles} compact /></Field>
+        <Field as="div" label={item.already_paid ? 'Bill trả lại tiền' : 'Bill chuyển khoản'}><FilePicker files={billFiles} onChange={setBillFiles} compact /></Field>
       </>}
       {item.kind === 'advance' && item.step_key === 'boss' && <Field label="Chuyển từ quỹ" error={!fundChoices.length ? 'Bạn chưa được giao quỹ nào.' : undefined}>
-        <select className={control} value={fundUuid} onChange={e => setFundUuid(e.target.value)} disabled={!fundChoices.length}>
-          <option value="">{fundChoices.length ? '— Chọn quỹ —' : 'Bạn chưa được giao quỹ nào.'}</option>
-          {fundChoices.map(f => <option key={f.uuid} value={f.uuid}>{f.name} · còn {money(f.amount)}</option>)}
-        </select>
+        {fundSelect}
       </Field>}
       {item.step_key !== 'hr_pay' && (item.can_return || item.can_refuse || !['buyer', 'leader_quote', 'cashier', 'lock', 'receive'].includes(item.step_key)) &&
         <Field label={item.can_return || item.can_refuse ? 'Lý do / nhận xét' : 'Nhận xét'} hint={item.can_return && item.can_refuse ? 'bắt buộc khi trả về hoặc từ chối' : item.can_return ? (item.kind === 'payment' ? 'bắt buộc khi yêu cầu bổ sung' : 'bắt buộc khi từ chối') : item.can_refuse ? 'bắt buộc khi không duyệt' : 'tuỳ chọn'}
           error={needNote && (item.can_refuse && !item.can_return ? 'Ghi lý do không duyệt.' : 'Ghi lý do để người tạo biết cần bổ sung gì.')}>
           <textarea rows={2} className={cx(textarea, 'min-h-16')} value={note} onChange={event => { setNote(event.target.value); setNeedNote(false) }} /></Field>}
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" size="lg" icon={item.step_key === 'lock' ? 'lock' : 'check'} disabled={busy || (item.step_key === 'buyer' && !item.quotes.length)} onClick={() => decide('approve')}>{APPROVE_LABEL[item.step_key] ?? 'Đồng ý'}</Button>
+        <Button variant="primary" size="lg" icon={item.step_key === 'lock' ? 'lock' : 'check'} disabled={busy || noBill || (item.step_key === 'buyer' && !item.quotes.length)} onClick={() => decide('approve')}>{APPROVE_LABEL[item.step_key] ?? 'Đồng ý'}</Button>
         {item.can_return && <Button variant="danger-soft" size="lg" icon="returned" disabled={busy} onClick={() => decide('reject')}>{isNewFlow ? 'Trả về bổ sung' : item.kind === 'payment' ? 'Yêu cầu bổ sung' : 'Từ chối'}</Button>}
         {item.can_refuse && <Button variant="danger-soft" size="lg" icon="close" disabled={busy} onClick={() => decide('refuse')}>{isNewFlow ? 'Từ chối' : 'Không duyệt'}</Button>}
+        {noBill && <span className="self-center text-[13px] text-ink-3">Cần bill mới hoàn tất được.</span>}
       </div>
       {item.kind === 'purchase' && item.step_key === 'leader' && <p className="text-xs text-ink-3">Muốn mua loại khác: ghi đề nghị vào nhận xét rồi bấm Đồng ý. Bộ phận mua sẽ báo giá theo đề nghị đó.</p>}
     </section>}
@@ -254,7 +254,7 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen, onPay }: {
         {item.can_decide && item.step_key === 'buyer' && <button type="button" className="grid size-7 cursor-pointer place-items-center rounded-md! text-ink-3 hover:bg-surface-2 hover:text-danger" aria-label={`Bỏ báo giá ${q.vendor}`} disabled={busy} onClick={() => removeQuote(q.uuid)}><AppIcon name="close" size={12}/></button>}
       </li>)}</ul> : <p className="text-[13px] text-ink-3">Bộ phận mua chưa gửi báo giá.</p>}</PanelSection>}
     {item.content && item.content.trim().toLowerCase() !== item.title.trim().toLowerCase() && <PanelSection title="Nội dung"><p className="text-sm whitespace-pre-wrap text-ink-2 [overflow-wrap:anywhere]">{item.content}</p></PanelSection>}
-    {billList.length > 0 && <PanelSection title={`Bill chuyển khoản · ${billList.length}`}>
+    {billList.length > 0 && <PanelSection title={`${item.already_paid ? 'Bill trả lại tiền' : 'Bill chuyển khoản'} · ${billList.length}`}>
       <ul className="grid gap-1.5">{billList.map(f => <li key={f.uuid} className="flex items-center gap-2.5 rounded-lg border border-line px-3 py-2 text-[13px]">
         <span className="grid size-7 shrink-0 place-items-center rounded-md bg-surface-2 text-ink-3"><AppIcon name="receipt" size={14}/></span>
         <span className="min-w-0 flex-1 truncate text-ink">{f.name}</span><a className="inline-flex items-center gap-1 text-[13px] font-medium text-primary hover:underline" href={f.download_url}><AppIcon name="download" size={14}/>Tải</a></li>)}</ul>

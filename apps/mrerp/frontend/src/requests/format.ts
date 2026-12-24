@@ -1,17 +1,16 @@
-import type { ApprovalLevel, ApprovalRequest } from '../types'
+import type { ApprovalKind, ApprovalLevel, ApprovalRequest } from '../types'
 
-/** Kinds a new request can take (ADR-0187). */
-export const KINDS = [
-  { value: 'buy_digital', label: 'Mua nguyên liệu số', group: 'money', icon: 'coins' },
-  { value: 'buy_hard', label: 'Mua nguyên liệu cứng', group: 'money', icon: 'coins' },
-  { value: 'buy_device', label: 'Mua trang thiết bị', group: 'money', icon: 'receipt' },
-  { value: 'buy_admin', label: 'Mua đồ hành chính', group: 'money', icon: 'receipt' },
-  { value: 'reimburse', label: 'Đề nghị duyệt chi', group: 'money', icon: 'receipt' },
-  { value: 'advance', label: 'Đề nghị tạm ứng', group: 'money', icon: 'coins' },
-  { value: 'doc_sign', label: 'Ký văn bản', group: 'other', icon: 'signature' },
-  { value: 'proposal', label: 'Đề xuất chủ trương', group: 'other', icon: 'signature' },
-  { value: 'general', label: 'Khác', group: 'other', icon: 'more' },
-] as const
+/** Kinds of the new flow (ADR-0195, ADR-0196). `advance` is only shown on requests that exist, the form does not offer it. */
+export const KINDS: { value: ApprovalKind; label: string; group: 'money' | 'other'; hint: string }[] = [
+  { value: 'buy_material', label: 'Nguyên liệu', group: 'money', hint: 'Domain, voice, email, BM, AI, sách' },
+  { value: 'buy_device', label: 'Thiết bị', group: 'money', hint: 'Màn hình, chuột, ổ cứng, bàn phím' },
+  { value: 'buy_admin', label: 'Đồ dùng hành chính', group: 'money', hint: 'Văn phòng phẩm, đồ chung' },
+  { value: 'buy_other', label: 'Khoản khác', group: 'money', hint: 'Không thuộc các loại trên' },
+  { value: 'advance', label: 'Đề nghị tạm ứng', group: 'money', hint: '' },
+  { value: 'doc_sign', label: 'Ký văn bản', group: 'other', hint: 'Đính kèm văn bản cần ký' },
+  { value: 'proposal', label: 'Đề xuất chủ trương', group: 'other', hint: 'Xin ý kiến trước khi làm' },
+  { value: 'general', label: 'Khác', group: 'other', hint: 'Việc không có tiền đi ra' },
+]
 /** Short names for the route line under the form. */
 export const STEP_SHORT: Record<string, string> = {
   leader: 'Leader', treasurer: 'Thủ quỹ', ceo: 'CEO', chief: 'Kế toán trưởng', buyer: 'Bộ phận mua', leader_quote: 'Leader chọn báo giá',
@@ -43,16 +42,22 @@ export function clock(value: string) {
   return new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }).format(new Date(value))
 }
 
+/** Today on this machine as YYYY-MM-DD, for date inputs. */
+export function localToday() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 function today() {
   const now = new Date()
   return new Date(now.getFullYear(), now.getMonth(), now.getDate())
 }
 
-/** Days left until the date payment is needed; a paid-already request has none. */
-export function due(item: Pick<ApprovalRequest, 'kind' | 'due_date' | 'status'>): { text: string; tone: '' | 'today' | 'over' | 'muted' } {
+/** Days left until the date payment is needed; a paid-already request shows the day it was paid and is never late. */
+export function due(item: Pick<ApprovalRequest, 'kind' | 'due_date' | 'status' | 'already_paid'>): { text: string; tone: '' | 'today' | 'over' | 'muted' } {
   if (item.kind === 'payment_approval') return { text: 'Đã chi trước', tone: 'muted' }
   if (!item.due_date) return { text: '—', tone: 'muted' }
-  if (item.status === 'approved' || item.status === 'cancelled' || item.status === 'refused') return { text: dayMonth(item.due_date).slice(0, 5), tone: 'muted' }
+  if (item.already_paid || item.status === 'approved' || item.status === 'cancelled' || item.status === 'refused') return { text: dayMonth(item.due_date).slice(0, 5), tone: 'muted' }
   const [y, m, d] = item.due_date.split('-').map(Number)
   const days = Math.round((new Date(y, m - 1, d).getTime() - today().getTime()) / 864e5)
   if (days < 0) return { text: `Quá ${-days} ngày`, tone: 'over' }
