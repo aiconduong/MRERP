@@ -8,7 +8,7 @@ import { errorText, tb } from './api'
 import { KanbanBoard } from './board'
 import { GroupFormModal, MembersModal, TypesModal } from './groupForms'
 import {
-  AssigneeStack, EmojiIcon, INP, Modal, ModalHeader, PRIORITIES, PRIORITY_ICONS, Pagination, STATUSES, Svg, formatDue,
+  AssigneeStack, EmojiIcon, INP, Modal, ModalHeader, PRIORITIES, PRIORITY_ICONS, Pagination, STATUSES, formatDue,
   parseDate, priorityInfo, statusInfo, useConfirm, vnIncludes,
 } from './shared'
 import { TaskDetail, taskBody } from './TaskDetail'
@@ -24,7 +24,13 @@ const dropUrl = () => {
   window.history.replaceState(null, '', url)
 }
 type Layout = 'kanban' | 'list'
-type Scope = 'all' | 'mine' | 'assigned'
+type Scope = 'all' | 'mine' | 'given' | 'review'
+/** Due filter: open tasks only, by calendar day. */
+type Due = '' | 'late' | 'today' | 'week'
+const DUES: [Exclude<Due, ''>, string][] = [['late', 'Quá hạn'], ['today', 'Hôm nay'], ['week', '7 ngày tới']]
+const isOpen = (t: TbTask) => t.status !== 'done' && t.status !== 'cancelled'
+const daysLeft = (t: TbTask) => { if (!t.due_date) return null; const d = parseDate(t.due_date), now = new Date(); return Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000) }
+const inDue = (t: TbTask, due: Due) => { if (!due) return true; const n = daysLeft(t); return isOpen(t) && n !== null && (due === 'late' ? n < 0 : due === 'today' ? n === 0 : n >= 0 && n <= 7) }
 type GroupModal = 'edit' | 'members' | 'types' | null
 
 const ICON_BUTTON = 'relative grid size-9 shrink-0 cursor-pointer place-items-center rounded-ctl border border-line bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink'
@@ -39,7 +45,7 @@ function Panel({ label, icon, on = false, className, children }: { label: string
     document.addEventListener('pointerdown', outside); document.addEventListener('keydown', esc)
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', esc) }
   }, [open])
-  return <div ref={box} className="relative">
+  return <div ref={box} className="relative max-md:static">
     <button type="button" aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)} className={cx(ICON_BUTTON, open && 'bg-surface-2 text-ink')}>
       {icon}{on && <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-primary ring-2 ring-surface"/>}
     </button>
@@ -64,10 +70,10 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
   const [status, setStatus] = useState('')
   const [priority, setPriority] = useState('')
   const [search, setSearch] = useState('')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [due, setDue] = useState<Due>('')
+  const [worker, setWorker] = useState('')
   const [creator, setCreator] = useState('')
-  const [sort, setSort] = useState('newest')
+  const [sort, setSort] = useState('due')
   const [page, setPage] = useState(1)
   const [perPage, setPerPage] = useState(20)
   const [creating, setCreating] = useState(false)
@@ -99,23 +105,30 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
     window.addEventListener('popstate', sync)
     return () => window.removeEventListener('popstate', sync)
   }, [])
-  useEffect(() => setPage(1), [scope, status, priority, search, groupId, typeFilter, creator, from, to, sort])
+  useEffect(() => setPage(1), [scope, status, priority, search, groupId, typeFilter, creator, worker, due, sort])
 
   const inGroup = !!groupId
   const source = inGroup ? groupTasks : tasks
-  const scoped = source.filter((t) => inGroup
-    ? !typeFilter || t.type_id === typeFilter
-    : scope === 'mine' ? t.created_by === me : scope === 'assigned' ? !!t.is_assignee && t.created_by !== me : true)
+  // The creator is always an assignee too, so "Tôi giao" = mine to follow (someone else works on it) and "Tôi làm" = the rest.
+  const given = (t: TbTask) => t.created_by === me && (t.assignees ?? []).some((a) => a.user_id !== me)
+  const inScope = (t: TbTask, key: Scope) => key === 'given' ? given(t) : key === 'mine' ? !given(t) : key === 'review' ? t.status === 'review' && (admin || groups.some((g) => g.id === t.group_id && g.my_role === 'owner')) : true
+  const scoped = source.filter((t) => inGroup ? !typeFilter || t.type_id === typeFilter : inScope(t, scope))
   const filtered = scoped
-    .filter((t) => (!status || t.status === status) && (!priority || t.priority === priority) && (!search || vnIncludes(t.title, search)) && (!creator || t.created_by === creator)
-      && (!from || parseDate(t.created_at) >= new Date(`${from}T00:00:00`)) && (!to || parseDate(t.created_at) <= new Date(`${to}T23:59:59`)))
-    .sort((a, b) => (sort === 'newest' ? -1 : 1) * (parseDate(a.created_at).getTime() - parseDate(b.created_at).getTime()))
+    .filter((t) => (layout === 'kanban' || !status || t.status === status) && (!priority || t.priority === priority) && (!search || vnIncludes(t.title, search))
+      && (!creator || t.created_by === creator) && (!worker || (t.assignees ?? []).some((a) => a.user_id === worker)) && inDue(t, due))
+    .sort((a, b) => {
+      const newest = parseDate(b.created_at).getTime() - parseDate(a.created_at).getTime()
+      if (sort !== 'due') return newest
+      const rank = (t: TbTask) => isOpen(t) ? daysLeft(t) ?? 1e6 : 1e7
+      return rank(a) - rank(b) || newest
+    })
   const paged = filtered.slice((page - 1) * perPage, page * perPage)
+  const workers = [...new Map(source.flatMap((t) => (t.assignees ?? []).map((a) => [a.user_id, a.full_name] as const))).entries()]
   const creators = [...new Map(source.map((t) => [t.created_by, t.creator_name || t.creator_username || '—'])).entries()]
   const role = group?.my_role ?? null
   const canManage = admin || role === 'owner'
   const canApprove = admin || role === 'owner' || role === 'admin'
-  const extraFilter = !!(status || priority || from || to || creator || sort !== 'newest')
+  const extraFilter = !!((layout === 'list' && status) || priority || worker || creator)
 
   const patch = (updated: Partial<TbTask> & { id: string }) => {
     const merge = (list: TbTask[]) => list.map((t) => t.id === updated.id ? { ...t, ...updated } : t)
@@ -153,28 +166,30 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
   }
 
   const selectScope = (next: Scope) => { setScope(next); setGroupId(null) }
-  const navItems: [Scope, React.ReactNode, string, number][] = [
-    ['all', Svg.clipboard, 'Tất cả', tasks.length],
-    ['mine', Svg.user, 'Của tôi', tasks.filter((t) => t.created_by === me).length],
-    ['assigned', Svg.pushpin, 'Được giao', tasks.filter((t) => !!t.is_assignee && t.created_by !== me).length],
-  ]
+  const navItems: [Scope, ReactNode, string, number][] = ([
+    ['all', 'documents', 'Tất cả'], ['mine', 'profile', 'Tôi làm'], ['given', 'send', 'Tôi giao'], ['review', 'check', 'Chờ duyệt'],
+  ] as const).map(([key, icon, label]) => [key, <AppIcon name={icon} size={16}/>, label, tasks.filter((t) => isOpen(t) && inScope(t, key)).length])
   const title = inGroup ? group?.name ?? '' : navItems.find(([key]) => key === scope)?.[2] ?? ''
 
-  const NAV = 'flex w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13.5px] whitespace-nowrap max-md:w-auto max-md:py-1.5'
+  const NAV = 'flex w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13.5px] whitespace-nowrap'
   const nav = (active: boolean) => cx(NAV, active ? 'bg-surface-2 font-semibold text-ink' : 'font-medium text-ink-2 hover:bg-surface-2 hover:text-ink')
   const count = (n: number | undefined) => !!n && <span className="text-xs font-normal text-ink-3 tabular-nums">{n}</span>
 
   return <div className="tw flex min-h-[calc(100vh-140px)] overflow-hidden rounded-card border border-line bg-surface shadow-card max-md:flex-col">
-    <aside aria-label="Nhóm tác vụ" className="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line p-3 max-md:w-full max-md:flex-row max-md:items-center max-md:overflow-x-auto max-md:border-r-0 max-md:border-b max-md:py-2">
+    {/* Phone: whose tasks as four equal tabs; the group is a list next to the search. */}
+    <div role="group" aria-label="Lọc task" className="grid shrink-0 grid-cols-4 border-b border-line md:hidden">
+      {navItems.map(([key, , label, n]) => <button key={key} type="button" aria-pressed={!inGroup && scope === key} onClick={() => selectScope(key)} className={cx('h-12 cursor-pointer border-b-2 px-0 text-center text-[13px] whitespace-nowrap', !inGroup && scope === key ? 'border-primary font-semibold text-ink' : 'border-transparent text-ink-2')}>{label} {count(n)}</button>)}
+    </div>
+    <aside aria-label="Nhóm tác vụ" className="hidden w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line p-3 md:flex">
       {navItems.map(([key, icon, label, n]) => <button key={key} type="button" aria-pressed={!inGroup && scope === key} onClick={() => selectScope(key)} className={nav(!inGroup && scope === key)}>
         {icon}<span className="flex-1">{label}</span>{count(n)}
       </button>)}
-      <div className="mt-3 flex shrink-0 items-center justify-between py-1 pr-1 pl-2.5 max-md:order-last max-md:mt-0 max-md:p-0">
-        <span className="text-xs font-medium text-ink-3 max-md:hidden">Nhóm</span>
+      <div className="mt-3 flex shrink-0 items-center justify-between py-1 pr-1 pl-2.5">
+        <span className="text-xs font-medium text-ink-3">Nhóm</span>
         <button type="button" aria-label="Tạo nhóm" title="Tạo nhóm" onClick={() => setNewGroup('work')} className="grid size-7 cursor-pointer place-items-center rounded-md text-ink-3 hover:bg-surface-2 hover:text-ink"><AppIcon name="plus" size={15}/></button>
       </div>
       {groups.map((g) => <button key={g.id} type="button" aria-pressed={groupId === g.id} onClick={() => setGroupId(g.id)} className={nav(groupId === g.id)}>
-        <EmojiIcon value={g.icon} size={16}/><span className="min-w-0 flex-1 truncate">{g.name}</span>{count(g.task_count)}
+        <span className="grid w-4 shrink-0 place-items-center"><EmojiIcon value={g.icon} size={15}/></span><span className="min-w-0 flex-1 truncate">{g.name}</span>{count(g.task_count)}
       </button>)}
     </aside>
 
@@ -188,24 +203,27 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
     </div>}
 
     <section aria-label={title} className="flex min-w-0 flex-1 flex-col">
-      <header className="flex shrink-0 flex-wrap items-center gap-2 px-4 pt-3.5 lg:px-5">
-        <h2 className="mr-auto min-w-0 truncate text-lg font-semibold text-ink">{title} <span className="ml-1 text-sm font-normal text-ink-3 tabular-nums">{filtered.length}</span></h2>
-        <SearchField aria-label="Tìm task" placeholder="Tìm" value={search} onChange={(e) => setSearch(e.target.value)} wrapperClassName="w-44 max-sm:order-last max-sm:w-full"/>
-        <Panel label="Bộ lọc" icon={FilterIcon} on={extraFilter} className="grid w-64 gap-2">{() => <>
-          <Select aria-label="Trạng thái" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Mọi trạng thái</option>{STATUSES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select>
-          <Select aria-label="Ưu tiên" value={priority} onChange={(e) => setPriority(e.target.value)}><option value="">Mọi mức ưu tiên</option>{PRIORITIES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select>
-          <Select aria-label="Người tạo" value={creator} onChange={(e) => setCreator(e.target.value)}><option value="">Mọi người tạo</option>{creators.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</Select>
-          <Select aria-label="Sắp xếp" value={sort} onChange={(e) => setSort(e.target.value)}><option value="newest">Mới nhất</option><option value="oldest">Cũ nhất</option></Select>
-          <label className="flex items-center gap-2 text-xs text-ink-3"><span className="w-7">Từ</span><input type="date" className={cx(INP, 'min-w-0 flex-1 py-1')} value={from} onChange={(e) => setFrom(e.target.value)}/></label>
-          <label className="flex items-center gap-2 text-xs text-ink-3"><span className="w-7">Đến</span><input type="date" className={cx(INP, 'min-w-0 flex-1 py-1')} value={to} onChange={(e) => setTo(e.target.value)}/></label>
-          {extraFilter && <Button size="sm" onClick={() => { setStatus(''); setPriority(''); setFrom(''); setTo(''); setCreator(''); setSort('newest') }}>Xóa lọc</Button>}
+      <header className="relative flex shrink-0 flex-wrap items-center gap-2 px-4 pt-3.5 lg:px-5">
+        <h2 className="mr-auto min-w-0 truncate text-lg font-semibold text-ink max-md:hidden">{title}</h2>
+        <SearchField aria-label="Tìm task" placeholder="Tìm" value={search} onChange={(e) => setSearch(e.target.value)} wrapperClassName="w-44 max-md:w-auto max-md:min-w-0 max-md:flex-1"/>
+        <Panel label="Bộ lọc" icon={FilterIcon} on={extraFilter} className="grid w-60 gap-2 max-md:inset-x-4 max-md:top-[56px] max-md:w-auto">{(close) => <>
+          <div className="grid md:hidden"><Select aria-label="Nhóm" value={groupId ?? ''} onChange={(e) => { if (e.target.value === 'new') { close(); setNewGroup('work') } else if (e.target.value) setGroupId(e.target.value); else selectScope('all') }}><option value="">Nhóm</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}<option value="new">+ Tạo nhóm</option></Select></div>
+          <Select aria-label="Người làm" value={worker} onChange={(e) => setWorker(e.target.value)}><option value="">Người làm</option>{workers.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</Select>
+          <Select aria-label="Người tạo" value={creator} onChange={(e) => setCreator(e.target.value)}><option value="">Người tạo</option>{creators.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</Select>
+          <Select aria-label="Ưu tiên" value={priority} onChange={(e) => setPriority(e.target.value)}><option value="">Ưu tiên</option>{PRIORITIES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select>
+          {layout === 'list' && <Select aria-label="Trạng thái" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Trạng thái</option>{STATUSES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select>}
+          <Select aria-label="Sắp xếp" value={sort} onChange={(e) => setSort(e.target.value)}><option value="due">Hạn gần nhất trước</option><option value="newest">Mới tạo trước</option></Select>
+          {extraFilter && <Button size="sm" onClick={() => { setStatus(''); setPriority(''); setWorker(''); setCreator('') }}>Xóa lọc</Button>}
         </>}</Panel>
         <button type="button" aria-label={layout === 'kanban' ? 'Xem danh sách' : 'Xem bảng'} title={layout === 'kanban' ? 'Xem danh sách' : 'Xem bảng'} onClick={() => setLayout(layout === 'kanban' ? 'list' : 'kanban')} className={ICON_BUTTON}><AppIcon name={layout === 'kanban' ? 'menu' : 'kanban'} size={16}/></button>
-        {inGroup && group && <Panel label="Nhóm này" icon={<AppIcon name="more" size={16}/>} className="grid w-44 p-1.5!">{(close) => ([
+        {inGroup && group && <Panel label="Nhóm này" icon={<AppIcon name="more" size={16}/>} className="grid w-44 p-1.5! max-md:top-[56px] max-md:right-4">{(close) => ([
           ['Thành viên', () => setGroupModal('members')], ['Phân loại', () => setGroupModal('types')],
           ...(canManage ? [['Sửa nhóm', () => setGroupModal('edit')], ['Xóa nhóm', deleteGroup]] as const : []),
         ] as const).map(([label, go]) => <button key={label} type="button" onClick={() => { close(); void go() }} className={cx('cursor-pointer rounded-md px-2.5 py-2 text-left text-sm hover:bg-surface-2', label === 'Xóa nhóm' ? 'text-danger' : 'text-ink')}>{label}</button>)}</Panel>}
         <Button variant="primary" onClick={() => setCreating(true)}>+ Task</Button>
+        <div role="group" aria-label="Hạn" className="flex w-full items-center gap-1.5">
+          {DUES.map(([key, label]) => { const n = scoped.filter((t) => inDue(t, key)).length; return <button key={key} type="button" aria-pressed={due === key} onClick={() => setDue(due === key ? '' : key)} className={cx('inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] whitespace-nowrap max-md:h-10', due === key ? 'border-ink bg-ink text-surface' : 'border-line bg-surface text-ink-2 hover:bg-surface-2')}>{label}{n > 0 && <b className={cx('font-semibold tabular-nums', key === 'late' && due !== key && 'text-danger')}>{n}</b>}</button> })}
+        </div>
       </header>
 
       <div className="min-h-0 flex-1 overflow-auto p-4 lg:p-5">
@@ -217,16 +235,16 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
               {paged.map((t) => {
                 const due = formatDue(t.due_date, t.status, t.completed_at)
                 const state = statusInfo(t.status)
-                return <li key={t.id} className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface px-4 py-2.5 hover:border-primary">
-                  <button type="button" onClick={() => setDetailId(t.id)} className="min-w-[160px] flex-1 cursor-pointer text-left">
+                return <li key={t.id} className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface px-4 py-2.5 max-sm:gap-y-2 hover:border-primary">
+                  <button type="button" onClick={() => setDetailId(t.id)} className="min-w-[160px] flex-1 cursor-pointer text-left max-sm:basis-full">
                     <span className="block truncate text-sm font-semibold text-ink">{t.type_name && <span className="mr-1.5 rounded px-1.5 text-xs" style={{ backgroundColor: `${t.type_color}20`, color: t.type_color ?? undefined }}>{t.type_name}</span>}{t.priority !== 'normal' && <span className={cx('mr-1.5', priorityInfo(t.priority).color)} title={priorityInfo(t.priority).label}>{PRIORITY_ICONS[t.priority]}</span>}{t.title}</span>
                   </button>
-                  <StepProgress steps={t.steps} compact className="w-44 max-sm:order-last max-sm:w-full"/>
+                  <StepProgress steps={t.steps} compact className="w-44 max-sm:order-last max-sm:w-auto max-sm:min-w-0 max-sm:flex-1"/>
                   <AssigneeStack assignees={t.assignees} max={3}/>
                   {inGroup
                     ? <Select aria-label={`Trạng thái ${t.title}`} value={t.status} onChange={(e) => move(t, e.target.value as TbStatus)} className="w-auto">{STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</Select>
                     : <span className={cx('rounded-full px-2 py-0.5 text-xs font-medium', state.badge)}>{state.label}</span>}
-                  {due && <span className={cx('text-xs max-sm:hidden', due.color)}>{due.label}</span>}
+                  {due && <span className={cx('text-xs whitespace-nowrap', due.color)}>{due.label}</span>}
                   {(t.comment_count ?? 0) > 0 && <span className="inline-flex items-center gap-0.5 text-xs text-ink-3 max-sm:hidden"><AppIcon name="comment" size={12}/>{t.comment_count}</span>}
                   {inGroup && t.status === 'review' && canApprove && <span className="flex gap-1">
                     <Button size="sm" variant="primary" onClick={() => approve(t.id)}>Duyệt</Button>
