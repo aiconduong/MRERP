@@ -1,4 +1,4 @@
--- ADR-0198 (24/12/2026): Cài đặt nhóm của Tin nhắn: ảnh nhóm, màu, hình nền, kiểu chữ, dòng báo thay đổi. Chạy lại nhiều lần vẫn an toàn.
+-- ADR-0199 (24/12/2026): Cài đặt nhóm của Tin nhắn: ảnh nhóm, màu, hình nền, kiểu chữ, dòng báo thay đổi. Chạy lại nhiều lần vẫn an toàn.
 SET search_path = public;
 
 ALTER TABLE chat_domain_conversation ADD COLUMN IF NOT EXISTS logo_key character varying(200) NOT NULL DEFAULT '';

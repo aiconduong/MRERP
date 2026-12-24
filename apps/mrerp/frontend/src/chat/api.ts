@@ -57,7 +57,7 @@ export const chatApi = {
   members: (id: string) => request<ChatMember[]>(`${B}conversations/${id}/members/`),
   addMembers: (id: string, codes: string[]) => request<ChatMember[]>(`${B}conversations/${id}/members/`, { method: 'POST', body: JSON.stringify({ member_codes: codes }) }),
   removeMember: (id: string, code: string) => request<ChatMember[]>(`${B}conversations/${id}/members/remove/`, { method: 'POST', body: JSON.stringify({ code }) }),
-  /** ADR-0198: name and picture (group manager), looks (shared by everyone in the conversation). */
+  /** ADR-0199: name and picture (group manager), looks (shared by everyone in the conversation). */
   settings: (id: string, body: { name?: string; remove_logo?: boolean } & Partial<Look>) => request<Conversation>(`${B}conversations/${id}/settings/`, { method: 'POST', body: JSON.stringify(body) }),
   logo: (id: string, file: File) => { const form = new FormData(); form.append('logo', file, file.name); return request<Conversation>(`${B}conversations/${id}/settings/`, { method: 'POST', body: form }) },
   /** Gone from my screen only. */

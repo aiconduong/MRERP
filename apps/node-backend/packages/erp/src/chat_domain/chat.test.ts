@@ -277,7 +277,7 @@ describe('chat_domain', () => {
     expect((await fwd(g.id, note.id, [src.id])).status).toBe(400)
   })
 
-  // ---------------------------------------------------------------- ADR-0198: group settings
+  // ---------------------------------------------------------------- ADR-0199: group settings
   const set = (id: string, body: Record<string, unknown>) => t.client.post(`${B}/conversations/${id}/settings/`, body)
   const row = async (id: string) => (await list()).find(c => c.id === id)
   const REAL_PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)])

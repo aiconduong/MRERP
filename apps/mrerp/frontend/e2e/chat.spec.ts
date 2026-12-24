@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 
-// ADR-0194, ADR-0196, ADR-0198: Tin nhắn. The server is played here by a small in-memory copy of its contract.
+// ADR-0194, ADR-0196, ADR-0199: Tin nhắn. The server is played here by a small in-memory copy of its contract.
 test.use({ timezoneId: 'Asia/Ho_Chi_Minh', locale: 'vi-VN', viewport: { width: 1440, height: 900 } })
 type Msg = { id: number; from: string; text: string; reply?: number; files?: { name: string; kind: string }[]; recalled?: boolean; sticker?: string; forwarded?: boolean; felt?: Record<string, string>; hidden?: boolean; system?: boolean; tags?: string[] }
 const names: Record<string, string> = { DEMO001: 'Demo Một', DEMO002: 'Demo Hai', DEMO003: 'Demo Ba', DEMO004: 'Demo Bốn' }

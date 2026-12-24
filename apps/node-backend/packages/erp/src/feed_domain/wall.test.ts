@@ -83,15 +83,15 @@ describe('Wall (ADR-0195)', () => {
     await post({ wall_owner_uuid: owner.uuid })
     const wall = await t.client.get(`/api/v1/feed/walls/${owner.employee_code}/`)
     expect(wall.status).toBe(200)
-    expect(Object.keys(wall.json).sort()).toEqual(['can_message', 'can_write', 'counts', 'is_me', 'person', 'teammates'])
-    expect(Object.keys(wall.json.person).sort()).toEqual(['birthday', 'display_name', 'employee_code', 'job_title', 'joined_on', 'stars', 'team_name', 'uuid', 'working'])
+    expect(Object.keys(wall.json).sort()).toEqual(['can_message', 'can_write', 'counts', 'is_me', 'person', 'star_gifts', 'teammates'])
+    expect(Object.keys(wall.json.person).sort()).toEqual(['birthday', 'display_name', 'employee_code', 'job_title', 'stars', 'team_name', 'uuid', 'working'])
     // Day and month only: never the year of birth, phone, e-mail or bank details.
     expect(wall.json.person.birthday).toEqual({ day: 14, month: 5 })
     expect(JSON.stringify(wall.json)).not.toContain('1996')
     expect(wall.json.is_me).toBe(false)
     expect(wall.json.can_write).toBe(true)
     expect(wall.json.can_message).toBe(true)
-    expect(wall.json.counts).toEqual({ wall: 1, own: 0, wishes: 1 })
+    expect(wall.json.counts).toEqual({ wall: 1, own: 0, notes: 1, wishes: 1 })
     for (const mate of wall.json.teammates) expect(Object.keys(mate).sort()).toEqual(['display_name', 'employee_code', 'job_title', 'uuid'])
     expect(wall.json.teammates.map((mate: any) => mate.uuid)).not.toContain(owner.uuid)
     await login_as('other.demo')
@@ -181,7 +181,39 @@ describe('Wall (ADR-0195)', () => {
     await login_as('other.demo')
     await post({ wall_owner_uuid: owner.uuid, content: 'Cảm ơn mọi người' })
     const counts = (await t.client.get(`/api/v1/feed/walls/${owner.uuid}/`)).json.counts
-    expect(counts).toEqual({ wall: 3, own: 0, wishes: 2 })
+    expect(counts).toEqual({ wall: 3, own: 0, notes: 2, wishes: 2 })
+  })
+
+  it('the wall lists the stars colleagues gave this year, and hides them without the rewards permission', async () => {
+    const owner = await employee('other.demo'), giver = await employee('leader.demo'), year = new Date().getFullYear()
+    const give = (amount: number, message: string, at: string, key: string) => t.db.query(
+      `INSERT INTO rewards_domain_stargift (uuid, created_at, month, amount, message, request_key, sender_id, recipient_id, ledger_id)
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, gen_random_uuid())`, [at, at.slice(0, 7), amount, message, key, giver.uuid, owner.uuid])
+    await give(3, 'Làm rất chắc tay', `${year}-01-05T09:00:00+07:00`, '00000000-0000-4000-8000-000000000001')
+    await give(5, '', `${year}-01-06T09:00:00+07:00`, '00000000-0000-4000-8000-000000000002')
+    await give(4, 'Năm ngoái', `${year - 1}-12-30T09:00:00+07:00`, '00000000-0000-4000-8000-000000000003')
+    await give(2, 'Của người khác', `${year}-01-07T09:00:00+07:00`, '00000000-0000-4000-8000-000000000004')
+    await t.db.query("UPDATE rewards_domain_stargift SET recipient_id = $1 WHERE request_key = '00000000-0000-4000-8000-000000000004'", [(await employee('staff.demo')).uuid])
+    await login_as('staff.demo')
+    const wall = await t.client.get(`/api/v1/feed/walls/${owner.uuid}/`)
+    expect(wall.json.star_gifts.map((g: any) => [g.amount, g.message, g.from_uuid, g.from_code])).toEqual([[5, '', giver.uuid, giver.employee_code], [3, 'Làm rất chắc tay', giver.uuid, giver.employee_code]])
+    expect(Object.keys(wall.json.star_gifts[0]).sort()).toEqual(['amount', 'created_at', 'from_code', 'from_name', 'from_uuid', 'message', 'uuid'])
+    // Without the rewards permission: no list and no total.
+    await t.db.query(`DELETE FROM auth_group_permissions WHERE permission_id IN (SELECT id FROM auth_permission WHERE codename = 'view_rewards')`)
+    await t.db.query(`DELETE FROM auth_user_user_permissions WHERE permission_id IN (SELECT id FROM auth_permission WHERE codename = 'view_rewards')`)
+    await login_as('staff.demo')
+    const closed = await t.client.get(`/api/v1/feed/walls/${owner.uuid}/`)
+    expect(closed.status).toBe(200)
+    expect(closed.json.star_gifts).toBeNull()
+    expect(closed.json.person.stars).toBeNull()
+  })
+
+  it('notes counts what others wrote on the wall, not the owner\'s own posts there', async () => {
+    const owner = await employee('other.demo')
+    await login_as('staff.demo'); await post({ wall_owner_uuid: owner.uuid })
+    await login_as('other.demo'); await post({ wall_owner_uuid: owner.uuid })
+    const counts = (await t.client.get(`/api/v1/feed/walls/${owner.uuid}/`)).json.counts
+    expect([counts.wall, counts.notes]).toEqual([2, 1])
   })
 
   it('erp-wall.sql can be run again and leaves old posts as Bảng tin posts', async () => {

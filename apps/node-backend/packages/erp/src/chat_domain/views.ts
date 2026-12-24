@@ -21,7 +21,7 @@ export const RECALL_MS = 15 * 60_000
 export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏']
 export const MAX_FORWARD = 10
 const STICKER = /^[a-z0-9-]{1,40}$/
-/** ADR-0198: the looks a conversation can take ('' is the app's own), and the largest group picture. */
+/** ADR-0199: the looks a conversation can take ('' is the app's own), and the largest group picture. */
 export const COLORS = ['', 'blue', 'violet', 'pink', 'red', 'orange', 'green', 'slate']
 export const WALLPAPERS = ['', 'dots', 'grid', 'waves', 'sunrise', 'mint', 'lilac', 'paper']
 export const FONTS = ['', 'serif', 'wide', 'mono']
@@ -124,7 +124,7 @@ async function listFor(me: string, only?: string) {
      ORDER BY c.last_message_id DESC, c.created_at DESC`, [me, teams, only ?? null])).rows
   const heads = rows.some(r => r.kind === 'team') ? await headed_team_ids(me) : []
   return rows.map(r => ({
-    // ADR-0198. manage: name, picture, people. style: colour, wallpaper, font (shared by everyone in the conversation).
+    // ADR-0199. manage: name, picture, people. style: colour, wallpaper, font (shared by everyone in the conversation).
     role: r.kind === 'group' ? r.role : 'member', can_manage: r.kind === 'group' && r.role === 'owner', can_style: may_style(r, heads), can_leave: r.kind === 'group',
     logo: r.logo_key ? `${PREFIX}conversations/${r.uuid}/logo/?v=${r.logo_key.slice(-12, -4)}` : '', color: r.color, wallpaper: r.wallpaper, font: r.font,
     id: r.uuid, kind: r.kind,
@@ -403,7 +403,7 @@ async function open(ctx: Ctx) {
   return (await listFor(me.uuid, id))[0]
 }
 
-// ---------------------------------------------------------------- group settings (ADR-0198)
+// ---------------------------------------------------------------- group settings (ADR-0199)
 /** A line everyone in the conversation sees: "<name> đã đổi tên nhóm…". */
 const note = (c: Access, me: { uuid: string; display_name: string; employee_code: string }, text: string, quiet = false) => create_message(c, me, { text: Array.from(text).slice(0, 300).join(''), system: true, quiet, files: [] })
 /** Bell rows of a conversation this person no longer opens would lead nowhere. */

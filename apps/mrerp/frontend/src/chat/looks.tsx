@@ -1,4 +1,4 @@
-// ADR-0198: how a conversation looks. The server keeps the names; the colours, wallpapers and fonts live here.
+// ADR-0199: how a conversation looks. The server keeps the names; the colours, wallpapers and fonts live here.
 import type { CSSProperties } from 'react'
 import { Avatar } from '../ui/kit'
 import { AppIcon } from '../components/AppIcon'

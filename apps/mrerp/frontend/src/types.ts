@@ -255,7 +255,7 @@ export type DashboardData = {
 
 export type ReactionKind = 'like' | 'love' | 'celebrate' | 'support' | 'insightful'
 export type ReactionPerson = { kind: ReactionKind; employee_code: string; display_name: string; team_name: string | null }
-export type ReactionSummary = { counts: Record<ReactionKind, number>; mine: ReactionKind | null }
+export type ReactionSummary = { /** the two latest colleagues, the reader left out */ names?: string[]; counts: Record<ReactionKind, number>; mine: ReactionKind | null }
 
 export type FeedAttachment = {
   uuid: string
@@ -277,7 +277,15 @@ export type FeedComment = {
   replies: FeedComment[]
   can_delete: boolean
   created_at: string
+  photo_url?: string | null
+  sticker?: string
+  mentions?: FeedNamed[]
 }
+
+/** ADR-0198: a colleague named with "@" in a post or a comment. */
+export type FeedNamed = { name: string; code: string }
+
+export type FeedPoll = { multiple: boolean; closes_at: string; voters: number; options: { uuid: string; text: string; votes: number; mine: boolean }[] }
 
 export type FeedPost = {
   uuid: string
@@ -305,17 +313,26 @@ export type FeedPost = {
   created_at: string
   /** ADR-0195: set when the post was written on someone's wall; such a post is not on Bảng tin. */
   wall_owner?: { uuid: string; name: string; code: string } | null
+  poll?: FeedPoll | null
+  saved?: boolean
+  mentions?: FeedNamed[]
+  /** an official post that waits for this reader to look at it */
+  unseen?: boolean
+  /** official posts, HR and CEO only */
+  seen?: { count: number; total: number } | null
 }
 
 // ADR-0195: a person's wall. Only what every working employee may see: no phone, e-mail or bank details.
 export type Wall = {
-  person: { uuid: string; employee_code: string; display_name: string; job_title: string; team_name: string | null; joined_on: string | null; /** received this year; null when the viewer may not see rewards */ stars: number | null; working: boolean; birthday: { day: number; month: number } | null }
+  person: { uuid: string; employee_code: string; display_name: string; job_title: string; team_name: string | null; /** received this year; null when the viewer may not see rewards */ stars: number | null; working: boolean; birthday: { day: number; month: number } | null }
   is_me: boolean
   can_write: boolean
   can_message: boolean
-  /** wall: written on this wall by anyone; own: the person's Bảng tin posts this viewer may see; wishes: written by others today (birthday). */
-  counts: { wall: number; own: number; wishes: number }
+  /** wall: written on this wall by anyone; own: the person's Bảng tin posts this viewer may see; notes: written on this wall by others; wishes: written by others today (birthday). */
+  counts: { wall: number; own: number; notes: number; wishes: number }
   teammates: { uuid: string; employee_code: string; display_name: string; job_title: string }[]
+  /** stars colleagues gave this person this year, newest first; null when the viewer may not see rewards */
+  star_gifts: { uuid: string; from_uuid: string; from_name: string; from_code: string; amount: number; message: string; created_at: string }[] | null
 }
 
 // User 03/12/2026 (ADR-0131): Bảng tin side column. Birthdays carry day/month only.

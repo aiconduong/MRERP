@@ -1,4 +1,4 @@
-# ADR-0198: Cài đặt nhóm, nhắc tên và xem ảnh trong Tin nhắn
+# ADR-0199: Cài đặt nhóm, nhắc tên và xem ảnh trong Tin nhắn
 
 - Status: `Accepted`
 - Date: `2026-12-24`

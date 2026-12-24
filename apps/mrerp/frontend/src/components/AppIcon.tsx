@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react'
 
-type IconName = 'rotate' | 'smile' | 'copy' | 'sticker' | 'trend' | 'snow' | 'blossom' | 'monitor' | 'search' | 'folder' | 'edit' | 'home' | 'progress' | 'profile' | 'people' | 'leave' | 'admin' | 'feed' | 'tasks' | 'bell' | 'repeat' | 'check' | 'paperclip' | 'comment' | 'share' | 'trash' | 'plus' | 'calendar' | 'goal' | 'close' | 'lock' | 'settings' | 'sun' | 'moon' | 'logout' | 'recruitment' | 'documents' | 'rewards' | 'external' | 'requests' | 'archive' | 'upload' | 'download' | 'zoom' | 'chevronLeft' | 'chevronRight' | 'coins' | 'receipt' | 'signature' | 'more' | 'returned' | 'plug' | 'menu' | 'building' | 'chart' | 'kanban' | 'shield' | 'selector' | 'thumb' | 'pin' | 'cake' | 'sparkle' | 'star' | 'note' | 'send'
+type IconName = 'rotate' | 'image' | 'eye' | 'bookmark' | 'smile' | 'copy' | 'sticker' | 'trend' | 'snow' | 'blossom' | 'monitor' | 'search' | 'folder' | 'edit' | 'home' | 'progress' | 'profile' | 'people' | 'leave' | 'admin' | 'feed' | 'tasks' | 'bell' | 'repeat' | 'check' | 'paperclip' | 'comment' | 'share' | 'trash' | 'plus' | 'calendar' | 'goal' | 'close' | 'lock' | 'settings' | 'sun' | 'moon' | 'logout' | 'recruitment' | 'documents' | 'rewards' | 'external' | 'requests' | 'archive' | 'upload' | 'download' | 'zoom' | 'chevronLeft' | 'chevronRight' | 'coins' | 'receipt' | 'signature' | 'more' | 'returned' | 'plug' | 'menu' | 'building' | 'chart' | 'kanban' | 'shield' | 'selector' | 'thumb' | 'pin' | 'cake' | 'sparkle' | 'star' | 'note' | 'send'
 
 const paths: Record<IconName, ReactNode> = {
+  image: <><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m21 16-5-5-8.5 9"/></>,
+  eye: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></>,
+  bookmark: <path d="M6 4h12v17l-6-4.5L6 21z"/>,
   search: <><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></>,
   // User 16/12/2026: spring effect switch (five petals) and the "Theo hệ thống" choice (a screen).
   blossom: <><path d="M12 9.2c-1.9-2.4-1.4-5 0-6.2 1.4 1.2 1.9 3.8 0 6.2Z"/><path d="M14.7 11.1c2.9-1 5.2.3 5.6 2.1-1.8.6-4.3-.1-5.6-2.1Z"/><path d="M13.6 14.4c1.7 2.6.9 5.1-.8 6-1.1-1.5-.9-4.2.8-6Z"/><path d="M10.4 14.4c-1.7 2.6-.9 5.1.8 6 1.1-1.5.9-4.2-.8-6Z"/><path d="M9.3 11.1c-2.9-1-5.2.3-5.6 2.1 1.8.6 4.3-.1 5.6-2.1Z"/><circle cx="12" cy="12.2" r="1.3"/></>,

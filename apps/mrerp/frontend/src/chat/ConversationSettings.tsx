@@ -1,4 +1,4 @@
-// ADR-0198: name, picture, looks, people of a conversation, and the ways out of it.
+// ADR-0199: name, picture, looks, people of a conversation, and the ways out of it.
 import { useEffect, useRef, useState } from 'react'
 import { AppIcon } from '../components/AppIcon'
 import { Avatar, Button, Segmented, Skeleton, toast } from '../ui/kit'

@@ -1,4 +1,4 @@
-// ADR-0198: a photo of the conversation on the whole screen: zoom, drag, turn, step through the others, download, and act on its message.
+// ADR-0199: a photo of the conversation on the whole screen: zoom, drag, turn, step through the others, download, and act on its message.
 import { useEffect, useRef, useState, type PointerEvent as PE } from 'react'
 import { AppIcon } from '../components/AppIcon'
 import { cx } from '../ui/tw'

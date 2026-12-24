@@ -3,7 +3,7 @@
 // Not ported: the router's format-suffix variants (posts.json, …), see TODO-PORT.md.
 import type { App } from '@mrerp/core'
 import {
-  APIRootView, AttachmentDownloadView, AudienceOptionsView, CommentDetailView, CommentReactionView, FeedHighlightsView, PostViewSet, WallView,
+  APIRootView, AttachmentDownloadView, AudienceOptionsView, CommentDetailView, CommentPhotoView, CommentReactionView, FeedHighlightsView, FreshView, PostViewSet, WallView,
 } from './views.js'
 
 const P = '/api/v1/feed/'
@@ -17,6 +17,13 @@ export function register(app: App): void {
   app.mount(`${P}posts/<pk>/pin/`, PostViewSet.pin)
   app.mount(`${P}posts/<pk>/reaction/`, PostViewSet.reaction)
   app.mount(`${P}posts/<pk>/share/`, PostViewSet.share)
+  // ADR-0198
+  app.mount(`${P}posts/<pk>/vote/`, PostViewSet.vote)
+  app.mount(`${P}posts/<pk>/save/`, PostViewSet.save)
+  app.mount(`${P}posts/<pk>/seen/`, PostViewSet.seen)
+  app.mount(`${P}posts/<pk>/remind/`, PostViewSet.remind)
+  app.mount(`${P}fresh/`, FreshView)
+  app.mount(`${P}comments/<uuid:comment_uuid>/photo/`, CommentPhotoView)
   app.mount(`${P}comments/<uuid:comment_uuid>/`, CommentDetailView)
   app.mount(`${P}comments/<uuid:comment_uuid>/reaction/`, CommentReactionView)
   app.mount(`${P}attachments/<uuid:attachment_uuid>/download/`, AttachmentDownloadView)
