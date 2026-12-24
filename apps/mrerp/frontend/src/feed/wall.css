@@ -1,0 +1,21 @@
+/* ADR-0195 Trang cá nhân: one column like a profile timeline. Posts sit flat in the column, split by hairlines. */
+.wl ::selection { background: color-mix(in srgb, var(--color-primary) 22%, transparent); }
+.wl-col { overflow: clip; }
+.wl-stream > div > article.fd-post { border: 0; border-bottom: 1px solid var(--color-line); border-radius: 0; box-shadow: none; background: transparent; transition: background-color .15s; }
+.wl-stream > div:last-child > article.fd-post { border-bottom: 0; }
+.wl-stream > div > article.fd-post:hover { background: color-mix(in srgb, var(--color-surface-2) 60%, transparent); }
+.wl-stream > div.wl-flash > article.fd-post { animation: wl-flash 1.6s cubic-bezier(.16, 1, .3, 1); }
+@keyframes wl-flash { from { background: color-mix(in srgb, var(--color-primary) 12%, transparent); } to { background: transparent; } }
+/* The cover takes the person's avatar colour: a flat field with ring geometry, no picture. */
+.wl-cover { background: color-mix(in srgb, var(--wl-fg) 14%, var(--color-surface)); color: var(--wl-fg); }
+/* Birthday: the avatar wears a ring, like a story. */
+.wl-ring { background: conic-gradient(from 210deg, #ff5fa2, #ffb347, #ffd84d, #6cc6ff, #b48cff, #ff5fa2); }
+.wl-text { field-sizing: content; caret-color: var(--color-primary); }
+.wl-text::placeholder { color: var(--color-ink-3); }
+.wl-tile > span { opacity: 0; transition: opacity .15s; }
+.wl-tile:hover > span, .wl-tile:focus-visible > span { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .wl-stream > div.wl-flash > article.fd-post { animation: none; } }
+/* Sticky parts stop just under the app's own top bar (a floating card on desktop, a flush bar on phones). */
+.wl-bar { top: var(--wl-top, 68px); }
+.wl-rail { top: calc(var(--wl-top, 68px) + 12px); }
+@media (max-width: 1023px) { .wl-bar { top: var(--wl-top, 56px); } }

@@ -22,7 +22,7 @@ function Face({ c, size = 40 }: { c: Conversation; size?: number }) {
   return <span className={cx('grid shrink-0 place-items-center rounded-full text-white', c.kind === 'group' ? 'bg-[#7A5AF8]' : 'bg-primary')} style={{ width: size, height: size }}><AppIcon name={c.kind === 'company' ? 'building' : 'people'} size={size * 0.45} /></span>
 }
 
-export function ChatWorkspace({ session }: { session: Session }) {
+export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Session; openWith?: { code: string; at: number } | null; onOpenWall?: (who: string) => void }) {
   const [list, setList] = useState<Conversation[] | null>(null)
   const [openId, setOpenId] = useState('')
   const [thread, setThread] = useState<Thread | null>(null)
@@ -54,9 +54,17 @@ export function ChatWorkspace({ session }: { session: Session }) {
     if (open?.unread) void chatApi.read(openId).then(loadList).catch(() => undefined)
   }, [thread, openId, loadList, open?.unread])
 
+  // ADR-0195: "Nhắn tin" on a wall opens the private conversation with that person (made on first use).
+  const asked = openWith ? `${openWith.code}:${openWith.at}` : ''
+  const answered = useRef('')
+  useEffect(() => {
+    if (!openWith || answered.current === asked) return
+    answered.current = asked // one request per press, also when React runs the effect twice
+    chatApi.open([openWith.code], '').then(async c => { await loadList(); pick(c.id) }).catch(e => toast(e instanceof Error ? e.message : 'Không mở được cuộc trò chuyện.', 'danger'))
+  }, [asked]) // eslint-disable-line react-hooks/exhaustive-deps
   function pick(id: string) { if (id === openId) return; setOpenId(id); setThread(null); setOlder(null); setReplyTo(null); setText(''); dropFiles(files); seen.current = 0; setTimeout(() => input.current?.focus(), 50) }
   // A wide screen opens the newest conversation by itself; a phone shows the list first.
-  useEffect(() => { if (!openId && list?.length && window.matchMedia('(min-width: 768px)').matches) pick(list[0].id) })
+  useEffect(() => { if (!openId && !openWith && list?.length && window.matchMedia('(min-width: 768px)').matches) pick(list[0].id) })
   async function send() {
     const body = text.trim()
     if (!open || sending || (!body && !files.length)) return
@@ -119,7 +127,7 @@ export function ChatWorkspace({ session }: { session: Session }) {
         <header className="flex items-center gap-3 border-b border-line px-4 py-2.5 max-md:px-2">
           <button type="button" aria-label="Quay lại" className={cx(iconButton, 'md:hidden')} onClick={() => setOpenId('')}><AppIcon name="chevronLeft" size={18} /></button>
           <Face c={open} size={36} />
-          <span className="grid min-w-0 flex-1"><b className="truncate text-[15px] font-semibold text-ink">{open.name}</b><small className="truncate text-xs text-ink-3">{grouped ? `${open.members_count} thành viên` : open.peer?.title ?? ''}</small></span>
+          <span className="grid min-w-0 flex-1">{onOpenWall && open.peer ? <button type="button" title="Xem trang cá nhân" className="min-w-0 cursor-pointer truncate rounded-sm! text-left hover:underline" onClick={() => onOpenWall(open.peer!.code)}><b className="text-[15px] font-semibold text-ink">{open.name}</b></button> : <b className="truncate text-[15px] font-semibold text-ink">{open.name}</b>}<small className="truncate text-xs text-ink-3">{grouped ? `${open.members_count} thành viên` : open.peer?.title ?? ''}</small></span>
           <button type="button" aria-label={open.muted ? 'Bật thông báo' : 'Tắt thông báo'} aria-pressed={open.muted} title={open.muted ? 'Bật thông báo' : 'Tắt thông báo'} className={cx(iconButton, open.muted && 'text-warning')} onClick={mute}><AppIcon name="bell" size={18} /></button>
           {grouped && <button type="button" aria-label="Thành viên" title="Thành viên" className={iconButton} onClick={showMembers}><AppIcon name="people" size={18} /></button>}
         </header>
