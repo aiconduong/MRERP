@@ -1,5 +1,5 @@
 // User 19/12/2026: "Quỹ" tab of Đánh giá & Đổi thưởng. HR, the Leader and the accountants of BackOffice, plus the CEO,
-// see, add, edit and delete funds. Nobody else gets the tab, and the server refuses them too.
+// see every fund and a keeper sees theirs. ADR-0202: only Sếp duyệt changes them (can_edit from the server).
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { request } from '../api'
 import { AppIcon } from '../components/AppIcon'
@@ -8,6 +8,7 @@ import { Badge, Button, EmptyState, Notice, Segmented, Select, Skeleton, surface
 import { cx, field } from '../ui/tw'
 import { FundLedger } from './FundLedger'
 import { LateFineLine, LateFines, type LateFineMonth, loadLateFines } from './LateFines'
+import { AdjustDialog, Money, Must, TransferDialog } from './FundMoves'
 import { RewardDialog } from './RewardDialog'
 import { vnd } from './StarWallets'
 
@@ -16,14 +17,17 @@ type Source = '' | 'company' | 'staff' | 'both'
 type Status = 'active' | 'paused' | 'closed'
 type Team = { uuid: string; name: string }
 type Keeper = { uuid: string; employee_code: string; display_name: string; team_name: string | null }
-type Options = { people: Keeper[]; teams: Team[] }
+type Role = '' | 'root' | 'material' | 'admin'
+type Options = { people: Keeper[]; teams: Team[]; can_edit?: boolean }
 /** amount = money left. budget and max_spend 0 = not set; teams empty = the whole company. */
 export type Fund = { uuid: string; name: string; amount: number; note: string; photo: string; photo_url: string | null; updated_at: string; updated_by_name: string
-  keeper: Keeper | null; budget: number; period: Period; source: Source; teams: Team[]; max_spend: number; status: Status }
+  keeper: Keeper | null; budget: number; period: Period; source: Source; teams: Team[]; max_spend: number; status: Status; role: Role; can_edit: boolean }
 
 const PERIODS: [Period, string][] = [['month', 'Hằng tháng'], ['quarter', 'Hằng quý'], ['once', 'Một lần']]
 const SOURCES: [Source, string][] = [['company', 'Công ty cấp'], ['staff', 'Nhân sự góp'], ['both', 'Công ty cấp và nhân sự góp']]
 const STATUSES = [['active', 'Đang dùng'], ['paused', 'Tạm dừng'], ['closed', 'Đã đóng']] as const
+/** ADR-0203: the kind of purchase paid from the fund, on the card and in the form. */
+const ROLES: [Role, string, string][] = [['', 'Không gắn loại chi', 'Không gắn'], ['root', 'Quỹ gốc', 'Quỹ gốc (thiết bị)'], ['material', 'Nguyên liệu', 'Nguyên liệu'], ['admin', 'Hành chính', 'Hành chính']]
 const labelOf = <T extends string>(rows: readonly (readonly [T, string])[], key: T) => rows.find(([k]) => k === key)?.[1] ?? ''
 
 /** Ready-made photos (public/gifts). The first one is the default template. */
@@ -37,25 +41,10 @@ export const FUND_PHOTOS: { id: string; label: string; name: string; note: strin
 ]
 const photoOf = (f: Pick<Fund, 'photo' | 'photo_url'>) => f.photo_url ?? `/gifts/${f.photo || 'milk-tea'}.webp`
 const Photo = ({ src }: { src: string }) => <span className="block aspect-[16/10] w-full overflow-hidden bg-surface-2"><img className="block size-full object-cover" src={src} alt="" decoding="async" width={640} height={400}/></span>
-const digits = (text: string, allowNegative = false) => {
-  const neg = allowNegative && text.trimStart().startsWith('-')
-  const d = text.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 12)
-  return neg ? (d ? `-${d}` : '-') : d
-}
-const grouped = (text: string) => {
-  if (!text) return ''
-  if (text === '-') return '-'
-  const neg = text.startsWith('-')
-  return `${neg ? '-' : ''}${Number(neg ? text.slice(1) : text).toLocaleString('vi-VN')}`
-}
 const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
 const stamp = (iso: string) => new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })
 const message = (e: unknown, fallback: string) => e instanceof Error ? e.message : fallback
 
-function Money({ label, value, onChange, required, hint, allowNegative }: { label: string; value: string; onChange: (digits: string) => void; required?: boolean; hint?: string; allowNegative?: boolean }) {
-  return <label className={field.label}><span>{label}{required && <Must/>}</span><span className="relative block"><input className={cx(field.input, 'pr-8 tabular-nums')} inputMode={allowNegative ? 'text' : 'numeric'} required={required} placeholder={hint ?? '0'} value={grouped(value)} onChange={e => onChange(digits(e.target.value, allowNegative))}/><span className="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-sm text-ink-3">đ</span></span></label>
-}
-const Must = () => <span className="text-danger" aria-hidden="true"> *</span>
 const choice = cx(field.select, 'w-full')
 
 /** Type to filter, arrows and Enter to choose. Leaving without choosing puts the chosen name back. */
@@ -85,7 +74,7 @@ function KeeperField({ people, value, onChange }: { people: Keeper[]; value: Kee
 
 function FundForm({ fund, options, busy, error, onSave, onClose }: { fund: Fund | null; options: Options; busy: boolean; error: string; onSave: (body: FormData) => void; onClose: () => void }) {
   const first = FUND_PHOTOS[0]
-  const [name, setName] = useState(fund ? fund.name : first.name), [amount, setAmount] = useState(fund ? String(fund.amount) : ''), [note, setNote] = useState(fund ? fund.note : first.note)
+  const [name, setName] = useState(fund ? fund.name : first.name), [role, setRole] = useState<Role>(fund?.role ?? ''), [note, setNote] = useState(fund ? fund.note : first.note)
   const [photo, setPhoto] = useState(fund?.photo_url ? '' : fund?.photo || first.id), [file, setFile] = useState<File | null>(null), [bad, setBad] = useState('')
   const [keeper, setKeeper] = useState<Keeper | null>(fund?.keeper ?? null), [budget, setBudget] = useState(fund?.budget ? String(fund.budget) : ''), [maxSpend, setMaxSpend] = useState(fund?.max_spend ? String(fund.max_spend) : '')
   const [period, setPeriod] = useState<Period>(fund ? fund.period : 'month'), [source, setSource] = useState<Source>(fund ? fund.source : 'company'), [status, setStatus] = useState<Status>(fund?.status ?? 'active')
@@ -111,7 +100,7 @@ function FundForm({ fund, options, busy, error, onSave, onClose }: { fund: Fund 
   return <form className="grid gap-4" onSubmit={e => {
     e.preventDefault()
     const body = new FormData()
-    body.set('name', name.trim()); body.set('amount', amount && amount !== '-' ? amount : '0'); body.set('note', note.trim()); body.set('photo', photo)
+    body.set('name', name.trim()); body.set('role', role); body.set('note', note.trim()); body.set('photo', photo)
     if (file) body.set('file', file)
     body.set('keeper_uuid', keeper?.uuid ?? ''); body.set('budget', budget || '0'); body.set('max_spend', maxSpend || '0')
     body.set('period', period); body.set('source', source); body.set('status', status); body.set('team_uuids', JSON.stringify(byTeam ? teams : []))
@@ -132,7 +121,7 @@ function FundForm({ fund, options, busy, error, onSave, onClose }: { fund: Fund 
     <div className="grid grid-cols-6 gap-x-4 gap-y-4 max-md:grid-cols-2 max-sm:grid-cols-1 [&>*]:col-span-2 max-md:[&>*]:col-span-1">
       <label className={cx(field.label, 'col-span-3! max-md:col-span-1!')}><span>Tên quỹ<Must/></span><input className={field.input} data-dialog-focus required maxLength={120} value={name} onChange={e => setName(e.target.value)}/></label>
       <div className="col-span-3! max-md:col-span-1!"><KeeperField people={options.people} value={keeper} onChange={setKeeper}/></div>
-      <Money label="Còn lại" required allowNegative={!!fund} value={amount} onChange={setAmount}/>
+      <label className={field.label}>Dùng cho loại chi<select className={choice} value={role} onChange={e => setRole(e.target.value as Role)}>{ROLES.map(([k,, text]) => <option key={k} value={k}>{text}</option>)}</select></label>
       <Money label="Ngân sách mỗi kỳ" hint="Không đặt" value={budget} onChange={setBudget}/>
       <label className={field.label}>Kỳ cấp<Select wrapperClassName="w-full" className={choice} value={period} onChange={e => setPeriod(e.target.value as Period)}>{!period && <option value="">Chưa chọn</option>}{PERIODS.map(([k, text]) => <option key={k} value={k}>{text}</option>)}</Select></label>
       <label className={field.label}>Nguồn tiền<Select wrapperClassName="w-full" className={choice} value={source} onChange={e => setSource(e.target.value as Source)}>{!source && <option value="">Chưa chọn</option>}{SOURCES.map(([k, text]) => <option key={k} value={k}>{text}</option>)}</Select></label>
@@ -144,7 +133,8 @@ function FundForm({ fund, options, busy, error, onSave, onClose }: { fund: Fund 
       <label className={cx(field.label, 'col-span-full!')}>Ghi chú<textarea className={cx(field.textarea, 'min-h-16')} rows={2} maxLength={1000} value={note} onChange={e => setNote(e.target.value)}/></label>
       <div className={cx(field.label, 'col-span-full! justify-items-start')}><span>Trạng thái</span><Segmented label="Trạng thái" value={status} options={STATUSES} onChange={setStatus}/></div>
     </div>
-    <div className="flex justify-end gap-2"><Button disabled={busy} onClick={onClose}>Hủy</Button><Button type="submit" variant="primary" busy={busy} disabled={busy || !name.trim() || !amount || amount === '-' || !keeper || (byTeam && !teams.length)}>{fund ? 'Lưu' : 'Thêm quỹ'}</Button></div>
+    {!fund && <p className="m-0 text-[13px] text-ink-3">Quỹ mới bắt đầu bằng 0.</p>}
+    <div className="flex justify-end gap-2"><Button disabled={busy} onClick={onClose}>Hủy</Button><Button type="submit" variant="primary" busy={busy} disabled={busy || !name.trim() || !keeper || (byTeam && !teams.length)}>{fund ? 'Lưu' : 'Thêm quỹ'}</Button></div>
   </form>
 }
 
@@ -168,6 +158,7 @@ export function FundBoard({ manage = true }: { manage?: boolean }) {
   const [options, setOptions] = useState<Options>({ people: [], teams: [] })
   const [funds, setFunds] = useState<Fund[] | null>(null), [failed, setFailed] = useState('')
   const [open, setOpen] = useState<Fund | 'new' | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const [moving, setMoving] = useState<Fund | 'transfer' | null>(null)
   const [ledgerFund, setLedgerFund] = useState<Fund | null>(null)
   const [confirm, confirmUi] = useConfirm()
   const [fines, setFines] = useState<LateFineMonth | null>(null), [showFines, setShowFines] = useState(false)
@@ -193,13 +184,15 @@ export function FundBoard({ manage = true }: { manage?: boolean }) {
     try { await request(`/api/v1/rewards/funds/${f.uuid}/`, { method: 'DELETE' }); toast('Đã xóa quỹ'); await load() }
     catch (e) { toast(message(e, 'Không xóa được quỹ.'), 'danger') }
   }
-  const add = manage ? <Button size="sm" variant="primary" icon="plus" onClick={() => edit('new')}>Thêm quỹ</Button> : null
+  const moved = () => { setMoving(null); void load() }
+  const canEdit = !!options.can_edit, usable = (funds ?? []).filter(f => f.status === 'active')
+  const add = canEdit ? <Button size="sm" variant="primary" icon="plus" onClick={() => edit('new')}>Thêm quỹ</Button> : null
   return <section className={cx('fund-board min-w-0 p-5 max-md:p-4', surface)} aria-labelledby="funds-heading">
     {confirmUi}
     <div className="mb-5 flex items-center justify-between gap-4">
       <div className="min-w-0"><h3 id="funds-heading" className="text-[17px] font-semibold text-ink">Quỹ</h3>
         {!!funds?.length && <p className="mt-0.5 text-[13px] text-ink-3 tabular-nums">{inUse.length} quỹ · còn <span className={cx(total < 0 && 'font-medium text-danger')}>{vnd(total)}</span></p>}</div>
-      {!!funds?.length && add}
+      {!!funds?.length && canEdit && <div className="flex shrink-0 flex-wrap justify-end gap-2">{usable.length > 1 && <Button size="sm" onClick={() => setMoving('transfer')}>Chuyển tiền</Button>}{add}</div>}
     </div>
     {failed ? <Notice><span className="flex flex-wrap items-center justify-between gap-2">{failed}<Button size="xs" variant="danger-soft" onClick={() => void load()}>Tải lại</Button></span></Notice>
       : !funds ? <div className="grid grid-cols-3 gap-4 max-[1060px]:grid-cols-2 max-sm:grid-cols-1" role="status"><span className="sr-only">Đang tải quỹ…</span>{[0, 1, 2].map(k => <Skeleton key={k} className="h-64 rounded-card"/>)}</div>
@@ -208,17 +201,20 @@ export function FundBoard({ manage = true }: { manage?: boolean }) {
         <div className={cx(f.status !== 'active' && 'opacity-60 grayscale')}><Photo src={photoOf(f)}/></div>
         <div className="flex flex-1 flex-col p-4">
           <div className="flex items-start justify-between gap-2"><h4 className="m-0 min-w-0 text-[15px] leading-snug font-semibold break-words text-ink">{f.name}</h4>{f.status !== 'active' && <Badge tone={f.status === 'paused' ? 'paused' : 'neutral'}>{labelOf(STATUSES, f.status)}</Badge>}</div>
+          <div className="mt-1.5">{f.role ? <Badge tone="primary" dot={false}>{ROLES.find(([k]) => k === f.role)?.[1]}</Badge> : <span className="text-xs text-ink-3">{ROLES[0][1]}</span>}</div>
           <Left fund={f}/>{fines?.fund_uuid === f.uuid && <LateFineLine now={fines} onOpen={() => setShowFines(true)}/>}<Facts fund={f}/>
           {f.note && <p className="mt-3 mb-0 line-clamp-2 text-[13px] leading-relaxed break-words whitespace-pre-wrap text-ink-2" title={f.note}>{f.note}</p>}
           <div className="mt-auto pt-4"><div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
             <span className="min-w-0 truncate text-xs text-ink-3">{[stamp(f.updated_at), f.updated_by_name].filter(Boolean).join(' · ')}</span>
-            <span className="flex shrink-0 items-center gap-1">
+            <span className="flex min-w-0 flex-wrap items-center gap-1">
               <Button size="sm" variant="ghost" icon="receipt" onClick={() => setLedgerFund(f)}>Sổ thu chi</Button>
-              {manage && <><Button size="sm" square variant="ghost" icon="edit" aria-label={`Sửa ${f.name}`} title="Sửa" onClick={() => edit(f)}/><Button size="sm" square variant="ghost" icon="trash" className="hover:enabled:text-danger!" aria-label={`Xóa ${f.name}`} title="Xóa" onClick={() => void remove(f)}/></>}
+              {f.can_edit && <><Button size="sm" variant="ghost" onClick={() => setMoving(f)}>Điều chỉnh</Button><Button size="sm" square variant="ghost" icon="edit" aria-label={`Sửa ${f.name}`} title="Sửa" onClick={() => edit(f)}/><Button size="sm" square variant="ghost" icon="trash" className="hover:enabled:text-danger!" aria-label={`Xóa ${f.name}`} title="Xóa" onClick={() => void remove(f)}/></>}
             </span>
           </div></div>
         </div>
       </li>)}</ul>}
+    {!!funds?.length && <p className="mt-4 mb-0 text-[13px] text-ink-3">{funds.some(f => f.can_edit) ? 'Số dư chỉ đổi bằng Chuyển tiền hoặc Điều chỉnh. Chỉ quỹ gốc được âm.' : 'Bạn chỉ xem. Thay đổi quỹ là việc của Sếp duyệt.'}</p>}
+    {moving === 'transfer' ? <TransferDialog funds={usable} onClose={() => setMoving(null)} onDone={moved}/> : moving && <AdjustDialog fund={moving} onClose={() => setMoving(null)} onDone={moved}/>}
     {ledgerFund && <RewardDialog title={`Sổ thu chi · ${ledgerFund.name}`} onClose={() => setLedgerFund(null)}><FundLedger fundUuid={ledgerFund.uuid}/></RewardDialog>}
     {showFines && fines && <RewardDialog title={`Phạt đi muộn · ${fines.fund_name}`} onClose={() => setShowFines(false)}><LateFines first={fines}/></RewardDialog>}
     {open && <RewardDialog title={open === 'new' ? 'Thêm quỹ' : 'Sửa quỹ'} busy={busy} onClose={() => setOpen(null)}>
