@@ -1,4 +1,4 @@
-// The steps of a piece of work, shared by Task and To do: Bước 1, Bước 2...; each one is ticked when done and the progress follows by itself (ADR-0185).
+// The steps of a piece of work, as in a task and in the form that makes one: Bước 1, Bước 2...; each one is ticked when done and the progress follows by itself (ADR-0185).
 import { useState } from 'react'
 import { AppIcon } from '../components/AppIcon'
 import { Tick } from '../reports/TaskList'
@@ -36,7 +36,7 @@ export function StepProgress({ steps, compact = false, className }: { steps?: To
       <div className={cx('h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none', full ? 'bg-success' : 'bg-primary')} style={{ width: `${p.percent}%` }}/>
     </div>
     <span className={cx('shrink-0 font-semibold', compact ? 'text-xs' : 'text-sm', full ? 'text-success' : 'text-ink')}>{p.percent}%</span>
-    <span className="shrink-0 text-xs text-ink-3">{p.done}/{p.total} bước</span>
+    {!compact && <span className="shrink-0 text-xs text-ink-3">{p.done}/{p.total} bước</span>}
   </div>
 }
 

@@ -51,6 +51,8 @@ export type TbTask = {
   updated_at?: string | null
   comment_count?: number
   attachment_count?: number
+  /** In review and this person is the one to approve it. */
+  awaits_me?: boolean
   assignees?: TbAssignee[]
   is_creator?: boolean
   is_assignee?: boolean
@@ -63,6 +65,7 @@ export type TbTask = {
 
 export type TbAttachment = {
   id: string
+  kind?: 'file' | 'doc' | 'link'
   original_name: string
   file_size?: number | null
   mime_type?: string | null

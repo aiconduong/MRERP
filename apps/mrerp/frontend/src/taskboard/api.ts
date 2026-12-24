@@ -1,4 +1,5 @@
 import { request } from '../api'
+import type { StagedAttachment } from '../calendar/types'
 import type { StepChange } from './steps'
 import type { TbAttachment, TbComment, TbField, TbGroup, TbPerson, TbTask, TbTaskDetail, TbType } from './types'
 
@@ -19,6 +20,7 @@ export type TaskPayload = {
   custom_fields?: Record<string, unknown>
   assignee_ids?: string[]
   steps?: string[]
+  attachments_add?: StagedAttachment[]
 }
 
 export type GroupPayload = { name: string; description: string; icon: string; color: string; category: string }
@@ -59,6 +61,13 @@ export const tb = {
     const query = params.toString()
     return list(await request<TbTask[]>(`${B}/groups/${id}/tasks/${query ? `?${query}` : ''}`))
   },
+}
+
+/** Files go one by one after the task is saved; a file that fails is named and the task stays. */
+export async function uploadAll(id: string, files: File[]) {
+  const failed: string[] = []
+  for (const file of files) await tb.upload(id, file).catch(() => { failed.push(file.name) })
+  return failed
 }
 
 export const errorText = (reason: unknown, fallback = 'Có lỗi xảy ra.') => reason instanceof Error && reason.message ? reason.message : fallback

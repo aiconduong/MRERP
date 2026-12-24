@@ -77,6 +77,7 @@ test('half a day still works, and a later start moves the end', async ({ page })
 
 test('editing a request of several days keeps its dates', async ({ page }) => {
   const sent = await openLeave(page, [pending])
+  await page.getByRole('button', { name: 'Đơn của tôi' }).click()
   await page.getByRole('button', { name: 'Sửa', exact: true }).first().click()
   const form = page.getByRole('dialog')
   await expect(form.getByLabel('Đến ngày')).toHaveValue('2026-12-30')
@@ -108,6 +109,7 @@ test('ADR-0182: the Trưởng nhóm opens on Cần duyệt and approves', async 
 
 test('editing a request sent to an approver no longer offered picks the new one', async ({ page }) => {
   const sent = await openLeave(page, [{ ...pending, approver_uuid: 'ceo' }], { route: 'captain' })
+  await page.getByRole('button', { name: 'Đơn của tôi' }).click()
   await page.getByRole('button', { name: 'Sửa', exact: true }).first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Lưu' }).click()
   await expect.poll(() => sent.length).toBe(1)
