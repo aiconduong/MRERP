@@ -1,9 +1,10 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 
-// ADR-0194, ADR-0196: Tin nhắn. The server is played here by a small in-memory copy of its contract.
+// ADR-0194, ADR-0196, ADR-0199: Tin nhắn. The server is played here by a small in-memory copy of its contract.
 test.use({ timezoneId: 'Asia/Ho_Chi_Minh', locale: 'vi-VN', viewport: { width: 1440, height: 900 } })
-type Msg = { id: number; from: string; text: string; reply?: number; files?: { name: string; kind: string }[]; recalled?: boolean; sticker?: string; forwarded?: boolean; felt?: Record<string, string>; hidden?: boolean }
-const names: Record<string, string> = { DEMO001: 'Demo Một', DEMO002: 'Demo Hai', DEMO003: 'Demo Ba' }
+type Msg = { id: number; from: string; text: string; reply?: number; files?: { name: string; kind: string }[]; recalled?: boolean; sticker?: string; forwarded?: boolean; felt?: Record<string, string>; hidden?: boolean; system?: boolean; tags?: string[] }
+const names: Record<string, string> = { DEMO001: 'Demo Một', DEMO002: 'Demo Hai', DEMO003: 'Demo Ba', DEMO004: 'Demo Bốn' }
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 
 async function open(page: Page, o: { working?: boolean } = {}) {
   let n = 0, clock = 0
@@ -12,17 +13,19 @@ async function open(page: Page, o: { working?: boolean } = {}) {
     { id: '11111111-1111-4111-8111-111111111111', kind: 'team', name: 'Team Demo', peer: null as null | object, members: 3, read: 0, muted: false, stamp: 0, msgs: [{ id: ++n, from: 'DEMO002', text: 'Họp 14h nhé' }, { id: ++n, from: 'DEMO003', text: 'Ok anh' }] as Msg[] },
     { id: '22222222-2222-4222-8222-222222222222', kind: 'direct', name: 'Demo Hai', peer: { code: 'DEMO002', name: 'Demo Hai', title: 'Leader', working: o.working ?? true }, members: 2, read: 0, muted: false, stamp: 0, msgs: [{ id: ++n, from: 'DEMO002', text: 'Mai em đi làm chứ?' }] as Msg[] },
   ]
+  const extra: Record<string, { role?: string; logo?: string; color?: string; wallpaper?: string; font?: string; people?: string[] }> = {}
   const row = (c: typeof convs[0]) => { const last = c.msgs.filter(m => !m.hidden).at(-1)
-    return { id: c.id, kind: c.kind, name: c.name, peer: c.peer, members_count: c.members, muted: c.muted, stamp: String(c.stamp), unread: c.msgs.filter(m => m.id > c.read && m.from !== 'DEMO001' && !m.recalled).length,
+    return { id: c.id, kind: c.kind, name: c.name, peer: c.peer, members_count: c.members, muted: c.muted, stamp: String(c.stamp), mentioned: c.msgs.some(m => m.id > c.read && m.tags?.includes('DEMO001')),
+      role: extra[c.id]?.role ?? 'member', can_manage: extra[c.id]?.role === 'owner', can_style: c.kind === 'direct' || c.kind === 'group', can_leave: c.kind === 'group', logo: extra[c.id]?.logo ?? '', color: extra[c.id]?.color ?? '', wallpaper: extra[c.id]?.wallpaper ?? '', font: extra[c.id]?.font ?? '', unread: c.msgs.filter(m => m.id > c.read && m.from !== 'DEMO001' && !m.recalled).length,
       last: last ? { text: last.recalled ? 'Tin nhắn đã thu hồi' : last.sticker ? 'Nhãn dán' : last.text, at: new Date(Date.UTC(2026, 11, 24, 2, last.id)).toISOString(), sender: names[last.from].split(' ').at(-1), mine: last.from === 'DEMO001' } : null } }
   const out = (c: typeof convs[0], m: Msg) => { const r = c.msgs.find(x => x.id === m.reply)
-    return { id: m.id, sender: { code: m.from, name: names[m.from] }, mine: m.from === 'DEMO001', text: m.recalled ? '' : m.text, at: new Date(Date.UTC(2026, 11, 24, 2, m.id)).toISOString(), edited: false, recalled: !!m.recalled, can_recall: m.from === 'DEMO001' && !m.recalled, sticker: m.sticker ?? '', forwarded: !!m.forwarded,
+    return { id: m.id, sender: { code: m.from, name: names[m.from] }, mine: m.from === 'DEMO001', text: m.recalled ? '' : m.text, at: new Date(Date.UTC(2026, 11, 24, 2, m.id)).toISOString(), edited: false, recalled: !!m.recalled, can_recall: m.from === 'DEMO001' && !m.recalled, system: !!m.system, mentions: (m.tags ?? []).map(code => ({ code, name: names[code], me: code === 'DEMO001' })), sticker: m.sticker ?? '', forwarded: !!m.forwarded,
       reactions: [...new Set(Object.values(m.felt ?? {}))].map(emoji => { const who = Object.keys(m.felt!).filter(k => m.felt![k] === emoji); return { emoji, count: who.length, mine: who.includes('DEMO001'), names: who.map(k => names[k]) } }),
-      reply_to: r ? { id: r.id, name: names[r.from], text: r.text } : null, files: (m.files ?? []).map(f => ({ ...f, size: 2048, expired: false, url: '/api/v1/chat/attachments/x/' })) } }
+      reply_to: r ? { id: r.id, name: names[r.from], text: r.text } : null, files: (m.files ?? []).map(f => ({ ...f, size: 2048, expired: false, url: `/api/v1/chat/attachments/${f.name}/` })) } }
   await page.route('**/api/**', (route: Route) => {
     const req = route.request(), path = new URL(req.url()).pathname, post = req.method() === 'POST', json = (body: unknown) => route.fulfill({ json: body })
     if (path.endsWith('/auth/session/')) return json({ authenticated: true, username: 'demo', display_name: 'Demo Một', employee_code: 'DEMO001', employee_uuid: 'e1', rank: 'staff', capabilities: [], profile_confirmed: true })
-    const m = /chat\/conversations\/([\w-]+)\/(messages|read|mute|members)\/(?:(\d+)\/(recall|react|hide|forward)\/)?$/.exec(path), c = m && convs.find(x => x.id === m[1])
+    const m = /chat\/conversations\/([\w-]+)\/(messages|read|mute|members|settings|logo|clear|leave|disband)\/(?:remove\/)?(?:(\d+)\/(recall|react|hide|forward)\/)?$/.exec(path), c = m && convs.find(x => x.id === m[1])
     if (c && m) {
       if (m[3]) {
         const x = c.msgs.find(y => y.id === +m[3])!, b = m[4] === 'recall' || m[4] === 'hide' ? {} : req.postDataJSON()
@@ -34,29 +37,43 @@ async function open(page: Page, o: { working?: boolean } = {}) {
       }
       if (m[2] === 'read') { c.read = c.msgs.at(-1)?.id ?? 0; return json({ ok: true }) }
       if (m[2] === 'mute') { c.muted = req.postDataJSON().muted; return json(row(c)) }
-      if (m[2] === 'members') return json(Object.entries(names).map(([code, name], i) => ({ code, name, title: '', role: i ? 'member' : 'owner' })))
+      const x = extra[c.id] ??= {}, say = (text: string) => { c.msgs.push({ id: ++n, from: 'DEMO001', text, system: true }); c.read = n; c.stamp = ++clock }
+      if (m[2] === 'logo') return route.fulfill({ contentType: 'image/png', body: PIXEL })
+      if (m[2] === 'settings') {
+        if ((req.headers()['content-type'] ?? '').startsWith('multipart/')) { x.logo = `/api/v1/chat/conversations/${c.id}/logo/?v=${++clock}`; say('đã đổi ảnh nhóm'); return json(row(c)) }
+        const { name, ...look } = req.postDataJSON(); if (name) { c.name = name; say(`đã đổi tên nhóm thành "${name}"`) } else { Object.assign(x, look); say('đã đổi giao diện cuộc trò chuyện') }
+        return json(row(c))
+      }
+      if (m[2] === 'clear') { c.msgs = []; c.stamp = ++clock; return json({ ok: true }) }
+      if (m[2] === 'leave' || m[2] === 'disband') { convs.splice(convs.indexOf(c), 1); sent.push({ url: path, type: '' }); return json({ ok: true }) }
+      if (m[2] === 'members' && x.people) {
+        if (post) { const b = req.postDataJSON(); if (b.code) x.people = x.people.filter(y => y !== b.code); else x.people.push(...b.member_codes); c.members = x.people.length; say('đã đổi thành viên') }
+        return json(x.people.map(code => ({ code, name: names[code], title: '', role: code === 'DEMO001' ? 'owner' : 'member' })))
+      }
+      if (m[2] === 'members') return json(Object.entries(names).slice(0, 3).map(([code, name], i) => ({ code, name, title: '', role: i ? 'member' : 'owner' })))
       if (post) {
         const type = req.headers()['content-type'] ?? '', form = type.startsWith('multipart/'), raw = req.postData() ?? ''
         sent.push({ url: path, type })
-        const x: Msg = form ? { id: ++n, from: 'DEMO001', text: /name="text"\r\n\r\n([^\r]*)/.exec(raw)?.[1] ?? '', files: [...raw.matchAll(/filename="([^"]+)"/g)].map(f => ({ name: f[1], kind: 'file' })) }
-          : { id: ++n, from: 'DEMO001', text: req.postDataJSON().text ?? '', sticker: req.postDataJSON().sticker, reply: req.postDataJSON().reply_to ?? undefined }
+        const x: Msg = form ? { id: ++n, from: 'DEMO001', text: /name="text"\r\n\r\n([^\r]*)/.exec(raw)?.[1] ?? '', files: [...raw.matchAll(/filename="([^"]+)"/g)].map(f => ({ name: f[1], kind: /\.png$/.test(f[1]) ? 'image' : 'file' })) }
+          : { id: ++n, from: 'DEMO001', text: req.postDataJSON().text ?? '', tags: req.postDataJSON().mentions, sticker: req.postDataJSON().sticker, reply: req.postDataJSON().reply_to ?? undefined }
         c.msgs.push(x); c.read = x.id; c.stamp = ++clock
         return json(out(c, x))
       }
       return json({ has_more: false, messages: c.msgs.filter(x => !x.hidden).map(x => out(c, x)) })
     }
     if (path.endsWith('/chat/conversations/')) {
-      if (post) { const b = req.postDataJSON(), made = { id: '33333333-3333-4333-8333-333333333333', kind: 'group', name: b.name, peer: null, members: b.member_codes.length + 1, read: 0, muted: false, stamp: ++clock, msgs: [] as Msg[] }; convs.push(made); return json(row(made)) }
+      if (post) { const b = req.postDataJSON(), made = { id: '33333333-3333-4333-8333-333333333333', kind: 'group', name: b.name, peer: null, members: b.member_codes.length + 1, read: 0, muted: false, stamp: ++clock, msgs: [] as Msg[] }; extra[made.id] = { role: 'owner', people: ['DEMO001', ...b.member_codes] }; convs.push(made); return json(row(made)) }
       return json(convs.map(row).sort((a, b) => (b.last?.at ?? '9').localeCompare(a.last?.at ?? '9')))
     }
-    if (path.endsWith('/chat/people/')) return json([{ code: 'DEMO002', name: 'Demo Hai', title: 'Leader' }, { code: 'DEMO003', name: 'Demo Ba', title: 'Tester' }])
+    if (path.includes('/chat/attachments/')) return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="teal"/></svg>' })
+    if (path.endsWith('/chat/people/')) return json([{ code: 'DEMO002', name: 'Demo Hai', title: 'Leader' }, { code: 'DEMO003', name: 'Demo Ba', title: 'Tester' }, { code: 'DEMO004', name: 'Demo Bốn', title: 'Ads' }])
     if (path.endsWith('/avatars/')) return json({ photos: [], removed_reason: '' })
     return route.fulfill({ status: 403, json: { detail: 'No fixture' } })
   })
   await page.goto('/')
   if (page.viewportSize()!.width < 1024) await page.getByRole('button', { name: 'Mở menu' }).click() // a phone keeps it under Menu
   await page.getByRole('button', { name: 'Tin nhắn', exact: true }).click()
-  return { sent, convs, receive: (index: number, text: string) => { convs[index].msgs.push({ id: ++n, from: 'DEMO002', text }); convs[index].stamp = ++clock } }
+  return { sent, convs, receive: (index: number, text: string, tags?: string[]) => { convs[index].msgs.push({ id: ++n, from: 'DEMO002', text, tags }); convs[index].stamp = ++clock } }
 }
 
 test('the newest conversation opens, its unread clears, a sent message and its answer appear', async ({ page }) => {
@@ -92,8 +109,12 @@ test('reply, recall, a file, group members and a new group', async ({ page }) =>
   await page.getByRole('button', { name: 'Gửi' }).click()
   await expect(log.getByRole('link', { name: /so-lieu\.xlsx/ })).toBeVisible()
   expect(server.sent.at(-1)!.type).toContain('multipart/form-data')
-  await page.getByRole('button', { name: 'Thành viên' }).click()
+  await page.getByRole('button', { name: 'Cài đặt cuộc trò chuyện' }).click()
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Giải tán nhóm' })).toHaveCount(0) // a Team group follows the ERP
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Rời nhóm' })).toHaveCount(0)
+  await page.getByRole('dialog').getByRole('tab', { name: 'Thành viên 3' }).click()
   await expect(page.getByRole('dialog').getByRole('listitem')).toHaveCount(3)
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Thêm người' })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Tin mới' }).click()
   const dialog = page.getByRole('dialog')
@@ -147,6 +168,75 @@ test('feelings, a sticker, forward and delete on my side', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Xóa' }).click()
   await expect(log.getByText('Mai em đi làm chứ?')).toHaveCount(0)
   expect(server.convs[1].msgs[0].hidden).toBe(true)
+})
+
+async function makeGroup(page: Page) {
+  await page.getByRole('button', { name: 'Tin mới' }).click()
+  const d = page.getByRole('dialog')
+  await d.getByText('Demo Hai').click(); await d.getByText('Demo Ba').click(); await d.getByLabel('Tên nhóm').fill('Nhóm thử'); await d.getByRole('button', { name: 'Tạo nhóm' }).click()
+  await expect(page.locator('header b')).toHaveText('Nhóm thử')
+}
+
+test('group settings: name, picture, looks, people, clear, disband', async ({ page }) => {
+  await open(page); await makeGroup(page)
+  const log = page.getByRole('log'), d = page.getByRole('dialog', { name: '' }).first(), settings = page.getByRole('button', { name: 'Cài đặt cuộc trò chuyện' })
+  await settings.click()
+  await d.getByLabel('Tên nhóm').fill('Nhóm mới'); await d.getByRole('button', { name: 'Lưu' }).click()
+  await expect(page.locator('header b')).toHaveText('Nhóm mới'); await expect(log.getByText('Bạn đã đổi tên nhóm thành "Nhóm mới"')).toBeVisible()
+  await d.getByLabel('Chọn ảnh nhóm').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: PIXEL })
+  await expect(page.locator('header img')).toBeVisible()
+  await d.getByRole('tab', { name: 'Giao diện' }).click()
+  await expect(d.getByRole('button', { name: 'Lưu' })).toBeDisabled()
+  await d.getByRole('radio', { name: 'Tím' }).click(); await d.getByRole('radio', { name: 'Chấm bi' }).click(); await d.getByRole('radio', { name: 'Có chân' }).click()
+  await d.getByRole('button', { name: 'Lưu' }).click()
+  await expect.poll(() => log.evaluate(e => { const s = getComputedStyle(e); return [s.getPropertyValue('--chat-tone').trim(), s.backgroundImage.includes('radial-gradient'), s.fontFamily.includes('Georgia')] })).toEqual(['#6938EF', true, true])
+  await d.getByRole('tab', { name: 'Thành viên 3' }).click()
+  await d.getByRole('button', { name: 'Thêm người' }).click()
+  await expect(page.getByRole('dialog').getByRole('listitem')).toHaveCount(1) // only who is not in yet
+  await page.getByRole('dialog').getByText('Demo Bốn').click(); await page.getByRole('dialog').getByRole('button', { name: 'Thêm vào nhóm' }).click()
+  await expect(d.getByRole('listitem')).toHaveCount(4)
+  await d.getByRole('button', { name: 'Mời Demo Hai ra khỏi nhóm' }).click(); await page.getByRole('dialog').last().getByRole('button', { name: 'Mời ra' }).last().click()
+  await expect(d.getByRole('listitem')).toHaveCount(3)
+  await d.getByRole('tab', { name: 'Chung' }).click()
+  await d.getByRole('button', { name: 'Xóa lịch sử trò chuyện' }).click(); await page.getByRole('dialog').last().getByRole('button', { name: 'Xóa lịch sử' }).last().click()
+  await expect(page.getByRole('dialog')).toHaveCount(0); await expect(log.getByText('Nhóm mới')).toHaveCount(0)
+  await settings.click(); await d.getByRole('button', { name: 'Giải tán nhóm' }).click(); await page.getByRole('dialog').last().getByRole('button', { name: 'Giải tán nhóm' }).last().click()
+  await expect(page.getByRole('button', { name: /Nhóm mới/ })).toHaveCount(0)
+})
+
+test('naming someone with @: pick from the list, sent with their code, and mine stands out', async ({ page }) => {
+  const server = await open(page), box = page.getByLabel('Soạn tin nhắn'), list = page.getByRole('listbox', { name: 'Nhắc tên' }), log = page.getByRole('log')
+  await page.getByRole('button', { name: /Team Demo/ }).click()
+  await box.pressSequentially('Nhờ @'); await expect(list.getByRole('option')).toHaveCount(2) // not myself
+  await page.keyboard.press('ArrowDown'); await expect(list.getByRole('option', { name: 'Demo Ba' })).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Escape'); await expect(list).toHaveCount(0); await expect(box).toHaveValue('Nhờ @')
+  await box.pressSequentially('hai'); await expect(list.getByRole('option')).toHaveCount(1); await page.keyboard.press('Enter')
+  await expect(box).toHaveValue('Nhờ @Demo Hai '); await box.pressSequentially('xem giúp'); await expect(list).toHaveCount(0)
+  await box.press('Enter')
+  await expect(log.locator('b', { hasText: '@Demo Hai' })).toBeVisible()
+  expect(server.convs[0].msgs.at(-1)!.tags).toEqual(['DEMO002'])
+  server.receive(1, 'gấp nhé @Demo Một', ['DEMO001'])
+  const row = page.getByRole('complementary', { name: 'Cuộc trò chuyện' }).getByRole('button', { name: /^Demo Hai/ })
+  await expect(row.getByLabel('Có người nhắc đến bạn')).toBeVisible({ timeout: 8000 })
+  await row.click(); await expect(log.locator('b[data-me]')).toHaveText('@Demo Một'); await expect(row.getByLabel('Có người nhắc đến bạn')).toHaveCount(0)
+})
+
+test('a photo opens on the whole screen: step, zoom, feel, reply', async ({ page }) => {
+  await open(page); const log = page.getByRole('log'), view = page.getByRole('dialog', { name: 'Xem ảnh' }), img = view.locator('img')
+  await page.getByRole('button', { name: /Team Demo/ }).click()
+  await page.locator('footer input[type=file]').setInputFiles(['mot.png', 'hai.png'].map(name => ({ name, mimeType: 'image/png', buffer: PIXEL })))
+  await page.getByRole('button', { name: 'Gửi' }).click()
+  await log.getByRole('button', { name: 'Xem ảnh mot.png' }).click()
+  await expect(view.getByText('Ảnh 1/2')).toBeVisible(); await expect(view.getByRole('button', { name: 'Ảnh trước' })).toHaveCount(0)
+  await page.keyboard.press('ArrowRight'); await expect(img).toHaveAttribute('alt', 'hai.png')
+  await view.getByRole('button', { name: 'Phóng to' }).click(); await expect(view.getByText('140%')).toBeVisible(); await expect(img).toHaveAttribute('style', /scale\(1\.4\)/)
+  await view.getByRole('button', { name: 'Xoay ảnh' }).click(); await expect(img).toHaveAttribute('style', /rotate\(90deg\)/)
+  await view.getByRole('button', { name: 'Ảnh trước' }).click(); await expect(view.getByText('100%')).toBeVisible() // each photo starts fresh
+  await expect(view.getByRole('link', { name: 'Tải xuống' })).toHaveAttribute('download', 'mot.png')
+  await view.getByRole('button', { name: 'Thả ❤️' }).click(); await expect(view.getByRole('button', { name: 'Thả ❤️' })).toHaveAttribute('aria-pressed', 'true')
+  await view.getByRole('button', { name: 'Chuyển tiếp' }).click(); await expect(page.getByLabel('Tìm nơi nhận')).toBeVisible()
+  await page.keyboard.press('Escape'); await expect(page.getByLabel('Tìm nơi nhận')).toHaveCount(0); await expect(view).toBeVisible() // Escape closes what is on top first
+  await view.getByRole('button', { name: 'Trả lời' }).click(); await expect(view).toHaveCount(0); await expect(page.getByRole('button', { name: 'Bỏ trả lời' })).toBeVisible()
 })
 
 test('someone who left: the chat stays readable, the box to write is gone', async ({ page }) => {

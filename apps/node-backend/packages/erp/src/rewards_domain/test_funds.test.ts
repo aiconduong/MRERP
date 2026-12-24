@@ -1,4 +1,4 @@
-// ADR-0169 / ADR-0186 / ADR-0199: funds of Đổi thưởng. BackOffice HR, Leader and accountants plus the CEO see them, a keeper
+// ADR-0169 / ADR-0186 / ADR-0202: funds of Đổi thưởng. BackOffice HR, Leader and accountants plus the CEO see them, a keeper
 // sees their own, and only the "Sếp duyệt" (director) changes them.
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { readFileSync } from 'node:fs'
@@ -185,7 +185,7 @@ describe('Funds (ADR-0169)', () => {
     expect((await t.client.get(`${F}${made.uuid}/photo/`)).status).toBe(404)
   })
 
-  it('writes one ledger row per change, keeps a request idempotent, and only the root fund goes below 0 (ADR-0199)', async () => {
+  it('writes one ledger row per change, keeps a request idempotent, and only the root fund goes below 0 (ADR-0202)', async () => {
     await login('boss')
     const made = await funded(1_000_000)
     const spend = (delta: number, kind: FundEntryKind = 'request_out', request_id: string | null = null) =>
@@ -214,7 +214,7 @@ describe('Funds (ADR-0169)', () => {
     expect((await patch(await get(made.uuid), { role: '' })).json.role).toBe('')
   })
 
-  it('only the director changes funds; the people who see them are refused every write (ADR-0199)', async () => {
+  it('only the director changes funds; the people who see them are refused every write (ADR-0202)', async () => {
     await login('boss')
     const [tea] = await list(), fund = await funded(500_000, { keeper_uuid: await uuidOf('OTH01') })
     expect(fund).toMatchObject({ role: '', can_edit: true }); expect(tea.can_edit).toBe(true)

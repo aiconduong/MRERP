@@ -32,7 +32,7 @@ function Switch<T extends string>({ label, value, options, onChange }: { label: 
   </div>
 }
 
-/** Đề nghị thanh toán keeps its own form; every other kind shares one (ADR-0197). */
+/** Đề nghị thanh toán keeps its own form; every other kind shares one (ADR-0200). */
 export function RequestForm({ initial, ...props }: Props & { initial?: { kind: ApprovalKind; parent?: string } | null }) {
   return initial?.kind === 'payment' ? <PaymentForm {...props} parent={initial.parent}/> : <NewRequestForm {...props}/>
 }
@@ -56,7 +56,7 @@ function NewRequestForm({ options, onCancel, onCreated }: Props) {
   const buy = isMoneyKind(kind)
   const advance = kind === 'advance'
   const spent = buy && !advance && paid
-  // The fund a tạm ứng goes to, or the one this creator pays from. undefined: the app or HCNS picks it (ADR-0200).
+  // The fund a tạm ứng goes to, or the one this creator pays from. undefined: the app or HCNS picks it (ADR-0203).
   const funds = advance ? options.funds ?? [] : options.create_fund_choices?.[kind]
   const fund = funds?.some(f => f.uuid === chosenFund) ? chosenFund : advance && funds?.length === 1 ? funds[0].uuid : ''
   const amountValue = Number(amount.replace(/\D/g, ''))

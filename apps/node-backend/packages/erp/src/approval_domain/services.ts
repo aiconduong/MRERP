@@ -204,7 +204,7 @@ export const NEVER_SKIPPED = new Set(['leader_quote', 'buyer', 'cashier', 'lock'
 export const LIMIT_STAFF = 500_000
 export const LIMIT_LEADER = 1_000_000
 
-/** ADR-0197: up to this amount the boss step is skipped. */
+/** ADR-0200: up to this amount the boss step is skipped. */
 export async function limit_for(kind: string, requester: Employee): Promise<number> {
   if (!is_buy_kind(kind)) return 0
   const role = await access.creator_role(requester)
@@ -226,7 +226,7 @@ export async function usable_funds_for(employee_uuid: string): Promise<{ uuid: s
   return rows.map(r => ({ uuid: r.uuid, name: r.name, amount: Number(r.amount) }))
 }
 
-/** ADR-0200: where the fund of a purchase comes from: the fund of a role, or a choice at creation or at hr_check. */
+/** ADR-0203: where the fund of a purchase comes from: the fund of a role, or a choice at creation or at hr_check. */
 export type FundRule = { from: 'role'; role: 'material' | 'admin' | 'root' } | { from: 'creator' | 'hr_check'; root: boolean }
 const ROLE_OF_KIND = { buy_material: 'material', buy_admin: 'admin', buy_device: 'root' } as const
 export async function fund_rule(kind: BuyKind, requester: Employee): Promise<FundRule> {
@@ -289,7 +289,7 @@ async function _record_fund_impact(request: Req, actorId: string, sourceFundUuid
   }
 }
 
-// ---------------------------------------------------------------- tạm ứng made by the app (ADR-0201)
+// ---------------------------------------------------------------- tạm ứng made by the app (ADR-0204)
 /** Purchases waiting at hr_pay, whose step number differs by kind. */
 const WAITING_TO_PAY = `r.status = 'in_review' AND (${BUY_KINDS.map(kind =>
   `(r.kind = '${kind}' AND r.current_step = ${FLOWS[kind].findIndex(([key]) => key === 'hr_pay')})`).join(' OR ')})`
@@ -387,7 +387,7 @@ export async function _skip_reason(request: Req, step: number): Promise<string |
     if (role === 'hr' && (key === 'leader' || key === 'hr_check')) return 'HCNS tạo, không qua bước này.'
   }
   if (OfficialRequest_flow(request) === 'internal') {
-    // ADR-0197: exactly the chosen step, never skipped, so nobody's own request approves itself.
+    // ADR-0200: exactly the chosen step, never skipped, so nobody's own request approves itself.
     if (request.signer) return SIGNER_STEPS[request.signer] === key ? null : 'Người tạo chọn người duyệt khác.'
     return holders.includes(request.requester_id) ? 'Người tạo giữ vị trí của bước này.' : null // the form, before choosing
   }
@@ -451,7 +451,7 @@ const MISSING_FUND = {
   root: 'Chưa có quỹ gốc dùng được. Báo Sếp duyệt.',
 }
 
-/** ADR-0200: why nobody could pay this purchase, or null. A fund somebody still has to choose is not missing. */
+/** ADR-0203: why nobody could pay this purchase, or null. A fund somebody still has to choose is not missing. */
 async function missing_payer(request: Req): Promise<string | null> {
   if (!request.fund_id) {
     const rule = await fund_rule(request.kind as BuyKind, await OfficialRequest_requester(request))
@@ -605,7 +605,7 @@ export interface CreateData {
   fund_uuid?: string | null; already_paid?: boolean; signer?: Signer | null
 }
 
-/** ADR-0197: who may create Đồ dùng hành chính. */
+/** ADR-0200: who may create Đồ dùng hành chính. */
 export async function can_buy_admin(actor: Employee): Promise<boolean> {
   return ['hr', 'director'].includes(await access.creator_role(actor))
 }

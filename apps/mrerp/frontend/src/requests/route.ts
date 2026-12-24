@@ -7,12 +7,12 @@ export type Plan = { steps: PlannedStep[]; why: string; missing: string[] }
 const SIGNER_STEP: Record<ApprovalSigner, string> = { ceo: 'ceo', director: 'boss' }
 export const isMoneyKind = (kind: ApprovalKind) => KINDS.some(k => k.value === kind && k.group === 'money')
 
-/** The path a request would take, from the routes and limits the server gives this creator (ADR-0197). */
+/** The path a request would take, from the routes and limits the server gives this creator (ADR-0200). */
 export function planRoute(options: ApprovalFormOptions, { kind, amount, paid, signer }: { kind: ApprovalKind; amount: number; paid: boolean; signer: ApprovalSigner | null }): Plan {
   const buy = isMoneyKind(kind)
   const limit = options.limits?.[kind] ?? 0
   const within = buy && amount > 0 && amount <= limit
-  // Thiết bị is paid by HCNS, except when Sếp duyệt, who chooses the fund, creates it: then by its keeper (ADR-0200).
+  // Thiết bị is paid by HCNS, except when Sếp duyệt, who chooses the fund, creates it: then by its keeper (ADR-0203).
   const payer = kind === 'buy_device' && !options.create_fund_choices?.buy_device ? 'HCNS' : 'Người giữ quỹ'
   const steps = (options.routes[kind] ?? [])
     .filter(s => !s.skipped && (buy || (signer !== null && s.key === SIGNER_STEP[signer])))

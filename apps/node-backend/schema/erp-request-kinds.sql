@@ -1,4 +1,4 @@
--- ADR-0197 / ADR-0198 (24/12/2026): loại yêu cầu mới, đã chi / chưa chi, người duyệt trình ký, số thực chi và quỹ chi.
+-- ADR-0200 / ADR-0201 (24/12/2026): loại yêu cầu mới, đã chi / chưa chi, người duyệt trình ký, số thực chi và quỹ chi.
 -- Chỉ thêm cột và nới ràng buộc. Chạy lại không đổi gì. Dùng cho test (platform/testing.ts) và prod (một lần trong mrerp_node).
 SET search_path = public;
 

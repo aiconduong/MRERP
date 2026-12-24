@@ -1,6 +1,6 @@
 // ADR-0186 (23/12/2026): fund income/expense ledger (rewards_domain_fundentry).
 // Every change to rewards_domain_fund.amount goes through post_fund_entry, which writes a ledger row in the same transaction.
-// ADR-0199 (24/12/2026): only the root fund may go below 0. A fund already below 0 still takes money in.
+// ADR-0202 (24/12/2026): only the root fund may go below 0. A fund already below 0 still takes money in.
 import { currentDb, defineView, drfDateTime, notFound, now, validationError } from '@mrerp/core'
 import { OfficialRequest_code } from '../approval_domain/models.js'
 import { FileNotFoundError, type StoredFile, protected_file_response } from '../config/file_storage.js'

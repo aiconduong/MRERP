@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 
-// ADR-0199 Quỹ tab with a mocked API: only Sếp duyệt (can_edit) changes funds, and a balance moves by Chuyển or Điều chỉnh.
+// ADR-0202 Quỹ tab with a mocked API: only Sếp duyệt (can_edit) changes funds, and a balance moves by Chuyển or Điều chỉnh.
 const shots = path.resolve(process.cwd(), '.impeccable/review')
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
 const keeper = { uuid: 'k1', employee_code: 'DEMO01', display_name: 'Người giữ quỹ', team_name: 'BackOffice' }

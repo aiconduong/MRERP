@@ -1,6 +1,6 @@
 import type { ApprovalKind, ApprovalLevel, ApprovalRequest } from '../types'
 
-/** Kinds of the new flow (ADR-0197, ADR-0198). The form offers those in `creatable`: `advance` only to a fund keeper. */
+/** Kinds of the new flow (ADR-0200, ADR-0201). The form offers those in `creatable`: `advance` only to a fund keeper. */
 export const KINDS: { value: ApprovalKind; label: string; group: 'money' | 'other'; hint: string }[] = [
   { value: 'buy_material', label: 'Nguyên liệu', group: 'money', hint: 'Domain, voice, email, BM, AI, sách' },
   { value: 'buy_device', label: 'Thiết bị', group: 'money', hint: 'Màn hình, chuột, ổ cứng, bàn phím' },

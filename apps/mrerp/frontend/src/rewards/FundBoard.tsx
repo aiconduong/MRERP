@@ -1,5 +1,5 @@
 // User 19/12/2026: "Quỹ" tab of Đánh giá & Đổi thưởng. HR, the Leader and the accountants of BackOffice, plus the CEO,
-// see every fund and a keeper sees theirs. ADR-0199: only Sếp duyệt changes them (can_edit from the server).
+// see every fund and a keeper sees theirs. ADR-0202: only Sếp duyệt changes them (can_edit from the server).
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { request } from '../api'
 import { AppIcon } from '../components/AppIcon'
@@ -26,7 +26,7 @@ export type Fund = { uuid: string; name: string; amount: number; note: string; p
 const PERIODS: [Period, string][] = [['month', 'Hằng tháng'], ['quarter', 'Hằng quý'], ['once', 'Một lần']]
 const SOURCES: [Source, string][] = [['company', 'Công ty cấp'], ['staff', 'Nhân sự góp'], ['both', 'Công ty cấp và nhân sự góp']]
 const STATUSES = [['active', 'Đang dùng'], ['paused', 'Tạm dừng'], ['closed', 'Đã đóng']] as const
-/** ADR-0200: the kind of purchase paid from the fund, on the card and in the form. */
+/** ADR-0203: the kind of purchase paid from the fund, on the card and in the form. */
 const ROLES: [Role, string, string][] = [['', 'Không gắn loại chi', 'Không gắn'], ['root', 'Quỹ gốc', 'Quỹ gốc (thiết bị)'], ['material', 'Nguyên liệu', 'Nguyên liệu'], ['admin', 'Hành chính', 'Hành chính']]
 const labelOf = <T extends string>(rows: readonly (readonly [T, string])[], key: T) => rows.find(([k]) => k === key)?.[1] ?? ''
 

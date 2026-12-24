@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react'
 
-type IconName = 'smile' | 'copy' | 'sticker' | 'trend' | 'snow' | 'blossom' | 'monitor' | 'search' | 'folder' | 'edit' | 'home' | 'progress' | 'profile' | 'people' | 'leave' | 'admin' | 'feed' | 'tasks' | 'bell' | 'repeat' | 'check' | 'paperclip' | 'comment' | 'share' | 'trash' | 'plus' | 'calendar' | 'goal' | 'close' | 'lock' | 'settings' | 'sun' | 'moon' | 'logout' | 'recruitment' | 'documents' | 'rewards' | 'external' | 'requests' | 'archive' | 'upload' | 'download' | 'zoom' | 'chevronLeft' | 'chevronRight' | 'coins' | 'receipt' | 'signature' | 'more' | 'returned' | 'plug' | 'menu' | 'building' | 'chart' | 'kanban' | 'shield' | 'selector' | 'thumb' | 'pin' | 'cake' | 'sparkle' | 'star' | 'note' | 'send'
+type IconName = 'rotate' | 'image' | 'eye' | 'bookmark' | 'smile' | 'copy' | 'sticker' | 'trend' | 'snow' | 'blossom' | 'monitor' | 'search' | 'folder' | 'edit' | 'home' | 'progress' | 'profile' | 'people' | 'leave' | 'admin' | 'feed' | 'tasks' | 'bell' | 'repeat' | 'check' | 'paperclip' | 'comment' | 'share' | 'trash' | 'plus' | 'calendar' | 'goal' | 'close' | 'lock' | 'settings' | 'sun' | 'moon' | 'logout' | 'recruitment' | 'documents' | 'rewards' | 'external' | 'requests' | 'archive' | 'upload' | 'download' | 'zoom' | 'chevronLeft' | 'chevronRight' | 'coins' | 'receipt' | 'signature' | 'more' | 'returned' | 'plug' | 'menu' | 'building' | 'chart' | 'kanban' | 'shield' | 'selector' | 'thumb' | 'pin' | 'cake' | 'sparkle' | 'star' | 'note' | 'send'
 
 const paths: Record<IconName, ReactNode> = {
+  image: <><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m21 16-5-5-8.5 9"/></>,
+  eye: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></>,
+  bookmark: <path d="M6 4h12v17l-6-4.5L6 21z"/>,
   search: <><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></>,
   // User 16/12/2026: spring effect switch (five petals) and the "Theo hệ thống" choice (a screen).
   blossom: <><path d="M12 9.2c-1.9-2.4-1.4-5 0-6.2 1.4 1.2 1.9 3.8 0 6.2Z"/><path d="M14.7 11.1c2.9-1 5.2.3 5.6 2.1-1.8.6-4.3-.1-5.6-2.1Z"/><path d="M13.6 14.4c1.7 2.6.9 5.1-.8 6-1.1-1.5-.9-4.2.8-6Z"/><path d="M10.4 14.4c-1.7 2.6-.9 5.1.8 6 1.1-1.5.9-4.2-.8-6Z"/><path d="M9.3 11.1c-2.9-1-5.2.3-5.6 2.1 1.8.6 4.3-.1 5.6-2.1Z"/><circle cx="12" cy="12.2" r="1.3"/></>,
@@ -64,6 +67,7 @@ const paths: Record<IconName, ReactNode> = {
   kanban: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m6-16v16"/></>,
   shield: <><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="M10 12h4v3h-4zm.5 0v-1.5a1.5 1.5 0 0 1 3 0V12"/></>,
   selector: <path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>,
+  rotate: <><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 3.5V8h-4.5"/></>,
   smile: <><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/></>,
   copy: <><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></>,
   sticker: <><path d="M20 12.5V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h5.5z"/><path d="M20 12.5h-4.5a3 3 0 0 0-3 3V20"/><path d="M8.5 10h.01M13 10h.01"/></>,

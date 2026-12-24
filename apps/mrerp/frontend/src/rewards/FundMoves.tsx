@@ -1,4 +1,4 @@
-// ADR-0199: the two ways a balance changes by hand, Chuyển tiền and Điều chỉnh. Only Sếp duyệt gets the buttons.
+// ADR-0202: the two ways a balance changes by hand, Chuyển tiền and Điều chỉnh. Only Sếp duyệt gets the buttons.
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { request } from '../api'

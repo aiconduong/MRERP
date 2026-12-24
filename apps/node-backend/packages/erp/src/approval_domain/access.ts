@@ -101,7 +101,7 @@ export async function buyer_ids(request: OfficialRequest): Promise<string[]> {
  * so a step key may hold more than one person.
  */
 export async function stand_in_ids(request: OfficialRequest, key: string): Promise<string[]> {
-  if (key === 'hr_pay') return [] // ADR-0200: money leaves a fund only by its payer
+  if (key === 'hr_pay') return [] // ADR-0203: money leaves a fund only by its payer
   let pending = request._stand_ins
   if (pending === undefined || pending === null) {
     if (!request.uuid || request._adding) return []
@@ -119,7 +119,7 @@ export async function stand_in_ids(request: OfficialRequest, key: string): Promi
 }
 
 /**
- * ADR-0200: who pays a purchase: the keeper its fund has right now. Thiết bị is bought by the HCNS buyer, unless Sếp duyệt
+ * ADR-0203: who pays a purchase: the keeper its fund has right now. Thiết bị is bought by the HCNS buyer, unless Sếp duyệt
  * created it and chose the fund. Nobody while the fund is not chosen yet.
  */
 export async function payer_ids(request: OfficialRequest): Promise<string[]> {
@@ -170,7 +170,7 @@ export async function is_ceo_or_admin(employee: Employee): Promise<boolean> {
 
 export type CreatorRole = 'director' | 'hr' | 'lead' | 'staff'
 
-/** ADR-0197: what the creator of a BUY_KINDS request counts as; the first match wins. */
+/** ADR-0200: what the creator of a BUY_KINDS request counts as; the first match wins. */
 export async function creator_role(requester: Employee): Promise<CreatorRole> {
   if ((await position_holders('director')).includes(requester.uuid)) return 'director'
   if (titles_of(requester).includes(HR) || (await position_holders('hr_buyer')).includes(requester.uuid)) return 'hr'
@@ -213,7 +213,7 @@ export async function step_actor_ids(request: OfficialRequest, step: number | nu
   if (key === 'leader_quote' && await skips_leader(request)) return ids.filter(pk => pk === request.requester_id)
   // User-confirmed 19/11/2026: someone holding two positions may decide both steps; only the creator is excluded,
   // except at hr_pay where the payer performs the purchase/transfer and uploads the bill, also for their own request,
-  // and at a tạm ứng the app made itself: Sếp duyệt decides it also when it is in their name (ADR-0201).
+  // and at a tạm ứng the app made itself: Sếp duyệt decides it also when it is in their name (ADR-0204).
   const seen = new Set<string>(), out: string[] = []
   for (const pk of ids) {
     if ((pk !== request.requester_id || decides_own(request, key)) && !seen.has(pk)) { seen.add(pk); out.push(pk) }
@@ -290,7 +290,7 @@ export async function visible_queryset(user: User): Promise<RequestQuery> {
   for (const position of positions) for (const k of POSITION_KEYS[position] ?? []) keys.add(k)
   for (const [flow, steps] of Object.entries(FLOWS)) {
     if (flow === 'internal') {
-      // ADR-0197: only the chosen approver has a step here, so the other position does not see the request.
+      // ADR-0200: only the chosen approver has a step here, so the other position does not see the request.
       for (const signer of SIGNERS) {
         if (keys.has(SIGNER_STEPS[signer])) scope.push(`(r.kind IN (${FLOW_KINDS[flow].map(k => `'${k}'`).join(', ')}) AND r.signer = '${signer}')`)
       }

@@ -1,4 +1,4 @@
--- ADR-0201 (24/12/2026): tạm ứng tự tạo khi quỹ thiếu tiền cho một đơn mua đang chờ chi.
+-- ADR-0204 (24/12/2026): tạm ứng tự tạo khi quỹ thiếu tiền cho một đơn mua đang chờ chi.
 -- Chỉ thêm cột và ràng buộc. Chạy lại không đổi gì. Dùng cho test (platform/testing.ts) và prod (một lần trong mrerp_node, sau erp-request-kinds.sql).
 SET search_path = public;
 

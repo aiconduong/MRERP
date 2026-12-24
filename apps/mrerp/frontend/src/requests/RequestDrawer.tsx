@@ -73,7 +73,7 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen, onPay }: {
   }
   const current = item
   const isNewFlow = NEW_KINDS.has(current.kind)
-  // ADR-0200: the server sends the choices only to whoever picks the fund at this step. Paying never picks one.
+  // ADR-0203: the server sends the choices only to whoever picks the fund at this step. Paying never picks one.
   const fundChoices = current.fund_choices
   const paying = current.can_decide && current.step_key === 'hr_pay'
   const paidValue = Number(paidAmount.replace(/\D/g, ''))

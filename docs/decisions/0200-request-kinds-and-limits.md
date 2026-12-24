@@ -1,4 +1,4 @@
-# ADR-0197: Loại yêu cầu mới, hạn mức và đường duyệt
+# ADR-0200: Loại yêu cầu mới, hạn mức và đường duyệt
 
 - Status: `Accepted`
 - Date: `2026-12-24`
@@ -28,7 +28,7 @@
    | `buy_other` | Khoản khác | `leader` → `hr_check` → `boss` → `hr_pay` |
    | `doc_sign`, `proposal`, `general` | Ký văn bản, Đề xuất chủ trương, Khác | `ceo` hoặc `boss`, đúng một bước người tạo chọn |
 
-   `advance` theo [ADR-0198](0198-fund-deduction-reimburse-advance.md).
+   `advance` theo [ADR-0201](0201-fund-deduction-reimburse-advance.md).
 
 2. **Người tạo là ai** (chỉ áp cho 4 loại mua, lấy vai đầu tiên khớp):
 

@@ -1,4 +1,4 @@
-# ADR-0201: Quỹ thiếu tiền thì tự tạo Đề nghị tạm ứng
+# ADR-0204: Quỹ thiếu tiền thì tự tạo Đề nghị tạm ứng
 
 - Status: `Accepted`
 - Date: `2026-12-24`
@@ -11,7 +11,7 @@
 
 ## Context
 
-- Theo [ADR-0199](0199-fund-roles-and-director-rights.md) quỹ con không được âm, và theo [ADR-0200](0200-fund-per-request-kind.md) mỗi đơn mua trừ đúng một quỹ. Quỹ thiếu tiền thì đơn đứng ở bước chi cho tới khi có người nạp tiền.
+- Theo [ADR-0202](0202-fund-roles-and-director-rights.md) quỹ con không được âm, và theo [ADR-0203](0203-fund-per-request-kind.md) mỗi đơn mua trừ đúng một quỹ. Quỹ thiếu tiền thì đơn đứng ở bước chi cho tới khi có người nạp tiền.
 
 ## Decision
 
