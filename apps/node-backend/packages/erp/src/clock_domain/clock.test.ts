@@ -601,6 +601,43 @@ describe('clock_domain', () => {
     expect((await call('anna', hidden, 'punch', { type: 'out' })).status).toBe(201)
   })
 
+  it('wifi: a person HR lets change phone freely (ADR-0188) registers at once however often the browser forgets; a colleague\'s registered browser is still refused', async () => {
+    await wifiPeople('anna', 'binh')
+    const binhPhone: Jar = { id: 'binh-safari-000001' }
+    await call('binh', binhPhone, 'device/register')
+    expect((await call('binh', binhPhone, 'punch', { type: 'in' })).status).toBe(201)
+    await t.db.query('UPDATE clock_domain_workmode SET any_phone = true WHERE employee_id = $1', [emp.anna])
+    const page = async (id: string) => { await as('anna'); return (await t.client.get(`${B}/status/?device_id=${id}`, PHONE)).json.device }
+    const phones = async () => (await t.db.query<{ status: string }>('SELECT status FROM clock_domain_device WHERE employee_id = $1', [emp.anna])).rows.map(r => r.status)
+    expect((await call('anna', { ...binhPhone }, 'punch', { type: 'in' })).status).toBe(403) // Bình's own browser
+    // Three times the browser lost everything (new id, no cookie), on a phone that looks like Bình's: no reason, no HR.
+    for (const [id, type] of [['forgot-everything-01', 'in'], ['forgot-everything-02', 'out'], ['forgot-everything-03', '']]) {
+      expect(await page(id)).toMatchObject({ status: 'none', employee_has_approved: false, current_label: null })
+      const jar: Jar = { id }
+      expect((await call('anna', jar, 'device/register')).json.status).toBe('approved')
+      if (type) expect((await call('anna', jar, 'punch', { type })).status).toBe(201) // two punches of one kind in a row are refused
+    }
+    expect((await phones()).filter(s => s === 'approved')).toHaveLength(1) // the newest only
+    expect(await phones()).not.toContain('pending')
+    // Only the cookie is gone, the id is still there: registers again too.
+    expect(await page('forgot-everything-03')).toMatchObject({ status: 'none' })
+    expect((await call('anna', { id: 'forgot-everything-03' }, 'device/register')).json.status).toBe('approved')
+    // Another person's registered browser stays refused; HR sees each registration in the log.
+    expect((await call('anna', { ...binhPhone }, 'device/register')).status).toBe(409)
+    expect((await t.db.query("SELECT 1 FROM clock_domain_audit WHERE employee_id = $1 AND action = 'device_auto_approved'", [emp.anna])).rows).toHaveLength(4)
+    // A request that was already waiting does not hold them back; a phone HR refused does.
+    await t.db.query("UPDATE clock_domain_device SET status = 'pending' WHERE employee_id = $1 AND status = 'approved'", [emp.anna])
+    expect((await call('anna', { id: 'forgot-everything-04' }, 'device/register')).json.status).toBe('approved')
+    expect(await phones()).not.toContain('pending')
+    await t.db.query("UPDATE clock_domain_device SET status = 'blocked' WHERE employee_id = $1 AND status = 'approved'", [emp.anna])
+    expect((await call('anna', { id: 'forgot-everything-05' }, 'device/register', { reason: 'Đổi máy mới' })).json.status).toBe('pending')
+    // The permission ends with "Chỉ cần wifi".
+    await t.db.query("DELETE FROM clock_domain_device WHERE employee_id = $1", [emp.anna])
+    await call('anna', { id: 'forgot-everything-06' }, 'device/register')
+    await t.db.query("UPDATE clock_domain_workmode SET wifi_only_until = (now() - interval '2 days')::date WHERE employee_id = $1", [emp.anna])
+    expect((await call('anna', { id: 'forgot-everything-07' }, 'device/register', { reason: 'Đổi máy mới' })).json.status).toBe('pending')
+  })
+
   it('wifi: a phone that clocks in with its key (PIN / pattern) cannot clock in a wifi person', async () => {
     await wifiPeople('anna')
     const p = await fingerprintPhone('binh', 'dev-binh-0001-abcdef')

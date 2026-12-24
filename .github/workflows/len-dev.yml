@@ -1,0 +1,69 @@
+# Gộp vào Staging là dev.mrecom.vn cập nhật ngay, không chờ phần "Kiểm tra" (chạy song song, hỏng thì chặn vào main).
+# Bản không khởi động được thì dev tự về bản cũ. Hướng dẫn: docs/guides/len-dev.md
+name: Lên dev
+
+on:
+  push:
+    branches: [Staging]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Không cắt ngang một lượt đang đổi bản; gộp liên tiếp thì chỉ chạy bản mới nhất đang chờ.
+concurrency:
+  group: len-dev
+  cancel-in-progress: false
+
+jobs:
+  goi-dev:
+    name: Đóng gói bản cho dev
+    if: github.ref == 'refs/heads/Staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/mrerp/frontend/package-lock.json
+      - run: npm ci --no-audit && npm run build
+        working-directory: apps/mrerp/frontend
+      - name: Đóng gói
+        run: |
+          mkdir -p goi/frontend goi/node
+          cp -r apps/mrerp/frontend/{dist,production-server.mjs,static-careers.mjs} goi/frontend/
+          git archive HEAD:apps/node-backend package.json package-lock.json tsconfig.json packages services tools schema | tar x -C goi/node
+          find goi/node -name '*.test.ts' -delete
+          tar czf goi.tar.gz -C goi .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goi-dev
+          path: goi.tar.gz
+          retention-days: 3
+
+  # Job riêng, không cài thư viện nào: chỉ job này cầm khóa SSH của dev (môi trường "dev", chỉ nhánh Staging dùng được).
+  len-dev:
+    name: Đưa lên dev.mrecom.vn
+    needs: [goi-dev]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: dev
+      url: https://dev.mrecom.vn
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: goi-dev
+      - name: Gửi lên VPS
+        env:
+          KHOA: ${{ secrets.DEV_SSH_KEY }}
+          MAY_CHU: ${{ secrets.DEV_SSH_HOST }}
+          CONG: ${{ secrets.DEV_SSH_PORT }}
+          NHAN_DIEN: ${{ secrets.DEV_SSH_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          printf '%s\n' "$KHOA" > khoa; printf '%s\n' "$NHAN_DIEN" > known_hosts
+          ssh -i khoa -p "$CONG" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=known_hosts \
+            -o ServerAliveInterval=30 "admin@$MAY_CHU" "len $GITHUB_SHA" < goi.tar.gz

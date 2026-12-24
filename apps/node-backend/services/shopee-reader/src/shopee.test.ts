@@ -502,6 +502,21 @@ describe('configuration API', () => {
     expect(((await server.dispatch(`/v1/${SOURCE}/status`)) as any).shops[0].state).toBe('reauthorize')
   })
 
+  it('accepts the first key saved within a minute of the machine starting', async () => {
+    // clock.monotonic counts from machine boot: "never saved" must not look like "saved at boot".
+    const monotonic = shopee.clock.monotonic
+    shopee.clock.monotonic = () => 5
+    try {
+      const config = new server.Configuration()
+      fakeShopee()
+      const env = await envelope(config, revision => ({ partner_id: PARTNER_ID, partner_key: PARTNER_KEY, environment: 'test', revision, source: SOURCE, actor }))
+      await config.dispatch('/configuration/rotate', { actor, source: SOURCE, envelope: env })
+      expect(((await config.dispatch('/configuration/status', { actor, source: SOURCE })) as any).configured).toBe(true)
+    } finally {
+      shopee.clock.monotonic = monotonic
+    }
+  })
+
   it('refuses a tampered or replayed envelope, bad payloads and unknown bodies', async () => {
     const config = new server.Configuration()
     fakeShopee()

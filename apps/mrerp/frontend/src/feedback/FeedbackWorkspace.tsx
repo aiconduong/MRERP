@@ -2,7 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { AppIcon } from '../components/AppIcon'
 import { Modal, ModalHeader, initials, useConfirm, useDebounced } from '../taskboard/shared'
 import type { Session } from '../types'
-import { Avatar, Badge, Button, EmptyState, Notice, SearchField, Segmented, Select, Skeleton, control, surface, toast } from '../ui/kit'
+import { Avatar, Badge, Button, EmptyState, Notice, SearchField, Segmented, Skeleton, control, surface, toast } from '../ui/kit'
+import { Dropdown } from '../ui/select'
 import { cx } from '../ui/tw'
 import { type Action, type Attachment, type Comment, type IssueDetail, type IssueSummary, type Kind, type ListResult, type Status, feedbackApi } from './api'
 import { AttachmentGrid, ImageLightbox, ImagePicker, useImageAttachments } from './Attachments'
@@ -23,7 +24,7 @@ const ACTION_TEXT: Record<Action, string> = {
   approve: 'đã duyệt',
   reject: 'đã từ chối',
   start: 'bắt đầu làm',
-  done: 'đánh dấu đã xong',
+  done: 'báo đã làm xong',
   close: 'đã đóng',
   reopen: 'đã mở lại',
 }
@@ -32,7 +33,7 @@ const ACTION_BTN: Record<Action, { label: string; variant: 'primary' | 'secondar
   approve: { label: 'Duyệt', variant: 'primary' },
   reject: { label: 'Từ chối', variant: 'danger-soft' },
   start: { label: 'Bắt đầu làm', variant: 'primary' },
-  done: { label: 'Đã xong', variant: 'primary' },
+  done: { label: 'Báo xong', variant: 'primary' },
   close: { label: 'Đóng', variant: 'secondary' },
   reopen: { label: 'Mở lại', variant: 'secondary' },
 }
@@ -42,7 +43,8 @@ function fmtDate(iso: string) {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-function StatusBadge({ status }: { status: Status }) {
+function StatusBadge({ status, closed }: { status: Status; closed: boolean }) {
+  if (status === 'done' && !closed) return <Badge tone="probation">Chờ nghiệm thu</Badge>
   const m = STATUS_META[status]
   if (m.cls) {
     return <Badge tone="neutral" dot={false} className={m.cls}><span className={cx('size-1.5 rounded-full', m.dotCls)} aria-hidden="true"/>{m.label}</Badge>
@@ -201,26 +203,28 @@ export function FeedbackWorkspace({ session, target, onTargetUsed }: { session: 
           placeholder="Tìm tiêu đề, mô tả…"
           wrapperClassName="w-full sm:w-56"
         />
-        <Select
+        <Dropdown
           aria-label="Loại góp ý"
           value={kind}
-          onChange={(e) => changeKind(e.target.value as '' | Kind)}
+          onValueChange={changeKind}
+          options={[
+            ['', 'Tất cả'],
+            ['bug', 'Lỗi'],
+            ['improvement', 'Cải thiện'],
+          ] as const}
           className="w-auto min-w-[120px]"
-        >
-          <option value="">Tất cả</option>
-          <option value="bug">Lỗi</option>
-          <option value="improvement">Cải thiện</option>
-        </Select>
-        <Select
+        />
+        <Dropdown
           aria-label="Sắp xếp và lọc"
           value={view}
-          onChange={(e) => changeView(e.target.value as 'new' | 'votes' | 'mine')}
+          onValueChange={changeView}
+          options={[
+            ['new', 'Mới nhất'],
+            ['votes', 'Nhiều người gặp'],
+            ['mine', 'Của tôi'],
+          ] as const}
           className="w-auto min-w-[140px]"
-        >
-          <option value="new">Mới nhất</option>
-          <option value="votes">Nhiều người gặp</option>
-          <option value="mine">Của tôi</option>
-        </Select>
+        />
         <Button variant="primary" icon="plus" className="ml-auto" onClick={() => setCreateOpen(true)}>
           Gửi góp ý
         </Button>
@@ -278,8 +282,8 @@ export function FeedbackWorkspace({ session, target, onTargetUsed }: { session: 
                       </div>
                       <div className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
                         <Badge tone={KIND_TONE[item.kind]} dot={false}>{KIND_LABEL[item.kind]}</Badge>
-                        <StatusBadge status={item.status}/>
-                        {item.closed && item.status !== 'done' && item.status !== 'rejected' && <Badge tone="neutral">Đã đóng</Badge>}
+                        <StatusBadge status={item.status} closed={item.closed}/>
+                        {item.closed && item.status !== 'rejected' && item.status !== 'done' && <Badge tone="neutral">Đã đóng</Badge>}
                         <span className="text-ink-2">{item.author.name}</span>
                         <span>•</span>
                         <span>{fmtDate(item.created_at)}</span>
@@ -593,9 +597,9 @@ function FeedbackDetailView({
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                  <StatusBadge status={detail.status}/>
+                  <StatusBadge status={detail.status} closed={detail.closed}/>
                   <Badge tone={KIND_TONE[detail.kind]} dot={false}>{KIND_LABEL[detail.kind]}</Badge>
-                  {detail.closed && detail.status !== 'done' && detail.status !== 'rejected' && <Badge tone="neutral">Đã đóng</Badge>}
+                  {detail.closed && detail.status !== 'rejected' && detail.status !== 'done' && <Badge tone="neutral">Đã đóng</Badge>}
                 </div>
               </div>
 
@@ -727,15 +731,21 @@ function FeedbackDetailView({
                 <aside className={cx(surface, 'order-2 grid gap-2 p-4')}>
                   {detail.actions.map((act) => {
                     const cfg = ACTION_BTN[act]
+                    const isReviewDone = detail.status === 'done'
+                    const label = act === 'reopen' && isReviewDone && !detail.closed
+                      ? 'Làm lại'
+                      : act === 'close' && isReviewDone
+                        ? 'Duyệt hoàn thành'
+                        : cfg.label
                     return (
                       <Button
                         key={act}
                         size="sm"
-                        variant={cfg.variant}
+                        variant={act === 'close' && isReviewDone ? 'primary' : cfg.variant}
                         disabled={acting}
                         onClick={() => (act === 'reject' ? setRejectOpen(true) : void runAction(act))}
                       >
-                        {cfg.label}
+                        {label}
                       </Button>
                     )
                   })}
@@ -745,11 +755,18 @@ function FeedbackDetailView({
                 <section className={cx(surface, 'order-4 grid gap-3 p-4')}>
                   <h3 className="m-0 text-[13px] font-semibold text-ink">Lịch sử xử lý</h3>
                   <div className="divide-y divide-line">
-                    {history.map((c) => (
+                    {history.map((c, idx) => {
+                      const prevAction = history[idx + 1]?.action
+                      const text = c.action === 'close' && prevAction === 'done'
+                        ? 'đã duyệt hoàn thành'
+                        : c.action === 'reopen' && prevAction === 'done'
+                          ? 'yêu cầu làm lại'
+                          : ACTION_TEXT[c.action]
+                      return (
                       <div key={c.uuid} className="grid gap-1 py-2 first:pt-0 last:pb-0 text-xs text-ink-3">
                         <div>
                           <span className="font-medium text-ink-2">{c.author.name}</span>{' '}
-                          <span>{ACTION_TEXT[c.action]}</span>
+                          <span>{text}</span>
                           <div>{fmtDate(c.created_at)}</div>
                         </div>
                         {c.action === 'reject' && c.body && (
@@ -758,7 +775,8 @@ function FeedbackDetailView({
                           </div>
                         )}
                       </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 </section>
               )}

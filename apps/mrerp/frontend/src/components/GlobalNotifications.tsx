@@ -5,9 +5,10 @@ import { AppIcon } from './AppIcon'
 import { popover } from '../settings/ui'
 import { cx } from '../ui/tw'
 
-type Destination = 'profile' | 'feed' | 'tasks' | 'leave' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests' | 'calendar' | 'taskboard' | 'notes' | 'reports' | 'feedback' | 'clock'
+type Destination = 'profile' | 'feed' | 'tasks' | 'leave' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests' | 'calendar' | 'taskboard' | 'notes' | 'reports' | 'feedback' | 'clock' | 'chat'
 
 function destinationFor(notification: DashboardNotification): Destination {
+  if ((notification.target_type as string) === 'chat') return 'chat'
   if (notification.target_type === 'calendar') return 'calendar'
   if (notification.target_type === 'taskboard_task' || notification.target_type === 'taskboard_todo' || notification.target_type === 'taskboard_group') return 'taskboard'
   if (notification.target_type === 'note' || notification.target_type === 'note_folder') return 'notes'
@@ -98,8 +99,8 @@ export function GlobalNotifications({ refreshKey, onNavigate }: { refreshKey: st
 
   async function openNotification(notification: DashboardNotification) {
     setOpen(false)
-    // ADR-0145: Lịch and Quản lý Task open the item named in the URL (?event= / ?task= / ?todo=).
-    const param = notification.target_type === 'calendar' ? 'event' : notification.target_type === 'taskboard_task' ? 'task' : notification.target_type === 'taskboard_todo' ? 'todo' : notification.target_type === 'note' ? 'note' : null
+    // ADR-0145: Lịch and Quản lý Task open the item named in the URL (?event= / ?task=).
+    const param = notification.target_type === 'calendar' ? 'event' : notification.target_type === 'taskboard_task' || notification.target_type === 'taskboard_todo' ? 'task' : notification.target_type === 'note' ? 'note' : null
     if (param && notification.target_uuid) {
       const url = new URL(window.location.href)
       url.searchParams.set(param, notification.target_uuid)

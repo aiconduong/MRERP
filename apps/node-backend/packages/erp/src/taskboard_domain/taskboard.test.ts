@@ -11,7 +11,7 @@ import { register, runTaskDeadlineReminders } from './urls.js'
 const B = '/api/v1/taskboard'
 const SCHEMA = fileURLToPath(new URL('../../../../schema/', import.meta.url))
 const sql = (f: string) => readFileSync(SCHEMA + f, 'utf8')
-const testDb = () => pgliteDb([sql('erp.sql'), sql('erp-reference.sql'), 'SET search_path = public; ' + sql('erp-work.sql'), sql('erp-todo.sql'), sql('erp-todo-detail.sql')])
+const testDb = () => pgliteDb([sql('erp.sql'), sql('erp-reference.sql'), 'SET search_path = public; ' + sql('erp-work.sql'), sql('erp-todo.sql'), sql('erp-todo-detail.sql'), sql('erp-task-links.sql'), sql('erp-docs.sql')])
 
 function multipart(name: string, data: Buffer) {
   const boundary = 'BoUnDaRytaskboardtest'
@@ -119,6 +119,46 @@ describe('taskboard_domain', () => {
     await as('chi')
     expect((await t.client.get(up.json.url)).status).toBe(403)
     expect((await t.client.delete(`${B}/tasks/${task.id}/attachments/${up.json.id}/`)).status).toBe(403)
+  })
+
+  describe('ADR-0192: links and documents', () => {
+    const link = (url: unknown, title?: string) => ({ kind: 'link', url, title })
+    const doc = async (owner: string, title: string) => (await t.db.query<{ uuid: string }>(
+      'INSERT INTO docs_domain_document (uuid, title, owner_id) VALUES (gen_random_uuid(), $1, $2) RETURNING uuid', [title, emp[owner]])).rows[0].uuid
+
+    it('kept with a new task and added when it is edited; whoever sees the task opens them', async () => {
+      await as('anna'); const d = await doc('anna', 'Quy trình')
+      const task = await newTask({ assignee_ids: [emp.binh], attachments_add: [link(' https://drive.google.com/a '), { kind: 'doc', document_id: d, title: 'tên giả' }] })
+      const seen = (x: any) => x.attachments.map((a: any) => [a.kind, a.original_name, a.url]).sort()
+      const two = [['doc', 'Quy trình', `/?workspace=documents&doc=${d}`], ['link', 'https://drive.google.com/a', 'https://drive.google.com/a']]
+      expect(seen(task)).toEqual(two); expect((await t.client.get(`${B}/tasks/`)).json[0].attachment_count).toBe(2)
+      await as('binh'); expect(seen((await t.client.get(`${B}/tasks/${task.id}/`)).json)).toEqual(two)
+      const more = await t.client.put(`${B}/tasks/${task.id}/`, { attachments_add: [link('http://x.vn/1', 'Bảng')] }); expect(more.json.attachments).toHaveLength(3); expect(more.json.title).toBe('Làm báo cáo')
+      const bang = more.json.attachments.find((a: any) => a.original_name === 'Bảng')
+      expect((await t.client.get(`${B}/attachments/${bang.id}/download/`)).status).toBe(404)
+      await as('chi'); expect((await t.client.put(`${B}/tasks/${task.id}/`, { attachments_add: [link('http://x.vn/2')] })).status).toBe(403); expect((await t.client.delete(`${B}/tasks/${task.id}/attachments/${bang.id}/`)).status).toBe(403)
+      await as('anna'); expect((await t.client.delete(`${B}/tasks/${task.id}/attachments/${bang.id}/`)).status).toBe(200); expect((await t.client.delete(`${B}/tasks/${task.id}/`)).status).toBe(200)
+    })
+
+    it('a script link, a document out of reach or a bad list saves nothing', async () => {
+      const d = await doc('chi', 'Riêng của Chi'); await as('anna')
+      for (const list of [[link('javascript:alert(1)')], [link('data:text/html,x')], [link('')], [link(5)], [{ kind: 'doc', document_id: d }], [{ kind: 'doc' }], [{ kind: 'file' }], [null], 'x', Array(31).fill(link('https://a.vn'))]) {
+        expect((await t.client.post(`${B}/tasks/`, { title: 'x', attachments_add: list })).status, JSON.stringify(list).slice(0, 80)).toBe(400)
+      }
+      expect((await t.client.get(`${B}/tasks/`)).json).toEqual([])
+      const task = await newTask(); expect((await t.client.put(`${B}/tasks/${task.id}/`, { title: 'Khác', attachments_add: [link('ftp://a')] })).status).toBe(400)
+      expect((await t.client.get(`${B}/tasks/${task.id}/`)).json).toMatchObject({ title: 'Làm báo cáo', attachments: [] })
+    })
+  })
+
+  it('ADR-0192: what waits for me — my group to approve, or work I gave outside a group', async () => {
+    const { g } = await approvalGroup(); await as('anna'); await t.client.post(`${B}/groups/${g.id}/members/`, { user_id: emp.chi })
+    const waits = async (who: string) => { await as(who); return (await t.client.get(`${B}/tasks/`)).json.filter((x: any) => x.awaits_me).map((x: any) => x.title) }
+    await as('binh'); const a = await newTask({ title: 'Của nhóm', group_id: g.id }), b = await newTask({ title: 'Giao Chi', assignee_ids: [emp.chi] }), c = await newTask({ title: 'Của Bình' })
+    await as('anna'); expect((await t.client.get(`${B}/tasks/`)).json, 'not her work, not waiting yet').toEqual([])
+    await as('binh'); for (const x of [a, b, c]) await t.client.put(`${B}/tasks/${x.id}/`, { status: 'review' })
+    expect(await waits('anna')).toEqual(['Của nhóm']); expect(await waits('binh')).toEqual(['Giao Chi']); expect(await waits('chi')).toEqual([])
+    await as('hr'); expect((await t.client.get(`${B}/tasks/`)).json).toEqual([])
   })
 
   // Security review 18/12/2026: an assignee dropped the approval type (or the group) first, then set done with no review.

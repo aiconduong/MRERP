@@ -40,6 +40,7 @@ const ClockReview = lazy(() => import('./clock/ClockReview').then((m) => ({ defa
 import type { ReportGoal } from './reports/CheckinPanel'
 import { deskApi, type DeskRole } from './reports/deskApi'
 const ReportDesk = lazy(() => import('./reports/ReportDesk').then((m) => ({ default: m.ReportDesk })))
+const ChatWorkspace = lazy(() => import('./chat/ChatWorkspace').then((m) => ({ default: m.ChatWorkspace })))
 const NotesWorkspace = lazy(() => import('./notes/NotesWorkspace').then((m) => ({ default: m.NotesWorkspace })))
 const FeedbackWorkspace = lazy(() => import('./feedback/FeedbackWorkspace').then((m) => ({ default: m.FeedbackWorkspace })))
 const PayrollWorkspace = lazy(() => import('./payroll/PayrollWorkspace').then((m) => ({ default: m.PayrollWorkspace })))
@@ -52,7 +53,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
   // User 16/12/2026: spring (falling cherry petals) is the other season; one at a time.
   const winter = effect === 'winter' ? <WinterEffect /> : effect === 'spring' ? <SpringEffect /> : null
   useEffect(() => { document.documentElement.dataset.effect = effect }, [effect])
-  const [tab, setTab] = useState<'feed' | 'tasks' | 'people' | 'leave' | 'progress' | 'profile' | 'admin' | 'settings' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests' | 'calendar' | 'taskboard' | 'notes' | 'reports' | 'clock' | 'clockreview' | 'payroll' | 'mypay' | 'feedback'>(() => { const view = new URLSearchParams(window.location.search).get('workspace'); if (session.profile_confirmed === false && !session.view_as) return 'profile'; return view === 'profile' || view === 'settings' || view === 'people' || view === 'calendar' || view === 'taskboard' || view === 'notes' || view === 'reports' || view === 'documents' || view === 'feedback' ? view : startScreenOf(session.start_screen) })
+  const [tab, setTab] = useState<'feed' | 'tasks' | 'people' | 'leave' | 'progress' | 'profile' | 'admin' | 'settings' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests' | 'calendar' | 'taskboard' | 'notes' | 'reports' | 'clock' | 'clockreview' | 'payroll' | 'mypay' | 'feedback' | 'chat'>(() => { const view = new URLSearchParams(window.location.search).get('workspace'); if (session.profile_confirmed === false && !session.view_as) return 'profile'; return view === 'profile' || view === 'settings' || view === 'people' || view === 'calendar' || view === 'taskboard' || view === 'notes' || view === 'reports' || view === 'documents' || view === 'feedback' ? view : startScreenOf(session.start_screen) })
   const push = usePush(session) // ADR-0184
   const isCRM = /^\/crm(?:\/|$)/.test(window.location.pathname)
   const [switchingPersona, setSwitchingPersona] = useState(false)
@@ -84,14 +85,29 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
     }
   }
 
-  const pageTitle = tab === 'performance' ? 'Đánh giá nhân sự' : tab === 'feed' ? 'Bảng tin' : tab === 'tasks' ? 'Giao việc & Tiến độ' : tab === 'people' ? 'Nhân sự' : tab === 'leave' ? 'Nghỉ & Công' : tab === 'profile' ? 'Hồ sơ của tôi' : tab === 'admin' ? 'Quản trị' : tab === 'settings' ? 'Cài đặt cá nhân' : tab === 'recruitment' ? 'Tuyển dụng' : tab === 'documents' ? 'Tài liệu' : tab === 'rewards' ? 'Đánh giá & Đổi thưởng' : tab === 'requests' ? 'Yêu cầu' : tab === 'calendar' ? 'Lịch' : tab === 'taskboard' ? 'Quản lý Task' : tab === 'reports' ? 'Báo cáo' : tab === 'notes' ? 'Ghi chú' : tab === 'clock' ? 'Chấm công' : tab === 'clockreview' ? 'Quản lý chấm công' : tab === 'payroll' ? 'Bảng lương' : tab === 'mypay' ? 'Lương của tôi' : tab === 'feedback' ? 'Góp ý & Báo lỗi' : 'Tiến độ dự án'
+  const pageTitle = tab === 'chat' ? 'Tin nhắn' : tab === 'performance' ? 'Đánh giá nhân sự' : tab === 'feed' ? 'Bảng tin' : tab === 'tasks' ? 'Giao việc & Tiến độ' : tab === 'people' ? 'Nhân sự' : tab === 'leave' ? 'Nghỉ & Công' : tab === 'profile' ? 'Hồ sơ của tôi' : tab === 'admin' ? 'Quản trị' : tab === 'settings' ? 'Cài đặt cá nhân' : tab === 'recruitment' ? 'Tuyển dụng' : tab === 'documents' ? 'Tài liệu' : tab === 'rewards' ? 'Đánh giá & Đổi thưởng' : tab === 'requests' ? 'Yêu cầu' : tab === 'calendar' ? 'Lịch' : tab === 'taskboard' ? 'Quản lý Task' : tab === 'reports' ? 'Báo cáo' : tab === 'notes' ? 'Ghi chú' : tab === 'clock' ? 'Chấm công' : tab === 'clockreview' ? 'Quản lý chấm công' : tab === 'payroll' ? 'Bảng lương' : tab === 'mypay' ? 'Lương của tôi' : tab === 'feedback' ? 'Góp ý & Báo lỗi' : 'Tiến độ dự án'
   const payrollManager = session.rank === 'ceo' || !!session.capabilities?.includes('people_domain.manage_payroll')
   // These workspaces draw their own heading; the others get the page title as the bar's <h1>.
-  const titled = !['feed', 'people', 'performance', 'rewards', 'recruitment', 'documents', 'requests', 'payroll', 'mypay'].includes(tab)
+  const titled = !['chat', 'feed', 'people', 'performance', 'rewards', 'recruitment', 'documents', 'requests', 'payroll', 'mypay'].includes(tab)
   const [navOpen, setNavOpen] = useState(false)
   // User 02/12/2026: the sidebar can fold to an icon rail; a per-viewer convenience kept in this browser only.
-  const [rail, setRail] = useState(() => { try { return window.localStorage.getItem('erp-sidebar-rail') === '1' } catch { return false } })
-  const toggleRail = () => setRail(v => { try { window.localStorage.setItem('erp-sidebar-rail', v ? '0' : '1') } catch { /* this page only */ } return !v })
+  // User 24/12/2026: the button sits at the vertical middle of the menu edge; the menu folds and unfolds only via the button.
+  const [folded, setFolded] = useState(() => { try { return window.localStorage.getItem('erp-sidebar-rail') === '1' } catch { return false } })
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 1024px)').matches)
+  const rail = wide && folded
+  const toggleRail = () => { setFolded(v => { try { window.localStorage.setItem('erp-sidebar-rail', v ? '0' : '1') } catch { /* this page only */ } return !v }) }
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 1024px)'), change = () => { setWide(query.matches); setNavOpen(false) }
+    query.addEventListener('change', change)
+    return () => query.removeEventListener('change', change)
+  }, [])
+  useEffect(() => {
+    if (!navOpen) return
+    const esc = (event: KeyboardEvent) => { if (event.key === 'Escape') setNavOpen(false) }
+    const before = document.body.style.overflow
+    document.body.style.overflow = 'hidden'; document.addEventListener('keydown', esc)
+    return () => { document.body.style.overflow = before; document.removeEventListener('keydown', esc) }
+  }, [navOpen])
   const go = (next: typeof tab) => { openTab(next); setNavOpen(false) }
   // Dreams ERP template (local branch only): menu items as in the template's sidebar, dark tile when open.
   // Báo cáo: what it is for this person, and how many reports are still owed today (the menu keeps the number until sent).
@@ -105,21 +121,25 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
     return () => document.removeEventListener('visibilitychange', refreshAvatarPhotos)
   }, [])
   const navButton = (key: typeof tab, icon: Parameters<typeof AppIcon>[0]['name'], label: string) =>
-    <button key={key} type="button" title={rail ? label : undefined} className={`dx-nav-item relative flex w-full items-center gap-2 rounded-lg border-0 px-[10px] py-[7px] text-left text-sm font-medium transition-colors duration-150 ${tab === key ? 'bg-ink text-white shadow-xs dark:bg-surface-2 dark:text-ink dark:ring-1 dark:ring-line' : 'bg-transparent text-ink-2 hover:bg-surface-2 hover:text-ink'} ${rail ? 'justify-center px-0' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => go(key)}><AppIcon name={icon} size={18}/>{!rail && <span className="truncate">{label}</span>}{key === 'reports' && role.count > 0 && <span className={rail ? 'absolute top-1 right-1 size-2 rounded-full bg-danger' : 'ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white tabular-nums'} aria-label={`${role.count} báo cáo chưa gửi`}>{!rail && role.count}</span>}</button>
-  const navTitle = (label: string) => rail ? <hr className="dx-nav-title mx-2 my-3 border-0 border-t border-line"/> : <p className="dx-nav-title mt-5 mb-1.5 px-[10px] text-[11px] font-semibold tracking-[0.06em] text-ink-3 uppercase first:mt-0">{label}</p>
+    <button key={key} type="button" title={rail ? label : undefined} className={`dx-nav-item relative flex w-full items-center gap-2 rounded-lg border-0 px-[10px] py-[7px] text-left text-sm font-medium transition-colors duration-150 max-lg:h-[78px] max-lg:flex-col max-lg:justify-center max-lg:gap-1.5 max-lg:px-1 max-lg:text-center max-lg:text-xs ${tab === key ? 'bg-ink text-white shadow-xs dark:bg-surface-2 dark:text-ink dark:ring-1 dark:ring-line' : 'bg-transparent text-ink-2 hover:bg-surface-2 hover:text-ink'} ${rail ? 'justify-center px-0' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => go(key)}><AppIcon name={icon} size={18}/>{!rail && <span className="truncate max-lg:line-clamp-2 max-lg:text-xs max-lg:leading-tight max-lg:whitespace-normal">{label}</span>}{key === 'reports' && role.count > 0 && <span className={rail ? 'absolute top-1 right-1 size-2 rounded-full bg-danger' : 'ml-auto grid h-5 min-w-5 max-lg:absolute max-lg:top-1.5 max-lg:right-1.5 place-items-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white tabular-nums'} aria-label={`${role.count} báo cáo chưa gửi`}>{!rail && role.count}</span>}</button>
+  const navTitle = (label: string) => rail ? <hr className="dx-nav-title mx-2 my-3 border-0 border-t border-line"/> : <p className="dx-nav-title mt-5 mb-1.5 px-[10px] text-[11px] font-semibold tracking-[0.06em] text-ink-3 uppercase first:mt-0 max-lg:hidden">{label}</p>
 
   if (isCRM) return <>{winter}<CRMApp session={session} theme={theme} onThemeChange={onThemeChange} effect={effect} onEffectChange={changeEffect} onLogout={onLogout} /></>
 
   return <div className={`dx-app app-shell--${tab} ${session.view_as ? 'app-shell--view-as' : ''} ${rail ? 'dx-rail' : ''}`} aria-busy={switchingPersona}>
     {winter}
     <ViewAsBanner session={session}/>
-    <aside id="erp-sidebar" className={`dx-sidebar fixed inset-y-0 left-0 z-[70] flex flex-col border border-line bg-surface shadow-card transition-[width,transform] duration-200 lg:inset-y-3 lg:left-3 lg:rounded-card ${rail ? 'w-[56px]' : 'w-[242px]'} ${navOpen ? 'translate-x-0' : 'max-lg:-translate-x-full'}`} inert={switchingPersona}>
+    <aside id="erp-sidebar"
+      className={`dx-sidebar fixed z-[70] flex flex-col border border-line bg-surface shadow-card transition-[width,transform] duration-200 max-lg:inset-x-0 max-lg:bottom-0 max-lg:max-h-[85dvh] max-lg:rounded-t-2xl max-lg:pb-[env(safe-area-inset-bottom)] lg:inset-y-3 lg:left-3 lg:rounded-card ${rail ? 'lg:w-[56px]' : 'lg:w-[242px]'} ${navOpen ? '' : 'max-lg:invisible max-lg:translate-y-full'}`} inert={switchingPersona}>
+      <button type="button" aria-label={folded ? 'Mở rộng menu' : 'Thu gọn menu'} title={folded ? 'Mở rộng menu' : 'Thu gọn menu'} aria-expanded={!folded} aria-controls="erp-sidebar" onClick={toggleRail} className="absolute top-1/2 -right-3 z-10 hidden h-12 w-6 -translate-y-1/2 cursor-pointer place-items-center rounded-full! border-2 border-surface bg-ink p-0 text-surface shadow-card hover:bg-primary lg:grid"><AppIcon name={folded ? 'chevronRight' : 'chevronLeft'} size={16}/></button>
       <div className={`dx-logo flex h-14 shrink-0 items-center border-b border-border-color ${rail ? 'justify-center px-1' : 'px-3'}`}>
         <ProductSwitcher assets={!!session.product_entitlements?.includes('assetcontrol')} kanban={!!session.product_entitlements?.includes('kanban')} onHome={() => go('feed')}/>
+        <button type="button" aria-label="Đóng menu" onClick={() => setNavOpen(false)} className="ml-2 grid size-11 shrink-0 place-items-center rounded-full border-0 bg-surface-2 text-ink lg:hidden"><AppIcon name="close" size={18}/></button>
       </div>
-      <nav aria-label="Chức năng MRERP" className={`dx-nav flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto ${rail ? 'p-2' : 'p-4'}`}>
+      <nav aria-label="Chức năng MRERP" className={`dx-nav flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain max-lg:grid max-lg:grid-cols-4 max-lg:auto-rows-max max-lg:content-start max-lg:gap-1.5 ${rail ? 'p-2' : 'p-4'}`}>
         {navTitle('Làm việc')}
         {navButton('feed', 'feed', 'Bảng tin')}
+        {navButton('chat', 'send', 'Tin nhắn')}
         {navButton('taskboard', 'kanban', 'Quản lý Task')}
         {navButton('calendar', 'calendar', 'Lịch')}
         {navButton('reports', 'progress', 'Báo cáo')}
@@ -145,10 +165,8 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
       {/* ADR-0135: the account card sits at the foot of the menu; it opens upward. */}
       <div className="dx-user shrink-0 border-t border-border-color p-2"><UserMenu uuid={session.employee_uuid} name={session.display_name} code={session.employee_code} onOpenProfile={() => go('profile')} onOpenSettings={() => go('settings')} onLogout={onLogout} /></div>
     </aside>
-    {navOpen && <button className="fixed inset-0 z-[65] border-0 bg-black/30 lg:hidden" aria-label="Đóng menu" onClick={() => setNavOpen(false)}/>}
-    <header className={`dx-topbar sticky top-0 z-50 flex h-14 items-center gap-3 border-b border-line bg-surface/85 px-3 backdrop-blur-md backdrop-saturate-150 lg:top-3 lg:mt-3 lg:mr-3 lg:rounded-card lg:border lg:shadow-card ${rail ? 'lg:ml-[80px]' : 'lg:ml-[266px]'}`} inert={switchingPersona}>
-      <button type="button" className="dx-icon-btn flex size-9 shrink-0 items-center justify-center rounded-ctl border border-line bg-surface text-ink hover:bg-surface-2 lg:hidden" aria-label={navOpen ? 'Đóng menu' : 'Mở menu'} aria-expanded={navOpen} aria-controls="erp-sidebar" onClick={() => setNavOpen(v => !v)}><AppIcon name="menu" size={18}/></button>
-      <button type="button" className="dx-icon-btn hidden size-9 shrink-0 items-center justify-center rounded-full border-0 bg-light text-gray-900 hover:bg-light-600 lg:flex" aria-pressed={rail} aria-label={rail ? 'Mở rộng menu' : 'Thu gọn menu'} title={rail ? 'Mở rộng menu' : 'Thu gọn menu'} onClick={toggleRail}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={rail ? 'rotate-180' : ''}><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+    {navOpen && <button className="fixed inset-0 z-[65] border-0 bg-black/40 lg:hidden" aria-label="Đóng menu (nền)" tabIndex={-1} onClick={() => setNavOpen(false)}/>}
+    <header className={`dx-topbar sticky top-0 z-50 flex h-14 items-center gap-3 border-b border-line bg-surface/85 px-3 backdrop-blur-md backdrop-saturate-150 lg:top-3 lg:mt-3 lg:mr-3 lg:rounded-card lg:border lg:shadow-card ${folded ? 'lg:ml-[80px]' : 'lg:ml-[266px]'}`} inert={switchingPersona}>
       {titled ? <h1 className="dx-title m-0 truncate text-base font-semibold text-title">{pageTitle}</h1> : <strong className="dx-title truncate text-base font-semibold text-title">{pageTitle}</strong>}
       <div className="dx-actions ml-auto flex items-center gap-2">
         {session.mock_identity && (session.debug_personas?.length ?? 0) > 0 && <label className="debug-role-switcher debug-role-switcher--dark"><span><i className="live-dot" />Vai trò</span><select aria-label="Xem theo vai trò debug" value={session.username} disabled={switchingPersona} onChange={(event) => switchPersona(event.target.value)}>{session.debug_personas?.map((persona) => <option key={persona.username} value={persona.username}>{persona.label}</option>)}</select></label>}
@@ -158,10 +176,16 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
         <SettingsMenu theme={theme} onThemeChange={onThemeChange} effect={effect} onEffectChange={changeEffect} />
       </div>
     </header>
-    <main className={`workspace dx-main ${rail ? 'dx-main--rail' : ''}`} inert={switchingPersona}>
+    {/* User 24/12/2026: on a phone the daily screens are one tap away at the thumb; "Menu" opens the rest as a sheet. */}
+    <nav aria-label="Mở nhanh" className="dx-tabbar fixed inset-x-0 bottom-0 z-[19] grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden" inert={switchingPersona || navOpen} aria-hidden={navOpen || undefined}>
+      {([['feed', 'feed', 'Bảng tin'], ['taskboard', 'kanban', 'Task'], ['clock', 'check', 'Chấm công'], ['leave', 'leave', 'Nghỉ']] as const).map(([key, icon, label]) =>
+        <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => go(key)} className={`flex h-[60px] flex-col items-center justify-center gap-1 border-0 bg-transparent p-0 text-[11px] font-medium ${tab === key ? 'text-primary' : 'text-ink-2'}`}><AppIcon name={icon} size={22}/>{label}</button>)}
+      <button type="button" aria-label="Mở menu" aria-expanded={navOpen} aria-controls="erp-sidebar" onClick={() => setNavOpen(true)} className={`relative flex h-[60px] flex-col items-center justify-center gap-1 border-0 bg-transparent p-0 text-[11px] font-medium ${['feed', 'taskboard', 'clock', 'leave'].includes(tab) ? 'text-ink-2' : 'text-primary'}`}><AppIcon name="menu" size={22}/>Menu{role.count > 0 && <span className="absolute top-2 left-[calc(50%+8px)] size-2 rounded-full bg-danger"/>}</button>
+    </nav>
+    <main className={`workspace dx-main dx-main--bar ${folded ? 'dx-main--rail' : ''}`} inert={switchingPersona}>
       {personaError && <div className="alert alert--error persona-error">{personaError}</div>}
       {tab !== 'settings' && <PushPrompt push={push}/>}
-      {tab === 'feed' ? <FeedWorkspace session={session} /> : tab === 'progress' ? <ProjectProgress /> : tab === 'calendar' ? <CalendarWorkspace session={session} onReport={(goal) => { openTab('reports'); setReportTarget({ ...goal, revision: Date.now() }) }} /> : tab === 'taskboard' ? <TaskBoardWorkspace session={session} /> : tab === 'reports' ? <Suspense fallback={null}><ReportDesk session={session} role={role} target={reportTarget} onSent={countDue} onBoard={() => openTab('taskboard')}/></Suspense> : tab === 'notes' ? <Suspense fallback={null}><NotesWorkspace session={session} /></Suspense> : tab === 'feedback' ? <Suspense fallback={null}><FeedbackWorkspace session={session} target={feedbackTarget} onTargetUsed={() => setFeedbackTarget(null)} /></Suspense> : tab === 'clock' ? <Suspense fallback={null}><ClockMine onLeave={kind => { openTab('leave'); setLeaveNew({ at: Date.now(), kind }) }} /></Suspense> : tab === 'mypay' ? <Suspense fallback={null}><MyPayslip /></Suspense> : tab === 'clockreview' ? <Suspense fallback={null}><ClockReview canReview={clockReviewer} /></Suspense> : tab === 'payroll' ? <Suspense fallback={null}><PayrollWorkspace /></Suspense> : tab === 'leave' ? <LeaveWorkspace session={session} target={leaveTarget} newAt={leaveNew.at} newKind={leaveNew.kind} /> : tab === 'profile' ? <ProfileWorkspace session={session} onStartScreen={(start_screen) => onSwitchSession({ ...session, start_screen })} onProfileUpdated={(employee) => onSwitchSession({ ...session, display_name: employee.display_name, profile_confirmed: session.profile_confirmed || !!employee.profile_confirmed_at })} /> : tab === 'settings' ? <SettingsWorkspace push={push} /> : tab === 'recruitment' ? <RecruitmentWorkspace session={session} /> : tab === 'documents' ? <Suspense fallback={null}><DocsWorkspace session={session} target={docTarget} /></Suspense> : tab === 'rewards' ? <RewardsWorkspace key={reviewTarget} session={session} reviewTarget={reviewTarget} /> : tab === 'requests' ? <RequestsWorkspace session={session} target={requestTarget} /> : tab === 'admin' ? <AdminWorkspace session={session} /> : <PeopleWorkspace session={session} />}
+      {tab === 'chat' ? <ChatWorkspace session={session} /> : tab === 'feed' ? <FeedWorkspace session={session} /> : tab === 'progress' ? <ProjectProgress /> : tab === 'calendar' ? <CalendarWorkspace session={session} onReport={(goal) => { openTab('reports'); setReportTarget({ ...goal, revision: Date.now() }) }} /> : tab === 'taskboard' ? <TaskBoardWorkspace session={session} /> : tab === 'reports' ? <Suspense fallback={null}><ReportDesk session={session} role={role} target={reportTarget} onSent={countDue} onBoard={() => openTab('taskboard')}/></Suspense> : tab === 'notes' ? <Suspense fallback={null}><NotesWorkspace session={session} /></Suspense> : tab === 'feedback' ? <Suspense fallback={null}><FeedbackWorkspace session={session} target={feedbackTarget} onTargetUsed={() => setFeedbackTarget(null)} /></Suspense> : tab === 'clock' ? <Suspense fallback={null}><ClockMine onLeave={kind => { openTab('leave'); setLeaveNew({ at: Date.now(), kind }) }} /></Suspense> : tab === 'mypay' ? <Suspense fallback={null}><MyPayslip /></Suspense> : tab === 'clockreview' ? <Suspense fallback={null}><ClockReview canReview={clockReviewer} /></Suspense> : tab === 'payroll' ? <Suspense fallback={null}><PayrollWorkspace /></Suspense> : tab === 'leave' ? <LeaveWorkspace session={session} target={leaveTarget} newAt={leaveNew.at} newKind={leaveNew.kind} /> : tab === 'profile' ? <ProfileWorkspace session={session} onStartScreen={(start_screen) => onSwitchSession({ ...session, start_screen })} onProfileUpdated={(employee) => onSwitchSession({ ...session, display_name: employee.display_name, profile_confirmed: session.profile_confirmed || !!employee.profile_confirmed_at })} /> : tab === 'settings' ? <SettingsWorkspace push={push} /> : tab === 'recruitment' ? <RecruitmentWorkspace session={session} /> : tab === 'documents' ? <Suspense fallback={null}><DocsWorkspace session={session} target={docTarget} /></Suspense> : tab === 'rewards' ? <RewardsWorkspace key={reviewTarget} session={session} reviewTarget={reviewTarget} /> : tab === 'requests' ? <RequestsWorkspace session={session} target={requestTarget} /> : tab === 'admin' ? <AdminWorkspace session={session} /> : <PeopleWorkspace session={session} />}
     </main>
   </div>
 }

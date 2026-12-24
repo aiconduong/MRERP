@@ -6,7 +6,7 @@
 - Related source of truth: `apps/node-backend/packages/erp/src/clock_domain/views.ts`, [ADR-0154](0154-phone-clock-in-from-work-mrecom.md)
 - Related open decision: `Không có`
 - Supersedes: `Phần chấm wifi trên máy của người khác thì chờ HR duyệt của ADR-0154`
-- Superseded by: `Không có`
+- Superseded by: `Mục 3 và 4, chỉ với người được cho phép: ADR-0188`
 - Status rationale: `Người dùng 22/12/2026: "điện thoại cũ là mã pin hoặc vẽ hình (register với máy của họ đang khóa màn hiện tại); trường hợp không được cả 2 cái trên thì mới chấm công bằng wifi (nhưng vẫn phải block có người chấm hộ), check theo thiết bị (cẩn thận trường hợp 2 tab, tab ẩn danh, 2 browser khác nhau)"; không dùng ảnh, máy chung hay máy chấm công.`
 
 ## Context

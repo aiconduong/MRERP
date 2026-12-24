@@ -137,17 +137,17 @@ function canPerform(action: Action, issue: { status: string; author_id: string }
   if (action === 'approve' || action === 'reject') return canReview
   if (action === 'start' || action === 'done') return canHandle
   const authorPending = issue.author_id === actorId && issue.status === 'pending'
-  if (action === 'close') return authorPending || canHandle
-  return issue.status === 'rejected' ? canReview : (authorPending || canHandle)
+  if (action === 'close') return authorPending || (canReview && issue.status === 'done')
+  return authorPending || canReview
 }
 
 function stateAllows(action: Action, issue: { status: string; closed_at: string | null }): boolean {
   const closed = issue.closed_at !== null
   if (action === 'approve' || action === 'reject') return issue.status === 'pending' && !closed
   if (action === 'start') return issue.status === 'approved' && !closed
-  if (action === 'done') return (issue.status === 'approved' || issue.status === 'in_progress') && !closed
-  if (action === 'close') return !closed
-  return closed
+  if (action === 'done') return issue.status === 'in_progress' && !closed
+  if (action === 'close') return !closed && (issue.status === 'pending' || issue.status === 'done')
+  return closed || issue.status === 'done'
 }
 
 function allowedActions(issue: { status: string; author_id: string; closed_at: string | null }, actorId: string, canReview: boolean, canHandle: boolean): Action[] {
@@ -453,7 +453,7 @@ async function issue_action(ctx: Ctx) {
 
   const canReview = ctx.user.hasPerm(REVIEW_FEEDBACK)
   const canHandle = ctx.user.hasPerm(HANDLE_FEEDBACK)
-  let issueInfo!: { uuid: string; number: number; title: string; author_id: string }
+  let issueInfo!: { uuid: string; number: number; title: string; status: string; author_id: string; closed_at: string | null }
 
   await atomic(async () => {
     const issue = (await db().query<{ uuid: string; number: number; title: string; status: string; author_id: string; closed_at: string | null }>(
@@ -472,7 +472,7 @@ async function issue_action(ctx: Ctx) {
     if (action === 'approve') nextStatus = 'approved'
     else if (action === 'reject') { nextStatus = 'rejected'; nextClosed = t }
     else if (action === 'start') nextStatus = 'in_progress'
-    else if (action === 'done') { nextStatus = 'done'; nextClosed = t }
+    else if (action === 'done') { nextStatus = 'done' }
     else if (action === 'close') { nextClosed = t }
     else if (action === 'reopen') {
       nextClosed = null
@@ -491,17 +491,20 @@ async function issue_action(ctx: Ctx) {
     )
   })
 
+  const isDoneReopen = action === 'reopen' && issueInfo.status === 'done' && issueInfo.closed_at === null
   const actionTitle: Record<Action, string> = {
     approve: `Góp ý #${issueInfo.number} đã được duyệt`,
     reject: `Góp ý #${issueInfo.number} đã bị từ chối`,
     start: `Góp ý #${issueInfo.number} đang được xử lý`,
-    done: `Góp ý #${issueInfo.number} đã hoàn thành`,
-    close: `Góp ý #${issueInfo.number} đã đóng`,
-    reopen: `Góp ý #${issueInfo.number} đã được mở lại`,
+    done: `Góp ý #${issueInfo.number} chờ nghiệm thu`,
+    close: issueInfo.status === 'done' ? `Góp ý #${issueInfo.number} đã hoàn thành` : `Góp ý #${issueInfo.number} đã đóng`,
+    reopen: isDoneReopen ? `Góp ý #${issueInfo.number} cần làm lại` : `Góp ý #${issueInfo.number} đã được mở lại`,
   }
-  const recipientIds = action === 'approve'
+  const recipientIds = action === 'approve' || isDoneReopen
     ? [issueInfo.author_id, ...(await employees_with_permission(HANDLE_FEEDBACK))]
-    : [issueInfo.author_id]
+    : action === 'done'
+      ? [issueInfo.author_id, ...(await employees_with_permission(REVIEW_FEEDBACK))]
+      : [issueInfo.author_id]
   await sendFeedbackNotification({
     recipientIds,
     actorId: actor.uuid,

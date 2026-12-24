@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
-import type { Goal, Recurrence, Session, Task, TaskOptions } from '../types'
+import type { Goal, Recurrence, Session, TaskOptions, WorkTask as Task } from '../types'
 import { cx } from '../ui/tw'
 import { Badge, Button, EmptyState, Notice, SearchField, Select, Skeleton, StatCard, surface } from '../ui/kit'
 import { TaskDetail } from './TaskDetail'

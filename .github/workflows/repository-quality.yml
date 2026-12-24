@@ -1,279 +1,137 @@
-name: Repository quality
+# Kiểm tự động cho mã đang chạy trên production (máy chủ Node và giao diện).
+# Khóa nhánh Staging và main chỉ cần chờ job cuối "Đạt để gộp".
+name: Kiểm tra
 
 on:
   pull_request:
+    branches: [Staging, main]
   push:
-    branches:
-      - main
+    branches: [Staging, main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: repository-quality-${{ github.ref }}
+  group: kiem-tra-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  docs-and-secret-hygiene:
-    name: Docs and secret hygiene
+  tai-lieu:
+    name: Tài liệu và bí mật
     runs-on: ubuntu-latest
     timeout-minutes: 5
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v6
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-
-      - name: Run repository checker
-        run: |
-          python scripts/check_docs.py
-          python scripts/test_qa_guards.py
-
-  backend:
-    name: Backend and PostgreSQL
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_DB: mrerp
-          POSTGRES_USER: mrerp
-          POSTGRES_PASSWORD: ci-only-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U mrerp -d mrerp"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
-
-    env:
-      MRERP_DB_ENGINE: postgres
-      MRERP_ENV: test
-      MRERP_MOCK_IDENTITY: "true"
-      MRERP_SECRET_KEY: ci-only-secret-key
-      POSTGRES_DB: mrerp
-      POSTGRES_USER: mrerp
-      POSTGRES_PASSWORD: ci-only-password
-      POSTGRES_HOST: 127.0.0.1
-      MRERP_REDIS_URL: redis://127.0.0.1:6379/0
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v6
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: apps/mrerp/backend/requirements.txt
-
-      - name: Install backend dependencies
-        run: pip install -r apps/mrerp/backend/requirements.txt
-
-      - name: Check migrations and schema
-        run: |
-          python apps/mrerp/backend/manage.py makemigrations --check --dry-run
-          python apps/mrerp/backend/manage.py migrate --noinput
-          python apps/mrerp/backend/manage.py migrate approval_domain zero --noinput
-          python apps/mrerp/backend/manage.py migrate task_domain zero --noinput
-          python apps/mrerp/backend/manage.py migrate feed_domain zero --noinput
-          python apps/mrerp/backend/manage.py migrate dashboard_domain zero --noinput
-          python apps/mrerp/backend/manage.py migrate rewards_domain zero --noinput
-          python apps/mrerp/backend/manage.py migrate documents_domain zero --noinput
-          python apps/mrerp/backend/manage.py migrate recruitment_domain zero --noinput
-          python apps/mrerp/backend/manage.py migrate preferences_domain zero --noinput
-          python apps/mrerp/backend/manage.py migrate --noinput
-          python apps/mrerp/backend/manage.py spectacular --validate --file apps/mrerp/backend/openapi.yaml
-          celery -A config --workdir apps/mrerp/backend report
-
-      - name: Run backend tests
-        run: python apps/mrerp/backend/manage.py test people_domain mock_identity identity_domain leave_domain dashboard_domain feed_domain task_domain preferences_domain recruitment_domain performance_domain documents_domain rewards_domain approval_domain
-
-  frontend:
-    name: Frontend lint and build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v6
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: apps/mrerp/frontend/package-lock.json
-
-      - name: Install frontend dependencies
-        run: npm ci --prefix apps/mrerp/frontend
-
-      - name: Lint frontend
-        run: npm --prefix apps/mrerp/frontend run lint
-
-      - name: Build frontend
-        run: npm --prefix apps/mrerp/frontend run build
-
-  application-e2e:
-    name: Application E2E (${{ matrix.shard }}/8)
-    runs-on: ubuntu-latest
-    # 61 specs reseed the database one by one; split them to fit the timeout.
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
-
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_DB: mrerp_qa_ci
-          POSTGRES_USER: mrerp
-          POSTGRES_PASSWORD: e2e-only-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U mrerp -d mrerp_qa_ci"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
-
-    env:
-      MRERP_DB_ENGINE: postgres
-      MRERP_ENV: test
-      MRERP_MOCK_IDENTITY: "true"
-      MRERP_SECRET_KEY: e2e-only-secret-key
-      MRERP_CSRF_TRUSTED_ORIGINS: http://127.0.0.1:4177
-      MRERP_QA_DATABASE: mrerp_qa_ci
-      DJANGO_SETTINGS_MODULE: config.settings
-      PYTHONPATH: apps/mrerp/backend
-      E2E_BASE_URL: http://127.0.0.1:4177
-      MRERP_MEDIA_ROOT: tmp/qa-ci-media
-      MRERP_STATIC_JD_ROOT: tmp/qa-static-jd
-      POSTGRES_DB: mrerp_qa_ci
-      POSTGRES_USER: mrerp
-      POSTGRES_PASSWORD: e2e-only-password
-      POSTGRES_HOST: 127.0.0.1
-      MRERP_REDIS_URL: redis://127.0.0.1:6379/0
-      E2E_DEMO_PASSWORD: Playwright-Only-1234!
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v6
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: apps/mrerp/backend/requirements.txt
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: apps/mrerp/frontend/package-lock.json
-
-      - name: Install application and browser dependencies
-        run: |
-          pip install -r apps/mrerp/backend/requirements.txt
-          npm ci --prefix apps/mrerp/frontend
-          npm exec --prefix apps/mrerp/frontend playwright -- install --with-deps chromium
-
-      - name: Prepare isolated QA database
-        run: |
-          python apps/mrerp/backend/manage.py migrate --noinput
-
-      - name: Start MRERP and run application E2E
-        run: |
-          python apps/mrerp/backend/manage.py runserver 127.0.0.1:8000 > backend-e2e.log 2>&1 &
-          # The static JD root is for the backend fixture only; with it set Vite requires the registry at startup.
-          env -u MRERP_STATIC_JD_ROOT npm --prefix apps/mrerp/frontend run dev -- --host 127.0.0.1 --port 4177 --strictPort > frontend-e2e.log 2>&1 &
-          # Vite may optimize dependencies on first start; wait longer and show why it failed.
-          for attempt in {1..120}; do
-            if curl --fail --silent http://127.0.0.1:4177/ > /dev/null; then break; fi
-            sleep 1
-          done
-          if ! curl --fail --silent http://127.0.0.1:4177/ > /dev/null; then
-            tail -n 40 frontend-e2e.log backend-e2e.log
-            exit 1
-          fi
-          python scripts/qa_e2e.py --shard ${{ matrix.shard }}/8 --output tmp/qa-ci-e2e
-
-      - name: Upload isolated E2E evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: mrerp-qa-e2e-${{ matrix.shard }}
-          path: |
-            tmp/qa-ci-e2e/
-            backend-e2e.log
-            frontend-e2e.log
-          retention-days: 7
-
-  crm-backend:
-    name: CRM PostgreSQL isolation and contracts
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_DB: mrecrm_qa
-          POSTGRES_USER: crm_ci
-          POSTGRES_PASSWORD: crm-ci-only-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U crm_ci -d mrecrm_qa"
-          --health-interval 5s --health-timeout 3s --health-retries 10
-    env:
-      CRM_ENV: test
-      CRM_DB_NAME: mrecrm_qa
-      CRM_DB_USER: crm_ci
-      CRM_DB_PASSWORD: crm-ci-only-password
-      CRM_DB_HOST: 127.0.0.1
-      CRM_SECRET_KEY: crm-ci-only-secret
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - name: Install CRM dependencies
-        run: pip install -r apps/mrecrm/backend/requirements.txt
-      - name: Validate CRM schema and PostgreSQL behavior
+      - run: python scripts/check_docs.py
+      - run: python scripts/test_qa_guards.py
+
+  may-chu-kieu:
+    name: Máy chủ, kiểm kiểu
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/node-backend/package-lock.json
+      - run: npm ci --no-audit --prefix apps/node-backend
+      - run: npx tsc --noEmit -p .
+        working-directory: apps/node-backend
+
+  may-chu:
+    name: Máy chủ, test (${{ matrix.phan }}/6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        phan: [1, 2, 3, 4, 5, 6]
+    env:
+      TZ: Asia/Ho_Chi_Minh
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/node-backend/package-lock.json
+      - run: npm ci --no-audit --prefix apps/node-backend
+      # Phiên đăng nhập và mật khẩu phải đọc được bản Django đã ghi, nên test so với Django thật.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet Django==5.2.17
+      - run: npx vitest run --shard=${{ matrix.phan }}/6
+        working-directory: apps/node-backend
+
+  giao-dien:
+    name: Giao diện, kiểm và dựng
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/mrerp/frontend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/mrerp/frontend/package-lock.json
+      - run: npm ci --no-audit
+      - run: npm run lint
+      - run: npm run build
+      - run: node --test *.test.mjs
+
+  man-hinh:
+    name: Bấm thử màn hình (${{ matrix.phan }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        phan: [1, 2, 3, 4]
+    env:
+      TZ: Asia/Ho_Chi_Minh
+      E2E_BASE_URL: http://127.0.0.1:4177
+    defaults:
+      run:
+        working-directory: apps/mrerp/frontend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/mrerp/frontend/package-lock.json
+      - run: npm ci --no-audit
+      - run: npx playwright install --with-deps chromium
+      - name: Mở giao diện rồi bấm thử
         run: |
-          python apps/mrecrm/backend/manage.py check
-          python apps/mrecrm/backend/manage.py makemigrations --check --dry-run
-          python apps/mrecrm/backend/manage.py migrate --noinput
-          python apps/mrecrm/backend/manage.py spectacular --validate --file /tmp/crm-openapi.yaml
-          python apps/mrecrm/backend/manage.py test crm_domain --noinput
+          npm run dev -- --host 127.0.0.1 --port 4177 --strictPort > /tmp/vite.log 2>&1 &
+          timeout 120 bash -c 'until curl -fsS -o /dev/null http://127.0.0.1:4177/; do sleep 1; done' || { cat /tmp/vite.log; exit 1; }
+          npx playwright test --reporter=list --test-list-invert=e2e/chua-chay-tren-ci.txt --shard=${{ matrix.phan }}/4
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: man-hinh-${{ matrix.phan }}
+          path: apps/mrerp/frontend/test-results/
+          retention-days: 7
+
+  dat-de-gop:
+    name: Đạt để gộp
+    if: always()
+    needs: [tai-lieu, may-chu-kieu, may-chu, giao-dien, man-hinh]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Mọi phần phải đạt
+        run: |
+          echo '${{ toJSON(needs) }}'
+          ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}

@@ -13,12 +13,17 @@ import { RewardDialog } from '../rewards/RewardDialog'
 import { cx } from '../ui/tw'
 import { Avatar, Badge, Button, EmptyState, Notice, PageHeader, Skeleton, surface, th, td, toast } from '../ui/kit'
 import { AppIcon } from '../components/AppIcon'
-import { fieldLabel, input, PressedTabs, textarea } from './ui'
+import { fieldLabel, input, PressedTabs, textarea, textLink } from './ui'
+import { TeamToday } from './TeamToday'
+import { FilterCards } from '../ui/FilterCards'
 
-type View = 'mine' | 'review' | 'follow' | 'board' | 'days'
+type View = 'mine' | 'review' | 'follow' | 'board' | 'days' | 'team'
 type Status = '' | LeaveRequest['status']
 type Range = 'all' | 'week' | 'month'
+/** 24/12/2026 (user): the number cards ARE the filter of the list below; only "Tất cả đơn" opens the detailed selects. */
+type Scope = 'wait' | 'off' | 'late' | 'early' | 'all'
 const STATUS: [Status, string][] = [['', 'Tất cả'], ['pending', 'Chờ duyệt'], ['approved', 'Đã duyệt'], ['rejected', 'Từ chối'], ['cancelled', 'Đã hủy']]
+const select = cx(input, 'h-9 cursor-pointer text-[13px] max-sm:w-full!')
 const tone = (s: LeaveRequest['status']) => s === 'cancelled' ? 'neutral' : s === 'approved' ? 'official' : s === 'rejected' ? 'terminated' : 'probation'
 const day = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
 const clock = (iso: string) => new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
@@ -42,7 +47,7 @@ function when(l: LeaveRequest) {
 }
 function inRange(l: LeaveRequest, range: Range) {
   if (range === 'all') return true
-  const now = new Date(), d = (x: Date) => x.toISOString().slice(0, 10)
+  const now = new Date(), d = (x: Date) => x.toLocaleDateString('sv-SE') // the local day: the UTC one left out the 31st
   let a: string, b: string
   if (range === 'week') { const mon = new Date(now); mon.setDate(now.getDate() - (now.getDay() + 6) % 7); const sun = new Date(mon); sun.setDate(mon.getDate() + 6); a = d(mon); b = d(sun) }
   else { a = d(new Date(now.getFullYear(), now.getMonth(), 1)); b = d(new Date(now.getFullYear(), now.getMonth() + 1, 0)) }
@@ -118,12 +123,13 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
   const holdsReview = caps.has('leave_domain.review_team_leave_request') || caps.has('leave_domain.review_leader_leave_request')
   const canBoard = caps.has('leave_domain.view_team_attendance_board')
   const canActual = caps.has('leave_domain.view_company_attendance') || caps.has('leave_domain.view_own_actual_attendance') || caps.has('leave_domain.view_team_actual_attendance')
-  const [view, setView] = useState<View>(holdsReview ? 'review' : 'mine')
+  const [view, setView] = useState<View>(holdsReview ? 'review' : session.rank === 'ceo' ? 'mine' : 'team') // user 24/12/2026: a person first sees who of their Team is in today
   const [requests, setRequests] = useState<LeaveRequest[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState<Status>(holdsReview ? 'pending' : '')
+  const [status, setStatus] = useState<Status>('')
+  const [scope, setScope] = useState<Scope>(holdsReview ? 'wait' : 'all')
   const [person, setPerson] = useState('')
   const [range, setRange] = useState<Range>('all')
   const [kindFilter, setKindFilter] = useState<Kind | ''>('')
@@ -138,7 +144,7 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
   // ADR-0182: a Trưởng nhóm whose Team has no Leader reviews too; the server says so, and the screen then opens on Cần duyệt like a Leader's
   const canReview = holdsReview || !!approvers?.reviews_team
   const reviewsTeam = !!approvers?.reviews_team
-  useEffect(() => { if (reviewsTeam && !holdsReview) { setView('review'); setStatus('pending') } }, [reviewsTeam, holdsReview])
+  useEffect(() => { if (reviewsTeam && !holdsReview) { setView('review'); setScope('wait') } }, [reviewsTeam, holdsReview])
   const [approver, setApprover] = useState('')
   const [hr, setHr] = useState('')
   const canDays = caps.has('leave_domain.manage_company_days')
@@ -217,11 +223,26 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
 
   const followed = requests.filter(r => !!session.employee_uuid && r.hr_follower_uuid === session.employee_uuid && r.requester_code !== session.employee_code)
   const base = view === 'review' ? requests.filter(r => r.requester_code !== session.employee_code && (r.can_review || r.hr_follower_uuid !== session.employee_uuid)) : view === 'follow' ? followed : requests.filter(r => r.requester_code === session.employee_code)
-  const scoped = base.filter(r => (!person || r.requester_code === person) && inRange(r, range))
-  const list = scoped.filter(r => !status || r.status === status).sort((a, b) => b.created_at.localeCompare(a.created_at))
   const waiting = requests.filter(r => r.can_review && r.status === 'pending').length
   const people = [...new Map(base.map(r => [r.requester_code, r.requester_name || r.requester_code])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
   const review = view === 'review' || view === 'follow'
+  const today = dayNow()
+  const live = (r: LeaveRequest) => r.status !== 'rejected' && r.status !== 'cancelled'
+  // One catalogue: a card counts exactly the requests it lists when picked.
+  const cards: { key: Scope; label: string; unit: string; none: string; match: (r: LeaveRequest) => boolean }[] = [
+    { key: 'wait', label: view === 'follow' ? 'Chờ duyệt' : 'Chờ bạn duyệt', unit: 'đơn', none: 'Không còn đơn chờ duyệt', match: r => r.status === 'pending' && (view === 'follow' || r.can_review) },
+    { key: 'off', label: 'Nghỉ hôm nay', unit: 'người', none: 'Hôm nay không ai nghỉ', match: r => kindOf(r) === 'leave' && r.status === 'approved' && r.start_date <= today && r.end_date >= today },
+    { key: 'late', label: 'Đến muộn hôm nay', unit: 'người', none: 'Hôm nay không ai xin đến muộn', match: r => kindOf(r) === 'late' && live(r) && r.start_date === today },
+    { key: 'early', label: 'Về sớm hôm nay', unit: 'người', none: 'Hôm nay không ai xin về sớm', match: r => kindOf(r) === 'early' && live(r) && r.start_date === today },
+    { key: 'all', label: 'Tất cả đơn', unit: 'đơn', none: 'Chưa có đơn nào', match: () => true },
+  ]
+  const card = cards.find(c => c.key === (review ? scope : 'all'))!, detailed = card.key === 'all'
+  const mine = base.filter(r => !person || r.requester_code === person)
+  const inKind = mine.filter(r => detailed && inRange(r, range) && (!kindFilter || kindOf(r) === kindFilter))
+  const shown = (detailed ? inKind.filter(r => !status || r.status === status) : mine.filter(card.match)).sort((x, y) => y.created_at.localeCompare(x.created_at))
+  const filtered = detailed && !!(status || kindFilter || range !== 'all' || person)
+  const clearFilters = () => { setStatus(''); setKindFilter(''); setRange('all'); setPerson('') }
+  const openView = (next: View, first: Scope) => { setView(next); setScope(first); clearFilters() }
 
   // "Xin nghỉ" / "Xin đến muộn" pressed on Chấm công: open the form once the approvers are known
   const [newDone, setNewDone] = useState(0)
@@ -243,7 +264,7 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
     try {
       if (editing) await api.updateLeave(editing.uuid, { ...payload, approver_uuid: approver, hr_follower_uuid: hr, expected_version: editing.version })
       else await api.submitLeave({ ...payload, approver_uuid: approver, hr_follower_uuid: hr })
-      setForm(null); setEditing(null); setView('mine'); setStatus('')
+      setForm(null); setEditing(null); openView('mine', 'all')
       toast(editing ? 'Đã lưu đơn' : type === 'remote' ? 'Đã ghi nhận ngày remote' : timed ? `Đã gửi đơn ${k.title.toLowerCase()}` : 'Đã gửi đơn')
       await load(); loadGrants()
     } catch (e) { setError(e instanceof Error ? e.message : 'Không gửi được đơn.') } finally { setBusy(false) }
@@ -283,36 +304,24 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
   </>
 
   // User 18/12/2026 (thiết kế lại): one "Xin phép" opens the form (its switch picks Nghỉ / Đến muộn / Về sớm / Ra ngoài),
-  // the person who reviews sees today's numbers (one's own are in Bảng công: user, 18/12/2026), and status + time are two compact selects on the list they filter.
+  // the person who reviews gets the number cards, which filter the list (user, 24/12/2026); one's own numbers are in Bảng công.
   // Mode buttons are spaced apart; idle hover stays neutral so it never looks picked.
   const tabClass = (on: boolean) => cx('inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-ctl! border px-5 text-[14px] font-semibold whitespace-nowrap transition-[background-color,border-color,color,box-shadow] duration-150 focus-visible:shadow-ring focus-visible:outline-none max-sm:h-10 max-sm:px-4',
     on ? 'border-primary bg-primary text-[var(--on-primary,#fff)] shadow-sm' : 'border-line-2 bg-surface text-ink shadow-xs hover:border-ink-3 hover:bg-surface-2')
-  const today = new Date().toLocaleDateString('sv-SE')
-  const live = (r: LeaveRequest) => r.status !== 'rejected' && r.status !== 'cancelled'
-  const stats: { key: string; label: string; value: string; unit: string; tone: string; onClick?: () => void }[] = review
-    ? [
-      { key: 'wait', label: 'Chờ bạn duyệt', value: num(waiting), unit: 'đơn', tone: waiting ? 'text-warning' : 'text-ink', onClick: () => { setStatus('pending'); setKindFilter('') } },
-      { key: 'off', label: 'Nghỉ hôm nay', value: num(base.filter(r => kindOf(r) === 'leave' && r.status === 'approved' && r.start_date <= today && r.end_date >= today).length), unit: 'người', tone: 'text-ink' },
-      { key: 'late', label: 'Đến muộn hôm nay', value: num(base.filter(r => kindOf(r) === 'late' && live(r) && r.start_date === today).length), unit: 'người', tone: 'text-ink', onClick: () => { setKindFilter('late'); setStatus('') } },
-      { key: 'early', label: 'Về sớm hôm nay', value: num(base.filter(r => kindOf(r) === 'early' && live(r) && r.start_date === today).length), unit: 'người', tone: 'text-ink', onClick: () => { setKindFilter('early'); setStatus('') } },
-    ]
-    : []
-  const shown = list.filter(r => !kindFilter || kindOf(r) === kindFilter)
-  const counted = scoped.filter(r => !kindFilter || kindOf(r) === kindFilter)
-
   return <section className="tw grid min-w-0 gap-5 pb-12">
     <PageHeader title="Nghỉ phép" actions={<>{grants?.can_grant && <Button icon="people" onClick={() => { setGranting(true); setGPerson(grants.people[0]?.code ?? ''); setGDate(''); setGPart('all') }}>Cho làm remote</Button>}<Button variant="primary" icon="plus" onClick={() => openNew()}>Xin phép</Button></>} />
 
-    {(canReview || followed.length > 0 || canBoard || canActual || canDays) && <nav className="flex max-w-full flex-wrap items-center gap-3" aria-label="Chế độ Nghỉ và Công">
-      {canReview && <button type="button" aria-pressed={view === 'review'} className={tabClass(view === 'review')} onClick={() => { setView('review'); setStatus('pending'); setPerson(''); setKindFilter('') }}><AppIcon name="check" size={17} />Cần duyệt {waiting > 0 && <b className={cx('grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums', view === 'review' ? 'bg-white/25' : 'bg-warning text-white')}>{waiting}</b>}</button>}
-      {followed.length > 0 && <button type="button" aria-pressed={view === 'follow'} className={tabClass(view === 'follow')} onClick={() => { setView('follow'); setStatus(''); setPerson(''); setKindFilter('') }}><AppIcon name="people" size={17} />Theo dõi</button>}
-      <button type="button" aria-pressed={view === 'mine'} className={tabClass(view === 'mine')} onClick={() => { setView('mine'); setStatus(''); setPerson(''); setKindFilter('') }}><AppIcon name="profile" size={17} />Đơn của tôi</button>
+    <nav className="flex max-w-full flex-wrap items-center gap-3" aria-label="Chế độ Nghỉ và Công">
+      {canReview && <button type="button" aria-pressed={view === 'review'} className={tabClass(view === 'review')} onClick={() => openView('review', 'wait')}><AppIcon name="check" size={17} />Cần duyệt {waiting > 0 && <b className={cx('grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums', view === 'review' ? 'bg-white/25' : 'bg-warning text-white')}>{waiting}</b>}</button>}
+      {followed.length > 0 && <button type="button" aria-pressed={view === 'follow'} className={tabClass(view === 'follow')} onClick={() => openView('follow', 'all')}><AppIcon name="people" size={17} />Theo dõi</button>}
+      {session.rank !== 'ceo' && <button type="button" aria-pressed={view === 'team'} className={tabClass(view === 'team')} onClick={() => setView('team')}><AppIcon name="people" size={17} />Team hôm nay</button>}
+      <button type="button" aria-pressed={view === 'mine'} className={tabClass(view === 'mine')} onClick={() => openView('mine', 'all')}><AppIcon name="profile" size={17} />Đơn của tôi</button>
       {(canBoard || canActual) && <button type="button" aria-pressed={view === 'board'} className={tabClass(view === 'board')} onClick={() => setView('board')}><AppIcon name="calendar" size={17} />Bảng công</button>}
       {canDays && <button type="button" aria-pressed={view === 'days'} className={tabClass(view === 'days')} onClick={() => setView('days')}><AppIcon name="calendar" size={17} />Ngày nghỉ chung</button>}
-    </nav>}
+    </nav>
 
     {error && <Notice onClose={() => setError('')}>{error}</Notice>}
-    {view === 'days' ? <div className={cx(surface, 'min-w-0 overflow-hidden')}>
+    {view === 'team' ? <TeamToday /> : view === 'days' ? <div className={cx(surface, 'min-w-0 overflow-hidden')}>
       <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3 max-sm:px-3">
         <span className="text-[13px] font-medium text-ink-2 tabular-nums">{num(days.length)} ngày nghỉ chung</span>
         <Button size="sm" variant="primary" icon="plus" onClick={() => openDay()}>Thêm ngày nghỉ chung</Button>
@@ -330,31 +339,32 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
           </tr>)}</tbody>
         </table></div>}
     </div> : view === 'board' ? (canBoard ? <UnifiedAttendance session={session} /> : <ActualAttendance session={session} onOpenSource={() => setView('board')} />) : <>
-      {stats.length > 0 && <dl className={cx(surface, 'grid grid-cols-4 gap-px overflow-hidden bg-line! max-md:grid-cols-2')}>
-        {stats.map(s => { const body = <><dt className="text-[12.5px] font-medium text-ink-3">{s.label}</dt><dd className="m-0 mt-1 flex items-baseline gap-1.5"><b className={cx('text-[24px] leading-none font-semibold tabular-nums', s.tone)}>{loading ? '–' : s.value}</b><span className="text-[13px] text-ink-3">{s.unit}</span></dd></>
-          return s.onClick ? <button key={s.key} type="button" onClick={s.onClick} className="grid cursor-pointer content-start bg-surface px-5 py-4 text-left transition-colors hover:bg-surface-2 focus-visible:relative max-sm:px-4">{body}</button>
-            : <div key={s.key} className="grid content-start bg-surface px-5 py-4 max-sm:px-4">{body}</div> })}
-      </dl>}
+      {review && <FilterCards label="Lọc đơn" value={card.key} loading={loading} onPick={setScope} options={cards.map(c => { const hit = mine.filter(c.match)
+        return { key: c.key, label: c.label, unit: c.unit, tone: c.key === 'wait' ? 'text-warning' : undefined, count: c.unit === 'người' ? new Set(hit.map(r => r.requester_code)).size : hit.length } })} />}
 
       <div className={cx(surface, 'min-w-0 overflow-hidden')}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 max-sm:px-3">
-          <span className="text-[13px] font-medium text-ink-2 tabular-nums">{loading ? '' : `${num(shown.length)} đơn`}</span>
+          <span className="text-[13px] text-ink-3 tabular-nums"><b className="font-semibold text-ink">{review ? card.label : 'Đơn của tôi'}</b>{loading ? '' : ` · ${num(shown.length)} đơn`}</span>
           <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
-            <select aria-label="Trạng thái" className={cx(input, 'h-9 w-44! cursor-pointer text-[13px] max-sm:w-full!')} value={status} onChange={e => setStatus(e.target.value as Status)}>
-              {STATUS.map(([v, label]) => { const n = counted.filter(r => !v || r.status === v).length
-                return <option key={v} value={v}>{v ? label : 'Mọi trạng thái'}{n ? ` (${n})` : ''}</option> })}</select>
-            {kindFilter && <button type="button" onClick={() => setKindFilter('')} className={cx('inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[12.5px] font-semibold', KINDS[kindFilter].tone)} aria-label={`Bỏ lọc ${KINDS[kindFilter].badge}`}>{KINDS[kindFilter].badge}<span aria-hidden="true" className="text-[14px] leading-none">×</span></button>}
-            {review && <select aria-label="Nhân viên" className={cx(input, 'h-9 w-48! cursor-pointer text-[13px] max-sm:w-full!')} value={person} onChange={e => setPerson(e.target.value)}>
+            {filtered && <button type="button" onClick={clearFilters} className={cx(textLink, 'mr-1 max-sm:col-span-2 max-sm:justify-self-end')}>Bỏ lọc</button>}
+            {review && <select aria-label="Nhân viên" className={cx(select, 'w-48!', !detailed && 'max-sm:col-span-2')} value={person} onChange={e => setPerson(e.target.value)}>
               <option value="">Tất cả nhân viên</option>{people.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select>}
-            <select aria-label="Thời gian" className={cx(input, 'h-9 w-40! cursor-pointer text-[13px] max-sm:w-full!')} value={range} onChange={e => setRange(e.target.value as Range)}>
-              <option value="all">Mọi thời gian</option><option value="week">Tuần này</option><option value="month">Tháng này</option></select>
+            {detailed && <>
+              <select aria-label="Loại đơn" className={cx(select, 'w-36!')} value={kindFilter} onChange={e => setKindFilter(e.target.value as Kind | '')}>
+                <option value="">Mọi loại đơn</option>{(Object.keys(KINDS) as Kind[]).map(k => <option key={k} value={k}>{KINDS[k].tab}</option>)}</select>
+              <select aria-label="Trạng thái" className={cx(select, 'w-44!')} value={status} onChange={e => setStatus(e.target.value as Status)}>
+                {STATUS.map(([v, label]) => { const n = inKind.filter(r => !v || r.status === v).length
+                  return <option key={v} value={v}>{v ? label : 'Mọi trạng thái'}{n ? ` (${n})` : ''}</option> })}</select>
+              <select aria-label="Thời gian" className={cx(select, 'w-36!')} value={range} onChange={e => setRange(e.target.value as Range)}>
+                <option value="all">Mọi thời gian</option><option value="week">Tuần này</option><option value="month">Tháng này</option></select>
+            </>}
           </div>
         </div>
         {loading ? <div className="grid gap-3 p-5">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-11 w-full" />)}</div>
           : shown.length === 0 ? <EmptyState icon="calendar"
-              title={review && status === 'pending' ? 'Không còn đơn chờ duyệt' : status || kindFilter || range !== 'all' ? 'Không có đơn khớp bộ lọc' : review ? 'Chưa có đơn nào' : 'Bạn chưa gửi đơn nào'}
-              description={status || kindFilter || range !== 'all' ? undefined : review ? undefined : 'Bấm Xin phép để gửi đơn nghỉ, đến muộn, về sớm hoặc ra ngoài.'}
-              action={status || kindFilter || range !== 'all' ? <Button size="sm" onClick={() => { setStatus(''); setKindFilter(''); setRange('all') }}>Xem tất cả đơn</Button> : undefined} />
+              title={filtered ? 'Không có đơn khớp bộ lọc' : review ? card.none : 'Bạn chưa gửi đơn nào'}
+              description={filtered || review ? undefined : 'Bấm Xin phép để gửi đơn nghỉ, đến muộn, về sớm hoặc ra ngoài.'}
+              action={filtered ? <Button size="sm" onClick={clearFilters}>Bỏ lọc</Button> : review && !detailed ? <Button size="sm" onClick={() => setScope('all')}>Xem tất cả đơn</Button> : undefined} />
           : <>
             <div className="overflow-x-auto max-md:hidden"><table className="w-full border-separate border-spacing-0">
               <thead><tr>{review && <th className={th}>Nhân viên</th>}<th className={th}>Thời gian</th><th className={cx(th, 'text-right')}>Số ngày</th><th className={th}>Lý do</th>{!review && <th className={th}>Người duyệt</th>}<th className={th}>Gửi lúc</th><th className={th}>Trạng thái</th><th className={cx(th, 'w-1')} aria-label="Thao tác" /></tr></thead>

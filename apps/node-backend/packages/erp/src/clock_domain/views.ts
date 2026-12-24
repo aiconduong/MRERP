@@ -151,15 +151,19 @@ export function codeRequired(code: string, from: string): boolean {
 }
 
 const ACTIVE = (a = 'e') => `${a}.employment_status IN ('probation', 'official') AND ${not_admin_sql(a)}`
+const hasBlocked = async (emp: string) => (await db().query("SELECT 1 FROM clock_domain_device WHERE employee_id = $1 AND status = 'blocked' LIMIT 1", [emp])).rows.length > 0
 /** One person's rule: Văn phòng / Remote, and HR's "Chỉ cần wifi" exception (no phone key) while it has not expired.
  *  ADR-0164: a remote day the person confirmed for today counts as Remote for that day; a remote half counts up to vào ca
  *  chiều (morning) or from hết ca sáng (afternoon), so lunch belongs to both halves. */
-async function personRule(emp: string, cfg: Pick<Office, 'am_end' | 'pm_start'>): Promise<{ mode: 'office' | 'remote'; half: 'am' | 'pm' | null; wifiOnly: boolean; until: string | null }> {
-  const r = (await db().query<{ work_mode: string; wifi_only: boolean; until: string | null }>(
-    "SELECT work_mode, wifi_only, to_char(wifi_only_until, 'YYYY-MM-DD') AS until FROM clock_domain_workmode WHERE employee_id = $1", [emp])).rows[0]
+async function personRule(emp: string, cfg: Pick<Office, 'am_end' | 'pm_start'>): Promise<{ mode: 'office' | 'remote'; half: 'am' | 'pm' | null; wifiOnly: boolean; anyPhone: boolean; until: string | null }> {
+  const r = (await db().query<{ work_mode: string; wifi_only: boolean; any_phone: boolean; until: string | null }>(
+    "SELECT work_mode, wifi_only, any_phone, to_char(wifi_only_until, 'YYYY-MM-DD') AS until FROM clock_domain_workmode WHERE employee_id = $1", [emp])).rows[0]
   const { date: today, time } = vnParts(new Date()), part = await remoteOn(emp, today), min = toMin(time.slice(0, 5))
   const away = (p: RemotePart | null) => p === 'all' || (p === 'am' && min < toMin(cfg.pm_start || '13:30')) || (p === 'pm' && min >= toMin(cfg.am_end || '12:00'))
-  return { mode: r?.work_mode === 'remote' || away(part) ? 'remote' : 'office', half: r?.work_mode === 'remote' ? null : remoteHalf(part), wifiOnly: !!r?.wifi_only && (!r.until || r.until >= today), until: r?.wifi_only ? r.until : null }
+  const wifiOnly = !!r?.wifi_only && (!r.until || r.until >= today)
+  // ADR-0188: registers a phone without HR, only while "Chỉ cần wifi" lasts and while HR refused none of their phones.
+  const anyPhone = wifiOnly && !!r?.any_phone && !await hasBlocked(emp)
+  return { mode: r?.work_mode === 'remote' || away(part) ? 'remote' : 'office', half: r?.work_mode === 'remote' ? null : remoteHalf(part), wifiOnly, anyPhone, until: r?.wifi_only ? r.until : null }
 }
 
 async function audit(o: { employee?: string | null; date?: string | null; action: string; json?: unknown; reason?: string; by?: Employee | null }) {
@@ -288,14 +292,14 @@ const TWIN_SQL = `FROM clock_domain_device o JOIN people_domain_employee oe ON o
   WHERE o.look = a.look AND o.employee_id <> a.employee_id AND (o.look_model IS NULL OR a.look_model IS NULL OR o.look_model = a.look_model) ORDER BY o.last_seen DESC LIMIT 1`
 /** Wifi without a key (ADR-0180): only the one browser registered to this person counts, so a second tab, a private tab,
  *  another profile or browser on a colleague's phone is refused. Its first use is compared with everybody's phones. */
-async function wifiDevice(ctx: Ctx, e: Employee): Promise<{ dev: DeviceRow } | { error: string }> {
+async function wifiDevice(ctx: Ctx, e: Employee, anyPhone: boolean): Promise<{ dev: DeviceRow } | { error: string }> {
   const { device: dev, conflict, orphan } = await resolveDevice(ctx, e.uuid, ctx.data?.device_id)
   if (conflict) return { error: 'Máy này đã đăng ký cho người khác. Hãy dùng điện thoại của chính bạn.' }
   if (!dev) return { error: orphan ? 'Trình duyệt không còn nhận ra máy này. Nhờ HR "Đặt lại thiết bị".' : 'Trình duyệt này chưa đăng ký. Hãy mở đúng trình duyệt đã đăng ký, không dùng tab ẩn danh.' }
   if (dev.status === 'pending') return { error: 'Thiết bị đang chờ HR duyệt. Bạn chấm công được sau khi được duyệt.' }
   if (dev.status !== 'approved') return { error: 'Thiết bị này không được phép chấm công. Liên hệ HR.' }
   if (!await saveLook(ctx, dev.id)) return { error: 'Không đọc được thông tin máy. Hãy tải lại trang.' }
-  if (!dev.look_ok) {
+  if (!dev.look_ok && !anyPhone) {
     const twin = (await db().query(`SELECT (SELECT o.id ${TWIN_SQL}) AS id FROM clock_domain_device a WHERE a.id = $1`, [dev.id])).rows[0] as { id: string | null }
     if (twin.id) {
       await db().query("UPDATE clock_domain_device SET status = 'pending', reason = 'Máy giống máy của người khác' WHERE id = $1", [dev.id])
@@ -324,6 +328,8 @@ async function status(ctx: Ctx) {
   const { device, conflict, orphan, owner } = await resolveDevice(ctx, e.uuid, ctx.query.device_id)
   const rule = await personRule(e.uuid, cfg), mode = rule.mode, ip = clientIp(ctx), net = ipAllowed(ip, cfg.ip_prefixes), rev = isReviewer(ctx, e)
   await seen(ip, e.uuid)
+  // ADR-0188: whatever this browser forgot, the page offers "Đăng ký máy này" with no reason to type and nothing to wait for.
+  const free = rule.anyPhone && !conflict && device?.status !== 'approved'
   const approvedRows = (await db().query<{ label: string; has_key: boolean }>("SELECT label, credential_id IS NOT NULL AS has_key FROM clock_domain_device WHERE employee_id = $1 AND status = 'approved' ORDER BY id DESC", [e.uuid])).rows
   const approved = approvedRows.length
   const hasIn = events.some(v => v.type === 'in' && v.status !== 'rejected')
@@ -332,12 +338,12 @@ async function status(ctx: Ctx) {
     employee: { id: e.uuid, name: e.display_name || e.employee_code, code: e.employee_code, work_mode: mode, remote_half: rule.half }, today: now.date, now_local: now.time, events,
     consent: { given: await consentGiven(e.uuid), version: CONSENT_VERSION, text: CONSENT_TEXT },
     device: {
-      status: conflict ? 'conflict' : (device?.status ?? (orphan ? 'lost' : 'none')), label: device?.label ?? null, method: methodOf(device?.label ?? null),
+      status: conflict ? 'conflict' : free ? 'none' : (device?.status ?? (orphan ? 'lost' : 'none')), label: device?.label ?? null, method: methodOf(device?.label ?? null),
       registered_at: device?.first_seen ?? null, passkey_at: device?.passkey_at ?? null, has_passkey: !!device?.credential_id, reason: device?.reason ?? null,
-      employee_has_approved: approved > 0,
+      employee_has_approved: !free && approved > 0,
       // This browser is not the approved phone's one, but the person has an approved phone with a key: offer device/rekey/ "recover".
       can_recover: !conflict && ['none', 'lost', 'pending', 'replaced'].includes(device?.status ?? 'none') && approvedRows.some(d => d.has_key),
-      current_label: device?.status === 'approved' ? null : approvedRows[0]?.label ?? null,
+      current_label: free || device?.status === 'approved' ? null : approvedRows[0]?.label ?? null,
       // HR / CEO see whose phone it is, so they know which one to remove; staff only see "someone else"
       owner: conflict && owner && rev ? (await db().query<{ code: string; name: string }>('SELECT employee_code AS code, display_name AS name FROM people_domain_employee WHERE uuid = $1', [owner])).rows[0] ?? null : null,
     },
@@ -351,12 +357,14 @@ async function status(ctx: Ctx) {
 async function registerDevice(ctx: Ctx) {
   const e = await actor(ctx), u = ua(ctx), cfg = await office(), b = ctx.data ?? {}
   if (!MOBILE_UA.test(u)) return msg(400, 'Hãy đăng ký thiết bị bằng điện thoại cá nhân của bạn.')
-  if ((await personRule(e.uuid, cfg)).wifiOnly) cfg.selfie_required = false // may have no camera
+  const rule = await personRule(e.uuid, cfg)
+  if (rule.wifiOnly) cfg.selfie_required = false // may have no camera
   if (cfg.selfie_required && !await consentGiven(e.uuid)) return msg(403, 'Bạn cần đồng ý thông báo thu thập ảnh trước')
   const deviceId = String(b.device_id ?? '')
   if (!DEVICE_ID_RE.test(deviceId)) return msg(400, 'Thiếu mã thiết bị. Hãy tải lại trang.')
   const { device, conflict, orphan } = await resolveDevice(ctx, e.uuid, deviceId)
   if (conflict) return msg(409, 'Thiết bị này đã được đăng ký cho nhân viên khác. Hãy dùng điện thoại của chính bạn.')
+  if (rule.anyPhone && device?.status !== 'approved') return registerFreely(ctx, e, deviceId)
   if (device && device.status !== 'replaced') return { status: device.status, has_passkey: !!device.credential_id }
   if (orphan) return msg(409, 'Máy này đã đăng ký nhưng trình duyệt không còn nhận ra. Nhờ HR "Đặt lại thiết bị" rồi đăng ký lại.')
   const photo = readPhoto(b.photo)
@@ -367,8 +375,7 @@ async function registerDevice(ctx: Ctx) {
   const reason = String(b.reason ?? '').trim().slice(0, 300)
   if (approvedCount > 0 && reason.length < 5) return msg(400, 'Bạn đã có thiết bị đang dùng. Hãy nhập lý do đổi thiết bị (ví dụ: đổi máy mới).')
   // Security review 18/12/2026: a person with a blocked phone got the next one approved at once; HR decides again.
-  const blocked = (await db().query("SELECT 1 FROM clock_domain_device WHERE employee_id = $1 AND status = 'blocked' LIMIT 1", [e.uuid])).rows.length > 0
-  const st = approvedCount === 0 && !blocked ? 'approved' : 'pending'
+  const st = approvedCount === 0 && !await hasBlocked(e.uuid) ? 'approved' : 'pending'
   const id = (await db().query<{ id: string }>(
     'INSERT INTO clock_domain_device (employee_id, device_id, label, status, fp_hash, reason, photo) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id',
     [e.uuid, deviceId, deviceLabel(u, b.model), st, fpHashOf(b.fp), approvedCount > 0 ? reason : null, photo])).rows[0].id
@@ -376,6 +383,23 @@ async function registerDevice(ctx: Ctx) {
   await saveLook(ctx, id)
   if (st === 'pending') await notifyReviewers(`📱 ${e.display_name} xin đổi thiết bị chấm công`, reason, e.uuid)
   return respond(201, { status: st, has_passkey: false })
+}
+
+/** ADR-0188: this browser becomes the person's phone at once; the earlier one stops counting, an open request is withdrawn. */
+async function registerFreely(ctx: Ctx, e: Employee, deviceId: string) {
+  const b = ctx.data ?? {}, label = deviceLabel(ua(ctx), b.model)
+  const id = await atomic(async () => {
+    await db().query("DELETE FROM clock_domain_device WHERE employee_id = $1 AND status = 'pending'", [e.uuid])
+    await db().query("UPDATE clock_domain_device SET status = 'replaced' WHERE employee_id = $1 AND status = 'approved'", [e.uuid])
+    await db().query("UPDATE clock_domain_device SET device_id = 'replaced-' || id, token_hash = NULL WHERE employee_id = $1 AND device_id = $2", [e.uuid, deviceId])
+    return (await db().query<{ id: string }>(
+      "INSERT INTO clock_domain_device (employee_id, device_id, label, status, fp_hash, look_ok) VALUES ($1,$2,$3,'approved',$4,true) RETURNING id",
+      [e.uuid, deviceId, label, fpHashOf(b.fp)])).rows[0].id
+  })
+  await issueDeviceCookie(ctx, id)
+  await saveLook(ctx, id)
+  await audit({ employee: e.uuid, action: 'device_auto_approved', json: { device: label }, by: e })
+  return respond(201, { status: 'approved', has_passkey: false })
 }
 
 async function passkeyOptions(ctx: Ctx) {
@@ -516,7 +540,7 @@ async function punch(ctx: Ctx) {
   let dev: DeviceRow | null = null, photo: Buffer | null = null, fpNow: string | null = null
   const flags = await dayFlags(e.uuid, b.type, mode)
   if (rule.wifiOnly && !cfg.quick_mode) {
-    const w = await wifiDevice(ctx, e)
+    const w = await wifiDevice(ctx, e, rule.anyPhone)
     if ('error' in w) return msg(403, w.error)
     dev = w.dev
     flags.push('wifi_only')
@@ -709,6 +733,44 @@ async function deviceDecide(ctx: Ctx) {
   return { ok: true }
 }
 
+/** "Team hôm nay" (user, 24/12/2026): everybody sees who of their own Teams (second Team included, ADR-0168) works or is off
+ *  today. Nothing else leaves the server: no reason, no late / early request, no clock time. */
+async function teamToday(ctx: Ctx) {
+  const me = await get_actor_employee(ctx.user), { date } = vnParts(new Date()), cfg = await office()
+  const teams = (await db().query<{ id: string; name: string }>(
+    `SELECT uuid AS id, name FROM people_domain_team WHERE uuid IN (SELECT team_id FROM people_domain_employee WHERE uuid = $1
+       UNION SELECT team_id FROM people_domain_extrateam WHERE employee_id = $1 UNION SELECT team_id FROM people_domain_teamleadership WHERE leader_id = $1) ORDER BY name`, [me.uuid])).rows
+  if (!teams.length) return { date, teams, people: [] }
+  const emps = (await db().query<{ uuid: string; name: string; code: string; status: string; work_mode: string | null; team_ids: string[] }>(
+    `SELECT e.uuid, COALESCE(NULLIF(e.display_name, ''), e.employee_code) AS name, e.employee_code AS code, e.employment_status AS status, w.work_mode,
+       ARRAY(SELECT x::text FROM unnest(ARRAY[e.team_id] || ARRAY(SELECT team_id FROM people_domain_extrateam WHERE employee_id = e.uuid)) x WHERE x = ANY($1::uuid[])) AS team_ids
+     FROM people_domain_employee e LEFT JOIN clock_domain_workmode w ON w.employee_id = e.uuid
+     WHERE ${ACTIVE()} AND (e.team_id = ANY($1::uuid[]) OR EXISTS (SELECT 1 FROM people_domain_extrateam x WHERE x.employee_id = e.uuid AND x.team_id = ANY($1::uuid[])))`, [teams.map(x => x.id)])).rows
+    .filter(e => codeRequired(e.code, cfg.required_from_code)).sort((x, y) => cmpCode(x.code, y.code))
+  const ids = emps.map(e => e.uuid)
+  const came = new Set((await db().query<{ id: string }>(
+    `SELECT employee_id AS id FROM clock_domain_event WHERE local_date = $1 AND employee_id = ANY($2::uuid[]) AND type = 'in' AND status <> 'rejected'
+     UNION SELECT employee_id FROM leave_domain_attendancerecord WHERE date = $1 AND employee_id = ANY($2::uuid[]) AND jsonb_path_exists(data::jsonb, '$.punches[*] ? (@ != null && @ != "")')`, [date, ids])).rows.map(r => r.id))
+  const leaves = new Map<string, Set<'am' | 'pm'>>()
+  for (const l of (await db().query<{ id: string; pm_only: boolean; am_only: boolean }>(
+    `SELECT requester_id AS id, start_date = $1 AND start_period = 'pm' AS pm_only, end_date = $1 AND end_period = 'am' AS am_only FROM leave_domain_leaverequest
+     WHERE status = 'approved' AND kind = 'leave' AND start_date <= $1 AND end_date >= $1 AND requester_id = ANY($2::uuid[])`, [date, ids])).rows) {
+    const parts = leaves.get(l.id) ?? new Set(); leaves.set(l.id, parts)
+    if (!l.pm_only) parts.add('am')
+    if (!l.am_only) parts.add('pm')
+  }
+  const remote = await remoteDays(ids, date, date), wd = new Date(`${date}T00:00:00Z`).getUTCDay(), cdays = await loadCompanyDays(date, date)
+  const closed = wd === 0 || (await db().query('SELECT 1 FROM leave_domain_publicholiday WHERE is_active AND date = $1', [date])).rows.length > 0
+  return {
+    date, teams,
+    people: emps.map(e => {
+      const parts = leaves.get(e.uuid), here = came.has(e.uuid)
+      // off: the whole day, one half, or 'day' = nobody is expected (Sunday, holiday, company day)
+      const off = parts?.size ? (parts.size === 2 ? 'all' : [...parts][0]) : !here && (closed || companyEffect(cdays, date, wd, e.status, e.uuid)) ? 'day' : null
+      return { id: e.uuid, name: e.name, code: e.code, team_ids: e.team_ids, me: e.uuid === me.uuid, state: off ? 'off' : here ? 'in' : 'wait', off, remote: off ? false : e.work_mode === 'remote' || remote.has(`${e.uuid}|${date}`) }
+    }),
+  }
+}
 /** "Hôm nay": one row per required employee (HR/CEO: everyone; Leader: own Teams, read-only). */
 async function today(ctx: Ctx) {
   const me = await get_actor_employee(ctx.user)
@@ -1421,6 +1483,7 @@ export const views: [string, ViewDef][] = [
   ['devices/<int:id>/', defineView({ put: deviceDecide, delete: deviceRemove })],
   ['devices/<int:id>/photo/', defineView({ get: devicePhoto })],
   ['today/', defineView({ get: today })],
+  ['team-today/', defineView({ get: teamToday })],
   ['people/', defineView({ get: peopleList })],
   ['people/<uuid:id>/mode/', defineView({ put: peopleMode })],
   ['people/<uuid:id>/reset-devices/', defineView({ put: peopleReset })],

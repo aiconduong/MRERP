@@ -237,7 +237,7 @@ export class Configuration {
       const item = Object.prototype.hasOwnProperty.call(this.pending, nonce) ? this.pending[nonce] : null
       delete this.pending[nonce]
       if (!item || item.actor !== actor || item.source !== source || item.expires <= clock.monotonic()) throw new ShopeeError('revision')
-      if ((this.rotated[actor] ?? 0) > clock.monotonic() - 60) throw new ShopeeError('rate_limited', 60)
+      if ((this.rotated[actor] ?? -Infinity) > clock.monotonic() - 60) throw new ShopeeError('rate_limited', 60)
       if (item.revision !== this.state(source).revision) throw new ShopeeError('revision')
       let record: SourceRecord
       try {
@@ -274,7 +274,7 @@ export class Configuration {
   async restore(actor: string, source: string) {
     if (!this.lock.try_acquire()) throw new ShopeeError('rate_limited', 60)
     try {
-      if ((this.rotated[actor] ?? 0) > clock.monotonic() - 60) throw new ShopeeError('rate_limited', 60)
+      if ((this.rotated[actor] ?? -Infinity) > clock.monotonic() - 60) throw new ShopeeError('rate_limited', 60)
       const previous = read_previous(source), current = read_record(source)
       if (!previous) throw new ShopeeError('not_configured')
       this.rotated[actor] = clock.monotonic()

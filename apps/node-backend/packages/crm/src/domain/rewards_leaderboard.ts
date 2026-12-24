@@ -79,7 +79,7 @@ export async function ranking(params: Record<string, any>, ctx: any): Promise<Re
   const source = values.report_source, mode = values.sort
   const people = await ranking_people(start, source, ctx)
   const P = 50
-  const scored = people.map(row => {
+  const scored = people.map((row): Record<string, any> & { rank: number | null; _score: Frac | null } => {
     const sales = row.sales !== null ? PyDecimal.of(String(row.sales)) : null
     const cost = row.ad_cost !== null ? PyDecimal.of(String(row.ad_cost)) : null
     const valid = sales !== null && cost !== null && cost.gt(0)
@@ -94,7 +94,7 @@ export async function ranking(params: Record<string, any>, ctx: any): Promise<Re
     const an = a._score === null, bn = b._score === null
     if (an !== bn) return an ? 1 : -1
     if (!an) {
-      const c = mode === 'ratio' ? (a._score as Frac).cmp(b._score) : (b._score as Frac).cmp(a._score)
+      const c = mode === 'ratio' ? (a._score as Frac).cmp(b._score as Frac) : (b._score as Frac).cmp(a._score as Frac)
       if (c) return c
     }
     return strCmp(a.employee_code, b.employee_code) || strCmp(a.employee_uuid, b.employee_uuid)

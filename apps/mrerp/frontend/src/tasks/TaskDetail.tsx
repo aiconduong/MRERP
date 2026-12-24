@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
-import type { Goal, Task } from '../types'
+import type { Goal, WorkTask as Task } from '../types'
 import { formatDateTime, localInputDate, matchesGoal } from './task-utils'
 import { cx } from '../ui/tw'
 import { Badge, Button, buttonClass, control, Notice, surface } from '../ui/kit'
