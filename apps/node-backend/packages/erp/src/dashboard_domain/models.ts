@@ -14,13 +14,14 @@ export const Notification_Kind = {
   approval: 'Yêu cầu',
   report: 'Báo cáo',
   feedback: 'Góp ý',
+  chat: 'Tin nhắn',
 } as const
 export type NotificationKindValue = keyof typeof Notification_Kind
 
 /** Notification.Kind.FEED etc. (attribute access in Python). */
 export const Kind = {
   FEED: 'feed', TASK: 'task', GOAL: 'goal', LEAVE: 'leave', ACCOUNT: 'account', RECRUITMENT: 'recruitment',
-  PERFORMANCE: 'performance', DOCUMENT: 'document', RECOGNITION: 'recognition', APPROVAL: 'approval', FEEDBACK: 'feedback',
+  PERFORMANCE: 'performance', DOCUMENT: 'document', RECOGNITION: 'recognition', APPROVAL: 'approval', FEEDBACK: 'feedback', CHAT: 'chat',
 } as const
 
 export interface Notification {

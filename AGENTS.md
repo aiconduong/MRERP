@@ -253,3 +253,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 24/12/2026:** [ADR-0190](docs/decisions/0190-feedback-handler-cannot-close.md): Góp ý — người xử lý "Báo xong" thì góp ý Chờ nghiệm thu; người duyệt "Duyệt hoàn thành" mới là Đã xong; người duyệt không đóng góp ý chưa làm xong.
 
 **Cập nhật được duyệt 24/12/2026:** [ADR-0191](docs/decisions/0191-number-filters-and-team-today.md): ô số trên màn Nghỉ phép và Nhân sự chính là bộ lọc (số luôn bằng số dòng hiện ra); tab "Team hôm nay" cho mọi nhân sự xem ai đi làm, ai nghỉ trong Team mình, không hiện lý do nghỉ và giờ chấm.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0194](docs/decisions/0194-chat-in-erp.md): menu Làm việc có "Tin nhắn" (tin riêng, nhóm tự tạo, nhóm Team và Toàn công ty đi theo ERP); chỉ thành viên đọc được, CEO và Admin không đọc tin người khác; chữ giữ mãi, tệp 12 tháng; thu hồi trong 15 phút.
