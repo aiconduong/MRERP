@@ -1,4 +1,4 @@
-// ADR-0195 / ADR-0196: request kinds, routes and limits by creator, already paid, the chosen signer, hr_pay and funds.
+// ADR-0195 / ADR-0196 / ADR-0198: request kinds, routes and limits by creator, already paid, the chosen signer, hr_pay and funds.
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,6 +10,7 @@ import { register } from './urls.js'
 
 const BASE = '/api/v1/approvals'
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)])
+const TEA = '7ea00000-0000-4000-8000-000000000001' // Quỹ trà sữa, seeded by the schema
 const png = (name = 'bill.png') => ({ name, data: PNG, type: 'image/png' })
 
 function multipart(fields: Record<string, unknown>, files: { name: string; data: Buffer; type: string }[] = []) {
@@ -26,7 +27,7 @@ function multipart(fields: Record<string, unknown>, files: { name: string; data:
 
 describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
   let t: TestApp, media: string, alpha: string, bo: string, noLead: string
-  let hrFund: string, bossFund: string, staffFund: string
+  let hrFund: string, bossFund: string, staffFund: string, matFund: string, otherFund: string
   const uid: Record<string, number> = {}, emp: Record<string, string> = {}
 
   const as_ = (who: string) => t.client.login(uid[who])
@@ -43,15 +44,18 @@ describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
     }
     return t.client.post(`${BASE}/requests/${uuid}/decide/`, { decision, note, ...extra })
   }
-  const DECIDER: Record<string, string> = { leader: 'leader', hr_check: 'hr_buyer', boss: 'boss', hr_pay: 'hr_buyer' }
+  const DECIDER: Record<string, string> = { leader: 'leader', hr_check: 'hr_buyer', boss: 'boss' }
+  /** ADR-0198: what this creator has to send for this kind. */
+  const chosenFund = (who: string, kind: string) => (who === 'boss' || (kind === 'buy_other' && who.startsWith('hr_')) ? { fund_uuid: otherFund } : {})
   /** Approves a purchase to its end and returns the steps somebody really decided. */
   const walk = async (first: any): Promise<string[]> => {
     const steps: string[] = []
     let item = first
     while (item.status === 'in_review') {
       steps.push(item.step_key)
-      const pay = item.step_key === 'hr_pay'
-      const res = await decide(DECIDER[item.step_key], item.uuid, 'approve', '', pay ? { paid_amount: item.amount, fund_uuid: hrFund } : {}, pay ? [png()] : [])
+      const pays = item.step_key === 'hr_pay', picks = item.kind === 'buy_other' && item.step_key === 'hr_check'
+      const who = pays ? Object.keys(emp).find(k => emp[k] === item.actors[0].uuid)! : DECIDER[item.step_key]
+      const res = await decide(who, item.uuid, 'approve', '', pays ? { paid_amount: item.amount } : picks ? { fund_uuid: otherFund } : {}, pays ? [png()] : [])
       if (res.status !== 200) throw new Error(`${item.kind} ${item.step_key}: ${res.text}`)
       item = res.json
     }
@@ -87,6 +91,8 @@ describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
     await make('staff', 'NV01', { team: alpha })
     await make('nolead_staff', 'NV02', { team: noLead })
     await make('other', 'NV03', { team: bo })
+    await make('keeper_m', 'GQ01', { team: bo }) // keep a fund, hold no position
+    await make('keeper_o', 'GQ02', { team: bo })
     await makeLeader(t.db, alpha, emp.leader)
 
     for (const [who, pos] of [['boss', 'director'], ['hr_buyer', 'hr_buyer']] as const) {
@@ -96,14 +102,16 @@ describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
         [pos, emp[who]],
       )
     }
-    const mkFund = async (name: string, keeperId: string, amount: number) => (await t.db.query<{ uuid: string }>(
-      `INSERT INTO rewards_domain_fund (uuid, created_at, updated_at, name, amount, note, photo, keeper_id, status)
-       VALUES (gen_random_uuid(), now(), now(), $1, $2, '', 'gift', $3, 'active') RETURNING uuid`,
-      [name, amount, keeperId],
+    const mkFund = async (name: string, keeperId: string, amount: number, role = '') => (await t.db.query<{ uuid: string }>(
+      `INSERT INTO rewards_domain_fund (uuid, created_at, updated_at, name, amount, note, photo, keeper_id, status, role)
+       VALUES (gen_random_uuid(), now(), now(), $1, $2, '', 'gift', $3, 'active', $4) RETURNING uuid`,
+      [name, amount, keeperId, role],
     )).rows[0].uuid
-    hrFund = await mkFund('Quỹ HCNS', emp.hr_buyer, 100_000_000)
-    bossFund = await mkFund('Quỹ Sếp', emp.boss, 10_000_000)
+    hrFund = await mkFund('Quỹ HCNS', emp.hr_buyer, 100_000_000, 'admin')
+    bossFund = await mkFund('Quỹ Sếp', emp.boss, 10_000_000, 'root')
     staffFund = await mkFund('Quỹ nhân viên', emp.staff, 300_000)
+    matFund = await mkFund('Quỹ nguyên liệu', emp.keeper_m, 100_000_000, 'material')
+    otherFund = await mkFund('Quỹ khác', emp.keeper_o, 100_000_000)
   })
 
   afterEach(() => {
@@ -146,7 +154,7 @@ describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
   ]
   it.each(['staff', 'leader', 'hr_title', 'boss', 'nolead_staff', 'ceo'])('routes every purchase of %s by kind and amount', async who => {
     for (const [, kind, amount, steps] of ROUTES.filter(x => x[0] === who)) {
-      const made = await create(who, { kind, amount }, [])
+      const made = await create(who, { kind, amount, ...chosenFund(who, kind) }, [])
       expect(made.status, `${kind} ${amount}: ${made.text}`).toBe(201)
       expect(await walk(made.json), `${who} ${kind} ${amount}`).toEqual(steps)
     }
@@ -154,7 +162,7 @@ describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
 
   it('says why a step was skipped, and refuses everyone who is not the approver of the step', async () => {
     const skips = async (who: string, kind: string, amount: number) =>
-      (await create(who, { kind, amount }, [])).json.decisions.filter((d: any) => d.action === 'skip').map((d: any) => d.note)
+      (await create(who, { kind, amount, ...chosenFund(who, kind) }, [])).json.decisions.filter((d: any) => d.action === 'skip').map((d: any) => d.note)
     expect(await skips('boss', 'buy_other', 100_000)).toEqual(['Sếp duyệt tự tạo.', 'Sếp duyệt tự tạo.', 'Sếp duyệt tự tạo.'])
     expect(await skips('hr_title', 'buy_other', 100_000)).toEqual(['HCNS tạo, không qua bước này.', 'HCNS tạo, không qua bước này.'])
     expect(await skips('leader', 'buy_material', 100_000)).toEqual(['Người tạo là Leader của Team.', 'Trong hạn mức.'])
@@ -195,7 +203,7 @@ describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
     // Not paid yet: no file needed, a day in the past is refused, each kind keeps its own last label.
     const plain = await create('staff', { kind: 'buy_material', amount: 200_000, already_paid: 'false' }, [])
     expect(plain.json.already_paid).toBe(false)
-    expect(plain.json.step_labels.at(-1)).toBe('HCNS chuyển khoản, up bill')
+    expect(plain.json.step_labels.at(-1)).toBe('Người giữ quỹ chuyển khoản, up bill')
     expect((await create('staff', { kind: 'buy_device', amount: 200_000 }, [])).json.step_labels.at(-1)).toBe('HCNS mua, up bill')
     expect((await create('staff', { kind: 'buy_material', amount: 200_000, due_date: day(-1) }, [])).status).toBe(400)
   })
@@ -253,7 +261,7 @@ describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
     expect(staff.creatable).toContain('advance')
     expect(staff.routes.buy_other.map((x: any) => x.key)).toEqual(['leader', 'hr_check', 'boss', 'hr_pay'])
     expect((await options('leader')).limits).toMatchObject({ buy_material: M, buy_device: M, buy_other: M })
-    const hr = await options('hr_title') // keeps no fund: it is chosen at hr_pay now
+    const hr = await options('hr_title') // keeps no fund
     expect(hr.limits).toEqual({ buy_material: 0, buy_device: 0, buy_admin: H, buy_other: 0 })
     expect(hr.creatable).toContain('buy_admin')
     const boss = await options('boss')
@@ -277,7 +285,7 @@ describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
     expect(r.json.step_key).toBe('boss')
     expect((await decide('hr_buyer', r.json.uuid, 'approve')).status).toBe(403)
     expect((await decide('boss', r.json.uuid, 'approve')).json.step_key).toBe('hr_pay')
-    const done = await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 600_000, fund_uuid: hrFund }, [png()])
+    const done = await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 600_000 }, [png()])
     expect(done.status).toBe(200)
     expect(done.json.status).toBe('approved')
   })
@@ -292,17 +300,19 @@ describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
     expect((await create('staff', { kind: 'buy_material', amount: 500_000 })).status).toBe(201)
 
     await t.db.query("DELETE FROM approval_domain_approvalposition WHERE position = 'hr_buyer'")
-    expect((await create('staff', { kind: 'buy_material', amount: 500_000 })).status).toBe(400)
+    expect((await create('staff', { kind: 'buy_device', amount: 500_000 })).status).toBe(400)
+    expect((await create('staff', { kind: 'buy_other', amount: 500_000 })).status).toBe(400) // hr_check
+    expect((await create('staff', { kind: 'buy_material', amount: 500_000 })).status).toBe(201) // paid by the keeper of the fund
   })
 
   it('validates hr_pay bill, paid_amount, and optimistic version conflict', async () => {
     const r = await create('leader', { kind: 'buy_material', amount: 500_000 })
     const v = r.json.version
-    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 500_000, fund_uuid: hrFund })).status).toBe(400) // missing bill
-    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { fund_uuid: hrFund }, [png()])).status).toBe(400) // missing paid_amount
-    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 500_001, fund_uuid: hrFund }, [png()])).status).toBe(400) // exceeds approved
-    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 450_000, fund_uuid: hrFund, expected_version: v }, [png()])).status).toBe(200)
-    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 450_000, fund_uuid: hrFund, expected_version: v }, [png()])).status).toBe(409)
+    expect((await decide('keeper_m', r.json.uuid, 'approve', '', { paid_amount: 500_000 })).status).toBe(400) // missing bill
+    expect((await decide('keeper_m', r.json.uuid, 'approve', '', {}, [png()])).status).toBe(400) // missing paid_amount
+    expect((await decide('keeper_m', r.json.uuid, 'approve', '', { paid_amount: 500_001 }, [png()])).status).toBe(400) // exceeds approved
+    expect((await decide('keeper_m', r.json.uuid, 'approve', '', { paid_amount: 450_000, expected_version: v }, [png()])).status).toBe(200)
+    expect((await decide('keeper_m', r.json.uuid, 'approve', '', { paid_amount: 450_000, expected_version: v }, [png()])).status).toBe(409)
   })
 
   it('supports return (reject) + resubmit at every step, and refuse with required reason except hr_pay', async () => {
@@ -323,8 +333,8 @@ describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
     await decide('boss', r.json.uuid, 'approve')
 
     // hr_pay cannot refuse (AC 12), but can return
-    expect((await decide('hr_buyer', r.json.uuid, 'refuse', 'Không chi')).status).toBe(400)
-    await decide('hr_buyer', r.json.uuid, 'reject', 'Sai STK')
+    expect((await decide('keeper_m', r.json.uuid, 'refuse', 'Không chi')).status).toBe(400)
+    await decide('keeper_m', r.json.uuid, 'reject', 'Sai STK')
     await as_('staff')
     const res3 = await t.client.post(`${BASE}/requests/${r.json.uuid}/resubmit/`, ...multipart({ note: 'Đã sửa STK' }))
     expect(res3.json.step_key).toBe('hr_pay')
@@ -370,10 +380,10 @@ describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
     const other = await create('staff', { kind: 'buy_other', amount: 500_000 }, [])
     await decide('leader', other.json.uuid, 'approve')
     expect(await told(other.json.uuid)).toEqual([])
-    await decide('hr_buyer', other.json.uuid, 'approve')
+    await decide('hr_buyer', other.json.uuid, 'approve', '', { fund_uuid: otherFund })
     expect((await told(other.json.uuid)).map(x => x.code)).toEqual(['KT01', 'SEP01'])
     // Created by Sếp duyệt: only Kế toán BackOffice. Approved by Sếp duyệt: nobody.
-    expect((await told((await create('boss', { kind: 'buy_device', amount: 9_000_000 }, [])).json.uuid)).map(x => x.code)).toEqual(['KT01'])
+    expect((await told((await create('boss', { kind: 'buy_device', amount: 9_000_000, fund_uuid: otherFund }, [])).json.uuid)).map(x => x.code)).toEqual(['KT01'])
     const big = await create('leader', { kind: 'buy_material', amount: 2_000_000 }, [])
     await decide('boss', big.json.uuid, 'approve')
     expect(await told(big.json.uuid)).toEqual([])
@@ -384,67 +394,212 @@ describe('Request kinds and limits (ADR-0195 / ADR-0196)', () => {
     }
   })
 
-  it('deducts fund on hr_pay (never below 0, ADR-0197), also for buy_admin, and transfers between funds on advance', async () => {
-    const bal = async (id: string) => Number((await t.db.query('SELECT amount FROM rewards_domain_fund WHERE uuid = $1', [id])).rows[0].amount)
-    const entries = async (id: string) => (await t.db.query<{ kind: string; delta: string; note: string }>(
-      'SELECT kind, delta, note FROM rewards_domain_fundentry WHERE fund_id = $1 ORDER BY id DESC', [id])).rows
+  // ---------------------------------------------------------------- ADR-0198: one fund per kind, paid by its keeper
+  const bal = async (id: string) => Number((await t.db.query('SELECT amount FROM rewards_domain_fund WHERE uuid = $1', [id])).rows[0].amount)
+  const entries = async (id: string) => (await t.db.query<{ kind: string; delta: string; note: string }>(
+    'SELECT kind, delta, note FROM rewards_domain_fundentry WHERE fund_id = $1 ORDER BY id DESC', [id])).rows
+  const fundOf = async (uuid: string) => (await t.db.query('SELECT fund_id FROM approval_domain_officialrequest WHERE uuid = $1', [uuid])).rows[0].fund_id
+  const get = async (who: string, uuid: string) => { await as_(who); return t.client.get(`${BASE}/requests/${uuid}/`) }
+  const setFund = (id: string, sql: string) => t.db.query(`UPDATE rewards_domain_fund SET ${sql} WHERE uuid = $1`, [id])
+  const pay = (who: string, uuid: string, paid_amount: number, extra: Record<string, unknown> = {}) => decide(who, uuid, 'approve', '', { paid_amount, ...extra }, [png()])
 
-    // 1. hr_pay deducts paid_amount ; one đồng short -> 400 and nothing changes (ADR-0197)
+  it('takes each purchase from its own fund and lets only that payer pay', async () => {
+    const all = { material: matFund, admin: hrFund, root: bossFund, other: otherFund }
+    // Creator, kind, fund sent at creation, fund_id right after creation, fund paid from, payer.
+    const rows: [string, string, string | null, string | null, string, string][] = [
+      ['staff', 'buy_material', null, matFund, matFund, 'keeper_m'],
+      ['leader', 'buy_material', null, matFund, matFund, 'keeper_m'],
+      ['hr_title', 'buy_material', null, matFund, matFund, 'keeper_m'],
+      ['hr_title', 'buy_admin', null, hrFund, hrFund, 'hr_buyer'],
+      ['staff', 'buy_device', null, bossFund, bossFund, 'hr_buyer'],
+      ['hr_title', 'buy_device', null, bossFund, bossFund, 'hr_buyer'],
+      ['staff', 'buy_other', null, null, otherFund, 'keeper_o'],
+      ['leader', 'buy_other', null, null, otherFund, 'keeper_o'],
+      ['hr_title', 'buy_other', otherFund, otherFund, otherFund, 'keeper_o'],
+      ['boss', 'buy_material', otherFund, otherFund, otherFund, 'keeper_o'],
+      ['boss', 'buy_admin', matFund, matFund, matFund, 'keeper_m'],
+      ['boss', 'buy_device', matFund, matFund, matFund, 'keeper_m'],
+      ['boss', 'buy_other', bossFund, bossFund, bossFund, 'boss'],
+    ]
+    for (const [who, kind, sent, atCreate, paidFrom, payer] of rows) {
+      const label = `${who} ${kind}`
+      const made = await create(who, { kind, amount: 100_000, ...(sent ? { fund_uuid: sent } : {}) }, [])
+      expect(made.status, `${label}: ${made.text}`).toBe(201)
+      expect(await fundOf(made.json.uuid), label).toBe(atCreate)
+      let item = made.json
+      while (item.step_key !== 'hr_pay') {
+        const step = await decide(DECIDER[item.step_key], item.uuid, 'approve', '', item.kind === 'buy_other' && item.step_key === 'hr_check' ? { fund_uuid: otherFund } : {})
+        expect(step.status, `${label} ${item.step_key}: ${step.text}`).toBe(200); item = step.json
+      }
+      expect(item.actors.map((a: any) => a.uuid), label).toEqual([emp[payer]])
+      for (const not of ['keeper_m', 'keeper_o', 'hr_buyer', 'boss', 'other', 'ceo'].filter(x => x !== payer)) {
+        expect([403, 404], `${label} by ${not}`).toContain((await pay(not, item.uuid, 90_000)).status)
+      }
+      const before = Object.fromEntries(await Promise.all(Object.values(all).map(async f => [f, await bal(f)])))
+      const done = await pay(payer, item.uuid, 90_000)
+      expect(done.json.status, `${label}: ${done.text}`).toBe('approved')
+      for (const f of Object.values(all)) expect(await bal(f) - before[f], `${label} ${f === paidFrom}`).toBe(f === paidFrom ? -90_000 : 0)
+    }
+  }, 60_000)
+
+  it('refuses to create a purchase whose fund is not ready, and only that kind', async () => {
+    const TEXT = { material: 'Chưa có quỹ nguyên liệu dùng được. Báo Sếp duyệt.', admin: 'Chưa có quỹ hành chính dùng được. Báo Sếp duyệt.', root: 'Chưa có quỹ gốc dùng được. Báo Sếp duyệt.' }
+    const KINDS = { buy_material: ['material', matFund], buy_admin: ['admin', hrFund], buy_device: ['root', bossFund] } as const
+    const check = async (broken: string, why: string) => {
+      await as_('hr_title')
+      const opts = (await t.client.get(`${BASE}/form-options/`)).json
+      for (const [kind, [role]] of Object.entries(KINDS)) {
+        const r = await create('hr_title', { kind, amount: 100_000 }, [])
+        const bad = kind === broken
+        expect(r.status, `${why}: ${kind} ${r.text}`).toBe(bad ? 400 : 201)
+        if (bad) expect(r.json.errors.route, why).toEqual([TEXT[role]])
+        expect(opts.missing_by_kind[kind], `${why}: ${kind}`).toEqual(bad ? [TEXT[role]] : [])
+      }
+      expect(opts.missing_by_kind.buy_other).toEqual([])
+      expect((await create('staff', { kind: 'buy_other', amount: 100_000 }, [])).status, why).toBe(201)
+    }
+    for (const [kind, [role, fund]] of Object.entries(KINDS)) {
+      await setFund(fund, "role = ''"); await check(kind, 'no fund with the role'); await setFund(fund, `role = '${role}'`)
+      await setFund(fund, "status = 'paused'"); await check(kind, 'paused'); await setFund(fund, "status = 'active'")
+    }
+    const keeper = async (fund: string, who: string | null) => t.db.query('UPDATE rewards_domain_fund SET keeper_id = $2 WHERE uuid = $1', [fund, who && emp[who]])
+    await keeper(matFund, null); await check('buy_material', 'no keeper'); await keeper(matFund, 'keeper_m')
+    await t.db.query('UPDATE auth_user SET is_active = false WHERE id = $1', [uid.keeper_m]); await check('buy_material', 'keeper locked')
+    await t.db.query('UPDATE auth_user SET is_active = true WHERE id = $1', [uid.keeper_m])
+    await keeper(bossFund, null); await check('', 'the root fund needs no keeper')
+  }, 60_000)
+
+  it('lets only the right people choose a fund, from the right funds, without telling them the money left', async () => {
+    const names = (list: any[]) => list.map(f => f.name).sort()
+    const options = async (who: string) => { await as_(who); return (await t.client.get(`${BASE}/form-options/`)).json.create_fund_choices }
+    for (const who of ['staff', 'leader', 'ceo']) expect(await options(who), who).toEqual({})
+    const hr = await options('hr_title')
+    expect(Object.keys(hr)).toEqual(['buy_other'])
+    expect(names(hr.buy_other)).toEqual(['Quỹ HCNS', 'Quỹ khác', 'Quỹ nguyên liệu', 'Quỹ nhân viên'])
+    expect(hr.buy_other.find((f: any) => f.uuid === otherFund)).toEqual({ uuid: otherFund, name: 'Quỹ khác', amount: 100_000_000 }) // HCNS of BackOffice sees funds
+    const boss = await options('boss')
+    expect(Object.keys(boss).sort()).toEqual(['buy_admin', 'buy_device', 'buy_material', 'buy_other'])
+    expect(names(boss.buy_device)).toContain('Quỹ Sếp')
+
+    // At creation: not where the fund is fixed or chosen later; required and checked where the creator chooses.
+    const made = (who: string, kind: string, fund_uuid?: string) => create(who, { kind, amount: 100_000, ...(fund_uuid ? { fund_uuid } : {}) }, []).then(r => r.status)
+    for (const [who, kind] of [['staff', 'buy_material'], ['staff', 'buy_other'], ['leader', 'buy_device'], ['hr_title', 'buy_admin']]) expect(await made(who, kind, otherFund), `${who} ${kind}`).toBe(400)
+    for (const [who, kind] of [['hr_title', 'buy_other'], ['boss', 'buy_material'], ['boss', 'buy_device']]) expect(await made(who, kind), `${who} ${kind}`).toBe(400)
+    expect(await made('hr_title', 'buy_other', bossFund), 'HCNS and the root fund').toBe(400)
+    expect(await made('boss', 'buy_other', bossFund), 'Sếp duyệt and the root fund').toBe(201)
+
+    // At hr_check. The HCNS buyer here is outside the people who see funds: only the money of the fund they keep.
+    await t.db.query("UPDATE people_domain_employee SET job_title = '' WHERE uuid = $1", [emp.hr_buyer])
+    const r = await create('staff', { kind: 'buy_other', amount: 600_000 }, [])
+    expect((await decide('leader', r.json.uuid, 'approve', '', { fund_uuid: otherFund })).status, 'not the Leader').toBe(400)
+    await decide('leader', r.json.uuid, 'approve')
+    expect((await get('staff', r.json.uuid)).json.fund_choices).toBeUndefined()
+    const choices = (await get('hr_buyer', r.json.uuid)).json.fund_choices
+    expect(names(choices)).toEqual(['Quỹ HCNS', 'Quỹ khác', 'Quỹ nguyên liệu', 'Quỹ nhân viên'])
+    for (const f of choices) expect(f.amount, f.name).toBe(f.uuid === hrFund ? 100_000_000 : null)
+    await setFund(staffFund, "status = 'closed'")
+    for (const fund_uuid of [undefined, bossFund, staffFund, '00000000-0000-4000-8000-000000000000']) {
+      expect((await decide('hr_buyer', r.json.uuid, 'approve', '', fund_uuid ? { fund_uuid } : {})).status, String(fund_uuid)).toBe(400)
+    }
+    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { fund_uuid: matFund })).json).toMatchObject({ step_key: 'boss', fund: { uuid: matFund } })
+  })
+
+  it('chooses the fund of Khoản khác again when hr_check decides again', async () => {
+    const r = await create('staff', { kind: 'buy_other', amount: 100_000 }, [])
+    await decide('leader', r.json.uuid, 'approve')
+    await decide('hr_buyer', r.json.uuid, 'reject', 'Thiếu ảnh')
+    expect(await fundOf(r.json.uuid)).toBeNull()
+    await t.db.query('UPDATE approval_domain_officialrequest SET fund_id = $2 WHERE uuid = $1', [r.json.uuid, matFund]) // an earlier choice
+    await as_('staff')
+    expect((await t.client.post(`${BASE}/requests/${r.json.uuid}/resubmit/`, ...multipart({ note: 'Đã bổ sung' }))).json.step_key).toBe('hr_check')
+    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { fund_uuid: otherFund })).json.fund.uuid).toBe(otherFund)
+  })
+
+  it('pays only from the fund of the request: never another, never below 0, once', async () => {
     const r = await create('leader', { kind: 'buy_material', amount: 500_000, content: 'Mua domain' })
-    expect(r.status).toBe(201)
-    // fund_choices only visible to active decider at hr_pay (not leader)
-    await as_('leader')
-    expect((await t.client.get(`${BASE}/requests/${r.json.uuid}/`)).json.fund_choices).toBeUndefined()
-    await as_('hr_buyer')
-    expect((await t.client.get(`${BASE}/requests/${r.json.uuid}/`)).json.fund_choices).toHaveLength(1)
-    // Other person's fund at hr_pay -> 400
-    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 450_000, fund_uuid: staffFund }, [png()])).status).toBe(400)
-
-    await t.db.query('UPDATE rewards_domain_fund SET amount = 449999 WHERE uuid = $1', [hrFund])
-    const short = await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 450_000, fund_uuid: hrFund, expected_version: r.json.version }, [png()])
+    const id = r.json.uuid
+    expect((await get('keeper_m', id)).json.fund_choices).toBeUndefined()
+    expect((await pay('keeper_m', id, 450_000, { fund_uuid: matFund })).status, 'fund_uuid is not taken here').toBe(400)
+    await setFund(matFund, "status = 'paused'")
+    expect((await pay('keeper_m', id, 450_000)).status, 'paused').toBe(400)
+    await setFund(matFund, "status = 'active', amount = 449999")
+    const short = await pay('keeper_m', id, 450_000)
     expect(short.status).toBe(400); expect(short.json.detail).toBe('Quỹ không đủ số dư.')
-    expect(await bal(hrFund)).toBe(449_999); expect(await entries(hrFund)).toHaveLength(0)
-    expect((await t.client.get(`${BASE}/requests/${r.json.uuid}/`)).json).toMatchObject({ status: 'in_review', step_key: 'hr_pay' })
-    await t.db.query('UPDATE rewards_domain_fund SET amount = 1200000 WHERE uuid = $1', [hrFund])
+    expect(await bal(matFund)).toBe(449_999); expect(await entries(matFund)).toHaveLength(0)
+    expect((await get('keeper_m', id)).json).toMatchObject({ status: 'in_review', step_key: 'hr_pay', files: [expect.anything()] })
 
-    const paid = await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 450_000, fund_uuid: hrFund, expected_version: r.json.version }, [png()])
-    expect(paid.status).toBe(200)
-    expect(paid.json.fund).toEqual({ uuid: hrFund, name: 'Quỹ HCNS' })
-    expect(await bal(hrFund)).toBe(750_000)
-    expect((await entries(hrFund))[0]).toMatchObject({ kind: 'request_out', delta: -450_000 })
-    expect((await entries(hrFund))[0].note).toContain('Mua domain')
-    // Resending same hr_pay decision (409) does not add a second ledger row
-    const countBeforeDup = (await entries(hrFund)).length
-    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 450_000, fund_uuid: hrFund, expected_version: r.json.version }, [png()])).status).toBe(409)
-    expect((await entries(hrFund))).toHaveLength(countBeforeDup)
+    await setFund(matFund, "amount = 1200000, role = ''") // the role moves on; the request keeps its fund
+    const v = r.json.version
+    const paid = await pay('keeper_m', id, 450_000, { expected_version: v })
+    expect(paid.status, paid.text).toBe(200); expect(paid.json.fund).toEqual({ uuid: matFund, name: 'Quỹ nguyên liệu' })
+    expect(await bal(matFund)).toBe(750_000)
+    expect(await entries(matFund)).toEqual([{ kind: 'request_out', delta: -450_000, note: expect.stringContaining('Mua domain') }])
+    expect((await pay('keeper_m', id, 450_000, { expected_version: v })).status).toBe(409)
+    expect(await entries(matFund)).toHaveLength(1)
 
-    // 2. buy_admin picks its fund at hr_pay like the other purchases: nothing leaves before that, whoever approved it
-    expect((await create('hr_buyer', { kind: 'buy_admin', amount: 180_000, fund_uuid: hrFund }, [])).status).toBe(400)
-    const adm = await create('hr_buyer', { kind: 'buy_admin', amount: 600_000 }, [])
-    expect(adm.status, adm.text).toBe(201)
-    expect((await decide('boss', adm.json.uuid, 'approve')).json.step_key).toBe('hr_pay')
-    expect(await bal(hrFund)).toBe(750_000)
-    await t.db.query("UPDATE rewards_domain_fund SET status = 'paused' WHERE uuid = $1", [hrFund])
-    expect((await decide('hr_buyer', adm.json.uuid, 'approve', '', { paid_amount: 580_000, fund_uuid: hrFund }, [png()])).status).toBe(400)
-    await t.db.query("UPDATE rewards_domain_fund SET status = 'active' WHERE uuid = $1", [hrFund])
-    expect(await bal(hrFund)).toBe(750_000)
-    expect((await decide('hr_buyer', adm.json.uuid, 'approve', '', { paid_amount: 580_000, fund_uuid: hrFund }, [png()])).json.status).toBe('approved')
-    expect(await bal(hrFund)).toBe(170_000)
+    // A purchase from before ADR-0198 has no fund.
+    const old = await create('hr_buyer', { kind: 'buy_device', amount: 100_000 }, [])
+    await decide('boss', old.json.uuid, 'approve')
+    await t.db.query('UPDATE approval_domain_officialrequest SET fund_id = NULL WHERE uuid = $1', [old.json.uuid])
+    const none = await pay('hr_buyer', old.json.uuid, 100_000)
+    expect(none.status).toBe(400); expect(none.json.detail).toBe('Đơn chưa có quỹ chi.')
+  })
 
-    // 3. advance: boss picks source fund != target fund; other's fund (hrFund) -> 400; transfers amount atomically
+  it('shows a keeper without any position what waits for them, and nobody else\'s', async () => {
+    const list = async (who: string, scope = '') => { await as_(who); return (await t.client.get(`${BASE}/requests/${scope}`)).json.results.map((x: any) => x.uuid) }
+    const r = await create('staff', { kind: 'buy_material', amount: 100_000 })
+    const id = r.json.uuid, file = r.json.files[0].download_url
+    expect((await get('keeper_m', id)).status, 'not reached yet').toBe(404)
+    await decide('leader', id, 'approve')
+    expect(await list('keeper_m', '?scope=todo')).toEqual([id]); expect(await list('keeper_m')).toEqual([id])
+    expect((await t.client.get(`${BASE}/form-options/`)).json).toMatchObject({ todo_count: 1, sees_others: true })
+    expect((await get('keeper_m', id)).json).toMatchObject({ can_decide: true, step_label: 'Người giữ quỹ chuyển khoản, up bill' })
+    expect((await t.client.get(file)).status).toBe(200)
+    const told = (await t.db.query('SELECT title FROM dashboard_domain_notification WHERE target_uuid = $1 AND recipient_id = $2', [id, emp.keeper_m])).rows.map((n: any) => n.title)
+    expect(told.some((x: string) => x.includes('chờ bạn: Người giữ quỹ chuyển khoản'))).toBe(true)
+
+    for (const who of ['keeper_o', 'hr_buyer']) { // keepers of other funds
+      expect(await list(who, '?scope=todo'), who).toEqual([]); expect(await list(who), who).toEqual([])
+      expect((await get(who, id)).status, who).toBe(404); expect((await t.client.get(file)).status, who).toBe(404)
+    }
+    await t.db.query('UPDATE auth_user SET is_active = false WHERE id = $1', [uid.keeper_m])
+    expect([401, 403]).toContain((await pay('keeper_m', id, 100_000)).status)
+    await t.db.query('UPDATE auth_user SET is_active = true WHERE id = $1', [uid.keeper_m])
+    expect((await pay('keeper_m', id, 100_000)).json.status).toBe('approved')
+    expect((await get('keeper_m', id)).status, 'after paying').toBe(200); expect((await t.client.get(file)).status).toBe(200)
+
+    // Another keeper takes over while a request waits.
+    const next = await create('leader', { kind: 'buy_material', amount: 100_000 })
+    await t.db.query('UPDATE rewards_domain_fund SET keeper_id = $2 WHERE uuid = $1', [matFund, emp.keeper_o])
+    expect((await pay('keeper_m', next.json.uuid, 100_000)).status).toBe(404)
+    expect((await pay('keeper_o', next.json.uuid, 100_000)).json.status).toBe('approved')
+  })
+
+  it('takes a tạm ứng from any fund in use but the receiving one', async () => {
+    await setFund(hrFund, 'amount = 1999999')
     const adv = await create('staff', { kind: 'advance', amount: 2_000_000, fund_uuid: staffFund, content: 'Tạm ứng tuần 1' }, [])
     expect(adv.status, adv.text).toBe(201)
-    expect((await decide('boss', adv.json.uuid, 'approve', '', { fund_uuid: staffFund })).status).toBe(400) // same fund
-    expect((await decide('boss', adv.json.uuid, 'approve', '', { fund_uuid: hrFund })).status).toBe(400) // other's fund
-    const advDone = await decide('boss', adv.json.uuid, 'approve', '', { fund_uuid: bossFund })
-    expect(advDone.status, advDone.text).toBe(200)
-    expect(advDone.json.fund).toEqual({ uuid: staffFund, name: 'Quỹ nhân viên' })
-    expect(advDone.json.source_fund).toEqual({ uuid: bossFund, name: 'Quỹ Sếp' })
-    expect(await bal(bossFund)).toBe(8_000_000)
-    expect(await bal(staffFund)).toBe(2_300_000)
-    expect((await entries(bossFund))[0]).toMatchObject({ kind: 'advance_out', delta: -2_000_000 })
-    expect((await entries(staffFund))[0]).toMatchObject({ kind: 'advance_in', delta: 2_000_000 })
+    const id = adv.json.uuid
+    const choices = (await get('boss', id)).json.fund_choices
+    expect(choices.map((f: any) => f.uuid).sort()).toEqual([matFund, hrFund, bossFund, otherFund, TEA].sort())
+    expect(choices.every((f: any) => typeof f.amount === 'number')).toBe(true)
+    expect((await decide('boss', id, 'approve')).status).toBe(400)
+    expect((await decide('boss', id, 'approve', '', { fund_uuid: staffFund })).status, 'same fund').toBe(400)
+    const short = await decide('boss', id, 'approve', '', { fund_uuid: hrFund })
+    expect(short.status).toBe(400); expect(short.json.detail).toBe('Quỹ không đủ số dư.')
+    expect([await bal(hrFund), await bal(staffFund)]).toEqual([1_999_999, 300_000])
+    await setFund(otherFund, "status = 'paused'")
+    expect((await decide('boss', id, 'approve', '', { fund_uuid: otherFund })).status, 'paused').toBe(400)
+    await t.db.query('UPDATE rewards_domain_fund SET keeper_id = $2 WHERE uuid = $1', [staffFund, emp.leader])
+    expect((await decide('boss', id, 'approve', '', { fund_uuid: matFund })).status, 'the receiver lost the fund').toBe(400)
+    await t.db.query('UPDATE rewards_domain_fund SET keeper_id = $2 WHERE uuid = $1', [staffFund, emp.staff])
 
+    const done = await decide('boss', id, 'approve', '', { fund_uuid: matFund }) // kept by somebody else
+    expect(done.status, done.text).toBe(200)
+    expect(done.json.fund).toEqual({ uuid: staffFund, name: 'Quỹ nhân viên' }); expect(done.json.source_fund).toEqual({ uuid: matFund, name: 'Quỹ nguyên liệu' })
+    expect([await bal(matFund), await bal(staffFund)]).toEqual([98_000_000, 2_300_000])
+    expect((await entries(matFund))[0]).toMatchObject({ kind: 'advance_out', delta: -2_000_000 })
+    expect((await entries(staffFund))[0]).toMatchObject({ kind: 'advance_in', delta: 2_000_000 })
   })
 
   it('keeps the advance permissions, and the SQL file runs again without error', async () => {

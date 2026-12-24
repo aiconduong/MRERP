@@ -129,7 +129,7 @@ export async function detail(item: Req, user: User) {
     const done = await working_minutes(item.step_started_at, now())
     next_at = await add_working_minutes(item.step_started_at, (Math.floor(done / REMIND_EVERY_MINUTES) + 1) * REMIND_EVERY_MINUTES)
   }
-  const { _skip_reason, usable_funds_for } = await import('./services.js')
+  const { _skip_reason, fund_choices } = await import('./services.js')
   const labels = OfficialRequest_step_labels(item)
   // Later steps of an open request that will be skipped (e.g. a CEO's own request skips the CEO step), with the reason.
   const skips: (string | null)[] = []
@@ -167,9 +167,9 @@ export async function detail(item: Req, user: User) {
       `SELECT f.uuid, f.name FROM rewards_domain_fundentry e JOIN rewards_domain_fund f ON f.uuid = e.fund_id
         WHERE e.request_id = $1 AND e.kind = 'advance_out' LIMIT 1`, [item.uuid])).rows[0] ?? null
     : null
-  const needsFundChoice = can && (current_key === 'hr_pay' || (item.kind === 'advance' && current_key === 'boss'))
-  const fundChoices = needsFundChoice
-    ? (await usable_funds_for(actor.uuid)).filter(f => item.kind !== 'advance' || f.uuid !== item.fund_id)
+  // ADR-0198: HCNS chooses the fund of Khoản khác, Sếp duyệt the one a tạm ứng is taken from.
+  const fundChoices = can && item.kind === 'buy_other' && current_key === 'hr_check' ? await fund_choices(actor, { root: false })
+    : can && item.kind === 'advance' && current_key === 'boss' ? await fund_choices(actor, { except: item.fund_id })
     : undefined
   Object.assign(data, {
     files: files.map(_file),

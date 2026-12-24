@@ -6,7 +6,7 @@
 - Related source of truth: [approval-requirements.md](../product/approval-requirements.md), [approval-contract.md](../architecture/approval-contract.md), `apps/node-backend/packages/erp/src/approval_domain/services.ts`
 - Related open decision: `Không có`
 - Supersedes: `Không có`
-- Superseded by: `Không có`
+- Superseded by: `Thay một phần bởi [ADR-0197](0197-fund-roles-and-director-rights.md) (quỹ con không âm) và [ADR-0198](0198-fund-per-request-kind.md) (quỹ và người chi của từng loại mua, quỹ cấp tạm ứng)`
 - Status rationale: `User chốt 23/12/2026: thêm Đề nghị tạm ứng và tự ghi sổ thu chi quỹ khi chi hoặc tạm ứng. Ngày 24/12/2026: khoản đã chi trước là một lựa chọn của yêu cầu mua, không phải loại riêng. Trước khi gộp nhánh, ADR này mang số 0188.`
 
 ## Context
@@ -25,7 +25,7 @@
    - `fund_choices` (`{uuid, name, amount}`) chỉ trả cho người đang được quyết ở bước cần chọn quỹ; chi tiết trả `fund` và `source_fund` không kèm số dư.
 3. **Ghi sổ thu chi tự động (`post_fund_entry`)**:
    - Trong cùng transaction khi `hr_pay` hoàn tất (`request_out`, `-paid_amount`) hoặc Sếp duyệt `advance` (`advance_out` `-amount` ở quỹ cấp và `advance_in` `+amount` ở quỹ nhận, khóa hai quỹ theo thứ tự `uuid`).
-   - Ghi chú dòng sổ: `YC-xxxx · <tiêu đề>`; giữ nguyên dòng sổ nếu Admin xóa yêu cầu. Quỹ được phép âm.
+   - Ghi chú dòng sổ: `YC-xxxx · <tiêu đề>`; giữ nguyên dòng sổ nếu Admin xóa yêu cầu. Chỉ quỹ gốc được âm; quỹ khác thiếu tiền thì không chi được ([ADR-0197](0197-fund-roles-and-director-rights.md)).
 
 ## Security and authorization impact
 

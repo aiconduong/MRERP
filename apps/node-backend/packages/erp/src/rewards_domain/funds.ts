@@ -39,10 +39,12 @@ const LEADS_BACKOFFICE = `SELECT 1 FROM people_domain_teamleadership l JOIN peop
   WHERE l.leader_id = $1 AND upper(t.code) = 'BACKOFFICE' LIMIT 1`
 const IS_DIRECTOR = `SELECT 1 FROM approval_domain_approvalposition WHERE employee_id = $1 AND position = 'director' LIMIT 1`
 
-const is_director = async (e: Employee) => (await currentDb().query(IS_DIRECTOR, [e.uuid])).rows.length > 0
+/** What the checks below read of a person, so the approvals module can ask with its own Employee type. */
+type Viewer = Pick<Employee, 'uuid' | 'rank'> & Parameters<typeof titles_of>[0] & Parameters<typeof is_backoffice>[0]
+const is_director = async (e: Pick<Employee, 'uuid'>) => (await currentDb().query(IS_DIRECTOR, [e.uuid])).rows.length > 0
 
 /** Sees every fund. Changing one takes editor(). */
-export async function can_manage_funds(e: Employee): Promise<boolean> {
+export async function can_manage_funds(e: Viewer): Promise<boolean> {
   if (e.rank === 'ceo') return true
   if (titles_of(e).some(title => title === HR || title === ACCOUNTANT) && await is_backoffice(e)) return true
   if ((await currentDb().query(LEADS_BACKOFFICE, [e.uuid])).rows.length > 0) return true
@@ -221,6 +223,7 @@ export const FundDetailView = defineView({
         if (d.amount !== undefined && d.amount !== Number(old.amount)) throw validationError('Số dư chỉ đổi bằng Chuyển hoặc Điều chỉnh.')
         if (!file && !d.photo && !old.photo_storage_key) throw validationError({ photo: 'Hãy chọn ảnh.' })
         const x = await DetailsInput(request.data, old)
+        if (old.role === 'root' && x.role !== 'root' && Number(old.amount) < 0) throw validationError('Quỹ đang âm nên chưa bỏ được vai trò quỹ gốc.')
         // No new picture and no ready-made one picked: the uploaded picture stays.
         const keep = !file && !d.photo
         const key = keep ? old.photo_storage_key : file?.storage_key ?? '', type = keep ? old.photo_content_type : file?.content_type ?? ''
@@ -246,8 +249,8 @@ export const FundDetailView = defineView({
       const old = await locked(request.params.uuid)
       if (old.role) throw validationError('Quỹ đang giữ vai trò nên không xoá được. Bỏ vai trò của quỹ trước.')
       if (Number(old.amount) !== 0) throw validationError('Quỹ còn số dư khác 0 nên không xoá được. Chuyển hoặc điều chỉnh về 0 trước.')
-      const waiting = await currentDb().query("SELECT 1 FROM approval_domain_officialrequest WHERE fund_id = $1 AND status = 'in_review' LIMIT 1", [old.uuid])
-      if (waiting.rows.length) throw validationError('Còn yêu cầu đang duyệt dùng quỹ này nên không xoá được.')
+      const waiting = await currentDb().query("SELECT 1 FROM approval_domain_officialrequest WHERE fund_id = $1 AND status IN ('in_review', 'rejected') LIMIT 1", [old.uuid])
+      if (waiting.rows.length) throw validationError('Còn yêu cầu đang duyệt hoặc chờ trình lại dùng quỹ này nên không xoá được.')
       await currentDb().query('UPDATE rewards_domain_fund SET deleted_at = $2, updated_at = $2, updated_by_id = $3 WHERE uuid = $1', [old.uuid, now(), me.uuid])
       await audit({ actor: request.user, action: 'rewards.fund.deleted', target: tagged(old), changes: { name: old.name, amount: old.amount } })
     })

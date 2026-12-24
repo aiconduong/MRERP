@@ -21,13 +21,14 @@ import { ACCOUNTANT, is_backoffice, titles_of } from '../people_domain/job_title
 import { audit } from '../people_domain/services.js'
 import type { Employee } from '../platform/identity.js'
 import { post_fund_entry } from '../rewards_domain/fund_ledger.js'
+import { can_manage_funds } from '../rewards_domain/funds.js'
 import * as access from './access.js'
 import { send_whatsapp } from './channels.js'
 import {
   ApprovalPosition, type CeoDelegation, MAX_QUOTES, OfficialRequest, OfficialRequest_code, OfficialRequest_current_key,
   OfficialRequest_flow, OfficialRequest_key_at, OfficialRequest_last_step, OfficialRequest_refusable_at, OfficialRequest_requester,
   OfficialRequest_returnable_at, OfficialRequest_status_text, OfficialRequest_step_keys, OfficialRequest_step_label_at,
-  OfficialRequest_title, SIGNER_STEPS, type Signer, is_buy_kind, is_money_kind, is_new_flow, type PurchaseCategory, RequestDecision, type RequestFile, type RequestQuote,
+  OfficialRequest_title, SIGNER_STEPS, type Signer, type BuyKind, is_buy_kind, is_money_kind, is_new_flow, type PurchaseCategory, RequestDecision, type RequestFile, type RequestQuote,
   type ResourceType, py_slice, py_strip,
 } from './models.js'
 import { working_minutes } from './worktime.js'
@@ -223,15 +224,57 @@ export async function usable_funds_for(employee_uuid: string): Promise<{ uuid: s
   return rows.map(r => ({ uuid: r.uuid, name: r.name, amount: Number(r.amount) }))
 }
 
-async function lock_usable_fund(fund_uuid: string, keeper_uuid: string): Promise<{ uuid: string; name: string; amount: number }> {
-  const row = (await currentDb().query<{ uuid: string; name: string; amount: string | number; keeper_id: string | null; status: string; deleted_at: string | null }>(
-    'SELECT uuid, name, amount, keeper_id, status, deleted_at FROM rewards_domain_fund WHERE uuid = $1 FOR UPDATE',
-    [fund_uuid],
-  )).rows[0]
-  if (!row || row.deleted_at !== null || row.status !== 'active' || row.keeper_id !== keeper_uuid) {
-    throw validationError({ fund_uuid: 'Quỹ không dùng được. Chọn quỹ khác.' })
-  }
-  return { uuid: row.uuid, name: row.name, amount: Number(row.amount) }
+/** ADR-0198: where the fund of a purchase comes from: the fund of a role, or a choice at creation or at hr_check. */
+export type FundRule = { from: 'role'; role: 'material' | 'admin' | 'root' } | { from: 'creator' | 'hr_check'; root: boolean }
+const ROLE_OF_KIND = { buy_material: 'material', buy_admin: 'admin', buy_device: 'root' } as const
+export async function fund_rule(kind: BuyKind, requester: Employee): Promise<FundRule> {
+  const role = await access.creator_role(requester)
+  if (role === 'director') return { from: 'creator', root: true }
+  if (kind === 'buy_other') return { from: role === 'hr' ? 'creator' : 'hr_check', root: false }
+  return { from: 'role', role: ROLE_OF_KIND[kind] }
+}
+
+/** The fund a new purchase takes by its role, or null: no such fund ready, or somebody chooses it. */
+export async function role_fund_id(kind: string, requester: Employee): Promise<string | null> {
+  if (!is_buy_kind(kind)) return null
+  const rule = await fund_rule(kind, requester)
+  if (rule.from !== 'role') return null
+  // The root fund pays Thiết bị, which HCNS buys: it needs no keeper.
+  return (await fund_rows({ role: rule.role, keeper: rule.role !== 'root' }))[0]?.uuid ?? null
+}
+
+interface FundRow { uuid: string; name: string; amount: string | number; keeper_id: string | null }
+/** Funds in use. `keeper`: only those whose keeper can sign in, so somebody can pay. `root: false`: without the root fund. */
+async function fund_rows(o: { role?: string; keeper?: boolean; root?: boolean; except?: string | null }): Promise<FundRow[]> {
+  return (await currentDb().query<FundRow>(
+    `SELECT f.uuid, f.name, f.amount, f.keeper_id FROM rewards_domain_fund f
+      WHERE f.status = 'active' AND f.deleted_at IS NULL AND ($1::text IS NULL OR f.role = $1) AND ($2::uuid IS NULL OR f.uuid <> $2)
+        ${o.root === false ? "AND f.role <> 'root'" : ''}
+        ${o.keeper ? `AND EXISTS (SELECT 1 FROM people_domain_employee e WHERE e.uuid = f.keeper_id AND ${access.usable_sql('e')})` : ''}
+      ORDER BY f.created_at, f.uuid`, [o.role ?? null, o.except ?? null])).rows
+}
+
+export interface FundChoice { uuid: string; name: string; amount: number | null }
+/** The funds a purchase may be paid from (`root`), or a tạm ứng taken from (`except`: the receiving fund).
+ * The money left is told only to those who see the fund in the Quỹ tab. */
+export async function fund_choices(viewer: Employee, o: { root: boolean } | { except: string | null }): Promise<FundChoice[]> {
+  const all = await can_manage_funds(viewer)
+  return (await fund_rows('root' in o ? { root: o.root, keeper: true } : o))
+    .map(f => ({ uuid: f.uuid, name: f.name, amount: all || f.keeper_id === viewer.uuid ? Number(f.amount) : null }))
+}
+
+const FUND_UNUSABLE = { fund_uuid: 'Quỹ không dùng được. Chọn quỹ khác.' }
+async function lock_fund(fund_uuid: string): Promise<{ uuid: string; keeper_id: string | null } | null> {
+  const row = (await currentDb().query<{ uuid: string; keeper_id: string | null; status: string; deleted_at: string | null }>(
+    'SELECT uuid, keeper_id, status, deleted_at FROM rewards_domain_fund WHERE uuid = $1 FOR UPDATE', [fund_uuid])).rows[0]
+  return row && row.deleted_at === null && row.status === 'active' ? row : null
+}
+
+/** The chosen fund, locked and checked again against what the chooser may pick. */
+async function pick_fund(fund_uuid: string | null | undefined, root: boolean): Promise<string> {
+  if (!fund_uuid) throw validationError({ fund_uuid: 'Chọn quỹ.' })
+  if (!await lock_fund(fund_uuid) || !(await fund_rows({ root, keeper: true })).some(f => f.uuid === fund_uuid)) throw validationError(FUND_UNUSABLE)
+  return fund_uuid
 }
 
 async function _record_fund_impact(request: Req, actorId: string, sourceFundUuid: string | null): Promise<void> {
@@ -313,7 +356,21 @@ export const MISSING: Record<string, string> = {
   cashier: 'Chưa có Thủ quỹ chi tiền (khác người tạo).',
   boss: 'Chưa chọn Sếp duyệt trong Cài đặt.',
   hr_check: 'Chưa chọn HCNS mua hàng trong Cài đặt.',
-  hr_pay: 'Chưa chọn HCNS mua hàng trong Cài đặt.',
+  hr_pay: 'Chưa chọn HCNS mua hàng trong Cài đặt.', // Thiết bị only; the other kinds: missing_payer
+}
+const MISSING_FUND = {
+  material: 'Chưa có quỹ nguyên liệu dùng được. Báo Sếp duyệt.',
+  admin: 'Chưa có quỹ hành chính dùng được. Báo Sếp duyệt.',
+  root: 'Chưa có quỹ gốc dùng được. Báo Sếp duyệt.',
+}
+
+/** ADR-0198: why nobody could pay this purchase, or null. A fund somebody still has to choose is not missing. */
+async function missing_payer(request: Req): Promise<string | null> {
+  if (!request.fund_id) {
+    const rule = await fund_rule(request.kind as BuyKind, await OfficialRequest_requester(request))
+    return rule.from === 'role' ? MISSING_FUND[rule.role] : null
+  }
+  return (await access.payer_ids(request)).length ? null : MISSING.hr_pay
 }
 
 export interface MissingStep { key: string; label: string; text: string }
@@ -325,9 +382,11 @@ export async function missing_steps(request: Req, o: { probe?: boolean } = {}): 
   for (let step = 0; step <= OfficialRequest_last_step(request); step++) {
     const key = OfficialRequest_key_at(request, step)
     if (seen.has(key) || (o.probe && key === 'buyer' && !request.category_id)) continue // the buyer depends on the item group chosen in the form
-    if ((await _skip_reason(request, step)) === null && !(await access.step_actor_ids(request, step)).length) {
+    if ((await _skip_reason(request, step)) !== null) continue
+    const text = key === 'hr_pay' ? await missing_payer(request)
+      : (await access.step_actor_ids(request, step)).length ? null : MISSING[key] ?? 'Thiếu người duyệt.'
+    if (text !== null) {
       seen.add(key)
-      const text = MISSING[key] ?? 'Thiếu người duyệt.'
       // The new flows have no stand-in per step, so one empty position (HCNS at hr_check and hr_pay) is said once.
       if (is_new_flow(request) && out.some(m => m.text === text)) continue
       out.push({ key, label: OfficialRequest_step_label_at(request, step), text })
@@ -490,6 +549,8 @@ export async function _validate_fields(data: CreateData, actor?: Employee): Prom
   if (kind === 'advance') {
     if (actor && !(await usable_funds_for(actor.uuid)).length) errors.fund_uuid = 'Bạn chưa được giao quỹ nào.'
     else if (!data.fund_uuid) errors.fund_uuid = 'Chọn quỹ.'
+  } else if (is_buy_kind(kind) && actor && (await fund_rule(kind, actor)).from === 'creator') {
+    if (!data.fund_uuid) errors.fund_uuid = 'Chọn quỹ.'
   } else if (data.fund_uuid) {
     errors.fund_uuid = 'Loại yêu cầu này không chọn quỹ khi tạo.'
   }
@@ -564,8 +625,12 @@ export async function create_request(o: { user: User; data: CreateData; uploads:
           sent_at: stamp, step_started_at: stamp, already_paid, signer: data.signer ?? null,
         })
         if (kind === 'advance') {
-          const fund = await lock_usable_fund(data.fund_uuid!, actor.uuid)
+          const fund = await lock_fund(data.fund_uuid!)
+          if (fund?.keeper_id !== actor.uuid) throw validationError(FUND_UNUSABLE)
           request.fund_id = fund.uuid
+        } else if (is_buy_kind(kind)) {
+          const rule = await fund_rule(kind, actor)
+          request.fund_id = rule.from === 'creator' ? await pick_fund(data.fund_uuid, rule.root) : await role_fund_id(kind, actor)
         }
         let chosen: Record<string, string[]>
         if (kind === 'payment' && data.handlers !== undefined && data.handlers !== null && data.handlers !== '') {
@@ -594,7 +659,7 @@ export async function create_request(o: { user: User; data: CreateData; uploads:
           changes: {
             code: OfficialRequest_code(request), kind, category: category ? category.name : null,
             parent: parent ? OfficialRequest_code(parent) : null, amount: request.amount, files: uploads.length, stand_ins,
-            already_paid, signer: request.signer,
+            already_paid, signer: request.signer, fund_uuid: request.fund_id,
           },
         })
         callbacks.push(() => _after_create(request, done))
@@ -680,12 +745,12 @@ export async function decide(o: {
       if (await access.decided_by(locked, actor.uuid)) throw Conflict('Bạn đã quyết ở bước này trong lần trình này.')
       if (!(await access.can_decide(user, locked))) throw permissionDenied('Bạn không phải người duyệt của bước này.')
       const step = locked.current_step, key = OfficialRequest_current_key(locked)
-      const needsFund = decision === 'approve' && (key === 'hr_pay' || (locked.kind === 'advance' && key === 'boss'))
+      const needsFund = decision === 'approve' && ((locked.kind === 'buy_other' && key === 'hr_check') || (locked.kind === 'advance' && key === 'boss'))
       if (!needsFund && o.fund_uuid) {
         throw validationError({ fund_uuid: 'Bước này không chọn quỹ.' })
       }
       if ((uploads.length > 0 || o.paid_amount != null) && key !== 'hr_pay') {
-        throw validationError({ paid_amount: 'Chỉ bước HCNS chi mới nhập số thực chi và bill.' })
+        throw validationError({ paid_amount: 'Chỉ bước chi mới nhập số thực chi và bill.' })
       }
       if (decision === 'reject' && !OfficialRequest_returnable_at(locked, step)) throw validationError({ decision: 'Bước này không trả về được.' })
       if (decision === 'refuse' && !(locked.kind === 'purchase' && key === 'ceo') && !OfficialRequest_refusable_at(locked, step)) {
@@ -714,36 +779,33 @@ export async function decide(o: {
         if (key === 'lock' && !o.confirm_lock) {
           throw validationError({ confirm_lock: 'Đối chiếu đủ hoá đơn, phiếu chi và hạch toán trước khi khoá.' })
         }
+        if (locked.kind === 'buy_other' && key === 'hr_check') {
+          locked.fund_id = await pick_fund(o.fund_uuid, false)
+          changes.fund_uuid = locked.fund_id
+        }
         if (key === 'hr_pay') {
+          if (!locked.fund_id) throw validationError('Đơn chưa có quỹ chi.')
           _check_uploads(uploads, { required: true })
           const paid = o.paid_amount
           if (paid == null || !Number.isInteger(paid) || paid < 1) throw validationError({ paid_amount: 'Nhập số thực chi.' })
           if (locked.amount != null && paid > Number(locked.amount)) {
             throw validationError({ paid_amount: 'Số thực chi vượt số đã duyệt. Tạo yêu cầu mới cho phần vượt.' })
           }
-          if (!(await usable_funds_for(actor.uuid)).length) throw validationError({ fund_uuid: 'Bạn chưa được giao quỹ nào.' })
-          if (!o.fund_uuid) throw validationError({ fund_uuid: 'Chọn quỹ.' })
-          const fund = await lock_usable_fund(o.fund_uuid, actor.uuid)
+          // Who may pay was checked by can_decide: HCNS pays Thiết bị from a fund they do not keep.
+          if (!await lock_fund(locked.fund_id)) throw validationError('Quỹ của đơn không còn dùng được. Báo Sếp duyệt.')
           await _store_files(locked, uploads, actor, stored, true)
           locked.paid_amount = paid
-          locked.fund_id = fund.uuid
           changes.paid_amount = paid
-          changes.fund_uuid = fund.uuid
+          changes.fund_uuid = locked.fund_id
         }
         if (locked.kind === 'advance' && key === 'boss') {
-          if (!(await usable_funds_for(actor.uuid)).length) throw validationError({ fund_uuid: 'Bạn chưa được giao quỹ nào.' })
           if (!o.fund_uuid) throw validationError({ fund_uuid: 'Chọn quỹ.' })
           if (o.fund_uuid === locked.fund_id) throw validationError({ fund_uuid: 'Quỹ cấp phải khác quỹ nhận.' })
           // Lock both funds in UUID order to prevent deadlocks.
-          const [first, second] = [o.fund_uuid, locked.fund_id!].sort()
-          await db.query('SELECT uuid FROM rewards_domain_fund WHERE uuid = $1 FOR UPDATE', [first])
-          await db.query('SELECT uuid FROM rewards_domain_fund WHERE uuid = $1 FOR UPDATE', [second])
-          await lock_usable_fund(o.fund_uuid, actor.uuid)
-          const target = (await db.query<{ status: string; deleted_at: string | null; keeper_id: string | null }>(
-            'SELECT status, deleted_at, keeper_id FROM rewards_domain_fund WHERE uuid = $1', [locked.fund_id])).rows[0]
-          if (!target || target.deleted_at !== null || target.status !== 'active' || target.keeper_id !== locked.requester_id) {
-            throw validationError({ fund_uuid: 'Quỹ nhận không còn hoạt động.' })
-          }
+          const funds: Record<string, Awaited<ReturnType<typeof lock_fund>>> = {}
+          for (const uuid of [o.fund_uuid, locked.fund_id!].sort()) funds[uuid] = await lock_fund(uuid)
+          if (!funds[o.fund_uuid]) throw validationError(FUND_UNUSABLE)
+          if (funds[locked.fund_id!]?.keeper_id !== locked.requester_id) throw validationError({ fund_uuid: 'Quỹ nhận không còn hoạt động.' })
           changes.source_fund_uuid = o.fund_uuid
         }
       }

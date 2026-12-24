@@ -45,7 +45,7 @@ async function rows_of(q: Query, order = ORDERING, extra = ''): Promise<Req[]> {
 }
 
 /** Open requests the caller can decide now (covers a CEO delegate who otherwise sees nothing). */
-/** Requests waiting for this person. Their own only at hr_pay: the HCNS buyer pays what they asked for too (ADR-0195). */
+/** Requests waiting for this person. Their own only at hr_pay: whoever pays also pays what they asked for (ADR-0195). */
 export async function actionable_ids(user: User): Promise<string[]> {
   const actor = await get_actor_employee(user) as Employee
   const ids: string[] = []
@@ -258,11 +258,18 @@ export const FormOptionsView = defineView({
     const probes: Record<string, Req> = {}
     for (const kind of [...R.CREATABLE, 'payment']) {
       probes[kind] = services.new_request({ kind, requester_id: actor.uuid, requester: actor, requester_team_id: actor.team_id, requester_team: team })
+      probes[kind].fund_id = await services.role_fund_id(kind, actor)
     }
     const funds = await services.usable_funds_for(actor.uuid)
     const canBuyAdmin = await services.can_buy_admin(actor)
     const canAdvance = !(await access.position_holders('director')).includes(actor.uuid) && funds.length > 0
     const creatable = R.CREATABLE.filter(k => (k !== 'buy_admin' || canBuyAdmin) && (k !== 'advance' || canAdvance))
+    const create_fund_choices: Record<string, services.FundChoice[]> = {}
+    for (const kind of BUY_KINDS) {
+      if (!creatable.includes(kind)) continue
+      const rule = await services.fund_rule(kind, actor)
+      if (rule.from === 'creator') create_fund_choices[kind] = await services.fund_choices(actor, { root: rule.root })
+    }
     const limits: Record<string, number> = {}
     for (const k of BUY_KINDS) limits[k] = await services.limit_for(k, actor)
     const signer_options: Signer[] = []
@@ -312,7 +319,7 @@ export const FormOptionsView = defineView({
     const category_data = []
     for (const c of categories) category_data.push(await category(c))
     return {
-      creatable, limits, funds, signer_options,
+      creatable, limits, funds, create_fund_choices, signer_options,
       resource_types: resource_types.map(ResourceTypeSerializer),
       route: routes.general, missing: missing.general, routes, missing_by_kind: missing,
       missing_steps_by_kind: missing_steps, stand_in_people: pickable, payment_rows,

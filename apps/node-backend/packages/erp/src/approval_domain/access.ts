@@ -22,7 +22,7 @@ export const POSITION_KEYS: Record<string, Set<string>> = {
   general_accountant: new Set(['general_acc']),
   purchase_head: new Set(['purchase_head']),
   director: new Set(['boss']),
-  hr_buyer: new Set(['hr_check', 'hr_pay']),
+  hr_buyer: new Set(['hr_check']), // paying is the keeper's (payer_ids); a payer sees what waits for them and what they paid
 }
 export const FLOW_KINDS: Record<string, string[]> = {
   legacy: ['payment_request', 'payment_approval', 'signature', 'other'],
@@ -101,6 +101,7 @@ export async function buyer_ids(request: OfficialRequest): Promise<string[]> {
  * so a step key may hold more than one person.
  */
 export async function stand_in_ids(request: OfficialRequest, key: string): Promise<string[]> {
+  if (key === 'hr_pay') return [] // ADR-0198: money leaves a fund only by its payer
   let pending = request._stand_ins
   if (pending === undefined || pending === null) {
     if (!request.uuid || request._adding) return []
@@ -115,6 +116,16 @@ export async function stand_in_ids(request: OfficialRequest, key: string): Promi
   const chosen = Array.isArray(raw) ? raw : [raw]
   const usable = new Set(await usable_ids('e.uuid = ANY($1::uuid[])', [chosen]))
   return chosen.filter(pk => usable.has(pk))
+}
+
+/**
+ * ADR-0198: who pays a purchase: the keeper its fund has right now. Thiết bị is bought by the HCNS buyer, unless Sếp duyệt
+ * created it and chose the fund. Nobody while the fund is not chosen yet.
+ */
+export async function payer_ids(request: OfficialRequest): Promise<string[]> {
+  if (request.kind === 'buy_device' && !(await position_holders('director')).includes(request.requester_id)) return position_holders('hr_buyer')
+  if (!request.fund_id) return []
+  return usable_ids('e.uuid IN (SELECT keeper_id FROM rewards_domain_fund WHERE uuid = $1)', [request.fund_id])
 }
 
 /** Everyone holding the role of a step key, before the per-request exclusions. */
@@ -136,7 +147,8 @@ export async function holders_for_key(request: OfficialRequest, key: string): Pr
   if (key === 'general_acc') return position_holders('general_accountant')
   if (key === 'cashier') return position_holders('treasurer')
   if (key === 'boss') return position_holders('director')
-  if (key === 'hr_check' || key === 'hr_pay') return position_holders('hr_buyer')
+  if (key === 'hr_check') return position_holders('hr_buyer')
+  if (key === 'hr_pay') return payer_ids(request)
   return []
 }
 
@@ -197,7 +209,7 @@ export async function step_actor_ids(request: OfficialRequest, step: number | nu
   }
   if (key === 'leader_quote' && await skips_leader(request)) return ids.filter(pk => pk === request.requester_id)
   // User-confirmed 19/11/2026: someone holding two positions may decide both steps; only the creator is excluded,
-  // except at hr_pay where the hr_buyer creator performs the purchase/transfer and uploads the bill.
+  // except at hr_pay where the payer performs the purchase/transfer and uploads the bill, also for their own request.
   const seen = new Set<string>(), out: string[] = []
   for (const pk of ids) {
     if ((pk !== request.requester_id || key === 'hr_pay') && !seen.has(pk)) { seen.add(pk); out.push(pk) }

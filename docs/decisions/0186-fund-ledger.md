@@ -6,7 +6,7 @@
 - Related source of truth: `apps/node-backend/packages/erp/src/rewards_domain/fund_ledger.ts`, `apps/node-backend/packages/erp/src/rewards_domain/funds.ts`, `apps/node-backend/packages/erp/src/approval_domain/models.ts`
 - Related open decision: `Không có`
 - Supersedes: `ADR-0169 (một phần)`
-- Superseded by: `Không có`
+- Superseded by: `Thay một phần bởi [ADR-0197](0197-fund-roles-and-director-rights.md) (quỹ con không âm, không sửa thẳng số còn lại, chỉ Sếp duyệt thay đổi quỹ)`
 - Status rationale: `User chốt 23/12/2026: quỹ có sổ thu chi, cho phép số còn lại âm, người giữ quỹ xem được quỹ của mình, và thêm vị trí Sếp duyệt trong Cài đặt Yêu cầu để quản lý mọi quỹ như CEO.`
 
 ## Context

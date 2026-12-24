@@ -100,11 +100,12 @@ export const FLOWS = {
   payment: [['leader', 'Leader bộ phận'], ['purchase_head', 'Trưởng bộ phận mua xác nhận'], ['payment_acc', 'Kế toán thanh toán kiểm chứng từ'],
     ['general_acc', 'Kế toán tổng hợp kiểm tra'], ['chief', 'Kế toán trưởng duyệt'], ['assistant', 'Trợ lý kiểm tra'],
     ['ceo', 'CEO duyệt thanh toán'], ['cashier', 'Thủ quỹ chi tiền'], ['lock', 'Kế toán trưởng khoá hoàn tất']],
+  // ADR-0198: hr_pay is done by the keeper of the request's fund (access.payer_ids); the key keeps its old name.
   // ADR-0195: one flow per kind; who created it only decides which steps are skipped (services._skip_reason).
-  buy_material: [['leader', 'Leader duyệt'], ['boss', 'Sếp duyệt'], ['hr_pay', 'HCNS chuyển khoản, up bill']],
+  buy_material: [['leader', 'Leader duyệt'], ['boss', 'Sếp duyệt'], ['hr_pay', 'Người giữ quỹ chuyển khoản, up bill']],
   buy_device: [['hr_check', 'HCNS kiểm tra'], ['boss', 'Sếp duyệt'], ['hr_pay', 'HCNS mua, up bill']],
-  buy_admin: [['boss', 'Sếp duyệt'], ['hr_pay', 'HCNS mua, up bill']],
-  buy_other: [['leader', 'Leader duyệt'], ['hr_check', 'HCNS kiểm tra'], ['boss', 'Sếp duyệt'], ['hr_pay', 'HCNS chuyển khoản, up bill']],
+  buy_admin: [['boss', 'Sếp duyệt'], ['hr_pay', 'Người giữ quỹ mua, up bill']],
+  buy_other: [['leader', 'Leader duyệt'], ['hr_check', 'HCNS kiểm tra'], ['boss', 'Sếp duyệt'], ['hr_pay', 'Người giữ quỹ chuyển khoản, up bill']],
   advance: [['boss', 'Sếp duyệt']],
   internal: [['ceo', 'CEO duyệt'], ['boss', 'Sếp duyệt']],
 } as const
@@ -163,7 +164,7 @@ export interface OfficialRequest {
   chosen_quote_id: string | null
   paid_amount: number | null
   fund_id: string | null
-  /** BUY_KINDS: the creator already paid, HCNS pays them back. */
+  /** BUY_KINDS: the creator already paid, hr_pay pays them back. */
   already_paid: boolean
   /** doc_sign, proposal, general: the one approver the creator chose. */
   signer: Signer | null

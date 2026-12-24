@@ -205,6 +205,13 @@ describe('Funds (ADR-0169)', () => {
 
     expect((await patch(await get(made.uuid), { role: 'root' })).status).toBe(200)
     expect(await spend(-1_000_000)).toEqual({ balance_after: -1_050_000 })
+    for (const role of ['', 'material']) {
+      const r = await patch(await get(made.uuid), { role }); expect(r.status, role).toBe(400)
+      expect(r.json.detail).toBe('Quỹ đang âm nên chưa bỏ được vai trò quỹ gốc.')
+    }
+    expect((await patch(await get(made.uuid), { name: 'Quỹ gốc', role: 'root' })).status, 'other edits still work').toBe(200)
+    expect((await adjust(made.uuid, 1_050_000)).json.amount).toBe(0)
+    expect((await patch(await get(made.uuid), { role: '' })).json.role).toBe('')
   })
 
   it('only the director changes funds; the people who see them are refused every write (ADR-0197)', async () => {
@@ -335,6 +342,8 @@ describe('Funds (ADR-0169)', () => {
     expect((await adjust(root.uuid, -5)).status).toBe(200)
     const reqId = await request(13, 'in_review', root.uuid)
     await refused(root.uuid, 'yêu cầu đang duyệt')
+    await t.db.query("UPDATE approval_domain_officialrequest SET status = 'rejected' WHERE uuid = $1", [reqId]) // may be sent again
+    await refused(root.uuid, 'chờ trình lại')
     await t.db.query("UPDATE approval_domain_officialrequest SET status = 'approved' WHERE uuid = $1", [reqId])
     expect((await t.client.delete(`${F}${root.uuid}/`)).status).toBe(204)
   })
