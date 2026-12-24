@@ -20,7 +20,9 @@ export type Conversation = { id: string; kind: ChatKind; name: string; peer: Cha
   /** Someone named me with @ in what I have not read. */ mentioned: boolean
   /** Out of my list until someone writes again. */ hidden: boolean
   /** The Team's name in the ERP; the group may go by another one here. */ team_name: string
-  role: 'owner' | 'member'; can_manage: boolean; can_edit: boolean; can_invite: boolean; can_nick: boolean; can_style: boolean; can_leave: boolean; logo: string; color: string; wallpaper: string; font: string }
+  role: 'owner' | 'member'; can_manage: boolean; can_edit: boolean; can_invite: boolean; can_nick: boolean; can_style: boolean; can_leave: boolean; can_tag_all: boolean; logo: string; color: string; wallpaper: string; font: string }
+/** Names the whole group (ADR 20261224-tin-nhan-tag-tat-ca): the same "code" and words the server knows. */
+export const TAG_ALL = { code: '*', name: 'Tất cả' }
 export type Look = Pick<Conversation, 'color' | 'wallpaper' | 'font'>
 export type Thread = { messages: ChatMessage[]; has_more: boolean }
 

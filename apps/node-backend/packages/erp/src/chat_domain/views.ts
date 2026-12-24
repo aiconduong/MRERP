@@ -28,6 +28,10 @@ export const FONTS = ['', 'serif', 'wide', 'mono']
 export const MAX_LOGO = 2 * 1024 * 1024
 /** People one message can name with @. */
 export const MAX_MENTIONS = 20
+/** ADR 20261224-tin-nhan-tag-tat-ca: the "code" that names the whole group, and the words it stands for in the text. */
+export const TAG_ALL = '*'
+export const TAG_ALL_NAME = 'Tất cả'
+const HR_CAPABILITY = 'people_domain.view_hr_detail'
 /** Files are kept this long, then only their name stays; text is kept for good. */
 export const FILE_RETENTION_MS = 365 * 86_400_000
 
@@ -58,6 +62,7 @@ async function actorOf(ctx: Ctx) {
   if ((ctx.user as any).is_superuser) throw permissionDenied('Tài khoản quản trị không dùng Tin nhắn.')
   return me
 }
+
 
 const myTeams = async (me: string) => (await db().query<{ uuid: string }>(MY_TEAMS, [me])).rows.map(r => r.uuid)
 
@@ -106,7 +111,8 @@ async function listFor(me: string, only?: string) {
   const rows = (await db().query<ListRow>(
     `SELECT c.uuid, c.kind, c.name, t.name AS team_name, c.team_id, m.role, c.logo_key, c.color, c.wallpaper, c.font, m.muted, m.hidden_id >= c.last_message_id AS hidden, c.updated_at,
        (SELECT COUNT(*)::int FROM chat_domain_message x WHERE x.conversation_id = c.uuid AND x.id > m.last_read_id AND x.sender_id <> $1 AND x.recalled_at IS NULL) AS unread,
-       EXISTS (SELECT 1 FROM chat_domain_mention n JOIN chat_domain_message x ON x.id = n.message_id WHERE n.employee_id = $1 AND x.conversation_id = c.uuid AND x.id > m.last_read_id AND x.recalled_at IS NULL) AS mentioned,
+       EXISTS (SELECT 1 FROM chat_domain_mention n JOIN chat_domain_message x ON x.id = n.message_id WHERE n.employee_id = $1 AND x.conversation_id = c.uuid AND x.id > m.last_read_id AND x.recalled_at IS NULL)
+         OR EXISTS (SELECT 1 FROM chat_domain_message x WHERE x.conversation_id = c.uuid AND x.id > m.last_read_id AND x.tag_all AND x.sender_id <> $1 AND x.recalled_at IS NULL) AS mentioned,
        (SELECT COUNT(*)::int FROM people_domain_employee e WHERE ${REACHABLE} AND ${READERS}) AS members_count,
        pm.nickname AS peer_nick, lsm.nickname AS last_nick, p.employee_code AS peer_code, COALESCE(NULLIF(p.display_name, ''), p.employee_code) AS peer_name, p.job_title AS peer_title, p.employment_status IN ('probation', 'official') AS peer_working,
        lm.id AS last_id, lm.body AS last_body, lm.created_at AS last_at, lm.recalled_at IS NOT NULL AS last_recalled, lm.sender_id AS last_sender_id,
@@ -125,7 +131,7 @@ async function listFor(me: string, only?: string) {
      ORDER BY c.last_message_id DESC, c.created_at DESC`, [me, teams, only ?? null])).rows
   return rows.map(r => ({
     // ADR-0201. edit: name, picture. style: colour, wallpaper, font. invite: bring people in. manage: take people out, managers, disband.
-    role: r.kind === 'group' ? r.role : 'member', can_manage: r.kind === 'group' && r.role === 'owner', can_edit: may_edit(r), can_style: r.kind !== 'company', can_invite: r.kind === 'group', can_nick: may_nick(r), can_leave: r.kind === 'group',
+    role: r.kind === 'group' ? r.role : 'member', can_manage: r.kind === 'group' && r.role === 'owner', can_edit: may_edit(r), can_style: r.kind !== 'company', can_invite: r.kind === 'group', can_nick: may_nick(r), can_leave: r.kind === 'group', can_tag_all: r.kind !== 'direct',
     logo: r.logo_key ? `${PREFIX}conversations/${r.uuid}/logo/?v=${r.logo_key.slice(-12, -4)}` : '', color: r.color, wallpaper: r.wallpaper, font: r.font,
     id: r.uuid, kind: r.kind,
     name: r.kind === 'direct' ? r.peer_nick || (r.peer_name ?? '') : r.name || (r.team_name ?? ''), team_name: r.kind === 'team' ? r.team_name ?? '' : '',
@@ -140,10 +146,10 @@ const may_edit = (c: { kind: Kind4 }) => c.kind === 'group' || c.kind === 'team'
 /** Nicknames: a private chat and a self-made group, by anyone in it, for anyone in it. */
 const may_nick = (c: { kind: Kind4 }) => c.kind === 'direct' || c.kind === 'group'
 
-async function conversations(ctx: Ctx) { return listFor((await actorOf(ctx)).uuid) }
+async function conversations(ctx: Ctx) { const me = await actorOf(ctx); return listFor(me.uuid) }
 
 // ---------------------------------------------------------------- messages
-interface MessageRow { id: string; sender_id: string; sender_code: string; sender_name: string; sender_nick: string | null; body: string; created_at: string; recalled_at: string | null; reply_to_id: string | null; reply_name: string | null; reply_sender_id: string | null; reply_body: string | null; reply_recalled: boolean | null; sticker: string; forwarded: boolean; reply_sticker: string | null; system: boolean }
+interface MessageRow { id: string; sender_id: string; sender_code: string; sender_name: string; sender_nick: string | null; body: string; created_at: string; recalled_at: string | null; reply_to_id: string | null; reply_name: string | null; reply_sender_id: string | null; reply_body: string | null; reply_recalled: boolean | null; sticker: string; forwarded: boolean; reply_sticker: string | null; system: boolean; tag_all: boolean }
 interface FileRow { uuid: string; message_id: string; original_name: string; content_type: string; size: number; removed_at: string | null }
 
 async function messagesOut(rows: MessageRow[], me: string) {
@@ -157,7 +163,7 @@ async function messagesOut(rows: MessageRow[], me: string) {
   return rows.map(r => {
     const recalled = r.recalled_at !== null, mine_felt = felt.filter(f => f.message_id === r.id)
     return {
-      mentions: recalled ? [] : named.filter(n => n.message_id === r.id).map(n => ({ code: n.code, name: n.name, me: n.employee_id === me })),
+      mentions: recalled ? [] : [...r.tag_all ? [{ code: TAG_ALL, name: TAG_ALL_NAME, me: r.sender_id !== me }] : [], ...named.filter(n => n.message_id === r.id).map(n => ({ code: n.code, name: n.name, me: n.employee_id === me }))],
       system: r.system, sticker: recalled ? '' : r.sticker, forwarded: !recalled && r.forwarded,
       reactions: recalled ? [] : REACTIONS.map(emoji => { const who = mine_felt.filter(f => f.emoji === emoji); return { emoji, count: who.length, mine: who.some(f => f.employee_id === me), names: who.map(f => f.name) } }).filter(x => x.count),
       id: Number(r.id), sender: { code: r.sender_code, name: r.sender_name, nick: r.sender_nick ?? '' }, mine: r.sender_id === me, text: recalled ? '' : r.body, at: drfDateTime(r.created_at), edited: false, recalled,
@@ -170,7 +176,7 @@ async function messagesOut(rows: MessageRow[], me: string) {
     }
   })
 }
-const MESSAGE_SELECT = `SELECT g.id, g.sender_id, e.employee_code AS sender_code, ${NAME} AS sender_name, g.body, g.created_at, g.recalled_at, g.reply_to_id, g.sticker, g.forwarded, g.system, r.sticker AS reply_sticker, sm.nickname AS sender_nick,
+const MESSAGE_SELECT = `SELECT g.id, g.sender_id, e.employee_code AS sender_code, ${NAME} AS sender_name, g.body, g.created_at, g.recalled_at, g.reply_to_id, g.sticker, g.forwarded, g.system, g.tag_all, r.sticker AS reply_sticker, sm.nickname AS sender_nick,
     COALESCE(NULLIF(rm.nickname, ''), NULLIF(re.display_name, ''), re.employee_code) AS reply_name, r.sender_id AS reply_sender_id, r.body AS reply_body, r.recalled_at IS NOT NULL AS reply_recalled
   FROM chat_domain_message g JOIN people_domain_employee e ON e.uuid = g.sender_id
   LEFT JOIN chat_domain_member sm ON sm.conversation_id = g.conversation_id AND sm.employee_id = g.sender_id
@@ -185,24 +191,34 @@ async function thread(ctx: Ctx) {
   return { has_more: rows.length > PAGE, messages: await messagesOut(rows.slice(0, PAGE).reverse(), me.uuid) }
 }
 
-async function announce(c: Access, sender: { uuid: string; name: string }, text: string, images: number, files: number, sticker = '', named: { message: string; ids: string[] } = { message: '', ids: [] }) {
+async function announce(c: Access, sender: { uuid: string; name: string }, text: string, images: number, files: number, sticker = '', named: { message: string; ids: string[]; all?: boolean } = { message: '', ids: [] }) {
   const group = c.kind === 'direct' ? '' : c.kind === 'team' && !c.name ? (await db().query<{ name: string }>('SELECT name FROM people_domain_team WHERE uuid = $1', [c.team_id])).rows[0]?.name ?? '' : c.name
   const body = text || (sticker ? 'Đã gửi nhãn dán' : files > images ? 'Đã gửi tệp đính kèm' : 'Đã gửi ảnh')
+  const short = Array.from(body).slice(0, 200).join('')
+  // "@Tất cả" takes the place of the ordinary line: told of every such message, but someone who muted the conversation is not.
+  if (named.all) await db().query(
+    `INSERT INTO dashboard_domain_notification (uuid, kind, title, body, target_type, target_uuid, deduplication_key, read_at, created_at, recipient_id)
+     SELECT gen_random_uuid(), $2, $3, $4, 'chat', c.uuid, 'chat-tag:' || $8 || ':' || e.uuid, NULL, $5, e.uuid
+     FROM chat_domain_conversation c JOIN people_domain_employee e ON ${REACHABLE} AND ${READERS}
+     LEFT JOIN chat_domain_member m ON m.conversation_id = c.uuid AND m.employee_id = e.uuid
+     WHERE c.uuid = $1 AND e.uuid <> $6 AND NOT COALESCE(m.muted, false) AND NOT (e.uuid = ANY($7::uuid[]))
+     ON CONFLICT (deduplication_key) DO NOTHING`,
+    [c.uuid, Kind.CHAT, `${sender.name} đã nhắc cả nhóm · ${group}`.slice(0, 200), short, now(), sender.uuid, named.ids, named.message])
   // One line in the bell (and one buzz on the phone) per conversation until it is opened: the key holds what the
   // person had read, so further messages of the same unread run add nothing.
-  await db().query(
+  else await db().query(
     `INSERT INTO dashboard_domain_notification (uuid, kind, title, body, target_type, target_uuid, deduplication_key, read_at, created_at, recipient_id)
      SELECT gen_random_uuid(), $2, $3, $4, 'chat', c.uuid, 'chat:' || c.uuid || ':' || e.uuid || ':' || COALESCE(m.last_read_id, 0), NULL, $5, e.uuid
      FROM chat_domain_conversation c JOIN people_domain_employee e ON ${REACHABLE} AND ${READERS}
      LEFT JOIN chat_domain_member m ON m.conversation_id = c.uuid AND m.employee_id = e.uuid
      WHERE c.uuid = $1 AND e.uuid <> $6 AND NOT COALESCE(m.muted, false) AND NOT (e.uuid = ANY($7::uuid[]))
      ON CONFLICT (deduplication_key) DO NOTHING`,
-    [c.uuid, Kind.CHAT, (group ? `${sender.name} · ${group}` : sender.name).slice(0, 200), Array.from(body).slice(0, 200).join(''), now(), sender.uuid, named.ids])
+    [c.uuid, Kind.CHAT, (group ? `${sender.name} · ${group}` : sender.name).slice(0, 200), short, now(), sender.uuid, named.ids])
   // Someone named with @ is told of every such message, also when this conversation is muted or already waits unread.
   if (named.ids.length) await db().query(
     `INSERT INTO dashboard_domain_notification (uuid, kind, title, body, target_type, target_uuid, deduplication_key, read_at, created_at, recipient_id)
      SELECT gen_random_uuid(), $2, $3, $4, 'chat', $1, 'chat-tag:' || $6 || ':' || x, NULL, $5, x FROM unnest($7::uuid[]) x ON CONFLICT (deduplication_key) DO NOTHING`,
-    [c.uuid, Kind.CHAT, `${sender.name} đã nhắc đến bạn${group ? ` · ${group}` : ''}`.slice(0, 200), Array.from(body).slice(0, 200).join(''), now(), named.message, named.ids])
+    [c.uuid, Kind.CHAT, `${sender.name} đã nhắc đến bạn${group ? ` · ${group}` : ''}`.slice(0, 200), short, now(), named.message, named.ids])
 }
 
 const one = async (id: string, me: string) => (await messagesOut((await db().query<MessageRow>(`${MESSAGE_SELECT} WHERE g.id = $1`, [id])).rows, me))[0]
@@ -214,15 +230,15 @@ async function writable(c: Access, me: string): Promise<void> {
 }
 
 /** Writes one message whose files are already on the disk; if the write fails the caller removes those files. */
-async function create_message(c: Access, me: { uuid: string; display_name: string; employee_code: string }, o: { text: string; sticker?: string; reply?: string | null; forwarded?: boolean; system?: boolean; quiet?: boolean; mentions?: string[]; files: StoredFile[] }): Promise<string> {
+async function create_message(c: Access, me: { uuid: string; display_name: string; employee_code: string }, o: { text: string; sticker?: string; reply?: string | null; forwarded?: boolean; system?: boolean; quiet?: boolean; mentions?: string[]; tag_all?: boolean; files: StoredFile[] }): Promise<string> {
   const id = await atomic(async () => {
     const t = now()
     // Team and company groups: everyone who may read it now gets the message as unread, even before first opening Tin nhắn.
     if (c.kind === 'team' || c.kind === 'company') await db().query(
       `INSERT INTO chat_domain_member (conversation_id, employee_id, last_read_id, joined_at)
        SELECT c.uuid, e.uuid, c.last_message_id, $2 FROM chat_domain_conversation c JOIN people_domain_employee e ON ${REACHABLE} AND ${READERS} WHERE c.uuid = $1 ON CONFLICT DO NOTHING`, [c.uuid, t])
-    const made = (await db().query<{ id: string }>('INSERT INTO chat_domain_message (conversation_id, sender_id, body, reply_to_id, sticker, forwarded, system, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id',
-      [c.uuid, me.uuid, o.text, o.reply ?? null, o.sticker ?? '', !!o.forwarded, !!o.system, t])).rows[0].id
+    const made = (await db().query<{ id: string }>('INSERT INTO chat_domain_message (conversation_id, sender_id, body, reply_to_id, sticker, forwarded, system, created_at, tag_all) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id',
+      [c.uuid, me.uuid, o.text, o.reply ?? null, o.sticker ?? '', !!o.forwarded, !!o.system, t, !!o.tag_all])).rows[0].id
     for (const [position, f] of o.files.entries()) await db().query(
       'INSERT INTO chat_domain_attachment (uuid, message_id, original_name, storage_key, content_type, size, position, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
       [randomUUID(), made, f.original_name, f.storage_key, f.content_type, f.size, position, t])
@@ -232,21 +248,24 @@ async function create_message(c: Access, me: { uuid: string; display_name: strin
     return made
   })
   const images = o.files.filter(f => f.content_type.startsWith('image/')).length
-  if (!o.quiet) try { await announce(c, { uuid: me.uuid, name: me.display_name || me.employee_code }, o.text, images, o.files.length, o.sticker, { message: id, ids: o.mentions ?? [] }) }
+  if (!o.quiet) try { await announce(c, { uuid: me.uuid, name: me.display_name || me.employee_code }, o.text, images, o.files.length, o.sticker, { message: id, ids: o.mentions ?? [], all: o.tag_all }) }
   catch (e) { console.error('chat notification failed', e instanceof Error ? e.message : e) }
   return id
 }
 const forget = async (files: StoredFile[]) => { for (const f of files) await delete_stored_file(f.storage_key).catch(() => undefined) }
 
 /** The people a text names: each must read this conversation now, and only those whose "@Tên" is still in the text count. */
-async function mentioned(c: Access, me: string, raw: unknown, text: string): Promise<string[]> {
-  const codes = [...new Set((Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : raw === undefined || raw === null ? [] : [raw]).filter(x => x !== ''))]
-  if (!codes.length) return []
+async function mentioned(c: Access, me: string, raw: unknown, text: string): Promise<{ ids: string[]; all: boolean }> {
+  const given = [...new Set((Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : raw === undefined || raw === null ? [] : [raw]).filter(x => x !== ''))]
+  const codes = given.filter(x => x !== TAG_ALL), asked = codes.length < given.length
+  if (asked && c.kind === 'direct') throw bad('Tin riêng không có "Tất cả" để nhắc.')
+  const all = asked && text.includes(`@${TAG_ALL_NAME}`)
+  if (!codes.length) return { ids: [], all }
   if (codes.some(x => typeof x !== 'string') || codes.length > MAX_MENTIONS) throw bad(`Mỗi tin nhắc tên tối đa ${MAX_MENTIONS} người.`)
   const found = (await db().query<{ uuid: string; name: string }>(
     `SELECT e.uuid, ${NAME} AS name FROM chat_domain_conversation c JOIN people_domain_employee e ON ${REACHABLE} AND ${READERS} WHERE c.uuid = $1 AND e.employee_code = ANY($2::text[])`, [c.uuid, codes])).rows
   if (found.length !== codes.length) throw bad('Có người được nhắc không ở trong cuộc trò chuyện này.')
-  return found.filter(p => p.uuid !== me && text.includes(`@${p.name}`)).map(p => p.uuid)
+  return { ids: found.filter(p => p.uuid !== me && text.includes(`@${p.name}`)).map(p => p.uuid), all }
 }
 
 async function send(ctx: Ctx) {
@@ -261,11 +280,11 @@ async function send(ctx: Ctx) {
   const reply = d.reply_to === undefined || d.reply_to === null || d.reply_to === '' ? null : String(d.reply_to)
   if (reply !== null && (!/^\d{1,15}$/.test(reply) || !(await db().query('SELECT 1 FROM chat_domain_message WHERE id = $1 AND conversation_id = $2 AND NOT system', [reply, c.uuid])).rows.length)) throw bad('Tin được trả lời không thuộc cuộc trò chuyện này.')
   await writable(c, me.uuid)
-  const mentions = await mentioned(c, me.uuid, d.mentions, text)
+  const named = await mentioned(c, me.uuid, d.mentions, text)
   const stored: StoredFile[] = []
   try {
     for (const f of uploads) stored.push(await save_upload(f, 'chat', { max_file_size: MAX_FILE_SIZE, any_type: true }))
-    return await one(await create_message(c, me, { text, sticker, reply, mentions, files: stored }), me.uuid)
+    return await one(await create_message(c, me, { text, sticker, reply, mentions: named.ids, tag_all: named.all, files: stored }), me.uuid)
   } catch (e) { await forget(stored); throw e }
 }
 
@@ -337,7 +356,7 @@ async function recall(ctx: Ctx) {
     if (now().getTime() - new Date(m.created_at).getTime() >= RECALL_MS) throw bad('Chỉ thu hồi được trong 15 phút sau khi gửi.')
     const keys = await atomic(async () => {
       const t = now()
-      await db().query("UPDATE chat_domain_message SET recalled_at = $2, body = '', sticker = '' WHERE id = $1", [m.id, t])
+      await db().query("UPDATE chat_domain_message SET recalled_at = $2, body = '', sticker = '', tag_all = false WHERE id = $1", [m.id, t])
       await db().query('UPDATE chat_domain_conversation SET updated_at = $2 WHERE uuid = $1', [c.uuid, t])
       await db().query('DELETE FROM chat_domain_reaction WHERE message_id = $1', [m.id])
       await db().query('DELETE FROM chat_domain_mention WHERE message_id = $1', [m.id])

@@ -12,7 +12,7 @@ import { PeoplePicker } from './PeoplePicker'
 import { PhotoViewer, type Photo } from './PhotoViewer'
 import { SharedItems } from './SharedItems'
 import { Face, initials, lookStyle } from './looks'
-import { MAX_FILE, MAX_FILES, MAX_FORWARD, REACTIONS, STICKERS, chatApi, shrink, watch, type ChatMember, type ChatMessage, type ChatPerson, type Conversation, type Draft, type Thread } from './api'
+import { TAG_ALL, MAX_FILE, MAX_FILES, MAX_FORWARD, REACTIONS, STICKERS, chatApi, shrink, watch, type ChatMember, type ChatMessage, type ChatPerson, type Conversation, type Draft, type Thread } from './api'
 
 type Filter = 'all' | 'unread' | 'group' | 'hidden'
 const FILTERS: [Filter, string][] = [['all', 'Tất cả'], ['unread', 'Chưa đọc'], ['group', 'Nhóm'], ['hidden', 'Đã ẩn']]
@@ -58,6 +58,8 @@ function Floating({ anchor, onClose, label, className, children }: { anchor: HTM
   }, [anchor, onClose, place])
   return <div ref={box} role="menu" aria-label={label} className={cx(popover, 'fixed! z-[105]!', className)} style={at ? at : { left: 0, top: 0, visibility: 'hidden' }}>{children}</div>
 }
+
+const ALL_TYPED = /(^|[\s(])@(?:all|tất cả)(?![\p{L}\p{N}_])/giu
 
 /** The text, with the people it names standing out (me the most). */
 function Named({ m }: { m: ChatMessage }) {
@@ -143,11 +145,12 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
   // A wide screen opens the newest conversation by itself; a phone shows the list first.
   useEffect(() => { const first = list?.find(c => !c.hidden); if (!openId && !openWith && first && window.matchMedia('(min-width: 768px)').matches) pick(first.id) })
   async function send() {
-    const body = text.trim()
+    // "@all" typed straight on means the same as picking "Tất cả" from the list.
+    const all = !!open?.can_tag_all && text.search(ALL_TYPED) >= 0, body = (all ? text.replace(ALL_TYPED, `$1@${TAG_ALL.name}`) : text).trim()
     if (!open || sending || (!body && !files.length)) return
     setSending(true)
     try {
-      await chatApi.send(open.id, { text: body, reply_to: replyTo?.id ?? null, files: files.map(f => f.file), mentions: named.filter(p => body.includes(`@${p.name}`)).map(p => p.code) })
+      await chatApi.send(open.id, { text: body, reply_to: replyTo?.id ?? null, files: files.map(f => f.file), mentions: [...new Set([...all ? [TAG_ALL.code] : [], ...named.filter(p => body.includes(`@${p.name}`)).map(p => p.code)])] })
       setText(''); setNamed([]); setTag(null); dropFiles(files); setReplyTo(null)
       await loadThread(open.id); void loadList()
     } catch (e) { toast(e instanceof Error ? e.message : 'Không gửi được tin.', 'danger') }
@@ -174,7 +177,8 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
     setTag({ from: caret - typed[1].length - 1, query: typed[1], index: 0 })
     if (roster?.id !== open.id) { const id = open.id; chatApi.members(id).then(people => setRoster({ id, people })).catch(() => undefined) }
   }
-  const choices = tag && open && roster?.id === open.id ? roster.people.filter(p => p.code !== session.employee_code && vnIncludes(`${p.name} ${p.code}`, tag.query)).slice(0, 6) : []
+  const everyone = tag && open?.can_tag_all && vnIncludes(`${TAG_ALL.name} all`, tag.query) ? [{ ...TAG_ALL, title: `Nhắc cả nhóm · ${open.members_count} người` }] : []
+  const choices: ChatPerson[] = tag && open && roster?.id === open.id ? [...everyone, ...roster.people.filter(p => p.code !== session.employee_code && vnIncludes(`${p.name} ${p.code}`, tag.query)).slice(0, 6)] : []
   function name(p: ChatPerson) {
     if (!tag) return
     const next = `${text.slice(0, tag.from)}@${p.name} `, caret = next.length
@@ -294,7 +298,7 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
             {f.kind === 'image' ? <img src={f.url} alt="" className="size-8 rounded object-cover" /> : <AppIcon name="paperclip" size={15} />}<span className="max-w-40 truncate">{f.name}</span>
             <button type="button" aria-label={`Bỏ ${f.name}`} className={cx(iconButton, 'size-6')} onClick={() => dropFiles([f])}><AppIcon name="close" size={13} /></button></li>)}</ul>}
           {tag && choices.length > 0 && <ul id="chat-tag" role="listbox" aria-label="Nhắc tên" className="m-0 mb-2 max-h-64 list-none overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-pop">{choices.map((p, i) => <li key={p.code} id={`chat-tag-${i}`} role="option" aria-selected={i === tag.index} onPointerDown={e => { e.preventDefault(); name(p) }} onPointerMove={() => { if (tag.index !== i) setTag({ ...tag, index: i }) }}
-            className={cx('flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5', i === tag.index && 'bg-surface-2')}><Avatar name={initials(p.name)} seed={p.code} size={28} /><b className="truncate text-sm font-medium text-ink">{p.name}</b><small className="truncate text-xs text-ink-3">{p.title}</small></li>)}</ul>}
+            className={cx('flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5', i === tag.index && 'bg-surface-2')}>{p.code === TAG_ALL.code ? <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-transparent text-primary"><AppIcon name="people" size={16} /></span> : <Avatar name={initials(p.name)} seed={p.code} size={28} />}<b className="truncate text-sm font-medium text-ink">{p.name}</b><small className="truncate text-xs text-ink-3">{p.title}</small></li>)}</ul>}
           <div className="flex items-end gap-1.5">
             <input ref={picker} type="file" multiple className="visually-hidden" onChange={e => attach(e.target.files)} />
             <button type="button" aria-label="Đính kèm ảnh hoặc tệp" title="Đính kèm" className={iconButton} onClick={() => picker.current?.click()}><AppIcon name="paperclip" size={18} /></button>
