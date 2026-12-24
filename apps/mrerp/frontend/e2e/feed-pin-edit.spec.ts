@@ -25,6 +25,7 @@ async function mock(page: Page, calls: string[]) {
     if (p === '/api/v1/feed/posts/p1/pin/') { state.mine.pinned = method === 'PUT'; return route.fulfill({ json: state.mine }) }
     if (p === '/api/v1/feed/posts/p1/' && method === 'PATCH') { state.mine = { ...state.mine, content: JSON.parse(body || '{}').content.trim(), edited_at: now }; return route.fulfill({ json: state.mine }) }
     if (p === '/api/v1/feed/posts/p1/' && method === 'DELETE') { state.mine.deleted_at = now; return route.fulfill({ status: 204, body: '' }) }
+    if (p === '/api/v1/feed/posts/p1/') return state.mine.deleted_at ? route.fulfill({ status: 404, json: { detail: 'Không tìm thấy.' } }) : route.fulfill({ json: state.mine })
     if (p === '/api/v1/feed/highlights/') return route.fulfill({ json: { birthdays: [], newcomers: [] } })
     if (p === '/api/v1/feed/audience-options/') return route.fulfill({ json: { employees: [], teams: [] } })
     return route.fulfill({ json: { count: 0, next: null, previous: null, results: [] } })
@@ -58,7 +59,7 @@ test('menu pins, edits, and deletes through the in-app dialog', async ({ page })
   const box = pinnedMine.getByLabel('Sửa nội dung bài viết')
   await expect(box).toHaveValue('xin chào')
   await box.fill('xin chào cả nhà')
-  await pinnedMine.getByRole('button', { name: 'Lưu' }).click()
+  await pinnedMine.getByRole('button', { name: 'Lưu', exact: true }).click()
   await expect(pinnedMine).toContainText('xin chào cả nhà')
   await expect(pinnedMine).toContainText('Đã chỉnh sửa')
 

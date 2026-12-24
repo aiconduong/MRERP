@@ -255,7 +255,7 @@ export type DashboardData = {
 
 export type ReactionKind = 'like' | 'love' | 'celebrate' | 'support' | 'insightful'
 export type ReactionPerson = { kind: ReactionKind; employee_code: string; display_name: string; team_name: string | null }
-export type ReactionSummary = { counts: Record<ReactionKind, number>; mine: ReactionKind | null }
+export type ReactionSummary = { /** the two latest colleagues, the reader left out */ names?: string[]; counts: Record<ReactionKind, number>; mine: ReactionKind | null }
 
 export type FeedAttachment = {
   uuid: string
@@ -277,7 +277,15 @@ export type FeedComment = {
   replies: FeedComment[]
   can_delete: boolean
   created_at: string
+  photo_url?: string | null
+  sticker?: string
+  mentions?: FeedNamed[]
 }
+
+/** ADR-0198: a colleague named with "@" in a post or a comment. */
+export type FeedNamed = { name: string; code: string }
+
+export type FeedPoll = { multiple: boolean; closes_at: string; voters: number; options: { uuid: string; text: string; votes: number; mine: boolean }[] }
 
 export type FeedPost = {
   uuid: string
@@ -305,6 +313,13 @@ export type FeedPost = {
   created_at: string
   /** ADR-0195: set when the post was written on someone's wall; such a post is not on Bảng tin. */
   wall_owner?: { uuid: string; name: string; code: string } | null
+  poll?: FeedPoll | null
+  saved?: boolean
+  mentions?: FeedNamed[]
+  /** an official post that waits for this reader to look at it */
+  unseen?: boolean
+  /** official posts, HR and CEO only */
+  seen?: { count: number; total: number } | null
 }
 
 // ADR-0195: a person's wall. Only what every working employee may see: no phone, e-mail or bank details.
