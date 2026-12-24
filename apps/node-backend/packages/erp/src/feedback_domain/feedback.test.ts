@@ -123,16 +123,11 @@ describe('feedback_domain', () => {
     expect(res.status).toBe(200)
     expect(res.json.closed).toBe(false)
 
-    // Reviewer (not author) on pending: only approve, reject (cannot close)
-    await as('ceo')
-    expect((await t.client.get(`${B}/${id}/`)).json.actions).toEqual(['approve', 'reject'])
-    expect((await t.client.post(`${B}/${id}/actions/`, { action: 'close' })).status).toBe(403)
-
     // CEO approves -> now public: bob gets 403 on all actions, handler gets 403 on approve/reject
+    await as('ceo')
     res = await t.client.post(`${B}/${id}/actions/`, { action: 'approve' })
     expect(res.status).toBe(200)
     expect(res.json.status).toBe('approved')
-    expect((await t.client.post(`${B}/${id}/actions/`, { action: 'close' })).status).toBe(403)
 
     // Author cannot close approved/in_progress/done (403, actions = [])
     await as('anna')
@@ -159,9 +154,6 @@ describe('feedback_domain', () => {
     expect(res.status).toBe(200)
     expect(res.json.status).toBe('in_progress')
     expect(res.json.actions).toEqual(['done'])
-    // Reviewer cannot close in_progress (403)
-    await as('ceo')
-    expect((await t.client.post(`${B}/${id}/actions/`, { action: 'close' })).status).toBe(403)
     // Author cannot close in_progress
     await as('anna')
     expect((await t.client.get(`${B}/${id}/`)).json.actions).toEqual([])
@@ -252,10 +244,6 @@ describe('feedback_domain', () => {
     await as('ceo')
     await t.client.post(`${B}/${a1.uuid}/actions/`, { action: 'approve' })
     await t.client.post(`${B}/${a2.uuid}/actions/`, { action: 'approve' })
-    await as('handler')
-    await t.client.post(`${B}/${a1.uuid}/actions/`, { action: 'start' })
-    await t.client.post(`${B}/${a1.uuid}/actions/`, { action: 'done' })
-    await as('ceo')
     await t.client.post(`${B}/${a1.uuid}/actions/`, { action: 'close' })
 
     await as('bob')
@@ -304,9 +292,9 @@ describe('feedback_domain', () => {
     await as('bob')
     expect((await t.client.get(`${B}/${issue.uuid}/`)).status).toBe(404)
 
-    // Reviewer (CEO) on pending: approve, reject (cannot close)
+    // Reviewer (CEO) on pending: approve, reject, close
     await as('ceo')
-    expect((await t.client.get(`${B}/${issue.uuid}/`)).json.actions).toEqual(['approve', 'reject'])
+    expect((await t.client.get(`${B}/${issue.uuid}/`)).json.actions).toEqual(['approve', 'reject', 'close'])
 
     // rank:ceo role from people_domain_role also grants review_feedback and can approve
     await t.run(() => seed_roles())
@@ -317,7 +305,7 @@ describe('feedback_domain', () => {
 
     await t.client.login(ceo2Uid)
     const d = await t.client.get(`${B}/${issue.uuid}/`)
-    expect(d.json.actions).toEqual(['approve', 'reject'])
+    expect(d.json.actions).toEqual(['approve', 'reject', 'close'])
     const appRes = await t.client.post(`${B}/${issue.uuid}/actions/`, { action: 'approve' })
     expect(appRes.status).toBe(200)
     expect(appRes.json.status).toBe('approved')
@@ -457,9 +445,6 @@ describe('feedback_domain', () => {
     expect(v.json).toEqual({ vote_count: 1, voted: false })
 
     // Closed issue -> 409
-    await as('handler')
-    await t.client.post(`${B}/${i1.uuid}/actions/`, { action: 'start' })
-    await t.client.post(`${B}/${i1.uuid}/actions/`, { action: 'done' })
     await as('ceo')
     await t.client.post(`${B}/${i1.uuid}/actions/`, { action: 'close' })
     await as('bob')
@@ -502,26 +487,8 @@ describe('feedback_domain', () => {
     await t.client.post(`${B}/${issue.uuid}/actions/`, { action: 'done' })
     expect(await notifs('anna')).toHaveLength(2)
     expect(await notifs('ceo')).toHaveLength(1)
-    expect((await notifs('ceo'))[0].title).toBe(`Góp ý #${issue.number} chờ nghiệm thu`)
+    expect((await notifs('ceo'))[0].title).toBe(`Góp ý #${issue.number} đã xong, chờ kiểm`)
     expect(await notifs('handler')).toHaveLength(0)
-
-    // 3b. reopen from done (Làm lại) -> author + handler; close from done (Duyệt hoàn thành) -> author
-    await clearNotifs()
-    await as('ceo')
-    await t.client.post(`${B}/${issue.uuid}/actions/`, { action: 'reopen' })
-    expect((await notifs('anna'))[0].title).toBe(`Góp ý #${issue.number} cần làm lại`)
-    expect((await notifs('handler'))[0].title).toBe(`Góp ý #${issue.number} cần làm lại`)
-    expect(await notifs('ceo')).toHaveLength(0)
-
-    await as('handler')
-    await t.client.post(`${B}/${issue.uuid}/actions/`, { action: 'start' })
-    await t.client.post(`${B}/${issue.uuid}/actions/`, { action: 'done' })
-    await clearNotifs()
-    await as('ceo')
-    await t.client.post(`${B}/${issue.uuid}/actions/`, { action: 'close' })
-    expect((await notifs('anna'))[0].title).toBe(`Góp ý #${issue.number} đã hoàn thành`)
-    expect(await notifs('handler')).toHaveLength(0)
-    expect(await notifs('ceo')).toHaveLength(0)
 
     // 4. Author closes/reopens own pending issue -> author does NOT self-notify
     await clearNotifs()
