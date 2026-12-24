@@ -602,7 +602,7 @@ export function DocsWorkspace({ session, target }: { session: Session; target?: 
   </>
 
   const chip = filter !== 'all' || activeCat || activeFolder
-  return <div className="flex h-[calc(100dvh-7rem)] min-h-[520px] overflow-hidden rounded-card border border-line bg-surface-2 shadow-card">
+  return <div className="flex h-[calc(100dvh-7rem)] min-h-[520px] max-md:h-[calc(100dvh-var(--dx-top)-var(--dx-bottom)-40px)] max-md:min-h-[420px] overflow-hidden rounded-card border border-line bg-surface-2 shadow-card">
     <aside className="hidden w-60 shrink-0 flex-col border-r border-line bg-surface md:flex">{sidebar()}</aside>
     {mobileSide && <div className="fixed inset-0 z-[72] md:hidden"><button type="button" aria-label="Đóng" className="absolute inset-0 border-0 bg-black/40" onClick={() => setMobileSide(false)}/>
       <aside className="absolute inset-y-0 left-0 flex w-64 flex-col bg-surface shadow-pop">{sidebar(() => setMobileSide(false))}</aside></div>}
