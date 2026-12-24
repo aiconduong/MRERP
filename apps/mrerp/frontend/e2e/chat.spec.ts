@@ -15,11 +15,11 @@ async function open(page: Page, o: { working?: boolean } = {}) {
   ]
   const extra: Record<string, { role?: string; logo?: string; color?: string; wallpaper?: string; font?: string; people?: string[]; owners?: string[]; hidden?: number; nicks?: Record<string, string> }> = {}
   const row = (c: typeof convs[0]) => { const last = c.msgs.filter(m => !m.hidden).at(-1)
-    return { id: c.id, kind: c.kind, name: (c.kind === 'direct' && extra[c.id]?.nicks?.DEMO002) || c.name, can_nick: c.kind === 'direct' || c.kind === 'group', peer: c.peer, members_count: c.members, muted: c.muted, stamp: String(c.stamp), mentioned: c.msgs.some(m => m.id > c.read && m.tags?.includes('DEMO001')),
+    return { id: c.id, kind: c.kind, name: (c.kind === 'direct' && extra[c.id]?.nicks?.DEMO002) || c.name, can_nick: c.kind === 'direct' || c.kind === 'group', peer: c.peer, members_count: c.members, muted: c.muted, stamp: String(c.stamp), can_tag_all: c.kind === 'team' || c.kind === 'group', mentioned: c.msgs.some(m => m.id > c.read && (m.tags?.includes('DEMO001') || (m.tags?.includes('*') && m.from !== 'DEMO001'))),
       role: extra[c.id]?.role ?? 'member', can_manage: extra[c.id]?.role === 'owner', can_edit: c.kind === 'team' || c.kind === 'group', can_invite: c.kind === 'group', can_style: true, team_name: c.kind === 'team' ? 'Team Demo' : '', hidden: (extra[c.id]?.hidden ?? -1) >= (c.msgs.at(-1)?.id ?? 0), can_leave: c.kind === 'group', logo: extra[c.id]?.logo ?? '', color: extra[c.id]?.color ?? '', wallpaper: extra[c.id]?.wallpaper ?? '', font: extra[c.id]?.font ?? '', unread: c.msgs.filter(m => m.id > c.read && m.from !== 'DEMO001' && !m.recalled).length,
       last: last ? { text: last.recalled ? 'Tin nhắn đã thu hồi' : last.sticker ? 'Nhãn dán' : last.text, at: new Date(Date.UTC(2026, 11, 24, 2, last.id)).toISOString(), sender: names[last.from].split(' ').at(-1), mine: last.from === 'DEMO001' } : null } }
   const out = (c: typeof convs[0], m: Msg) => { const r = c.msgs.find(x => x.id === m.reply)
-    return { id: m.id, sender: { code: m.from, name: names[m.from] }, mine: m.from === 'DEMO001', text: m.recalled ? '' : m.text, at: new Date(Date.UTC(2026, 11, 24, 2, m.id)).toISOString(), edited: false, recalled: !!m.recalled, can_recall: m.from === 'DEMO001' && !m.recalled, system: !!m.system, mentions: (m.tags ?? []).map(code => ({ code, name: names[code], me: code === 'DEMO001' })), sticker: m.sticker ?? '', forwarded: !!m.forwarded,
+    return { id: m.id, sender: { code: m.from, name: names[m.from] }, mine: m.from === 'DEMO001', text: m.recalled ? '' : m.text, at: new Date(Date.UTC(2026, 11, 24, 2, m.id)).toISOString(), edited: false, recalled: !!m.recalled, can_recall: m.from === 'DEMO001' && !m.recalled, system: !!m.system, mentions: (m.tags ?? []).map(code => ({ code, name: code === '*' ? 'Tất cả' : names[code], me: code === 'DEMO001' || (code === '*' && m.from !== 'DEMO001') })), sticker: m.sticker ?? '', forwarded: !!m.forwarded,
       reactions: [...new Set(Object.values(m.felt ?? {}))].map(emoji => { const who = Object.keys(m.felt!).filter(k => m.felt![k] === emoji); return { emoji, count: who.length, mine: who.includes('DEMO001'), names: who.map(k => names[k]) } }),
       reply_to: r ? { id: r.id, name: names[r.from], text: r.text } : null, files: (m.files ?? []).map(f => ({ ...f, size: 2048, expired: false, url: `/api/v1/chat/attachments/${f.name}/` })) } }
   await page.route('**/api/**', (route: Route) => {
@@ -279,8 +279,8 @@ test('ADR-0201: the face stands beside the last bubble of a run, level with it',
 test('naming someone with @: pick from the list, sent with their code, and mine stands out', async ({ page }) => {
   const server = await open(page), box = page.getByLabel('Soạn tin nhắn'), list = page.getByRole('listbox', { name: 'Nhắc tên' }), log = page.getByRole('log')
   await page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ }).click()
-  await box.pressSequentially('Nhờ @'); await expect(list.getByRole('option')).toHaveCount(2) // not myself
-  await page.keyboard.press('ArrowDown'); await expect(list.getByRole('option', { name: 'Demo Ba' })).toHaveAttribute('aria-selected', 'true')
+  await box.pressSequentially('Nhờ @'); await expect(list.getByRole('option')).toHaveCount(3) // the whole group first; not myself
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await expect(list.getByRole('option', { name: 'Demo Ba' })).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('Escape'); await expect(list).toHaveCount(0); await expect(box).toHaveValue('Nhờ @')
   await box.pressSequentially('hai'); await expect(list.getByRole('option')).toHaveCount(1); await page.keyboard.press('Enter')
   await expect(box).toHaveValue('Nhờ @Demo Hai '); await box.pressSequentially('xem giúp'); await expect(list).toHaveCount(0)
@@ -291,6 +291,20 @@ test('naming someone with @: pick from the list, sent with their code, and mine 
   const row = page.getByRole('complementary', { name: 'Cuộc trò chuyện' }).getByRole('button', { name: /^Demo Hai/ })
   await expect(row.getByLabel('Có người nhắc đến bạn')).toBeVisible({ timeout: 8000 })
   await row.click(); await expect(log.locator('b[data-me]')).toHaveText('@Demo Một'); await expect(row.getByLabel('Có người nhắc đến bạn')).toHaveCount(0)
+})
+
+test('naming everyone: "Tất cả" first in a group, "@all" typed means the same, never in a private chat', async ({ page }) => {
+  const server = await open(page), box = page.getByLabel('Soạn tin nhắn'), list = page.getByRole('listbox', { name: 'Nhắc tên' }), log = page.getByRole('log')
+  await page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ }).click()
+  await box.pressSequentially('@'); await expect(list.getByRole('option').first()).toContainText('Tất cả'); await expect(list.getByRole('option').first()).toContainText('Nhắc cả nhóm · 3 người')
+  await box.pressSequentially('all'); await expect(list.getByRole('option')).toHaveCount(1); await page.keyboard.press('Enter')
+  await expect(box).toHaveValue('@Tất cả '); await box.pressSequentially('họp 14h'); await box.press('Enter')
+  await expect(log.locator('b', { hasText: '@Tất cả' })).toHaveCount(1); expect(server.convs[0].msgs.at(-1)).toMatchObject({ text: '@Tất cả họp 14h', tags: ['*'] })
+  await box.pressSequentially('nhớ nhé @all. gửi a@all.vn'); await box.press('Enter')
+  await expect(log.locator('b', { hasText: '@Tất cả' })).toHaveCount(2); expect(server.convs[0].msgs.at(-1)).toMatchObject({ text: 'nhớ nhé @Tất cả. gửi a@all.vn', tags: ['*'] })
+  await page.getByRole('complementary', { name: 'Cuộc trò chuyện' }).getByRole('button', { name: /^Demo Hai/ }).click()
+  await box.pressSequentially('@'); await expect(list.getByRole('option').first()).toBeVisible(); await expect(list.getByText('Tất cả')).toHaveCount(0)
+  await box.pressSequentially('all x'); await box.press('Enter'); await expect.poll(() => server.convs[1].msgs.at(-1)).toMatchObject({ text: '@all x' }); expect(server.convs[1].msgs.at(-1)!.tags ?? []).toEqual([])
 })
 
 test('a photo opens on the whole screen: step, zoom, feel, reply', async ({ page }) => {
