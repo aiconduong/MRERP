@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
 import type { ApprovalFormOptions, ApprovalLevel, ApprovalRequestDetail } from '../types'
-import { Button, Notice, control, surface } from '../ui/kit'
+import { Button, Notice, Select, control, surface } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { FilePicker } from './FilePicker'
 import { Fixed, Line, MultiPick } from './RequestSettings'
@@ -92,9 +92,9 @@ export function PaymentForm({ options, parent: startUuid, onCancel, onCreated }:
   const rowLine = (r: typeof payRows[number]) => <Line key={r.row} label={rowLabel[r.row] ?? r.label} className={cx(!r.skipped && !picked(r).length && 'err')}>
     {r.most > 1
       ? <MultiPick label={`Thêm ${rowLabel[r.row] ?? r.label}`} value={picked(r)} options={people} max={r.most} onChange={v => setHandlers({ ...handlers, [r.row]: v })}/>
-      : <select aria-label={rowLabel[r.row] ?? r.label} className={cx(select, '[.err_&]:border-danger!')} value={picked(r)[0] ?? ''} onChange={e => setHandlers({ ...handlers, [r.row]: e.target.value ? [e.target.value] : [] })}>
+      : <Select aria-label={rowLabel[r.row] ?? r.label} wrapperClassName="w-full" className={cx(select, '[.err_&]:border-danger!')} value={picked(r)[0] ?? ''} onChange={e => setHandlers({ ...handlers, [r.row]: e.target.value ? [e.target.value] : [] })}>
           <option value="">{r.skipped ? '— Bỏ qua (bạn giữ vị trí này) —' : '— Chưa gán —'}</option>
-          {people.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}</select>}</Line>
+          {people.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}</Select>}</Line>
 
   return <form className={cx(surface, 'rq-form min-w-0 overflow-hidden')} onSubmit={submit} noValidate>
     <div className="flex flex-wrap items-center gap-3 border-b border-line bg-surface-2/60 px-6 py-3.5 max-sm:px-4">
@@ -104,8 +104,8 @@ export function PaymentForm({ options, parent: startUuid, onCancel, onCreated }:
     </div>
     <Block n={1} title="Số tiền">
       {options.payable.length > 0 && <Field label="Theo chủ trương" error={errors.parent}>
-        <select className={select} value={parent} onChange={e => chooseParent(e.target.value)}>
-          {options.payable.map(p => <option key={p.uuid} value={p.uuid}>{p.code} · {p.title} · {money(p.amount)}</option>)}</select></Field>}
+        <Select wrapperClassName="w-full" className={select} value={parent} onChange={e => chooseParent(e.target.value)}>
+          {options.payable.map(p => <option key={p.uuid} value={p.uuid}>{p.code} · {p.title} · {money(p.amount)}</option>)}</Select></Field>}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Số tiền" hint={chosenParent ? 'không vượt số đã duyệt' : undefined} error={errors.amount}><input className={cx(input, 'tabular-nums')} inputMode="numeric" placeholder="0 ₫" value={amount}
           onChange={e => setAmount(e.target.value)} onBlur={() => amountValue && setAmount(amountValue.toLocaleString('vi-VN'))} /></Field>
