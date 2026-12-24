@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { request } from '../api'
 import { AppIcon } from '../components/AppIcon'
-import { Button, Notice, toast } from '../ui/kit'
+import { Button, Notice, Select, toast } from '../ui/kit'
 import { cx, field } from '../ui/tw'
 import { RewardDialog } from './RewardDialog'
 import { vnd } from './StarWallets'
@@ -44,7 +44,7 @@ function MoveDialog({ title, action, ready, url, body, done, onClose, onDone, ch
 export function TransferDialog({ funds, onClose, onDone }: { funds: MoveFund[]; onClose: () => void; onDone: () => void }) {
   const [from, setFrom] = useState(''), [to, setTo] = useState(''), [amount, setAmount] = useState(''), [note, setNote] = useState('')
   const picker = (label: string, value: string, other: string, set: (uuid: string) => void) => <label className={field.label}><span>{label}<Must/></span>
-    <select className={choice} required value={value} onChange={e => set(e.target.value)}><option value="">Chọn quỹ</option>{funds.filter(f => f.uuid !== other).map(f => <option key={f.uuid} value={f.uuid}>{f.name} · còn {vnd(f.amount)}</option>)}</select></label>
+    <Select wrapperClassName="w-full" className={choice} required value={value} onChange={e => set(e.target.value)}><option value="">Chọn quỹ</option>{funds.filter(f => f.uuid !== other).map(f => <option key={f.uuid} value={f.uuid}>{f.name} · còn {vnd(f.amount)}</option>)}</Select></label>
   return <MoveDialog title="Chuyển tiền" action="Chuyển" ready={!!from && !!to && Number(amount) > 0 && !!note.trim()} url="/api/v1/rewards/funds/transfer/" done="Đã chuyển tiền"
     body={() => JSON.stringify({ from_uuid: from, to_uuid: to, amount: Number(amount), note: note.trim() })} onClose={onClose} onDone={onDone}>
     {picker('Từ quỹ', from, to, setFrom)}
@@ -66,7 +66,7 @@ export function AdjustDialog({ fund, onClose, onDone }: { fund: MoveFund; onClos
     body={() => { const form = new FormData(); form.set('delta', `${way === 'down' ? '-' : ''}${amount}`); form.set('note', note.trim()); form.set('file', file!); return form }} onClose={onClose} onDone={onDone}>
     <p className="m-0 text-[13px] text-ink-3 tabular-nums">Đang còn {vnd(fund.amount)}</p>
     <div className="grid gap-4 sm:grid-cols-2">
-      <label className={field.label}>Tăng hay giảm<select className={choice} value={way} onChange={e => setWay(e.target.value as 'up' | 'down')}><option value="up">Tăng thêm</option><option value="down">Giảm bớt</option></select></label>
+      <label className={field.label}>Tăng hay giảm<Select wrapperClassName="w-full" className={choice} value={way} onChange={e => setWay(e.target.value as 'up' | 'down')}><option value="up">Tăng thêm</option><option value="down">Giảm bớt</option></Select></label>
       <Money label="Số tiền" required value={amount} onChange={setAmount}/>
     </div>
     <label className={field.label}><span>Lý do<Must/></span><input className={field.input} required maxLength={NOTE_MAX} placeholder="Ví dụ: lệch sau khi đối soát" value={note} onChange={e => setNote(e.target.value)}/></label>
