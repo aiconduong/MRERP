@@ -47,7 +47,7 @@ Tài liệu này là source of truth nghiệp vụ cho ba module được mở c
 
 ## Không làm trong phạm vi này
 
-- Ranking Feed, mention tự do hoặc notification ngoài app. (Ghim và sửa bài được mở theo [ADR-0132](../decisions/0132-feed-pin-and-edit.md).)
+- Ranking Feed, hashtag. (Ghim và sửa bài được mở theo [ADR-0132](../decisions/0132-feed-pin-and-edit.md); nhắc tên, bình chọn, lưu bài, ai đã xem theo [ADR-0198](../decisions/0198-feed-interactions.md).)
 - Task cancel/delete, dependency, checklist hoặc Kanban production.
 - Object storage production, antivirus product cụ thể hoặc CDN media.
 - CRM/ASSETCONTROL integration hoặc lựa chọn Identity Provider.
