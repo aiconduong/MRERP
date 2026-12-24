@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 test('Orders workspace: detail, filters, review, import and responsive layout',async({page})=>{
  let kept=false,imported=false
  const row={uuid:'1',version:1,code:'WC-QA',date:'2026-10-01',team_name:'EDU',employee_name:'Nhân sự QA',customer_name:'Khách QA',customer_address:'12 Rizal St, Santa Rosa, Laguna',marketing:{campaign_name:'Campaign QA',landing_url:'https://example.test/book'},source:'Webcake file',delivery:'Chưa có dữ liệu giao hàng',value:null,lines:[{code:'L1',product:'Sách QA',quantity:null,unit_price:null}]}
@@ -34,7 +35,7 @@ test('Orders workspace: detail, filters, review, import and responsive layout',a
  await expect(page.getByRole('dialog').getByRole('heading',{name:'Khách QA'})).toBeVisible()
  await page.keyboard.press('Escape')
  await page.getByRole('button',{name:'Bộ lọc',exact:true}).click()
- await page.getByRole('combobox',{name:'Giao hàng',exact:true}).selectOption('Chưa có dữ liệu giao hàng')
+ await pickOption(page, 'Giao hàng', 'Chưa có dữ liệu giao hàng')
  await expect(page.getByRole('button',{name:'Bộ lọc (1)',exact:true})).toBeVisible()
  await page.getByRole('button',{name:'Xóa lọc',exact:true}).click()
  await page.getByRole('button',{name:'Bộ lọc',exact:true}).click()
@@ -63,7 +64,7 @@ test('Orders workspace: detail, filters, review, import and responsive layout',a
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
  await page.getByLabel('Thao tác khác').click()
  await page.getByRole('button',{name:'Thống kê số đơn',exact:true}).click()
- await page.getByRole('combobox',{name:'Nhóm theo'}).selectOption('team')
+ await pickOption(page, 'Nhóm theo', 'Team')
  await expect(page.getByRole('cell',{name:'EDU',exact:true})).toBeVisible()
 })
 test('Ads cannot import, review or see customer contacts',async({page})=>{

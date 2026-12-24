@@ -29,7 +29,7 @@ test('Team catalog, shared API reuse, unassigned page allocation and observed AP
  await page.goto('/e2e/fixtures/webcake-management-qa.html');await page.getByRole('button',{name:/^Tất cả Team/}).click()
  await expect(page.getByRole('cell',{name:'Trend',exact:true})).toBeVisible()
  await page.getByRole('button',{name:'Gắn page mới',exact:true}).click()
- await expect(page.getByLabel('Team',{exact:true})).toHaveValue('edu')
+ await expect(page.getByRole('combobox',{name:'Team',exact:true})).toHaveText('EDU')
  await expect(page.getByLabel('Nhân sự',{exact:true})).toHaveCount(0)
  await page.getByRole('button',{name:'Đóng',exact:true}).click()
  await page.getByRole('button',{name:'Cấu hình API',exact:true}).click()

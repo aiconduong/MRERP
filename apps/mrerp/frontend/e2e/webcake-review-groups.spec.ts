@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 test('Grouped review: 100 receipts, exceptions, drafts, both flags and mobile',async({page})=>{
  const people=[{uuid:'a',code:'AAA',name:'Nhân sự A'},{uuid:'b',code:'BBB',name:'Nhân sự B'}]
  const rows=Array.from({length:100},(_,i)=>({uuid:String(i),display_id:String(1000+i),version:1,token:'hash',name:'Khách thử',phone:'0900000000',product:'Sách thử nghiệm',combo:'2 sách',amount:'799',shipping:'80',currency:'PHP',created_at:'2026-11-11T08:00:00+07:00',evidence:{ads:{...people[0],ad_id:String(i%2),campaign_id:'123',campaign_name:'AAA-VIT-Sách thử nghiệm'},radio:people[1]},matches:[]}))
@@ -15,14 +16,14 @@ test('Grouped review: 100 receipts, exceptions, drafts, both flags and mobile',a
  await page.getByRole('button',{name:'Kiểm tra nhóm'}).first().click()
  await page.getByRole('checkbox',{name:'Chọn đơn 1000',exact:true}).uncheck()
  await expect(page.getByRole('button',{name:'Xác nhận 99 đơn'})).toBeDisabled()
- await page.getByLabel('Ghi nhận cho').selectOption('b')
+ await pickOption(page, 'Ghi nhận cho', 'BBB · Nhân sự B')
  await page.getByLabel('Ghi chú').fill('Đã đối chiếu')
  await page.screenshot({path:'test-results/webcake-groups-desktop.png',fullPage:true})
  await page.getByRole('button',{name:'Kiểm tra nhóm'}).click()
- await page.getByLabel('Quyết định').selectOption('exclude')
+ await pickOption(page, 'Quyết định', 'Loại trùng')
  await expect(page.getByLabel('Ghi nhận cho')).toHaveCount(0)
  await page.getByRole('button',{name:'Kiểm tra nhóm'}).click()
- await expect(page.getByLabel('Ghi nhận cho')).toHaveValue('b')
+ await expect(page.getByRole('combobox',{name:'Ghi nhận cho'})).toHaveText('BBB · Nhân sự B')
  await expect(page.getByLabel('Ghi chú')).toHaveValue('Đã đối chiếu')
  await expect(page.getByRole('button',{name:'Xác nhận 99 đơn'})).toBeEnabled()
  await page.setViewportSize({width:390,height:844})
