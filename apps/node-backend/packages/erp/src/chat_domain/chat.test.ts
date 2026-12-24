@@ -9,7 +9,7 @@ import { type TestApp, erpTestApp, makeEmployee, makeTeam, makeUser } from '../p
 import { register as registerAuth } from '../mock_identity/urls.js'
 import { group_of } from '../push_domain/service.js'
 import { register } from './urls.js'
-import { FILE_RETENTION_MS, purge_old_files } from './views.js'
+import { FILE_RETENTION_MS, SHARED_PAGE, purge_old_files } from './views.js'
 
 const B = '/api/v1/chat'
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
@@ -109,7 +109,7 @@ describe('chat_domain', () => {
     const g = await open(['STF02', 'STF03'], 'Dự án')
     expect(g).toMatchObject({ kind: 'group', name: 'Dự án', members_count: 3, peer: null })
     expect((await t.client.get(`${B}/conversations/${g.id}/members/`)).json).toEqual([
-      { code: 'STF01', name: 'anna', title: '', role: 'owner' }, { code: 'STF02', name: 'binh', title: '', role: 'member' }, { code: 'STF03', name: 'chi', title: '', role: 'member' }])
+      { code: 'STF01', name: 'anna', title: '', role: 'owner', nick: '' }, { code: 'STF02', name: 'binh', title: '', role: 'member', nick: '' }, { code: 'STF03', name: 'chi', title: '', role: 'member', nick: '' }])
     expect((await t.client.get(`${B}/people/`)).json.map((p: any) => p.code)).toEqual(['CEO01', 'PRB01', 'STF02', 'STF03'])
     await as('prob'); await allAnswer(g.id, 404)
   })
@@ -310,19 +310,18 @@ describe('chat_domain', () => {
     expect(second.logo).not.toBe(withLogo.logo); expect(existsSync(join(media, first))).toBe(false) // the old picture leaves the disk
     expect((await set(g.id, { remove_logo: true })).json.logo).toBe('')
     expect((await t.client.get(withLogo.logo)).status).toBe(404)
-    // a member who is not the manager, an outsider, a paused account
-    await as('binh'); expect(await row(g.id)).toMatchObject({ role: 'member', can_manage: false, can_style: true })
-    expect((await set(g.id, { name: 'Của Bình' })).status).toBe(403); expect((await set(g.id, { remove_logo: true })).status).toBe(403)
-    expect((await t.client.post(`${B}/conversations/${g.id}/settings/`, ...logoForm(REAL_PNG))).status).toBe(403)
+    // ADR-0201: any member names the group; an outsider and a paused account do not
+    await as('binh'); expect(await row(g.id)).toMatchObject({ role: 'member', can_manage: false, can_edit: true, can_invite: true, can_style: true })
+    expect((await set(g.id, { name: 'Của Bình' })).json.name).toBe('Của Bình'); expect((await t.client.post(`${B}/conversations/${g.id}/settings/`, ...logoForm(REAL_PNG))).json.logo).not.toBe(''); expect((await set(g.id, { remove_logo: true })).json.logo).toBe('')
     await as('ceo'); expect((await set(g.id, { name: 'CEO' })).status).toBe(404)
     await as('paused'); expect((await set(g.id, { name: 'x' })).status).toBe(403)
-    await as('anna'); expect((await row(g.id)).name).toBe('Nhóm mới')
-    // Team, company and private chats have no name or picture of their own
-    const teamA = (await list()).find(c => c.kind === 'team'), all = (await list()).find(c => c.kind === 'company'), d = await open(['STF02'])
-    for (const c of [teamA, all, d]) { expect(c, c.kind).toMatchObject({ can_manage: false, can_leave: false, role: 'member' }); expect((await set(c.id, { name: 'x' })).status, c.kind).toBe(400) }
+    await as('anna'); expect((await row(g.id)).name).toBe('Của Bình')
+    // company and private chats have no name or picture of their own
+    const all = (await list()).find(c => c.kind === 'company'), d = await open(['STF02'])
+    for (const c of [all, d]) { expect(c, c.kind).toMatchObject({ can_manage: false, can_edit: false, can_invite: false, can_leave: false, role: 'member' }); expect((await set(c.id, { name: 'x' })).status, c.kind).toBe(400) }
   })
 
-  it('colour, wallpaper and font: shared by the conversation; anyone in a private chat or a self-made group, the Leader in a Team group', async () => {
+  it('colour, wallpaper and font: shared by the conversation; anyone in a private chat, a self-made group or a Team group', async () => {
     await as('anna'); const g = await open(['STF02', 'STF03'], 'Nhóm màu'), d = await open(['STF03'])
     for (const wrong of [{ color: 'gold' }, { wallpaper: 'url(x)' }, { font: 'Comic Sans' }, { color: 5 }, { color: null }]) expect((await set(g.id, wrong)).status, JSON.stringify(wrong)).toBe(400)
     await as('binh'); expect((await set(g.id, { color: 'violet', wallpaper: 'dots', font: 'serif' })).json).toMatchObject({ color: 'violet', wallpaper: 'dots', font: 'serif' })
@@ -331,16 +330,58 @@ describe('chat_domain', () => {
     expect((await set(g.id, { color: '' })).json).toMatchObject({ color: '', wallpaper: 'dots' }) // back to the app's own colour, the rest stays
     expect((await set(d.id, { wallpaper: 'mint' })).json.wallpaper).toBe('mint')
     await as('ceo'); expect((await set(g.id, { color: 'red' })).status).toBe(404)
-    // Team group: its Leader only. Company group: nobody yet.
+    // Team group: anyone in the Team (ADR-0201). Company group: nobody yet.
     await as('anna'); const teamA = (await list()).find(c => c.kind === 'team'), all = (await list()).find(c => c.kind === 'company')
-    expect(teamA.can_style).toBe(false); expect((await set(teamA.id, { color: 'green' })).status).toBe(403)
+    expect(teamA.can_style).toBe(true); expect((await set(teamA.id, { color: 'green' })).json.color).toBe('green')
     expect(all.can_style).toBe(false); expect((await set(all.id, { color: 'green' })).status).toBe(403)
-    await t.db.query('INSERT INTO people_domain_teamleadership (created_at, updated_at, uuid, leader_id, team_id) VALUES (now(), now(), gen_random_uuid(), $1, $2)', [emp.binh, team.a])
-    await as('binh'); expect((await row(teamA.id)).can_style).toBe(true); expect((await set(teamA.id, { color: 'green' })).json.color).toBe('green')
-    await as('ceo'); expect((await set(all.id, { color: 'green' })).status).toBe(403)
+    await as('ceo'); expect((await set(all.id, { color: 'green' })).status).toBe(403); expect((await set(teamA.id, { color: 'red' })).status).toBe(404)
   })
 
-  it('people of a group: the manager adds and removes, anyone leaves, the group always has a manager', async () => {
+  it('ADR-0201: anyone in a Team group names it in Tin nhắn; the Team in the ERP keeps its name, an empty name brings it back', async () => {
+    await as('anna'); const g = (await list()).find(c => c.kind === 'team'), before = (await t.db.query<{ name: string }>('SELECT name FROM people_domain_team WHERE uuid = $1', [team.a])).rows[0].name
+    expect(g).toMatchObject({ name: before, team_name: before, can_edit: true, can_invite: false, can_manage: false })
+    expect((await set(g.id, { name: 'Nhà A' })).json).toMatchObject({ name: 'Nhà A', team_name: before })
+    await as('binh'); expect((await row(g.id)).name).toBe('Nhà A'); expect((await bell('binh')).at(-1)!.title).toBe('anna · Nhà A')
+    expect((await t.db.query<{ name: string }>('SELECT name FROM people_domain_team WHERE uuid = $1', [team.a])).rows[0].name).toBe(before)
+    expect((await set(g.id, { name: ' ' })).json.name).toBe(before); expect((await texts(g.id)).at(-1)).toBe('đã đặt lại tên nhóm theo tên Team')
+    await as('ceo'); expect((await set(g.id, { name: 'x' })).status).toBe(404); await as('paused'); expect((await set(g.id, { name: 'x' })).status).toBe(403)
+  })
+
+  it('ADR-0201: managers like Messenger: made and unmade by a manager, any of them removes people, never none left', async () => {
+    await as('anna'); const g = await open(['STF02', 'STF03'], 'Nhóm quản lý')
+    const make_ = (code: unknown, manager: unknown) => t.client.post(`${B}/conversations/${g.id}/members/role/`, { code, manager }), kick = (code: string) => t.client.post(`${B}/conversations/${g.id}/members/remove/`, { code })
+    const managers = async () => ((await t.client.get(`${B}/conversations/${g.id}/members/`)).json as any[]).filter(m => m.role === 'owner').map(m => m.code)
+    await as('binh'); expect((await make_('STF02', true)).status).toBe(403); await as('ceo'); expect((await make_('STF02', true)).status).toBe(404); await as('paused'); expect((await make_('STF02', true)).status).toBe(403)
+    await as('anna'); expect((await make_('STF01', false)).status).toBe(400) // the only one
+    expect((await make_('CEO01', true)).status).toBe(404); expect((await make_('STF02', 'yes')).status).toBe(400)
+    expect((await make_('STF02', true)).status).toBe(200); expect(await managers()).toEqual(['STF01', 'STF02']); expect((await texts(g.id)).at(-1)).toBe('đã chỉ định binh làm quản lý nhóm')
+    const n = (await texts(g.id)).length; await make_('STF02', true); expect((await texts(g.id)).length).toBe(n) // already one: nothing is announced
+    await as('binh'); expect(await row(g.id)).toMatchObject({ can_manage: true }); expect((await make_('STF01', false)).status).toBe(200); expect((await texts(g.id)).at(-1)).toBe('đã gỡ quyền quản lý nhóm của anna')
+    await as('anna'); expect((await kick('STF03')).status).toBe(403)
+    await as('binh'); expect((await kick('STF01')).status).toBe(200); expect(await managers()).toEqual(['STF02'])
+    // Team, company and private chats have no managers
+    await as('anna'); for (const c of (await list()).filter(c => c.kind !== 'group')) expect((await t.client.post(`${B}/conversations/${c.id}/members/role/`, { code: 'STF01', manager: true })).status, c.kind).toBe(400)
+  })
+
+  it('ADR-0201: hide and delete from the list: mine only, back when someone writes or when I ask for the person', async () => {
+    await as('anna'); const g = await open(['STF02', 'STF03'], 'Nhóm ẩn'), d = await open(['STF02']), teamA = (await list()).find(c => c.kind === 'team')
+    const hide = (id: string, hidden: unknown = true) => t.client.post(`${B}/conversations/${id}/hide/`, { hidden })
+    for (const c of [g, d, teamA]) {
+      await as('anna'); await say(c.id, 'một'); await as('binh'); expect((await row(c.id)).hidden, c.kind).toBe(false)
+      expect((await hide(c.id)).json).toEqual({ ok: true }); expect(await row(c.id)).toMatchObject({ hidden: true, unread: 0 }); expect(await texts(c.id)).toEqual(['một']) // nothing deleted
+      expect((await bell('binh')).every(b => b.read_at)).toBe(true)
+      await as('anna'); expect((await row(c.id)).hidden).toBe(false); await say(c.id, 'hai')
+      await as('binh'); expect(await row(c.id)).toMatchObject({ hidden: false, unread: 1 })
+      await hide(c.id); await hide(c.id, false); expect((await row(c.id)).hidden).toBe(false)
+      // delete: the old messages go as well
+      expect((await t.client.post(`${B}/conversations/${c.id}/clear/`, { hide: true })).status).toBe(200); expect(await row(c.id)).toMatchObject({ hidden: true, last: null }); expect(await texts(c.id)).toEqual([])
+      await as('anna'); expect(await texts(c.id)).toEqual(['một', 'hai'])
+    }
+    await as('binh'); expect((await open(['STF01'])).hidden).toBe(false)
+    expect((await hide(g.id, 'yes')).status).toBe(400); await as('ceo'); expect((await hide(g.id)).status).toBe(404); await as('paused'); expect((await hide(g.id)).status).toBe(403)
+  })
+
+  it('people of a group: anyone adds, the manager removes, anyone leaves, the group always has a manager', async () => {
     await as('anna'); const g = await open(['STF02', 'STF03'], 'Nhóm người'); await t.db.query('DELETE FROM chat_domain_member WHERE conversation_id = $1 AND employee_id = $2', [g.id, emp.chi]); await say(g.id, 'trước khi Chi vào')
     const add = (codes: unknown) => t.client.post(`${B}/conversations/${g.id}/members/`, { member_codes: codes })
     const kick = (code: unknown) => t.client.post(`${B}/conversations/${g.id}/members/remove/`, { code })
@@ -351,7 +392,8 @@ describe('chat_domain', () => {
     await as('chi'); expect(await texts(g.id)).toEqual(['trước khi Chi vào', 'đã thêm prob, chi vào nhóm']) // a newcomer reads what came before
     expect((await row(g.id)).unread).toBe(1) // and only the line that announced them is new
     expect((await bell('chi')).at(-1)).toMatchObject({ title: 'anna · Nhóm người', body: 'đã thêm prob, chi vào nhóm' })
-    expect((await add(['CEO01'])).status).toBe(403); expect((await kick('STF02')).status).toBe(403) // a member is not the manager
+    expect((await kick('STF02')).status).toBe(403) // a member is not the manager
+    expect((await add(['LEA01'])).status).toBe(400)
     await as('ceo'); expect((await add(['CEO01'])).status).toBe(404); expect((await kick('STF02')).status).toBe(404)
     await as('anna')
     expect((await kick('STF01')).status).toBe(400); expect((await kick('CEO01')).status).toBe(404); expect((await kick(undefined)).status).toBe(404)
@@ -430,6 +472,58 @@ describe('chat_domain', () => {
     expect(keys.filter(k => existsSync(join(media, k))).length).toBe(0)
     expect((await t.db.query("SELECT 1 FROM dashboard_domain_notification WHERE target_uuid = $1 AND read_at IS NULL", [g.id])).rows.length).toBe(0)
     expect((await t.db.query('SELECT 1 FROM chat_domain_message WHERE conversation_id = $1', [g.id])).rows.length).toBe(0)
+  })
+
+  it('ADR-0201: nicknames in a private chat and a self-made group: anyone for anyone, seen by all there, only there', async () => {
+    await as('anna'); const d = await open(['STF02']), g = await open(['STF02', 'STF03'], 'Nhóm tên'), teamA = (await list()).find(c => c.kind === 'team'), all = (await list()).find(c => c.kind === 'company')
+    const nick = (id: string, code: unknown, nickname: unknown) => t.client.post(`${B}/conversations/${id}/members/nickname/`, { code, nickname })
+    expect(d).toMatchObject({ can_nick: true, name: 'binh' }); expect(g.can_nick).toBe(true); expect(teamA.can_nick).toBe(false)
+    expect((await nick(d.id, 'STF02', '  Bình   béo ')).json.find((m: any) => m.code === 'STF02')).toMatchObject({ nick: 'Bình béo', name: 'binh' })
+    expect(await row(d.id)).toMatchObject({ name: 'Bình béo', peer: { name: 'binh', nick: 'Bình béo' } }); expect((await texts(d.id)).at(-1)).toBe('đã đặt biệt danh cho binh là "Bình béo"')
+    expect(await bell('binh')).toEqual([]) // written in the chat, rings nobody
+    await as('binh'); expect((await row(d.id)).name).toBe('anna'); expect((await nick(d.id, 'STF02', 'Sếp')).status).toBe(200); expect((await texts(d.id)).at(-1)).toBe('đã đặt biệt danh của mình là "Sếp"')
+    const m = await say(d.id, 'chào'); expect(m.sender).toMatchObject({ name: 'binh', nick: 'Sếp' })
+    await as('anna'); expect((await row(d.id)).name).toBe('Sếp'); expect((await say(d.id, 'dạ', { reply_to: m.id })).reply_to.name).toBe('Sếp')
+    expect((await row(g.id)).name).toBe('Nhóm tên'); await as('binh'); expect((await say(g.id, 'trong nhóm')).sender.nick).toBe('') // another conversation: no nickname
+    await as('chi'); await nick(g.id, 'STF02', 'B'); await as('binh'); await say(g.id, 'x'); await as('anna'); expect((await row(g.id)).last).toMatchObject({ sender: 'B' })
+    const n = (await texts(d.id)).length; await nick(d.id, 'STF02', 'Sếp'); expect((await texts(d.id)).length).toBe(n) // the same: nothing is announced
+    expect((await nick(d.id, 'STF02', '')).status).toBe(200); expect((await row(d.id)).name).toBe('binh'); expect((await texts(d.id)).at(-1)).toBe('đã xóa biệt danh của binh')
+    for (const [code, value, status] of [['STF02', 5, 400], ['STF02', 'x'.repeat(41), 400], ['STF03', 'x', 404], [undefined, 'x', 404]] as const) expect((await nick(d.id, code, value)).status, `${code} ${String(value).slice(0, 5)}`).toBe(status)
+    for (const c of [teamA, all]) expect((await nick(c.id, 'STF02', 'x')).status, c.kind).toBe(400)
+    await as('ceo'); expect((await nick(d.id, 'STF02', 'x')).status).toBe(404); await as('paused'); expect((await nick(d.id, 'STF02', 'x')).status).toBe(403)
+    await t.db.query("UPDATE people_domain_employee SET employment_status = 'terminated' WHERE uuid = $1", [emp.binh]); await as('anna'); expect((await nick(d.id, 'STF02', 'x')).status).toBe(400)
+  })
+
+  it('ADR-0201: photos, files and links sent before: newest first, only what I may still see', async () => {
+    await as('anna'); const g = await open(['STF02', 'STF03'], 'Nhóm kho')
+    const shared = async (kind: string, q = '') => { const r = await t.client.get(`${B}/conversations/${g.id}/shared/?kind=${kind}${q}`); return r.status === 200 ? r.json : r.status }
+    const file = async (name: string, type: string, text = '') => { const f = multipart({ text }, [{ name, data: PNG, type }]); return (await t.client.post(`${B}/conversations/${g.id}/messages/`, f.body, f.headers)).json }
+    await file('cu.png', 'image/png'); const pdf = await file('bao-gia.pdf', 'application/pdf'), png = await file('moi.png', 'image/png', 'xem https://a.vn/x?y=1.')
+    const two = await say(g.id, 'hai link http://b.vn, và https://c.vn/d) nhé http://b.vn'); await say(g.id, 'không có link www.d.vn'); const gone = await say(g.id, 'https://thu-hoi.vn'), mine = await say(g.id, 'https://xoa-phia-toi.vn')
+    await t.client.post(`${B}/conversations/${g.id}/messages/${gone.id}/recall/`); await t.client.post(`${B}/conversations/${g.id}/settings/`, { name: 'https://ten-nhom.vn' })
+    expect((await shared('media')).items.map((x: any) => x.name)).toEqual(['moi.png', 'cu.png'])
+    expect((await shared('media')).items[0]).toMatchObject({ message: png.id, sender: 'anna', url: png.files[0].url })
+    expect((await shared('file')).items).toMatchObject([{ name: 'bao-gia.pdf', message: pdf.id, url: pdf.files[0].url }])
+    await as('binh'); await t.client.post(`${B}/conversations/${g.id}/messages/${mine.id}/hide/`)
+    expect((await shared('link')).items.map((x: any) => x.url)).toEqual(['http://b.vn', 'https://c.vn/d', 'https://a.vn/x?y=1'])
+    expect((await shared('link')).items[0].message).toBe(two.id)
+    await as('anna'); expect((await shared('link')).items[0].url).toBe('https://xoa-phia-toi.vn')
+    // pages
+    for (let i = 0; i < SHARED_PAGE + 1; i++) await say(g.id, `https://trang.vn/${i}`)
+    const first = await shared('link'); expect(first.items.length).toBe(SHARED_PAGE); expect(first.has_more).toBe(true)
+    const rest = await shared('link', `&before=${first.next}`); expect(rest.items[0].url).toBe('https://trang.vn/0'); expect(rest.has_more).toBe(false)
+    // a file whose keeping time is over, and history I cleared, are not offered
+    await t.db.query('UPDATE chat_domain_attachment SET removed_at = now() WHERE original_name = $1', ['cu.png']); expect((await shared('media')).items.map((x: any) => x.name)).toEqual(['moi.png'])
+    await t.client.post(`${B}/conversations/${g.id}/clear/`); for (const kind of ['media', 'file', 'link']) expect((await shared(kind)).items, kind).toEqual([])
+    await as('chi'); expect((await shared('file')).items.length).toBe(1)
+    expect(await shared('x')).toBe(400); expect(await shared('')).toBe(400)
+    await as('ceo'); expect(await shared('media')).toBe(404); await as('paused'); expect(await shared('media')).toBe(403)
+  })
+
+  it('erp-chat-list.sql can be run again', async () => {
+    const sql = (f: string) => readFileSync(fileURLToPath(new URL('../../../../schema/' + f, import.meta.url)), 'utf8')
+    const db = await pgliteDb([sql('erp.sql'), sql('erp-reference.sql'), sql('erp-chat.sql'), sql('erp-chat-list.sql'), sql('erp-chat-list.sql')])
+    expect((await db.query("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = 'chat_domain_member' AND column_name IN ('hidden_id', 'nickname')")).rows[0].n).toBe(2)
   })
 
   it('erp-chat-group.sql can be run again', async () => {

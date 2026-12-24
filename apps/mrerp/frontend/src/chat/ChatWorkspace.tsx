@@ -10,11 +10,12 @@ import { menuItem, popover } from '../settings/ui'
 import { ConversationSettings } from './ConversationSettings'
 import { PeoplePicker } from './PeoplePicker'
 import { PhotoViewer, type Photo } from './PhotoViewer'
+import { SharedItems } from './SharedItems'
 import { Face, initials, lookStyle } from './looks'
 import { MAX_FILE, MAX_FILES, MAX_FORWARD, REACTIONS, STICKERS, chatApi, shrink, watch, type ChatMember, type ChatMessage, type ChatPerson, type Conversation, type Draft, type Thread } from './api'
 
-type Filter = 'all' | 'unread' | 'group'
-const FILTERS: [Filter, string][] = [['all', 'Tất cả'], ['unread', 'Chưa đọc'], ['group', 'Nhóm']]
+type Filter = 'all' | 'unread' | 'group' | 'hidden'
+const FILTERS: [Filter, string][] = [['all', 'Tất cả'], ['unread', 'Chưa đọc'], ['group', 'Nhóm'], ['hidden', 'Đã ẩn']]
 const day = (iso: string) => new Date(iso).toLocaleDateString('sv')
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
 const dayLabel = (iso: string) => { const d = day(iso), now = Date.now(); return d === day(new Date(now).toISOString()) ? 'Hôm nay' : d === day(new Date(now - 864e5).toISOString()) ? 'Hôm qua' : new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) }
@@ -41,7 +42,7 @@ function Floating({ anchor, onClose, label, className, children }: { anchor: HTM
   const [at, setAt] = useState<{ left: number; top: number } | null>(null)
   const place = useCallback(() => {
     if (!box.current) return
-    const a = anchor.getBoundingClientRect(), b = box.current.getBoundingClientRect(), list = anchor.closest('[role=log]')?.getBoundingClientRect(), gap = 6
+    const a = anchor.getBoundingClientRect(), b = box.current.getBoundingClientRect(), list = anchor.closest('[role=log],[data-chat-list]')?.getBoundingClientRect(), gap = 6
     if (!anchor.isConnected || (list && (a.bottom < list.top || a.top > list.bottom))) { onClose(); return }
     const top = a.bottom + gap + b.height <= innerHeight - 8 ? a.bottom + gap : Math.max(8, a.top - gap - b.height)
     setAt({ top, left: Math.min(Math.max(8, a.left + a.width / 2 - b.width / 2), innerWidth - b.width - 8) })
@@ -83,6 +84,7 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
   const [files, setFiles] = useState<Draft[]>([])
   const [older, setOlder] = useState<{ messages: ChatMessage[]; more: boolean } | null>(null)
   const [configuring, setConfiguring] = useState(false)
+  const [sharedOpen, setSharedOpen] = useState(false)
   const [photo, setPhoto] = useState('')
   // Naming people with @: who can be named here, who was, and the piece being typed.
   const [roster, setRoster] = useState<{ id: string; people: ChatMember[] } | null>(null)
@@ -92,10 +94,11 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null)
   const [creating, setCreating] = useState(false)
   const [menu, setMenu] = useState<{ m: ChatMessage; anchor: HTMLElement } | null>(null)
+  const [rowMenu, setRowMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null)
   const [stickers, setStickers] = useState<HTMLElement | null>(null)
   const [forwarding, setForwarding] = useState<ChatMessage | null>(null)
   const [confirm, confirmDialog] = useConfirm()
-  const closeMenu = useCallback(() => setMenu(null), []), closeStickers = useCallback(() => setStickers(null), [])
+  const closeMenu = useCallback(() => setMenu(null), []), closeStickers = useCallback(() => setStickers(null), []), closeRowMenu = useCallback(() => setRowMenu(null), [])
   const end = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null), picker = useRef<HTMLInputElement>(null), seen = useRef(0)
   const open = list?.find(c => c.id === openId) ?? null
 
@@ -136,9 +139,9 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
     view?.addEventListener('resize', fit); view?.addEventListener('scroll', fit); window.addEventListener('popstate', back)
     return () => { root.classList.remove('dx-focus'); root.style.removeProperty('--vvh'); root.style.removeProperty('--vvt'); view?.removeEventListener('resize', fit); view?.removeEventListener('scroll', fit); window.removeEventListener('popstate', back) }
   }, [opened])
-  function pick(id: string) { if (id === openId) return; setMenu(null); setStickers(null); setOpenId(id); setThread(null); setOlder(null); setReplyTo(null); setText(''); setNamed([]); setTag(null); setConfiguring(false); setPhoto(''); dropFiles(files); seen.current = 0; setTimeout(() => input.current?.focus(), 50) }
+  function pick(id: string) { if (id === openId) return; setMenu(null); setStickers(null); setOpenId(id); setThread(null); setOlder(null); setReplyTo(null); setText(''); setNamed([]); setTag(null); setConfiguring(false); setSharedOpen(false); setPhoto(''); dropFiles(files); seen.current = 0; setTimeout(() => input.current?.focus(), 50) }
   // A wide screen opens the newest conversation by itself; a phone shows the list first.
-  useEffect(() => { if (!openId && !openWith && list?.length && window.matchMedia('(min-width: 768px)').matches) pick(list[0].id) })
+  useEffect(() => { const first = list?.find(c => !c.hidden); if (!openId && !openWith && first && window.matchMedia('(min-width: 768px)').matches) pick(first.id) })
   async function send() {
     const body = text.trim()
     if (!open || sending || (!body && !files.length)) return
@@ -201,10 +204,19 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
     setSending(false)
   }
   const act = (run: (m: ChatMessage) => void) => () => { const m = menu?.m; setMenu(null); if (m) run(m) }
-  async function mute() { if (open) { await chatApi.mute(open.id, !open.muted); void loadList() } }
+  async function mute(c: Conversation) { await chatApi.mute(c.id, !c.muted).then(() => toast(c.muted ? 'Đã bật thông báo' : 'Đã tắt thông báo')).catch(e => fail(e, 'Không đổi được thông báo.')); void loadList() }
+  /** Out of the list: leave the conversation first, so a wide screen opens the next one. */
+  async function away(c: Conversation, work: () => Promise<unknown>, done: string) {
+    try { await work(); toast(done) } catch (e) { fail(e, 'Không làm được.'); return }
+    await loadList(); if (c.id === openId) { setOpenId(''); setThread(null) }
+  }
+  const conceal = (c: Conversation) => c.hidden ? void chatApi.hideConversation(c.id, false).then(() => { toast('Đã hiện lại'); return loadList() }).catch(e => fail(e, 'Không làm được.')) : void away(c, () => chatApi.hideConversation(c.id, true), 'Đã ẩn, có tin mới sẽ hiện lại')
+  async function drop(c: Conversation) { if (await confirm(`Xóa cuộc trò chuyện với "${c.name}" ở phía bạn? Tin cũ mất với bạn, người khác vẫn thấy. Không khôi phục được.`, { confirmLabel: 'Xóa', danger: true })) await away(c, () => chatApi.clear(c.id, true), 'Đã xóa ở phía bạn') }
+  const rowAct = (run: (c: Conversation) => void) => () => { const c = list?.find(x => x.id === rowMenu?.id); setRowMenu(null); if (c) run(c) }
 
-  const shown = useMemo(() => (list ?? []).filter(c => (filter === 'all' || (filter === 'unread' ? c.unread > 0 : c.kind !== 'direct')) && (!search.trim() || vnIncludes(c.name, search))), [list, filter, search])
-  const unread = (list ?? []).filter(c => c.unread > 0).length
+  const shown = useMemo(() => (list ?? []).filter(c => search.trim() ? vnIncludes(`${c.name} ${c.peer?.name ?? ''}`, search) : filter === 'hidden' ? c.hidden && !!c.last : !c.hidden && (filter === 'all' || (filter === 'unread' ? c.unread > 0 : c.kind !== 'direct'))), [list, filter, search])
+  const unread = (list ?? []).filter(c => c.unread > 0).length, someHidden = (list ?? []).some(c => c.hidden && c.last), rowOf = list?.find(c => c.id === rowMenu?.id)
+  useEffect(() => { if (filter === 'hidden' && !someHidden) setFilter('all') }, [filter, someHidden])
   const grouped = open ? open.kind !== 'direct' : false
   const messages = thread ? [...(older?.messages.filter(m => m.id < (thread.messages[0]?.id ?? Infinity)) ?? []), ...thread.messages] : null
   const photos: Photo[] = (messages ?? []).flatMap(m => m.files.filter(f => f.kind === 'image' && !f.expired).map(file => ({ file, message: m }))), shot = photos.findIndex(x => x.file.url === photo)
@@ -216,19 +228,19 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
     <aside aria-label="Cuộc trò chuyện" className={cx('flex w-[340px] md:max-lg:w-[280px] shrink-0 flex-col border-r border-line max-md:w-full max-md:border-r-0', open && 'max-md:hidden')}>
       <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3"><h2 className="text-lg font-semibold text-ink max-md:sr-only">Tin nhắn</h2><Button size="sm" variant="primary" icon="edit" onClick={() => setCreating(true)}>Tin mới</Button></div>
       <div className="px-4"><SearchField aria-label="Tìm cuộc trò chuyện" placeholder="Tìm người hoặc nhóm" value={search} onChange={e => setSearch(e.target.value)} /></div>
-      <div role="group" aria-label="Lọc cuộc trò chuyện" className="flex gap-1.5 px-4 py-3">{FILTERS.map(([key, label]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}
+      <div role="group" aria-label="Lọc cuộc trò chuyện" className="flex gap-1.5 px-4 py-3">{FILTERS.filter(([key]) => key !== 'hidden' || someHidden).map(([key, label]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}
         className={cx('inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full! border px-3 text-[13px] font-medium transition-colors', filter === key ? 'border-primary bg-primary-transparent text-primary' : 'border-line bg-surface text-ink-2 hover:bg-surface-2')}>{label}{key === 'unread' && unread > 0 && <span className="tabular-nums">{unread}</span>}</button>)}</div>
-      <ul className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0 px-2 pb-2">
+      <ul data-chat-list="" className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0 px-2 pb-2">
         {!list ? [0, 1, 2, 3, 4].map(i => <li key={i} className="flex items-center gap-3 px-2 py-2.5"><Skeleton className="size-10 rounded-full" /><span className="grid flex-1 gap-1.5"><Skeleton className="h-3 w-32" /><Skeleton className="h-2.5 w-44" /></span></li>)
           : !shown.length ? <li><EmptyState icon="comment" title={search || filter !== 'all' ? 'Không có cuộc trò chuyện phù hợp' : 'Chưa có tin nhắn'} /></li>
-          : shown.map(c => <li key={c.id}><button type="button" aria-current={c.id === openId} onClick={() => pick(c.id)} className={cx('flex w-full cursor-pointer items-center gap-3 rounded-lg! border-0 px-2 py-2.5 text-left transition-colors', c.id === openId ? 'bg-primary-transparent' : 'bg-transparent hover:bg-surface-2')}>
+          : shown.map(c => <li key={c.id} className={cx('flex items-center rounded-lg pr-1 transition-colors', c.id === openId ? 'bg-primary-transparent' : 'hover:bg-surface-2')}><button type="button" aria-current={c.id === openId} onClick={() => pick(c.id)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg! border-0 bg-transparent py-2.5 pr-1 pl-2 text-left focus-visible:shadow-ring focus-visible:outline-none">
             <Face c={c} />
-            <span className="grid min-w-0 flex-1 gap-0.5">
+            <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5">
               <span className="flex items-baseline justify-between gap-2"><b className={cx('truncate text-sm text-ink', c.unread ? 'font-semibold' : 'font-medium')}>{c.name}</b>{c.last && <time className={cx('shrink-0 text-[11.5px] tabular-nums', c.unread ? 'font-medium text-primary' : 'text-ink-3')}>{short(c.last.at)}</time>}</span>
               <span className="flex items-center justify-between gap-2"><span className={cx('truncate text-[13px]', c.unread ? 'font-medium text-ink' : 'text-ink-3')}>{c.last ? `${c.last.mine ? 'Bạn: ' : c.kind !== 'direct' ? `${c.last.sender}: ` : ''}${c.last.text}` : ' '}</span>
                 {c.mentioned && <span title="Có người nhắc đến bạn" aria-label="Có người nhắc đến bạn" className="grid size-5 shrink-0 place-items-center rounded-full bg-danger text-[11px] font-bold text-white">@</span>}{c.unread > 0 ? <span aria-label={`${c.unread} tin chưa đọc`} className={cx('grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1.5 text-[11px] font-semibold text-white tabular-nums', c.muted ? 'bg-ink-3' : 'bg-primary')}>{c.unread > 99 ? '99+' : c.unread}</span> : c.muted ? <span className="shrink-0 text-[11px] text-ink-3">Đã tắt báo</span> : null}</span>
             </span>
-          </button></li>)}
+          </button><button type="button" aria-label={`Tùy chọn với ${c.name}`} title="Tùy chọn" aria-haspopup="menu" aria-expanded={rowMenu?.id === c.id} className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full! border-0 bg-transparent text-ink-3 transition-colors hover:bg-line hover:text-ink focus-visible:shadow-ring focus-visible:outline-none" onClick={e => setRowMenu(rowMenu?.id === c.id ? null : { id: c.id, anchor: e.currentTarget })}><AppIcon name="more" size={18} /></button></li>)}
       </ul>
     </aside>
 
@@ -238,19 +250,21 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
           <button type="button" aria-label="Quay lại" className={cx(iconButton, 'md:hidden')} onClick={() => { if (window.history.state?.chat) window.history.back(); else setOpenId('') }}><AppIcon name="chevronLeft" size={18} /></button>
           <Face c={open} size={36} />
           <span className="grid min-w-0 flex-1">{onOpenWall && open.peer ? <button type="button" title="Xem trang cá nhân" className="min-w-0 cursor-pointer truncate rounded-sm! text-left hover:underline" onClick={() => onOpenWall(open.peer!.code)}><b className="text-[15px] font-semibold text-ink">{open.name}</b></button> : <b className="truncate text-[15px] font-semibold text-ink">{open.name}</b>}<small className="truncate text-xs text-ink-3">{grouped ? `${open.members_count} thành viên` : open.peer?.title ?? ''}</small></span>
-          <button type="button" aria-label={open.muted ? 'Bật thông báo' : 'Tắt thông báo'} aria-pressed={open.muted} title={open.muted ? 'Bật thông báo' : 'Tắt thông báo'} className={cx(iconButton, open.muted && 'text-warning')} onClick={mute}><AppIcon name="bell" size={18} /></button>
+          <button type="button" aria-label={open.muted ? 'Bật thông báo' : 'Tắt thông báo'} aria-pressed={open.muted} title={open.muted ? 'Bật thông báo' : 'Tắt thông báo'} className={cx(iconButton, open.muted && 'text-warning')} onClick={() => mute(open)}><AppIcon name="bell" size={18} /></button>
+          <button type="button" aria-label="Ảnh, tệp và link" title="Ảnh, tệp và link đã gửi" className={iconButton} onClick={() => setSharedOpen(true)}><AppIcon name="image" size={18} /></button>
           <button type="button" aria-label="Cài đặt cuộc trò chuyện" title="Cài đặt" className={iconButton} onClick={() => setConfiguring(true)}><AppIcon name="settings" size={18} /></button>
         </header>
 
         <div role="log" aria-label="Tin nhắn" style={lookStyle(open)} className="min-h-0 flex-1 overflow-y-auto bg-surface-2/50 px-4 py-3 max-md:px-3">
           {!messages ? <div className="grid gap-3">{[0, 1, 2].map(i => <Skeleton key={i} className={cx('h-10 w-56 rounded-2xl', i === 1 && 'ml-auto')} />)}</div>
-            : <>{more && <p className="mb-2 text-center"><Button size="sm" variant="ghost" onClick={loadOlder}>Xem tin cũ hơn</Button></p>}{messages.map((m, i) => { const prev = messages[i - 1], newDay = !prev || day(prev.at) !== day(m.at), first = newDay || prev.sender.code !== m.sender.code || prev.system
+            : <>{more && <p className="mb-2 text-center"><Button size="sm" variant="ghost" onClick={loadOlder}>Xem tin cũ hơn</Button></p>}{messages.map((m, i) => { const prev = messages[i - 1], next = messages[i + 1], lastOfRun = !next || next.system || next.sender.code !== m.sender.code || day(next.at) !== day(m.at), newDay = !prev || day(prev.at) !== day(m.at), first = newDay || prev.sender.code !== m.sender.code || prev.system
               return <div key={m.id}>
                 {newDay && <p className="my-3 text-center text-[11.5px] font-medium text-ink-3">{dayLabel(m.at)}</p>}
-                {m.system ? <p className="mx-auto my-2 w-fit max-w-[90%] rounded-full bg-surface/85 px-3 py-1 text-center text-xs text-ink-2 [overflow-wrap:anywhere]"><b className="font-medium">{m.mine ? 'Bạn' : m.sender.name}</b> {m.text}</p> : <div className={cx('group flex items-end gap-2', m.mine ? 'flex-row-reverse' : '', first ? 'mt-3' : 'mt-0.5')}>
-                  {!m.mine && grouped && <span className="w-7 shrink-0">{first && <Avatar name={initials(m.sender.name)} seed={m.sender.code} size={28} />}</span>}
+                {m.system ? <p className="mx-auto my-2 w-fit max-w-[90%] rounded-full bg-surface/85 px-3 py-1 text-center text-xs text-ink-2 [overflow-wrap:anywhere]"><b className="font-medium">{m.mine ? 'Bạn' : m.sender.nick || m.sender.name}</b> {m.text}</p> : <div className={cx('group flex items-end gap-2', m.mine ? 'flex-row-reverse' : '', first ? 'mt-3' : 'mt-0.5')}>
+                  {/* Like Messenger: the face stands beside the last bubble of a run, level with the bubble (the time is below it). */}
+                  {!m.mine && <span data-chat-face={lastOfRun || undefined} className="mb-[18px] flex w-7 shrink-0">{lastOfRun && <Avatar name={initials(m.sender.name)} seed={m.sender.code} size={28} />}</span>}
                   <div className={cx('grid max-w-[76%] min-w-0 shrink grid-cols-[minmax(0,1fr)] gap-0.5 lg:max-w-[560px]', m.mine ? 'justify-items-end' : 'justify-items-start')}>
-                    {first && !m.mine && grouped && <span className="px-1 text-[11.5px] font-medium text-ink-3">{m.sender.name}</span>}
+                    {first && !m.mine && grouped && <span className="max-w-full truncate pl-3 text-[11.5px] font-medium text-ink-3">{m.sender.nick || m.sender.name}</span>}
                     {m.forwarded && <span className="flex items-center gap-1 px-1 text-[11.5px] text-ink-3"><AppIcon name="share" size={11} />Đã chuyển tiếp</span>}
                     {m.recalled ? <p className="rounded-2xl border border-dashed border-line-2 px-3 py-1.5 text-[13px] text-ink-3 italic">Tin nhắn đã thu hồi</p>
                       : m.sticker ? <Sticker id={m.sticker} />
@@ -302,6 +316,12 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
       onCleared={() => { setConfiguring(false); setOlder(null); setReplyTo(null); void loadThread(open.id); void loadList() }} onGone={() => { setConfiguring(false); setOpenId(''); setThread(null); void loadList() }} />}
     {photo && shot >= 0 && <PhotoViewer photos={photos} at={shot} when={iso => `${clock(iso)} ${dayLabel(iso)}`} onStep={i => setPhoto(photos[i].file.url)} onClose={() => setPhoto('')} onReact={react} onForward={setForwarding}
       onReply={closed ? undefined : m => { setPhoto(''); setReplyTo(m); input.current?.focus() }} />}
+    {sharedOpen && open && <SharedItems key={open.id} c={open} onClose={() => setSharedOpen(false)} />}
+    {rowMenu && rowOf && <Floating anchor={rowMenu.anchor} onClose={closeRowMenu} label={`Tùy chọn với ${rowOf.name}`} className="w-56">
+      <button type="button" role="menuitem" className={menuItem} onClick={rowAct(mute)}><AppIcon name="bell" size={16} />{rowOf.muted ? 'Bật thông báo' : 'Tắt thông báo'}</button>
+      <button type="button" role="menuitem" className={menuItem} onClick={rowAct(conceal)}><AppIcon name="archive" size={16} />{rowOf.hidden ? 'Bỏ ẩn' : 'Ẩn cuộc trò chuyện'}</button>
+      <button type="button" role="menuitem" className={cx(menuItem, 'text-danger!')} onClick={rowAct(drop)}><AppIcon name="trash" size={16} />Xóa cuộc trò chuyện</button>
+    </Floating>}
     {menu && <Floating anchor={menu.anchor} onClose={closeMenu} label="Tùy chọn tin nhắn" className="w-56 p-1.5">
       {!menu.m.recalled && <div role="group" aria-label="Thả cảm xúc" className="mb-1 flex justify-between border-b border-line pb-1.5">{REACTIONS.map(emoji => { const mine = menu.m.reactions.some(x => x.emoji === emoji && x.mine)
         return <button key={emoji} type="button" role="menuitemcheckbox" aria-checked={mine} aria-label={`Thả ${emoji}`} onClick={act(m => react(m, emoji))} className={cx('grid size-8 cursor-pointer place-items-center rounded-full! border-0 text-[19px] leading-none transition-transform hover:scale-125 focus-visible:shadow-ring focus-visible:outline-none', mine ? 'bg-primary-transparent' : 'bg-transparent')}>{emoji}</button> })}</div>}
