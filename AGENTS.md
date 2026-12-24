@@ -263,3 +263,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 24/12/2026:** [ADR-0196](docs/decisions/0196-chat-reactions-stickers-forward.md): Tin nhắn có menu trên từng tin (6 cảm xúc, Trả lời, Chuyển tiếp tới tối đa 10 nơi, Sao chép, Thu hồi, Xóa ở phía tôi) và 24 nhãn dán có sẵn; xóa chỉ ở phía mình, thu hồi vẫn 15 phút.
 
 **Cập nhật được duyệt 24/12/2026:** [ADR-0197](docs/decisions/0197-wall-tabs-notes-and-stars.md): Trang cá nhân bỏ dòng Vào công ty và Sinh nhật; bốn tab là Dòng thời gian, Lưu bút, Sao, Ảnh; tab Sao cho mọi người có quyền xem Đổi thưởng thấy ai tặng sao và lời nhắn trong năm (số dư ví vẫn riêng tư).
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0198](docs/decisions/0198-feed-interactions.md): Bảng tin nhắc tên bằng @ (bài và bình luận), bình chọn, bình luận ảnh/nhãn dán, lưu bài, HCNS/CEO xem ai chưa xem thông báo chính thức và nhắc; khung bài gọn 680px. Hashtag, story, video chưa làm.

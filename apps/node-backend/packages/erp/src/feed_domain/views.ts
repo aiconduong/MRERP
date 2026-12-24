@@ -10,6 +10,7 @@ import { require_capability } from '../people_domain/views.js'
 import { type PostQuery, count_posts, select_posts, visible_posts } from './access.js'
 import { COMMENT, CREATE_POST, REACT, SHARE, VIEW_FEED } from './capabilities.js'
 import { feed_highlights } from './highlights.js'
+import { mark_seen, remind_unseen, seen_people, set_saved, vote } from './interactions.js'
 import type { Comment, Post, PostAttachment } from './models.js'
 import {
   CommentCreateSerializer, CommentSerializer, PostCreateSerializer, PostEditSerializer, PostSerializer, ReactionSerializer, reaction_people,
@@ -142,7 +143,13 @@ async function list_queryset(ctx: Ctx): Promise<{ q: PostQuery; extra: string; e
       extra: `${feed} AND EXISTS (SELECT 1 FROM feed_domain_post_audience_teams ft WHERE ft.post_id = p.uuid AND ft.team_id = $${n})`,
     }
   }
-  if (wanted) throw validationError({ filter: 'Chọn official hoặc team.' })
+  // ADR-0198: what I saved, latest saved first; posts I can no longer read stay out, wall posts are included.
+  if (wanted === 'saved') {
+    const me = (await get_actor_employee(ctx.user)).uuid
+    return { q, none: false, extraParams: [me], extra: `EXISTS (SELECT 1 FROM feed_domain_saved fs WHERE fs.post_id = p.uuid AND fs.employee_id = $${n})`,
+      order: `(SELECT fs.created_at FROM feed_domain_saved fs WHERE fs.post_id = p.uuid AND fs.employee_id = $${n}) DESC` }
+  }
+  if (wanted) throw validationError({ filter: 'Chọn official, team hoặc saved.' })
   return { q, extra: feed, extraParams: [], none: false, order }
 }
 
@@ -178,7 +185,7 @@ async function post_retrieve(ctx: Ctx) {
 async function post_partial_update(ctx: Ctx) {
   const post = await get_object(ctx)
   const data = PostEditSerializer(ctx.data)
-  const updated = await edit_post({ actor: ctx.user, post, content: data.content })
+  const updated = await edit_post({ actor: ctx.user, post, content: data.content, mentions: data.mentions })
   return PostSerializer(updated, await serializer_context(ctx))
 }
 
@@ -197,13 +204,14 @@ async function post_destroy(ctx: Ctx) {
 async function post_comments(ctx: Ctx) {
   await require_capability(ctx.user, COMMENT)
   const post = await get_object(ctx)
-  const data = CommentCreateSerializer(ctx.data)
+  const photo = ctx.files.find(f => f.field === 'photo') ?? null
+  const data = CommentCreateSerializer(ctx.data, !!photo)
   const parent_uuid = data.parent_uuid ?? null
   const parent = parent_uuid
     ? (await currentDb().query<Comment>('SELECT * FROM feed_domain_comment WHERE uuid = $1', [parent_uuid])).rows[0] ?? null
     : null
   if (parent_uuid && parent === null) throw notFound()
-  const comment = await add_comment({ actor: ctx.user, post, parent, content: data.content })
+  const comment = await add_comment({ actor: ctx.user, post, parent, content: data.content, mentions: data.mentions, sticker: data.sticker, photo })
   return respond(201, await CommentSerializer(comment, await serializer_context(ctx)))
 }
 
@@ -232,6 +240,42 @@ async function post_share(ctx: Ctx) {
   return respond(201, await PostSerializer(post, await serializer_context(ctx)))
 }
 
+// ---------------------------------------------------------------- ADR-0198: vote, save, seen, remind
+
+async function post_vote(ctx: Ctx) {
+  await require_capability(ctx.user, REACT)
+  const post = await get_object(ctx)
+  const option = pyUuid(String(ctx.data?.option ?? ''))
+  if (!option) throw validationError({ option: 'Lựa chọn không hợp lệ.' })
+  await vote({ actor: ctx.user, post, option })
+  return noContent()
+}
+
+async function post_save(ctx: Ctx) {
+  await set_saved({ actor: ctx.user, post: await get_object(ctx), saved: ctx.method === 'PUT' })
+  return noContent()
+}
+
+async function post_mark_seen(ctx: Ctx) {
+  await mark_seen({ actor: ctx.user, post: await get_object(ctx) })
+  return noContent()
+}
+
+const post_seen = async (ctx: Ctx) => seen_people({ actor: ctx.user, post: await get_object(ctx) })
+const post_remind = async (ctx: Ctx) => ({ sent: await remind_unseen({ actor: ctx.user, post: await get_object(ctx) }) })
+
+/** GET feed/fresh/?after=<created_at of the newest post on screen>&filter=: how many newer posts others wrote. */
+export const FreshView = defineView({
+  async get(ctx) {
+    const after = new Date(ctx.query.after ?? '')
+    if (Number.isNaN(after.getTime())) throw validationError({ after: 'Thời điểm không hợp lệ.' })
+    const { q, extra, extraParams, none } = await list_queryset(ctx)
+    if (none || ctx.query.filter === 'saved') return { count: 0 }
+    const me = (await get_actor_employee(ctx.user)).uuid, n = q.params.length + extraParams.length
+    return { count: await count_posts(q, `(${extra}) AND p.created_at > $${n + 1} AND p.author_id <> $${n + 2}`, [...extraParams, ctx.query.after, me]) }
+  },
+})
+
 /** Detail routes resolve only when the pk matches the router lookup regex [^/.]+. */
 const withPk = (fn: (ctx: Ctx) => Promise<unknown>) => async (ctx: Ctx) => (ctx.params.pk === undefined || ctx.params.pk.includes('.') ? html404() : fn(ctx))
 
@@ -242,6 +286,10 @@ export const PostViewSet = {
   pin: defineView({ put: withPk(post_pin), delete: withPk(post_pin) }),
   reaction: defineView({ get: withPk(post_reaction_people), put: withPk(post_reaction), delete: withPk(post_reaction) }),
   share: defineView({ post: withPk(post_share) }),
+  vote: defineView({ put: withPk(post_vote) }),
+  save: defineView({ put: withPk(post_save), delete: withPk(post_save) }),
+  seen: defineView({ get: withPk(post_seen), post: withPk(post_mark_seen) }),
+  remind: defineView({ post: withPk(post_remind) }),
 } satisfies Record<string, ViewDef>
 
 // ---------------------------------------------------------------- comments
@@ -260,6 +308,20 @@ export const CommentDetailView = defineView({
   async delete(ctx) {
     await soft_delete({ actor: ctx.user, instance: await _comment(ctx, ctx.params.comment_uuid) })
     return noContent()
+  },
+})
+
+/** The photo of a comment, for whoever may read the post; gone once the comment is deleted. */
+export const CommentPhotoView = defineView({
+  async get(ctx) {
+    const comment = await _comment(ctx, ctx.params.comment_uuid)
+    if (comment.deleted_at || !comment.photo_key) throw notFound()
+    try {
+      return await protected_file_response(comment.photo_key, comment.photo_name, comment.photo_type)
+    } catch (e) {
+      if (e instanceof FileNotFoundError) throw notFound()
+      throw e
+    }
   },
 })
 

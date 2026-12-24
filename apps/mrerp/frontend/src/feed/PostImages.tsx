@@ -12,8 +12,9 @@ export const isPhoto = (file: { content_type?: string; type?: string; name?: str
   PHOTO.has((file.content_type ?? file.type ?? '').toLowerCase()) || (!file.content_type && !file.type && /\.(jpe?g|png|webp|gif)$/i.test(file.original_name ?? file.name ?? ''))
 
 /** Facebook-style layouts: 1 wide, 2 side by side, 3 = one tall + two, 4 = 2×2, 5 = 2 on top + 3 below. */
-export function PostImages({ images }: { images: FeedAttachment[] }) {
-  const [open, setOpen] = useState<number | null>(null)
+export function PostImages({ images, onOpen }: { images: FeedAttachment[]; /** opens the caller's own viewer instead */ onOpen?: (index: number) => void }) {
+  const [open, show] = useState<number | null>(null)
+  const setOpen = (index: number | null) => { if (onOpen && index !== null) onOpen(index); else show(index) }
   const n = images.length
   if (!n) return null
   const tile = (file: FeedAttachment, i: number, className: string, more = 0) => <button key={file.uuid} type="button" onClick={() => setOpen(i)} aria-label={`Xem ảnh ${file.original_name}`}
@@ -21,9 +22,10 @@ export function PostImages({ images }: { images: FeedAttachment[] }) {
     <img src={file.download_url} alt={file.original_name} loading="lazy" decoding="async" className="size-full object-cover transition-[filter] group-hover/img:brightness-95"/>
     {more > 0 && <span className="absolute inset-0 grid place-items-center bg-black/45 text-2xl font-semibold text-white">+{more}</span>}
   </button>
-  return <div className="mt-2.5 overflow-hidden rounded-xl border border-line">
-    {n === 1 ? <button type="button" onClick={() => setOpen(0)} aria-label={`Xem ảnh ${images[0].original_name}`} className="block w-full cursor-zoom-in bg-surface-2 p-0 outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset">
-        <img src={images[0].download_url} alt={images[0].original_name} loading="lazy" decoding="async" className="mx-auto block max-h-[560px] w-full object-contain"/>
+  // User 24/12/2026: one photo keeps its own shape and the frame hugs it, so a square or tall photo has no empty bands.
+  return <div className={cx('mt-2.5 overflow-hidden rounded-xl border border-line', n === 1 ? 'w-fit max-w-full' : 'max-w-[560px]')}>
+    {n === 1 ? <button type="button" onClick={() => setOpen(0)} aria-label={`Xem ảnh ${images[0].original_name}`} className="block max-w-full cursor-zoom-in bg-surface-2 p-0 outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset">
+        <img src={images[0].download_url} alt={images[0].original_name} loading="lazy" decoding="async" className="block h-auto max-h-[420px] w-auto max-w-full"/>
       </button>
       : n === 2 ? <div className="grid aspect-[2/1] grid-cols-2 gap-0.5">{images.map((f, i) => tile(f, i, ''))}</div>
       : n === 3 ? <div className="grid aspect-[3/2] grid-cols-[2fr_1fr] grid-rows-2 gap-0.5">{tile(images[0], 0, 'row-span-2')}{tile(images[1], 1, '')}{tile(images[2], 2, '')}</div>
@@ -34,7 +36,7 @@ export function PostImages({ images }: { images: FeedAttachment[] }) {
   </div>
 }
 
-function Viewer({ images, start, onClose }: { images: FeedAttachment[]; start: number; onClose: () => void }) {
+export function Viewer({ images, start, onClose }: { images: FeedAttachment[]; start: number; onClose: () => void }) {
   const [at, setAt] = useState(start)
   const many = images.length > 1
   const go = (step: number) => setAt((i) => (i + step + images.length) % images.length)
