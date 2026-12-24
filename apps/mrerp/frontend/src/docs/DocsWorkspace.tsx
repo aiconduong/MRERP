@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { EditorContent, Node, mergeAttributes, useEditor, type Editor } from '@tiptap/react'
 import type { Session } from '../types'
-import { Button, toast } from '../ui/kit'
+import { Button, Select, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { errorText } from '../taskboard/api'
 import { INP, LABEL, Modal, ModalHeader, Pagination, useConfirm, vnIncludes } from '../taskboard/shared'
@@ -380,19 +380,20 @@ function DocEditorOverlay({ initial, folders, categories, people, teams, onClose
     try { window.clearTimeout(timer.current); pending.current = null; await docsApi.deleteDoc(doc.id); toast('Đã xoá'); onDeleted() }
     catch (reason) { toast(errorText(reason, 'Lỗi xoá'), 'danger') }
   }
-  const sel = 'hidden shrink-0 rounded-lg! border border-line! bg-surface px-2 py-1.5 text-sm text-ink-2 outline-none! sm:block'
+  const sel = 'h-8 rounded-lg! border-line! px-2 py-1.5 text-sm text-ink-2'
+  const selWrap = 'max-sm:hidden shrink-0 sm:inline-flex'
   const shareCount = (doc.shares?.length || 0) + (doc.team_shares?.length || 0)
 
   return <div className="fixed inset-0 z-[75] flex flex-col bg-surface">
     <div className="flex shrink-0 items-center gap-2 border-b border-line bg-surface px-3 py-3 shadow-xs sm:px-4">
       <button type="button" onClick={close} aria-label="Đóng tài liệu" className="shrink-0 cursor-pointer rounded-lg p-2 text-ink-2 transition hover:bg-surface-2">{P(ICON.back, 20)}</button>
       <input aria-label="Tiêu đề tài liệu" className="min-w-0 flex-1 border-0! bg-transparent text-base font-bold text-ink shadow-none! outline-none! sm:text-lg" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={blurTitle} placeholder="Tiêu đề tài liệu..." readOnly={!canEdit}/>
-      {owner && <select aria-label="Loại tài liệu" title="Chuyển loại tài liệu" value={doc.doc_type} onChange={(e) => void convert(e.target.value as DocType)} className={sel}>
-        <option value="richtext">📝 Văn bản</option><option value="gsheet">🔗 Google Sheet</option></select>}
-      {owner && <select aria-label="Danh mục" value={doc.category_id || ''} onChange={(e) => void save({ category_id: e.target.value || null })} className={sel}>
-        <option value="">Không có danh mục</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}</select>}
-      {owner && ownFolders.length > 0 && <select aria-label="Thư mục" value={doc.folder_id || ''} onChange={(e) => void save({ folder_id: e.target.value || null }, false)} className={sel}>
-        <option value="">📁 Chưa có thư mục</option>{ownFolders.map((f) => <option key={f.id} value={f.id}>📁 {f.name}</option>)}</select>}
+      {owner && <Select aria-label="Loại tài liệu" title="Chuyển loại tài liệu" value={doc.doc_type} onChange={(e) => void convert(e.target.value as DocType)} wrapperClassName={selWrap} className={sel}>
+        <option value="richtext">📝 Văn bản</option><option value="gsheet">🔗 Google Sheet</option></Select>}
+      {owner && <Select aria-label="Danh mục" value={doc.category_id || ''} onChange={(e) => void save({ category_id: e.target.value || null })} wrapperClassName={selWrap} className={sel}>
+        <option value="">Không có danh mục</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}</Select>}
+      {owner && ownFolders.length > 0 && <Select aria-label="Thư mục" value={doc.folder_id || ''} onChange={(e) => void save({ folder_id: e.target.value || null }, false)} wrapperClassName={selWrap} className={sel}>
+        <option value="">📁 Chưa có thư mục</option>{ownFolders.map((f) => <option key={f.id} value={f.id}>📁 {f.name}</option>)}</Select>}
       {canEdit && <span className={cx('hidden shrink-0 items-center gap-1 text-xs whitespace-nowrap sm:flex', saving ? 'text-warning' : 'text-success')}>{saving ? <><Spin className="size-3"/>Lưu...</> : <>{P(ICON.check, 12)}Đã lưu</>}</span>}
       {doc.doc_type === 'richtext' && toc.length > 0 && <button type="button" onClick={() => setShowToc((v) => !v)} title={showToc ? 'Ẩn mục lục' : 'Hiện mục lục'}
         className={cx('hidden shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border p-2 text-sm transition sm:flex', showToc ? 'border-primary bg-primary-transparent text-primary' : 'border-transparent text-ink-3 hover:bg-surface-2')}>{P(ICON.toc)}<span className="hidden text-xs font-medium md:inline">Mục lục</span></button>}

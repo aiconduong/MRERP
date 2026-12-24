@@ -35,6 +35,7 @@ export function Dropdown<T extends string>({
   id,
   title,
   fallbackToFirst = false,
+  onCloseAutoFocus,
 }: {
   value: T
   options: readonly DropdownEntry<T>[]
@@ -48,6 +49,7 @@ export function Dropdown<T extends string>({
   id?: string
   title?: string
   fallbackToFirst?: boolean
+  onCloseAutoFocus?: (event: Event) => void
 }) {
   const [open, setOpen] = useState(false)
   const [dialog, setDialog] = useState<HTMLDialogElement | null>(null)
@@ -84,14 +86,14 @@ export function Dropdown<T extends string>({
       setOpen(next)
     }}>
       {open && <EscapeLayer onClose={() => setOpen(false)} nativeDialog={dialog !== null}/>}
-      <span className={cx('relative inline-flex min-w-0 max-w-full', wrapperClassName)}>
+      <span className={cx('relative [:where(&)]:inline-flex min-w-0 max-w-full', wrapperClassName)}>
         <SelectPrimitive.Trigger
           ref={trigger}
           aria-label={ariaLabel}
           id={id}
           title={title}
           className={cx(
-            control.replace('h-9 w-full', '[:where(&)]:h-9 [:where(&)]:w-full'),
+            control.replace('h-9 w-full', '[:where(&)]:h-9 [:where(&)]:w-full').replace('text-sm', '[:where(&)]:text-sm'),
             'inline-flex min-w-0 [:where(&)]:max-w-full cursor-pointer items-center justify-between gap-2 disabled:cursor-default data-[state=open]:border-primary! data-[state=open]:shadow-ring pointer-coarse:[:where(&)]:h-11 pointer-coarse:text-[15px]',
             className,
           )}
@@ -108,6 +110,7 @@ export function Dropdown<T extends string>({
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}
+          onCloseAutoFocus={onCloseAutoFocus}
           className="tw z-[200] max-h-[min(300px,var(--radix-select-content-available-height))] min-w-(--radix-select-trigger-width) max-w-(--radix-select-content-available-width) overflow-hidden rounded-[10px] border border-line bg-surface text-ink shadow-card"
         >
           <SelectPrimitive.ScrollUpButton className="flex h-[22px] cursor-default items-center justify-center text-ink-3">

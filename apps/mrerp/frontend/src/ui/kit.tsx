@@ -154,6 +154,7 @@ export function Select({ value, onChange, children, ...rest }: {
   title?: string
   id?: string
   'aria-label'?: string
+  onCloseAutoFocus?: (event: Event) => void
 }) {
   const options = selectOptions(children)
   return <Dropdown {...rest} options={options}
