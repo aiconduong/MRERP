@@ -1,7 +1,7 @@
 // ADR-0154: "Duyệt chấm công" — copy of work.mrecom.vn pages/AttendanceReview.jsx. HR / CEO: Hôm nay, Cần duyệt,
 // Tất cả chấm công, Nhân sự & thiết bị, Thiết lập & nhật ký. Leader: only "Hôm nay" of their Teams, read-only.
 import { useCallback, useEffect, useState } from 'react'
-import { Button, toast } from '../ui/kit'
+import { Button, toast, Select } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { errorText } from '../taskboard/api'
 import { INP, useConfirm } from '../taskboard/shared'
@@ -76,7 +76,7 @@ function TodayTab({ canReview }: { canReview: boolean }) {
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
         <input type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} className={cx(INP, 'w-auto!')} />
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Tìm tên hoặc mã nhân viên" className={cx(INP, 'max-w-xs min-w-[160px] flex-1')} />
-        <select value={dept} onChange={e => setDept(e.target.value)} className={cx(INP, 'w-auto!')}><option value="">Tất cả Team</option>{depts.map(d => <option key={d}>{d}</option>)}</select>
+        <Select aria-label="Team" value={dept} onChange={e => setDept(e.target.value)} className={cx(INP, 'w-auto!')}><option value="">Tất cả Team</option>{depts.map(d => <option key={d}>{d}</option>)}</Select>
         <span className="ml-auto hidden text-xs text-ink-3 md:inline">Cập nhật {data.now} · ca {data.work_start}–{data.work_end}</span>
       </div>
       <div className="grid grid-cols-3 border-b border-line md:grid-cols-6">

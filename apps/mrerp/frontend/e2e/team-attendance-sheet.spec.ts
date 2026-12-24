@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 import fs from 'node:fs'
 import path from 'node:path'
 import {execFileSync} from 'node:child_process'
@@ -18,9 +19,9 @@ test('HR xem và đăng XLSX nguyên ký hiệu; Staff đổi sheet, tải file 
  const preview=await page.request.post('/api/v1/leave/team-boards/upload-preview/',{headers,multipart:{team_uuid:team.uuid,month:'2026-11',title:'Bảng công Excel nguyên ký hiệu',file:{name:'team-board-e2e.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:fs.readFileSync(path.join(root,'tmp/team-board-e2e.xlsx'))}}})
  expect(preview.status()).toBe(201)
  expect((await page.request.post(`/api/v1/leave/team-boards/${(await preview.json()).uuid}/publish/`,{headers,data:{}})).status()).toBe(200)
- await page.reload();await open();await page.getByLabel('Team bảng công').selectOption({label:'Alpha'})
+ await page.reload();await open();await pickOption(page, 'Team bảng công', 'Alpha')
  await expect(page.getByRole('region',{name:'Nội dung Excel bảng công'})).toContainText('=1+2');await expect(page.getByRole('region',{name:'Nội dung Excel bảng công'})).toContainText('x/2')
- await page.getByLabel('Xem theo vai trò debug').selectOption('staff.demo');await expect(page.getByLabel('Xem theo vai trò debug')).toHaveValue('staff.demo');await expect(page.getByLabel('Xem theo vai trò debug')).toBeEnabled();await open();await expect(page.getByRole('region',{name:'Nội dung Excel bảng công'})).toContainText('t3');await page.getByLabel('Sheet bảng công').selectOption({label:'Ghi chú'});await expect(page.getByRole('region',{name:'Nội dung Excel bảng công'})).toContainText('Dữ liệu minh họa, không tính công')
+ await page.getByLabel('Xem theo vai trò debug').selectOption('staff.demo');await expect(page.getByLabel('Xem theo vai trò debug')).toHaveValue('staff.demo');await expect(page.getByLabel('Xem theo vai trò debug')).toBeEnabled();await open();await expect(page.getByRole('region',{name:'Nội dung Excel bảng công'})).toContainText('t3');await pickOption(page, 'Sheet bảng công', 'Ghi chú');await expect(page.getByRole('region',{name:'Nội dung Excel bảng công'})).toContainText('Dữ liệu minh họa, không tính công')
  await page.getByText('Lịch sử',{exact:true}).click();
  const href=await page.getByRole('link',{name:'Tải file gốc',exact:true}).getAttribute('href');const response=await page.request.get(href!);expect(response.status()).toBe(200);expect(await response.body()).toEqual(fs.readFileSync(path.join(root,'tmp/team-board-e2e.xlsx')))
  await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy()

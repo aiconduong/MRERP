@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 
 // ADR-0092: a split Team is offered as one choice per Ads unit; an Ads Facebook employee sees only its unit.
 const teams = [
@@ -28,13 +29,16 @@ test('Leader picks a unit of the split Team; orders and people follow it', async
   const queries = await mock(page)
   await page.goto('/e2e/fixtures/order-toolbar-qa.html?team=trend&from=2026-11-09&to=2026-11-09')
   const picker = page.getByRole('combobox', { name: 'Team', exact: true })
-  await expect(picker.locator('option')).toHaveText(['Tất cả Team', 'Trend GG', 'Trend FB', 'EDU'])
   // An older link to the split Team opens on its first unit.
-  await expect(picker).toHaveValue('trend:GG')
-  await picker.selectOption('trend:FB')
+  await expect(picker).toHaveText('Trend GG')
+  await picker.click()
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText(['Tất cả Team', 'Trend GG', 'Trend FB', 'EDU'])
+  await page.keyboard.press('Escape')
+  await pickOption(page, picker, 'Trend FB')
   await expect.poll(() => queries.some(q => q.includes('/orders/?') && q.includes('team=trend%3AFB'))).toBe(true)
   await page.getByRole('button', { name: /Bộ lọc/ }).click()
-  await expect(page.getByRole('combobox', { name: 'Nhân sự', exact: true }).locator('option')).toHaveText(['Tất cả nhân sự', 'Ads FB · FB1', 'Ads GG · GG1'])  // ADR-0094: FB is the whole Facebook source
+  await page.getByRole('combobox', { name: 'Nhân sự', exact: true }).click()
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText(['Tất cả nhân sự', 'Ads FB · FB1', 'Ads GG · GG1'])  // ADR-0094: FB is the whole Facebook source
 })
 
 test('Google unit says it has no cost source yet', async ({ page }) => {
@@ -64,8 +68,9 @@ test('Ads Facebook employee sees only its unit', async ({ page }) => {
   await mock(page, { role: 'ads', employee_uuid: 'fb1', unit_scope: { trend: 'FB' }, teams: teams.slice(0, 1) })
   await page.goto('/e2e/fixtures/order-toolbar-qa.html?team=trend&from=2026-11-09&to=2026-11-09')
   const picker = page.getByRole('combobox', { name: 'Team', exact: true })
-  await expect(picker.locator('option')).toHaveText(['Trend FB'])
-  await expect(picker).toHaveValue('trend')
+  await expect(picker).toHaveText('Trend FB')
+  await picker.click()
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText(['Trend FB'])
 })
 
 test('Codes no ERP profile holds are one "Chưa nhận diện" row with no picker (ADR-0128)', async ({ page }) => {

@@ -50,7 +50,10 @@ td, th, .number, .num { font-variant-numeric: tabular-nums; }
 .app-shell .product-user strong { font: 500 13px var(--font); }
 .app-shell .product-user small { color: var(--faint); }
 :root:not([data-theme=dark]) .app-shell .debug-role-switcher--dark { background: #fff; border: 1px solid var(--line-2); color: var(--ink); height: 30px; }
-:root:not([data-theme=dark]) .app-shell .debug-role-switcher--dark select { background: #fff; color: var(--ink); border-color: var(--line-2); }
+:root:not([data-theme=dark]) .app-shell .debug-role-switcher--dark select,
+:root:not([data-theme=dark]) .app-shell .debug-role-switcher--dark [role="combobox"],
+:root:not([data-theme=dark]) .dx-app .debug-role-switcher--dark select,
+:root:not([data-theme=dark]) .dx-app .debug-role-switcher--dark [role="combobox"] { background: #fff; color: var(--ink); border-color: var(--line-2); }
 
 .app-shell > .sidebar {
   position: fixed; z-index: 50; inset: 0 auto 0 0; top: 0; width: var(--clean-side); height: 100vh;

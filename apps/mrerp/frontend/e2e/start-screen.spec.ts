@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 
 // User 22/12/2026 (ADR-0181): choose in "Hồ sơ của tôi" which screen the app opens on. The server is mocked.
 const me = { uuid: 'me', employee_code: 'MRE009', display_name: 'Lê Minh An', employment_status: 'official', employment_status_label: 'Chính thức', rank: 'staff', version: 1, profile_confirmed_at: '2026-12-18T00:00:00Z', job_title_options: [], phone: '', email: '', bank_name: '', bank_account: '', bank_qr_url: null }
@@ -33,11 +34,11 @@ for (const [name, width, height] of [['máy tính', 1280, 800], ['điện thoạ
   await expect(title(page)).toHaveText('Bảng tin')
   await page.goto('/?workspace=profile')
   const pick = page.getByLabel('Màn hình khi mở app')
-  await expect(pick).toHaveValue('feed')
-  await pick.selectOption({ label: 'Chấm công' })
+  await expect(pick).toHaveText('Bảng tin')
+  await pickOption(page, pick, 'Chấm công')
   await expect(page.getByText('Đã lưu màn hình mở đầu.')).toBeVisible()
   await expect(title(page)).toHaveText('Hồ sơ của tôi')
-  await expect(pick).toHaveValue('clock')
+  await expect(pick).toHaveText('Chấm công')
   await page.screenshot({ path: `test-results/start-screen-${width}.png` })
   await page.goto('/')
   await expect(title(page)).toHaveText('Chấm công')
@@ -57,7 +58,7 @@ test('link, xác nhận hồ sơ và giá trị lạ vẫn đúng; lưu lỗi th
   await expect(title(page)).toHaveText('Bảng tin')
   state.start_screen = 'clock'; state.fail = true
   await page.goto('/?workspace=profile')
-  await page.getByLabel('Màn hình khi mở app').selectOption('leave')
+  await pickOption(page, page.getByLabel('Màn hình khi mở app'), 'Nghỉ & Công')
   await expect(page.getByText('Lỗi thử')).toBeVisible()
-  await expect(page.getByLabel('Màn hình khi mở app')).toHaveValue('clock')
+  await expect(page.getByLabel('Màn hình khi mở app')).toHaveText('Chấm công')
 })

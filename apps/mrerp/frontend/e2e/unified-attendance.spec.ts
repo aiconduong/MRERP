@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 import fs from 'node:fs'
 import path from 'node:path'
 import {execFileSync} from 'node:child_process'
@@ -16,7 +17,7 @@ test('Một Bảng công: HR đăng Excel/ảnh, Leader đọc, Staff và Team k
  await expect(page.getByText('Tham khảo cho HR',{exact:true})).toHaveCount(0)
  await expect(page.getByRole('button',{name:'Xem công dự kiến',exact:true})).toHaveCount(0)
  for(const name of ['Bảng công Team','Chấm công','Công dự kiến'])await expect(page.getByRole('button',{name,exact:true})).toHaveCount(0)
- await page.getByLabel('Team bảng công',{exact:true}).selectOption({label:'Alpha'});await page.getByLabel('Tháng bảng công Team').fill('2026-09')
+ await pickOption(page, 'Team bảng công', 'Alpha');await page.getByLabel('Tháng bảng công Team').fill('2026-09')
  await expect(page.getByRole('button',{name:'Lịch nghỉ của tôi',exact:true})).toHaveCount(0)
  await expect(page.getByRole('button',{name:'Lịch nghỉ Team',exact:true})).toHaveCount(0)
  // The monthly Excel upload button was replaced by the HR month import (ADR-0039). Publish the
@@ -30,7 +31,7 @@ test('Một Bảng công: HR đăng Excel/ảnh, Leader đọc, Staff và Team k
  expect(upload.status(),await upload.text()).toBe(201)
  const published=await page.request.post(`/api/v1/leave/team-boards/${(await upload.json()).uuid}/publish/`,{headers:{'X-CSRFToken':csrf},data:{mappings:mapping,replace_existing:true}})
  expect(published.status(),await published.text()).toBe(200)
- await page.reload();await page.getByRole('button',{name:'Nghỉ & Công',exact:true}).click();await page.getByLabel('Team bảng công',{exact:true}).selectOption({label:'Alpha'});await page.getByLabel('Tháng bảng công Team').fill('2026-09')
+ await page.reload();await page.getByRole('button',{name:'Nghỉ & Công',exact:true}).click();await pickOption(page, 'Team bảng công', 'Alpha');await page.getByLabel('Tháng bảng công Team').fill('2026-09')
  await expect(page.getByRole('region',{name:'Tổng hợp công HR'})).toContainText('Nguyễn Minh Anh')
  await role('leader.demo');await page.getByLabel('Tháng bảng công Team').fill('2026-09');await expect(page.getByRole('region',{name:'Tổng hợp công HR'})).toContainText('Nguyễn Minh Anh');await expect(page.getByLabel('Team bảng công',{exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Đăng bảng công',exact:true})).toHaveCount(0);await expect(page.getByText('Đang mở bảng công…',{exact:true})).toHaveCount(0)
  await capture('leader')
@@ -39,12 +40,12 @@ test('Một Bảng công: HR đăng Excel/ảnh, Leader đọc, Staff và Team k
  const privateData=await (await page.request.get('/api/v1/leave/actual-attendance/?month=2026-09')).json();expect(privateData.employees.map((e:{code:string})=>e.code)).toEqual(['STF01'])
  await role('other.demo');await page.getByLabel('Tháng bảng công Team').fill('2026-09');await expect(page.getByRole('region',{name:'Tổng hợp công HR'})).not.toContainText('Nguyễn Minh Anh')
  const imgPage=await browser.newPage({viewport:{width:1000,height:400}});await imgPage.setContent('<body style="font:20px Arial;padding:20px;background:white"><h2>BẢNG CÔNG TEAM ALPHA · 05–10/10</h2><table border="1" cellpadding="16"><tr><th>Nhân sự</th><th>5 / T2</th><th>6 / T3</th><th>7 / T4</th><th>8 / T5</th><th>9 / T6</th><th>10 / T7</th></tr><tr><td>Nguyễn Minh Anh</td><td>x</td><td>x/2</td><td>x</td><td>x</td><td>x</td><td>x</td></tr></table><p>Dữ liệu minh họa</p></body>');const buffer=await imgPage.screenshot();await imgPage.close()
- await role('hr.demo');await page.getByLabel('Team bảng công',{exact:true}).selectOption({label:'Alpha'});await page.getByLabel('Tháng bảng công Team').fill('2026-10');await page.getByLabel('Kỳ xem bảng công').selectOption('week-1');await expect(page.getByLabel('Kỳ xem bảng công')).toContainText('Đầu tháng · 01/10–03/10');await capture('week-empty');await page.getByRole('button',{name:'Đăng ảnh tuần',exact:true}).click();await page.getByLabel('File bảng công',{exact:true}).setInputFiles({name:'team-alpha.png',mimeType:'image/png',buffer});await page.getByRole('button',{name:'Xem trước',exact:true}).click();await page.locator('.team-board-image img').evaluate((img:HTMLImageElement)=>img.decode());await expect(page.getByText('Ảnh đăng nguyên bản cho Team, không tự cập nhật số công.',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Đăng bảng công',exact:true}).click();await expect(page.locator('.unified-notice')).toContainText('Đã đăng bảng công')
+ await role('hr.demo');await pickOption(page, 'Team bảng công', 'Alpha');await page.getByLabel('Tháng bảng công Team').fill('2026-10');await page.getByRole('combobox',{name:'Kỳ xem bảng công'}).click();await expect(page.getByRole('option',{name:'Đầu tháng · 01/10–03/10',exact:true})).toBeVisible();await page.keyboard.press('Escape');await pickOption(page, 'Kỳ xem bảng công', /^Tuần 1 ·/);await capture('week-empty');await page.getByRole('button',{name:'Đăng ảnh tuần',exact:true}).click();await page.getByLabel('File bảng công',{exact:true}).setInputFiles({name:'team-alpha.png',mimeType:'image/png',buffer});await page.getByRole('button',{name:'Xem trước',exact:true}).click();await page.locator('.team-board-image img').evaluate((img:HTMLImageElement)=>img.decode());await expect(page.getByText('Ảnh đăng nguyên bản cho Team, không tự cập nhật số công.',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Đăng bảng công',exact:true}).click();await expect(page.locator('.unified-notice')).toContainText('Đã đăng bảng công')
  await expect(page.getByRole('button',{name:'Thay ảnh',exact:true})).toBeVisible()
- await page.getByLabel('Kỳ xem bảng công').selectOption('week-2');await expect(page.getByText('HR chưa đăng ảnh kỳ này',{exact:true})).toBeVisible();await expect(page.locator('.team-board-image img')).toHaveCount(0);await capture('week-empty-other')
- await page.getByLabel('Kỳ xem bảng công').selectOption('head');await expect(page.getByText('HR chưa đăng ảnh kỳ này',{exact:true})).toBeVisible()
- await page.getByLabel('Kỳ xem bảng công').selectOption('month');await expect(page.locator('.team-board-image img')).toHaveCount(0);await expect(page.getByLabel('Nhập Excel công tháng')).toBeVisible()
- await page.getByLabel('Kỳ xem bảng công').selectOption('week-1');await expect(page.getByRole('button',{name:'Thay ảnh',exact:true})).toBeVisible()
+ await pickOption(page, 'Kỳ xem bảng công', /^Tuần 2 ·/);await expect(page.getByText('HR chưa đăng ảnh kỳ này',{exact:true})).toBeVisible();await expect(page.locator('.team-board-image img')).toHaveCount(0);await capture('week-empty-other')
+ await pickOption(page, 'Kỳ xem bảng công', /^Đầu tháng/);await expect(page.getByText('HR chưa đăng ảnh kỳ này',{exact:true})).toBeVisible()
+ await pickOption(page, 'Kỳ xem bảng công', /^Cả tháng/);await expect(page.locator('.team-board-image img')).toHaveCount(0);await expect(page.getByLabel('Nhập Excel công tháng')).toBeVisible()
+ await pickOption(page, 'Kỳ xem bảng công', /^Tuần 1 ·/);await expect(page.getByRole('button',{name:'Thay ảnh',exact:true})).toBeVisible()
  const boardList=`/api/v1/leave/team-boards/?month=2026-10&period=week-1&team_uuid=${await page.getByLabel('Team bảng công',{exact:true}).inputValue()}`
  const before=await (await page.request.get(boardList)).json()
  const old=before.find((p:{team_name:string;is_latest:boolean})=>p.team_name==='Alpha'&&p.is_latest)
@@ -94,6 +95,6 @@ test('Một Bảng công: HR đăng Excel/ảnh, Leader đọc, Staff và Team k
  await page.locator('.unified-history summary').click()
  await page.getByRole('button',{name:`Bản ${latest.version} · Mới nhất`,exact:true}).click()
  await expect(page.getByRole('button',{name:'Thay ảnh',exact:true})).toBeVisible()
- await role('leader.demo');await page.getByLabel('Tháng bảng công Team').fill('2026-10');await page.getByLabel('Kỳ xem bảng công').selectOption('week-1');await page.locator('.team-board-image img').evaluate((img:HTMLImageElement)=>img.decode());await expect(page.getByRole('button',{name:'Thay ảnh',exact:true})).toHaveCount(0);await capture('image-leader')
- await role('staff.demo');await page.getByLabel('Tháng bảng công Team').fill('2026-10');await page.getByLabel('Kỳ xem bảng công').selectOption('week-1');await page.locator('.team-board-image img').evaluate((img:HTMLImageElement)=>img.decode());await expect(page.getByRole('button',{name:'Thay ảnh',exact:true})).toHaveCount(0)
+ await role('leader.demo');await page.getByLabel('Tháng bảng công Team').fill('2026-10');await pickOption(page, 'Kỳ xem bảng công', /^Tuần 1 ·/);await page.locator('.team-board-image img').evaluate((img:HTMLImageElement)=>img.decode());await expect(page.getByRole('button',{name:'Thay ảnh',exact:true})).toHaveCount(0);await capture('image-leader')
+ await role('staff.demo');await page.getByLabel('Tháng bảng công Team').fill('2026-10');await pickOption(page, 'Kỳ xem bảng công', /^Tuần 1 ·/);await page.locator('.team-board-image img').evaluate((img:HTMLImageElement)=>img.decode());await expect(page.getByRole('button',{name:'Thay ảnh',exact:true})).toHaveCount(0)
 })

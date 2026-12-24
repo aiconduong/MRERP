@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { StagedAttachment } from '../calendar/types'
 import { AppIcon } from '../components/AppIcon'
 import { AttachField } from '../components/AttachField'
-import { toast } from '../ui/kit'
+import { Select, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { tb } from './api'
 import { Avatar, INP, LABEL_SOFT, Modal, ModalHeader, PRIORITIES, STATUSES, fieldOptions, iconText, parseSchema, useEscapeLayer, vnIncludes } from './shared'
@@ -23,9 +23,9 @@ export function CustomFieldInputs({ schema, values, onChange, title }: { schema:
       return <div key={field.key}>
         <label className="mb-1 block text-xs font-semibold text-ink-2">{field.label}{field.required && <span className="ml-0.5 text-danger">*</span>}</label>
         {field.type === 'textarea' ? <textarea className={INP} rows={2} value={text} required={field.required} onChange={(e) => onChange(field.key, e.target.value)}/>
-          : field.type === 'select' ? <select className={INP} value={text} required={field.required} onChange={(e) => onChange(field.key, e.target.value)}>
+          : field.type === 'select' ? <Select wrapperClassName="w-full" className={INP} value={text} required={field.required} onChange={(e) => onChange(field.key, e.target.value)}>
             <option value="">— Chọn —</option>{fieldOptions(field).map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-          </select>
+          </Select>
           : field.type === 'checkbox' ? <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={!!value} onChange={(e) => onChange(field.key, e.target.checked)} className="size-4 rounded border-line-2 accent-primary"/><span className="text-sm text-ink">Có</span></label>
           : <input className={INP} type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : field.type === 'url' ? 'url' : 'text'} placeholder={field.type === 'url' ? 'https://...' : undefined} value={text} required={field.required} onChange={(e) => onChange(field.key, e.target.value)}/>}
       </div>
@@ -132,7 +132,7 @@ export function TaskModal({ task, people, currentUserId, onSave, onClose }: {
           <div><label className={LABEL_SOFT} htmlFor="tb-due">Hạn</label>
             <input id="tb-due" type="date" className={cx(INP, 'py-2.5')} value={form.due_date} onChange={(e) => set('due_date', e.target.value)}/></div>
           <div><label className={LABEL_SOFT} htmlFor="tb-pri">Ưu tiên</label>
-            <select id="tb-pri" className={cx(INP, 'py-2.5')} value={form.priority} onChange={(e) => set('priority', e.target.value)}>{PRIORITIES.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}</select></div>
+            <Select id="tb-pri" wrapperClassName="w-full" className={cx(INP, 'py-2.5')} value={form.priority} onChange={(e) => set('priority', e.target.value)}>{PRIORITIES.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}</Select></div>
         </div>
         <textarea id="tb-desc" rows={2} aria-label="Mô tả" className={cx(INP, 'min-h-[64px] py-2.5')} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="Mô tả"/>
         <div><span className={LABEL_SOFT}>Tài liệu và link</span><AttachField staged={staged} onStaged={setStaged} files={files} onFiles={setFiles}/></div>
@@ -140,13 +140,13 @@ export function TaskModal({ task, people, currentUserId, onSave, onClose }: {
           <div className="rounded-lg border border-line-2 px-3 py-1"><Steps steps={steps} edit tick={false} className="" onSave={(step) => setSteps((l) => withStep(l, step))}/></div></div>}
         <div className={cx('grid gap-3', types.length > 0 && 'grid-cols-2')}>
           <div><label className={LABEL_SOFT} htmlFor="tb-group">Nhóm</label>
-            <select id="tb-group" className={cx(INP, 'py-2.5')} value={form.group_id} onChange={(e) => set('group_id', e.target.value)}>
+            <Select id="tb-group" wrapperClassName="w-full" className={cx(INP, 'py-2.5')} value={form.group_id} onChange={(e) => set('group_id', e.target.value)}>
               <option value="">Không có</option>{groups.map((g) => <option key={g.id} value={g.id}>{iconText(g.icon) ? `${iconText(g.icon)} ` : ''}{g.name}</option>)}
-            </select></div>
+            </Select></div>
           {types.length > 0 && <div><label className={LABEL_SOFT} htmlFor="tb-type">Phân loại</label>
-            <select id="tb-type" className={cx(INP, 'py-2.5')} value={form.type_id} onChange={(e) => setForm((f) => ({ ...f, type_id: e.target.value, custom_fields: {} }))}>
+            <Select id="tb-type" wrapperClassName="w-full" className={cx(INP, 'py-2.5')} value={form.type_id} onChange={(e) => setForm((f) => ({ ...f, type_id: e.target.value, custom_fields: {} }))}>
               <option value="">Không có</option>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select></div>}
+            </Select></div>}
         </div>
         <CustomFieldInputs schema={schema} values={form.custom_fields} title={`${iconText(selectedType?.icon)} ${selectedType?.name ?? ''}`.trim()} onChange={(key, value) => setForm((f) => ({ ...f, custom_fields: { ...f.custom_fields, [key]: value } }))}/>
         {isEdit && <div><span className={LABEL_SOFT}>Trạng thái</span>

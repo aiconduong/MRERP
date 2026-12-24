@@ -13,7 +13,7 @@ import type { Person, Redemption, StarSettings, Wallet, WalletRow } from './Star
 import { AppIcon } from '../components/AppIcon'
 import { cx, field } from '../ui/tw'
 import { rankLimit } from './ranking-utils'
-import { Button, EmptyState, Notice, PageHeader, Skeleton, StatCard, surface } from '../ui/kit'
+import { Button, EmptyState, Notice, PageHeader, Select, Skeleton, StatCard, surface } from '../ui/kit'
 
 async function allRedemptions(query='') { const rows:Redemption[]=[]; let url:string|null='/api/v1/rewards/redemptions/'+query; while(url) { const parsed:URL=new URL(url,window.location.origin); const page:{results:Redemption[];next:string|null}=await request<{results:Redemption[];next:string|null}>(parsed.pathname+parsed.search); rows.push(...page.results); url=page.next; } return rows; }
 const blank={title:'',description:'',category:'Hằng ngày',cost:0,stock:0,active:false}
@@ -110,7 +110,7 @@ export function RewardsWorkspace({session}:{session:Session;reviewTarget?:number
         onSave={next=>run(()=>request('/api/v1/rewards/star-settings/',{method:'PUT',body:JSON.stringify(next)}),'Đã lưu cài đặt sao.')}
         onAdjust={(who,amount,reason)=>run(()=>post('stars/grant/',{employee_uuid:who.uuid,amount,reason,idempotency_key:crypto.randomUUID()}),`Đã điều chỉnh ví sao của ${who.display_name}.`)}/>}
       {panel==='manage'&&<section className="grid gap-4"><h3>{edit?'Chỉnh sửa quà':'Thêm quà vào danh mục'}</h3>
-        <label className={field.label}>Gợi ý quà<select className={field.select} value="" onChange={e=>{const template=giftTemplates.find(item=>item.id===e.target.value);if(template)setForm({...form,title:template.title,category:template.category,description:template.description})}}><option value="">Chọn gợi ý hoặc tự nhập</option>{giftTemplates.map(template=><option key={template.id} value={template.id}>{template.title}</option>)}</select><span className={field.hint}>Điền sẵn tên, nhóm và mô tả từ một gợi ý.</span></label>
+        <label className={field.label}>Gợi ý quà<Select wrapperClassName="w-full" className={field.select} value="" onChange={e=>{const template=giftTemplates.find(item=>item.id===e.target.value);if(template)setForm({...form,title:template.title,category:template.category,description:template.description})}}><option value="">Chọn gợi ý hoặc tự nhập</option>{giftTemplates.map(template=><option key={template.id} value={template.id}>{template.title}</option>)}</Select><span className={field.hint}>Điền sẵn tên, nhóm và mô tả từ một gợi ý.</span></label>
         <form className={cx(formGrid,'rounded-card border border-line bg-surface-2 p-4')} onSubmit={e=>{e.preventDefault();void run(async()=>{await request(`/api/v1/rewards/gifts/${edit?`${edit}/`:''}`,{method:edit?'PATCH':'POST',body:JSON.stringify({...form,...(edit?{updated_at:gifts.find(g=>g.uuid===edit)?.updated_at}:{})})});setForm(blank);setEdit('')},'Đã lưu quà.')}}>
           <label className={field.label}>Tên quà<input className={field.input} ref={giftTitleInput} data-dialog-focus required maxLength={180} value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label>
           <label className={field.label}>Nhóm quà<input className={field.input} required maxLength={80} value={form.category} onChange={e=>setForm({...form,category:e.target.value})}/></label>

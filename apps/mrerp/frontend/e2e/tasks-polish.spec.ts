@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 
 const password = process.env.E2E_DEMO_PASSWORD ?? 'Demo-only-change-me-123!'
 const workspaceName = 'Giao việc & Tiến độ'
@@ -70,7 +71,7 @@ test('Leader giao và sửa việc, Staff gửi kết quả, Leader làm lại r
   await expect(detail).toHaveAttribute('aria-busy', 'false')
   await persona(page, 'leader.demo')
   await page.getByRole('button', { name: workspaceName, exact: true }).click()
-  await page.getByRole('combobox', { name: 'Xem việc', exact: true }).selectOption('review')
+  await pickOption(page, page.getByRole('combobox', { name: /Xem việc/ }), /^Chờ tôi xác nhận \(/)
   await page.getByRole('button', { name: `Xem việc ${title}`, exact: true }).click()
   await expect(detail.getByRole('button', { name: 'Yêu cầu làm lại' })).toBeDisabled()
   await detail.getByRole('textbox', { name: 'Nhận xét', exact: true }).fill('Bổ sung kiểm tra biểu mẫu trên điện thoại.')
@@ -86,7 +87,7 @@ test('Leader giao và sửa việc, Staff gửi kết quả, Leader làm lại r
   await expect(detail).toHaveAttribute('aria-busy', 'false')
   await persona(page, 'leader.demo')
   await page.getByRole('button', { name: workspaceName, exact: true }).click()
-  await page.getByRole('combobox', { name: 'Xem việc', exact: true }).selectOption('review')
+  await pickOption(page, page.getByRole('combobox', { name: /Xem việc/ }), /^Chờ tôi xác nhận \(/)
   await page.getByRole('button', { name: `Xem việc ${title}`, exact: true }).click()
   await detail.getByRole('button', { name: 'Xác nhận hoàn thành' }).click()
   await expect(detail.getByText('Đã hoàn thành', { exact: true })).toBeVisible()
@@ -114,16 +115,16 @@ test('Tìm kiếm vượt trang API đầu tiên, bộ lọc, mobile, nền tố
   await page.getByRole('searchbox', { name: 'Tìm việc' }).fill('ra soat bo anh')
   await expect(page.locator('.work-task')).toHaveCount(1)
   await page.getByRole('button', { name: 'Bộ lọc', exact: true }).click()
-  await page.getByRole('combobox', { name: 'Trạng thái', exact: true }).selectOption('overdue')
+  await pickOption(page, 'Trạng thái', 'Quá hạn')
   await expect(page.locator('.work-task')).toHaveCount(1)
   await page.getByRole('searchbox', { name: 'Tìm việc' }).fill('Không tồn tại')
   await expect(page.getByText('Không có việc phù hợp')).toBeVisible()
   await capture(page, 'empty-desktop')
   await page.getByRole('button', { name: 'Xóa bộ lọc' }).first().click()
   await page.getByRole('combobox', { name: 'Xem việc', exact: true }).focus()
-  await page.getByRole('combobox', { name: 'Xem việc', exact: true }).selectOption('review')
-  await expect(page.getByRole('combobox', { name: 'Xem việc', exact: true })).toHaveValue('review')
-  await page.getByRole('combobox', { name: 'Xem việc', exact: true }).selectOption('team')
+  await pickOption(page, page.getByRole('combobox', { name: /Xem việc/ }), /^Chờ tôi xác nhận \(/)
+  await expect(page.getByRole('combobox', { name: /Xem việc/ })).toHaveText(/^Chờ tôi xác nhận \(/)
+  await pickOption(page, page.getByRole('combobox', { name: /Xem việc/ }), /^Việc Team \(/)
   await page.setViewportSize({ width: 390, height: 844 })
   await capture(page, 'mobile')
   await noOverflow(page)

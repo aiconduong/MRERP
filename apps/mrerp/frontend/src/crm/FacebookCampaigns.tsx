@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { request } from '../api'
 import type { CRMContext } from './crm-api'
+import { Select } from '../ui/kit'
 import { ReportFacebookReset } from './ReportFacebookReset'
 import './facebook-campaigns.css'
 
@@ -15,11 +16,11 @@ export function FacebookCampaigns({ context }: { context: CRMContext }) {
   const [team, setTeam] = useState(() => context.teams.find(t => t.uuid === new URLSearchParams(location.search).get('team'))?.uuid ?? context.teams[0]?.uuid ?? '')
   if (context.role === 'accountant' && !context.team_read_access) return <p role="alert">Vai trò này không có quyền xem campaign Facebook.</p>
   return <section className="campaign-workspace" aria-label="Campaign Facebook">
-    <div className="campaign-team-title"><h2>Chi phí Facebook</h2>{context.teams.length > 1 && <label>Team<select value={team} onChange={e => {
+    <div className="campaign-team-title"><h2>Chi phí Facebook</h2>{context.teams.length > 1 && <label>Team<Select value={team} onChange={e => {
       const q = new URLSearchParams(location.search)
       for (const key of ['employee', 'account', 'product', 'search', 'unassigned', 'page']) q.delete(key)
       q.set('team', e.target.value); history.replaceState(null, '', `/crm/ads?${q}`); setTeam(e.target.value)
-    }}>{context.teams.map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</select></label>}</div>
+    }}>{context.teams.map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</Select></label>}</div>
     {team ? <CostLedger key={`${team}:${context.employee_uuid}:${context.role}`} team={team} context={context}/> : <p>Chưa được cấp Team để xem chi phí.</p>}
   </section>
 }
@@ -67,11 +68,11 @@ function CostLedger({ team, context }: { team: string; context: CRMContext }) {
   }, [filterQuery, page, revision, from, to])
   const change = (setter: (s: string) => void, value: string) => { setPage(1); setter(value) }
   const canUpdate = ['ceo', 'leader', 'ads'].includes(context.role) && (!context.team_read_access || (context.write_teams ?? []).some(t => t.uuid === team))
-  const personFilter = (context.team_read_access || context.role !== 'ads') && <label>Nhân sự<select value={employee} disabled={unassigned} onChange={e => change(setEmployee, e.target.value)}><option value="">Tất cả nhân sự</option>{people.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}</select></label>
-  const accountFilter = <label>Tài khoản<select value={account} onChange={e => change(setAccount, e.target.value)}><option value="">Tất cả tài khoản</option>{report?.accounts.map(a => <option key={a.uuid} value={a.uuid}>{a.name} · {a.account_id}</option>)}</select></label>
+  const personFilter = (context.team_read_access || context.role !== 'ads') && <label>Nhân sự<Select wrapperClassName="w-full" value={employee} disabled={unassigned} onChange={e => change(setEmployee, e.target.value)}><option value="">Tất cả nhân sự</option>{people.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}</Select></label>
+  const accountFilter = <label>Tài khoản<Select wrapperClassName="w-full" value={account} onChange={e => change(setAccount, e.target.value)}><option value="">Tất cả tài khoản</option>{report?.accounts.map(a => <option key={a.uuid} value={a.uuid}>{a.name} · {a.account_id}</option>)}</Select></label>
   return <>
     <div className="campaign-toolbar cost-toolbar">
-      <label>Xem theo<select value={mode} onChange={e => setMode(e.target.value)}><option value="employee">Nhân sự</option><option value="account">Tài khoản</option></select></label>
+      <label>Xem theo<Select wrapperClassName="w-full" value={mode} onChange={e => setMode(e.target.value)}><option value="employee">Nhân sự</option><option value="account">Tài khoản</option></Select></label>
       <label>Từ ngày<input type="date" value={from} onChange={e => change(setFrom, e.target.value)}/></label>
       <label>Đến ngày<input type="date" value={to} onChange={e => change(setTo, e.target.value)}/></label>
       {mode === 'employee' ? personFilter : accountFilter}
@@ -80,7 +81,7 @@ function CostLedger({ team, context }: { team: string; context: CRMContext }) {
     </div>
     <div id="cost-filters" hidden={!filters}><div className="campaign-secondary cost-toolbar">
       {mode === 'employee' ? accountFilter : personFilter}
-      <label>Sản phẩm<select value={product} onChange={e => change(setProduct, e.target.value)}><option value="">Tất cả sản phẩm</option>{report?.products.map(p => <option key={p}>{p}</option>)}</select></label>
+      <label>Sản phẩm<Select wrapperClassName="w-full" value={product} onChange={e => change(setProduct, e.target.value)}><option value="">Tất cả sản phẩm</option>{report?.products.map(p => <option key={p}>{p}</option>)}</Select></label>
       <label className="campaign-search">Campaign<input type="search" placeholder="Tên hoặc mã campaign" value={search} onChange={e => change(setSearch, e.target.value)}/></label>
       {context.role === 'ceo' && <label><input type="checkbox" checked={unassigned} onChange={e => { setUnassigned(e.target.checked); setEmployee(''); setAccount(''); setPage(1) }}/>Chưa xác định nhân sự</label>}
     </div></div>

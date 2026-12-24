@@ -102,6 +102,19 @@ describe('push_domain', () => {
     for (const groups of [['x'], 'feed', null, [1]]) expect((await t.client.put(P, { groups })).status).toBe(400)
   })
 
+  it('being named (@) reaches the phone even with Bảng tin off, unless social notifications are off', async () => {
+    const a = phone('an')
+    await t.client.login(an.id); await t.client.post(`${P}device/`, a.body)
+    const named = (key: string) => tell(an, { kind: 'feed', target_type: 'post', title: 'Bình đã nhắc tên bạn trong một bình luận', deduplication_key: `feed-mention:${key}:${an.uuid}` })
+    await named('c1'); await tell(an, { kind: 'feed', target_type: 'post', title: 'Có phản hồi mới trên Bảng tin', deduplication_key: 'feed-comment:c2' })
+    expect(await send()).toBe(1)
+    expect(open(Buffer.from(sent[0].init.body), a.ecdh, a.auth).title).toBe('Bình đã nhắc tên bạn trong một bình luận')
+    await t.client.put(P, { groups: [] }); await named('c3')
+    expect(await send()).toBe(1)
+    await t.db.query('UPDATE preferences_domain_notificationpreference SET social_notifications_enabled = false WHERE employee_id = $1', [an.uuid]); await named('c4')
+    expect(await send()).toBe(0)
+  })
+
   it('stops for a locked account, someone who left, a changed password, and a phone switched off', async () => {
     const a = phone('a')
     await turnOn(an, a)

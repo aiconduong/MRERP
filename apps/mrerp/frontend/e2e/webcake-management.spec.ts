@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 
 test('Team catalog, shared API reuse, unassigned page allocation and observed API filter',async({page})=>{
  const teams=[{uuid:'edu',name:'EDU',code:'EDU',pages:2,unassigned:1,attention:1,last_order_at:null,can_configure:true,page_search:''},{uuid:'trend',name:'Trend',code:'TR',pages:0,unassigned:0,attention:0,last_order_at:null,can_configure:true,page_search:''}]
@@ -28,7 +29,7 @@ test('Team catalog, shared API reuse, unassigned page allocation and observed AP
  await page.goto('/e2e/fixtures/webcake-management-qa.html');await page.getByRole('button',{name:/^Tất cả Team/}).click()
  await expect(page.getByRole('cell',{name:'Trend',exact:true})).toBeVisible()
  await page.getByRole('button',{name:'Gắn page mới',exact:true}).click()
- await expect(page.getByLabel('Team',{exact:true})).toHaveValue('edu')
+ await expect(page.getByRole('combobox',{name:'Team',exact:true})).toHaveText('EDU')
  await expect(page.getByLabel('Nhân sự',{exact:true})).toHaveCount(0)
  await page.getByRole('button',{name:'Đóng',exact:true}).click()
  await page.getByRole('button',{name:'Cấu hình API',exact:true}).click()
@@ -51,9 +52,9 @@ test('Team catalog, shared API reuse, unassigned page allocation and observed AP
  await expect(page.getByLabel('Team',{exact:true})).toHaveCount(0)
  await page.getByRole('button',{name:'Đóng',exact:true}).click()
  for(const width of [1360,390]){await page.setViewportSize({width,height:900});await page.screenshot({path:`.impeccable/review/webcake-teams-${width}.png`,fullPage:true});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy()}
- await page.getByLabel('API lần gửi gần nhất',{exact:true}).selectOption('team:qa')
+ await pickOption(page, 'API lần gửi gần nhất', seen.name)
  await expect(page.getByText('Page mới',{exact:true})).toBeHidden()
- await page.getByLabel('API lần gửi gần nhất',{exact:true}).selectOption('unverified')
+ await pickOption(page, 'API lần gửi gần nhất', 'Chưa xác minh')
  // No "Phân bổ": the page sorts itself under each person with orders on it, with their counts.
  const tree=page.locator('table.wc-tree')
  await expect(tree.locator('.wc-person-row')).toHaveText([/Linh QA · 1 page/,/Minh QA · 1 page/])

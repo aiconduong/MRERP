@@ -20,8 +20,7 @@ for (const role of ['staff','leader','missing','failed'] as const) {
   await page.goto('/');await page.getByRole('button',{name:'Nghỉ & Công',exact:true}).click();await page.getByRole('button',{name:'Đơn của tôi',exact:true}).click()
   const select=page.getByRole('combobox',{name:'Người duyệt',exact:true})
   if(missing||failed){await expect(select).toBeDisabled();await expect(page.getByRole('button',{name:'Gửi đơn xin nghỉ'})).toBeDisabled();if(failed)await expect(page.getByRole('button',{name:'Thử lại',exact:true})).toBeVisible();return}
-  await expect(select).toHaveValue('approver')
-  await expect(select).toContainText(leader?'CEO Demo · CEO':'Leader Demo · Leader')
+  await expect(select).toHaveText(leader?'CEO Demo · CEO':'Leader Demo · Leader')
   await chooseLeaveTime(page,'2026-11-02')
   await page.getByLabel('Lý do nghỉ').fill('Nghỉ kiểm thử')
   if(!leader){fs.mkdirSync('.impeccable/review',{recursive:true});for(const width of [1440,390]){await page.setViewportSize({width,height:900});await page.screenshot({path:`.impeccable/review/leave-approver-${width}.png`,fullPage:true});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy()}}

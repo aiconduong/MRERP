@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { request } from '../api'
 import type { Session } from '../types'
 import { AppIcon } from './AppIcon'
-import { buttonClass } from '../ui/kit'
+import { buttonClass, Select } from '../ui/kit'
 import './view-as.css'
 
 type Option = { uuid: string; code: string; name: string; team: string | null }
@@ -36,10 +36,10 @@ export function ViewAsControl({ session }: { session: Session }) {
   const me = session.view_as ? `${session.view_as.real_name}${session.view_as.real_code ? ` · ${session.view_as.real_code}` : ''}` : `${session.display_name}${session.employee_code ? ` · ${session.employee_code}` : ''}`
   return <label className="debug-role-switcher debug-role-switcher--dark view-as-switcher" title={error || undefined}>
     <span><i className="live-dot" />Xem như</span>
-    <select aria-label="Xem như người khác" value={current} disabled={busy} onChange={event => void choose(event.target.value)}>
+    <Select aria-label="Xem như người khác" value={current} disabled={busy} onChange={event => void choose(event.target.value)} className="h-7 min-w-[170px] text-[11px] font-bold">
       <option value="">Tài khoản của tôi · {me}</option>
       {options.filter(o => o.code !== session.view_as?.real_code).map(o => <option key={o.uuid} value={o.uuid}>{o.name} · {o.code}{o.team ? ` · ${o.team}` : ''}</option>)}
-    </select>
+    </Select>
     {error && <small className="tw absolute top-[calc(100%+6px)] right-0 z-[95] animate-pop-in rounded-md bg-danger px-2 py-1 text-[11px] font-medium whitespace-nowrap text-white shadow-pop" role="alert">{error}</small>}
   </label>
 }

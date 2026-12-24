@@ -44,7 +44,7 @@
 .sh-kind{white-space:nowrap;font-weight:600}
 .sh-empty{margin:0 0 4px;color:var(--color-ink-3)}
 .sh-add{display:grid;grid-template-columns:170px minmax(0,1fr) auto;gap:8px;margin-top:12px}
-.sh-add select,.sh-add input{height:38px;border:1px solid var(--color-line);border-radius:6px;padding:0 10px;background:var(--color-surface);font:inherit;min-width:0}
+.sh-add select,.sh-add [role="combobox"],.sh-add input{height:38px;border:1px solid var(--color-line);border-radius:6px;padding:0 10px;background:var(--color-surface);font:inherit;min-width:0}
 .sh-add button{height:38px;padding:0 18px}
 @media(max-width:700px){.sh{padding:12px}.sh-add{grid-template-columns:1fr}.sh-table th:nth-child(3),.sh-table td:nth-child(3){min-width:180px}}
 /* User 02/12/2026: the Sheet steps sit behind one row that opens and closes. */
