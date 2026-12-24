@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 // User 05/12/2026: "Quản lý đơn hàng đang thiếu bộ lọc theo kỳ (tháng)". The month choice sits in the toolbar and only
 // fills Từ ngày / Đến ngày; "Mọi kỳ" clears them.
 test('Orders can be filtered by month from the toolbar',async({page})=>{
@@ -14,11 +15,13 @@ test('Orders can be filtered by month from the toolbar',async({page})=>{
   const period=page.getByRole('combobox',{name:'Kỳ',exact:true})
   await expect(period).toBeVisible()
   // User 05/12/2026: the screen opens on the current month, not on every period.
-  await expect(period).toHaveValue('2026-12')
+  await expect(period).toHaveText('Tháng 12/2026')
   await expect.poll(()=>asked.at(-1)??'').toContain('from=2026-12-01')
   expect(asked.at(-1)).toContain('to=2026-12-31')
-  await expect(period.locator('option').nth(1)).toHaveText('Tháng 12/2026')
-  await period.selectOption('2026-11')
+  await period.click()
+  await expect(page.getByRole('listbox').getByRole('option').nth(1)).toHaveText('Tháng 12/2026')
+  await page.keyboard.press('Escape')
+  await pickOption(page, period, 'Tháng 11/2026')
   await expect.poll(()=>asked.at(-1)??'').toContain('from=2026-11-01')
   expect(asked.at(-1)).toContain('to=2026-11-30')
   await expect(page.getByRole('button',{name:'Bộ lọc (2)',exact:true})).toBeVisible()
@@ -28,13 +31,13 @@ test('Orders can be filtered by month from the toolbar',async({page})=>{
   await expect(page.getByLabel('Đến ngày',{exact:true})).toHaveValue('2026-11-30')
   // A hand-picked range is shown as such, not as a month.
   await page.getByLabel('Đến ngày',{exact:true}).fill('2026-11-15')
-  await expect(period).toHaveValue('custom')
-  await period.selectOption('')
+  await expect(period).toHaveText('1/11/2026 – 15/11/2026')
+  await pickOption(page, period, 'Mọi kỳ')
   await expect.poll(()=>asked.at(-1)??'').not.toContain('from=2026')
   await expect(page.getByLabel('Từ ngày',{exact:true})).toHaveValue('')
   // "Mọi kỳ" stays chosen after a reload.
   await page.goto('/e2e/fixtures/order-toolbar-qa.html'+new URL(page.url()).search)
-  await expect(period).toHaveValue('')
+  await expect(period).toHaveText('Mọi kỳ')
   await expect.poll(()=>asked.at(-1)??'').not.toContain('from=2026')
   await page.screenshot({path:'test-results/order-period-desktop.png'})
   await page.setViewportSize({width:375,height:812})

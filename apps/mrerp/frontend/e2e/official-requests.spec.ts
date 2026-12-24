@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
+import { pickOption } from './helpers/dropdown'
 
 // ADR-0093 Yêu cầu: menu item, kind-driven form, one decision per round, finance-only archive with a detail dialog.
 const root = path.resolve(process.cwd(), '.impeccable/review')
@@ -109,6 +110,15 @@ test('Kế toán: Lưu trữ theo lịch, popup chi tiết có ảnh bằng ch�
   await setup(page, 'finance')
   await page.getByRole('tab', { name: 'Lưu trữ' }).click()
   await expect(page.getByRole('button', { name: /Đề nghị chi tiền\s*1/ })).toBeVisible()
+  const archiveMonth = (month: string) => page.waitForRequest(request => {
+    const url = new URL(request.url())
+    return url.pathname === '/api/v1/approvals/archive/' && url.searchParams.get('month') === month
+  })
+  for (const month of ['10', '11']) {
+    const requested = archiveMonth(month)
+    await pickOption(page, 'Tháng', `Tháng ${month}`)
+    await requested
+  }
   await page.getByRole('button', { name: 'Ngày 19: 1 yêu cầu' }).click()  // the archive is a calendar: open the day first
   await page.getByRole('row', { name: /ChatGPT × 3/ }).click()
   const dialog = page.locator('dialog.rq-dialog')

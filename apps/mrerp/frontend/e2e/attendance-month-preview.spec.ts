@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 
 // Route all API traffic to synthetic fixtures: this suite never changes a real HR draft.
 for (const width of [1440, 390]) {
@@ -50,7 +51,7 @@ for (const width of [1440, 390]) {
     await page.goto('/attendance-preview-harness')
     await page.getByLabel('Tháng bảng công Team').fill('2026-09')
     await expect(page.getByLabel('Team bảng công', { exact: true })).toBeEnabled()
-    await page.getByLabel('Team bảng công', { exact: true }).selectOption('team-b')
+    await pickOption(page, 'Team bảng công', 'Beta')
     await page.getByLabel('Nhập Excel công tháng').setInputFiles({ name: 'test.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from('API-mocked fixture') })
     const unmatched = page.locator('section[aria-labelledby="attendance-unmatched-heading"]')
     const matched = page.locator('section[aria-labelledby="attendance-matched-heading"]')
@@ -75,7 +76,7 @@ for (const width of [1440, 390]) {
     await page.getByLabel('Ghép nhân sự 003').selectOption('person-2')
     await expect(page.getByLabel('Team xem trước')).toBeFocused()
     await expect(page.getByRole('heading', { name: 'HR cần ghép 1', exact: true })).toBeVisible()
-    await page.getByLabel('Team bảng công', { exact: true }).selectOption('team-a')
+    await pickOption(page, 'Team bảng công', 'Alpha')
     await expect(page.getByLabel('Team xem trước')).toHaveValue('Alpha')
     await page.getByLabel('Team xem trước').selectOption('Beta')
     await expect(matched.locator('tbody tr')).toHaveCount(2)
@@ -101,10 +102,10 @@ for (const width of [1440, 390]) {
     expect(commitBody).not.toHaveProperty('team_uuid')
     await expect(page.getByRole('button', { name: names[0], exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: names[1], exact: true })).toHaveCount(0)
-    await page.getByLabel('Team bảng công', { exact: true }).selectOption('team-b')
+    await pickOption(page, 'Team bảng công', 'Beta')
     await expect(page.getByRole('button', { name: names[1], exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: names[0], exact: true })).toHaveCount(0)
-    await page.getByLabel('Team bảng công', {exact:true}).selectOption('team-a')
+    await pickOption(page, 'Team bảng công', 'Alpha')
     await page.getByRole('button',{name:`Sửa công ${names[0]}`,exact:true}).click()
     const editor=page.getByRole('form',{name:'Chỉnh số liệu công tháng'})
     await expect(editor.getByLabel('Số công',{exact:true})).toHaveAttribute('max','26')

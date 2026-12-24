@@ -1,0 +1,38 @@
+import { expect, test } from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
+
+test('Select của kit giữ hợp đồng giá trị, nhãn và thao tác trong dialog native', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/e2e/fixtures/kit-select.html')
+  const dialog = page.getByRole('dialog', { name: 'Bộ lọc' })
+  const trigger = dialog.getByLabel('Kỳ báo cáo')
+  const change = dialog.getByLabel('Dữ liệu thay đổi')
+  await expect(trigger).toHaveAttribute('id', 'period')
+  await expect(trigger).toHaveAttribute('title', 'Đổi kỳ báo cáo')
+  await expect(trigger).toHaveText('Khoảng thời gian dài đang được chọn')
+  await expect(change).toHaveText('')
+  await expect(dialog.getByRole('combobox', { name: 'Bộ lọc bị khóa' })).toBeDisabled()
+  await expect(trigger).toHaveCSS('max-width', '112px')
+  const text = trigger.getByText('Khoảng thời gian dài đang được chọn').locator('..')
+  await expect(text).toHaveCSS('text-overflow', 'ellipsis')
+  expect(await text.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true)
+
+  await trigger.click()
+  const options = dialog.getByRole('listbox').getByRole('option')
+  await expect(options).toHaveText(['Khoảng thời gian dài đang được chọn', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Kỳ tháng 3'])
+  await expect(options.nth(1)).toBeDisabled()
+  await page.keyboard.press('ArrowDown')
+  await expect(options.nth(2)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(change).toHaveText('["3","3"]')
+  await expect(trigger).toHaveText('Tháng 3')
+  await pickOption(page, trigger, 'Khoảng thời gian dài đang được chọn')
+  await expect(change).toHaveText('["Khoảng thời gian dài đang được chọn","Khoảng thời gian dài đang được chọn"]')
+
+  await trigger.click()
+  await page.keyboard.press('Escape')
+  await expect(dialog.getByRole('listbox')).toBeHidden()
+  await expect(trigger).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+})

@@ -154,7 +154,7 @@ export function TaskWorkspace({ session }: { session: Session }) {
     <section className="flex flex-wrap items-center justify-between gap-3 max-sm:items-stretch" aria-label="Điều khiển Giao việc">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {library ? <Button icon="chevronLeft" onClick={() => changeView(canTeam ? 'team' : 'mine')}>Danh sách việc</Button>
-          : <label className="task-scope flex items-center gap-2 text-[13px] font-medium text-ink-2 max-sm:w-full max-sm:[&>span]:flex-1 max-sm:[&_select]:w-full">Xem việc<Select value={view} onChange={event => changeView(event.target.value as View)} className="min-w-56 font-medium">{scopes.map(scope => <option key={scope.id} value={scope.id}>{scope.label} ({scope.count})</option>)}</Select></label>}
+          : <label className="task-scope flex items-center gap-2 text-[13px] font-medium text-ink-2 max-sm:w-full max-sm:[&>span]:flex-1">Xem việc<Select value={view} onChange={event => changeView(event.target.value as View)} className="min-w-56 font-medium max-sm:w-full">{scopes.map(scope => <option key={scope.id} value={scope.id}>{scope.label} ({scope.count})</option>)}</Select></label>}
       </div>
       <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
         {canCreate && <Button variant="primary" icon="plus" className="max-sm:flex-1" onClick={event => create('task', event.currentTarget)}>{canTeam ? 'Giao việc mới' : 'Thêm việc của tôi'}</Button>}

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { pickOption } from './helpers/dropdown'
 
 test('Compact task navigation preserves scopes, review, filters, goals and recurrence', async ({ page }) => {
   const task = {uuid:'task-a',title:'Hoàn thiện nội dung chiến dịch',description:'Nội dung thử nghiệm',creator:'lead',creator_name:'Quản lý QA',assignee:'staff',assignee_name:'Nhân sự QA',assignee_code:'QA01',team:'team',team_name:'Team QA',goal:null,goal_title:null,due_at:'2026-10-27T10:00:00Z',progress:50,status:'in_progress',status_label:'Đang thực hiện',review_note:'',recurrence:null,scheduled_for:null,version:1,attachments:[],can_submit:false,can_review:false,can_edit:true,can_add_brief:true,can_add_evidence:false,created_at:'2026-10-20T10:00:00Z',updated_at:'2026-10-20T10:00:00Z'}
@@ -11,14 +12,14 @@ test('Compact task navigation preserves scopes, review, filters, goals and recur
   })
   await page.goto('/e2e/fixtures/tasks-compact-qa.html')
   await expect(page.getByRole('tab')).toHaveCount(0)
-  await expect(page.getByRole('combobox',{name:/Xem việc/})).toHaveValue('team')
+  await expect(page.getByRole('combobox',{name:/Xem việc/})).toHaveText('Việc Team (2)')
   await expect(page.getByRole('combobox',{name:'Trạng thái',exact:true})).toHaveCount(0)
   await page.screenshot({path:'test-results/tasks-compact-desktop.png',fullPage:true})
   await page.getByRole('button',{name:'Bộ lọc',exact:true}).click()
-  await page.getByRole('combobox',{name:'Trạng thái',exact:true}).selectOption('in_progress')
+  await pickOption(page, 'Trạng thái', 'Đang thực hiện')
   await expect(page.getByRole('button',{name:'Xem việc Duyệt nội dung',exact:true})).toHaveCount(0)
   await page.getByRole('button',{name:'Chờ xác nhận (1)',exact:true}).click()
-  await expect(page.getByRole('combobox',{name:/Xem việc/})).toHaveValue('review')
+  await expect(page.getByRole('combobox',{name:/Xem việc/})).toHaveText('Chờ tôi xác nhận (1)')
   await expect(page.getByRole('button',{name:'Xem việc Duyệt nội dung',exact:true})).toBeVisible()
   await page.locator('.task-more summary').click()
   await page.getByRole('button',{name:'Mục tiêu',exact:true}).click()
@@ -36,8 +37,10 @@ test('Compact task navigation preserves scopes, review, filters, goals and recur
   await page.screenshot({path:'test-results/tasks-compact-mobile.png',fullPage:true})
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
   await page.goto('/e2e/fixtures/tasks-compact-qa.html?staff')
-  await expect(page.getByRole('combobox',{name:/Xem việc/})).toHaveValue('mine')
-  await expect(page.getByRole('combobox',{name:/Xem việc/}).locator('option[value=review]')).toHaveCount(0)
+  await expect(page.getByRole('combobox',{name:/Xem việc/})).toHaveText('Việc của tôi (2)')
+  await page.getByRole('combobox',{name:/Xem việc/}).click()
+  await expect(page.getByRole('listbox').getByRole('option', { name: /^Chờ tôi xác nhận/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await page.locator('.task-more summary').click()
   await expect(page.getByRole('button',{name:'Lịch lặp',exact:true})).toHaveCount(0)
 })
