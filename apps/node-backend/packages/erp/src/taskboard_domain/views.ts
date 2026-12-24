@@ -3,12 +3,13 @@
 // view permission, files only through an authenticated download route, no finance/topup/special_type.
 import { randomUUID } from 'node:crypto'
 import { type Ctx, type ViewDef, apiError, atomic, currentDb, defineView, drfDateTime, notFound, now, permissionDenied, respond } from '@mrerp/core'
+import { reachable_document } from '../docs_domain/views.js'
 import { FileNotFoundError, delete_stored_file, protected_file_response, save_upload } from '../config/file_storage.js'
 import { notify } from '../dashboard_domain/services.js'
 import { get_actor_employee, not_admin_sql } from '../people_domain/access.js'
 import type { Employee } from '../people_domain/models.js'
 import { type TaskRepeat, is_finished, leave_next, parse_repeat, set_repeat } from './repeat.js'
-import { type TodoStep, reads_todo, save_todo, steps_of, with_step } from './todos.js'
+import { type TodoStep, reads_todo, steps_of, with_step } from './todos.js'
 
 export const PREFIX = '/api/v1/taskboard/'
 export const STATUSES = ['todo', 'in_progress', 'review', 'done', 'on_hold', 'cancelled'] as const
@@ -17,6 +18,8 @@ export const STATUS_LABELS: Record<string, string> = {
   todo: 'Cần làm', in_progress: 'Đang làm', review: 'Chờ duyệt', done: 'Hoàn thành', on_hold: 'Tạm ngừng', cancelled: 'Đã hủy',
 }
 export const MAX_ATTACHMENT_SIZE = 20 * 1024 * 1024
+/** Links and documents taken in one save. */
+const MAX_EXTRA = 30
 const NOTIFY_TASK = 'taskboard_task'
 const NOTIFY_GROUP = 'taskboard_group'
 
@@ -108,7 +111,7 @@ export interface TaskRow {
   completed_at: string | null; deadline_notified_at: string | null; created_at: string; updated_at: string
   /** ADR-0172: turns of a repeating task share series_id. */
   repeat?: TaskRepeat | null; series_id?: string | null
-  /** ADR-0173: whose To do it is in; null for a task of the board. */
+  /** ADR-0173/0192: whose old To do it came from; on the board it is a task like any other. */
   todo_for?: string | null
   steps?: TodoStep[]; remind_at?: string | null; reminded_at?: string | null
 }
@@ -165,9 +168,9 @@ export async function can_view(actor: Actor, task: TaskRow): Promise<boolean> {
 async function require_view(actor: Actor, task: TaskRow) {
   if (!(await can_view(actor, task))) throw denied()
 }
-/** Files of a to-do are put there and taken out only by its worker and who wrote it; on the board, by whoever sees the task. */
+/** Files of an old to-do are put there and taken out only by who works on it and who wrote it (its Leader only reads); of a task, by whoever sees it. */
 async function require_files(actor: Actor, task: TaskRow) {
-  if (task.todo_for && task.todo_for !== actor.emp.uuid && task.created_by_id !== actor.emp.uuid) throw denied()
+  if (task.todo_for && task.created_by_id !== actor.emp.uuid && !(await is_assignee(task.uuid, actor.emp.uuid))) throw denied()
   await require_view(actor, task)
 }
 const require_creator_or_admin = (actor: Actor, task: TaskRow, message = 'Không có quyền') => {
@@ -184,9 +187,40 @@ async function attachments_of(task_id: string, only?: string) {
      WHERE a.task_id = $1 ${only ? 'AND a.uuid = $2' : ''} ORDER BY a.uploaded_at DESC, a.uuid`, only ? [task_id, only] : [task_id])
   return r.rows.map(a => ({
     id: a.uuid, task_id: a.task_id, original_name: a.original_name, file_size: Number(a.file_size), mime_type: a.mime_type,
-    url: attachment_url(a.uuid), uploaded_by: a.uploaded_by_id, uploaded_at: drfDateTime(a.uploaded_at),
+    kind: a.kind, document_id: a.document_id ?? null, url: a.kind === 'file' ? attachment_url(a.uuid) : a.url, uploaded_by: a.uploaded_by_id, uploaded_at: drfDateTime(a.uploaded_at),
     uploader_username: a.uploader_username ?? null, uploader_name: a.uploader_name ?? null,
   }))
+}
+
+interface ExtraAttachment { kind: 'doc' | 'link'; title: string; url: string; document_id: string | null }
+/** `attachments_add`: links and documents of Tài liệu (ADR-0192), all checked before anything is saved. Only a document the actor can open. */
+async function extra_attachments(actor: Actor, v: unknown): Promise<ExtraAttachment[]> {
+  if (v === undefined || v === null) return []
+  if (!Array.isArray(v) || v.length > MAX_EXTRA) throw bad('Danh sách tài liệu, link không hợp lệ')
+  const out: ExtraAttachment[] = []
+  for (const a of v) {
+    if (a?.kind === 'link') {
+      const url = typeof a.url === 'string' ? a.url.trim() : ''
+      let host = ''
+      try { const u = new URL(url); if (u.protocol === 'http:' || u.protocol === 'https:') host = u.hostname } catch { /* not a link */ }
+      if (!host || url.length > 2000) throw bad('Link không hợp lệ')
+      out.push({ kind: 'link', title: (typeof a.title === 'string' && a.title.trim() || url).slice(0, 200), url, document_id: null })
+    } else if (a?.kind === 'doc') {
+      const doc = typeof a.document_id === 'string' ? await reachable_document(actor.emp, a.document_id) : undefined
+      if (!doc) throw bad('Không mở được tài liệu này')
+      out.push({ kind: 'doc', title: (doc.title || 'Tài liệu').slice(0, 200), url: `/?workspace=documents&doc=${doc.uuid}`, document_id: doc.uuid })
+    } else throw bad('Danh sách tài liệu, link không hợp lệ')
+  }
+  return out
+}
+async function add_extra_attachments(task_id: string, me: string, list: ExtraAttachment[]) {
+  for (const a of list) {
+    const id = randomUUID()
+    // file_path names no file: deleting it does nothing and downloading it is a 404, in this version and the one before.
+    await db().query(
+      `INSERT INTO taskboard_domain_attachment (uuid, task_id, original_name, file_path, file_size, uploaded_by_id, uploaded_at, kind, url, document_id)
+       VALUES ($1, $2, $3, $4, 0, $5, clock_timestamp(), $6, $7, $8)`, [id, task_id, a.title, `taskboard/${a.kind}-${id}`, me, a.kind, a.url, a.document_id])
+  }
 }
 
 async function comments_of(task_id: string, only?: string) {
@@ -266,11 +300,13 @@ async function people(ctx: Ctx) {
 }
 
 // ---------------------------------------------------------------- tasks
+const OWNS_GROUP = `EXISTS (SELECT 1 FROM taskboard_domain_groupmember o WHERE o.group_id = t.group_id AND o.employee_id = $1 AND o.role = 'owner')`
 async function task_list(ctx: Ctx) {
   const actor = await actor_of(ctx)
   const me = actor.emp.uuid
   const params: unknown[] = [me]
-  let where = `t.todo_for IS NULL AND (t.created_by_id = $1 OR EXISTS (SELECT 1 FROM taskboard_domain_assignee x WHERE x.task_id = t.uuid AND x.employee_id = $1))`
+  // ADR-0192: also what waits for this person to approve in a group they own, even when they do not work on it.
+  let where = `(t.created_by_id = $1 OR EXISTS (SELECT 1 FROM taskboard_domain_assignee x WHERE x.task_id = t.uuid AND x.employee_id = $1) OR (t.status = 'review' AND ${OWNS_GROUP}))`
   const { status, priority, search } = ctx.query
   if (status) { params.push(status); where += ` AND t.status = $${params.length}` }
   if (priority) { params.push(priority); where += ` AND t.priority = $${params.length}` }
@@ -278,7 +314,7 @@ async function task_list(ctx: Ctx) {
   const rows = (await db().query<any>(
     `SELECT t.*, ce.employee_code AS creator_username, ce.display_name AS creator_name,
        (SELECT count(*)::int FROM taskboard_domain_comment c WHERE c.task_id = t.uuid) AS comment_count,
-       (SELECT count(*)::int FROM taskboard_domain_attachment a WHERE a.task_id = t.uuid) AS attachment_count
+       (SELECT count(*)::int FROM taskboard_domain_attachment a WHERE a.task_id = t.uuid) AS attachment_count, ${OWNS_GROUP} AS owns_group
      FROM taskboard_domain_task t JOIN people_domain_employee ce ON ce.uuid = t.created_by_id
      WHERE ${where} ORDER BY ${TASK_ORDER}, t.due_date ASC NULLS FIRST, t.created_at DESC`, params)).rows
   const assignees = await assignees_for(rows.map(r => r.uuid))
@@ -288,6 +324,8 @@ async function task_list(ctx: Ctx) {
       ...task_base(r), creator_username: r.creator_username, creator_name: r.creator_name, creator_avatar: null,
       comment_count: r.comment_count, attachment_count: r.attachment_count, assignees: list,
       is_creator: r.created_by_id === me, is_assignee: list.some(a => a.user_id === me),
+      // Waiting for this person: they own its group, or gave it to someone outside any group.
+      awaits_me: r.status === 'review' && (r.owns_group || (!r.group_id && r.created_by_id === me && list.some(a => a.user_id !== me))),
     }
   })
 }
@@ -324,6 +362,7 @@ async function task_create(ctx: Ctx) {
   const type_id = uuid_or_null(d.type_id, 'Phân loại')
   const custom_fields = json_object(d.custom_fields, 'Trường tùy chỉnh')
   const steps = steps_of(d.steps)
+  const extra = await extra_attachments(actor, d.attachments_add)
   let raw_ids: unknown = d.assignee_ids ?? []
   if (typeof raw_ids === 'string') { try { raw_ids = JSON.parse(raw_ids || '[]') } catch { throw bad('Người được giao không hợp lệ') } }
   if (!Array.isArray(raw_ids) || !raw_ids.every(isUuid)) throw bad('Người được giao không hợp lệ')
@@ -347,6 +386,7 @@ async function task_create(ctx: Ctx) {
     // Creator becomes an assignee automatically (never the system admin account).
     if (!actor.superuser) await add_assignee_row(id, me, me)
     for (const uid of others) await add_assignee_row(id, uid, me)
+    await add_extra_attachments(id, me, extra)
     return id
   })
   await notify_each(others, me, {
@@ -378,13 +418,7 @@ async function task_update(ctx: Ctx) {
   const me = actor.emp.uuid
   if (task.created_by_id !== me && !actor.admin && !(await is_assignee(task.uuid, me))) throw denied()
   const d = ctx.data ?? {}
-  if (task.todo_for) {
-    const s = d.status || task.status
-    if (s !== 'todo' && s !== 'done') throw bad('Việc To do chỉ có chưa xong hoặc hoàn thành')
-    if (d.group_id || d.type_id) throw bad('Việc To do không thuộc nhóm')
-    await save_todo(task.uuid, me, { title: d.title ?? undefined, due_date: d.due_date, done: s === 'done' })
-    return get_task(task.uuid, me)
-  }
+  const extra = await extra_attachments(actor, d.attachments_add)
   const title = d.title === undefined || d.title === null ? task.title : str(d.title, 300, 'Tiêu đề', { required: true })!
   const description = d.description === undefined ? task.description
     : d.description === null ? null : typeof d.description === 'string' ? d.description : (() => { throw bad('Mô tả không hợp lệ') })()
@@ -434,6 +468,7 @@ async function task_update(ctx: Ctx) {
        custom_fields = $8, completed_at = $9, deadline_notified_at = ${reset_notify ? 'NULL' : 'deadline_notified_at'}, updated_at = $10 WHERE uuid = $11`,
     [title, description, new_status, priority, due_date, group_id, type_id, JSON.stringify(custom_fields ?? {}), completed_at, at, task.uuid])
 
+  await add_extra_attachments(task.uuid, me, extra)
   if (is_finished(new_status) && !is_finished(task.status)) await leave_next({ ...task, due_date })
   if (owners_to_notify.length) {
     await notify_each(owners_to_notify, me, {
@@ -455,11 +490,6 @@ async function task_step(ctx: Ctx) {
   const actor = await actor_of(ctx)
   const task = await load_task(ctx)
   const me = actor.emp.uuid
-  if (task.todo_for) {
-    if (task.todo_for !== me && task.created_by_id !== me) throw denied()
-    await save_todo(task.uuid, me, { step: ctx.data ?? null })
-    return get_task(task.uuid, me)
-  }
   if (task.created_by_id !== me && !actor.admin && !(await is_assignee(task.uuid, me))) throw denied()
   await atomic(async () => {
     const row = (await db().query<{ steps: TodoStep[] | null }>('SELECT steps FROM taskboard_domain_task WHERE uuid = $1 FOR UPDATE', [task.uuid])).rows[0]
@@ -492,7 +522,6 @@ async function assignee_add(ctx: Ctx) {
   const actor = await actor_of(ctx)
   const task = await load_task(ctx)
   require_creator_or_admin(actor, task)
-  if (task.todo_for) throw bad('Việc To do chỉ có một người làm')
   const user_id = ctx.data?.user_id
   if (!user_id) throw bad('Thiếu user_id')
   if (!isUuid(user_id) || !(await active_employees([user_id.toLowerCase()])).size) throw bad('Người được giao không hợp lệ')
@@ -892,7 +921,7 @@ export async function runTaskDeadlineReminders(at?: Date): Promise<number> {
     const hi = vn_local(new Date(when.getTime() + 65 * 60_000))
     const due = (await db().query<{ uuid: string; title: string; due_local: string }>(
       `SELECT t.uuid, t.title, ${DUE_LOCAL_SQL} AS due_local FROM taskboard_domain_task t
-       WHERE t.todo_for IS NULL AND t.status NOT IN ('done', 'cancelled') AND t.deadline_notified_at IS NULL AND t.due_date IS NOT NULL
+       WHERE t.status NOT IN ('done', 'cancelled') AND t.deadline_notified_at IS NULL AND t.due_date IS NOT NULL
          AND ${DUE_LOCAL_SQL} BETWEEN $1 AND $2 ORDER BY t.uuid FOR UPDATE`, [lo, hi])).rows
     for (const t of due) {
       await db().query('UPDATE taskboard_domain_task SET deadline_notified_at = $1 WHERE uuid = $2', [when, t.uuid])

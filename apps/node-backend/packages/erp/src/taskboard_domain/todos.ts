@@ -1,3 +1,4 @@
+// ADR-0192 (24/12/2026): the To do screen is gone and its work shows on the board. These routes stay for pages opened before that; remove them in a later release.
 // ADR-0173: To do of "Quản lý Task". A to-do is a task with todo_for set: one worker, a title, a day and a tick, and inside it steps, a reminder, files and a note. It is kept off
 // the board, counts in Báo cáo, and is read by whoever the worker's reports go to.
 import { randomUUID } from 'node:crypto'
@@ -26,7 +27,7 @@ const todo_json = (t: Row, files: Map<string, TodoFile[]>) => ({
 })
 async function files_of(ids: string[]): Promise<Map<string, TodoFile[]>> {
   const map = new Map<string, TodoFile[]>()
-  for (const f of (await currentDb().query<any>('SELECT uuid, task_id, original_name, file_size FROM taskboard_domain_attachment WHERE task_id = ANY($1::uuid[]) ORDER BY uploaded_at, uuid', [ids])).rows) {
+  for (const f of (await currentDb().query<any>("SELECT uuid, task_id, original_name, file_size FROM taskboard_domain_attachment WHERE task_id = ANY($1::uuid[]) AND kind = 'file' ORDER BY uploaded_at, uuid", [ids])).rows) {
     map.set(f.task_id, [...(map.get(f.task_id) ?? []), { id: f.uuid, original_name: f.original_name, file_size: Number(f.file_size), url: attachment_url(f.uuid) }])
   }
   return map
@@ -169,7 +170,7 @@ export async function save_todo(id: string, me: string, d: TodoChange): Promise<
 export async function runTodoReminders(when: Date = now()): Promise<number> {
   return atomic(async () => {
     const due = (await currentDb().query<{ uuid: string; title: string; todo_for: string }>(`UPDATE taskboard_domain_task t SET reminded_at = $1 FROM people_domain_employee e
-      WHERE e.uuid = t.todo_for AND e.employment_status IN ('probation', 'official') AND t.status <> 'done' AND t.reminded_at IS NULL AND t.remind_at <= $1 AND t.remind_at > $2
+      WHERE e.uuid = t.todo_for AND e.employment_status IN ('probation', 'official') AND t.status NOT IN ('done', 'cancelled') AND t.reminded_at IS NULL AND t.remind_at <= $1 AND t.remind_at > $2
       RETURNING t.uuid, t.title, t.todo_for`, [when, new Date(when.getTime() - 86400_000)])).rows
     for (const t of due) await notify({ recipient: { uuid: t.todo_for } as Employee, kind: 'task', title: 'Nhắc việc', body: t.title, target_type: 'taskboard_todo', target_uuid: t.uuid })
     return due.length

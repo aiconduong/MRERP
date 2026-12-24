@@ -246,4 +246,12 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 
 **Cập nhật được duyệt 23/12/2026:** [ADR-0188](docs/decisions/0188-register-phone-without-hr-for-one-person.md): bật theo từng người đang chấm bằng wifi: đăng ký điện thoại dùng được ngay, không chờ HR duyệt (có nhật ký; trình duyệt của người khác vẫn bị từ chối).
 
+**Cập nhật được duyệt 24/12/2026:** [ADR-0192](docs/decisions/0192-one-task-board-no-todo.md): bỏ To do, việc To do cũ hiện như Task thường; lọc Tôi làm / Tôi giao / Chờ duyệt và theo hạn; Task gắn được tệp, tài liệu, link; menu ERP thu/mở ở mép, điện thoại có thanh dưới.
+
+**Cập nhật được duyệt 23/12/2026:** [ADR-0190](docs/decisions/0190-feedback-handler-cannot-close.md): Góp ý — người xử lý chỉ `start` (khi `approved`) và `done` (chỉ khi `in_progress`, chưa đóng bài), không được `close`/`reopen`; người duyệt (`REVIEW_FEEDBACK`) kiểm rồi `close` hoặc `reopen` (`Làm lại`).
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0190](docs/decisions/0190-feedback-handler-cannot-close.md): Góp ý — người xử lý "Báo xong" thì góp ý Chờ nghiệm thu; người duyệt "Duyệt hoàn thành" mới là Đã xong; người duyệt không đóng góp ý chưa làm xong.
+
+**Cập nhật được duyệt 24/12/2026:** [ADR-0191](docs/decisions/0191-number-filters-and-team-today.md): ô số trên màn Nghỉ phép và Nhân sự chính là bộ lọc (số luôn bằng số dòng hiện ra); tab "Team hôm nay" cho mọi nhân sự xem ai đi làm, ai nghỉ trong Team mình, không hiện lý do nghỉ và giờ chấm.
+
 **Cập nhật được duyệt 24/12/2026:** [ADR-0193](docs/decisions/0193-shadcn-style-select.md): ô chọn dùng Radix Select (`Dropdown`) kiểu shadcn, thay dần theo đợt (đợt 1 ở màn Góp ý); ô chưa đổi giữ `<select>`.

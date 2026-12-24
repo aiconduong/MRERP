@@ -1,35 +1,59 @@
 // Quản lý Task (ADR-0145): copy of work.mrecom.vn Tasks.jsx + the group panel of TaskGroups.jsx.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '../types'
-import { Button, EmptyState, SearchField, Segmented, Select, Spinner, toast } from '../ui/kit'
+import { AppIcon } from '../components/AppIcon'
+import { Button, EmptyState, SearchField, Select, Spinner, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
-import { errorText, tb } from './api'
+import { errorText, tb, uploadAll } from './api'
 import { KanbanBoard } from './board'
 import { GroupFormModal, MembersModal, TypesModal } from './groupForms'
 import {
-  AssigneeStack, EmojiIcon, INP, Modal, ModalHeader, PRIORITIES, PRIORITY_ICONS, Pagination, STATUSES, Svg, formatDue, formatStamp,
+  AssigneeStack, EmojiIcon, INP, Modal, ModalHeader, PRIORITIES, PRIORITY_ICONS, Pagination, STATUSES, formatDue,
   parseDate, priorityInfo, statusInfo, useConfirm, vnIncludes,
 } from './shared'
 import { TaskDetail, taskBody } from './TaskDetail'
-import { TodoView } from './TodoView'
 import { TaskModal, type PickedAssignee, type TaskForm } from './TaskModal'
 import { StepProgress } from './steps'
 import type { TbGroup, TbPerson, TbStatus, TbTask, TbTaskDetail } from './types'
 
-const urlTask = () => new URLSearchParams(window.location.search).get('task')
-const urlTodo = () => new URLSearchParams(window.location.search).get('todo')
-const dropUrl = (name: 'task' | 'todo') => {
+/** ?todo= is in notifications sent while there was a To do screen. */
+const urlTask = () => { const q = new URLSearchParams(window.location.search); return q.get('task') || q.get('todo') }
+const dropUrl = () => {
   const url = new URL(window.location.href)
-  if (!url.searchParams.has(name)) return
-  url.searchParams.delete(name)
+  if (!url.searchParams.has('task') && !url.searchParams.has('todo')) return
+  url.searchParams.delete('task'); url.searchParams.delete('todo')
   window.history.replaceState(null, '', url)
 }
-type View = 'kanban' | 'list' | 'todo'
-const VIEW_KEY = 'mre-task-view'
-/** Whoever works from the To do finds it open again. */
-const defaultView = (): View => { if (urlTodo()) return 'todo'; try { if (window.localStorage.getItem(VIEW_KEY) === 'todo' && !urlTask()) return 'todo' } catch { /* this page only */ } return window.innerWidth >= 768 ? 'kanban' : 'list' }
-type Scope = 'all' | 'mine' | 'assigned'
+type Layout = 'kanban' | 'list'
+type Scope = 'all' | 'mine' | 'given' | 'review'
+/** Due filter: open tasks only, by calendar day. */
+type Due = '' | 'late' | 'today' | 'week'
+const DUES: [Exclude<Due, ''>, string][] = [['late', 'Quá hạn'], ['today', 'Hôm nay'], ['week', '7 ngày tới']]
+const isOpen = (t: TbTask) => t.status !== 'done' && t.status !== 'cancelled'
+const daysLeft = (t: TbTask) => { if (!t.due_date) return null; const d = parseDate(t.due_date), now = new Date(); return Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000) }
+const inDue = (t: TbTask, due: Due) => { if (!due) return true; const n = daysLeft(t); return isOpen(t) && n !== null && (due === 'late' ? n < 0 : due === 'today' ? n === 0 : n >= 0 && n <= 7) }
 type GroupModal = 'edit' | 'members' | 'types' | null
+
+const ICON_BUTTON = 'relative grid size-9 shrink-0 cursor-pointer place-items-center rounded-ctl border border-line bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink'
+/** An icon button with a small panel under it: closed by a click outside or Esc. */
+function Panel({ label, icon, on = false, className, children }: { label: string; icon: ReactNode; on?: boolean; className?: string; children: (close: () => void) => ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const outside = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('pointerdown', outside); document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', esc) }
+  }, [open])
+  return <div ref={box} className="relative max-md:static">
+    <button type="button" aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)} className={cx(ICON_BUTTON, open && 'bg-surface-2 text-ink')}>
+      {icon}{on && <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-primary ring-2 ring-surface"/>}
+    </button>
+    {open && <div role="group" aria-label={label} className={cx('absolute top-11 right-0 z-20 rounded-lg border border-line bg-surface p-3 shadow-card', className)}>{children(() => setOpen(false))}</div>}
+  </div>
+}
+const FilterIcon = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
 
 export function TaskBoardWorkspace({ session }: { session: Session }) {
   const me = session.employee_uuid ?? ''
@@ -39,9 +63,7 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
   const [groups, setGroups] = useState<TbGroup[]>([])
   const [people, setPeople] = useState<TbPerson[]>([])
   const [loading, setLoading] = useState(true)
-  const [view, setView] = useState<View>(defaultView)
-  /** How the Task tab is laid out, kept while the To do is open. */
-  const [layout, setLayout] = useState<'kanban' | 'list'>(() => window.innerWidth >= 768 ? 'kanban' : 'list')
+  const [layout, setLayout] = useState<Layout>(() => window.innerWidth >= 768 ? 'kanban' : 'list')
   const [scope, setScope] = useState<Scope>('all')
   const [groupId, setGroupId] = useState<string | null>(null)
   const [group, setGroup] = useState<TbGroup | null>(null)
@@ -49,10 +71,10 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
   const [status, setStatus] = useState('')
   const [priority, setPriority] = useState('')
   const [search, setSearch] = useState('')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [due, setDue] = useState<Due>('')
+  const [worker, setWorker] = useState('')
   const [creator, setCreator] = useState('')
-  const [sort, setSort] = useState('newest')
+  const [sort, setSort] = useState('due')
   const [page, setPage] = useState(1)
   const [perPage, setPerPage] = useState(20)
   const [creating, setCreating] = useState(false)
@@ -61,8 +83,6 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
   const [rejecting, setRejecting] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [detailId, setDetailId] = useState<string | null>(urlTask)
-  /** Work given in the To do: its notification (?todo=) opens it in the reader's own list. */
-  const [todoLink, setTodoLink] = useState(() => ({ id: urlTodo(), n: 0 }))
   const [confirm, confirmDialog] = useConfirm()
 
   const fail = (reason: unknown, fallback?: string) => toast(errorText(reason, fallback), 'danger')
@@ -82,32 +102,34 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
   }, [groupId, loadGroup])
   // Notification link (?task=<uuid>) opens that task, also while the page is already open.
   useEffect(() => {
-    const sync = () => {
-      const id = urlTask(); if (id) setDetailId(id)
-      const todo = urlTodo()
-      if (todo) { setDetailId(null); setView('todo'); setTodoLink((l) => ({ id: todo, n: l.n + 1 })); dropUrl('todo') }
-    }
-    dropUrl('todo')
+    const sync = () => { const id = urlTask(); if (id) setDetailId(id) }
     window.addEventListener('popstate', sync)
     return () => window.removeEventListener('popstate', sync)
   }, [])
-  useEffect(() => setPage(1), [scope, status, priority, search, groupId, typeFilter, creator, from, to, sort])
+  useEffect(() => setPage(1), [scope, status, priority, search, groupId, typeFilter, creator, worker, due, sort])
 
   const inGroup = !!groupId
   const source = inGroup ? groupTasks : tasks
-  const scoped = source.filter((t) => inGroup
-    ? (!typeFilter || t.type_id === typeFilter) && (!priority || t.priority === priority)
-    : scope === 'mine' ? t.created_by === me : scope === 'assigned' ? !!t.is_assignee && t.created_by !== me : true)
+  // The creator is always an assignee too, so "Tôi giao" = mine to follow (someone else works on it) and "Tôi làm" = the rest.
+  const given = (t: TbTask) => t.created_by === me && (t.assignees ?? []).some((a) => a.user_id !== me)
+  const inScope = (t: TbTask, key: Scope) => key === 'given' ? given(t) : key === 'mine' ? !given(t) && (!!t.is_assignee || t.created_by === me) : key === 'review' ? !!t.awaits_me : true
+  const scoped = source.filter((t) => inGroup ? !typeFilter || t.type_id === typeFilter : inScope(t, scope))
   const filtered = scoped
-    .filter((t) => (!status || t.status === status) && (!search || vnIncludes(t.title, search)) && (!creator || t.created_by === creator)
-      && (!from || parseDate(t.created_at) >= new Date(`${from}T00:00:00`)) && (!to || parseDate(t.created_at) <= new Date(`${to}T23:59:59`)))
-    .sort((a, b) => (sort === 'newest' ? -1 : 1) * (parseDate(a.created_at).getTime() - parseDate(b.created_at).getTime()))
+    .filter((t) => (layout === 'kanban' || !status || t.status === status) && (!priority || t.priority === priority) && (!search || vnIncludes(t.title, search))
+      && (!creator || t.created_by === creator) && (!worker || (t.assignees ?? []).some((a) => a.user_id === worker)) && inDue(t, due))
+    .sort((a, b) => {
+      const newest = parseDate(b.created_at).getTime() - parseDate(a.created_at).getTime()
+      if (sort !== 'due') return newest
+      const rank = (t: TbTask) => isOpen(t) ? daysLeft(t) ?? 1e6 : 1e7
+      return rank(a) - rank(b) || newest
+    })
   const paged = filtered.slice((page - 1) * perPage, page * perPage)
+  const workers = [...new Map(source.flatMap((t) => (t.assignees ?? []).map((a) => [a.user_id, a.full_name] as const))).entries()]
   const creators = [...new Map(source.map((t) => [t.created_by, t.creator_name || t.creator_username || '—'])).entries()]
   const role = group?.my_role ?? null
   const canManage = admin || role === 'owner'
   const canApprove = admin || role === 'owner' || role === 'admin'
-  const extraFilter = !!(from || to || creator || sort !== 'newest')
+  const extraFilter = !!((layout === 'list' && status) || priority || worker || creator)
 
   const patch = (updated: Partial<TbTask> & { id: string }) => {
     const merge = (list: TbTask[]) => list.map((t) => t.id === updated.id ? { ...t, ...updated } : t)
@@ -116,12 +138,13 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
   const refresh = () => { void loadTasks(); loadGroups(); if (groupId) void loadGroup(groupId) }
 
   const createTask = async (form: TaskForm, assignees: PickedAssignee[]) => {
-    await tb.createTask({
+    const made = await tb.createTask({
       title: form.title, description: form.description || null, priority: form.priority, due_date: form.due_date || null,
       group_id: form.group_id || null, type_id: form.type_id || null, custom_fields: form.custom_fields,
-      assignee_ids: assignees.map((a) => a.user_id).filter((id) => id !== me), steps: form.steps,
+      assignee_ids: assignees.map((a) => a.user_id).filter((id) => id !== me), steps: form.steps, attachments_add: form.attachments_add,
     })
-    toast('Đã tạo task!')
+    const failed = await uploadAll(made.id, form.files ?? [])
+    if (failed.length) toast(`Chưa tải được: ${failed.join(', ')}`, 'danger'); else toast('Đã tạo task')
     refresh()
   }
   const move = async (task: TbTask, next: TbStatus) => {
@@ -144,56 +167,32 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
     try { await tb.deleteGroup(group.id); toast('Đã xóa nhóm'); setGroupId(null); refresh() } catch (e) { fail(e) }
   }
 
-  const selectScope = (next: Scope) => { setScope(next); setGroupId(null); setStatus('') }
-  const navItems: [Scope, React.ReactNode, string, number][] = [
-    ['all', Svg.clipboard, 'Tất cả', tasks.length],
-    ['mine', Svg.user, 'Cá nhân', tasks.filter((t) => t.created_by === me).length],
-    ['assigned', Svg.pushpin, 'Được chỉ định', tasks.filter((t) => !!t.is_assignee && t.created_by !== me).length],
-  ]
-  const owned = groups.filter((g) => g.my_role === 'owner')
-  const sections: [string, 'personal' | 'work' | null, TbGroup[]][] = [
-    ['Cá nhân', 'personal', owned.filter((g) => g.category !== 'work')],
-    ['Công việc', 'work', owned.filter((g) => g.category === 'work')],
-    ['Được chia sẻ', null, groups.filter((g) => g.my_role !== 'owner')],
-  ]
-  const title = inGroup ? group?.name ?? '' : scope === 'mine' ? 'Cá nhân' : scope === 'assigned' ? 'Được chỉ định' : 'Tất cả Task'
+  const selectScope = (next: Scope) => { setScope(next); setGroupId(null) }
+  const navItems: [Scope, ReactNode, string, number][] = ([
+    ['all', 'documents', 'Tất cả'], ['mine', 'profile', 'Tôi làm'], ['given', 'send', 'Tôi giao'], ['review', 'check', 'Chờ duyệt'],
+  ] as const).map(([key, icon, label]) => [key, <AppIcon name={icon} size={16}/>, label, tasks.filter((t) => isOpen(t) && inScope(t, key)).length])
+  const title = inGroup ? group?.name ?? '' : navItems.find(([key]) => key === scope)?.[2] ?? ''
 
-  const groupButton = (g: TbGroup) => <button key={g.id} type="button" aria-pressed={groupId === g.id} onClick={() => { setGroupId(g.id); setStatus('') }}
-    className={cx('flex w-full cursor-pointer items-center gap-2.5 rounded-md border px-2.5 py-1.5 text-left', groupId === g.id ? 'border-line bg-surface-2' : 'border-transparent hover:bg-surface-2')}>
-    <span className="grid size-7 shrink-0 place-items-center rounded-md" style={{ backgroundColor: `${g.color}20` }}><EmojiIcon value={g.icon} size={16}/></span>
-    <span className="min-w-0 flex-1">
-      <span className="block truncate text-sm font-medium text-ink">{g.name}</span>
-      <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-3">{Svg.users} {g.member_count || 0}{(g.task_count || 0) > 0 && <span>· {g.task_count} task</span>}</span>
-    </span>
-  </button>
+  const NAV = 'flex w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13.5px] whitespace-nowrap'
+  const nav = (active: boolean) => cx(NAV, active ? 'bg-surface-2 font-semibold text-ink' : 'font-medium text-ink-2 hover:bg-surface-2 hover:text-ink')
+  const count = (n: number | undefined) => !!n && <span className="text-xs font-normal text-ink-3 tabular-nums">{n}</span>
 
-  const changeView = (next: View) => { setView(next); try { window.localStorage.setItem(VIEW_KEY, next) } catch { /* this page only */ } }
-  const onTodo = view === 'todo' && !detailId
-  // Two kinds of work are two tabs; Trello and Danh sách are two layouts of the same Task, so they sit inside that tab.
-  const tabs = <div role="tablist" aria-label="Loại việc" className="flex shrink-0 gap-1 border-b border-line px-2 lg:px-3">
-    {([['todo', 'To do', onTodo], [layout, 'Task', !onTodo]] as const).map(([key, label, on]) => <button key={label} role="tab" type="button" aria-selected={on} onClick={() => changeView(key)}
-      className={cx('-mb-px inline-flex h-11 cursor-pointer items-center border-b-2 px-3 text-sm whitespace-nowrap transition-colors', on ? 'border-primary font-semibold text-ink' : 'border-transparent font-medium text-ink-2 hover:text-ink')}>{label}</button>)}
-  </div>
-  if (onTodo) return <TodoView key={todoLink.n} openItem={todoLink.id} session={session} tabs={tabs}/>
-
-  return <div className="tw flex min-h-[calc(100vh-140px)] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-card">{tabs}<div className="flex min-h-0 flex-1 max-md:flex-col">
-    <aside aria-label="Nhóm tác vụ" className="flex w-56 shrink-0 flex-col overflow-y-auto border-r border-line py-3 max-md:max-h-56 max-md:w-full max-md:border-r-0 max-md:border-b">
-      <div className="grid gap-0.5 px-3">
-        {navItems.map(([key, icon, label, count]) => {
-          const active = !inGroup && scope === key
-          return <button key={key} type="button" aria-pressed={active} onClick={() => selectScope(key)}
-            className={cx('flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[13.5px] font-medium', active ? 'bg-ink text-white' : 'text-ink hover:bg-surface-2')}>
-            {icon}<span className="flex-1">{label}</span><span className={cx('text-xs tabular-nums', active ? 'text-white/70' : 'text-ink-3')}>{count}</span>
-          </button>
-        })}
+  return <div className="tw flex min-h-[calc(100vh-140px)] overflow-hidden rounded-card border border-line bg-surface shadow-card max-md:flex-col">
+    {/* Phone: whose tasks as four equal tabs; the group is a list next to the search. */}
+    <div role="group" aria-label="Lọc task" className="grid shrink-0 grid-cols-4 border-b border-line md:hidden">
+      {navItems.map(([key, , label, n]) => <button key={key} type="button" aria-pressed={!inGroup && scope === key} onClick={() => selectScope(key)} className={cx('h-12 cursor-pointer border-b-2 px-0 text-center text-[13px] whitespace-nowrap', !inGroup && scope === key ? 'border-primary font-semibold text-ink' : 'border-transparent text-ink-2')}>{label} {count(n)}</button>)}
+    </div>
+    <aside aria-label="Nhóm tác vụ" className="hidden w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line p-3 md:flex">
+      {navItems.map(([key, icon, label, n]) => <button key={key} type="button" aria-pressed={!inGroup && scope === key} onClick={() => selectScope(key)} className={nav(!inGroup && scope === key)}>
+        {icon}<span className="flex-1">{label}</span>{count(n)}
+      </button>)}
+      <div className="mt-3 flex shrink-0 items-center justify-between py-1 pr-1 pl-2.5">
+        <span className="text-xs font-medium text-ink-3">Nhóm</span>
+        <button type="button" aria-label="Tạo nhóm" title="Tạo nhóm" onClick={() => setNewGroup('work')} className="grid size-7 cursor-pointer place-items-center rounded-md text-ink-3 hover:bg-surface-2 hover:text-ink"><AppIcon name="plus" size={15}/></button>
       </div>
-      {sections.map(([label, category, list]) => (category || list.length > 0) && <div key={label} className="mt-4">
-        <div className="mb-1 flex items-center justify-between px-4">
-          <span className="text-[11px] font-semibold tracking-wider text-ink-3 uppercase">{label}</span>
-          {category && <button type="button" aria-label={`Tạo nhóm ${label}`} title="Tạo nhóm mới" onClick={() => setNewGroup(category)} className="grid size-5 cursor-pointer place-items-center rounded-md bg-ink text-xs text-white hover:bg-primary">+</button>}
-        </div>
-        <div className="grid gap-0.5 px-3">{list.length === 0 ? <p className="px-3 py-1.5 text-xs text-ink-3">Chưa có nhóm nào</p> : list.map(groupButton)}</div>
-      </div>)}
+      {groups.map((g) => <button key={g.id} type="button" aria-pressed={groupId === g.id} onClick={() => setGroupId(g.id)} className={nav(groupId === g.id)}>
+        <span className="grid w-4 shrink-0 place-items-center"><EmojiIcon value={g.icon} size={15}/></span><span className="min-w-0 flex-1 truncate">{g.name}</span>{count(g.task_count)}
+      </button>)}
     </aside>
 
     {inGroup && !!group?.types?.length && <div className="hidden w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line bg-surface-2/60 p-2 md:flex">
@@ -206,73 +205,52 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
     </div>}
 
     <section aria-label={title} className="flex min-w-0 flex-1 flex-col">
-      <header className="shrink-0 border-b border-line px-4 py-3.5 lg:px-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="truncate text-lg font-semibold text-ink">{inGroup && group && <EmojiIcon value={group.icon} size={18}/>} {title}</h2>
-            <p className="text-xs text-ink-3">{filtered.length} task · {filtered.filter((t) => t.status !== 'done').length} đang mở{inGroup && group ? ` · ${group.member_count ?? group.members?.length ?? 0} thành viên` : ''}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {inGroup && group && <>
-              <Button size="sm" onClick={() => setGroupModal('members')}>Thành viên</Button>
-              <Button size="sm" onClick={() => setGroupModal('types')}>Phân loại</Button>
-              {canManage && <><Button size="sm" onClick={() => setGroupModal('edit')}>Cài đặt nhóm</Button><Button size="sm" variant="danger" onClick={deleteGroup}>Xóa nhóm</Button></>}
-            </>}
-            <span className="max-sm:hidden"><Segmented label="Cách xem" value={layout} options={[['kanban', 'Trello', 'kanban'], ['list', 'Danh sách', 'menu']]} onChange={(v) => { setLayout(v); changeView(v) }}/></span>
-            <Button size="sm" variant="primary" onClick={() => setCreating(true)}>+ Tạo task</Button>
-          </div>
-        </div>
-        <div className="mt-3 flex items-center gap-2 overflow-x-auto">
-          {STATUSES.map((s) => <button key={s.key} type="button" aria-pressed={status === s.key} onClick={() => setStatus(status === s.key ? '' : s.key)}
-            className={cx('flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium whitespace-nowrap', status === s.key ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-ink hover:bg-surface-2')}>
-            <span className={cx('size-1.5 rounded-full', s.dot)}/>{s.label} <span className="font-semibold opacity-70">{scoped.filter((t) => t.status === s.key).length}</span>
-          </button>)}
-          <SearchField aria-label="Tìm task" placeholder="Tìm task..." value={search} onChange={(e) => setSearch(e.target.value)} wrapperClassName="ml-auto min-w-[160px] max-w-xs flex-1"/>
-        </div>
-        <div className="mt-2 flex items-center gap-2 overflow-x-auto text-xs text-ink-3">
-          {inGroup && <Select aria-label="Ưu tiên" value={priority} onChange={(e) => setPriority(e.target.value)} className="w-auto shrink-0">
-            <option value="">Tất cả ưu tiên</option>{PRIORITIES.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
-          </Select>}
-          <label className="flex shrink-0 items-center gap-1.5">Từ <input type="date" className={cx(INP, 'w-auto py-1')} value={from} onChange={(e) => setFrom(e.target.value)}/></label>
-          <label className="flex shrink-0 items-center gap-1.5">Đến <input type="date" className={cx(INP, 'w-auto py-1')} value={to} onChange={(e) => setTo(e.target.value)}/></label>
-          <Select aria-label="Người tạo" value={creator} onChange={(e) => setCreator(e.target.value)} className="w-auto shrink-0">
-            <option value="">👤 Tất cả người tạo</option>{creators.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </Select>
-          <Select aria-label="Sắp xếp" value={sort} onChange={(e) => setSort(e.target.value)} className="w-auto shrink-0">
-            <option value="newest">↓ Mới nhất</option><option value="oldest">↑ Cũ nhất</option>
-          </Select>
-          {extraFilter && <Button size="sm" onClick={() => { setFrom(''); setTo(''); setCreator(''); setSort('newest') }}>✕ Xóa bộ lọc</Button>}
+      <header className="relative flex shrink-0 flex-wrap items-center gap-2 px-4 pt-3.5 lg:px-5">
+        <h2 className="mr-auto min-w-0 truncate text-lg font-semibold text-ink max-md:hidden">{title}</h2>
+        <SearchField aria-label="Tìm task" placeholder="Tìm" value={search} onChange={(e) => setSearch(e.target.value)} wrapperClassName="w-44 max-md:w-auto max-md:min-w-0 max-md:flex-1"/>
+        <Panel label="Bộ lọc" icon={FilterIcon} on={extraFilter} className="grid w-60 gap-2 max-md:inset-x-4 max-md:top-[56px] max-md:w-auto">{(close) => <>
+          <div className="grid md:hidden"><Select aria-label="Nhóm" value={groupId ?? ''} onChange={(e) => { if (e.target.value === 'new') { close(); setNewGroup('work') } else if (e.target.value) setGroupId(e.target.value); else selectScope('all') }}><option value="">Nhóm</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}<option value="new">+ Tạo nhóm</option></Select></div>
+          <Select aria-label="Người làm" value={worker} onChange={(e) => setWorker(e.target.value)}><option value="">Người làm</option>{workers.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</Select>
+          <Select aria-label="Người tạo" value={creator} onChange={(e) => setCreator(e.target.value)}><option value="">Người tạo</option>{creators.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</Select>
+          <Select aria-label="Ưu tiên" value={priority} onChange={(e) => setPriority(e.target.value)}><option value="">Ưu tiên</option>{PRIORITIES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select>
+          {layout === 'list' && <Select aria-label="Trạng thái" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Trạng thái</option>{STATUSES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select>}
+          <Select aria-label="Sắp xếp" value={sort} onChange={(e) => setSort(e.target.value)}><option value="due">Hạn gần nhất trước</option><option value="newest">Mới tạo trước</option></Select>
+          {extraFilter && <Button size="sm" onClick={() => { setStatus(''); setPriority(''); setWorker(''); setCreator('') }}>Xóa lọc</Button>}
+        </>}</Panel>
+        <button type="button" aria-label={layout === 'kanban' ? 'Xem danh sách' : 'Xem bảng'} title={layout === 'kanban' ? 'Xem danh sách' : 'Xem bảng'} onClick={() => setLayout(layout === 'kanban' ? 'list' : 'kanban')} className={ICON_BUTTON}><AppIcon name={layout === 'kanban' ? 'menu' : 'kanban'} size={16}/></button>
+        {inGroup && group && <Panel label="Nhóm này" icon={<AppIcon name="more" size={16}/>} className="grid w-44 p-1.5! max-md:top-[56px] max-md:right-4">{(close) => ([
+          ['Thành viên', () => setGroupModal('members')], ['Phân loại', () => setGroupModal('types')],
+          ...(canManage ? [['Sửa nhóm', () => setGroupModal('edit')], ['Xóa nhóm', deleteGroup]] as const : []),
+        ] as const).map(([label, go]) => <button key={label} type="button" onClick={() => { close(); void go() }} className={cx('cursor-pointer rounded-md px-2.5 py-2 text-left text-sm hover:bg-surface-2', label === 'Xóa nhóm' ? 'text-danger' : 'text-ink')}>{label}</button>)}</Panel>}
+        <Button variant="primary" onClick={() => setCreating(true)}>+ Task</Button>
+        <div role="group" aria-label="Hạn" className="flex w-full items-center gap-1.5">
+          {DUES.map(([key, label]) => { const n = scoped.filter((t) => inDue(t, key)).length; return <button key={key} type="button" aria-pressed={due === key} onClick={() => setDue(due === key ? '' : key)} className={cx('inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] whitespace-nowrap max-md:h-10', due === key ? 'border-ink bg-ink text-surface' : 'border-line bg-surface text-ink-2 hover:bg-surface-2')}>{label}{n > 0 && <b className={cx('font-semibold tabular-nums', key === 'late' && due !== key && 'text-danger')}>{n}</b>}</button> })}
         </div>
       </header>
 
       <div className="min-h-0 flex-1 overflow-auto p-4 lg:p-5">
         {loading || (inGroup && !group) ? <div className="grid h-40 place-items-center"><Spinner size={28}/></div>
-          : filtered.length === 0 ? <EmptyState icon="tasks" title={source.length === 0 ? 'Chưa có task nào' : 'Không có task phù hợp'}
-            description={source.length === 0 ? undefined : 'Thử điều chỉnh bộ lọc'}
-            action={source.length === 0 ? <Button variant="primary" onClick={() => setCreating(true)}>+ Tạo task</Button> : undefined}/>
+          : filtered.length === 0 ? <EmptyState icon="tasks" title={source.length === 0 ? 'Chưa có task' : 'Không thấy task'}/>
           : layout === 'kanban' ? <KanbanBoard tasks={filtered} onOpen={(t) => setDetailId(t.id)} onMove={move}/>
           : <>
             <ul className="grid gap-2">
               {paged.map((t) => {
                 const due = formatDue(t.due_date, t.status, t.completed_at)
                 const state = statusInfo(t.status)
-                return <li key={t.id} className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface px-4 py-2.5 hover:border-primary">
-                  <span className={cx('w-6 shrink-0 text-center text-sm font-bold', priorityInfo(t.priority).color)} title={priorityInfo(t.priority).label}>{PRIORITY_ICONS[t.priority]}</span>
-                  <button type="button" onClick={() => setDetailId(t.id)} className="min-w-[160px] flex-1 cursor-pointer text-left">
-                    <span className="block truncate text-sm font-semibold text-ink">{t.type_name && <span className="mr-1.5 rounded px-1.5 text-xs" style={{ backgroundColor: `${t.type_color}20`, color: t.type_color ?? undefined }}>{t.type_name}</span>}{t.title}</span>
-                    {t.description && <span className="block truncate text-xs text-ink-3">{t.description}</span>}
+                return <li key={t.id} className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface px-4 py-2.5 max-sm:gap-y-2 hover:border-primary">
+                  <button type="button" onClick={() => setDetailId(t.id)} className="min-w-[160px] flex-1 cursor-pointer text-left max-sm:basis-full">
+                    <span className="block truncate text-sm font-semibold text-ink">{t.type_name && <span className="mr-1.5 rounded px-1.5 text-xs" style={{ backgroundColor: `${t.type_color}20`, color: t.type_color ?? undefined }}>{t.type_name}</span>}{t.priority !== 'normal' && <span className={cx('mr-1.5', priorityInfo(t.priority).color)} title={priorityInfo(t.priority).label}>{PRIORITY_ICONS[t.priority]}</span>}{t.title}</span>
                   </button>
-                  <StepProgress steps={t.steps} compact className="w-44 max-sm:order-last max-sm:w-full"/>
+                  <StepProgress steps={t.steps} compact className="w-44 max-sm:order-last max-sm:w-auto max-sm:min-w-0 max-sm:flex-1"/>
                   <AssigneeStack assignees={t.assignees} max={3}/>
-                  <span className="hidden text-right text-[10px] leading-tight text-ink-3 md:block">🗓 {formatStamp(t.created_at)}{t.completed_at && <><br/><span className="text-success">✅ {formatStamp(t.completed_at)}</span></>}</span>
                   {inGroup
                     ? <Select aria-label={`Trạng thái ${t.title}`} value={t.status} onChange={(e) => move(t, e.target.value as TbStatus)} className="w-auto">{STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</Select>
                     : <span className={cx('rounded-full px-2 py-0.5 text-xs font-medium', state.badge)}>{state.label}</span>}
-                  {due && <span className={cx('text-xs max-sm:hidden', due.color)}>{due.label}</span>}
-                  {(t.comment_count ?? 0) > 0 && <span className="text-xs text-ink-3">💬 {t.comment_count}</span>}
+                  {due && <span className={cx('text-xs whitespace-nowrap', due.color)}>{due.label}</span>}
+                  {(t.comment_count ?? 0) > 0 && <span className="inline-flex items-center gap-0.5 text-xs text-ink-3 max-sm:hidden"><AppIcon name="comment" size={12}/>{t.comment_count}</span>}
                   {inGroup && t.status === 'review' && canApprove && <span className="flex gap-1">
-                    <Button size="sm" variant="primary" onClick={() => approve(t.id)}>✅ Duyệt</Button>
-                    <Button size="sm" onClick={() => { setNote(''); setRejecting(t.id) }}>↩ Từ chối</Button>
+                    <Button size="sm" variant="primary" onClick={() => approve(t.id)}>Duyệt</Button>
+                    <Button size="sm" onClick={() => { setNote(''); setRejecting(t.id) }}>Từ chối</Button>
                   </span>}
                 </li>
               })}
@@ -284,7 +262,7 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
 
     {creating && <TaskModal task={groupId ? { group_id: groupId } : undefined} people={people} currentUserId={me} onSave={createTask} onClose={() => setCreating(false)}/>}
     {detailId && <TaskDetail taskId={detailId} people={people} currentUserId={me} currentUserName={session.display_name ?? ''} isAdmin={admin}
-      onClose={() => { setDetailId(null); dropUrl('task') }}
+      onClose={() => { setDetailId(null); dropUrl() }}
       onUpdate={(updated: TbTaskDetail) => patch(updated)}
       onDelete={(id) => { setTasks((l) => l.filter((t) => t.id !== id)); setGroupTasks((l) => l.filter((t) => t.id !== id)); loadGroups() }}/>}
     {newGroup && <GroupFormModal defaultCategory={newGroup} onClose={() => setNewGroup(null)} onSave={(g) => { setNewGroup(null); loadGroups(); setGroupId(g.id) }}/>}
@@ -299,5 +277,5 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
       </div>
     </Modal>}
     {confirmDialog}
-  </div></div>
+  </div>
 }

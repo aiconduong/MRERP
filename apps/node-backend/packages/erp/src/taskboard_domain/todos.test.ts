@@ -117,11 +117,14 @@ describe('To do (ADR-0173)', () => {
     await as('ceo'); expect(ok(await t.client.get(`${B}team/`)).map((r: any) => r.person.full_name)).toEqual(['ceo', 'lead', 'tlead', 'dan'])
   })
 
-  it('kept off the board and its deadline reminders, and the board off the To do', async () => {
-    await as('anna'); await add('anna', 'Nhỏ'); const big = ok(await t.client.post(T, { title: 'Lớn', due_date: FRI }))
-    expect(titles(ok(await t.client.get(T)))).toEqual(['Lớn']); expect(titles((await list('anna')).open)).toEqual(['Nhỏ'])
-    expect((await put(big.id, { done: true })).status).toBe(404)
-    expect(await t.run(() => runTaskDeadlineReminders(new Date(`${FRI}T22:59:00+07:00`)))).toBe(1); expect((await inbox('anna')).map((x: any) => x.body)).toEqual([expect.stringContaining('Lớn')])
+  it('ADR-0192: on the board it is a task like any other', async () => {
+    await as('lead'); const x = await add('anna', 'Nhỏ'); expect(titles(ok(await t.client.get(T)))).toEqual(['Nhỏ'])
+    await as('anna'); const [row] = ok(await t.client.get(T)); expect(row).toMatchObject({ id: x.id, status: 'todo', is_assignee: true, assignees: [{ user_id: emp.anna }] })
+    expect(ok(await t.client.put(`${T}${x.id}/`, { status: 'in_progress', priority: 'high' }))).toMatchObject({ status: 'in_progress', priority: 'high' })
+    await as('lead'); ok(await t.client.post(`${T}${x.id}/assignees/`, { user_id: emp.binh }))
+    await as('binh'); ok(await t.client.put(`${T}${x.id}/steps/`, { id: '11111111-1111-4111-8111-111111111111', title: 'Một' })); const m = upload_body('a.png', Buffer.from('abc')); ok(await t.client.request('POST', `${T}${x.id}/attachments/`, m.body, m.headers))
+    for (const who of ['tlead', 'dan', 'hr']) { await as(who); expect(titles(ok(await t.client.get(T))), who).toEqual([]); expect((await t.client.get(`${T}${x.id}/`)).status, who).toBe(403); expect((await t.client.put(`${T}${x.id}/`, { status: 'done' })).status, who).toBe(403) }
+    expect(await t.run(() => runTaskDeadlineReminders(new Date(`${FRI}T22:59:00+07:00`)))).toBe(1)
   })
 
   it('a repeating one leaves its next turn in the same list', async () => {
@@ -129,20 +132,18 @@ describe('To do (ADR-0173)', () => {
     ok(await t.client.put(`${T}${x.id}/repeat/`, { repeat: { freq: 'daily', since: FRI } })); ok(await put(x.id, { done: true }))
     let l = await list('anna'); expect(l.open).toEqual([expect.objectContaining({ title: 'Kiểm đơn', due_date: SAT, repeat: { freq: 'daily', since: FRI } })])
     ok(await put(x.id, { done: false })); ok(await put(x.id, { done: true })); l = await list('anna'); expect([l.open.length, l.done.length]).toEqual([1, 1])
-    expect(ok(await t.client.get(T))).toEqual([])
+    expect(ok(await t.client.get(T))).toHaveLength(2)
     await tickClock(SAT); ok(await put(l.open[0].id, { done: true })); expect((await list('anna')).open[0].due_date, 'Sunday is skipped').toBe('2026-12-21')
   })
 
   it('counts in Báo cáo, where the same rules hold', async () => {
     const R = `/api/v1/reports/mine/?kind=day&date=${FRI}`
     await as('lead'); const given = await add('anna', 'Được giao'); expect(titles(ok(await t.client.get(R)).work)).toEqual([])
-    await as('anna'); const own = await add('anna', 'Tự thêm'); await add('anna', 'Mai làm', SAT)
+    await as('anna'); await add('anna', 'Tự thêm'); await add('anna', 'Mai làm', SAT)
     const d = ok(await t.client.get(R)); expect([titles(d.work).sort(), titles(d.next)]).toEqual([['Tự thêm', 'Được giao'].sort(), ['Mai làm']])
     const full = { title: 'Được giao', description: null, priority: 'normal', due_date: FRI, group_id: null, type_id: null, custom_fields: {} }
     expect(ok(await t.client.put(`${T}${given.id}/`, { ...full, status: 'done' })).status).toBe('done'); expect(titles((await list('anna')).done)).toEqual(['Được giao'])
-    expect(await inbox('lead'), 'ticked in the report, still quiet').toEqual([])
-    expect((await t.client.put(`${T}${own.id}/`, { status: 'cancelled' })).status).toBe(400)
-    expect((await t.client.post(`${T}${own.id}/assignees/`, { user_id: emp.binh })).status).toBe(400)
+    expect((await inbox('lead')).map((x: any) => x.body), 'a task like any other: who gave it hears').toEqual(['anna đã chuyển "Được giao" sang Hoàn thành'])
   })
 
   describe('opened in detail, after Microsoft To Do', () => {
