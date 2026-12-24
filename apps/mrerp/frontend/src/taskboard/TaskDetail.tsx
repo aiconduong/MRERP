@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppIcon } from '../components/AppIcon'
 import { toast } from '../ui/kit'
 import { cx } from '../ui/tw'
-import { errorText, tb } from './api'
+import { errorText, tb, uploadAll } from './api'
+import { CalIcon } from '../calendar/icons'
 import { Avatar, EmojiIcon, ImageViewer, INP, PRIORITY_ICONS, STATUSES, SECTION, Svg, fileIcon, formatDue, formatFileSize, parseDate, parseSchema, priorityInfo, statusInfo, timeAgo, useConfirm, useEscapeLayer, vnIncludes } from './shared'
 import { StepProgress, Steps, withStep, type StepChange } from './steps'
 import { TaskModal, type PickedAssignee, type TaskForm } from './TaskModal'
@@ -172,7 +173,9 @@ export function TaskDetail({ taskId, people, currentUserId, currentUserName, isA
   }
   async function saveEdit(form: TaskForm, assignees: PickedAssignee[], id?: string) {
     if (!task || !id) return
-    const next = await tb.updateTask(id, taskBody(task, form))
+    const next = await tb.updateTask(id, { ...taskBody(task, form), attachments_add: form.attachments_add })
+    const failed = await uploadAll(id, form.files ?? [])
+    if (failed.length) toast(`Chưa tải được: ${failed.join(', ')}`, 'danger')
     const current = (task.assignees || []).map((a) => a.user_id)
     const desired = assignees.map((a) => a.user_id)
     for (const uid of desired.filter((u) => !current.includes(u))) await tb.addAssignee(id, uid)
@@ -298,7 +301,7 @@ export function TaskDetail({ taskId, people, currentUserId, currentUserName, isA
           {(task.attachments?.length ?? 0) > 0 && <div className="grid gap-1.5">{task.attachments!.map((att) => {
             const image = String(att.mime_type || '').startsWith('image/')
             return <div key={att.id} className="group flex items-center gap-2.5 rounded-lg bg-surface-2 p-2">
-              {image ? <img src={att.url} alt="" loading="lazy" onClick={() => setImgPopup(att.url)} className="size-9 shrink-0 cursor-zoom-in rounded-md border border-line object-cover"/> : <span className="shrink-0 text-lg">{fileIcon(att.mime_type)}</span>}
+              {image ? <img src={att.url} alt="" loading="lazy" onClick={() => setImgPopup(att.url)} className="size-9 shrink-0 cursor-zoom-in rounded-md border border-line object-cover"/> : <span className="grid w-6 shrink-0 place-items-center text-lg text-primary">{att.kind === 'link' ? <CalIcon name="link" size={18}/> : att.kind === 'doc' ? <CalIcon name="file" size={18}/> : fileIcon(att.mime_type)}</span>}
               <a href={att.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1" onClick={(e) => { if (image) { e.preventDefault(); setImgPopup(att.url) } }}>
                 <p className="truncate text-xs font-medium text-ink">{att.original_name}</p><p className="text-xs text-ink-3">{formatFileSize(att.file_size)}</p>
               </a>

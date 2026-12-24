@@ -6,7 +6,6 @@ import { PersonSearch } from '../docs/sharing'
 import { errorText, tb } from '../taskboard/api'
 import { Avatar, INP, Modal, ModalHeader, fileIcon, formatFileSize } from '../taskboard/shared'
 import { TaskDetail, taskBody } from '../taskboard/TaskDetail'
-import { todoApi } from '../taskboard/todoApi'
 import type { TbPerson } from '../taskboard/types'
 import type { Session } from '../types'
 import { Button, EmptyState, Segmented, Skeleton, surface, toast } from '../ui/kit'
@@ -98,7 +97,7 @@ function Mine({ session, kind, start, onMove, onSent, onBoard }: Moves & { sessi
     } catch (reason) { fail(reason, 'Chưa lưu được') }
   }
   const add = async (title: string, due_date: string) => {
-    try { await todoApi.add(me, title, due_date); await load() } catch (reason) { fail(reason, 'Chưa thêm được việc') }
+    try { await tb.createTask({ title, description: null, priority: 'normal', due_date, group_id: null, type_id: null }); await load() } catch (reason) { fail(reason, 'Chưa thêm được việc') }
   }
   const submit = async () => {
     setBusy(true)
