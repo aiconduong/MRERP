@@ -733,6 +733,44 @@ async function deviceDecide(ctx: Ctx) {
   return { ok: true }
 }
 
+/** "Team hôm nay" (user, 24/12/2026): everybody sees who of their own Teams (second Team included, ADR-0168) works or is off
+ *  today. Nothing else leaves the server: no reason, no late / early request, no clock time. */
+async function teamToday(ctx: Ctx) {
+  const me = await get_actor_employee(ctx.user), { date } = vnParts(new Date()), cfg = await office()
+  const teams = (await db().query<{ id: string; name: string }>(
+    `SELECT uuid AS id, name FROM people_domain_team WHERE uuid IN (SELECT team_id FROM people_domain_employee WHERE uuid = $1
+       UNION SELECT team_id FROM people_domain_extrateam WHERE employee_id = $1 UNION SELECT team_id FROM people_domain_teamleadership WHERE leader_id = $1) ORDER BY name`, [me.uuid])).rows
+  if (!teams.length) return { date, teams, people: [] }
+  const emps = (await db().query<{ uuid: string; name: string; code: string; status: string; work_mode: string | null; team_ids: string[] }>(
+    `SELECT e.uuid, COALESCE(NULLIF(e.display_name, ''), e.employee_code) AS name, e.employee_code AS code, e.employment_status AS status, w.work_mode,
+       ARRAY(SELECT x::text FROM unnest(ARRAY[e.team_id] || ARRAY(SELECT team_id FROM people_domain_extrateam WHERE employee_id = e.uuid)) x WHERE x = ANY($1::uuid[])) AS team_ids
+     FROM people_domain_employee e LEFT JOIN clock_domain_workmode w ON w.employee_id = e.uuid
+     WHERE ${ACTIVE()} AND (e.team_id = ANY($1::uuid[]) OR EXISTS (SELECT 1 FROM people_domain_extrateam x WHERE x.employee_id = e.uuid AND x.team_id = ANY($1::uuid[])))`, [teams.map(x => x.id)])).rows
+    .filter(e => codeRequired(e.code, cfg.required_from_code)).sort((x, y) => cmpCode(x.code, y.code))
+  const ids = emps.map(e => e.uuid)
+  const came = new Set((await db().query<{ id: string }>(
+    `SELECT employee_id AS id FROM clock_domain_event WHERE local_date = $1 AND employee_id = ANY($2::uuid[]) AND type = 'in' AND status <> 'rejected'
+     UNION SELECT employee_id FROM leave_domain_attendancerecord WHERE date = $1 AND employee_id = ANY($2::uuid[]) AND jsonb_path_exists(data::jsonb, '$.punches[*] ? (@ != null && @ != "")')`, [date, ids])).rows.map(r => r.id))
+  const leaves = new Map<string, Set<'am' | 'pm'>>()
+  for (const l of (await db().query<{ id: string; pm_only: boolean; am_only: boolean }>(
+    `SELECT requester_id AS id, start_date = $1 AND start_period = 'pm' AS pm_only, end_date = $1 AND end_period = 'am' AS am_only FROM leave_domain_leaverequest
+     WHERE status = 'approved' AND kind = 'leave' AND start_date <= $1 AND end_date >= $1 AND requester_id = ANY($2::uuid[])`, [date, ids])).rows) {
+    const parts = leaves.get(l.id) ?? new Set(); leaves.set(l.id, parts)
+    if (!l.pm_only) parts.add('am')
+    if (!l.am_only) parts.add('pm')
+  }
+  const remote = await remoteDays(ids, date, date), wd = new Date(`${date}T00:00:00Z`).getUTCDay(), cdays = await loadCompanyDays(date, date)
+  const closed = wd === 0 || (await db().query('SELECT 1 FROM leave_domain_publicholiday WHERE is_active AND date = $1', [date])).rows.length > 0
+  return {
+    date, teams,
+    people: emps.map(e => {
+      const parts = leaves.get(e.uuid), here = came.has(e.uuid)
+      // off: the whole day, one half, or 'day' = nobody is expected (Sunday, holiday, company day)
+      const off = parts?.size ? (parts.size === 2 ? 'all' : [...parts][0]) : !here && (closed || companyEffect(cdays, date, wd, e.status, e.uuid)) ? 'day' : null
+      return { id: e.uuid, name: e.name, code: e.code, team_ids: e.team_ids, me: e.uuid === me.uuid, state: off ? 'off' : here ? 'in' : 'wait', off, remote: off ? false : e.work_mode === 'remote' || remote.has(`${e.uuid}|${date}`) }
+    }),
+  }
+}
 /** "Hôm nay": one row per required employee (HR/CEO: everyone; Leader: own Teams, read-only). */
 async function today(ctx: Ctx) {
   const me = await get_actor_employee(ctx.user)
@@ -1445,6 +1483,7 @@ export const views: [string, ViewDef][] = [
   ['devices/<int:id>/', defineView({ put: deviceDecide, delete: deviceRemove })],
   ['devices/<int:id>/photo/', defineView({ get: devicePhoto })],
   ['today/', defineView({ get: today })],
+  ['team-today/', defineView({ get: teamToday })],
   ['people/', defineView({ get: peopleList })],
   ['people/<uuid:id>/mode/', defineView({ put: peopleMode })],
   ['people/<uuid:id>/reset-devices/', defineView({ put: peopleReset })],

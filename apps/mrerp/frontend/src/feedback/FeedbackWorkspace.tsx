@@ -279,7 +279,7 @@ export function FeedbackWorkspace({ session, target, onTargetUsed }: { session: 
                       <div className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
                         <Badge tone={KIND_TONE[item.kind]} dot={false}>{KIND_LABEL[item.kind]}</Badge>
                         <StatusBadge status={item.status}/>
-                        {item.closed && item.status !== 'done' && item.status !== 'rejected' && <Badge tone="neutral">Đã đóng</Badge>}
+                        {item.closed && item.status !== 'rejected' && <Badge tone="neutral">Đã đóng</Badge>}
                         <span className="text-ink-2">{item.author.name}</span>
                         <span>•</span>
                         <span>{fmtDate(item.created_at)}</span>
@@ -595,7 +595,7 @@ function FeedbackDetailView({
                   <div className="flex flex-wrap items-center gap-1.5">
                   <StatusBadge status={detail.status}/>
                   <Badge tone={KIND_TONE[detail.kind]} dot={false}>{KIND_LABEL[detail.kind]}</Badge>
-                  {detail.closed && detail.status !== 'done' && detail.status !== 'rejected' && <Badge tone="neutral">Đã đóng</Badge>}
+                  {detail.closed && detail.status !== 'rejected' && <Badge tone="neutral">Đã đóng</Badge>}
                 </div>
               </div>
 
@@ -727,6 +727,7 @@ function FeedbackDetailView({
                 <aside className={cx(surface, 'order-2 grid gap-2 p-4')}>
                   {detail.actions.map((act) => {
                     const cfg = ACTION_BTN[act]
+                    const label = act === 'reopen' && detail.status === 'done' && !detail.closed ? 'Làm lại' : cfg.label
                     return (
                       <Button
                         key={act}
@@ -735,7 +736,7 @@ function FeedbackDetailView({
                         disabled={acting}
                         onClick={() => (act === 'reject' ? setRejectOpen(true) : void runAction(act))}
                       >
-                        {cfg.label}
+                        {label}
                       </Button>
                     )
                   })}
