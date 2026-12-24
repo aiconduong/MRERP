@@ -63,8 +63,6 @@ async function actorOf(ctx: Ctx) {
   return me
 }
 
-/** The company group rings everyone at once, so only CEO and HR name all of it. */
-const may_ring_company = (ctx: Ctx, me: { rank: string }) => me.rank === 'ceo' || ctx.user.hasPerm(HR_CAPABILITY)
 
 const myTeams = async (me: string) => (await db().query<{ uuid: string }>(MY_TEAMS, [me])).rows.map(r => r.uuid)
 
@@ -107,7 +105,7 @@ const lastWord = (name: string) => name.trim().split(/\s+/).at(-1) ?? name
 const preview = (r: { body: string | null; recalled: boolean | null; files: number | null; image: boolean | null; sticker: string | null; hidden: boolean | null }) =>
   r.recalled ? 'Tin nhắn đã thu hồi' : r.hidden ? 'Bạn đã xóa một tin nhắn' : r.sticker ? 'Nhãn dán' : r.body ? r.body : r.files ? (r.image ? 'Ảnh' : 'Tệp đính kèm') : ''
 
-async function listFor(me: string, ring_company: boolean, only?: string) {
+async function listFor(me: string, only?: string) {
   const teams = await myTeams(me)
   if (!only) await follow_erp(me, teams)
   const rows = (await db().query<ListRow>(
@@ -133,7 +131,7 @@ async function listFor(me: string, ring_company: boolean, only?: string) {
      ORDER BY c.last_message_id DESC, c.created_at DESC`, [me, teams, only ?? null])).rows
   return rows.map(r => ({
     // ADR-0201. edit: name, picture. style: colour, wallpaper, font. invite: bring people in. manage: take people out, managers, disband.
-    role: r.kind === 'group' ? r.role : 'member', can_manage: r.kind === 'group' && r.role === 'owner', can_edit: may_edit(r), can_style: r.kind !== 'company', can_invite: r.kind === 'group', can_nick: may_nick(r), can_leave: r.kind === 'group', can_tag_all: r.kind === 'company' ? ring_company : r.kind !== 'direct',
+    role: r.kind === 'group' ? r.role : 'member', can_manage: r.kind === 'group' && r.role === 'owner', can_edit: may_edit(r), can_style: r.kind !== 'company', can_invite: r.kind === 'group', can_nick: may_nick(r), can_leave: r.kind === 'group', can_tag_all: r.kind !== 'direct',
     logo: r.logo_key ? `${PREFIX}conversations/${r.uuid}/logo/?v=${r.logo_key.slice(-12, -4)}` : '', color: r.color, wallpaper: r.wallpaper, font: r.font,
     id: r.uuid, kind: r.kind,
     name: r.kind === 'direct' ? r.peer_nick || (r.peer_name ?? '') : r.name || (r.team_name ?? ''), team_name: r.kind === 'team' ? r.team_name ?? '' : '',
@@ -148,7 +146,7 @@ const may_edit = (c: { kind: Kind4 }) => c.kind === 'group' || c.kind === 'team'
 /** Nicknames: a private chat and a self-made group, by anyone in it, for anyone in it. */
 const may_nick = (c: { kind: Kind4 }) => c.kind === 'direct' || c.kind === 'group'
 
-async function conversations(ctx: Ctx) { const me = await actorOf(ctx); return listFor(me.uuid, may_ring_company(ctx, me)) }
+async function conversations(ctx: Ctx) { const me = await actorOf(ctx); return listFor(me.uuid) }
 
 // ---------------------------------------------------------------- messages
 interface MessageRow { id: string; sender_id: string; sender_code: string; sender_name: string; sender_nick: string | null; body: string; created_at: string; recalled_at: string | null; reply_to_id: string | null; reply_name: string | null; reply_sender_id: string | null; reply_body: string | null; reply_recalled: boolean | null; sticker: string; forwarded: boolean; reply_sticker: string | null; system: boolean; tag_all: boolean }
@@ -257,11 +255,10 @@ async function create_message(c: Access, me: { uuid: string; display_name: strin
 const forget = async (files: StoredFile[]) => { for (const f of files) await delete_stored_file(f.storage_key).catch(() => undefined) }
 
 /** The people a text names: each must read this conversation now, and only those whose "@Tên" is still in the text count. */
-async function mentioned(c: Access, me: string, ring_company: boolean, raw: unknown, text: string): Promise<{ ids: string[]; all: boolean }> {
+async function mentioned(c: Access, me: string, raw: unknown, text: string): Promise<{ ids: string[]; all: boolean }> {
   const given = [...new Set((Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : raw === undefined || raw === null ? [] : [raw]).filter(x => x !== ''))]
   const codes = given.filter(x => x !== TAG_ALL), asked = codes.length < given.length
   if (asked && c.kind === 'direct') throw bad('Tin riêng không có "Tất cả" để nhắc.')
-  if (asked && c.kind === 'company' && !ring_company) throw permissionDenied('Ở nhóm Toàn công ty chỉ CEO và HR nhắc được tất cả.')
   const all = asked && text.includes(`@${TAG_ALL_NAME}`)
   if (!codes.length) return { ids: [], all }
   if (codes.some(x => typeof x !== 'string') || codes.length > MAX_MENTIONS) throw bad(`Mỗi tin nhắc tên tối đa ${MAX_MENTIONS} người.`)
@@ -283,7 +280,7 @@ async function send(ctx: Ctx) {
   const reply = d.reply_to === undefined || d.reply_to === null || d.reply_to === '' ? null : String(d.reply_to)
   if (reply !== null && (!/^\d{1,15}$/.test(reply) || !(await db().query('SELECT 1 FROM chat_domain_message WHERE id = $1 AND conversation_id = $2 AND NOT system', [reply, c.uuid])).rows.length)) throw bad('Tin được trả lời không thuộc cuộc trò chuyện này.')
   await writable(c, me.uuid)
-  const named = await mentioned(c, me.uuid, may_ring_company(ctx, me), d.mentions, text)
+  const named = await mentioned(c, me.uuid, d.mentions, text)
   const stored: StoredFile[] = []
   try {
     for (const f of uploads) stored.push(await save_upload(f, 'chat', { max_file_size: MAX_FILE_SIZE, any_type: true }))
@@ -381,7 +378,7 @@ async function mute(ctx: Ctx) {
   const me = await actorOf(ctx), c = await accessOf(ctx.params.conversation, me.uuid)
   if (typeof ctx.data?.muted !== 'boolean') throw bad('Thiếu lựa chọn tắt thông báo.')
   await db().query('UPDATE chat_domain_member SET muted = $3 WHERE conversation_id = $1 AND employee_id = $2', [c.uuid, me.uuid, ctx.data.muted])
-  return (await listFor(me.uuid, may_ring_company(ctx, me), c.uuid))[0]
+  return (await listFor(me.uuid, c.uuid))[0]
 }
 
 async function members(ctx: Ctx) {
@@ -417,7 +414,7 @@ async function open(ctx: Ctx) {
       await db().query('UPDATE chat_domain_member SET hidden_id = -1 WHERE conversation_id = $1 AND employee_id = $2', [uuid, me.uuid]) // asked for by name: back in the list
       return uuid
     })
-    return (await listFor(me.uuid, may_ring_company(ctx, me), id))[0]
+    return (await listFor(me.uuid, id))[0]
   }
   const name = typeof d.name === 'string' ? d.name.trim() : ''
   if (!name) throw bad('Nhóm cần có tên.')
@@ -427,7 +424,7 @@ async function open(ctx: Ctx) {
     await db().query(`INSERT INTO chat_domain_conversation (uuid, kind, name, created_by_id, created_at, updated_at) VALUES ($1, 'group', $2, $3, $4, $4)`, [id, name, me.uuid, t])
     await db().query(`INSERT INTO chat_domain_member (conversation_id, employee_id, role, joined_at) SELECT $1, x, CASE WHEN x = $3 THEN 'owner' ELSE 'member' END, $4 FROM unnest($2::uuid[]) x`, [id, [me.uuid, ...found], me.uuid, t])
   })
-  return (await listFor(me.uuid, may_ring_company(ctx, me), id))[0]
+  return (await listFor(me.uuid, id))[0]
 }
 
 // ---------------------------------------------------------------- group settings (ADR-0199)
@@ -476,7 +473,7 @@ async function settings_(ctx: Ctx) {
   } catch (e) { if (stored) await delete_stored_file(stored.storage_key).catch(() => undefined); throw e }
   if ((stored || drop) && c.logo_key) await delete_stored_file(c.logo_key).catch(e => console.error('chat logo not deleted', c.logo_key, e))
   if (told.length) await note({ ...c, name: name ?? c.name }, me, told.join(', '), told.length === 1 && Object.keys(look).length > 0) // new looks alone ring nobody
-  return (await listFor(me.uuid, may_ring_company(ctx, me), c.uuid))[0]
+  return (await listFor(me.uuid, c.uuid))[0]
 }
 
 async function logo(ctx: Ctx) {

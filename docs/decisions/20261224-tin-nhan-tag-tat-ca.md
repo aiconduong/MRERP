@@ -13,9 +13,9 @@ Mọi nhóm trong Tin nhắn có `@Tất cả` (gõ `@all` cũng được); cả
 
 ## Decision
 
-1. Gõ `@` trong nhóm: dòng "Tất cả" đứng đầu danh sách. Gõ thẳng `@all` rồi gửi cũng tính, tin hiện là `@Tất cả`.
+1. Gõ `@` trong nhóm: dòng "Tất cả" đứng đầu danh sách. Gõ thẳng `@all` hoặc `@tất cả` (hoa thường đều được) rồi gửi cũng tính, tin hiện là `@Tất cả`.
 2. Có ở nhóm tự lập, nhóm Team và nhóm Toàn công ty. Tin riêng hai người không có.
-3. Ai trong nhóm tự lập và nhóm Team cũng dùng được. Ở nhóm Toàn công ty chỉ CEO và HR; máy chủ chặn, không chỉ ẩn nút.
+3. Ai trong nhóm cũng dùng được, kể cả nhóm Toàn công ty (người dùng đổi ngày 24/12/2026: "mở cho mọi người"; trước đó chỉ CEO và HR).
 4. Mỗi tin `@Tất cả` là một thông báo "… đã nhắc cả nhóm" trên chuông và điện thoại, thay cho thông báo tin mới thường. Người đã tắt thông báo nhóm thì không nhận, nhưng vẫn thấy dấu @ trong danh sách. Nhắc đích danh vẫn tới người đã tắt thông báo, như ADR-0199.
 5. Thu hồi tin thì hết nhắc. Chuyển tiếp chỉ mang chữ đi, không nhắc cả nhóm nơi nhận.
 

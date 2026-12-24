@@ -302,6 +302,8 @@ test('naming everyone: "Tất cả" first in a group, "@all" typed means the sam
   await expect(log.locator('b', { hasText: '@Tất cả' })).toHaveCount(1); expect(server.convs[0].msgs.at(-1)).toMatchObject({ text: '@Tất cả họp 14h', tags: ['*'] })
   await box.pressSequentially('nhớ nhé @all. gửi a@all.vn'); await box.press('Enter')
   await expect(log.locator('b', { hasText: '@Tất cả' })).toHaveCount(2); expect(server.convs[0].msgs.at(-1)).toMatchObject({ text: 'nhớ nhé @Tất cả. gửi a@all.vn', tags: ['*'] })
+  await box.pressSequentially('@tất cả ơi'); await box.press('Enter') // typed by hand, any case (user 24/12/2026)
+  await expect(log.locator('b', { hasText: '@Tất cả' })).toHaveCount(3); expect(server.convs[0].msgs.at(-1)).toMatchObject({ text: '@Tất cả ơi', tags: ['*'] })
   await page.getByRole('complementary', { name: 'Cuộc trò chuyện' }).getByRole('button', { name: /^Demo Hai/ }).click()
   await box.pressSequentially('@'); await expect(list.getByRole('option').first()).toBeVisible(); await expect(list.getByText('Tất cả')).toHaveCount(0)
   await box.pressSequentially('all x'); await box.press('Enter'); await expect.poll(() => server.convs[1].msgs.at(-1)).toMatchObject({ text: '@all x' }); expect(server.convs[1].msgs.at(-1)!.tags ?? []).toEqual([])
