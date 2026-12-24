@@ -260,6 +260,7 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0186 — Quỹ có sổ thu chi, số còn lại được âm, người giữ xem quỹ và vị trí Sếp duyệt](0186-fund-ledger.md) — Accepted 23/12/2026.
 - [ADR-0195 — Loại yêu cầu mới, hạn mức và đường duyệt](0195-request-kinds-and-limits.md) — Accepted 24/12/2026 (đường duyệt theo loại và theo người tạo; đã chi / chưa chi; trình ký chọn một người duyệt).
 - [ADR-0196 — Nối yêu cầu với quỹ, khoản đã chi và Đề nghị tạm ứng](0196-fund-deduction-reimburse-advance.md) — Accepted 24/12/2026.
+- [ADR-0197 — Vai trò của quỹ, chỉ Sếp duyệt thay đổi quỹ, quỹ con không âm](0197-fund-roles-and-director-rights.md) — Accepted 24/12/2026 (thay một phần ADR-0169 và ADR-0186; số dư chỉ đổi bằng Chuyển hoặc Điều chỉnh có chứng từ).
 - [ADR-0171 — Tiền phạt đi muộn tự cộng vào Quỹ trà sữa](0171-late-fines-into-milk-tea-fund.md) — Accepted 19/12 (lần 1–2 không phạt, lần 3 là 80.000đ, mỗi lần sau gấp đôi tới lần 10; tự cộng ngày 1 tháng sau, chỉ vào Quỹ trà sữa; thêm sẵn Quỹ sinh nhật và Quỹ du lịch 0đ).
 - [ADR-0140 — Chuyển backend ERP và CRM sang Node.js](0140-backend-nodejs.md) — Accepted 05/12 (Node 22 + TypeScript, Fastify, Drizzle, BullMQ; giữ nguyên API; lên prod từng đợt sau khi so khớp; tạm dừng tính năng mới).
 - [ADR-0143 — Node.js chạy với dữ liệu bắt đầu lại](0143-node-fresh-data-start.md) — Accepted 07/12 (nguồn prod, giữ bảng; chép nhân sự, Team, cấu hình CRM; tải lại CRM tháng 12; còn lại bắt đầu trống; lên prod một lần).

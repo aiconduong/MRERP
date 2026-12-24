@@ -244,6 +244,8 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 
 **Cập nhật được duyệt 24/12/2026:** [ADR-0196](docs/decisions/0196-fund-deduction-reimburse-advance.md): Đề nghị tạm ứng, và yêu cầu tự ghi sổ thu chi quỹ: HCNS chọn quỹ ở bước chi (kể cả Đồ dùng hành chính), Sếp duyệt chọn quỹ cấp khi duyệt tạm ứng.
 
+**Cập nhật được duyệt 24/12/2026:** [ADR-0197](docs/decisions/0197-fund-roles-and-director-rights.md): chỉ Sếp duyệt tạo, sửa, xoá, chuyển và điều chỉnh quỹ (CEO, HCNS, Kế toán, Leader BackOffice chỉ xem); quỹ có vai trò gốc / nguyên liệu / hành chính; số dư chỉ đổi bằng Chuyển hoặc Điều chỉnh có chứng từ; quỹ con không được âm.
+
 **Cập nhật được duyệt 23/12/2026:** luồng làm việc mới cho ba người: nhánh task → test ở máy → `Staging` → dev.mrecom.vn → `main` → production. Production chỉ dựng từ `main` trên GitHub. Chi tiết ở [.claude/CLAUDE.md](.claude/CLAUDE.md).
 
 **Cập nhật được duyệt 23/12/2026:** [ADR-0187](docs/decisions/0187-computer-stays-signed-in-7-days.md): đăng nhập trên máy tính giữ 7 ngày kể từ lần dùng gần nhất (bỏ luật 8 giờ / 30 phút không dùng); đổi mật khẩu, khóa hoặc nghỉ việc thì hết ngay; điện thoại không đổi.
