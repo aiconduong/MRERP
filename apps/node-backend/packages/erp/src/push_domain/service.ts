@@ -15,9 +15,9 @@ const BY_KIND: Record<string, PushGroup> = {
   task: 'work', goal: 'work', calendar: 'work', report: 'work', performance: 'work',
   feed: 'feed', recognition: 'feed', reward: 'feed', document: 'docs',
 }
-/** null = always sent (account and security). A bill waiting to be paid is work to do, not a star given. */
-export const group_of = (n: { kind: string; target_type: string }): PushGroup | null =>
-  n.target_type === 'reward_redemption' ? 'requests' : n.target_type === 'feedback' ? 'work' : BY_KIND[n.kind] ?? null
+/** null = always sent (account and security, private messages, being named with "@" on Bảng tin or a wall). A bill waiting to be paid is work to do, not a star given. */
+export const group_of = (n: { kind: string; target_type: string; deduplication_key?: string | null }): PushGroup | null =>
+  n.deduplication_key?.startsWith('feed-mention:') ? null : n.target_type === 'reward_redemption' ? 'requests' : n.target_type === 'feedback' ? 'work' : BY_KIND[n.kind] ?? null
 
 // ---------------------------------------------------------------- the server's key
 const sealKey = () => createHash('sha256').update(settings().SECRET_KEY + ':push-key', 'utf8').digest()
@@ -49,7 +49,7 @@ export async function server_key(): Promise<ServerKey> {
 }
 
 // ---------------------------------------------------------------- sending
-interface Outgoing { uuid: string; kind: string; target_type: string; title: string; body: string; push_groups: string[] | null; device: string; endpoint: string; p256dh: string; auth: string }
+interface Outgoing { uuid: string; kind: string; target_type: string; deduplication_key: string | null; title: string; body: string; push_groups: string[] | null; device: string; endpoint: string; p256dh: string; auth: string }
 
 /** SQL: changes when the password changes, so a lost phone stops receiving as soon as the password is changed. */
 export const AUTH_MARK_SQL = "encode(sha256(convert_to(u.password, 'UTF8')), 'hex')"
@@ -86,7 +86,7 @@ export async function send_pending(): Promise<number> {
      RETURNING uuid`, [at, new Date(at.getTime() - 10 * 60_000)])).rows.map(r => r.uuid)
   if (!taken.length) return 0
   const rows = (await db.query<Outgoing>(
-    `SELECT n.uuid, n.kind, n.target_type, n.title, n.body, p.push_groups, d.uuid AS device, d.endpoint, d.p256dh, d.auth
+    `SELECT n.uuid, n.kind, n.target_type, n.deduplication_key, n.title, n.body, p.push_groups, d.uuid AS device, d.endpoint, d.p256dh, d.auth
      FROM dashboard_domain_notification n
      JOIN push_domain_device d ON d.employee_id = n.recipient_id AND d.created_at <= n.created_at
      JOIN people_domain_employee e ON e.uuid = n.recipient_id AND e.employment_status IN ('probation', 'official')
