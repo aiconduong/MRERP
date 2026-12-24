@@ -445,7 +445,7 @@ describe('chat_domain', () => {
     expect((await t.client.post(`${B}/conversations/${g.id}/messages/${n.id}/recall/`)).json.mentions).toEqual([])
   })
 
-  it('naming everyone with @Tất cả: every group, nobody who muted it, and the company group only by CEO and HR', async () => {
+  it('naming everyone with @Tất cả: every group, nobody who muted it, and the company group by anyone in it', async () => {
     await make('hr', 'HR001', { groups: ['People HR'] })
     const all = { mentions: ['*'] }, tagged = async (key: string) => (await bell(key)).filter(b => b.title.includes('đã nhắc')).map(b => b.title)
     await as('anna'); const g = await open(['STF02', 'STF03', 'PRB01'], 'Nhóm tất cả')
@@ -476,8 +476,9 @@ describe('chat_domain', () => {
     await as('anna'); const own = (await list()).find(c => c.kind === 'team'), count = (await tagged('chi')).length
     expect(own.can_tag_all).toBe(true); expect((await post(own.id)).status).toBe(200)
     expect((await tagged('binh')).at(-1)).toBe('anna đã nhắc cả nhóm · Team A'); expect((await tagged('chi')).length).toBe(count)
-    // the company group: refused for staff at the server, not only hidden
-    const co = (await list()).find(c => c.kind === 'company'); expect(co.can_tag_all).toBe(false); expect((await post(co.id)).status).toBe(403)
+    // the company group: anyone in it (user 24/12/2026), staff included
+    const co = (await list()).find(c => c.kind === 'company'); expect(co.can_tag_all).toBe(true); expect((await post(co.id)).status).toBe(200)
+    expect((await tagged('chi')).at(-1)).toBe('anna đã nhắc cả nhóm · Toàn công ty')
     expect((await t.client.post(`${B}/conversations/${co.id}/mute/`, { muted: false })).status).toBe(200)
     for (const who of ['hr', 'ceo']) { await as(who); expect((await row(co.id)).can_tag_all).toBe(true); expect((await post(co.id)).status, who).toBe(200); expect((await tagged('chi')).at(-1)).toBe(`${who} đã nhắc cả nhóm · Toàn công ty`) }
     expect(await tagged('admin')).toEqual([]); expect(await tagged('paused')).toEqual([])

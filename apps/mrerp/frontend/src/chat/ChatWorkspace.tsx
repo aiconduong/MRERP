@@ -59,7 +59,7 @@ function Floating({ anchor, onClose, label, className, children }: { anchor: HTM
   return <div ref={box} role="menu" aria-label={label} className={cx(popover, 'fixed! z-[105]!', className)} style={at ? at : { left: 0, top: 0, visibility: 'hidden' }}>{children}</div>
 }
 
-const ALL_TYPED = /(^|[\s(])@all(?![\p{L}\p{N}_])/giu
+const ALL_TYPED = /(^|[\s(])@(?:all|tất cả)(?![\p{L}\p{N}_])/giu
 
 /** The text, with the people it names standing out (me the most). */
 function Named({ m }: { m: ChatMessage }) {
