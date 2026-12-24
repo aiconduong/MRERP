@@ -83,6 +83,14 @@ export const WallView = defineView({
          WHERE employee_id = $1 AND created_at >= $2 AND entry_type IN ('grant', 'adjustment', 'gift')`,
         [person.uuid, `${today.slice(0, 4)}-01-01T00:00:00+07:00`])).rows[0].stars ?? 0))
       : null
+    // Stars colleagues gave this person this year, with who gave them and the note that came along (ADR-0197).
+    const star_gifts = ctx.user.hasPerm(VIEW_REWARDS)
+      ? (await db.query<{ uuid: string; from_uuid: string; from_name: string; from_code: string; amount: number; message: string; created_at: string }>(
+        `SELECT g.uuid, s.uuid AS from_uuid, COALESCE(NULLIF(s.display_name, ''), s.employee_code) AS from_name, s.employee_code AS from_code, g.amount, g.message, g.created_at
+         FROM rewards_domain_stargift g JOIN people_domain_employee s ON s.uuid = g.sender_id
+         WHERE g.recipient_id = $1 AND g.created_at >= $2 ORDER BY g.created_at DESC LIMIT 500`,
+        [person.uuid, `${today.slice(0, 4)}-01-01T00:00:00+07:00`])).rows.map(g => ({ ...g, amount: Number(g.amount), created_at: new Date(g.created_at).toISOString() }))
+      : null
     const teammates = person.team_id
       ? (await db.query<{ uuid: string; employee_code: string; display_name: string; job_title: string }>(
         `SELECT e.uuid, e.employee_code, e.display_name, ${title_sql()} AS job_title FROM people_domain_employee e
@@ -92,7 +100,7 @@ export const WallView = defineView({
     return {
       person: {
         uuid: person.uuid, employee_code: person.employee_code, display_name: person.display_name || person.employee_code,
-        job_title: person.job_title || '', team_name: person.team_name ?? null, joined_on: person.joined_on, stars, working,
+        job_title: person.job_title || '', team_name: person.team_name ?? null, stars, working,
         birthday: person.date_of_birth ? { day: Number(person.date_of_birth.slice(8, 10)), month: Number(person.date_of_birth.slice(5, 7)) } : null,
       },
       is_me,
@@ -101,9 +109,11 @@ export const WallView = defineView({
       counts: {
         wall: await count_posts(q, `p.wall_owner_id = $${n}`, [person.uuid]),
         own: await count_posts(q, `p.author_id = $${n} AND p.wall_owner_id IS NULL`, [person.uuid]),
+        notes: await count_posts(q, `p.wall_owner_id = $${n} AND p.author_id <> $${n}`, [person.uuid]),
         wishes: await count_posts(q, `p.wall_owner_id = $${n} AND p.author_id <> $${n} AND p.created_at >= $${n + 1}`, [person.uuid, `${today}T00:00:00+07:00`]),
       },
       teammates: teammates.map(item => ({ uuid: item.uuid, employee_code: item.employee_code, display_name: item.display_name || item.employee_code, job_title: item.job_title || '' })),
+      star_gifts,
     }
   },
 })

@@ -309,15 +309,15 @@ export type FeedPost = {
 
 // ADR-0195: a person's wall. Only what every working employee may see: no phone, e-mail or bank details.
 export type Wall = {
-  person: { uuid: string; employee_code: string; display_name: string; job_title: string; team_name: string | null; joined_on: string | null; /** received this year; null when the viewer may not see rewards */ stars: number | null; working: boolean; birthday: { day: number; month: number } | null }
+  person: { uuid: string; employee_code: string; display_name: string; job_title: string; team_name: string | null; /** received this year; null when the viewer may not see rewards */ stars: number | null; working: boolean; birthday: { day: number; month: number } | null }
   is_me: boolean
   can_write: boolean
   can_message: boolean
-  /** wall: written on this wall by anyone; own: the person's Bảng tin posts this viewer may see; wishes: written by others today (birthday). */
-  counts: { wall: number; own: number; wishes: number }
+  /** wall: written on this wall by anyone; own: the person's Bảng tin posts this viewer may see; notes: written on this wall by others; wishes: written by others today (birthday). */
+  counts: { wall: number; own: number; notes: number; wishes: number }
   teammates: { uuid: string; employee_code: string; display_name: string; job_title: string }[]
-  /** stars this person was given this year, newest first; absent when the viewer may not see rewards */
-  star_gifts?: { uuid: string; from_uuid: string; from_name: string; from_code: string; amount: number; message: string; created_at: string }[]
+  /** stars colleagues gave this person this year, newest first; null when the viewer may not see rewards */
+  star_gifts: { uuid: string; from_uuid: string; from_name: string; from_code: string; amount: number; message: string; created_at: string }[] | null
 }
 
 // User 03/12/2026 (ADR-0131): Bảng tin side column. Birthdays carry day/month only.

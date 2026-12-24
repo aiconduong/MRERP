@@ -37,8 +37,9 @@ async function open(page: Page) {
     }
     const wall = /feed\/walls\/([^/]+)\/$/.exec(path)
     if (wall) { const o = by(decodeURIComponent(wall[1])), me = o.uuid === uid(1)
-      return json({ person: { uuid: o.uuid, employee_code: o.code, display_name: o.name, job_title: o.title, team_name: o.team, joined_on: '2025-06-02', stars: 12, working: true, birthday: { day: o.day, month: o.month } }, is_me: me, can_write: true, can_message: !me,
-        counts: { wall: posts.filter(p => p.wall === o.uuid).length, own: posts.filter(p => p.author === o.uuid && !p.wall).length, wishes: posts.filter(p => p.wall === o.uuid && p.author !== o.uuid).length },
+      return json({ person: { uuid: o.uuid, employee_code: o.code, display_name: o.name, job_title: o.title, team_name: o.team, stars: o.uuid === uid(2) ? 12 : 0, working: true, birthday: { day: o.day, month: o.month } }, is_me: me, can_write: true, can_message: !me,
+        counts: { wall: posts.filter(p => p.wall === o.uuid).length, own: posts.filter(p => p.author === o.uuid && !p.wall).length, notes: posts.filter(p => p.wall === o.uuid && p.author !== o.uuid).length, wishes: posts.filter(p => p.wall === o.uuid && p.author !== o.uuid).length },
+        star_gifts: o.uuid === uid(2) ? [{ uuid: uid(800), from_uuid: uid(1), from_name: 'Demo Một', from_code: 'DEMO001', amount: 5, message: 'Làm rất chắc tay', created_at: new Date().toISOString() }] : [],
         teammates: people.filter(p => p !== o).map(p => ({ uuid: p.uuid, employee_code: p.code, display_name: p.name, job_title: p.title })) }) }
     if (path.endsWith('/feed/highlights/')) return json({ birthdays: [{ employee_uuid: uid(2), display_name: 'Demo Hai', team_name: 'Demo', job_title: 'Ads Google', day: people[1].day, month: people[1].month, is_today: true }], newcomers: [] })
     if (path.endsWith('/feed/audience-options/')) return json({ employees: [], teams: [] })
@@ -65,10 +66,6 @@ test('lời chúc sinh nhật lên trang của người đó, không lên Bảng
   await page.getByRole('button', { name: 'Đăng', exact: true }).click()
   await expect(page.getByRole('article', { name: 'Bài của Demo Một' })).toContainText('Chúc mừng sinh nhật Demo Hai')
   expect(server.sent).toEqual([{ wall: uid(2), content: 'Chúc mừng sinh nhật Demo Hai! 🎂' }])
-  // Tabs: what others wrote, and the owner's own Bảng tin posts.
-  await page.getByRole('tab', { name: 'Bài viết' }).click()
-  await expect(page.getByRole('article')).toHaveCount(1)
-  await expect(page.getByText('Bài Bảng tin của Hai')).toBeVisible()
   await page.getByRole('button', { name: 'Quay lại' }).click()
   await expect(page.getByRole('heading', { name: 'Bảng tin', level: 1 })).toBeVisible()
   await expect(page.getByText('Chúc mừng sinh nhật Demo Hai! 🎂')).toHaveCount(0)
@@ -106,6 +103,33 @@ test('điện thoại: trang cá nhân không tràn ngang', async ({ page }) => 
   await open(page)
   await page.getByRole('button', { name: 'Trang của Demo Hai' }).first().click()
   await expect(page.getByRole('heading', { name: 'Demo Hai', level: 1 })).toBeVisible()
-  for (const tab of ['Tất cả', 'Lời nhắn', 'Bài viết', 'Ảnh']) await expect(page.getByRole('tab', { name: tab })).toBeVisible()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  for (const tab of ['Dòng thời gian', 'Lưu bút', 'Sao', 'Ảnh']) {
+    await page.getByRole('tab', { name: tab }).click()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  }
+})
+
+test('bốn tab khác nhau: Lưu bút chỉ có bài người khác viết, Sao có người tặng và lời nhắn', async ({ page }) => {
+  await open(page)
+  await page.getByRole('button', { name: 'Tài khoản của Demo Một' }).click()
+  await page.getByRole('menuitem', { name: 'Trang cá nhân' }).click()
+  await expect(page.getByRole('heading', { name: 'Demo Một', level: 1 })).toBeVisible()
+  await expect(page.getByText(/Vào công ty|Sinh nhật \d/)).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Lưu bút' }).click()
+  await expect(page.getByRole('article')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Mở lưu bút của Demo Hai' }).click() // a note leads to its post
+  await expect(page.getByRole('article', { name: 'Bài của Demo Hai' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Sao' }).click()
+  await expect(page.getByText('Năm nay bạn chưa nhận sao nào')).toBeVisible()
+  await page.getByRole('tab', { name: 'Ảnh' }).click()
+  await expect(page.getByText('Chưa có ảnh nào', { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Demo Hai Ads Google' }).click()
+  await expect(page.getByRole('heading', { name: 'Demo Hai', level: 1 })).toBeVisible()
+  await page.getByRole('tab', { name: 'Sao' }).click()
+  await expect(page.getByText('Làm rất chắc tay')).toBeVisible()
+  await expect(page.getByText('Trong đó 7 sao do quản lý cấp')).toBeVisible()
+  await page.getByRole('tab', { name: 'Lưu bút' }).click()
+  await page.getByRole('button', { name: 'Viết lưu bút', exact: true }).click()
+  await expect(page.getByLabel('Nội dung')).toBeFocused()
 })

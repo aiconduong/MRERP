@@ -38,7 +38,7 @@ export function WallWorkspace({ session, who, greet = '', onOpenWall, onBack, on
 
   const load = useCallback(async (page = 1) => {
     const result = await api.feedPosts(page, '', who)
-    setPosts((current) => page === 1 ? result.results : [...current, ...result.results])
+    setPosts((current) => page === 1 ? result.results : [...current, ...result.results.filter((post) => !current.some((had) => had.uuid === post.uuid))])
     setNext(result.next ? page + 1 : null)
   }, [who])
   const refresh = useCallback(async () => {
@@ -54,6 +54,9 @@ export function WallWorkspace({ session, who, greet = '', onOpenWall, onBack, on
     api.feedAudience().then((value) => { if (alive) setOptions(value) }).catch(() => undefined)
     return () => { alive = false }
   }, [who])
+  // Lưu bút and Ảnh pick from the loaded posts: keep loading until there is a screenful or nothing is left.
+  const picked = !wall || (show !== 'notes' && show !== 'photos') ? Infinity : show === 'notes' ? posts.filter((post) => post.wall_owner && post.author !== wall.person.uuid).length : posts.flatMap((post) => post.attachments.filter(isPhoto)).length
+  useEffect(() => { if (next && picked < 12) load(next).catch(() => setError('Không tải thêm được bài.')) }, [load, next, picked])
   const focusComposer = () => window.setTimeout(() => { const box = composerText.current; if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length) } }, 0)
   useEffect(() => { if (greet && wall?.can_write) focusComposer() }, [greet, wall?.can_write])
   useEffect(() => {
@@ -84,11 +87,11 @@ export function WallWorkspace({ session, who, greet = '', onOpenWall, onBack, on
   const tooBig = files.some((file) => file.size > 10 * 1024 * 1024)
   const valid = (content.trim() || files.length) && files.length <= 5 && !tooBig
   const notes = posts.filter((post) => post.wall_owner && post.author !== p.uuid)
-  const gifts = wall.star_gifts ?? [], year = now.getFullYear()
+  const gifts = wall.star_gifts ?? [], year = now.getFullYear(), granted = (p.stars ?? 0) - gifts.reduce((sum, g) => sum + g.amount, 0)
   const months = Array.from({ length: 12 }, (_, m) => gifts.filter((g) => new Date(g.created_at).getMonth() === m).reduce((sum, g) => sum + g.amount, 0)), peak = Math.max(1, ...months)
   const givers = Object.values(gifts.reduce<Record<string, { uuid: string; name: string; code: string; total: number }>>((all, g) => { (all[g.from_uuid] ??= { uuid: g.from_uuid, name: g.from_name, code: g.from_code, total: 0 }).total += g.amount; return all }, {})).sort((a, b) => b.total - a.total).slice(0, 3)
   const photos = posts.flatMap((post) => post.attachments.filter(isPhoto).map((file): { post: FeedPost; file: FeedAttachment } => ({ post, file })))
-  const tabs = [['', 'Dòng thời gian', 'feed', null], ['notes', 'Lưu bút', 'note', notes.length], ...(p.stars === null ? [] : [['stars', 'Sao', 'star', p.stars] as const]), ['photos', 'Ảnh', 'zoom', photos.length]] as const
+  const tabs = [['', 'Dòng thời gian', 'feed', null], ['notes', 'Lưu bút', 'note', wall.counts.notes], ...(p.stars === null ? [] : [['stars', 'Sao', 'star', p.stars] as const]), ['photos', 'Ảnh', 'zoom', next ? null : photos.length]] as const
   const stat = (count: number, label: string, to: Show) => <button type="button" onClick={() => setShow(to)} className="group cursor-pointer rounded-sm! text-left text-sm text-ink-3"><b className="font-bold text-ink tabular-nums">{count.toLocaleString('vi-VN')}</b> <span className="group-hover:underline">{label}</span></button>
   const write = (text = '') => { setShow(''); if (text && !content) setContent(text); focusComposer() }
   const blank = (icon: 'note' | 'star' | 'zoom', title: string, text: string, action?: { label: string; run: () => void }) => <div className="grid justify-items-center gap-1.5 px-6 py-12 text-center" role="tabpanel">
@@ -128,13 +131,13 @@ export function WallWorkspace({ session, who, greet = '', onOpenWall, onBack, on
           <p className="mt-2.5 text-[15px] text-ink">{[p.job_title, p.team_name && `Team ${p.team_name}`].filter(Boolean).join(' · ') || 'Chưa có vị trí'}</p>
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1">
             {stat(wall.counts.own + wall.counts.wall, 'bài viết', '')}
-            {stat(notes.length, 'lưu bút', 'notes')}
+            {stat(wall.counts.notes, 'lưu bút', 'notes')}
             {p.stars !== null && stat(p.stars, 'sao năm nay', 'stars')}
           </div>
         </div>
         <div role="tablist" aria-label="Lọc bài trên trang" className="flex border-b border-line">
-          {tabs.map(([value, label, icon, count]) => <button key={value} type="button" role="tab" aria-selected={show === value} onClick={() => setShow(value)} className={cx('relative flex h-[52px] min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-none! px-2 text-[14.5px] transition-colors hover:bg-surface-2 max-[420px]:text-[13.5px]', show === value ? 'font-bold text-ink' : 'font-medium text-ink-3')}>
-            <span className="grid max-[520px]:hidden"><AppIcon name={icon} size={16}/></span><span className="truncate">{label}</span>{!!count && <span className="text-[12.5px] font-medium text-ink-3 tabular-nums">{count.toLocaleString('vi-VN')}</span>}{show === value && <span className="absolute bottom-0 left-1/2 h-[3px] w-14 -translate-x-1/2 rounded-full bg-primary" aria-hidden="true"/>}
+          {tabs.map(([value, label, icon, count]) => <button key={value} type="button" role="tab" aria-selected={show === value} onClick={() => setShow(value)} className={cx('relative flex h-[52px] min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-none! px-2 text-[14.5px] max-[520px]:flex-auto max-[520px]:px-1 transition-colors hover:bg-surface-2 max-[420px]:text-[13.5px]', show === value ? 'font-bold text-ink' : 'font-medium text-ink-3')}>
+            <span className="grid max-[520px]:hidden"><AppIcon name={icon} size={16}/></span><span className="truncate">{label}</span>{!!count && <span className="text-[12.5px] font-medium text-ink-3 tabular-nums max-[520px]:hidden">{count.toLocaleString('vi-VN')}</span>}{show === value && <span className="absolute bottom-0 left-1/2 h-[3px] w-14 -translate-x-1/2 rounded-full bg-primary" aria-hidden="true"/>}
           </button>)}
         </div>
       </header>
@@ -163,7 +166,7 @@ export function WallWorkspace({ session, who, greet = '', onOpenWall, onBack, on
       </section>}
 
       {error && <div className="border-b border-line p-4"><Notice>{error}</Notice></div>}
-      {loading ? <div className="grid gap-3.5 p-4" role="status"><span className="sr-only">Đang tải…</span><PostSkeleton/><PostSkeleton/></div>
+      {loading || (next && picked === 0) ? <div className="grid gap-3.5 p-4" role="status"><span className="sr-only">Đang tải…</span><PostSkeleton/><PostSkeleton/></div>
         : show === 'photos' ? (photos.length === 0 ? blank('zoom', 'Chưa có ảnh nào', wall.is_me ? 'Ảnh bạn đăng và ảnh mọi người gửi lên trang sẽ nằm ở đây.' : `Ảnh ${first} đăng và ảnh mọi người gửi lên trang sẽ nằm ở đây.`, wall.can_write ? { label: 'Đăng ảnh', run: () => { setShow(''); window.setTimeout(() => fileInput.current?.click(), 0) } } : undefined)
           : <div className="grid grid-cols-3 gap-0.5" role="tabpanel">{photos.map(({ post, file }) => <button key={file.uuid} type="button" className="wl-tile relative aspect-square cursor-pointer overflow-hidden rounded-none! bg-surface-2 p-0" aria-label={`Mở bài có ảnh ${file.original_name}`} onClick={() => openPost(post.uuid)}>
             <img src={file.download_url} alt="" loading="lazy" decoding="async" className="size-full object-cover"/>
@@ -178,13 +181,14 @@ export function WallWorkspace({ session, who, greet = '', onOpenWall, onBack, on
               <span className="flex items-center gap-2 pt-0.5"><Avatar name={initials(post.author_name)} seed={post.author_code} size={26}/><span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{post.author_name}</span><span className="shrink-0 text-[12.5px] text-ink-3 tabular-nums">{day(post.created_at)}</span></span>
             </button> })}
           </div>)
-        : show === 'stars' ? (gifts.length === 0 ? blank('star', wall.is_me ? 'Năm nay bạn chưa nhận sao nào' : `${first} chưa nhận sao nào năm nay`, 'Sao là lời ghi nhận đồng nghiệp tặng nhau. Mỗi sao kèm một lời nhắn.', onGiveStars && !wall.is_me && p.working ? { label: `Tặng sao cho ${first}`, run: onGiveStars } : undefined)
+        : show === 'stars' ? (gifts.length === 0 && !p.stars ? blank('star', wall.is_me ? 'Năm nay bạn chưa nhận sao nào' : `${first} chưa nhận sao nào năm nay`, 'Sao là lời ghi nhận đồng nghiệp tặng nhau. Mỗi sao kèm một lời nhắn.', onGiveStars && !wall.is_me && p.working ? { label: `Tặng sao cho ${first}`, run: onGiveStars } : undefined)
           : <div role="tabpanel">
             <div className="grid grid-cols-[auto_minmax(0,1fr)] items-end gap-x-6 gap-y-4 border-b border-line px-5 py-5 max-[520px]:grid-cols-1 max-[520px]:px-4">
               <div><p className="flex items-baseline gap-2"><b className="text-[40px] leading-none font-bold tracking-[-0.03em] text-ink tabular-nums">{(p.stars ?? 0).toLocaleString('vi-VN')}</b><span className="text-[14px] text-ink-3">sao trong năm {year}</span></p>
+                {granted > 0 && <p className="mt-2 text-[13px] text-ink-3">Trong đó {granted.toLocaleString('vi-VN')} sao do quản lý cấp</p>}
                 {givers.length > 0 && <p className="mt-3 flex items-center gap-2 text-[13px] text-ink-3"><span className="flex -space-x-1">{givers.map((g) => <span key={g.uuid} className="rounded-full ring-2 ring-surface"><Avatar name={initials(g.name)} seed={g.code} size={26}/></span>)}</span>Tặng nhiều nhất: {givers[0].name.split(' ').at(-1)}{givers.length > 1 && ` và ${givers.length - 1} người nữa`}</p>}
                 {onGiveStars && !wall.is_me && p.working && <Button size="sm" icon="star" className="mt-3 rounded-full! px-3.5 font-semibold" onClick={onGiveStars}>Tặng sao cho {first}</Button>}</div>
-              <div className="wl-bars" role="img" aria-label={`Sao nhận theo tháng trong năm ${year}`}>{months.map((value, m) => <span key={m} className={cx(m === now.getMonth() && 'is-now')} title={`Tháng ${m + 1}: ${value} sao`}><i style={{ height: `${Math.max(value ? 8 : 0, Math.round(value / peak * 100))}%` }}/><small>{m + 1}</small></span>)}</div>
+              <div className="wl-bars" role="img" aria-label={`Sao đồng nghiệp tặng theo tháng trong năm ${year}`}>{months.map((value, m) => <span key={m} className={cx(m === now.getMonth() && 'is-now')} title={`Tháng ${m + 1}: ${value} sao`}><i style={{ height: `${Math.max(value ? 8 : 0, Math.round(value / peak * 100))}%` }}/><small>{m + 1}</small></span>)}</div>
             </div>
             <ul>{gifts.map((g) => <li key={g.uuid} className="flex gap-3 border-b border-line px-5 py-3.5 last:border-b-0 max-[520px]:px-4">
               <button type="button" className="shrink-0 cursor-pointer self-start rounded-full!" aria-label={`Mở trang của ${g.from_name}`} onClick={() => onOpenWall(g.from_uuid)}><Avatar name={initials(g.from_name)} seed={g.from_code} size={40}/></button>
@@ -196,8 +200,8 @@ export function WallWorkspace({ session, who, greet = '', onOpenWall, onBack, on
         : posts.length === 0 ? <EmptyState icon="feed" title={wall.is_me ? 'Trang của bạn chưa có bài nào' : `Trang của ${first} chưa có bài nào`} description={wall.can_write && !wall.is_me ? 'Hãy là người đầu tiên viết lên trang.' : undefined}/>
         : <div className="wl-stream" role="tabpanel">
           {posts.map((post) => <div key={post.uuid} id={`wl-${post.uuid}`} className={cx(flash === post.uuid && 'wl-flash')}><PostCard post={post} options={options} me={me} meUuid={session.employee_uuid} onRefresh={refresh} onOpenWall={onOpenWall} onWall={p.uuid}/></div>)}
-          {next && <div className="grid place-items-center border-t border-line py-3"><Button variant="ghost" className="rounded-full! px-5 text-primary!" onClick={() => void load(next).catch(() => setError('Không tải thêm được bài.'))}>Xem thêm bài</Button></div>}
         </div>}
+      {!loading && next && picked > 0 && show !== 'stars' && <div className="grid place-items-center border-t border-line py-3"><Button variant="ghost" className="rounded-full! px-5 text-primary!" onClick={() => void load(next).catch(() => setError('Không tải thêm được bài.'))}>Xem thêm</Button></div>}
     </div>
 
     <aside className={cx('wl-rail sticky grid min-w-0 max-[1100px]:hidden', surface)} aria-label={`Thêm về ${p.display_name}`}>
