@@ -1,9 +1,9 @@
-import { Children, Fragment, forwardRef, isValidElement, useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { Children, Fragment, forwardRef, isValidElement, useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AppIcon } from '../components/AppIcon'
 import { cx } from './tw'
 import { useAvatarPhoto } from './avatarPhotos'
-import { Dropdown, type DropdownOption } from './select'
+import { Dropdown, type DropdownEntry } from './select'
 
 /**
  * One kit for every rewritten screen (local Dreams + Tailwind branch). Depth, ink and lines come from the semantic
@@ -128,13 +128,17 @@ export const SearchField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTML
   </label>
 })
 
-function selectOptions(children: ReactNode): DropdownOption<string>[] {
-  return Children.toArray(children).flatMap<DropdownOption<string>>(child => {
-    if (!isValidElement<{ children?: ReactNode; value?: string | number; disabled?: boolean }>(child)) return []
-    if (child.type === Fragment) return selectOptions(child.props.children)
+function selectOptions(children: ReactNode, disabled = false): DropdownEntry<string>[] {
+  return Children.toArray(children).flatMap<DropdownEntry<string>>(child => {
+    if (!isValidElement<{ children?: ReactNode; value?: string | number; disabled?: boolean; label?: string }>(child)) return []
+    if (child.type === Fragment) return selectOptions(child.props.children, disabled)
+    if (child.type === 'optgroup') {
+      const entries = selectOptions(child.props.children, disabled || child.props.disabled)
+      return [{ label: child.props.label ?? '', options: entries.flatMap(entry => 'options' in entry ? entry.options : [entry]) }]
+    }
     if (child.type !== 'option') return []
     const label = Children.toArray(child.props.children).join('').replace(/\s+/g, ' ').trim()
-    return [[String(child.props.value ?? label), label, child.props.disabled]]
+    return [[String(child.props.value ?? label), label, disabled || child.props.disabled]]
   })
 }
 
@@ -143,15 +147,18 @@ export function Select({ value, onChange, children, ...rest }: {
   onChange: (event: { target: { value: string }; currentTarget: { value: string } }) => void
   children: ReactNode
   className?: string
+  wrapperClassName?: string
   disabled?: boolean
+  required?: boolean
+  ref?: Ref<HTMLButtonElement>
   title?: string
   id?: string
   'aria-label'?: string
 }) {
   const options = selectOptions(children)
-  const selected = String(value)
   return <Dropdown {...rest} options={options}
-    value={options.some(([key]) => key === selected) ? selected : options[0]?.[0] ?? ''}
+    value={String(value)}
+    fallbackToFirst
     onValueChange={value => {
       const target = { value }
       onChange({ target, currentTarget: target })

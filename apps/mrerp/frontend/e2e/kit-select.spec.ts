@@ -36,3 +36,88 @@ test('Select của kit giữ hợp đồng giá trị, nhãn và thao tác trong
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
 })
+
+test('Cấp quyền riêng hiển thị quyền theo nhóm và gửi mã quyền đã chọn', async ({ page }) => {
+  const grants = '/api/v1/people/admin/grants/'
+  await page.route('**/api/v1/people/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/v1/people/admin/matrix/') return route.fulfill({
+      json: {
+        modules: ['Nhân sự', 'Góp ý'],
+        rows: [
+          { module: 'Nhân sự', code: 'people_domain.view_hr_detail', label: 'Xem hồ sơ' },
+          { module: 'Góp ý', code: 'feedback_domain.handle_feedback', label: 'Xử lý góp ý' },
+        ],
+      },
+    })
+    if (path === '/api/v1/people/employees/') return route.fulfill({
+      json: { next: null, results: [{ uuid: 'emp', display_name: 'Nhân viên QA', employee_code: 'QA01', employment_status: 'official' }] },
+    })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/e2e/fixtures/kit-select.html?view=grants')
+  await page.getByRole('button', { name: 'Cấp quyền riêng' }).click()
+  await page.getByPlaceholder('Tìm tên hoặc mã nhân sự…').fill('QA01')
+  await page.getByRole('button', { name: /Nhân viên QA/ }).click()
+
+  const trigger = page.getByLabel('Quyền', { exact: false })
+  const select = page.getByRole('combobox').and(trigger)
+  await select.click()
+  const list = page.getByRole('listbox')
+  await expect(list.getByRole('group', { name: 'Nhân sự' }).getByRole('option')).toHaveText(['Xem hồ sơ'])
+  await expect(list.getByRole('group', { name: 'Góp ý' }).getByRole('option')).toHaveText(['Xử lý góp ý'])
+  await list.getByRole('option', { name: 'Xử lý góp ý' }).click()
+  const posted = page.waitForRequest(request => new URL(request.url()).pathname === grants && request.method() === 'POST')
+  await page.getByRole('button', { name: 'Cấp quyền', exact: true }).click()
+  expect((await posted).postDataJSON()).toMatchObject({ employee_uuid: 'emp', code: 'feedback_domain.handle_feedback' })
+})
+
+test('Select bắt buộc chặn gửi đến khi cả ba ô có giá trị', async ({ page }) => {
+  const url = '**/api/v1/test/required-select/'
+  const sent: unknown[] = []
+  await page.route(url, route => {
+    sent.push(route.request().postDataJSON())
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto('/e2e/fixtures/kit-select.html?view=required')
+  const submit = page.getByRole('button', { name: 'Gửi' })
+  const fields = ['Người duyệt', 'Hành chính nhân sự', 'Nhân sự']
+  for (const [index, field] of fields.entries()) {
+    await submit.click()
+    await expect(page.getByLabel('Lỗi bắt buộc')).toHaveText(String([3, 5, 6][index]))
+    expect(sent).toHaveLength(0)
+    await pickOption(page, field, 'Nhân viên QA')
+  }
+  await submit.click()
+  await expect.poll(() => sent).toEqual([Object.fromEntries(fields.map(field => [field, 'emp']))])
+})
+
+for (const width of [1280, 375]) {
+  test.describe(`${width}px`, () => {
+    test.use({ hasTouch: width === 375 })
+    test(`Dropdown trong hồ sơ nhân sự và sửa lương hiện trên lớp phủ ở ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 })
+      await page.route('**/api/v1/**', route => route.fulfill({ json: [] }))
+      for (const [view, label, option] of [['drawer', 'Team hiện tại', 'Alpha'], ['payroll', 'Hình thức', 'Tiền mặt']]) {
+        await page.goto(`/e2e/fixtures/kit-select.html?view=${view}`)
+        const dialog = page.getByRole('dialog')
+        const trigger = dialog.getByRole('combobox', { name: label, exact: true })
+        await pickOption(page, trigger, option)
+        await expect(trigger).toHaveText(option)
+        await expect(trigger).toHaveCSS('height', view === 'drawer' ? '36px' : width === 375 ? '44px' : '40px')
+        await trigger.click()
+        const list = page.getByRole('listbox')
+        await expect(list).toBeVisible()
+        const bounds = await list.boundingBox()
+        expect(bounds!.x).toBeGreaterThanOrEqual(0)
+        expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width)
+        await page.keyboard.press('Escape')
+        await expect(list).toBeHidden()
+        await expect(dialog).toBeVisible()
+        await expect(trigger).toBeFocused()
+        await page.keyboard.press('Escape')
+        await expect(dialog).toBeHidden()
+      }
+    })
+  })
+}
