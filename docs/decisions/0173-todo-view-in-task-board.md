@@ -6,7 +6,7 @@
 - Related source of truth: `apps/node-backend/packages/erp/src/taskboard_domain/todos.ts`, `apps/node-backend/schema/erp-todo.sql`, `apps/node-backend/schema/erp-todo-detail.sql`
 - Related open decision: `Không có`
 - Supersedes: `Không có`
-- Superseded by: `Không có`
+- Superseded by: `ADR-0192 (bỏ màn To do, 24/12/2026)`
 - Status rationale: `Người dùng 19/12/2026: "làm quản lý task có thêm 1 view nữa giống to do list … leader có thể xem các task đã hoàn thành, ở đây sẽ chỉ có những việc rất đơn giản"; "nếu nhân sự tích box thì sẽ hoàn thành"; duyệt mockup "Duyệt, làm thật". Bổ sung cùng ngày: "những task này không bấm được vào chi tiết để xem à, nâng cấp nó chi tiết như kiểu TO DO MICROSOFT"; nút chuyển kiểu xem "không hợp lí và dễ hiểu nhầm, hãy design lại"; duyệt mockup "Duyệt, làm thật".`
 
 ## Context

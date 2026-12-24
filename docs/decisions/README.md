@@ -244,7 +244,9 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0180 — Mã hình / PIN của máy; chấm wifi chỉ trên một điện thoại đã đăng ký](0180-screen-lock-key-and-one-phone-wifi-clock.md) — Accepted 22/12 (chưa lên web).
 - [ADR-0175 — Leader đọc báo cáo của cả Team trong một danh sách chung](0175-one-report-list-for-leaders.md) — Accepted 19/12; chia Chưa gửi / Đã gửi / Nghỉ, gộp Ads, Test và vị trí khác; nhắc được cả báo cáo không bắt buộc.
 - [ADR-0176 — Cộng chi phí và đơn Shopee vào bảng CPQC chính, tổng Team và xếp hạng](0176-shopee-in-cpqc-table.md) — Accepted 21/12; Shopee không có Sheet nên đơn Shopee luôn được cộng; không cộng ở khối GG.
-- [ADR-0177 — Góp ý & Báo lỗi](0177-feedback-and-bug-reports.md) — Accepted 22/12; mọi nhân sự gửi và xem, duyệt và xử lý theo hai quyền riêng.
+- [ADR-0177 — Góp ý & Báo lỗi](0177-feedback-and-bug-reports.md) — Accepted 22/12; mọi nhân sự gửi và xem, duyệt và xử lý theo hai quyền riêng. Phần đóng/mở lại và bước Đã xong thay bởi [ADR-0190](0190-feedback-handler-cannot-close.md).
+- [ADR-0190 — Góp ý: người xử lý không tự đóng, phải Bắt đầu làm rồi mới Đã xong](0190-feedback-handler-cannot-close.md) — Accepted 23/12/2026.
+- [ADR-0191 — Số trên màn là bộ lọc, và "Team hôm nay" cho mọi nhân sự](0191-number-filters-and-team-today.md) — Accepted 24/12/2026.
 - [ADR-0179 — Ảnh đại diện của nhân sự](0179-employee-avatar.md) — Accepted 22/12; cắt về 400 × 400, chặn ảnh tối hoặc một màu, HCNS gỡ ảnh sai quy định kèm lý do.
 - [ADR-0178 — Chức danh Tech và quyền cấp riêng cho từng người](0178-personal-permission-grants-and-tech-title.md) — Accepted 22/12; bổ sung chức danh Tech cho Team EDU và bảng `people_domain_permissiongrant` (thay một phần ADR-0161).
 - [ADR-0181: Màn hình khi mở app](0181-start-screen.md) — Accepted 22/12/2026.
@@ -253,6 +255,7 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0185: Task có các bước, tiến độ tự tính](0185-task-steps-and-progress.md)
 - [ADR-0187 — Máy tính giữ đăng nhập 7 ngày](0187-computer-stays-signed-in-7-days.md) — Accepted 23/12 (tính từ lần dùng gần nhất; bỏ luật 8 giờ / idle 30 phút).
 - [ADR-0188 — Cho một người tự đăng ký điện thoại chấm công](0188-register-phone-without-hr-for-one-person.md) — Accepted 23/12 (chỉ khi đang chấm bằng wifi; bật theo từng người).
+- [ADR-0192 — Quản lý Task còn một bảng, bỏ To do; menu ERP mới](0192-one-task-board-no-todo.md) — Accepted 24/12 (thay màn To do của ADR-0173; Task gắn được tài liệu và link).
 - [ADR-0186 — Quỹ có sổ thu chi, số còn lại được âm, người giữ xem quỹ và vị trí Sếp duyệt](0186-fund-ledger.md) — Accepted 23/12/2026.
 - [ADR-0171 — Tiền phạt đi muộn tự cộng vào Quỹ trà sữa](0171-late-fines-into-milk-tea-fund.md) — Accepted 19/12 (lần 1–2 không phạt, lần 3 là 80.000đ, mỗi lần sau gấp đôi tới lần 10; tự cộng ngày 1 tháng sau, chỉ vào Quỹ trà sữa; thêm sẵn Quỹ sinh nhật và Quỹ du lịch 0đ).
 - [ADR-0140 — Chuyển backend ERP và CRM sang Node.js](0140-backend-nodejs.md) — Accepted 05/12 (Node 22 + TypeScript, Fastify, Drizzle, BullMQ; giữ nguyên API; lên prod từng đợt sau khi so khớp; tạm dừng tính năng mới).
