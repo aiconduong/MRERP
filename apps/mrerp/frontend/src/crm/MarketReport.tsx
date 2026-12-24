@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { request } from '../api'
+import { Select } from '../ui/kit'
 import type { CRMContext, Report } from './crm-api'
 import { CRMAdsLedger } from './CRMAdsLedger'
 import { availableMarkets, marketReport, marketTeams, mixedTeams, teamMarket } from './report-markets'
@@ -22,11 +23,11 @@ export function ReportMarket({ context, market, onChange }: { context: CRMContex
 export function ReportMarketTeam({ context, market, team, onChange }: { context: CRMContext; market: string; team: string; onChange: (team: string) => void }) {
   const choices = teamChoices(context, market ? marketTeams(context, market) : context.teams)
   const blocks = market ? marketBlocks(context, market).length : 0
-  return <select className="report-quick-team" aria-label="Team" title="Chuyển Team" value={team} onChange={e => onChange(e.target.value)}>
+  return <Select wrapperClassName="min-w-[96px] max-[700px]:min-w-[75px]" className="report-quick-team shadow-none!" aria-label="Team" title="Chuyển Team" value={team} onChange={e => onChange(e.target.value)}>
     {market && blocks > 1 ? <option value="">Tất cả Team · {blocks}</option> : !market && <option value="">Chọn Team</option>}
     {choices.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
     {team && !choices.some(c => c.value === team) && <option value={team}>{context.teams.find(t => t.uuid === teamOf(team))?.name ?? 'Team đã chọn'}</option>}
-  </select>
+  </Select>
 }
 
 /** The market a URL points at: explicit market=, else the selected Team's market. */

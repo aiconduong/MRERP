@@ -7,6 +7,7 @@ import { ReportLedger } from './ReportOverview'
 import { type CRMContext, type Report, sheetMoney } from './crm-api'
 import { type CpqcCell } from './CpqcTrace'
 import { monthPeriod } from './sales-period'
+import { Select } from '../ui/kit'
 import { OrderOverlay } from './OrderOverlay'
 import { UnknownProductDetail } from './UnknownProductDetail'
 import './product-report.css'
@@ -172,7 +173,7 @@ export function ProductReportWorkspace({ context, search, onChange, compactTools
     {onToggleFocus ? compactTools && createPortal(<><ReportTeam context={context} team={team} onChange={value => change('team', value)}/><ReportPeriod min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} month={from.slice(0, 7)} onChange={value => change('month', value)}/>{reloadControl}<ReportFocus focused={focused} onClick={onToggleFocus}/></>, compactTools) : <>
     <div className="product-report-tools flex flex-wrap items-end gap-3 py-3 max-[640px]:gap-2">
       <label className="grid gap-[5px] text-[12px] font-medium text-ink-2 max-[640px]:min-w-[130px] max-[640px]:flex-1">Tháng<input className={ctl} type="month" min={historyBounds(context).min?.slice(0, 7)} max={historyBounds(context).max?.slice(0, 7)} value={from.slice(0, 7)} onChange={e => { if (e.target.value) change('month', e.target.value) }}/></label>
-      <label className="grid gap-[5px] text-[12px] font-medium text-ink-2 max-[640px]:min-w-[130px] max-[640px]:flex-1">Team<select className={ctl} value={team} onChange={e => change('team', e.target.value)}><option value="">Chọn Team</option>{context.teams.map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</select></label>
+      <label className="grid gap-[5px] text-[12px] font-medium text-ink-2 max-[640px]:min-w-[130px] max-[640px]:flex-1">Team<Select wrapperClassName="w-full" className="h-9 rounded-md px-2 text-[13px]!" value={team} onChange={e => change('team', e.target.value)}><option value="">Chọn Team</option>{context.teams.map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}</Select></label>
       {reloadControl}
       <button className={cx('product-report-expand ml-auto max-[640px]:ml-0', btn)} onClick={() => setFullscreen(v => !v)}>{fullscreen ? 'Thu gọn' : 'Toàn màn hình'}</button>
     </div>

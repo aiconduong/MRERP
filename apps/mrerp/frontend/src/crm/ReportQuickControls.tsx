@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Select } from '../ui/kit'
 import type { CRMContext } from './crm-api'
 import { teamChoices } from './team-units'
 
@@ -20,7 +21,7 @@ export function ReportPeriod({ month, onChange, min, max }: { month: string; onC
 }
 
 export function ReportTeam({ context, team, onChange }: { context: CRMContext; team: string; onChange: (team: string) => void }) {
-  return <select className="report-quick-team" aria-label="Team" title="Chuyển Team" value={team} onChange={e => onChange(e.target.value)}><option value="">Chọn Team</option>{teamChoices(context).map(c => <option key={c.value} value={c.value}>{c.label}</option>)}</select>
+  return <Select wrapperClassName="min-w-[96px] max-[700px]:min-w-[75px]" className="report-quick-team shadow-none!" aria-label="Team" title="Chuyển Team" value={team} onChange={e => onChange(e.target.value)}><option value="">Chọn Team</option>{teamChoices(context).map(c => <option key={c.value} value={c.value}>{c.label}</option>)}</Select>
 }
 
 export function ReportFocus({ focused, onClick }: { focused: boolean; onClick: () => void }) {
