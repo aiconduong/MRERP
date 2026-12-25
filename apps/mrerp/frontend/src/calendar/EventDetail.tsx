@@ -40,6 +40,7 @@ export function EventDetail({ eventId, day = null, onReport, onClose, onEdit, on
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [confirmRsvp, setConfirmRsvp] = useState<RsvpStatus | null>(null)
   const [deleting, setDeleting] = useState(false)
   const shown = useRef<string | null>(null) // the event on screen now; null once closed
 
@@ -74,11 +75,14 @@ export function EventDetail({ eventId, day = null, onReport, onClose, onEdit, on
   const turn = ev && turnOf(ev, day)
   const report = ev?.type_kind === 'checkin' ? checkinKind(ev.recurrence?.freq) : null
   const reminder = REMINDER_OPTIONS.find(o => o.v === Number(ev?.reminder_minutes))?.l
-  const rsvp = (status: RsvpStatus, icon: ReactNode, activeClass: string) =>
-    <button type="button" disabled={busy} aria-pressed={ev?.my_status === status} onClick={() => void respond(status)}
-      className={cx(buttonClass('secondary', 'sm'), ev?.my_status === status && activeClass)}>{icon}{ANSWER[status]}</button>
+  const answered = ev?.my_status === 'accepted' || ev?.my_status === 'declined'
+  const rsvp = (status: RsvpStatus, icon: ReactNode, activeClass: string) => {
+    const active = answered && ev?.my_status === status
+    return <button type="button" disabled={busy || active} aria-pressed={active} onClick={() => answered ? setConfirmRsvp(status) : void respond(status)}
+      className={cx(buttonClass('secondary', 'sm'), active && activeClass)}>{icon}{ANSWER[status]}</button>
+  }
 
-  return <Overlay onClose={onClose} busy={confirmDelete} z="z-[65]" label={ev?.title || 'Sự kiện'} className="max-h-[92vh] max-w-lg">
+  return <Overlay onClose={onClose} busy={confirmDelete || confirmRsvp !== null} z="z-[65]" label={ev?.title || 'Sự kiện'} className="max-h-[92vh] max-w-lg">
     {!ev ? <div className="p-10 text-center text-sm text-ink-3">{err || 'Đang tải…'}{err && <div className="mt-3"><Button size="sm" onClick={onClose}>Đóng</Button></div>}</div> : <>
       <div className="shrink-0 px-5 pt-4 pb-3" style={{ borderTop: `4px solid ${color}`, background: withAlpha(color, 0.06) }}>
         <div className="flex items-start gap-2">
@@ -141,5 +145,10 @@ export function EventDetail({ eventId, day = null, onReport, onClose, onEdit, on
       </div>}
     </>}
     {confirmDelete && <ConfirmDialog title="Xoá sự kiện?" message="Xoá sự kiện này? Người tham dự sẽ nhận thông báo huỷ." confirmLabel="Xoá sự kiện" busy={deleting} onConfirm={() => void remove()} onCancel={() => setConfirmDelete(false)}/>}
+    {confirmRsvp && ev && <ConfirmDialog tone="primary" icon="calendar" title="Đổi câu trả lời?"
+      message={`Bạn đang chọn “${ANSWER[ev.my_status as RsvpStatus]}”. Đổi sang “${ANSWER[confirmRsvp]}”?`}
+      confirmLabel="Đổi" busyLabel="Đang gửi…" busy={busy}
+      onConfirm={() => { const next = confirmRsvp; setConfirmRsvp(null); void respond(next) }}
+      onCancel={() => setConfirmRsvp(null)}/>}
   </Overlay>
 }
