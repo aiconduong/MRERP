@@ -14,7 +14,7 @@
 1. Người tặng điền số sao tùy ý, tối thiểu 1, nhiều nhất bằng số dư ví của mình. Bỏ ô "Tối đa mỗi lần tặng" ở Cài đặt sao.
 2. Món quà đi theo số sao: từ 1 Hoa hồng, từ 5 Trái tim, từ 10 Hộp quà, từ 20 Vương miện, từ 50 Tên lửa. Bấm vào quà thì điền sẵn số sao của mốc đó.
 3. Tặng xong, hiệu ứng chạy toàn màn hình 3–4 giây; bấm hoặc Esc để bỏ qua. Máy bật giảm chuyển động thì chỉ hiện hình quà.
-4. Người nhận thấy "Bạn có một món quà" ở góc màn hình và tự bấm mở. Quà chờ tới khi mở, hoặc tới khi thông báo tặng sao đó được đọc.
+4. Quà tự nổ ở màn hình người nhận khi họ đang mở ERP, chậm nhất khoảng 10 giây sau khi tặng; không mở thì nổ ở lần vào sau (người dùng chốt cùng ngày: "cho quà tự nổ ngay khi nhận như tiktok"). Quà dồn lại thì nổ tối đa 3 món liên tiếp, còn lại chờ ở góc màn hình với nút Mở. Quà nào có thông báo đã đọc thì không nổ nữa. Xem thử tài khoản người khác thì không nổ.
 5. Tab Sao trên trang cá nhân có tủ quà đếm từng loại; bấm vào quà xem lại hiệu ứng.
 6. Không chỗ nào nêu người tặng ([Ẩn người tặng sao](20261225-an-nguoi-tang-sao.md)).
 
