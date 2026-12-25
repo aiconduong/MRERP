@@ -413,8 +413,14 @@ async function eventsRespond(ctx: Ctx) {
   if (!status) throw fail('Trạng thái không hợp lệ')
   const ev = await eventRow(ctx.params.id)
   if (!ev) throw notFound('Không tìm thấy sự kiện')
-  const r = await db().query('UPDATE calendar_domain_attendee SET status = $1 WHERE event_id = $2 AND employee_id = $3', [status, ev.uuid, actor.employee.uuid])
-  if (!r.rowCount) throw permissionDenied('Bạn không nằm trong danh sách mời')
+  const r = await db().query(
+    'UPDATE calendar_domain_attendee SET status = $1 WHERE event_id = $2 AND employee_id = $3 AND status <> $1',
+    [status, ev.uuid, actor.employee.uuid])
+  if (!r.rowCount) {
+    const invited = (await db().query('SELECT 1 FROM calendar_domain_attendee WHERE event_id = $1 AND employee_id = $2', [ev.uuid, actor.employee.uuid])).rows.length
+    if (!invited) throw permissionDenied('Bạn không nằm trong danh sách mời')
+    return loadEvent(ev.uuid, actor)
+  }
   if (status !== 'pending') {
     await send(ev.created_by_id, `${nameOf(actor.employee)} ${status === 'accepted' ? 'sẽ tham dự' : 'từ chối tham dự'}: ${ev.title}`,
       fmtVN(ev.start_at, ev.all_day), ev.uuid)
