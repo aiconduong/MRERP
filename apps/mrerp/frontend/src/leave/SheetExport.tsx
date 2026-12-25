@@ -22,7 +22,7 @@ const save = (blob: Blob, name: string) => {
 export function sheetWorkbook(s: Sheet, rows: SheetRow[], who: string): Blob {
   const head: XCell[] = ['STT', 'Mã', 'Họ và tên', 'Team', ...s.days.map(d => `${Number(d.date.slice(8))}\n${WD[d.weekday]}`), ...COLS.map(([, l]) => l)].map(v => ({ v: v as string, s: 1 as XStyle }))
   const body = rows.map((r, i): XCell[] => {
-    const t = spanTotals(r, s.days, s.days.length, s.cutoff, s.today)
+    const t = spanTotals(r, s.days, s.days.length, s.cutoff)
     return [{ v: i + 1, s: 2 }, r.code, r.name, r.team,
       ...s.days.map((d): XCell => {
         const m = r.cells[d.date]?.mark ?? ''
@@ -51,8 +51,8 @@ export function ExportDialog({ data, rows, team, week, onClose }: { data: Sheet;
   const days = weekly ? w.days : data.days
   const title = `Bảng chấm công ${weekly ? w.label : `tháng ${mmyy(data.month)}`}`
   const who = `${people.length} người · ${team || 'Tất cả Team'}`
-  const canvas = useMemo(() => kind === 'png' && people.length ? drawSheet({ title, subtitle: who, days, rows: people, cutoff: data.cutoff, today: data.today, stamp: stampNow() }, data.days.length) : null,
-    [kind, title, who, days, people, data.cutoff, data.today, data.days.length])
+  const canvas = useMemo(() => kind === 'png' && people.length ? drawSheet({ title, subtitle: who, days, rows: people, cutoff: data.cutoff, stamp: stampNow() }, data.days.length) : null,
+    [kind, title, who, days, people, data.cutoff, data.days.length])
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = box.current; if (!el) return

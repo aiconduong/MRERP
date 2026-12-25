@@ -2,7 +2,7 @@
 import { firstThree } from '../clock_domain/views.js'
 
 export interface SheetDay { date: string; weekday: number; holiday?: string | null }
-export interface SheetCell { mark: string; credit?: number; check_in?: string | null; check_out?: string | null }
+export interface SheetCell { mark: string; away?: boolean; credit?: number; check_in?: string | null; check_out?: string | null }
 export interface SheetRowIn {
   id: string
   status: 'probation' | 'official'
@@ -35,15 +35,15 @@ const KEYS = ['official', 'probation', 't3', 'leave', 'holiday', 'late', 'early'
 export type TotalKey = (typeof KEYS)[number]
 export type Totals = Record<TotalKey | 'total', number>
 
-export function autoTotals(row: SheetRowIn, days: SheetDay[], cutoff: string, today = ''): Totals {
+export function autoTotals(row: SheetRowIn, days: SheetDay[], cutoff: string): Totals {
   const t = Object.fromEntries([...KEYS, 'total'].map(k => [k, 0])) as Totals
   const first = row.status === 'probation' ? days.find(d => row.cells[d.date]?.mark)?.date : days[0]?.date
   if (!first) return t
   for (const d of days) {
     if (d.date > cutoff || d.date < first || d.weekday === 0 || (row.joined_on && d.date < row.joined_on)) continue
     const mark = row.cells[d.date]?.mark ?? ''
-    if (!mark && d.date === today) continue
-    const credit = mark ? MARKS[mark] ?? {} : { off: 1 }
+    // no mark counts only when the server says the person was away; a day without any data is not a day off
+    const credit: Credit = mark ? MARKS[mark] ?? {} : { off: row.cells[d.date]?.away ? 1 : 0 }
     for (const k of KEYS) t[k] += credit[k] ?? 0
     if (mark === 'L') t.holiday += (row.cells[d.date]?.credit ?? 1) - 1
   }
@@ -51,8 +51,8 @@ export function autoTotals(row: SheetRowIn, days: SheetDay[], cutoff: string, to
   return t
 }
 
-export function sheetTotals(row: SheetRowIn, days: SheetDay[], cutoff: string, today = ''): Totals {
-  const t = autoTotals(row, days, cutoff, today)
+export function sheetTotals(row: SheetRowIn, days: SheetDay[], cutoff: string): Totals {
+  const t = autoTotals(row, days, cutoff)
   for (const k of KEYS) { const v = row.totals_edit?.[k]; if (v != null) t[k] = v }
   t.total = t.official + t.probation + t.t3 + t.leave + t.holiday
   return t
@@ -112,7 +112,7 @@ export interface AutoAttendanceOut {
 
 export function computeAutoAttendance(inp: AutoAttendanceInput): AutoAttendanceOut {
   if (!inp.row) return { days_official: 0, days_probation: 0, days_t3: 0, late_count: 0 }
-  const { row, days, cutoff, today, month, holSet, offs, lates, status, joined_on, official_on, inactive_after } = inp
+  const { row, days, cutoff, month, holSet, offs, lates, status, joined_on, official_on, inactive_after } = inp
   const effectiveCutoff = inactive_after && inactive_after < cutoff ? inactive_after : cutoff
   const monthEnd = days[days.length - 1]?.date ?? `${month}-31`
 
@@ -125,7 +125,7 @@ export function computeAutoAttendance(inp: AutoAttendanceInput): AutoAttendanceO
   }
   const t3Set = new Set(t3InMonth)
 
-  const st = sheetTotals(row, days, effectiveCutoff, today)
+  const st = sheetTotals(row, days, effectiveCutoff)
   let paidTotal = st.official + st.probation + st.leave + st.holiday
   let t3Credit = 0
   for (const date of t3InMonth) t3Credit += cellPaidCredit(row.cells[date])

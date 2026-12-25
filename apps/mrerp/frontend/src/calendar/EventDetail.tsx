@@ -7,7 +7,7 @@ import { cx } from '../ui/tw'
 import { calendarApi } from './calendarApi'
 import { CalIcon, type CalIconName } from './icons'
 import type { CalendarEvent, RsvpStatus } from './types'
-import { CheckinReports, checkinKind, type ReportGoal } from '../reports/CheckinPanel'
+import type { ReportGoal } from '../reports/checkinGoal'
 import { today } from '../reports/period'
 import { EVENT_COLOR_FALLBACK, REMINDER_OPTIONS, addDays, dateStr, fmtRange, fmtSize, occurrenceDates, parseDate, recurrenceLabel, withAlpha } from './calendarUtils'
 import { Overlay, PersonAvatar } from './ui'
@@ -19,7 +19,7 @@ const STATUS: Record<string, { l: string; tone: string }> = {
 }
 const ANSWER: Record<RsvpStatus, string> = { accepted: 'Tham gia', pending: 'Chưa chắc', declined: 'Từ chối' }
 
-function Row({ icon, app, top, children }: { icon?: CalIconName; app?: 'paperclip' | 'bell'; top?: boolean; children: ReactNode }) {
+function Row({ icon, app, top, children }: { icon?: CalIconName; app?: 'paperclip' | 'bell' | 'progress'; top?: boolean; children: ReactNode }) {
   return <div className={cx('flex gap-3', top ? 'items-start' : 'items-center')}>
     <span className={cx('shrink-0 text-ink-3', top && 'mt-0.5')}>{icon ? <CalIcon name={icon} size={17}/> : app && <AppIcon name={app} size={17}/>}</span>
     <div className="flex min-w-0 flex-1 flex-wrap items-center">{children}</div>
@@ -73,7 +73,6 @@ export function EventDetail({ eventId, day = null, onReport, onClose, onEdit, on
 
   const color = ev?.type_color || EVENT_COLOR_FALLBACK
   const turn = ev && turnOf(ev, day)
-  const report = ev?.type_kind === 'checkin' ? checkinKind(ev.recurrence?.freq) : null
   const reminder = REMINDER_OPTIONS.find(o => o.v === Number(ev?.reminder_minutes))?.l
   const answered = ev?.my_status === 'accepted' || ev?.my_status === 'declined'
   const rsvp = (status: RsvpStatus, icon: ReactNode, activeClass: string) => {
@@ -106,7 +105,7 @@ export function EventDetail({ eventId, day = null, onReport, onClose, onEdit, on
         {ev.meeting_link && <Row icon="video"><a href={ev.meeting_link} target="_blank" rel="noreferrer" className={buttonClass('primary', 'sm')}>Tham gia họp online</a><span className="ml-2 truncate text-xs text-ink-3">{ev.meeting_link}</span></Row>}
         {reminder && Number(ev.reminder_minutes) > 0 && <Row app="bell"><span className="text-ink-2">{reminder}</span></Row>}
 
-        {report && <CheckinReports eventId={ev.id} kind={report} day={turn!.start_at.slice(0, 10)} onGo={onReport}/>}
+        {ev.type_kind === 'checkin' && <Row app="progress"><Button size="sm" variant="primary" onClick={() => onReport({ place: 'checkin' })}>Mở Check-in</Button></Row>}
 
         {ev.description && <div className="border-t border-line pt-3 text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-ink-2">{ev.description}</div>}
 

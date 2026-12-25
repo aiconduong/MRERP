@@ -4,6 +4,8 @@ export type SheetDay = { date: string; weekday: number; holiday?: string | null 
 export type SheetCell = { mark: string; edited?: boolean; check_in?: string | null; check_out?: string | null; note?: string | null
   /** ADR-0164: công of a company day off (1.5 or 2) when the mark is L; a plain L is 1 */
   credit?: number
+  /** no mark, but the person was away that day (approved leave, a company day off, a day HR left blank) */
+  away?: boolean
   /** what the clock recorded, when the Administrator set other times for this day */
   punched?: { in: string | null; out: string | null } }
 /** Minutes of the day the marks turn on, as set in Thiết lập chấm công. */
@@ -61,18 +63,17 @@ const KEYS = ['official', 'probation', 't3', 'leave', 'holiday', 'late', 'early'
 export type TotalKey = (typeof KEYS)[number]
 export type Totals = Record<TotalKey | 'total', number>
 
-/** Totals of one row up to the "chấm đến" date, the way HR's Sheet counts (17/12/2026): Sundays never count; a past day
- *  with no mark is a day off (today only once it has a mark), P counts as a day off and P/2, x/2, tv/2 as half;
+/** Totals of one row up to the "chấm đến" date, the way HR's Sheet counts (17/12/2026): Sundays never count; a day
+ *  off is a day away (user, 25/12/2026), so a day without any data is not one; P counts as a day off and P/2, x/2, tv/2 as half;
  *  a probation row counts from its first marked day; days before the join date do not count at all. */
-export function autoTotals(row: SheetRow, days: SheetDay[], cutoff: string, today = ''): Totals {
+export function autoTotals(row: SheetRow, days: SheetDay[], cutoff: string): Totals {
   const t = Object.fromEntries([...KEYS, 'total'].map(k => [k, 0])) as Totals
   const first = row.status === 'probation' ? days.find(d => row.cells[d.date]?.mark)?.date : days[0]?.date
   if (!first) return t
   for (const d of days) {
     if (d.date > cutoff || d.date < first || d.weekday === 0 || (row.joined_on && d.date < row.joined_on)) continue
     const mark = row.cells[d.date]?.mark ?? ''
-    if (!mark && d.date === today) continue
-    const credit = mark ? MARKS[mark]?.credit ?? {} : { off: 1 }
+    const credit: Credit = mark ? MARKS[mark]?.credit ?? {} : { off: row.cells[d.date]?.away ? 1 : 0 }
     for (const k of KEYS) t[k] += credit[k] ?? 0
     if (mark === 'L') t.holiday += (row.cells[d.date]?.credit ?? 1) - 1
   }
@@ -80,8 +81,8 @@ export function autoTotals(row: SheetRow, days: SheetDay[], cutoff: string, toda
   return t
 }
 /** The totals shown: a number HR typed over a column wins over what the marks give; Tổng adds the shown columns. */
-export function sheetTotals(row: SheetRow, days: SheetDay[], cutoff: string, today = ''): Totals {
-  const t = autoTotals(row, days, cutoff, today)
+export function sheetTotals(row: SheetRow, days: SheetDay[], cutoff: string): Totals {
+  const t = autoTotals(row, days, cutoff)
   for (const k of KEYS) { const v = row.totals_edit?.[k]; if (v != null) t[k] = v }
   t.total = t.official + t.probation + t.t3 + t.leave + t.holiday
   return t

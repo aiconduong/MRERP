@@ -11,8 +11,7 @@ import { calendarApi } from './calendarApi'
 import { CalIcon, type CalIconName } from './icons'
 import type { Recurrence, CalendarEvent, CalendarPerson, CalendarType, EventAttachment, EventBody, EventInitial, StagedAttachment } from './types'
 import { EVENT_COLOR_FALLBACK, REMINDER_OPTIONS, WEEKDAYS, WEEKDAYS_LONG, dtStr, fmtSize, parseDate, parseDT, withAlpha } from './calendarUtils'
-import { KIND } from '../reports/period'
-import { checkinKind } from '../reports/CheckinPanel'
+import { isCheckinFreq } from '../reports/checkinGoal'
 import { Overlay, PersonAvatar } from './ui'
 
 let peopleCache: CalendarPerson[] | null = null
@@ -87,7 +86,7 @@ export function EventModal({ event, initial, types, session, onSaved, onDeleted,
   const checkin = types.find(t => String(t.id) === String(form.type_id))?.kind === 'checkin'
   const pickType = (t: CalendarType, on: boolean) => {
     set('type_id', on ? '' : t.id)
-    if (!on && t.kind === 'checkin') setRepeat(r => r && checkinKind(r.freq) ? r : { freq: 'weekly', until: r?.until ?? null })
+    if (!on && t.kind === 'checkin') setRepeat(r => r && isCheckinFreq(r.freq) ? r : { freq: 'weekly', until: r?.until ?? null })
   }
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm(f => ({ ...f, [k]: v }))
 
@@ -218,9 +217,6 @@ export function EventModal({ event, initial, types, session, onSaved, onDeleted,
           {repeat.until && <input type="date" aria-label="Ngày kết thúc lặp" min={form.sd} value={repeat.until} onChange={e => setRepeat(r => r && ({ ...r, until: e.target.value || null }))} className={cx(control, 'w-auto!')}/>}
         </div>
       </div>}
-      {checkin && repeat && <Row app="progress" top={false}>
-        <span className="text-[13px] text-ink-2">Mỗi lần kèm <b className="font-semibold text-ink">{KIND[checkinKind(repeat.freq) ?? 'week'].title.toLowerCase()}</b> của người tham dự</span>
-      </Row>}
 
       {/* Attendees */}
       <Row icon="users">
