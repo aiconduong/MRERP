@@ -344,6 +344,7 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
     const staff = await options('staff')
     expect(staff.limits).toEqual({ buy_material: H, buy_device: H, buy_admin: H, buy_other: H })
     expect(staff.signer_options).toEqual(['ceo', 'director'])
+    expect(staff).toMatchObject({ me: { uuid: emp.staff, code: 'NV01' }, team_uuid: alpha })
     expect(staff.creatable).not.toContain('buy_admin')
     expect(staff.creatable).toContain('advance')
     expect(staff.routes.buy_other.map((x: any) => x.key)).toEqual(['leader', 'hr_check', 'boss', 'hr_pay'])
@@ -355,6 +356,7 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
     expect(boss.creatable).toContain('buy_admin')
     expect(boss.signer_options).toEqual(['ceo'])
     expect(boss.routes.buy_other.filter((x: any) => !x.skipped).map((x: any) => x.key)).toEqual(['hr_pay'])
+    expect(await options('ceo')).toMatchObject({ me: { uuid: emp.ceo }, team_uuid: null })
     expect((await options('ceo')).signer_options).toEqual(['director'])
 
     // No HCNS at all: said once, though both hr_check and hr_pay need them.
@@ -814,18 +816,25 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
       expect(back.json.actors.map((a: any) => a.uuid)).toEqual([emp.keeper_m])
       expect(await todo('keeper_m')).toEqual([id])
     }
+    expect((await get('keeper_m', id)).json.mismatch_return_note).toBe('Sai số')
     expect((await titles('keeper_m', id)).filter(n => n.title.includes('bị trả lại bill lệch') && n.body.includes('Sai số'))).toHaveLength(2)
     expect(await audits(id, 'mismatch_returned')).toHaveLength(2)
     expect(await titles('leader', id), 'not the creator').toEqual([])
     expect(await entries(matFund)).toEqual([])
-    await pay('keeper_m', id, 510_000, { mismatch_reason: 'Phí chuyển' })
+    expect((await pay('keeper_m', id, 510_000, { mismatch_reason: 'Phí chuyển' })).json.mismatch_return_note, 'sent again').toBeNull()
     expect((await decide('boss', id, 'approve')).json).toMatchObject({ status: 'approved', paid_amount: 510_000 })
     expect((await entries(matFund)).map(e => Number(e.delta))).toEqual([-510_000])
 
     // After a return the right amount goes through at once.
     const { uuid: next } = await waiting()
     await pay('keeper_m', next, 510_000, { mismatch_reason: 'Nhầm' }); await decide('boss', next, 'reject', 'Sai số')
-    expect((await pay('keeper_m', next, 500_000)).json).toMatchObject({ status: 'approved', mismatch: null })
+    expect((await pay('keeper_m', next, 500_000)).json).toMatchObject({ status: 'approved', mismatch: null, mismatch_return_note: null })
+
+    // The payer sends the request back to its creator: the old note does not come back with it.
+    const { uuid: third } = await waiting()
+    await pay('keeper_m', third, 510_000, { mismatch_reason: 'Nhầm' }); expect((await decide('boss', third, 'reject', 'Sai số')).json.mismatch_return_note).toBe('Sai số')
+    expect((await decide('keeper_m', third, 'reject', 'Thiếu STK')).json).toMatchObject({ status: 'rejected', mismatch_return_note: null })
+    expect((await post('leader', third, 'resubmit', { note: 'Đã thêm' })).json).toMatchObject({ step_key: 'hr_pay', mismatch_return_note: null })
   })
 
   it('a differing amount when Sếp duyệt created it, paid it, or is not set', async () => {

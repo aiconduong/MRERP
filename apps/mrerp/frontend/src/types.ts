@@ -654,6 +654,10 @@ export type ApprovalRequestDetail = ApprovalRequest & {
   fund?: (ApprovalFund & { root: boolean }) | null; source_fund?: { uuid: string; name: string } | null; fund_choices?: ApprovalFund[]
   /** ADR-0204: the newest tạm ứng the app made for this purchase, and the purchase a tạm ứng was made for. */
   advance?: { uuid: string; code: string; amount: number; status: ApprovalStatus } | null; advance_for?: { uuid: string; code: string } | null; can_request_advance?: boolean
+  /** ADR-0207: purchases only; empty on older requests. */
+  recipient?: ApprovalPerson | null; beneficiary_name?: string | null; has_vat?: boolean | null
+  /** ADR-0208: the paid amount differs from the approved one. `difference` is paid minus approved. */
+  mismatch?: { pending: boolean; reason: string; difference: number; by: ApprovalPerson | null } | null; mismatch_return_note?: string | null
 }
 export type ApprovalCategory = { uuid: string; name: string; buyer: ApprovalPerson | null; is_active: boolean }
 export type ApprovalLinked = { uuid: string; code: string; title: string; amount: number | null; status: ApprovalStatus; status_label: string }
@@ -665,6 +669,7 @@ export type ApprovalFormOptions = {
   create_fund_choices?: Partial<Record<ApprovalKind, ApprovalFund[]>>
   resource_types: ApprovalResourceType[]; route: ApprovalRouteStep[]; missing: string[]
   routes: Record<string, ApprovalRouteStep[]>; missing_by_kind: Record<string, string[]>; categories: ApprovalCategory[]; payable: ApprovalLinked[]; pending_lock: number
+  me: ApprovalPerson; teams: { uuid: string; name: string }[]; team_uuid: string | null
   team_name: string | null; stock_connected: boolean; can_view_archive: boolean; can_manage_settings: boolean; can_delegate: boolean; todo_count: number; sees_others: boolean
   // 27/11: a step nobody can decide gets a picker; anyone working may be picked, never the creator
   missing_steps_by_kind: Record<string, { key: string; label: string; text: string }[]>; stand_in_people: { uuid: string; code: string; name: string }[]

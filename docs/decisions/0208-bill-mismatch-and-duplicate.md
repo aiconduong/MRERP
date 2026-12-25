@@ -21,7 +21,7 @@ Chỉ áp cho bốn loại mua.
 1. **Bill lệch**: số thực chi khác số duyệt, cao hơn hoặc thấp hơn, thì người chi phải ghi lý do và đơn chờ Sếp duyệt. Đơn vẫn ở bước chi, chưa trừ quỹ, không thêm bước vào đường duyệt.
 2. Trong lúc chờ, chỉ người giữ vị trí Sếp duyệt (không phải người chi) xử lý được, kể cả khi họ là người tạo đơn. Không huỷ đơn, xin tạm ứng hay chi lần hai được.
    - **Đồng ý**: trừ quỹ đúng số thực chi, sổ quỹ ghi tên người chi, đơn hoàn tất. Quỹ con thiếu tiền thì chưa đồng ý được, phải chuyển tiền vào quỹ trước; app không tự tạo tạm ứng.
-   - **Trả lại người chi**: bắt buộc nhận xét. Đơn về lại người chi để chi lại, không về người tạo.
+   - **Trả lại người chi**: bắt buộc nhận xét. Đơn về lại người chi để chi lại, không về người tạo. Người chi thấy nhận xét này tới khi gửi lại, chi xong hoặc trả đơn về người tạo.
 3. Sếp duyệt chính là người chi thì vẫn ghi lý do, và hoàn tất luôn. Chưa chọn Sếp duyệt trong Cài đặt thì không gửi được số lệch.
 4. **Ảnh bill trùng**: một tệp bill đã dùng ở yêu cầu khác thì bị chặn, và lỗi chỉ nêu mã yêu cầu đó. Áp dụng khi tạo đơn đã chi, trình lại đơn đã chi và ở bước chi. Yêu cầu đã huỷ hoặc không duyệt thì nhả bill; yêu cầu bị trả về vẫn giữ. Gửi lại cùng bill trong chính đơn đó thì được.
 
@@ -38,7 +38,7 @@ Chỉ áp cho bốn loại mua.
 
 ## Data and contract impact
 
-- [erp-request-mismatch.sql](../../apps/node-backend/schema/erp-request-mismatch.sql): `mismatch_pending`, `mismatch_reason`, `mismatch_by_id` ở `approval_domain_officialrequest`; `bill_sha256` ở `approval_domain_requestfile`.
+- [erp-request-mismatch.sql](../../apps/node-backend/schema/erp-request-mismatch.sql): `mismatch_pending`, `mismatch_reason`, `mismatch_by_id`, `mismatch_return_note` ở `approval_domain_officialrequest`; `bill_sha256` ở `approval_domain_requestfile`.
 - API: xem [approval-contract.md](../architecture/approval-contract.md).
 
 ## Rollout and rollback

@@ -58,7 +58,8 @@ export function RequestsWorkspace({ session, target }: { session: Session; targe
   }
   function changed(next: ApprovalRequestDetail) {
     setSelected(next)
-    setNotice(next.status === 'approved' ? `${next.code}: ${next.status_label.toLowerCase()}.` : next.status === 'refused' ? `${next.code} không được duyệt.` : next.status === 'rejected' ? `${next.code} đã trả về người tạo kèm lý do.` : next.step_key === 'buyer' && next.status === 'in_review' && next.current_step === selected?.current_step ? `${next.code}: đã cập nhật báo giá.` : next.status === 'cancelled' ? `${next.code} đã huỷ.` : `${next.code} chuyển tới ${next.step_label}${next.round > 1 ? ` (lần trình ${next.round})` : ''}. Đã báo người duyệt.`)
+    // ADR-0208: a differing amount stays at the paying step, so it did not move on to anybody.
+    setNotice(next.mismatch?.pending ? `${next.code}: đã gửi Sếp duyệt xử bill lệch.` : selected?.mismatch?.pending && next.status === 'in_review' ? `${next.code} đã trả lại người chi kèm lý do.` : next.status === 'approved' ? `${next.code}: ${next.status_label.toLowerCase()}.` : next.status === 'refused' ? `${next.code} không được duyệt.` : next.status === 'rejected' ? `${next.code} đã trả về người tạo kèm lý do.` : next.step_key === 'buyer' && next.status === 'in_review' && next.current_step === selected?.current_step ? `${next.code}: đã cập nhật báo giá.` : next.status === 'cancelled' ? `${next.code} đã huỷ.` : `${next.code} chuyển tới ${next.step_label}${next.round > 1 ? ` (lần trình ${next.round})` : ''}. Đã báo người duyệt.`)
     void loadOptions()
     void loadRows(next.uuid)
   }

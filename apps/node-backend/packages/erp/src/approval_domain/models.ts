@@ -179,6 +179,8 @@ export interface OfficialRequest {
   mismatch_pending: boolean
   mismatch_reason: string | null
   mismatch_by_id: string | null
+  /** Why Sếp duyệt sent the last differing amount back; until the payer sends again, pays, or returns the request to its creator. */
+  mismatch_return_note: string | null
   // Optional preloaded relations (select_related / cached attributes).
   requester?: Employee
   requester_team?: { uuid: string; name: string } | null

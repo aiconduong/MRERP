@@ -338,7 +338,7 @@ export const FormOptionsView = defineView({
       missing_steps_by_kind: missing_steps, stand_in_people: pickable, payment_rows,
       categories: category_data, teams,
       payable, pending_lock,
-      team_name: team ? team.name : null, stock_connected: false,
+      me: person(actor), team_uuid: actor.team_id ?? null, team_name: team ? team.name : null, stock_connected: false,
       can_view_archive: await access.is_finance(user, actor), can_manage_settings: await access.can_manage_settings(user),
       can_delegate: await access.can_delegate(user), todo_count: todo, sees_others,
     }

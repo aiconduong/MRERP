@@ -217,6 +217,7 @@ export async function detail(item: Req, user: User) {
       pending: item.mismatch_pending, reason: item.mismatch_reason, difference: Number(item.paid_amount) - Number(item.amount),
       by: person(await employee_by_pk(item.mismatch_by_id)),
     } : null,
+    mismatch_return_note: item.mismatch_return_note ?? null,
     recipient: person(await employee_by_pk(item.recipient_id)),
     beneficiary_name: item.beneficiary_company ? 'Toàn công ty' : beneficiaryTeam?.name ?? null,
     has_vat: item.has_vat ?? null,

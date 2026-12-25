@@ -6,5 +6,6 @@ SET search_path = public;
 ALTER TABLE approval_domain_officialrequest ADD COLUMN IF NOT EXISTS mismatch_pending boolean NOT NULL DEFAULT false;
 ALTER TABLE approval_domain_officialrequest ADD COLUMN IF NOT EXISTS mismatch_reason varchar(500) NULL;
 ALTER TABLE approval_domain_officialrequest ADD COLUMN IF NOT EXISTS mismatch_by_id uuid NULL REFERENCES people_domain_employee (uuid) ON DELETE SET NULL;
+ALTER TABLE approval_domain_officialrequest ADD COLUMN IF NOT EXISTS mismatch_return_note varchar(2000) NULL;
 ALTER TABLE approval_domain_requestfile ADD COLUMN IF NOT EXISTS bill_sha256 varchar(64) NULL;
 CREATE INDEX IF NOT EXISTS approval_requestfile_bill_sha256 ON approval_domain_requestfile (bill_sha256) WHERE bill_sha256 IS NOT NULL;

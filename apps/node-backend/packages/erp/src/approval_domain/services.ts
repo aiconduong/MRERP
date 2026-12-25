@@ -115,7 +115,7 @@ const REQUEST_COLUMNS = [
   'round', 'rejected_step', 'sent_at', 'step_started_at', 'rejected_at', 'paused_minutes', 'closed_at', 'version', 'requester_id',
   'requester_team_id', 'resource_type_id', 'parent_id', 'voucher_no', 'category_id', 'chosen_quote_id', 'paid_amount', 'fund_id',
   'already_paid', 'signer', 'advance_for_id', 'recipient_id', 'beneficiary_team_id', 'beneficiary_company', 'has_vat',
-  'mismatch_pending', 'mismatch_reason', 'mismatch_by_id',
+  'mismatch_pending', 'mismatch_reason', 'mismatch_by_id', 'mismatch_return_note',
 ] as const
 
 async function insert_request(r: Req): Promise<void> {
@@ -151,7 +151,7 @@ export function new_request(fields: Partial<Req> & Pick<Req, 'kind' | 'requester
     rejected_at: null, paused_minutes: 0, closed_at: null, version: 1, requester_team_id: null, resource_type_id: null, parent_id: null,
     voucher_no: '', category_id: null, chosen_quote_id: null, paid_amount: null, fund_id: null,
     already_paid: false, signer: null, advance_for_id: null, recipient_id: null, beneficiary_team_id: null, beneficiary_company: false, has_vat: null,
-    mismatch_pending: false, mismatch_reason: null, mismatch_by_id: null,
+    mismatch_pending: false, mismatch_reason: null, mismatch_by_id: null, mismatch_return_note: null,
     _adding: true, ...fields,
   } as Req
 }
@@ -881,7 +881,7 @@ const MISMATCH_PENDING = 'Đơn đang chờ Sếp duyệt xử bill lệch.'
 
 /** ADR-0208: the payer paid another amount than the approved one. The request stays at hr_pay, with no decision and no ledger entry yet. */
 async function _park_mismatch(locked: Req, paid: number, reason: string, user: User, actor: Employee, on_commit: (cb: () => unknown) => void): Promise<Req> {
-  Object.assign(locked, { mismatch_pending: true, mismatch_reason: reason, mismatch_by_id: actor.uuid, paid_amount: paid, step_started_at: nowIso() })
+  Object.assign(locked, { mismatch_pending: true, mismatch_reason: reason, mismatch_by_id: actor.uuid, mismatch_return_note: null, paid_amount: paid, step_started_at: nowIso() })
   locked.version += 1
   await save_request(locked)
   await audit({
@@ -899,7 +899,7 @@ async function _park_mismatch(locked: Req, paid: number, reason: string, user: U
 /** Sếp duyệt sends a differing amount back to the payer, who pays again. Not a decision of the step, so the next one is not blocked. */
 async function _return_mismatch(locked: Req, note: string, user: User, actor: Employee, on_commit: (cb: () => unknown) => void): Promise<Req> {
   const changes = { step: locked.current_step, round: locked.round, paid_amount: locked.paid_amount, note }
-  Object.assign(locked, { mismatch_pending: false, mismatch_reason: null, mismatch_by_id: null, paid_amount: null, step_started_at: nowIso() })
+  Object.assign(locked, { mismatch_pending: false, mismatch_reason: null, mismatch_by_id: null, mismatch_return_note: note, paid_amount: null, step_started_at: nowIso() })
   locked.version += 1
   await save_request(locked)
   await audit({ actor: user, action: 'approval.request.mismatch_returned', target: locked, target_type: 'OfficialRequest', changes })
@@ -1010,6 +1010,7 @@ export async function decide(o: {
             if (waits) return _park_mismatch(locked, paid, reason, user, actor, on_commit)
             if (differs) Object.assign(locked, { mismatch_reason: reason, mismatch_by_id: actor.uuid })
             locked.paid_amount = paid
+            locked.mismatch_return_note = null
           }
           changes.paid_amount = paid
           changes.fund_uuid = locked.fund_id
@@ -1054,6 +1055,7 @@ export async function decide(o: {
       } else {
         locked.status = 'rejected'
         locked.rejected_step = step
+        locked.mismatch_return_note = null
         locked.rejected_at = nowIso()
       }
       locked.version += 1
