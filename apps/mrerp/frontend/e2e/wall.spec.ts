@@ -39,7 +39,7 @@ async function open(page: Page) {
     if (wall) { const o = by(decodeURIComponent(wall[1])), me = o.uuid === uid(1)
       return json({ person: { uuid: o.uuid, employee_code: o.code, display_name: o.name, job_title: o.title, team_name: o.team, stars: o.uuid === uid(2) ? 12 : 0, working: true, birthday: { day: o.day, month: o.month } }, is_me: me, can_write: true, can_message: !me,
         counts: { wall: posts.filter(p => p.wall === o.uuid).length, own: posts.filter(p => p.author === o.uuid && !p.wall).length, notes: posts.filter(p => p.wall === o.uuid && p.author !== o.uuid).length, wishes: posts.filter(p => p.wall === o.uuid && p.author !== o.uuid).length },
-        star_gifts: o.uuid === uid(2) ? [{ uuid: uid(800), from_uuid: uid(1), from_name: 'Demo Một', from_code: 'DEMO001', amount: 5, message: 'Làm rất chắc tay', created_at: new Date().toISOString() }] : [],
+        star_gifts: o.uuid === uid(2) ? [{ uuid: uid(800), amount: 5, message: 'Làm rất chắc tay', created_at: new Date().toISOString() }] : [],
         teammates: people.filter(p => p !== o).map(p => ({ uuid: p.uuid, employee_code: p.code, display_name: p.name, job_title: p.title })) }) }
     if (path.endsWith('/feed/highlights/')) return json({ birthdays: [{ employee_uuid: uid(2), display_name: 'Demo Hai', team_name: 'Demo', job_title: 'Ads Google', day: people[1].day, month: people[1].month, is_today: true }], newcomers: [] })
     if (path.endsWith('/feed/audience-options/')) return json({ employees: [], teams: [] })
@@ -109,7 +109,7 @@ test('điện thoại: trang cá nhân không tràn ngang', async ({ page }) => 
   }
 })
 
-test('bốn tab khác nhau: Lưu bút chỉ có bài người khác viết, Sao có người tặng và lời nhắn', async ({ page }) => {
+test('bốn tab khác nhau: Lưu bút chỉ có bài người khác viết, Sao có lời nhắn và không lộ người tặng', async ({ page }) => {
   await open(page)
   await page.getByRole('button', { name: 'Tài khoản của Demo Một' }).click()
   await page.getByRole('menuitem', { name: 'Trang cá nhân' }).click()
@@ -129,6 +129,13 @@ test('bốn tab khác nhau: Lưu bút chỉ có bài người khác viết, Sao 
   await page.getByRole('tab', { name: 'Sao' }).click()
   await expect(page.getByText('Làm rất chắc tay')).toBeVisible()
   await expect(page.getByText('Trong đó 7 sao do quản lý cấp')).toBeVisible()
+  await expect(page.getByLabel('Tủ quà').getByRole('listitem').first()).toContainText('Tên lửa0')
+  await expect(page.getByLabel('Tủ quà').getByRole('listitem').filter({ hasText: 'Trái tim' })).toContainText('1')
+  await page.getByRole('button', { name: 'Xem lại Trái tim' }).click() // the gift plays again, and Escape ends it
+  await expect(page.getByTestId('gift-effect')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('gift-effect')).toHaveCount(0)
+  await expect(page.getByText(/Tặng nhiều nhất/)).toHaveCount(0)
   await page.getByRole('tab', { name: 'Lưu bút' }).click()
   await page.getByRole('button', { name: 'Viết lưu bút', exact: true }).click()
   await expect(page.getByLabel('Nội dung')).toBeFocused()

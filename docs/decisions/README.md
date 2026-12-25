@@ -297,3 +297,7 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0212 — Ô chọn có tìm kiếm dùng chung (Combobox)](0212-searchable-combobox.md) — Accepted 25/12/2026 (ô chọn danh sách dài dùng `src/ui/combobox.tsx` trên `@base-ui/react`, gõ tại ô, tìm không dấu; bổ sung ADR-0193).
 - [ADR-0213 — Tải lại trang ở nguyên màn và bộ lọc](0213-keep-screen-after-reload.md) — Accepted 25/12/2026 (F5 giữ màn, bộ lọc của Task và Báo cáo; mở mới vẫn vào màn hình khi mở app; thay một phần ADR-0181).
 - [ADR-0214 — Hộp nhắc khi tạo đơn xin nghỉ và xin đi muộn](0214-leave-reminder.md) — Accepted 25/12/2026 (chỉ nhắc, không chặn gửi; số ngày nghỉ và số buổi đi muộn lấy từ Bảng công tháng hiện tại, mốc 2 lần khớp ADR-0171).
+- [ADR 20261225 — Tài khoản quản trị dùng được Tin nhắn](20261225-admin-dung-tin-nhan.md) — Accepted 25/12/2026.
+- [ADR 20261225 — Admin sửa giờ vào/ra ở Bảng công](20261225-admin-sua-gio-cong.md) — Accepted 25/12/2026.
+- [ADR 20261225 — Nhập Excel nhận bảng công của tháng đang chạy](20261225-nhap-excel-thang-dang-chay.md) — Accepted 25/12/2026.
+- [ADR-0215 — Báo cáo Ads / Test chỉ người được chọn mới đọc](0215-report-only-named-recipients.md) — Accepted 25/12/2026 (Leader luôn nhận, người cùng Team hết tự xem; màn viết 3 bước, dải 7 ngày, "Đã xem").

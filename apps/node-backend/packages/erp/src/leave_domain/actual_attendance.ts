@@ -12,7 +12,7 @@ import { get_actor_employee } from '../people_domain/access.js'
 import type { Employee, Team } from '../people_domain/models.js'
 import { MAX_BYTES, METRICS, parse_workbook } from './attendance_parser.js'
 import { FIELDS, type SummaryRecord, revision, summary_values, workday_limit } from './attendance_summary.js'
-import { attach_hr_summary, casefold, name_key, timing } from './hr_month_parser.js'
+import { MONTH_KEYS, attach_hr_summary, casefold, name_key, timing } from './hr_month_parser.js'
 import type { AttendanceEmployeeMapping, AttendanceImport, AttendanceRecord } from './models.js'
 import { month_bounds, refuse_own_attendance } from './services.js'
 
@@ -265,7 +265,7 @@ export interface MatchEmployee { pk?: string; uuid?: string; employee_code: stri
 const pkOf = (e: MatchEmployee) => String(e.pk ?? e.uuid)
 
 /** Suggest unique MRE code + full-name pairs; never overwrite HR links. */
-export function exact_employee_matches(rows: { code: string; name: string }[], employees: MatchEmployee[], existing: Record<string, string>, o: { require_name?: boolean } = {}): Record<string, string> {
+export function exact_employee_matches(rows: { code: string; name: string; aliases?: string[]; summary_only?: boolean }[], employees: MatchEmployee[], existing: Record<string, string>, o: { require_name?: boolean } = {}): Record<string, string> {
   const require_name = o.require_name ?? true
   const code_key = (value: string): string | null => {
     const v = value.replace(/\s+/gu, '').toUpperCase()
@@ -282,11 +282,18 @@ export function exact_employee_matches(rows: { code: string; name: string }[], e
   const used = new Set(Object.values(existing).map(String))
   const result: Record<string, string> = { ...existing }
   for (const row of rows) {
+    const names = [row.name, ...(row.aliases ?? [])].map(full_name).filter(Boolean)
+    if (row.summary_only && require_name && !(row.code in existing)) {
+      // a line of Bảng công without a code: only a full name that one single person has
+      const same = employees.filter(e => names.includes(full_name(e.display_name)))
+      if (same.length === 1 && !used.has(pkOf(same[0])) && !rows.some(r => r !== row && code_key(r.code) === code_key(same[0].employee_code) && code_key(r.code))) { result[row.code] = pkOf(same[0]); used.add(pkOf(same[0])) }
+      continue
+    }
     const key = code_key(row.code)
     const choices = (key && by_code.get(key)) || []
     if (row.code in existing || !key || source_counts.get(key) !== 1 || choices.length !== 1) continue
     const employee = choices[0]
-    if (!used.has(pkOf(employee)) && (!require_name || (full_name(row.name) && full_name(row.name) === full_name(employee.display_name)))) {
+    if (!used.has(pkOf(employee)) && (!require_name || names.includes(full_name(employee.display_name)))) {
       result[row.code] = pkOf(employee)
       used.add(pkOf(employee))
     }
@@ -306,6 +313,15 @@ async function changedPeople(since: string): Promise<Set<string>> {
   return new Set(r.rows.map(x => x.target_uuid))
 }
 
+/** Other spellings of a person in the same file: the name of their Bảng công line, and either name without the tag HR adds
+ *  to tell two people apart ("Nguyễn Thị Huyền Trang - HCNS", "… TL", "… 2"). Only used next to an equal MRE code. */
+function with_aliases(source: any): any[] {
+  if (!source.cutoff) return source.employees
+  const line = new Map<string, string>((source.summary_options ?? []).map((o: any) => [o.row, o.name]))
+  const bare = (v: string) => v.replace(/[\s-]+(\d+|[A-Z]{2,5})\s*$/, '')
+  return source.employees.map((e: any) => { const s = line.get(e.summary_row ?? '') ?? ''; return { ...e, aliases: [bare(e.name), s, bare(s)] } })
+}
+
 export async function preview_payload(batch: Batch): Promise<Record<string, any>> {
   // Re-read configured codes so HR can configure a profile and return to this file.
   const codes = batch.source.employees.map((e: any) => e.code)
@@ -314,7 +330,7 @@ export async function preview_payload(batch: Batch): Promise<Record<string, any>
   batch.mappings = Object.fromEntries(Object.entries(batch.mappings).filter(([, v]) => !changed_people.has(String(v))))
   Object.assign(batch.mappings, configured)
   const employees = await eligible_employees(batch)
-  if (batch.source.format === 'hr-month-v1') batch.mappings = exact_employee_matches(batch.source.employees, employees, batch.mappings)
+  if (batch.source.format === 'hr-month-v1') batch.mappings = exact_employee_matches(with_aliases(batch.source), employees, batch.mappings)
   const result = await import_summary(batch)
   Object.assign(result, {
     source: batch.source, mappings: batch.mappings,
@@ -345,7 +361,7 @@ export function apply_summary_mappings(batch: Batch, mappings: Record<string, st
     e.hr_month_total = summary ? summary.workdays : null
     e.hr_leave_days = summary ? summary.leave_days : null
     if (summary) selected.push(key)
-    attach_hr_summary(e, summary)
+    attach_hr_summary(e, summary, batch.source.cutoff ?? null)
   }
   if (selected.length !== new Set(selected).size) throw validationError('Một dòng tổng kết HR chỉ ghép với một người.')
 }
@@ -383,7 +399,8 @@ export async function reuse_summary_links(parsed: any): Promise<void> {
       const used = new Set(parsed.employees.map((e: any) => e.summary_row ?? null))
       if (matches.length !== 1 || used.has(matches[0].row)) continue
       Object.assign(current, { summary_row: matches[0].row, hr_month_total: matches[0].workdays, hr_leave_days: matches[0].leave_days })
-      for (const row of current.rows) {
+      if (parsed.cutoff) attach_hr_summary(current, matches[0], parsed.cutoff)
+      else for (const row of current.rows) {
         if (row.hr_month_summary) Object.assign(row, { hr_month_total: current.hr_month_total, hr_leave_days: current.hr_leave_days })
       }
       unresolved.delete(old.code)
@@ -539,6 +556,7 @@ export async function commit_batch(user: User, batch_uuid: string, mappings: Rec
     // the chosen employee must still have the same unique MRE code.
     // Revalidate under the Employee locks; preview still requires both code and name.
     let exact = batch.source.format === 'hr-month-v1' ? exact_employee_matches(batch.source.employees, employees, {}, { require_name: false }) : {}
+    for (const e of batch.source.employees) if (e.summary_only) exact[e.code] = mappings[e.code] // no clock code to remember
     exact = Object.fromEntries(Object.entries(exact).filter(([code, person]) => mappings[code] === person))
     const exactValues = new Set(Object.values(exact))
     const saved = (await db.query<AttendanceEmployeeMapping>(
@@ -557,9 +575,12 @@ export async function commit_batch(user: User, batch_uuid: string, mappings: Rec
     const records = (await db.query<AttendanceRecord>(
       `SELECT r.* FROM leave_domain_attendancerecord r JOIN people_domain_employee e ON e.uuid = r.employee_id
        WHERE r.employee_id = ANY($1::uuid[]) AND r.date BETWEEN $2 AND $3 ORDER BY e.employee_code, r.date`, [Object.values(mappings), start, end])).rows
-    const current = stamp(records)
+    // a month still running keeps getting phone punches: only the days this file writes must be unchanged
+    const cutoff: string | null = batch.source.cutoff ?? null
+    const touched = (date: string) => !cutoff || date <= cutoff
+    const current = stamp(records.filter(r => touched(String(r.date))))
     const people = new Set(Object.values(mappings))
-    const expected = Object.fromEntries(Object.entries(batch.baseline).filter(([k]) => people.has(k.split('/')[0])))
+    const expected = Object.fromEntries(Object.entries(batch.baseline).filter(([k]) => people.has(k.split('/')[0]) && touched(k.split('/')[1])))
     const sameStamp = Object.keys(current).length === Object.keys(expected).length && Object.entries(current).every(([k, v]) => k in expected && expected[k] === v)
     if (!sameStamp) throw ImportConflict()
     const by_key = new Map(records.map(r => [`${r.employee_id}\u0000${r.date}`, r]))
@@ -576,6 +597,13 @@ export async function commit_batch(user: User, batch_uuid: string, mappings: Rec
           await db.query(`INSERT INTO leave_domain_attendanceemployeemapping (created_at, updated_at, source_code, employee_id) VALUES ($1, $1, $2, $3)`,
             [ts, item.code, employee_id])
         }
+      }
+      if (cutoff) {
+        // marks filled from an older copy of HR's Sheet give way to this file; a mark HR typed on the grid stays
+        await db.query("DELETE FROM clock_domain_sheetcell WHERE employee_id = $1 AND source = 'sheet' AND date BETWEEN $2 AND $3", [employee_id, start, cutoff])
+        // the month's totals sit on one row only
+        await db.query('UPDATE leave_domain_attendancerecord SET data = data - $4::text[] WHERE employee_id = $1 AND date BETWEEN $2 AND $3 AND data ? $5',
+          [employee_id, start, end, [...MONTH_KEYS], 'hr_month_summary'])
       }
       for (let row of item.rows) {
         const previous = by_key.get(`${employee_id}\u0000${row.date}`)

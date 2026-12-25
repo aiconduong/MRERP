@@ -172,12 +172,14 @@ test('Báo cáo: F5 giữ tab, kỳ và người xem; kỳ hiện tại không l
 
 test('Báo cáo Ads: F5 giữ ngày cũ; mở qua nửa đêm rồi F5 thì sang ngày mới, chữ lưu vào ngày mới', async ({ page }) => {
   await setNow(page, '2026-12-25T23:50:00+07:00'); const s = await mock(page, { role: both }); await page.goto('/?workspace=reports')
-  await expect(page.getByText('Thứ sáu, 25/12/2026')).toBeVisible()
-  await page.getByRole('button', { name: 'Ngày trước' }).click(); await page.reload(); await expect(page.getByText('Thứ năm, 24/12/2026')).toBeVisible()
-  await page.getByText('Báo cáo Test', { exact: true }).click(); await expect(page.getByText('Thứ sáu, 25/12/2026')).toBeVisible()
-  await page.getByText('Báo cáo Ads', { exact: true }).click(); await expect(page.getByText('Thứ sáu, 25/12/2026')).toBeVisible()
-  await page.getByRole('button', { name: 'Ngày trước' }).click(); await page.getByRole('button', { name: 'Ngày sau' }).click()
-  await setNow(page, '2026-12-26T00:10:00+07:00'); await page.reload(); await expect(page.getByText('Thứ bảy, 26/12/2026')).toBeVisible()
+  // The day being read is the ringed one of the week strip.
+  const on = page.locator('nav[aria-label="Chọn ngày"] [aria-current="date"]'), pick = (d: string) => page.getByRole('navigation', { name: 'Chọn ngày' }).getByRole('button', { name: new RegExp(d) }).click()
+  await expect(on).toHaveAccessibleName(/Thứ sáu, 25\/12\/2026/)
+  await pick('24/12/2026'); await page.reload(); await expect(on).toHaveAccessibleName(/Thứ năm, 24\/12\/2026/)
+  await page.getByText('Báo cáo Test', { exact: true }).click(); await expect(on).toHaveAccessibleName(/Thứ sáu, 25\/12\/2026/)
+  await page.getByText('Báo cáo Ads', { exact: true }).click(); await expect(on).toHaveAccessibleName(/Thứ sáu, 25\/12\/2026/)
+  await pick('24/12/2026'); await pick('25/12/2026')
+  await setNow(page, '2026-12-26T00:10:00+07:00'); await page.reload(); await expect(on).toHaveAccessibleName(/Thứ bảy, 26\/12\/2026/)
   await page.locator('textarea').first().fill('Việc ngày mới'); await expect.poll(() => s.saved).toEqual(['2026-12-26'])
 })
 
