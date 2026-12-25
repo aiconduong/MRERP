@@ -1,6 +1,6 @@
-// ADR-0174: Báo cáo Ads / Báo cáo Test — the daily report of an Ads or Test person: pictures and a few lines, read by the Team.
+// ADR-0174: Báo cáo Ads / Báo cáo Test — the daily report of an Ads or Test person: pictures and a few lines, read by the people at "Gửi cho" only (ADR-0215).
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -83,7 +83,7 @@ describe('report_domain role reports (ADR-0174)', () => {
     expect(ok(await t.client.post(`${B}mine/send/?kind=day&date=${FRI}`)).period.state).toBe('sent')
   })
 
-  it('pictures and text are sent to the Leader; the Team reads them only once sent', async () => {
+  it('pictures and text are sent to the Leader, who reads them only once sent; the rest of the Team never does (ADR-0215)', async () => {
     await as('gg')
     let d = await mine()
     expect([d.state, d.due_at.slice(0, 16), d.leader.id, d.text, d.pictures, d.report]).toEqual(['due', `${FRI}T17:30`, emp.lead, '', [], null])
@@ -92,36 +92,54 @@ describe('report_domain role reports (ADR-0174)', () => {
     d = await attach(['a.jpg', 'b.jpg'])
     expect([d.text, d.pictures.length]).toEqual(['nháp', 2])
     const [a, b] = d.pictures
-    await as('fb')
+    await as('lead')
     expect([(await row('gg')).state, (await row('gg')).report]).toEqual(['due', null])
     expect((await t.client.get(a.url)).status).toBe(404)
 
     await as('gg')
     d = ok(await send({ text: 'báo cáo camp 18/12\n- 2 camp ra số', pictures: [b.uuid, a.uuid] }))
     expect([d.state, d.report.text, d.report.pictures.map((p: any) => p.uuid)]).toEqual(['sent', 'báo cáo camp 18/12\n- 2 camp ra số', [b.uuid, a.uuid]])
-    for (const who of ['fb', 'both', 'lead']) {
+    expect(d.recipients).toEqual([{ ...d.leader, fixed: true, seen_at: null }])
+    // Same Team, same report: still not theirs to read. They see their own row only.
+    for (const who of ['fb', 'both']) {
       await as(who)
-      const r = await row('gg')
-      expect([who, r.state, r.report.text.slice(0, 12), r.report.pictures.length]).toEqual([who, 'sent', 'báo cáo camp', 2])
-      expect((await t.client.get(a.url)).status, who).toBe(200)
+      expect([who, (await feed()).rows.map((r: any) => r.person.id)]).toEqual([who, [emp[who]]])
+      expect((await t.client.get(a.url)).status, who).toBe(404)
     }
+    await as('lead')
+    const r = await row('gg')
+    expect([r.state, r.report.text.slice(0, 12), r.report.pictures.length]).toEqual(['sent', 'báo cáo camp', 2])
+    expect((await t.client.get(a.url)).status).toBe(200)
     expect((await feed()).rows.map((r: any) => r.person.username).sort()).toEqual(['STF01', 'STF02', 'STF04'])
+    // The writer sees that the Leader opened it, with the first time kept.
+    await as('gg')
+    const seen = (await mine()).recipients[0].seen_at
+    expect(seen).toBeTruthy()
+    await as('lead'); await tick(FRI, '11:00'); await feed()
+    await as('gg'); expect((await mine()).recipients[0].seen_at).toBe(seen)
+    // Reading one's own report is not "seen", and a report not sent has nobody who saw it.
+    await as('fb'); await feed(); expect((await mine()).recipients).toEqual([expect.objectContaining({ id: emp.lead, fixed: true, seen_at: null })])
   })
 
   it('people outside the Team, of another kind or of no kind cannot read or write it', async () => {
     await as('gg')
     const a = (await attach(['a.jpg'])).pictures[0]
     ok(await send({ text: 'x', pictures: [a.uuid] }))
-    for (const who of ['tester', 'hr', 'chi', 'tlead', 'ceo']) {
+    for (const who of ['tester', 'hr', 'chi', 'tlead', 'ceo', 'fb', 'both']) {
       await as(who)
       expect((await t.client.get(a.url)).status, who).toBe(404)
-      if (who !== 'chi' && who !== 'tlead') expect((await t.client.get(`${R}team/${q('ads')}`)).status, who).toBe(403)
+      if (['tester', 'hr', 'ceo'].includes(who)) expect((await t.client.get(`${R}team/${q('ads')}`)).status, who).toBe(403)
     }
     for (const who of ['chi', 'tlead']) { await as(who); expect((await feed()).rows.map((r: any) => r.person.username), who).toEqual(['STF06']) }
     for (const who of ['hr', 'lead', 'tester']) { await as(who); expect((await t.client.get(`${R}${q('ads')}`)).status, who).toBe(403); expect((await send({ text: 'x', pictures: [] })).status, who).toBe(403) }
     await t.client.logout()
     expect((await t.client.get(`${R}${q('ads')}`)).status).toBe(403)
     expect((await t.client.get(`${R}${q('sale')}`)).status).toBe(403)
+  })
+
+  it('erp-role-seen.sql can be run again', async () => {
+    const sql = readFileSync(new URL('../../../../schema/erp-role-seen.sql', import.meta.url), 'utf8')
+    await t.db.query(sql); await t.db.query(sql)
   })
 
   it('refuses a kind, a day or a picture that is not valid', async () => {
@@ -170,8 +188,11 @@ describe('report_domain role reports (ADR-0174)', () => {
     ok(await send({ text: 'có số', pictures: [a.uuid] })); ok(await send({ text: 'có số, bản 2', pictures: [a.uuid] }))
     expect([(await inbox('hr')).length, (await inbox('tlead')).length, (await inbox('lead')).length]).toEqual([1, 1, 0])
     expect((await inbox('hr'))[0]).toMatchObject({ kind: 'report', target_type: 'report' })
+    await as('gg'); expect((await mine()).recipients.map((x: any) => [x.username, x.fixed, x.seen_at])).toEqual([['LD01', true, null], ['STF05', false, null], ['LD02', false, null]])
     await as('hr')
     expect((await feed()).rows.map((r: any) => [r.person.username, r.report?.text])).toEqual([['STF01', 'có số, bản 2']])
+    await as('gg'); expect((await mine()).recipients.map((x: any) => [x.username, !!x.seen_at])).toEqual([['LD01', false], ['STF05', true], ['LD02', false]])
+    await as('hr')
     expect((await t.client.get(a.url)).status).toBe(200)
     expect((await t.client.post(`${R}team/remind/${q('ads')}`, { ids: [emp.gg] })).status).toBe(403)
     await as('tlead'); expect((await feed()).rows.map((r: any) => r.person.username).sort()).toEqual(['STF01', 'STF06'])
