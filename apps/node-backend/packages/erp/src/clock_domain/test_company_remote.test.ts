@@ -84,7 +84,7 @@ describe('ADR-0164 in Chấm công', () => {
     expect(a.cells['2027-03-26']).toMatchObject({ mark: 'P' })
     const p = await sheetRow('tam')
     expect(p.cells['2027-03-13']).toMatchObject({ mark: 'L', credit: 1.5 })
-    expect(p.cells['2027-03-10']).toBeUndefined()
+    expect(p.cells['2027-03-10']).toMatchObject({ mark: '', away: true })
     expect(p.cells['2027-03-26']).toBeUndefined()
     expect(p.cells['2027-03-05']).toMatchObject({ mark: 'KP' })
     expect((await t.client.get(`${B}/sheet/?month=2027-03`)).json.standard).toBe(25)
@@ -142,7 +142,7 @@ describe('ADR-0164 in Chấm công', () => {
       VALUES (now(), now(), gen_random_uuid(), '2027-01-11', '2027-01-11', 'x', 'approved', '', now(), 1, $1, 'am', 'am', 'leave')`, [emp.anna])
     await request('anna', 'leave', '2027-02-09', '2027-02-10') // 1.5 left: the first day is paid, the second has only half a day left
     const feb = (await sheetRow('anna', '2027-02')).cells
-    expect([feb['2027-02-09']?.mark, feb['2027-02-10']?.mark]).toEqual(['P', undefined])
+    expect([feb['2027-02-09']?.mark, feb['2027-02-10']?.mark]).toEqual(['P', ''])
     await as('anna')
     const s = []
     for (const m of ['2027-01', '2027-02', '2027-03']) s.push((await month(m)).summary)
