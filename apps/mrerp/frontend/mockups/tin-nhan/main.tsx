@@ -23,7 +23,8 @@ type M = { id: number; from: string; text: string; at: string; files: F[]; stick
 const names: Record<string, string> = { DEMO001: 'Trần Minh An', DEMO002: 'Lê Thu Bình', DEMO003: 'Phạm Quốc Cường' }, ME = 'DEMO001'
 const ago = (min: number) => new Date(Date.now() - min * 60000).toISOString()
 const pic = (name: string, url: string): F => ({ name, url, kind: 'image', size: 90000, expired: false })
-let seq = 0
+const nicks: Record<string, string> = {}
+let seq = 0, look = { color: '', wallpaper: 'sea', font: '' }
 const msg = (from: string, min: number, text: string, more: Partial<M> = {}): M => ({ id: ++seq, from, text, at: ago(min), files: [], sticker: '', reply: null, recalled: false, felt: {}, ...more })
 const messages: M[] = [
   msg(ME, 60 * 24 * 3, 'Tin này gửi từ 3 ngày trước, giờ vẫn thu hồi được.'),
@@ -36,11 +37,11 @@ const messages: M[] = [
 ]
 const who = (code: string) => ({ code, name: names[code], title: 'Ads Facebook', working: true, nick: '' })
 const view = (m: M): unknown => { const q = messages.find(x => x.id === m.reply)
-  return { id: m.id, sender: who(m.from), mine: m.from === ME, text: m.recalled ? '' : m.text, at: m.at, edited: false, recalled: m.recalled, can_recall: m.from === ME && !m.recalled, sticker: m.recalled ? '' : m.sticker, forwarded: false, system: false, mentions: [], files: m.recalled ? [] : m.files,
+  return { id: m.id, sender: { ...who(m.from), nick: nicks[m.from] ?? '' }, mine: m.from === ME, text: m.recalled ? '' : m.text, at: m.at, edited: false, recalled: m.recalled, can_recall: m.from === ME && !m.recalled, sticker: m.recalled ? '' : m.sticker, forwarded: false, system: false, mentions: [], files: m.recalled ? [] : m.files,
     reply_to: q ? { id: q.id, name: q.from === ME ? 'Bạn' : names[q.from], text: q.recalled ? 'Tin nhắn đã thu hồi' : q.sticker ? 'Nhãn dán' : q.text || 'Ảnh' } : null,
     reactions: [...new Set(Object.values(m.felt))].map(emoji => ({ emoji, count: Object.values(m.felt).filter(x => x === emoji).length, mine: m.felt[ME] === emoji, names: Object.keys(m.felt).filter(k => m.felt[k] === emoji).map(k => names[k]) })) } }
 const conv = () => { const last = messages.at(-1)!
-  return { id: 'g1', kind: 'group', name: 'Team Education', peer: null, members_count: 3, muted: false, unread: 0, mentioned: false, hidden: false, team_name: '', role: 'member', can_manage: false, can_edit: true, can_invite: true, can_nick: true, can_style: true, can_leave: true, can_tag_all: true, logo: '', color: '', wallpaper: 'mint', font: '',
+  return { id: 'g1', kind: 'group', name: 'Team Education', peer: null, members_count: 3, muted: false, unread: 0, mentioned: false, hidden: false, team_name: '', role: 'member', can_manage: false, can_edit: true, can_invite: true, can_nick: true, can_style: true, can_leave: true, can_tag_all: true, logo: '', ...look,
     stamp: String(seq) + messages.filter(m => m.recalled).length, last: { text: last.recalled ? 'Tin nhắn đã thu hồi' : last.sticker ? 'Nhãn dán' : last.text || 'Ảnh', at: last.at, sender: names[last.from], mine: last.from === ME } } }
 const J = (b: unknown, status = 200) => new Response(status === 204 ? null : JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } })
 const real = window.fetch.bind(window)
@@ -53,10 +54,14 @@ window.fetch = async (input, init) => {
   if (p.endsWith('/auth/session/')) return J({ authenticated: true, auth_method: 'native', username: 'demo', employee_uuid: 'u1', employee_code: ME, display_name: names[ME], rank: 'staff', capabilities: ['feed_domain.add_post'], product_entitlements: ['mrerp'], csrf_token: 'x', csrf_cookie_name: 'csrftoken', profile_confirmed: true })
   if (p.endsWith('/chat/conversations/')) return J([conv()])
   if (p.endsWith('/chat/people/')) return J(Object.keys(names).filter(x => x !== ME).map(who))
-  if (p.endsWith('/members/')) return J(Object.keys(names).map(x => ({ ...who(x), role: 'member' })))
+  if (p.endsWith('/nickname/')) { nicks[body.code] = body.nickname; seq += 1 }
+  if (p.endsWith('/members/') || p.endsWith('/nickname/')) return J(Object.keys(names).map(x => ({ ...who(x), role: 'member', nick: nicks[x] ?? '' })))
   if (p.endsWith('/messages/') && method === 'GET') return J({ has_more: false, messages: messages.map(view) })
   if (p.endsWith('/messages/')) { const files = form ? form.getAll('files').filter((f): f is File => f instanceof File).map(f => ({ name: f.name, url: URL.createObjectURL(f), kind: f.type.startsWith('image/') ? 'image' as const : 'file' as const, size: f.size, expired: false })) : []
     const made = msg(ME, 0, body.text ?? '', { sticker: body.sticker ?? '', reply: body.reply_to ?? null, files }); messages.push(made); return J(view(made), 201) }
+  if (p.endsWith('/settings/')) { look = { ...look, ...body }; seq += 1; return J(conv()) }
+  const wall = /feed\/walls\/(DEMO\d+)/.exec(p)
+  if (wall) return J({ person: { uuid: wall[1], employee_code: wall[1], display_name: names[wall[1]], job_title: 'Ads Facebook', team_name: 'Education', stars: 120, working: true, birthday: null }, is_me: wall[1] === ME, can_write: true, can_message: wall[1] !== ME, counts: { wall: 0, own: 0, notes: 0, wishes: 0 }, star_gifts: [], teammates: [] })
   const act = /messages\/(\d+)\/(recall|react|hide)\/$/.exec(p), m = act && messages.find(x => x.id === Number(act[1]))
   if (act && m) {
     if (act[2] === 'recall') m.recalled = true
