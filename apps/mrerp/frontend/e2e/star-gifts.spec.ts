@@ -55,21 +55,34 @@ test('điền số sao tùy ý, quà đổi theo số sao, không vượt số d
   await expect(page.getByText('còn 65 sao')).toBeVisible()
 })
 
-test('người nhận tự mở từng quà, mở xong thì quà hết chờ', async ({ page }) => {
-  const server = await open(page, [{ uuid: uid(901), amount: 50, message: 'Đỉnh quá' }, { uuid: uid(902), amount: 1, message: '' }])
+test('quà tự nổ khi vào ERP, quá 3 món thì phần còn lại chờ bấm mở', async ({ page }) => {
+  const server = await open(page, [50, 1, 12, 5].map((amount, i) => ({ uuid: uid(901 + i), amount, message: i ? '' : 'Đỉnh quá' })))
   await page.goto('/')
-  const inbox = page.getByRole('region', { name: 'Quà của bạn' })
-  await expect(inbox).toContainText('Bạn có 2 món quà')
-  await expect(page.getByTestId('gift-effect')).toHaveCount(0) // never plays by itself
-  await inbox.getByRole('button', { name: 'Mở quà' }).click()
-  await expect(page.getByTestId('gift-effect')).toContainText('Bạn được tặng Tên lửa')
-  await page.getByTestId('gift-effect').click()
-  await expect(inbox).toContainText('Tên lửa · +50 sao')
-  await expect.poll(() => server.read).toEqual([uid(901)])
+  const inbox = page.getByRole('region', { name: 'Quà của bạn' }), effect = page.getByTestId('gift-effect')
+  for (const name of ['Tên lửa', 'Hoa hồng', 'Hộp quà']) {
+    await expect(effect).toContainText(`Bạn được tặng ${name}`)
+    await effect.click()
+  }
+  await expect(effect).toHaveCount(0)
+  await expect(inbox).toContainText('Hộp quà · +12 sao')
+  expect(server.read).toEqual([uid(901), uid(902), uid(903)])
   await inbox.getByRole('button', { name: 'Mở tiếp (1)' }).click()
-  await page.getByTestId('gift-effect').click()
-  await expect(inbox).toContainText('Hoa hồng · +1 sao')
-  await expect.poll(() => server.read).toEqual([uid(901), uid(902)])
+  await expect(effect).toContainText('Bạn được tặng Trái tim')
+  await page.keyboard.press('Escape')
+  await expect.poll(() => server.read).toHaveLength(4)
   await inbox.getByRole('button', { name: 'Xem tủ quà' }).click()
   await expect(page.getByRole('list', { name: 'Tủ quà' })).toBeVisible()
+})
+
+test('đang mở ERP mà được tặng thì quà nổ một lần, không cần bấm', async ({ page }) => {
+  const waiting: { uuid: string; amount: number; message: string }[] = []
+  const server = await open(page, waiting)
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Đánh giá & Đổi thưởng', exact: true })).toBeVisible()
+  await expect(page.getByTestId('gift-effect')).toHaveCount(0)
+  waiting.push({ uuid: uid(950), amount: 20, message: 'Cảm ơn' })
+  await expect(page.getByTestId('gift-effect')).toContainText('Bạn được tặng Vương miện', { timeout: 13000 })
+  await expect(page.getByTestId('gift-effect')).toHaveCount(0, { timeout: 6000 }) // leaves by itself
+  await expect(page.getByRole('region', { name: 'Quà của bạn' })).toContainText('Vương miện · +20 sao')
+  expect(server.read).toEqual([uid(950)])
 })
