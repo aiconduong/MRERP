@@ -1177,7 +1177,7 @@ const FULL_DAY_MARKS: string[] = ['x', 'm', 'mk', 's', 'sk', 'm/s']
 const MARK_ALIAS: Record<string, string> = { 'p': 'P', 'p/2': 'P/2', 'l': 'L', 's/m': 'm/s', 'k/2': 'x/2', 'kp': 'KP' }
 /** Có phép / không phép (user, 18/12/2026): late or early with an approved request is m / s, without one mk / sk; a past
  *  working day with no punch and no approved leave is KP (nghỉ không phép), from `from` on (earlier days stay as they were). */
-export const ABSENCE_POLICY = { from: '2026-12-18' }
+export const ABSENCE_POLICY = { from: '2026-12-22' } // the day everyone started clocking in on ERP (user, 25/12/2026)
 /** HR's own Excel mark of a day, when it is one the sheet knows. */
 const excelMark = (m: string | null) => { if (!m) return null; const k = m.trim(); const v = MARK_ALIAS[k.toLowerCase()] ?? k.toLowerCase(); return (SHEET_MARKS as readonly string[]).includes(v) ? v : null }
 
