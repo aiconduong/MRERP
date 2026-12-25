@@ -187,6 +187,6 @@ test('Báo cáo: lựa chọn đã lưu mà không còn hợp với người nà
   await mock(page); await page.goto('/?workspace=reports'); await expect(title(page)).toHaveText('Báo cáo')
   await page.evaluate(() => { const put = (k: string, v: unknown) => sessionStorage.setItem(`erp-kept:me:${k}`, JSON.stringify(v)); put('reports.view', 'team'); put('reports.tab', 'ads'); put('reports.start', '2026-02-31'); put('reports.kind', 'year') })
   const teamCalls: string[] = []; page.on('request', r => { if (/reports\/(team|role)\//.test(r.url())) teamCalls.push(r.url()) })
-  await page.reload(); await expect(page.getByRole('button', { name: 'Kỳ sau' })).toBeDisabled()
+  await page.reload(); await expect(page.getByRole('heading', { name: 'Bạn chưa gửi báo cáo hôm nay' })).toBeVisible()
   expect(teamCalls).toEqual([])
 })
