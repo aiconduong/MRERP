@@ -3,23 +3,25 @@ import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
 import type { ApprovalFormOptions, ApprovalKind, ApprovalRequest, ApprovalRequestDetail, Session } from '../types'
 import { Button, Notice, PageHeader, Skeleton, StatCard, surface } from '../ui/kit'
+import { oneOf, useKept } from '../ui/kept'
 import { cx } from '../ui/tw'
 import { RecurringList } from './RecurringList'
 import { RequestArchive } from './RequestArchive'
 import { RequestDrawer } from './RequestDrawer'
 import { RequestForm } from './RequestForm'
+import { RequestFunds } from './RequestFunds'
 import { RequestLedger } from './RequestLedger'
 import { RequestSettings } from './RequestSettings'
 import { MonthTotals, WeekSpending } from './SpendingReport'
 import { errorText, short } from './format'
 import { ListSkeleton } from './ui'
 
-type View = 'todo' | 'list' | 'rec' | 'sum' | 'week' | 'arc' | 'set' | 'new'
+type View = 'todo' | 'list' | 'rec' | 'sum' | 'week' | 'arc' | 'funds' | 'set' | 'new'
 
 /** ADR-0093 "Yêu cầu": one ERP menu item, horizontal tabs, rules enforced by the server. */
 export function RequestsWorkspace({ session, target }: { session: Session; target?: { uuid: string; revision: number } | null }) {
   const [options, setOptions] = useState<ApprovalFormOptions | null>(null)
-  const [view, setView] = useState<View>('todo')
+  const [view, setView] = useKept<View>(session.employee_uuid ?? '', 'requests.view', () => 'todo', oneOf('todo', 'list', 'rec', 'sum', 'week', 'arc', 'funds', 'set'))
   const [mineOnly, setMineOnly] = useState(false)
   const [rows, setRows] = useState<ApprovalRequest[] | null>(null)
   const [selected, setSelected] = useState<ApprovalRequestDetail | null>(null)
@@ -66,6 +68,11 @@ export function RequestsWorkspace({ session, target }: { session: Session; targe
     void loadRows(next.uuid)
   }
 
+  // F5 may bring back a tab this person lost the right to since.
+  const lost = !!options && ((view === 'funds' && !options.can_view_funds) || ((view === 'sum' || view === 'week') && !options.can_view_report)
+    || (view === 'arc' && !options.can_view_archive) || (view === 'set' && !options.can_manage_settings))
+  useEffect(() => { if (lost) setView('todo') }) // no list of deps: it does nothing unless `lost`
+
   const header = (actions?: ReactNode) => <PageHeader title="Yêu cầu" crumbs={['MRERP', 'Văn phòng']} actions={actions}/>
 
   if (error && !options) return <section className="tw grid gap-5 pb-12">{header()}<Notice><span className="flex flex-wrap items-center justify-between gap-3">{error}<Button size="sm" variant="secondary" onClick={() => void loadOptions()}>Thử lại</Button></span></Notice></section>
@@ -77,6 +84,7 @@ export function RequestsWorkspace({ session, target }: { session: Session; targe
 
   const tabs: [View, string, number?][] = [['todo', 'Cần tôi xử lý', options.todo_count], ['list', options.sees_others ? 'Yêu cầu' : 'Yêu cầu của tôi'], ['rec', 'Khoản định kỳ']]
   if (options.can_view_report) tabs.push(['sum', 'Tổng chi'], ['week', 'Chi trong tuần'])
+  if (options.can_view_funds) tabs.push(['funds', 'Quỹ'])
   if (options.can_view_archive) tabs.push(['arc', 'Lưu trữ'])
   if (options.can_manage_settings) tabs.push(['set', 'Cài đặt'])
   const dueToday = view === 'todo' ? (rows ?? []).filter(r => r.status === 'in_review' && !r.already_paid && r.due_date && new Date(`${r.due_date}T23:59:59`) <= new Date(new Date().setHours(23, 59, 59))) : []
@@ -111,6 +119,7 @@ export function RequestsWorkspace({ session, target }: { session: Session; targe
     {view === 'rec' && <RecurringList/>}
     {view === 'sum' && <MonthTotals/>}
     {view === 'week' && <WeekSpending/>}
+    {view === 'funds' && options.can_view_funds && <RequestFunds all={!!options.sees_all_funds}/>}
     {view === 'arc' && <RequestArchive/>}
     {view === 'set' && <RequestSettings canDelegate={options.can_delegate}/>}
     {listing && <div className={cx(surface, 'grid min-h-[520px] min-w-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_420px]')}>

@@ -674,7 +674,7 @@ export type ApprovalFormOptions = {
   resource_types: ApprovalResourceType[]; route: ApprovalRouteStep[]; missing: string[]
   routes: Record<string, ApprovalRouteStep[]>; missing_by_kind: Record<string, string[]>; categories: ApprovalCategory[]; payable: ApprovalLinked[]; pending_lock: number
   me: ApprovalPerson; teams: { uuid: string; name: string }[]; team_uuid: string | null
-  team_name: string | null; stock_connected: boolean; can_view_archive: boolean; can_view_report?: boolean; can_manage_settings: boolean; can_delegate: boolean; todo_count: number; sees_others: boolean
+  team_name: string | null; stock_connected: boolean; can_view_archive: boolean; can_view_report?: boolean; can_view_funds?: boolean; /** Not only the funds they keep. */ sees_all_funds?: boolean; can_manage_settings: boolean; can_delegate: boolean; todo_count: number; sees_others: boolean
   // 27/11: a step nobody can decide gets a picker; anyone working may be picked, never the creator
   missing_steps_by_kind: Record<string, { key: string; label: string; text: string }[]>; stand_in_people: { uuid: string; code: string; name: string }[]
   /** User 01/12/2026: Đề nghị thanh toán picks the people of each position of Cài đặt (not the Leader or CEO). */

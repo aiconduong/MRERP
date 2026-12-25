@@ -106,8 +106,8 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
       )
     }
     const mkFund = async (name: string, keeperId: string, amount: number, role = '') => (await t.db.query<{ uuid: string }>(
-      `INSERT INTO rewards_domain_fund (uuid, created_at, updated_at, name, amount, note, photo, keeper_id, status, role)
-       VALUES (gen_random_uuid(), now(), now(), $1, $2, '', 'gift', $3, 'active', $4) RETURNING uuid`,
+      `INSERT INTO rewards_domain_fund (uuid, created_at, updated_at, name, amount, note, photo, keeper_id, status, role, scope)
+       VALUES (gen_random_uuid(), now(), now(), $1, $2, '', 'gift', $3, 'active', $4, 'requests') RETURNING uuid`,
       [name, amount, keeperId, role],
     )).rows[0].uuid
     hrFund = await mkFund('Quỹ HCNS', emp.hr_buyer, 100_000_000, 'admin')
@@ -678,13 +678,13 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
     expect((await pay('keeper_o', next.json.uuid, 100_000)).json.status).toBe('approved')
   })
 
-  it('takes a tạm ứng from any fund in use but the receiving one', async () => {
+  it('takes a tạm ứng from any fund of Yêu cầu in use but the receiving one', async () => {
     await setFund(hrFund, 'amount = 1999999')
     const adv = await create('staff', { kind: 'advance', amount: 2_000_000, fund_uuid: staffFund, content: 'Tạm ứng tuần 1' }, [])
     expect(adv.status, adv.text).toBe(201)
     const id = adv.json.uuid
     const choices = (await get('boss', id)).json.fund_choices
-    expect(choices.map((f: any) => f.uuid).sort()).toEqual([matFund, hrFund, bossFund, otherFund, TEA].sort())
+    expect(choices.map((f: any) => f.uuid).sort()).toEqual([matFund, hrFund, bossFund, otherFund].sort())
     expect(choices.every((f: any) => typeof f.amount === 'number')).toBe(true)
     expect((await decide('boss', id, 'approve')).status).toBe(400)
     expect((await decide('boss', id, 'approve', '', { fund_uuid: staffFund })).status, 'same fund').toBe(400)

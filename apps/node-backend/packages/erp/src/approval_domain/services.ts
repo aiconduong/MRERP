@@ -241,7 +241,7 @@ export async function limit_for(kind: string, requester: Employee): Promise<numb
 export async function usable_funds_for(employee_uuid: string): Promise<{ uuid: string; name: string; amount: number }[]> {
   const rows = (await currentDb().query<{ uuid: string; name: string; amount: string | number }>(
     `SELECT uuid, name, amount FROM rewards_domain_fund
-      WHERE keeper_id = $1 AND status = 'active' AND deleted_at IS NULL
+      WHERE scope = 'requests' AND keeper_id = $1 AND status = 'active' AND deleted_at IS NULL
       ORDER BY created_at, uuid`,
     [employee_uuid],
   )).rows
@@ -268,11 +268,11 @@ export async function role_fund_id(kind: string, requester: Employee): Promise<s
 }
 
 interface FundRow { uuid: string; name: string; amount: string | number; keeper_id: string | null }
-/** Funds in use. `keeper`: only those whose keeper can sign in, so somebody can pay. `root: false`: without the root fund. */
+/** Funds of Yêu cầu in use. `keeper`: only those whose keeper can sign in, so somebody can pay. `root: false`: without the root fund. */
 async function fund_rows(o: { role?: string; keeper?: boolean; root?: boolean; except?: string | null }): Promise<FundRow[]> {
   return (await currentDb().query<FundRow>(
     `SELECT f.uuid, f.name, f.amount, f.keeper_id FROM rewards_domain_fund f
-      WHERE f.status = 'active' AND f.deleted_at IS NULL AND ($1::text IS NULL OR f.role = $1) AND ($2::uuid IS NULL OR f.uuid <> $2)
+      WHERE f.scope = 'requests' AND f.status = 'active' AND f.deleted_at IS NULL AND ($1::text IS NULL OR f.role = $1) AND ($2::uuid IS NULL OR f.uuid <> $2)
         ${o.root === false ? "AND f.role <> 'root'" : ''}
         ${o.keeper ? `AND EXISTS (SELECT 1 FROM people_domain_employee e WHERE e.uuid = f.keeper_id AND ${access.usable_sql('e')})` : ''}
       ORDER BY f.created_at, f.uuid`, [o.role ?? null, o.except ?? null])).rows
@@ -288,10 +288,11 @@ export async function fund_choices(viewer: Employee, o: { root: boolean } | { ex
 }
 
 const FUND_UNUSABLE = { fund_uuid: 'Quỹ không dùng được. Chọn quỹ khác.' }
-type LockedFund = { uuid: string; keeper_id: string | null; amount: string | number; role: string }
+type LockedFund = { uuid: string; keeper_id: string | null; amount: string | number; role: string; scope: string }
+/** Not only a fund of Yêu cầu: a request made before the two sides were apart is still paid from the fund it has. */
 async function lock_fund(fund_uuid: string): Promise<LockedFund | null> {
   const row = (await currentDb().query<LockedFund & { status: string; deleted_at: string | null }>(
-    'SELECT uuid, keeper_id, amount, role, status, deleted_at FROM rewards_domain_fund WHERE uuid = $1 FOR UPDATE', [fund_uuid])).rows[0]
+    'SELECT uuid, keeper_id, amount, role, scope, status, deleted_at FROM rewards_domain_fund WHERE uuid = $1 FOR UPDATE', [fund_uuid])).rows[0]
   return row && row.deleted_at === null && row.status === 'active' ? row : null
 }
 
@@ -783,7 +784,7 @@ export async function create_request(o: { user: User; data: CreateData; uploads:
         let fund_id: string | null = null
         if (kind === 'advance') {
           const fund = await lock_fund(data.fund_uuid!)
-          if (fund?.keeper_id !== actor.uuid) throw validationError(FUND_UNUSABLE)
+          if (fund?.keeper_id !== actor.uuid || fund.scope !== 'requests') throw validationError(FUND_UNUSABLE)
           fund_id = fund.uuid
         } else if (is_buy_kind(kind)) {
           const rule = await fund_rule(kind, actor)
@@ -1044,7 +1045,7 @@ export async function decide(o: {
           // Lock both funds in UUID order to prevent deadlocks.
           const funds: Record<string, Awaited<ReturnType<typeof lock_fund>>> = {}
           for (const uuid of [o.fund_uuid, locked.fund_id!].sort()) funds[uuid] = await lock_fund(uuid)
-          if (!funds[o.fund_uuid]) throw validationError(FUND_UNUSABLE)
+          if (funds[o.fund_uuid]?.scope !== 'requests') throw validationError(FUND_UNUSABLE)
           // One the app made is for the fund, whoever keeps it by now.
           const target = funds[locked.fund_id!]
           if (!target || (target.keeper_id !== locked.requester_id && !locked.advance_for_id)) throw validationError({ fund_uuid: 'Quỹ nhận không còn hoạt động.' })

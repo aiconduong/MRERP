@@ -14,7 +14,7 @@ import { register } from './urls.js'
 
 seedDeps.make_password = raw => makePassword(raw, 'testsalt', 1000)
 
-const F = '/api/v1/rewards/funds/'
+const REWARDS = '/api/v1/rewards/funds/', REQUESTS = '/api/v1/approvals/funds/'
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a5d0b6a80000000049454e44ae426082', 'hex')
 type File = { name: string; data: Buffer; type: string }
 function form(fields: Record<string, string>, file?: File) {
@@ -29,6 +29,8 @@ const NEW = { name: 'Quỹ sinh nhật', note: 'Bánh kem', photo: 'gift' }
 
 describe('Funds (ADR-0169)', () => {
   let t: TestApp, media: string
+  /** The side under test: Đổi thưởng, unless the case is about a role, which only a fund of Yêu cầu has. */
+  let F = REWARDS
   const uid: Record<string, number> = {}
   const set = (code: string, sql: string, ...args: unknown[]) => t.db.query(`UPDATE people_domain_employee SET ${sql} WHERE employee_code = '${code}'`, args)
   const login = (name: string) => t.client.login(uid[`${name}.demo`])
@@ -51,6 +53,7 @@ describe('Funds (ADR-0169)', () => {
   const files = (dir = 'funds') => { try { return readdirSync(join(media, dir)) } catch { return [] } }
 
   beforeEach(async () => {
+    F = REWARDS
     media = mkdtempSync(join(tmpdir(), 'fund-media-'))
     t = await erpTestApp([register, approvalRegister], { config: { extra: { MRERP_MEDIA_ROOT: media } } })
     await t.run(() => seed_demo({ password: 'Test-only-1234!', stdout: { write: () => true } }))
@@ -186,6 +189,7 @@ describe('Funds (ADR-0169)', () => {
   })
 
   it('writes one ledger row per change, keeps a request idempotent, and only the root fund goes below 0 (ADR-0202)', async () => {
+    F = REQUESTS
     await login('boss')
     const made = await funded(1_000_000)
     const spend = (delta: number, kind: FundEntryKind = 'request_out', request_id: string | null = null) =>
@@ -272,6 +276,7 @@ describe('Funds (ADR-0169)', () => {
   })
 
   it('transfers between two funds in one go, or changes nothing', async () => {
+    F = REQUESTS
     await login('boss')
     const a = await funded(1_000_000, { name: 'Quỹ A' }), b = (await post({ name: 'Quỹ B' })).json, root = (await post({ name: 'Quỹ gốc', role: 'root' })).json
     const money = async () => [(await get(a.uuid)).amount, (await get(b.uuid)).amount, (await get(root.uuid)).amount]
@@ -327,6 +332,7 @@ describe('Funds (ADR-0169)', () => {
   })
 
   it('gives each role to one fund and refuses to delete a fund in use', async () => {
+    F = REQUESTS
     await login('boss')
     const root = (await post({ role: 'root' })).json, other = (await post({ name: 'Quỹ khác' })).json
     expect(root.role).toBe('root'); expect((await patch(root, { name: 'Quỹ gốc' })).json.role, 'left out: kept').toBe('root')
@@ -352,6 +358,7 @@ describe('Funds (ADR-0169)', () => {
   })
 
   it('runs erp-fund-roles.sql twice without error and keeps the data', async () => {
+    F = REQUESTS
     await login('boss'); const root = (await post({ role: 'root' })).json; await adjust(root.uuid, 5)
     const stmts = readFileSync(join(process.cwd(), 'schema/erp-fund-roles.sql'), 'utf8').split(/;\s*(?:\r?\n|$)/).map(s => s.trim()).filter(Boolean)
     for (let i = 0; i < 2; i++) for (const s of stmts) await t.db.query(s)
@@ -418,6 +425,90 @@ describe('Funds (ADR-0169)', () => {
     expect((await t.client.get('/api/v1/rewards/wallet/')).json.sees_funds).toBe(true)
     expect((await list()).map(f => f.uuid)).toEqual([f1.uuid])
     expect((await t.client.get(`${F}${f1.uuid}/entries/`)).status).toBe(200)
+  })
+
+  // ---------------------------------------------------------------- ADR 20261225-quy-rieng-cho-yeu-cau
+  const at = async <T>(side: string, work: () => Promise<T>): Promise<T> => { const before = F; F = side; try { return await work() } finally { F = before } }
+  const run_sql = async (name: string) => {
+    for (const s of readFileSync(join(process.cwd(), 'schema', name), 'utf8').split(/;\s*(?:\r?\n|$)/).map(s => s.trim()).filter(Boolean)) await t.db.query(s)
+  }
+
+  it('keeps the funds of Đổi thưởng and of Yêu cầu apart: a fund of the other side is a 404 everywhere', async () => {
+    await login('boss')
+    const png = { name: 'anh.png', data: PNG, type: 'image/png' }
+    const gift = await at(REWARDS, () => funded(500_000, { name: 'Quỹ sự kiện' })), buy = await at(REQUESTS, () => funded(700_000, { name: 'Quỹ mua hàng' }))
+    const gift2 = await at(REWARDS, async () => (await post({ name: 'Quỹ ảnh', photo: '' }, png)).json), buy2 = await at(REQUESTS, async () => (await post({ name: 'Quỹ ảnh', photo: '' }, png)).json)
+    expect(gift2.photo_url).toContain(REWARDS); expect(buy2.photo_url).toContain(REQUESTS)
+    expect((await t.client.get(buy2.photo_url)).status).toBe(200)
+    for (const [side, own, other, photo] of [[REWARDS, gift, buy, buy2], [REQUESTS, buy, gift, gift2]] as const) {
+      F = side
+      const mine = await list(); expect(mine.map(f => f.uuid)).toContain(own.uuid); expect(mine.map(f => f.uuid)).not.toContain(other.uuid)
+      const [entry] = await entries(own.uuid); expect(entry.evidence_url).toBe(`${side}${own.uuid}/entries/${entry.id}/evidence/`)
+      expect((await t.client.get(entry.evidence_url)).status).toBe(200)
+      const theirs = await at(side === REWARDS ? REQUESTS : REWARDS, () => entries(other.uuid))
+      for (const [what, sent] of [
+        ['edit', patch(other, { name: 'Chéo' })], ['delete', t.client.delete(`${F}${other.uuid}/`)], ['adjust', adjust(other.uuid, 1)], ['ledger', t.client.get(`${F}${other.uuid}/entries/`)],
+        ['evidence', t.client.get(`${F}${other.uuid}/entries/${theirs[0].id}/evidence/`)], ['photo', t.client.get(`${F}${photo.uuid}/photo/`)],
+        ['transfer out', transfer(other.uuid, own.uuid, 1)], ['transfer in', transfer(own.uuid, other.uuid, 1)],
+      ] as const) expect((await sent).status, `${side} ${what}`).toBe(404)
+      expect(await get(own.uuid)).toMatchObject({ name: own.name, amount: own.amount }); expect(await entries(own.uuid)).toHaveLength(1)
+    }
+    // The client cannot name the side, and a fund of Đổi thưởng takes no role.
+    F = REWARDS
+    const made = await post({ name: 'Quỹ thử', scope: 'requests' }); expect(made.status).toBe(201); expect((await get(made.json.uuid)).name).toBe('Quỹ thử')
+    for (const r of [await post({ role: 'material' }), await patch(made.json, { role: 'material' })]) expect(r.status).toBe(400)
+    expect(files('fund-evidence')).toHaveLength(2)
+  })
+
+  it('needs no photo for a fund of Yêu cầu, and an edit without one keeps what it had', async () => {
+    F = REQUESTS; await login('boss')
+    const bare = (fields: Record<string, string>) => form({ name: 'Quỹ gốc', note: '', keeper_uuid: keeper, ...fields })
+    const root = await t.client.post(F, ...bare({ role: 'root' })); expect(root.status, root.text).toBe(201)
+    expect(root.json).toMatchObject({ role: 'root', photo: '', photo_url: null })
+    const kept = (await post({ name: 'Quỹ cũ' })).json
+    const saved = await t.client.patch(`${F}${kept.uuid}/`, ...bare({ name: 'Tên mới', updated_at: kept.updated_at })); expect(saved.status, saved.text).toBe(200)
+    expect(saved.json).toMatchObject({ name: 'Tên mới', photo: 'gift' })
+    F = REWARDS; expect((await t.client.post(F, ...bare({}))).status).toBe(400)
+  })
+
+  it('lets a keeper into the funds of Yêu cầu without VIEW_REWARDS, to their own fund only', async () => {
+    F = REQUESTS; await login('boss')
+    const oth = await uuidOf('OTH01'), own = await funded(900_000, { keeper_uuid: oth }), other = await funded(5_000_000, { name: 'Quỹ khác' })
+    const options = async () => { const { can_view_funds, sees_all_funds } = (await t.client.get('/api/v1/approvals/form-options/')).json; return [can_view_funds, sees_all_funds] }
+    expect(await options()).toEqual([true, true])
+    await login('leader'); expect(await options()).toEqual([false, false]); expect((await t.client.get(F)).status).toBe(403)
+    // Keeping a fund of Yêu cầu opens nothing in Đổi thưởng.
+    await login('other')
+    expect((await t.client.get('/api/v1/rewards/wallet/')).json.sees_funds).toBe(false); expect((await t.client.get(REWARDS)).status).toBe(403)
+    await t.db.query('DELETE FROM auth_user_groups WHERE user_id = $1', [uid['other.demo']])
+    expect((await t.client.get('/api/v1/rewards/wallet/')).status, 'no VIEW_REWARDS').toBe(403)
+    expect(await options()).toEqual([true, false])
+    expect((await list()).map(f => [f.uuid, f.amount, f.can_edit])).toEqual([[own.uuid, 900_000, false]])
+    const [entry] = await entries(own.uuid); expect((await t.client.get(entry.evidence_url)).status).toBe(200)
+    expect((await t.client.get(`${F}${other.uuid}/entries/`)).status).toBe(403); expect((await t.client.get(`${F}options/`)).status).toBe(403)
+    for (const sent of [post(), patch(own, { name: 'Hack' }), t.client.delete(`${F}${own.uuid}/`), transfer(own.uuid, other.uuid, 1), adjust(own.uuid, 1)]) expect((await sent).status).toBe(403)
+    // The other way round: a keeper in Đổi thưởng sees no fund of Yêu cầu.
+    await login('boss'); await patch(own, { keeper_uuid: keeper }); await at(REWARDS, () => post({ keeper_uuid: oth }))
+    await login('other'); expect(await options()).toEqual([false, false]); expect((await t.client.get(F)).status).toBe(403)
+  })
+
+  it('erp-fund-scope.sql sorts the old funds, keeps every amount and ledger, and changes nothing the second time', async () => {
+    F = REQUESTS; await login('boss')
+    const role = await funded(1_000, { name: 'Có vai trò', role: 'material' }), used = await funded(2_000, { name: 'Đơn đang dùng' }), spent = await funded(3_000, { name: 'Đã chi' }), plain = await funded(4_000, { name: 'Không dùng' })
+    const done = await request(21, 'approved', null); await request(22, 'in_review', used.uuid)
+    await t.run(() => atomic(() => post_fund_entry({ fund_uuid: spent.uuid, delta: -500, kind: 'request_out', request_id: done, actor_id: keeper })))
+    // As before the change: no column, and the milk tea fund holds a role and was used by a request.
+    const tea = '7ea00000-0000-4000-8000-000000000001'; await request(23, 'approved', tea)
+    await t.db.query("UPDATE rewards_domain_fund SET role = 'admin' WHERE uuid = $1", [tea])
+    await t.db.query('ALTER TABLE rewards_domain_fund DROP COLUMN scope')
+    const money = async () => [(await t.db.query('SELECT uuid, amount FROM rewards_domain_fund ORDER BY uuid')).rows, (await t.db.query('SELECT * FROM rewards_domain_fundentry ORDER BY id')).rows]
+    const scopes = async () => Object.fromEntries((await t.db.query('SELECT uuid, scope, role FROM rewards_domain_fund')).rows.map((r: any) => [r.uuid, [r.scope, r.role]]))
+    const before = await money()
+    for (let i = 0; i < 2; i++) {
+      await run_sql('erp-fund-scope.sql')
+      expect(await scopes()).toEqual({ [role.uuid]: ['requests', 'material'], [used.uuid]: ['requests', ''], [spent.uuid]: ['requests', ''], [plain.uuid]: ['rewards', ''], [tea]: ['rewards', ''] })
+      expect(await money()).toEqual(before)
+    }
   })
 
   it('lets CEO assign director in approval settings to change all funds (AC 10)', async () => {

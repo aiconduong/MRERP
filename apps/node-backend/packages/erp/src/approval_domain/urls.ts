@@ -2,6 +2,8 @@
 // DefaultRouter("requests", OfficialRequestViewSet) adds the list/detail routes, the @action routes and the API root.
 // Not ported: the router's format-suffix variants (requests.json, …), see TODO-PORT.md.
 import type { App } from '@mrerp/core'
+import { FundEntriesView, FundEntryEvidenceView } from '../rewards_domain/fund_ledger.js'
+import { FundAdjustView, FundDetailView, FundOptionsView, FundPhotoView, FundTransferView, FundsView } from '../rewards_domain/funds.js'
 import {
   ApprovalsRoot, ArchiveView, ArchiveZipView, CategoriesView, CategoryDetailView, DelegationView, FileDownloadView, FilePreviewView, FormOptionsView,
   OfficialRequestAddQuote, OfficialRequestAdvance, OfficialRequestCancel, OfficialRequestDecide, OfficialRequestDetail, OfficialRequestList, OfficialRequestRemove,
@@ -28,6 +30,15 @@ export function register(app: App): void {
   app.mount(PREFIX + 'report/totals/', ReportTotalsView)
   app.mount(PREFIX + 'report/week/', ReportWeekView)
   app.mount(PREFIX + 'report/week.xlsx', ReportWeekFileView)
+  // ADR 20261225-quy-rieng-cho-yeu-cau: the funds purchases are paid from, apart from those of Đổi thưởng.
+  app.mount(PREFIX + 'funds/', FundsView('requests'))
+  app.mount(PREFIX + 'funds/options/', FundOptionsView('requests'))
+  app.mount(PREFIX + 'funds/transfer/', FundTransferView('requests'))
+  app.mount(PREFIX + 'funds/<uuid:uuid>/', FundDetailView('requests'))
+  app.mount(PREFIX + 'funds/<uuid:uuid>/adjust/', FundAdjustView('requests'))
+  app.mount(PREFIX + 'funds/<uuid:uuid>/entries/', FundEntriesView('requests'))
+  app.mount(PREFIX + 'funds/<uuid:uuid>/entries/<int:id>/evidence/', FundEntryEvidenceView('requests'))
+  app.mount(PREFIX + 'funds/<uuid:uuid>/photo/', FundPhotoView('requests'))
   // *router.urls
   app.mount(PREFIX + 'requests/', OfficialRequestList)
   app.mount(PREFIX + 'requests/<pk>/', OfficialRequestDetail)

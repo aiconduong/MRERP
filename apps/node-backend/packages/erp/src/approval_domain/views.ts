@@ -7,6 +7,7 @@ import {
 import { FileNotFoundError, content_disposition_header, protected_file_response } from '../config/file_storage.js'
 import { get_actor_employee } from '../people_domain/access.js'
 import type { Employee } from '../platform/identity.js'
+import { can_manage_funds, is_fund_keeper } from '../rewards_domain/funds.js'
 import * as access from './access.js'
 import * as services from './services.js'
 import {
@@ -344,6 +345,7 @@ export const FormOptionsView = defineView({
     const resource_types = (await db.query<ResourceType>('SELECT * FROM approval_domain_resourcetype WHERE is_active ORDER BY sort, name')).rows
     const categories = (await db.query<PurchaseCategory>('SELECT * FROM approval_domain_purchasecategory WHERE is_active ORDER BY sort, name')).rows
     const teams = (await db.query<{ uuid: string; name: string }>('SELECT uuid, name FROM people_domain_team WHERE is_active ORDER BY name')).rows
+    const sees_all_funds = await can_manage_funds(actor)
     const category_data = []
     for (const c of categories) category_data.push(await category(c))
     return {
@@ -355,6 +357,7 @@ export const FormOptionsView = defineView({
       payable, pending_lock,
       me: person(actor), team_uuid: actor.team_id ?? null, team_name: team ? team.name : null, stock_connected: false,
       can_view_report: await access.can_view_report(user),
+      can_view_funds: sees_all_funds || await is_fund_keeper(actor, 'requests'), sees_all_funds, // shows the Quỹ tab; funds/ checks again
       can_view_archive: await access.is_finance(user, actor), can_manage_settings: await access.can_manage_settings(user),
       can_delegate: await access.can_delegate(user), todo_count: todo, sees_others,
     }
