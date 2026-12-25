@@ -1,12 +1,12 @@
 import { Combobox as BaseCombobox } from '@base-ui/react/combobox'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { AppIcon } from '../components/AppIcon'
 import { useEscapeLayer } from '../taskboard/shared'
 import { control } from './kit'
 import { fold } from './search'
 import { cx } from './tw'
 
-export type ComboOption = { value: string; label: string; hint?: string; keywords?: string; icon?: ReactNode }
+export type ComboOption = { value: string; label: string; hint?: string; keywords?: string; icon?: ReactNode; disabled?: boolean }
 export type ComboGroup = { label: string; options: ComboOption[] }
 
 type CommonProps = {
@@ -16,6 +16,9 @@ type CommonProps = {
   display?: string
   placeholder?: string
   disabled?: boolean
+  required?: boolean
+  title?: string
+  ref?: Ref<HTMLInputElement>
   className?: string
   wrapperClassName?: string
   emptyText?: string
@@ -57,6 +60,9 @@ export function Combobox(props: ComboboxProps) {
     display,
     placeholder,
     disabled,
+    required,
+    title,
+    ref,
     className,
     wrapperClassName,
     emptyText,
@@ -68,6 +74,7 @@ export function Combobox(props: ComboboxProps) {
   const [query, setQuery] = useState('')
   const [dialog, setDialog] = useState<HTMLDialogElement | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  useImperativeHandle(ref, () => inputRef.current!, [])
   const listRef = useRef<HTMLDivElement>(null)
   const scrollTopRef = useRef<number | null>(null)
   const justOpenedRef = useRef(false)
@@ -99,7 +106,7 @@ export function Combobox(props: ComboboxProps) {
   )
 
   const selectedValues = multiple ? props.value : props.value ? [props.value] : []
-  const selectedLabels = selectedValues.map((val) => optionMap.get(val)?.label ?? val)
+  const selectedLabels = selectedValues.map((val) => optionMap.get(val)?.label).filter((label): label is string => !!label)
   const closedText = display ?? selectedLabels.join(', ')
   const activePlaceholder = multiple
     ? (selectedValues.length > 0 ? `Đã chọn ${selectedValues.length} · gõ để tìm` : (placeholder ?? 'Tìm…'))
@@ -173,8 +180,14 @@ export function Combobox(props: ComboboxProps) {
           id={id}
           ref={inputRef}
           aria-label={ariaLabel}
+          required={required}
+          title={title}
           placeholder={open ? activePlaceholder : (placeholder ?? 'Tìm…')}
           onKeyDown={(event) => {
+            if (!open && event.key === 'Escape') {
+              (event as { preventBaseUIHandler?: () => void }).preventBaseUIHandler?.()
+              return
+            }
             if (event.nativeEvent.isComposing && event.key === 'Enter') {
               (event as { preventBaseUIHandler?: () => void }).preventBaseUIHandler?.()
               event.stopPropagation()
@@ -207,7 +220,8 @@ export function Combobox(props: ComboboxProps) {
                     <BaseCombobox.Item
                       key={opt.value}
                       value={opt.value}
-                      className="flex min-h-[42px] w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-[13.5px] font-medium text-ink outline-none select-none transition-colors data-[highlighted]:bg-surface-2 data-[selected]:bg-primary-transparent data-[selected]:font-semibold data-[selected]:data-[highlighted]:bg-primary-transparent pointer-coarse:min-h-11"
+                      disabled={opt.disabled}
+                      className="flex min-h-[42px] w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-[13.5px] font-medium text-ink outline-none select-none transition-colors data-[disabled]:cursor-default data-[disabled]:opacity-45 data-[highlighted]:bg-surface-2 data-[selected]:bg-primary-transparent data-[selected]:font-semibold data-[selected]:data-[highlighted]:bg-primary-transparent pointer-coarse:min-h-11"
                     >
                       {opt.icon}
                       <span className="grid min-w-0 flex-1">

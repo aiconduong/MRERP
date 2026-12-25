@@ -7,6 +7,7 @@ type IconName = Parameters<typeof AppIcon>[0]['name']
 import { MARKET_LABELS } from '../components/PlatformIcons'
 import { initials, inTeam, matches, placesOf, titleOf } from './presentation'
 import { alert, btn, card, cx, field } from '../ui/tw'
+import { Combobox } from '../ui/combobox'
 import { Avatar, Select } from '../ui/kit'
 import './orgchart.css'
 
@@ -513,7 +514,22 @@ function TeamSettings({ team, canManage, teams, employees, leaders, onClose, onT
       {canManage && <div className={section}>
         <span className="text-[13px] font-medium text-ink">Leader</span>
         <span className="flex flex-wrap gap-1.5">{leaders.length === 0 ? <em className="text-[13px] text-ink-3">Chưa có Leader</em> : leaders.map((link) => <span key={link.uuid} className="inline-flex items-center gap-1 rounded bg-primary-transparent py-0.5 pr-1 pl-2 text-xs font-medium text-primary">{link.leader_name || link.leader_code}<button type="button" className="grid size-4 cursor-pointer place-items-center rounded-full! hover:bg-primary/15" aria-label={`Gỡ ${link.leader_name || link.leader_code}`} disabled={busy !== ''} onClick={() => void run(`remove-${link.leader}`, async () => { await api.removeLeader(team.uuid, link.leader); await onLeadersChanged() })}><AppIcon name="close" size={12}/></button></span>)}</span>
-        <span className="flex flex-wrap gap-2"><Select wrapperClassName="min-w-40 flex-1" className={cx(field.select, 'h-8 text-[13px]')} aria-label={`Chọn Leader cho ${team.name}`} value={leader} onChange={(event) => setLeader(event.target.value)}><option value="">Chọn nhân sự cấp Leader</option>{candidates.map((item) => <option key={item.uuid} value={item.uuid}>{nameOf(item)}</option>)}</Select><button type="button" className={btn.sm} disabled={busy !== '' || !leader} onClick={() => void run('add', async () => { await api.addLeader(team.uuid, leader); setLeader(''); await onLeadersChanged() })}>Gán Leader</button></span>
+        <span className="flex flex-wrap gap-2"><Combobox
+          wrapperClassName="min-w-40 flex-1"
+          className={cx(field.select, 'h-8 pr-8 pl-9 text-[13px]')}
+          aria-label={`Chọn Leader cho ${team.name}`}
+          placeholder="Chọn nhân sự cấp Leader"
+          display={leader ? (() => { const item = candidates.find((c) => c.uuid === leader); return item ? nameOf(item) : '' })() : ''}
+          value={leader || 'none'}
+          groups={[{
+            label: 'Nhân sự',
+            options: [
+              { value: 'none', label: 'Chọn nhân sự cấp Leader' },
+              ...candidates.map((item) => ({ value: item.uuid, label: nameOf(item), keywords: `${item.employee_code} ${item.team_name ?? ''}` })),
+            ],
+          }]}
+          onValueChange={(val) => setLeader(val === 'none' || !val ? '' : val)}
+        /><button type="button" className={btn.sm} disabled={busy !== '' || !leader} onClick={() => void run('add', async () => { await api.addLeader(team.uuid, leader); setLeader(''); await onLeadersChanged() })}>Gán Leader</button></span>
       </div>}
 
       {canManage && <div className="flex items-center justify-between gap-2 border-t border-line pt-3.5">

@@ -282,4 +282,4 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 
 **Cập nhật được duyệt 24/12/2026:** [ADR-0204](docs/decisions/0204-auto-advance.md): đơn mua tới bước chi mà quỹ thiếu tiền thì app tự tạo Đề nghị tạm ứng đúng số thiếu, gửi thẳng Sếp duyệt (chỉ đồng ý hoặc từ chối hẳn); bị từ chối thì người chi xin lại được; quỹ gốc không bao giờ tạm ứng.
 
-**Cập nhật được duyệt 25/12/2026:** [ADR-0207](docs/decisions/0207-searchable-combobox.md): ô chọn danh sách dài (người, Team) dùng `src/ui/combobox.tsx` trên `@base-ui/react`, gõ tại ô và tìm không dấu qua `src/ui/search.ts`; bổ sung ADR-0193 (danh sách ngắn vẫn dùng `Dropdown`).
+**Cập nhật được duyệt 25/12/2026:** [ADR-0209](docs/decisions/0209-searchable-combobox.md): ô chọn danh sách dài (người, Team) dùng `src/ui/combobox.tsx` trên `@base-ui/react`, gõ tại ô và tìm không dấu qua `src/ui/search.ts`; bổ sung ADR-0193 (danh sách ngắn vẫn dùng `Dropdown`).

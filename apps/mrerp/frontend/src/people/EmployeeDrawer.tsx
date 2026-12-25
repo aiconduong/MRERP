@@ -9,6 +9,7 @@ import { initials, marketsOf, rankLabels, titleOf } from './presentation'
 import { CareerLog } from './CareerLog'
 import { AppIcon } from '../components/AppIcon'
 import { alert, badge, btn, card, cx, field } from '../ui/tw'
+import { Combobox } from '../ui/combobox'
 import { Avatar, Button, Segmented, Select } from '../ui/kit'
 import { avatarApi, useAvatarPhoto } from '../ui/avatarPhotos'
 
@@ -170,8 +171,41 @@ export function EmployeeDrawer({ employee, teams, teamMarket = {}, canEdit, canP
             <div className="grid items-start gap-3 sm:grid-cols-2">
               {positionField}{secondField}
               {marketField}{worksInTwo && <label className={L}>Thị trường thứ hai<Select className={field.select} value={extra.market} onChange={(event) => { const market = event.target.value, fit = otherTeams(market); setExtra({ market, team: fit.length === 1 ? fit[0].uuid : '' }) }}><option value="">Không</option>{Object.entries(MARKET_LABELS).map(([code, text]) => <option key={code} value={code}>{text}</option>)}</Select></label>}
-              {canManageMembership && <label className={L}>Team<Select className={field.select} aria-label="Team hiện tại" value={team} onChange={(event) => { setTeam(event.target.value); if (event.target.value === extra.team) setExtra({ ...extra, team: '' }) }}><option value="">Chưa vào Team</option>{teams.map((item) => <option key={item.uuid} value={item.uuid}>{item.name}</option>)}</Select></label>}
-              {worksInTwo && <label className={L}>Team thứ hai<Select className={field.select} disabled={!extra.market} value={extra.team} onChange={(event) => setExtra({ ...extra, team: event.target.value })}><option value="">{extra.market ? 'Chọn Team' : 'Chọn thị trường trước'}</option>{otherTeams(extra.market).map((item) => <option key={item.uuid} value={item.uuid}>{item.name}</option>)}</Select></label>}
+              {canManageMembership && <label className={L}>Team<Combobox
+                aria-label="Team hiện tại"
+                placeholder="Chưa vào Team"
+                display={team ? (teams.find((item) => item.uuid === team)?.name ?? '') : ''}
+                className={cx(field.select, 'pr-8 pl-9')}
+                value={team || 'none'}
+                groups={[{
+                  label: 'Team',
+                  options: [
+                    { value: 'none', label: 'Chưa vào Team' },
+                    ...teams.map((item) => ({ value: item.uuid, label: item.name, keywords: item.code })),
+                  ],
+                }]}
+                onValueChange={(val) => {
+                  const next = val === 'none' || !val ? '' : val
+                  setTeam(next)
+                  if (next === extra.team) setExtra({ ...extra, team: '' })
+                }}
+              /></label>}
+              {worksInTwo && <label className={L}>Team thứ hai<Combobox
+                aria-label="Team thứ hai"
+                placeholder={extra.market ? 'Chọn Team' : 'Chọn thị trường trước'}
+                display={extra.team ? (otherTeams(extra.market).find((item) => item.uuid === extra.team)?.name ?? '') : ''}
+                disabled={!extra.market}
+                className={cx(field.select, 'pr-8 pl-9')}
+                value={extra.team || 'none'}
+                groups={[{
+                  label: 'Team',
+                  options: [
+                    { value: 'none', label: extra.market ? 'Chọn Team' : 'Chọn thị trường trước' },
+                    ...otherTeams(extra.market).map((item) => ({ value: item.uuid, label: item.name, keywords: item.code })),
+                  ],
+                }]}
+                onValueChange={(val) => setExtra({ ...extra, team: val === 'none' || !val ? '' : val })}
+              /></label>}
               {rankField}{adsField}
             </div>
             <button className={cx(btn.primary, 'mt-3')} disabled={busy || !(workChanged || teamChanged || extraChanged) || (!!extra.market && !extra.team)} onClick={() => run(saveWork, 'Đã lưu vị trí, thị trường và Team.')}>{busy ? 'Đang lưu…' : 'Lưu'}</button>
@@ -188,7 +222,22 @@ export function EmployeeDrawer({ employee, teams, teamMarket = {}, canEdit, canP
           {!canEdit && employee.can_edit && <section className={box}>{section('Hồ sơ trong Team', 'Leader sửa họ tên, cấp bậc, vị trí, thị trường, mã Ads')}<div className="grid items-start gap-3 sm:grid-cols-2"><label className={L}>Họ và tên<input className={I} value={form.display_name} onChange={(event) => setForm({ ...form, display_name: event.target.value })} /></label>{rankField}{positionField}{secondField}{marketField}{adsField}</div><button className={cx(btn.primary, 'mt-3')} disabled={busy} onClick={() => run(() => api.updateEmployee(employee.uuid, { display_name: form.display_name, ads_code: form.ads_code, ...(noPosition ? {} : { job_title: form.job_title, second_job_title: secondTitle }), ...(employee.market_options?.length ? { market: form.market } : {}), ...(rankEditable ? { rank: form.rank } : {}), expected_version: employee.version }), 'Đã lưu hồ sơ.')}>{busy ? 'Đang lưu…' : 'Lưu hồ sơ'}</button></section>}
           {!canEdit && employee.attendance_code !== undefined && <section className={box}><h3 className="mb-1 text-sm font-semibold text-ink">Mã chấm công</h3><p className="text-sm text-ink">{employee.attendance_code || "Chưa cấu hình"}</p></section>}
           {canEdit && <section className={box}>{section('Hồ sơ HR', 'Admin, HCNS và CEO')}<div className="grid gap-3 sm:grid-cols-2"><label className={L}>Mã nhân sự<input className={I} placeholder="MRE001" value={form.employee_code} onChange={(event) => setForm({ ...form, employee_code: event.target.value })} /><small className={H}>{employee.account_handovers?.length ? 'Hồ sơ có bàn giao: sửa mã không đổi tên đăng nhập.' : 'Tên đăng nhập đổi theo mã; mật khẩu giữ nguyên.'}</small></label>{employee.attendance_code !== undefined && <label className={L}>Mã chấm công<input className={I} placeholder="VD: 00075" maxLength={64} value={form.attendance_code} onChange={(event) => setForm({ ...form, attendance_code: event.target.value })} /><small className={H}>Khớp mã trong Excel; giữ nguyên số 0 đầu.</small></label>}<label className={L}>Họ và tên<input className={I} value={form.display_name} onChange={(event) => setForm({ ...form, display_name: event.target.value })} /></label><label className={L}>CCCD<input className={I} value={form.national_id} onChange={(event) => setForm({ ...form, national_id: event.target.value })} /></label><label className={L}>Ngày vào làm<input className={I} type="date" disabled={!!employee.account_handovers?.length} value={form.joined_on} onChange={(event) => setForm({ ...form, joined_on: event.target.value })} /><small className={H}>Báo cáo CRM chỉ hiện người này từ tháng vào làm.</small></label>{employee.hire_source_options && <label className={L}>Nguồn tuyển dụng<Select className={field.select} value={form.hire_source} onChange={(event) => setForm({ ...form, hire_source: event.target.value })}><option value="">Chưa chọn</option>{employee.hire_source_options.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</Select></label>}{employee.cv_url !== undefined && <label className={L}><span className="flex items-center justify-between gap-2">Link CV{/^https?:\/\//.test(employee.cv_url) && <a className="text-xs font-medium text-primary" href={employee.cv_url} target="_blank" rel="noreferrer noopener">Mở CV</a>}</span><input className={I} type="url" placeholder="https://…" maxLength={500} value={form.cv_url} onChange={(event) => setForm({ ...form, cv_url: event.target.value })} /></label>}<label className={L}>Ngày sinh<input className={I} type="date" value={form.date_of_birth} onChange={(event) => setForm({ ...form, date_of_birth: event.target.value })} /></label><label className={cx(L, 'sm:col-span-2')}>Địa chỉ<textarea className={T} value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} /></label>{contact && <><label className={L}>Số điện thoại<input className={I} type="tel" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></label><label className={L}>Email<input className={I} type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label><label className={L}>Ngân hàng<input className={I} value={form.bank_name} onChange={(event) => setForm({ ...form, bank_name: event.target.value })} /></label><label className={L}>Số tài khoản<input className={cx(I, 'font-mono')} inputMode="numeric" value={form.bank_account} onChange={(event) => setForm({ ...form, bank_account: event.target.value.replace(/[^0-9]/g, '') })} /></label><div className={cx(L, 'sm:col-span-2')}><span className="flex items-center justify-between gap-2">Mã QR ngân hàng<small className={employee.profile_confirmed_at ? 'text-xs font-medium text-primary' : 'text-xs font-medium text-ink-3'}>{employee.profile_confirmed_at ? `Đã xác nhận hồ sơ ${new Date(employee.profile_confirmed_at).toLocaleDateString('vi-VN')}` : 'Chưa xác nhận hồ sơ'}</small></span>{employee.bank_qr_url ? <a href={employee.bank_qr_url} target="_blank" rel="noreferrer noopener" className="w-fit"><img src={employee.bank_qr_url} alt="Mã QR ngân hàng" className="size-28 rounded-lg bg-white object-contain ring-1 ring-line" /></a> : <small className={H}>Nhân sự tự tải ảnh ở Hồ sơ của tôi.</small>}</div></>}</div><button className={cx(btn.primary, 'mt-3')} disabled={busy} onClick={() => run(() => api.updateEmployee(employee.uuid, { ...form, job_title: undefined, second_job_title: undefined, market: undefined, ads_code: undefined, ...(contact ? {} : { phone: undefined, email: undefined, bank_name: undefined, bank_account: undefined }), cv_url: employee.cv_url === undefined ? undefined : form.cv_url.trim(), hire_source: employee.hire_source_options ? form.hire_source : undefined, attendance_code: employee.attendance_code === undefined ? undefined : form.attendance_code, joined_on: employee.account_handovers?.length ? undefined : form.joined_on || null, employee_code: form.employee_code === employee.employee_code ? undefined : form.employee_code, date_of_birth: form.date_of_birth || null, rank: undefined, expected_version: employee.version }), 'Đã lưu hồ sơ chi tiết.')}>{busy ? 'Đang lưu…' : 'Lưu hồ sơ chi tiết'}</button></section>}
-          {canManageMembership && !canEdit && <section className={box}>{section('Team hiện tại')}<div className="flex gap-2"><Select wrapperClassName="flex-1" className={field.select} aria-label="Team hiện tại" value={team} onChange={(event) => setTeam(event.target.value)}><option value="">Chưa vào Team</option>{teams.map((item) => <option key={item.uuid} value={item.uuid}>{item.name}</option>)}</Select><button className={btn.light} disabled={busy || team === (employee.team ?? '')} onClick={() => run(() => api.assignTeam(employee.uuid, team || null), 'Đã cập nhật Team.')}>Cập nhật Team</button></div></section>}
+          {canManageMembership && !canEdit && <section className={box}>{section('Team hiện tại')}<div className="flex gap-2"><Combobox
+            wrapperClassName="flex-1"
+            className={cx(field.select, 'pr-8 pl-9')}
+            aria-label="Team hiện tại"
+            placeholder="Chưa vào Team"
+            display={team ? (teams.find((item) => item.uuid === team)?.name ?? '') : ''}
+            value={team || 'none'}
+            groups={[{
+              label: 'Team',
+              options: [
+                { value: 'none', label: 'Chưa vào Team' },
+                ...teams.map((item) => ({ value: item.uuid, label: item.name, keywords: item.code })),
+              ],
+            }]}
+            onValueChange={(val) => setTeam(val === 'none' || !val ? '' : val)}
+          /><button className={btn.light} disabled={busy || team === (employee.team ?? '')} onClick={() => run(() => api.assignTeam(employee.uuid, team || null), 'Đã cập nhật Team.')}>Cập nhật Team</button></div></section>}
         </div>}
       </div>
       </div>
