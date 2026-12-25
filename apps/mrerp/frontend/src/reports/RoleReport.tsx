@@ -6,13 +6,13 @@ import { AppIcon } from '../components/AppIcon'
 import type { DocPerson } from '../docs/api'
 import { PersonSearch } from '../docs/sharing'
 import { errorText, tb } from '../taskboard/api'
-import { Avatar, INP, Modal, ModalHeader } from '../taskboard/shared'
+import { Avatar, INP } from '../taskboard/shared'
 import type { TbPerson } from '../taskboard/types'
 import { useKept } from '../ui/kept'
 import { Button, EmptyState, Skeleton, surface, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
-import { notOwed, roleApi, type RoleDesk, type RoleKind, type RolePicture, type RoleRow, type RoleSent, type RoleTeam } from './deskApi'
-import { Chip, clock } from './deskParts'
+import { roleApi, type DeskState, type RoleDesk, type RoleKind, type RolePicture, type RoleRecipient, type RoleRow, type RoleSent, type RoleTeam } from './deskApi'
+import { DOT, clock, stateText } from './deskParts'
 import { isStart, periodLabel, step, today } from './period'
 
 export const ROLE: Record<RoleKind, { title: string }> = { ads: { title: 'Báo cáo Ads' }, test: { title: 'Báo cáo Test' } }
@@ -31,20 +31,6 @@ async function shrink(file: File, n: number): Promise<File> {
 }
 const images = (list?: FileList | null) => [...(list ?? [])].filter((f) => f.type.startsWith('image/'))
 
-function DayNav({ date, onMove }: { date: string; onMove: (d: string) => void }) {
-  const now = today(), go = 'grid size-8 cursor-pointer place-items-center rounded-lg text-ink-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-35'
-  return <>
-    <div className="inline-flex items-center">
-      <button type="button" aria-label="Ngày trước" onClick={() => onMove(step('day', date, -1))} className={cx(go, '-ml-1.5')}><AppIcon name="chevronLeft" size={16}/></button>
-      <h2 className="text-[15px] font-semibold text-ink tabular-nums">{periodLabel('day', date)}</h2>
-      <button type="button" aria-label="Ngày sau" disabled={date >= now} onClick={() => onMove(step('day', date, 1))} className={go}><AppIcon name="chevronRight" size={16}/></button>
-    </div>
-    {date !== now && <Button size="sm" variant="ghost" onClick={() => onMove(now)}>Hôm nay</Button>}
-  </>
-}
-
-const unsent = (r: RoleRow) => r.state === 'due' || r.state === 'missing'
-const LABEL = 'mb-1.5 flex items-baseline justify-between text-[13px] font-semibold text-ink'
 const HEAD = 'flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-2.5'
 
 /** One screenshot reads large; several sit side by side at one height, so a report keeps its shape. */
@@ -73,6 +59,39 @@ export function Zoom({ url, onClose }: { url: string; onClose: () => void }) {
       <img src={url} alt="" className="max-h-full max-w-full rounded-lg bg-white"/>
       <button type="button" aria-label="Đóng ảnh" className="absolute top-4 right-4 grid size-10 cursor-pointer place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"><AppIcon name="close" size={18}/></button></div>
 }
+
+type IconName = Parameters<typeof AppIcon>[0]['name']
+const WEEKDAY = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
+const dayOf = (d: string) => new Date(`${d}T00:00:00Z`)
+/** Monday to Sunday of the week holding `date`. */
+function weekOf(date: string) {
+  const d = dayOf(date), back = (d.getUTCDay() + 6) % 7
+  return Array.from({ length: 7 }, (_, i) => new Date(d.getTime() + (i - back) * 86400000).toISOString().slice(0, 10))
+}
+const TONE: Record<DeskState, string> = { due: 'bg-warning-transparent text-warning', missing: 'bg-danger-transparent text-danger', sent: 'bg-success-transparent text-success', late: 'bg-warning-transparent text-warning', off: 'bg-surface-2 text-ink-3', none: 'bg-surface-2 text-ink-3' }
+
+/** The week at a glance: one dot per day, the day being read is ringed. Replaces the day arrows and the list of earlier days. */
+function WeekStrip({ date, states, onMove }: { date: string; states: Map<string, DeskState>; onMove: (d: string) => void }) {
+  const now = today(), days = weekOf(date), go = 'grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-35'
+  return <nav aria-label="Chọn ngày" className="flex items-center gap-1">
+    <button type="button" aria-label="Tuần trước" className={go} onClick={() => onMove(step('day', days[0], -1))}><AppIcon name="chevronLeft" size={16}/></button>
+    <ul className="flex flex-1 items-stretch justify-between gap-1 sm:gap-1.5">
+      {days.map((d) => { const state = d === now && !states.has(d) ? undefined : states.get(d), on = d === date, later = d > now
+        return <li key={d} className="flex-1"><button type="button" disabled={later} aria-current={on ? 'date' : undefined} aria-label={`${periodLabel('day', d)}${state ? `, ${stateText(state)}` : ''}`} onClick={() => onMove(d)}
+          className={cx('grid w-full cursor-pointer justify-items-center gap-0.5 rounded-lg border px-1 py-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-40', on ? 'border-primary bg-primary-transparent' : 'border-transparent hover:bg-surface-2')}>
+          <span className={cx('text-[11px] font-medium', on ? 'text-primary' : 'text-ink-3')}>{d === now ? 'Nay' : WEEKDAY[dayOf(d).getUTCDay()]}</span>
+          <span className="text-sm font-semibold text-ink tabular-nums">{+d.slice(8)}</span>
+          <span aria-hidden="true" className={cx('size-1.5 rounded-full', state ? DOT[state] : 'bg-transparent')}/></button></li> })}
+    </ul>
+    <button type="button" aria-label="Tuần sau" className={go} disabled={days[6] >= now} onClick={() => onMove(step('day', days[6], 1) > now ? now : step('day', days[6], 1))}><AppIcon name="chevronRight" size={16}/></button>
+  </nav>
+}
+
+const Step = ({ n, title, hint, children }: { n: number; title: string; hint?: ReactNode; children: ReactNode }) => <section className="grid grid-cols-[28px_minmax(0,1fr)] gap-x-3 gap-y-2">
+  <span aria-hidden="true" className="grid size-7 place-items-center rounded-full bg-primary-transparent text-[13px] font-semibold text-primary tabular-nums">{n}</span>
+  <h3 className="flex min-h-7 flex-wrap items-center justify-between gap-x-3 text-sm font-semibold text-ink">{title}{hint && <span className="text-xs font-normal text-ink-3 tabular-nums">{hint}</span>}</h3>
+  <div className="col-start-2 min-w-0">{children}</div>
+</section>
 
 /** `writes`: this person owes the report. `leads`: reads the Team's and may remind. `tabs`: the report switcher of the page. */
 export function RoleReport({ kind, me, writes, leads, onSent, tabs }: { kind: RoleKind; me: string; writes: boolean; leads: boolean; onSent: () => void; tabs?: ReactNode }) {
@@ -124,13 +143,16 @@ export function RoleReport({ kind, me, writes, leads, onSent, tabs }: { kind: Ro
     timer.current = window.setTimeout(() => { void roleApi.save(kind, date, text).then((d) => setDesk((x) => x && x.date === d.date ? { ...x, text: d.text } : x)).catch(() => {}) }, 800)
     return () => window.clearTimeout(timer.current)
   }, [text, ready, sent, kind, date])
+  // Only the people named at "Gửi cho" read the report (user 25/12/2026); the Leader is always one of them.
+  const to: RoleRecipient[] = desk ? desk.recipients ?? [{ ...desk.leader, fixed: true, seen_at: null }, ...desk.also.map((x) => ({ ...x, fixed: false, seen_at: null }))] : []
+  const chosen = to.filter((x) => !x.fixed)
   const submit = async () => {
     if (!can || busy || adding) return
     setBusy(true)
     window.clearTimeout(timer.current)
     try {
       await roleApi.send(kind, date, text, pics.map((p) => p.uuid))
-      toast(`Đã gửi ${ROLE[kind].title}`)
+      toast(`Đã gửi cho ${to.length} người`)
       onSent()
       await load()
     } catch (reason) { toast(errorText(reason, 'Chưa gửi được'), 'danger') }
@@ -141,138 +163,109 @@ export function RoleReport({ kind, me, writes, leads, onSent, tabs }: { kind: Ro
     try { setTeam(await roleApi.remind(kind, date, rows.map((r) => r.person.id))); toast(`Đã nhắc ${rows.length} người`) } catch (e) { toast(errorText(e, 'Chưa nhắc được'), 'danger') }
   }
   useEffect(() => { if (picking && !people.length) tb.people().then(setPeople).catch(() => {}) }, [picking, people.length])
-  const also = desk?.also ?? []
   const setAlso = async (ids: string[]) => {
-    try { const d = await roleApi.also(kind, ids); setDesk((x) => x && { ...x, also: d.also }) } catch (e) { toast(errorText(e, 'Chưa lưu được người nhận'), 'danger') }
+    try { const d = await roleApi.also(kind, ids); setDesk((x) => x && { ...x, also: d.also, recipients: d.recipients }) } catch (e) { toast(errorText(e, 'Chưa lưu được người nhận'), 'danger') }
   }
-  const sendTo = desk && <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-2">Gửi cho
-    <span className="flex min-w-0 items-center gap-2"><Avatar name={desk.leader.full_name} seed={desk.leader.username} size={24}/><b className="truncate font-semibold text-ink">{desk.leader.full_name}</b></span>
-    {also.length > 0 && <span className="flex items-center -space-x-1.5" aria-hidden="true">{also.slice(0, 4).map((x) => <span key={x.id} className="rounded-full ring-2 ring-surface-2"><Avatar name={x.full_name} seed={x.username} size={24}/></span>)}</span>}
-    <button type="button" aria-label="Chọn người nhận" onClick={() => setPicking(true)} className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-line-2 bg-surface px-2.5 text-xs font-medium text-ink hover:border-primary hover:text-primary">
-      {also.length ? `và ${also.length} người khác` : <><AppIcon name="plus" size={13}/>Thêm người</>}</button>
-  </span>
-  const jump = (id: string) => document.getElementById(`role-post-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 
-  const bar = <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-    {tabs}
-    <div className={cx(surface, 'flex h-10 items-center gap-1 px-2 shadow-none!', !tabs && 'ml-auto')}><DayNav date={date} onMove={setDate}/></div>
-  </div>
+  const states = new Map((desk?.history ?? []).map((h) => [h.date, h.state] as const))
+  if (ready) states.set(date, ready.state)
+  const strip = <WeekStrip date={date} states={states} onMove={setDate}/>
+  const bar = tabs && <div className="flex flex-wrap items-center gap-x-3 gap-y-2">{tabs}</div>
   if (failed) return <div className="grid gap-4">{bar}<div className={surface}><EmptyState icon="feed" title={failed} action={<Button onClick={() => void load()}>Tải lại</Button>}/></div></div>
 
   const rows = team?.rows ?? []
-  // The writer's own report sits in its own card above; the feed is everyone else's.
-  const posts = rows.filter((r) => r.report && r.person.id !== me).sort((a, b) => a.sent_at!.localeCompare(b.sent_at!))
-  const owed = rows.filter((r) => !notOwed(r.state)), waiting = rows.filter(unsent), nudge = waiting.filter((r) => r.person.id !== me)
-  const order = (r: RoleRow) => unsent(r) ? 0 : r.report ? 1 : 2
-  const listed = [...rows].sort((a, b) => order(a) - order(b) || a.person.full_name.localeCompare(b.person.full_name, 'vi'))
+  // What others sent to me this day. My own report sits in its own card above.
+  const inbox = rows.filter((r) => r.report && r.person.id !== me).sort((a, b) => a.sent_at!.localeCompare(b.sent_at!))
+  const waiting = rows.filter((r) => (r.state === 'due' || r.state === 'missing') && r.person.id !== me)
+  const name = ROLE[kind].title, on = date === now ? 'hôm nay' : `ngày ${periodLabel('day', date)}`
+  // One sentence says where the day stands and what to do next.
+  const head: [IconName, string, DeskState] | null = !writes ? null : !ready ? null
+    : ready.state === 'off' && !sent ? ['leave', `${date === now ? 'Hôm nay' : 'Ngày này'} bạn nghỉ, không phải gửi báo cáo`, 'off']
+    : sent ? ['check', `Đã gửi ${name} ${on}`, ready.state === 'late' ? 'late' : 'sent']
+    : ready.state === 'missing' ? ['bell', `Bạn chưa gửi ${name} ${on}`, 'missing']
+    : ['edit', `Bạn chưa gửi ${name} ${on}`, 'due']
 
-  return <div className="grid gap-4">
+  return <div className="mx-auto grid w-full max-w-[880px] gap-4">
     {bar}
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <div className="grid min-w-0 gap-4">
-        {writes && !ready && <div className={cx(surface, 'grid gap-3 p-4')} role="status" aria-label="Đang tải"><Skeleton className="h-4 w-40"/><Skeleton className="h-24 rounded-lg"/><Skeleton className="h-20 rounded-lg"/></div>}
+    <section className={cx(surface, 'grid gap-3 p-4')} aria-label="Tình hình báo cáo">
+      {writes && !ready ? <div className="flex items-center gap-3" role="status" aria-label="Đang tải"><Skeleton className="size-11 rounded-full"/><div className="grid flex-1 gap-2"><Skeleton className="h-5 w-64 max-w-full"/><Skeleton className="h-4 w-40"/></div></div>
+        : head ? <div className="flex items-center gap-3">
+          <span aria-hidden="true" className={cx('grid size-11 shrink-0 place-items-center rounded-full', TONE[head[2]])}><AppIcon name={head[0]} size={20}/></span>
+          <div className="grid min-w-0 flex-1 gap-0.5"><h2 className="text-[17px] leading-6 font-semibold text-balance text-ink">{head[1]}</h2></div>
+          {sent && !editing && date === now && <Button size="sm" icon="edit" onClick={edit}>Sửa</Button>}
+        </div>
+        : <div className="flex items-center gap-3"><span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-primary-transparent text-primary"><AppIcon name="feed" size={20}/></span>
+          <div className="grid min-w-0 gap-0.5"><h2 className="text-[17px] leading-6 font-semibold text-ink">{name} gửi cho bạn</h2><p className="text-[13px] text-ink-2 tabular-nums">{team ? `${inbox.length} báo cáo ${on}` : 'Đang tải…'}</p></div></div>}
+      <div className="border-t border-line pt-3">{strip}</div>
+    </section>
 
-        {ready?.state === 'off' && !sent && <div className={cx(surface, 'px-4 py-3 text-[13px] text-ink-2')}>Ngày nghỉ, bạn không phải gửi báo cáo.</div>}
-
-        {composing && <form className={cx(surface, 'role-report overflow-hidden')} aria-label="Viết báo cáo" onSubmit={(e) => { e.preventDefault(); void submit() }}
-          onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void submit() } }}
-          onPaste={(e) => { const files = images(e.clipboardData.files); if (files.length) { e.preventDefault(); void add(files) } }}
-          onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); void add(images(e.dataTransfer.files)) }}>
-          <header className={HEAD}>
-            <h2 className="text-[15px] font-semibold text-ink">{editing ? 'Sửa báo cáo' : `${ROLE[kind].title} của bạn`}</h2>
-            <span className="ml-auto flex items-center gap-2 text-[13px] text-ink-2 tabular-nums">{!sent && <>Hạn {clock(ready.due_at)}<Chip state={ready.state} due={ready.due_at}/></>}</span>
-          </header>
-          <div className="grid gap-4 p-4">
-            <div>
-              <div className={LABEL}><span id="role-pics">Ảnh chụp màn hình</span><span className="text-xs font-normal text-ink-3 tabular-nums">{pics.length}/{MAX_PICTURES}</span></div>
-              <ul className="flex flex-wrap gap-2" aria-labelledby="role-pics">
-                {pics.map((p, i) => <li key={p.uuid} className="group relative h-24 overflow-hidden rounded-lg border border-line bg-surface-2">
-                  <button type="button" aria-label={`Xem ảnh ${i + 1}`} onClick={() => setZoom(p.url)} className="block h-full cursor-zoom-in"><img src={p.url} alt="" className="h-full max-w-56 object-cover object-top"/></button>
-                  <button type="button" aria-label={`Bỏ ảnh ${i + 1}`} onClick={() => drop(p)} className="absolute top-1 right-1 grid size-6 cursor-pointer place-items-center rounded-full bg-ink/70 text-white hover:bg-danger"><AppIcon name="close" size={12}/></button></li>)}
-                {room > 0 && <li className={pics.length ? '' : 'w-full'}>
-                  <button type="button" disabled={adding} onClick={() => file.current?.click()} className={cx('flex h-24 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed text-[13px] font-medium transition-colors disabled:cursor-progress disabled:opacity-60',
-                    over ? 'border-primary bg-primary-transparent text-primary' : 'border-line-2 text-ink-2 hover:border-primary hover:text-primary', pics.length ? 'w-28 flex-col gap-1' : 'w-full')}>
-                    {!adding && <AppIcon name="plus" size={18}/>}{adding ? 'Đang tải…' : pics.length ? 'Thêm ảnh' : <span>Dán ảnh <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-sans text-[11px] text-ink-2">Ctrl V</kbd>, kéo thả, hoặc bấm để chọn</span>}</button></li>}
-              </ul>
-              <input ref={file} type="file" accept="image/*" multiple className="hidden" aria-label="Chọn ảnh" onChange={(e) => { void add(images(e.target.files)); e.target.value = '' }}/>
-            </div>
-            <div>
-              <label className={LABEL} htmlFor="role-text"><span>Nội dung</span><span className="text-xs font-normal text-ink-3 tabular-nums">{text.length > 3500 ? `${text.length}/4000` : ''}</span></label>
-              <textarea id="role-text" rows={4} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} className={cx(INP, '[field-sizing:content] min-h-24 resize-y leading-6')}/>
-            </div>
-          </div>
-          <footer className="flex flex-wrap items-center gap-x-3 gap-y-2.5 border-t border-line bg-surface-2 px-4 py-3">
-            {sendTo}
-            <span className="flex-1"/>
-            {editing && <Button variant="ghost" onClick={() => void load()}>Hủy</Button>}
-            <Button variant="primary" type="submit" busy={busy} disabled={adding || !can} title="Ctrl + Enter" className="max-sm:flex-1">{editing ? 'Gửi lại' : date < now ? 'Gửi bù' : 'Gửi báo cáo'}</Button>
-          </footer>
-        </form>}
-
-        {ready && sent && !editing && <section className={cx(surface, 'overflow-hidden')} aria-label="Báo cáo của bạn">
-          <header className={HEAD}>
-            <h2 className="text-[15px] font-semibold text-ink">{ROLE[kind].title} của bạn</h2>
-            <span className={cx('flex items-center gap-1.5 text-[13px] font-medium tabular-nums', ready.state === 'late' ? 'text-warning' : 'text-success')}><AppIcon name="check" size={15}/>{ready.state === 'late' ? 'Gửi muộn' : 'Đã gửi'} {clock(ready.report!.sent_at)}</span>
-            {date === now && <Button size="sm" icon="edit" className="ml-auto" onClick={edit}>Sửa</Button>}
-          </header>
-          <div className="p-4"><Body report={ready.report!} who="bạn" onZoom={setZoom}/></div>
-          <footer className="border-t border-line bg-surface-2 px-4 py-2.5">{sendTo}</footer>
-        </section>}
-
-        <section className={cx(surface, 'overflow-hidden')} aria-label="Báo cáo của Team">
-          <header className={HEAD}>
-            <h2 className="text-[15px] font-semibold text-ink">{writes ? 'Báo cáo của Team' : ROLE[kind].title}</h2>
-            {team && <span className="text-[13px] text-ink-3 tabular-nums">{posts.length}</span>}
-            {team && <span className="ml-auto text-[13px] text-ink-2 tabular-nums lg:hidden"><b className="font-semibold text-ink">{owed.length - waiting.length}/{owed.length}</b> đã gửi</span>}
-          </header>
-          <div className="divide-y divide-line" role="log" aria-label="Báo cáo trong ngày">
-            {!team ? <div className="grid gap-3 p-4">{[0, 1].map((i) => <Skeleton key={i} className="h-24 rounded-lg"/>)}</div>
-              : !posts.length ? <EmptyState icon="feed" title={writes && rows.length < 2 ? 'Team chưa có ai khác viết báo cáo này' : 'Chưa ai gửi báo cáo'}/>
-              : posts.map((r) => <article key={r.person.id} id={`role-post-${r.person.id}`} className="grid scroll-mt-4 gap-3 p-4">
-                <header className="flex items-center gap-2.5"><Avatar name={r.person.full_name} seed={r.person.username} size={32}/>
-                  <span className="grid min-w-0 flex-1"><b className="truncate text-sm font-semibold text-ink">{r.person.full_name}</b><span className="truncate text-xs text-ink-3">{r.person.position}</span></span>
-                  <span className={cx('shrink-0 text-xs tabular-nums', r.state === 'late' ? 'font-medium text-warning' : 'text-ink-3')}>{r.state === 'late' && 'Gửi muộn · '}{clock(r.sent_at!)}</span></header>
-                <Body report={r.report!} who={r.person.full_name} onZoom={setZoom}/>
-              </article>)}
-          </div>
-        </section>
+    {composing && <form className={cx(surface, 'role-report overflow-hidden')} aria-label="Viết báo cáo" onSubmit={(e) => { e.preventDefault(); void submit() }}
+      onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void submit() } }}
+      onPaste={(e) => { const files = images(e.clipboardData.files); if (files.length) { e.preventDefault(); void add(files) } }}
+      onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); void add(images(e.dataTransfer.files)) }}>
+      <div className="grid gap-5 p-4 sm:p-5">
+        <Step n={1} title="Dán ảnh chụp màn hình" hint={`${pics.length}/${MAX_PICTURES}`}>
+          <ul className="flex flex-wrap gap-2" aria-label="Ảnh chụp màn hình">
+            {pics.map((p, i) => <li key={p.uuid} className="relative h-24 overflow-hidden rounded-lg border border-line bg-surface-2">
+              <button type="button" aria-label={`Xem ảnh ${i + 1}`} onClick={() => setZoom(p.url)} className="block h-full cursor-zoom-in"><img src={p.url} alt="" className="h-full max-w-56 object-cover object-top"/></button>
+              <button type="button" aria-label={`Bỏ ảnh ${i + 1}`} onClick={() => drop(p)} className="absolute top-1 right-1 grid size-6 cursor-pointer place-items-center rounded-full bg-ink/70 text-white hover:bg-danger"><AppIcon name="close" size={12}/></button></li>)}
+            {room > 0 && <li className={pics.length ? '' : 'w-full'}>
+              <button type="button" disabled={adding} onClick={() => file.current?.click()} className={cx('flex h-24 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed text-[13px] font-medium transition-colors disabled:cursor-progress disabled:opacity-60',
+                over ? 'border-primary bg-primary-transparent text-primary' : 'border-line-2 text-ink-2 hover:border-primary hover:text-primary', pics.length ? 'w-28 flex-col gap-1' : 'w-full')}>
+                {!adding && <AppIcon name={pics.length ? 'plus' : 'image'} size={18}/>}{adding ? 'Đang tải…' : pics.length ? 'Thêm ảnh' : <span>Dán ảnh <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-sans text-[11px] text-ink-2">Ctrl V</kbd>, kéo thả, hoặc bấm để chọn</span>}</button></li>}
+          </ul>
+          <input ref={file} type="file" accept="image/*" multiple className="hidden" aria-label="Chọn ảnh" onChange={(e) => { void add(images(e.target.files)); e.target.value = '' }}/>
+        </Step>
+        <Step n={2} title="Viết vài dòng" hint={text.length > 3500 ? `${text.length}/4000` : undefined}>
+          <textarea id="role-text" aria-label="Nội dung" rows={4} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} className={cx(INP, '[field-sizing:content] min-h-24 resize-y leading-6')}/>
+        </Step>
+        <Step n={3} title="Gửi cho ai" hint="Chỉ những người này đọc được">
+          <ul className="flex flex-wrap items-center gap-2" aria-label="Người nhận">
+            {to.map((x) => <li key={x.id} className="inline-flex h-9 max-w-full items-center gap-2 rounded-full border border-line bg-surface-2 py-1 pr-1.5 pl-1">
+              <Avatar name={x.full_name} seed={x.username} size={26}/><span className="min-w-0 truncate text-[13px] font-medium text-ink">{x.full_name}</span>
+              {x.fixed ? <span className="mr-1.5 inline-flex items-center gap-1 text-xs text-ink-3"><AppIcon name="lock" size={12}/>Leader</span>
+                : <button type="button" aria-label={`Bỏ ${x.full_name}`} onClick={() => void setAlso(chosen.filter((y) => y.id !== x.id).map((y) => y.id))} className="grid size-6 cursor-pointer place-items-center rounded-full text-ink-3 hover:bg-line hover:text-danger"><AppIcon name="close" size={13}/></button>}</li>)}
+            {chosen.length < 10 && !picking && <li><button type="button" onClick={() => setPicking(true)} className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-dashed border-line-2 px-3 text-[13px] font-medium text-ink-2 hover:border-primary hover:text-primary"><AppIcon name="plus" size={14}/>Thêm người</button></li>}
+          </ul>
+          {picking && <div className="mt-2 flex items-start gap-2"><div className="min-w-0 flex-1"><PersonSearch id="role-also" people={people as unknown as DocPerson[]} taken={[me, ...to.map((x) => x.id)]} onPick={(x) => { setPicking(false); void setAlso([...chosen.map((y) => y.id), x.id]) }}/></div><Button variant="ghost" onClick={() => setPicking(false)}>Xong</Button></div>}
+        </Step>
       </div>
+      <footer className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2.5 border-t border-line bg-surface-2 px-4 py-3 sm:px-5">
+        {editing && <Button variant="ghost" onClick={() => void load()}>Hủy</Button>}
+        <Button variant="primary" icon="send" type="submit" busy={busy} disabled={adding || !can} title="Ctrl + Enter" className="max-sm:flex-1">{editing ? 'Gửi lại' : date < now ? 'Gửi bù' : 'Gửi'} cho {to.length} người</Button>
+      </footer>
+    </form>}
 
-      <aside className="grid gap-4 lg:sticky lg:top-4" aria-label="Tình hình trong ngày">
-        <section className={cx(surface, 'overflow-hidden')}>
-          <header className={HEAD}>
-            <h3 className="text-[13px] font-semibold text-ink">Ai đã gửi</h3>
-            {team && <span className="ml-auto text-[13px] text-ink-2 tabular-nums"><b className="font-semibold text-ink">{owed.length - waiting.length}/{owed.length}</b></span>}
-          </header>
-          {!team ? <div className="grid gap-3 p-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-5"/>)}</div> : <ul className="divide-y divide-line">
-            {listed.map((r) => { const name = <><Avatar name={r.person.full_name} seed={r.person.username} size={24}/><span className="min-w-0 flex-1 truncate text-left text-[13px] text-ink">{r.person.full_name}{r.person.id === me && <span className="text-ink-3"> (bạn)</span>}</span></>
-              const tail = r.report ? <span className={cx('shrink-0 text-xs tabular-nums', r.state === 'late' ? 'font-medium text-warning' : 'text-ink-3')}>{clock(r.sent_at!)}</span>
-                : r.state === 'missing' ? <span className="shrink-0 text-xs font-medium text-danger">Chưa gửi</span> : r.state === 'due' ? <span className="shrink-0 text-xs font-medium text-warning">Chưa gửi</span>
-                : <span className="shrink-0 text-xs text-ink-3">{r.state === 'off' ? 'Nghỉ' : ''}</span>
-              return <li key={r.person.id}>{r.report && r.person.id !== me
-                ? <button type="button" onClick={() => jump(r.person.id)} className="flex w-full cursor-pointer items-center gap-2.5 px-4 py-2 hover:bg-surface-2">{name}{tail}</button>
-                : <div className="flex items-center gap-2.5 px-4 py-2">{name}{tail}</div>}</li> })}
-          </ul>}
-          {leads && nudge.length > 0 && <div className="border-t border-line p-3"><Button icon="bell" className="w-full" onClick={() => void remind(nudge)}>Nhắc {nudge.length} người chưa gửi</Button></div>}
-        </section>
+    {ready && sent && !editing && <section className={cx(surface, 'overflow-hidden')} aria-label="Báo cáo của bạn">
+      <h3 className={cx(HEAD, 'text-sm font-semibold text-ink')}>Báo cáo của bạn</h3>
+      <div className="p-4 sm:p-5"><Body report={ready.report!} who="bạn" onZoom={setZoom}/></div>
+      <footer className="border-t border-line bg-surface-2 px-4 py-3 sm:px-5">
+        <h4 className="mb-2 text-xs font-medium text-ink-3">Người nhận</h4>
+        <ul className="grid gap-x-8 gap-y-2 sm:grid-cols-2" aria-label="Người nhận">
+          {to.map((x) => <li key={x.id} className="flex items-center gap-2.5"><Avatar name={x.full_name} seed={x.username} size={28}/>
+            <span className="grid min-w-0 flex-1"><span className="truncate text-[13px] font-medium text-ink">{x.full_name}</span><span className="truncate text-xs text-ink-3">{x.position}</span></span>
+            {x.seen_at ? <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-success tabular-nums"><AppIcon name="eye" size={13}/>Đã xem {clock(x.seen_at)}</span> : <span className="shrink-0 text-xs text-ink-3">Chưa xem</span>}</li>)}
+        </ul>
+      </footer>
+    </section>}
 
-        {ready && ready.history.length > 0 && <section className={cx(surface, 'overflow-hidden')} aria-label="Các ngày trước">
-          <h3 className={cx(HEAD, 'text-[13px] font-semibold text-ink')}>Các ngày trước</h3>
-          <ul className="divide-y divide-line">{ready.history.map((h) => <li key={h.date}><button type="button" aria-current={h.date === date || undefined} onClick={() => setDate(h.date)} className={cx('flex w-full cursor-pointer items-center justify-between gap-2 px-4 py-2 text-left text-[13px]', h.date === date ? 'bg-primary-transparent font-semibold text-ink' : 'text-ink hover:bg-surface-2')}>
-            <span className="tabular-nums">{periodLabel('day', h.date)}</span><Chip state={h.state}/></button></li>)}</ul>
-        </section>}
-      </aside>
-    </div>
-
-    {picking && desk && <Modal onClose={() => setPicking(false)} className="max-w-md">
-      <ModalHeader title="Người nhận báo cáo" onClose={() => setPicking(false)}/>
-      <div className="grid min-h-72 content-start gap-3 p-5">
-        <p className="flex items-center gap-2.5 rounded-lg bg-surface-2 px-3 py-2 text-sm"><Avatar name={desk.leader.full_name} seed={desk.leader.username} size={28}/><b className="flex-1 font-medium text-ink">{desk.leader.full_name}</b><span className="text-xs text-ink-3">Luôn nhận</span></p>
-        {also.map((x) => <p key={x.id} className="flex items-center gap-2.5 px-3 text-sm"><Avatar name={x.full_name} seed={x.username} size={28}/><span className="grid min-w-0 flex-1"><span className="truncate text-ink">{x.full_name}</span><span className="truncate text-xs text-ink-3">{x.position}</span></span>
-          <button type="button" aria-label={`Bỏ ${x.full_name}`} onClick={() => void setAlso(also.filter((y) => y.id !== x.id).map((y) => y.id))} className="grid size-7 cursor-pointer place-items-center rounded text-ink-3 hover:text-danger"><AppIcon name="close" size={14}/></button></p>)}
-        {also.length < 10 && <PersonSearch id="role-also" people={people as unknown as DocPerson[]} taken={[me, desk.leader.id, ...also.map((x) => x.id)]} onPick={(x) => void setAlso([...also.map((y) => y.id), x.id])}/>}
+    {(!writes || inbox.length > 0 || leads) && <section className={cx(surface, 'overflow-hidden')} aria-label="Gửi cho bạn">
+      <header className={HEAD}>
+        <h3 className="text-sm font-semibold text-ink">Gửi cho bạn</h3>
+        {team && <span className="text-[13px] text-ink-3 tabular-nums">{inbox.length}</span>}
+        {leads && waiting.length > 0 && <Button size="sm" icon="bell" className="ml-auto" onClick={() => void remind(waiting)}>Nhắc {waiting.length} người chưa gửi</Button>}
+      </header>
+      <div className="divide-y divide-line" role="log" aria-label="Báo cáo gửi cho bạn">
+        {!team ? <div className="grid gap-3 p-4">{[0, 1].map((i) => <Skeleton key={i} className="h-24 rounded-lg"/>)}</div>
+          : !inbox.length ? <EmptyState icon="feed" title={`Chưa ai gửi báo cáo cho bạn ${on}`}/>
+          : inbox.map((r) => <article key={r.person.id} className="grid gap-3 p-4 sm:p-5">
+            <header className="flex items-center gap-2.5"><Avatar name={r.person.full_name} seed={r.person.username} size={32}/>
+              <span className="grid min-w-0 flex-1"><b className="truncate text-sm font-semibold text-ink">{r.person.full_name}</b><span className="truncate text-xs text-ink-3">{r.person.position}</span></span>
+              <span className={cx('shrink-0 text-xs tabular-nums', r.state === 'late' ? 'font-medium text-warning' : 'text-ink-3')}>{r.state === 'late' && 'Gửi muộn · '}{clock(r.sent_at!)}</span></header>
+            <Body report={r.report!} who={r.person.full_name} onZoom={setZoom}/>
+          </article>)}
       </div>
-    </Modal>}
+    </section>}
 
     {zoom && <Zoom url={zoom} onClose={() => setZoom(null)}/>}
   </div>

@@ -302,3 +302,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 25/12/2026:** [ADR 20261225](docs/decisions/20261225-admin-sua-gio-cong.md): chỉ tài khoản Admin sửa được giờ vào/ra của một ngày ở Bảng công (có lý do, có Nhật ký, "Về giờ máy" trả lại); HCNS và CEO vẫn chỉ đổi ký hiệu.
 
 **Cập nhật được duyệt 25/12/2026:** [ADR 20261225](docs/decisions/20261225-nhap-excel-thang-dang-chay.md): Nhập Excel nhận bảng công HR khi tháng chưa hết (ô "Chấm đến"); ngày từ Excel tính công, muộn, sớm theo ký hiệu HR.
+
+**Cập nhật được duyệt 25/12/2026:** [ADR-0215](docs/decisions/0215-report-only-named-recipients.md): Báo cáo Ads / Test chỉ Leader và người được chọn ở "Gửi cho" đọc (người cùng Team hết tự xem); màn viết mới: câu tình trạng, dải 7 ngày, form 3 bước, khối "Gửi cho bạn", người nhận hiện đã xem hay chưa.
