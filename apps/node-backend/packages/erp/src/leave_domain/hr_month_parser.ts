@@ -22,9 +22,31 @@ export function mark_flags(mark: unknown): [boolean | null, boolean | null] {
   return [parts.includes('m'), parts.includes('s')]
 }
 
-/** Keep raw clock data separate from HR's daily decisions and totals. */
-export function attach_hr_summary(employee: { rows: Record<string, any>[] }, summary: Record<string, any> | null | undefined) {
+/** The công one HR mark is worth (the credits of Bảng công); null for an empty or unknown mark. */
+export function mark_credit(mark: unknown): number | null {
+  const m = typeof mark === 'string' ? casefold(strip(mark)) : ''
+  if (!m) return null
+  if (['x', 'm', 's', 'm/s', 's/m', 'mk', 'sk', 'tv', 't3', 'l', 'p', 'p/2'].includes(m)) return 1
+  if (['x/2', 'tv/2', 'k/2', 't3/2'].includes(m)) return 0.5
+  return m === '0' || m === 'kp' || m === '?' ? 0 : null
+}
+
+/** Keep raw clock data separate from HR's daily decisions and totals.
+ *  `cutoff` (a month still running, "Chấm đến"): the days HR marked without clock lines in the file become rows too, so
+ *  the month is whole even when the clock tabs only hold the last week. */
+export function attach_hr_summary(employee: { rows: Record<string, any>[]; [k: string]: any }, summary: Record<string, any> | null | undefined, cutoff: string | null = null) {
   const marks = summary ? summary.hr_daily_marks : null
+  if (cutoff) {
+    const rows = employee.rows.filter(r => !r.from_mark), have = new Set(rows.map(r => r.date))
+    for (const [date, mark] of Object.entries(marks ?? {}) as [string, string][]) {
+      if (!mark || date > cutoff || have.has(date)) continue
+      const credit = mark_credit(mark), punches = [null, null, null, null, null, null]
+      rows.push({ date, source_row: Number(summary!.row), source_sheet: 'Bảng công', from_mark: true, punches, invalid_source_metrics: [], late: null, early: null,
+        workdays: credit === null ? null : String(credit), hours: null, overtime1: null, overtime2: null, overtime3: null, timing: timing(punches, null) })
+    }
+    employee.rows = rows.sort((a, b) => (a.date < b.date ? -1 : 1))
+    employee.rows.forEach((r, i) => { if (i === 0) r.hr_month_summary = true; else for (const k of MONTH_KEYS) delete r[k] })
+  }
   for (const row of employee.rows) {
     row.hr_daily_mark = marks !== null && marks !== undefined ? (marks[row.date] ?? null) : null
     if (row.hr_month_summary) {
@@ -36,6 +58,9 @@ export function attach_hr_summary(employee: { rows: Record<string, any>[] }, sum
     }
   }
 }
+
+/** What the first row of a person's month carries for the whole month. */
+export const MONTH_KEYS = ['hr_month_summary', 'hr_month_total', 'hr_max_workdays', 'hr_leave_days', 'hr_late_days', 'hr_early_days'] as const
 
 /** Python truthiness of a cell value. */
 const pyTruthy = (v: unknown) => !(v === null || v === undefined || v === false || v === '' || v === 0 || v === 0n)
@@ -59,7 +84,11 @@ function strptimeDate(value: string, fmt: '%m/%d/%Y' | '%d/%m/%Y' | '%Y-%m-%d'):
   return new XlDate(yy, mm, dd)
 }
 
-export function source_day(value: unknown, weekday: unknown, year: number, month: number, expected: number): XlDate {
+/** Names written a little differently on two tabs: no accents, no "- HCNS" dash, no trailing number ("Nhung 2"). */
+export const loose_key = (value: string) => casefold(value.normalize('NFD').replace(/[\u0300-\u036f]/g, '')).replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, ' ').replace(/ \d+ *$/, '').trim()
+
+/** `expected` null = the days of the file do not start at 1: any day of the month whose weekday matches. */
+export function source_day(value: unknown, weekday: unknown, year: number, month: number, expected: number | null): XlDate {
   const candidates = new Map<string, XlDate>()
   const add = (d: XlDate) => candidates.set(d.isoformat(), new XlDate(d.year, d.month, d.day))
   if (isPyDate(value)) {
@@ -72,7 +101,7 @@ export function source_day(value: unknown, weekday: unknown, year: number, month
     }
   }
   const wanted = casefold(strip(pyStr(weekday as XlValue)))
-  const valid = [...candidates.values()].filter(d => d.year === year && d.month === month && d.day === expected && casefold(WEEKDAYS[d.weekday()]) === wanted)
+  const valid = [...candidates.values()].filter(d => d.year === year && d.month === month && (expected === null || d.day === expected) && casefold(WEEKDAYS[d.weekday()]) === wanted)
   if (valid.length !== 1) throw new PyValueError('Ngày, thứ và thứ tự ngày không khớp kỳ báo cáo.')
   return valid[0]
 }
@@ -134,8 +163,13 @@ export function parse_hr_month(book: XlWorkbook, header: RegExp, metrics: readon
   const summary_options: HrSummaryOption[] = []
   // all(isinstance(summary.cell(6, 16+d).value, (date, datetime)) and ... for d in 1..count), read in one pass.
   const calendarRow: XlValue[] = (summary.iter_values({ min_row: 6, max_row: 6, max_col: 16 + count }).next().value as XlValue[] | undefined) ?? []
-  let calendar_valid = true
-  for (let d = 1; d <= count; d++) {
+  let calendar_valid = true, calendar_days = count
+  // HR's sheet may stop at day 30 in a 31-day month: the missing columns at the end are only empty days
+  while (calendar_days > 28 && (calendarRow[15 + calendar_days] ?? null) === null) calendar_days--
+  // "Chấm đến" (B5) inside the month: the file is a part of the month, not all of it
+  const until = summary.at('B5').value
+  const cutoff = isPyDate(until) && until.year === year && until.month === month && until.day < count ? isoDate(year, month, until.day) : null
+  for (let d = 1; d <= calendar_days; d++) {
     const v = calendarRow[15 + d] ?? null
     if (!(isPyDate(v) && v.strftime('%Y-%m-%d') === isoDate(year, month, d))) { calendar_valid = false; break }
   }
@@ -146,7 +180,7 @@ export function parse_hr_month(book: XlWorkbook, header: RegExp, metrics: readon
       const workdays = number(row[12]), leave_days = number(row[15])
       const marks: Record<string, string> | null = calendar_valid
         ? Object.fromEntries(Array.from({ length: count }, (_, i) => {
-          const v = row[16 + i]
+          const v = i < calendar_days ? row[16 + i] : null
           return [isoDate(year, month, i + 1), strip(v !== null && v !== undefined ? pyStr(v) : '')]
         }))
         : null
@@ -182,7 +216,10 @@ export function parse_hr_month(book: XlWorkbook, header: RegExp, metrics: readon
       const match = typeof first === 'string' ? header.exec(first) : null
       if (match) {
         const code = strip(match[1]), name = strip(match[2])
-        if (!code || Array.from(code).length > 64 || seen.has(code)) throw validationError('Mã chấm công thiếu hoặc lặp trong file.')
+        const again = cutoff ? employees.find(e => e.code === code && name_key(e.name) === name_key(name)) : null
+        if (!code || Array.from(code).length > 64 || (seen.has(code) && !again)) throw validationError(`Mã chấm công thiếu hoặc lặp trong file: ${code || 'thiếu mã'} (${sheet.title.trim()}, dòng ${no}).`)
+        // the same person twice (one block per week): one person, all their days
+        if (again) { current = again; ready = false; day_index = 0; continue }
         seen.add(code)
         const total = totals.get(name_key(name)) ?? []
         current = {
@@ -198,7 +235,7 @@ export function parse_hr_month(book: XlWorkbook, header: RegExp, metrics: readon
       } else if (current && ready && first !== null && first !== '') {
         day_index += 1
         try {
-          const day = source_day(first, row[1], year, month, day_index)
+          const day = source_day(first, row[1], year, month, cutoff ? null : day_index)
           const punches = row.slice(2, 8).map(v => v instanceof XlTime || v instanceof XlDateTime ? v.strftime('%H:%M:%S')
             : v !== null && v !== '' ? strip(pyStr(v)) : null)
           const values: Record<string, string | null> = {}
@@ -216,7 +253,14 @@ export function parse_hr_month(book: XlWorkbook, header: RegExp, metrics: readon
             date: day.isoformat(), source_row: no, source_sheet: sheet.title, source_date: pyStr(first), punches,
             invalid_source_metrics: invalid_metrics, ...values,
           }
-          if (day_index === 1) {
+          if (cutoff) {
+            // the machine writes a day's only punch under "Vào"; from 15:00 on it is the way out, not nine hours late
+            if (punches.filter(p => p !== null).length === 1 && /^\d\d:\d\d/.test(punches[0] ?? '') && punches[0]! >= '15:00') punches.splice(0, 2, null, punches[0])
+            // a day without a punch says nothing: HR's mark decides it, and what ERP already has of that day stays
+            if (punches.every(p => p === null) && !(Number(parsed.workdays) > 0)) continue
+            if (parsed.date > cutoff) throw new PyValueError('ngày sau ô "Chấm đến" của Bảng công.')
+            if (current.rows.some((r: any) => r.date === parsed.date)) throw new PyValueError(`ngày ${parsed.date} của ${current.name} có hai dòng giờ.`)
+          } else if (day_index === 1) {
             parsed.hr_month_total = current.hr_month_total
             parsed.hr_month_summary = true
             parsed.hr_leave_days = current.hr_leave_days
@@ -232,17 +276,51 @@ export function parse_hr_month(book: XlWorkbook, header: RegExp, metrics: readon
     }
   }
   if (!employees.length || employees.length > 500) throw validationError('File phải có từ 1 đến 500 nhân sự.')
+  const notes = cutoff ? link_partial(employees, summary_options) : []
   for (const employee of employees) {
     const selected = summary_options.find(s => s.row === employee.summary_row) ?? null
-    attach_hr_summary(employee, selected)
-    if (employee.rows.length !== count) errors.push(`Mã ${employee.code}: chưa xác minh đủ ${count} ngày.`)
+    attach_hr_summary(employee, selected, cutoff)
+    if (!cutoff && employee.rows.length !== count) errors.push(`Mã ${employee.code}: chưa xác minh đủ ${count} ngày.`)
   }
   return {
     month: `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}`, employees, errors: errors.slice(0, 100),
     row_count: employees.reduce((n, e) => n + e.rows.length, 0), date_corrections: corrected,
-    format: 'hr-month-v1', summary_options, warnings: ['Giữ công HR; ngày tháng được kiểm theo kỳ, thứ và chuỗi ngày.',
+    format: 'hr-month-v1', summary_options, ...(cutoff ? { cutoff } : {}), warnings: ['Giữ công HR; ngày tháng được kiểm theo kỳ, thứ và chuỗi ngày.', ...notes,
       `${employees.filter(e => e.hr_month_total === null).length} nhân sự chưa nối được tổng tháng HR; không suy tổng HR từ công ngày.`],
   }
+}
+
+/** A month still running: join each clock block to its Bảng công line, drop the blocks that say nothing, and keep the
+ *  people who only have marks. Each line is used once; a block with punches chooses before an empty one. */
+function link_partial(employees: any[], options: HrSummaryOption[]): string[] {
+  const free = new Set(options), notes: string[] = [], loosely: string[] = []
+  for (const e of employees) Object.assign(e, { summary_row: null, hr_month_total: null, hr_leave_days: null })
+  const link = (e: any, s: HrSummaryOption) => { free.delete(s); Object.assign(e, { summary_row: s.row, hr_month_total: s.workdays, hr_leave_days: s.leave_days }) }
+  const words = (v: string) => loose_key(v).split(' ')
+  const same: ((a: string, b: string) => boolean)[] = [
+    (a, b) => name_key(a) === name_key(b),
+    (a, b) => loose_key(a) === loose_key(b),
+    (a, b) => { const x = words(a), y = words(b); return x.length > 1 && x.every(w => y.includes(w)) }, // "Giang Đức" = "Nguyễn Đức Giang"
+  ]
+  const punched = employees.filter(e => e.rows.length), empty = employees.filter(e => !e.rows.length)
+  for (const [group, rules] of [[punched, same], [empty, same.slice(0, 2)]] as const) {
+    for (const [i, eq] of rules.entries()) {
+      const open = group.filter(e => !e.summary_row)
+      for (const e of open) {
+        const lines = [...free].filter(s => eq(e.name, s.name))
+        if (lines.length !== 1 || open.filter(o => o !== e && eq(o.name, lines[0].name)).length) continue
+        link(e, lines[0])
+        if (i) loosely.push(`${e.name} = ${lines[0].name}`)
+      }
+    }
+  }
+  const marked = (s: HrSummaryOption | undefined) => !!s?.hr_daily_marks && Object.values(s.hr_daily_marks).some(Boolean)
+  const silent = empty.filter(e => !marked(options.find(s => s.row === e.summary_row)))
+  for (const e of silent) employees.splice(employees.indexOf(e), 1)
+  for (const s of free) if (marked(s)) employees.push({ code: `Bảng công dòng ${s.row}`, name: s.name, rows: [], summary_only: true, summary_row: s.row, hr_month_total: s.workdays, hr_leave_days: s.leave_days })
+  if (loosely.length) notes.push(`Tên hai tab viết khác nhau, đã nối: ${loosely.join('; ')}.`)
+  if (silent.length) notes.push(`Bỏ qua ${silent.length} người không có giờ và không có công: ${silent.map(e => `${e.name} (${e.code})`).join(', ')}.`)
+  return notes
 }
 
 /** Observations, not disciplinary decisions. Missing punches are not zero. */
