@@ -1,4 +1,4 @@
-# ADR-0216: Góp ý đã đóng thì khoá bình luận, muốn làm tiếp phải xin mở lại
+# ADR 20261225-gop-y-dong-va-xin-mo-lai: Góp ý đã đóng thì khoá bình luận, muốn làm tiếp phải xin mở lại
 
 - Status: `Accepted`
 - Date: `2026-12-25`

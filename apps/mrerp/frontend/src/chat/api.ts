@@ -31,7 +31,7 @@ export const MAX_FILES = 5
 export const MAX_FORWARD = 10
 /** ADR-0196: the six feelings, the same list the server accepts. */
 export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏']
-/** Stickers are a name on the wire; the picture and the caption live here. A name this build does not know shows as "Nhãn dán". */
+/** Stickers are a name on the wire; these are the emoji ones, the drawn characters are in stickers.tsx. A name this build does not know shows as "Nhãn dán". */
 export const STICKERS: { id: string; face: string; label: string; tone: string }[] = [
   ['xin-chao', '👋', 'Xin chào', '#2E90FA'], ['cam-on', '🙏', 'Cảm ơn', '#F79009'], ['ok-luon', '👍', 'Ok luôn', '#12B76A'], ['da-xong', '✅', 'Đã xong', '#12B76A'],
   ['chot-don', '💰', 'Chốt đơn', '#F79009'], ['len-luon', '🚀', 'Lên luôn', '#7A5AF8'], ['dat-muc-tieu', '🎯', 'Đạt mục tiêu', '#F04438'], ['doanh-so-tang', '📈', 'Tăng số', '#12B76A'],

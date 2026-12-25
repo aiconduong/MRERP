@@ -234,7 +234,7 @@ describe('feedback_domain', () => {
     expect(reo.json.closed).toBe(false)
   })
 
-  // ADR-0216
+  // ADR 20261225-gop-y-dong-va-xin-mo-lai
   const act = (id: string, action: string, reason?: string) => t.client.post(`${B}/${id}/actions/`, { action, reason })
   const titles = async () => {
     const rows = (await t.db.query<{ recipient_id: string; title: string; body: string }>('SELECT recipient_id, title, body FROM dashboard_domain_notification')).rows
@@ -678,7 +678,7 @@ describe('feedback_domain', () => {
     await t.client.post(`${B}/${pend.uuid}/actions/`, { action: 'reopen' })
     expect(await notifs('anna')).toHaveLength(0)
 
-    // 5. Comment (issue reopened: a closed one takes none, ADR-0216) -> author + prior commenters, deduplicated, excluding commenter; image-only -> 'Đã gửi ảnh'
+    // 5. Comment (issue reopened: a closed one takes none, ADR 20261225-gop-y-dong-va-xin-mo-lai) -> author + prior commenters, deduplicated, excluding commenter; image-only -> 'Đã gửi ảnh'
     await as('ceo')
     expect((await t.client.post(`${B}/${issue.uuid}/actions/`, { action: 'reopen' })).status).toBe(200)
     await clearNotifs()

@@ -19,7 +19,7 @@ export type IssueSummary = {
   title: string
   status: Status
   closed: boolean
-  /** ADR-0216: closed, and someone's request to reopen it is waiting for a reviewer. */
+  /** ADR 20261225-gop-y-dong-va-xin-mo-lai: closed, and someone's request to reopen it is waiting for a reviewer. */
   reopen_pending: boolean
   author: Author
   comment_count: number

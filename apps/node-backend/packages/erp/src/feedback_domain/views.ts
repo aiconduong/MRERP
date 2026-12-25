@@ -22,7 +22,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const ACTIONS = ['approve', 'reject', 'start', 'done', 'close', 'reopen', 'ask_reopen', 'deny_reopen'] as const
 type Action = (typeof ACTIONS)[number]
 const REASON_LABEL: Partial<Record<Action, string>> = { reject: 'Lý do từ chối', ask_reopen: 'Lý do xin mở lại', deny_reopen: 'Lý do từ chối mở lại' }
-/** ADR-0216: someone asked to reopen and nobody answered = the newest action of issue `i` is ask_reopen. */
+/** ADR 20261225-gop-y-dong-va-xin-mo-lai: someone asked to reopen and nobody answered = the newest action of issue `i` is ask_reopen. */
 const REOPEN_PENDING = `COALESCE((SELECT c.action = 'ask_reopen' FROM feedback_domain_comment c
       WHERE c.issue_id = i.uuid AND c.action <> '' ORDER BY c.created_at DESC, c.uuid DESC LIMIT 1), FALSE) AS reopen_pending`
 
@@ -405,7 +405,7 @@ async function issue_comment_create(ctx: Ctx) {
         replyTargetAuthorId = target.author_id
       }
       issueInfo = issue
-      // ADR-0216: who commented before and who acted in "Lịch sử xử lý".
+      // ADR 20261225-gop-y-dong-va-xin-mo-lai: who commented before and who acted in "Lịch sử xử lý".
       involved = (await db().query<{ author_id: string }>(
         'SELECT DISTINCT author_id FROM feedback_domain_comment WHERE issue_id = $1',
         [issue.uuid],

@@ -135,6 +135,7 @@ test('F5 rồi đăng xuất, đăng nhập lại thì vào màn đã chọn', a
 test('người khác, giá trị lạ, chưa xác nhận hồ sơ và trình duyệt chặn lưu', async ({ page }) => {
   const s = await mock(page); await page.goto('/'); await menu(page, 'Lịch')
   s.uuid = 'other'; await page.reload(); await expect(title(page)).toHaveText('Chấm công')
+  await page.waitForLoadState('networkidle') // StrictMode asks for the session twice: the late answer must still be 'other'
   s.uuid = 'me'; await page.evaluate(() => sessionStorage.setItem('erp-kept:me:screen', '{"tab":"khong-co"}')); await page.reload(); await expect(title(page)).toHaveText('Chấm công')
   await page.evaluate(() => sessionStorage.setItem('erp-kept:me:screen', 'hỏng')); await page.reload(); await expect(title(page)).toHaveText('Chấm công')
   await menu(page, 'Lịch'); s.confirmed = false; await page.reload(); await expect(title(page)).toHaveText('Hồ sơ của tôi')
@@ -186,6 +187,21 @@ test('Báo cáo: lựa chọn đã lưu mà không còn hợp với người nà
   await mock(page); await page.goto('/?workspace=reports'); await expect(title(page)).toHaveText('Báo cáo')
   await page.evaluate(() => { const put = (k: string, v: unknown) => sessionStorage.setItem(`erp-kept:me:${k}`, JSON.stringify(v)); put('reports.view', 'team'); put('reports.tab', 'ads'); put('reports.start', '2026-02-31'); put('reports.kind', 'year') })
   const teamCalls: string[] = []; page.on('request', r => { if (/reports\/(team|role)\//.test(r.url())) teamCalls.push(r.url()) })
-  await page.reload(); await expect(page.getByRole('button', { name: 'Kỳ sau' })).toBeDisabled()
+  await page.reload(); await expect(page.getByRole('heading', { name: 'Bạn chưa gửi báo cáo hôm nay' })).toBeVisible()
   expect(teamCalls).toEqual([])
+})
+
+test('a tab opened before a release: the missing screen file brings the page back by itself, never a blank page', async ({ page }) => {
+  let missing = 1, loads = 0
+  await mock(page, { start: 'feed' })
+  await page.route(/\/ChatWorkspace[^/]*\.(tsx|js)(\?|$)/, route => missing-- > 0 ? route.fulfill({ status: 404 }) : route.continue())
+  page.on('load', () => { loads++ })
+  await page.goto('/'); const menu = page.getByRole('button', { name: 'Tin nhắn', exact: true }).first()
+  await menu.click()
+  await expect(page.getByRole('button', { name: 'Tin mới' })).toBeVisible(); expect(loads).toBe(2)
+  // still missing right after a reload: a button to press, no loop
+  missing = 9; await page.reload()
+  await expect(page.getByRole('alert').getByText('Chưa mở được màn này')).toBeVisible(); await page.waitForTimeout(700); expect(loads).toBe(3)
+  await expect(menu).toBeVisible()
+  missing = 0; await page.getByRole('button', { name: 'Tải lại' }).click(); await expect(page.getByRole('button', { name: 'Tin mới' })).toBeVisible()
 })

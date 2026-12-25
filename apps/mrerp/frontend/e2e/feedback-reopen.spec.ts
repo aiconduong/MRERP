@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// ADR-0216 (TASK-CT-022): a closed issue takes no comment; asking to reopen it, the reviewer's answer, and opening it from a notification. The server is mocked.
+// ADR 20261225-gop-y-dong-va-xin-mo-lai (TASK-CT-022): a closed issue takes no comment; asking to reopen it, the reviewer's answer, and opening it from a notification. The server is mocked.
 const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222'
 type Role = 'staff' | 'reviewer'
 interface Entry { uuid: string; author: { uuid: string; name: string }; action: string; body: string; parent: string | null; attachments: never[]; created_at: string }

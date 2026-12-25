@@ -1,4 +1,4 @@
--- ADR-0216 (25/12/2026): Góp ý đã đóng — xin mở lại và từ chối mở lại. Chạy lại nhiều lần vẫn an toàn.
+-- ADR 20261225-gop-y-dong-va-xin-mo-lai (25/12/2026): Góp ý đã đóng — xin mở lại và từ chối mở lại. Chạy lại nhiều lần vẫn an toàn.
 SET search_path = public;
 
 ALTER TABLE feedback_domain_comment DROP CONSTRAINT IF EXISTS feedback_domain_comment_action_check;

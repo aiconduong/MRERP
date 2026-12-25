@@ -17,14 +17,13 @@ export const PAGE = 50
 export const MAX_TEXT = 4000
 export const MAX_FILES = 5
 export const MAX_GROUP_MEMBERS = 100
-export const RECALL_MS = 15 * 60_000
 /** ADR-0196: the feelings a message can get (one per person), and how many conversations one forward reaches. */
 export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏']
 export const MAX_FORWARD = 10
 const STICKER = /^[a-z0-9-]{1,40}$/
 /** ADR-0199: the looks a conversation can take ('' is the app's own), and the largest group picture. */
 export const COLORS = ['', 'blue', 'violet', 'pink', 'red', 'orange', 'green', 'slate']
-export const WALLPAPERS = ['', 'dots', 'grid', 'waves', 'sunrise', 'mint', 'lilac', 'paper']
+export const WALLPAPERS = ['', 'dots', 'grid', 'waves', 'sunrise', 'mint', 'lilac', 'paper', 'night', 'sea', 'hills', 'blossom', 'city', 'space', 'snow', 'tet', 'party', 'love', 'paws', 'doodle']
 export const FONTS = ['', 'serif', 'wide', 'mono']
 export const MAX_LOGO = 2 * 1024 * 1024
 /** People one message can name with @. */
@@ -131,7 +130,7 @@ async function listFor(me: string, only?: string) {
      ORDER BY c.last_message_id DESC, c.created_at DESC`, [me, teams, only ?? null])).rows
   return rows.map(r => ({
     // ADR-0201. edit: name, picture. style: colour, wallpaper, font. invite: bring people in. manage: take people out, managers, disband.
-    role: r.kind === 'group' ? r.role : 'member', can_manage: r.kind === 'group' && r.role === 'owner', can_edit: may_edit(r), can_style: r.kind !== 'company', can_invite: r.kind === 'group', can_nick: may_nick(r), can_leave: r.kind === 'group', can_tag_all: r.kind !== 'direct',
+    role: r.kind === 'group' ? r.role : 'member', can_manage: r.kind === 'group' && r.role === 'owner', can_edit: may_edit(r), can_style: r.kind !== 'company', can_invite: r.kind === 'group', can_nick: true, can_leave: r.kind === 'group', can_tag_all: r.kind !== 'direct',
     logo: r.logo_key ? `${PREFIX}conversations/${r.uuid}/logo/?v=${r.logo_key.slice(-12, -4)}` : '', color: r.color, wallpaper: r.wallpaper, font: r.font,
     id: r.uuid, kind: r.kind,
     name: r.kind === 'direct' ? r.peer_nick || (r.peer_name ?? '') : r.name || (r.team_name ?? ''), team_name: r.kind === 'team' ? r.team_name ?? '' : '',
@@ -144,7 +143,6 @@ async function listFor(me: string, only?: string) {
 /** Name and picture: anyone in a self-made or a Team group (its name in Tin nhắn only; the Team in the ERP keeps its own). */
 const may_edit = (c: { kind: Kind4 }) => c.kind === 'group' || c.kind === 'team'
 /** Nicknames: a private chat and a self-made group, by anyone in it, for anyone in it. */
-const may_nick = (c: { kind: Kind4 }) => c.kind === 'direct' || c.kind === 'group'
 
 async function conversations(ctx: Ctx) { const me = await actorOf(ctx); return listFor(me.uuid) }
 
@@ -159,7 +157,6 @@ async function messagesOut(rows: MessageRow[], me: string) {
     `SELECT x.message_id, x.emoji, x.employee_id, ${NAME} AS name FROM chat_domain_reaction x JOIN people_domain_employee e ON e.uuid = x.employee_id WHERE x.message_id = ANY($1::bigint[]) ORDER BY x.created_at`, [rows.map(r => r.id)])).rows : []
   const named = rows.length ? (await db().query<{ message_id: string; employee_id: string; code: string; name: string }>(
     `SELECT n.message_id, n.employee_id, e.employee_code AS code, ${NAME} AS name FROM chat_domain_mention n JOIN people_domain_employee e ON e.uuid = n.employee_id WHERE n.message_id = ANY($1::bigint[]) ORDER BY e.employee_code`, [rows.map(r => r.id)])).rows : []
-  const at = now().getTime()
   return rows.map(r => {
     const recalled = r.recalled_at !== null, mine_felt = felt.filter(f => f.message_id === r.id)
     return {
@@ -167,7 +164,7 @@ async function messagesOut(rows: MessageRow[], me: string) {
       system: r.system, sticker: recalled ? '' : r.sticker, forwarded: !recalled && r.forwarded,
       reactions: recalled ? [] : REACTIONS.map(emoji => { const who = mine_felt.filter(f => f.emoji === emoji); return { emoji, count: who.length, mine: who.some(f => f.employee_id === me), names: who.map(f => f.name) } }).filter(x => x.count),
       id: Number(r.id), sender: { code: r.sender_code, name: r.sender_name, nick: r.sender_nick ?? '' }, mine: r.sender_id === me, text: recalled ? '' : r.body, at: drfDateTime(r.created_at), edited: false, recalled,
-      can_recall: !recalled && !r.system && r.sender_id === me && at - new Date(r.created_at).getTime() < RECALL_MS,
+      can_recall: !recalled && !r.system && r.sender_id === me, // any time, like Messenger (user 25/12/2026)
       reply_to: r.reply_to_id && !recalled ? { id: Number(r.reply_to_id), name: r.reply_sender_id === me ? 'Bạn' : r.reply_name ?? '', text: r.reply_recalled ? 'Tin nhắn đã thu hồi' : r.reply_sticker ? 'Nhãn dán' : r.reply_body || 'Tệp đính kèm' } : null,
       files: recalled ? [] : files.filter(f => f.message_id === r.id).map(f => ({
         name: f.original_name, kind: f.content_type.startsWith('image/') ? 'image' as const : 'file' as const, size: Number(f.size),
@@ -353,7 +350,6 @@ async function recall(ctx: Ctx) {
   if (m.system) throw bad('Dòng báo của nhóm không thu hồi được.')
   if (m.sender_id !== me.uuid) throw permissionDenied('Chỉ người gửi thu hồi được tin của mình.')
   if (m.recalled_at === null) {
-    if (now().getTime() - new Date(m.created_at).getTime() >= RECALL_MS) throw bad('Chỉ thu hồi được trong 15 phút sau khi gửi.')
     const keys = await atomic(async () => {
       const t = now()
       await db().query("UPDATE chat_domain_message SET recalled_at = $2, body = '', sticker = '', tag_all = false WHERE id = $1", [m.id, t])
@@ -556,16 +552,18 @@ async function leave(ctx: Ctx) {
 /** ADR-0201: a nickname inside one conversation, set by anyone in it for anyone in it; everyone there sees it. '' takes it away. */
 async function nickname(ctx: Ctx) {
   const me = await actorOf(ctx), c = await accessOf(ctx.params.conversation, me.uuid), raw = ctx.data?.nickname
-  if (!may_nick(c)) throw bad('Chỉ tin riêng và nhóm tự lập đặt được biệt danh.')
   if (typeof raw !== 'string') throw bad('Thiếu biệt danh.')
   const nick = raw.trim().replace(/\s+/g, ' ')
   if (Array.from(nick).length > 40) throw bad('Biệt danh tối đa 40 ký tự.')
   const who = (await db().query<{ uuid: string; name: string; nickname: string }>(
-    `SELECT e.uuid, ${NAME} AS name, m.nickname FROM chat_domain_member m JOIN people_domain_employee e ON e.uuid = m.employee_id WHERE m.conversation_id = $1 AND e.employee_code = $2`, [c.uuid, String(ctx.data?.code ?? '')])).rows[0]
+    `SELECT e.uuid, ${NAME} AS name, COALESCE(m.nickname, '') AS nickname FROM chat_domain_conversation c JOIN people_domain_employee e ON ${READERS} AND (c.kind IN ('direct', 'group') OR ${REACHABLE})
+     LEFT JOIN chat_domain_member m ON m.conversation_id = c.uuid AND m.employee_id = e.uuid WHERE c.uuid = $1 AND e.employee_code = $2`, [c.uuid, String(ctx.data?.code ?? '')])).rows[0]
   if (!who) throw notFound('Người này không ở trong cuộc trò chuyện.')
   await writable(c, me.uuid)
   if (who.nickname !== nick) {
-    await db().query('UPDATE chat_domain_member SET nickname = $3 WHERE conversation_id = $1 AND employee_id = $2', [c.uuid, who.uuid, nick])
+    // In a Team or company group someone who has never opened Tin nhắn has no row yet; as in follow_erp, they start from "everything read".
+    await db().query(`INSERT INTO chat_domain_member (conversation_id, employee_id, last_read_id, joined_at, nickname) VALUES ($1, $2, $4, $5, $3)
+      ON CONFLICT (conversation_id, employee_id) DO UPDATE SET nickname = EXCLUDED.nickname`, [c.uuid, who.uuid, nick, c.last_message_id, now()])
     const mine = who.uuid === me.uuid
     await note(c, me, nick ? (mine ? `đã đặt biệt danh của mình là "${nick}"` : `đã đặt biệt danh cho ${who.name} là "${nick}"`) : mine ? 'đã xóa biệt danh của mình' : `đã xóa biệt danh của ${who.name}`, true)
   }
