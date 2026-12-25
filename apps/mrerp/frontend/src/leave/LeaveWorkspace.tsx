@@ -253,28 +253,43 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
 
   // "Xin nghỉ" / "Xin đến muộn" pressed on Chấm công: open the form once the approvers are known
   const [newDone, setNewDone] = useState(0)
-  const [reminded, setReminded] = useState<Partial<Record<'leave' | 'late', boolean>>>({})
-  const [reminder, setReminder] = useState<{ kind: 'leave' | 'late'; count: number | null } | null>(null)
+  type LeavePayload = Parameters<typeof api.submitLeave>[0]
+  const [reminder, setReminder] = useState<{ kind: 'leave' | 'late'; count: number | null; payload: LeavePayload } | null>(null)
   const reminderReq = useRef(0)
-  function triggerReminder(k: Kind) {
-    if (k !== 'leave' && k !== 'late') return
+  const sending = useRef(false)
+  function triggerReminder(k: 'leave' | 'late', payload: LeavePayload) {
     const id = ++reminderReq.current
-    setReminder({ kind: k, count: null })
+    setReminder({ kind: k, count: null, payload })
     clockApi.month(dayNow().slice(0, 7))
       .then(data => {
         if (id !== reminderReq.current) return
         const count = k === 'leave' ? data.summary.leave + data.summary.leave_pending : data.summary.late
-        setReminder(cur => cur && cur.kind === k ? { kind: k, count } : cur)
+        setReminder(cur => cur && cur.kind === k ? { ...cur, count } : cur)
       })
-      .catch(() => { if (id === reminderReq.current) setReminder(null) })
+      .catch(() => {
+        if (id !== reminderReq.current) return
+        reminderReq.current++
+        setReminder(null)
+        void submitPayload(payload)
+      })
   }
   useEffect(() => { if (newAt && newAt !== newDone && approvers) { setNewDone(newAt); openNew(newKind) } }, [newAt, newDone, approvers]) // eslint-disable-line react-hooks/exhaustive-deps
   function openNew(start: Kind = 'leave') {
     const day = dayNow(); setType(start); setArrive(String(KINDS[start].preset ?? '')); setEditing(null); setTimeError(''); setKind(KINDS[start].usual ?? ''); setNote(''); setForm({ ...empty, start_date: day, end_date: day }); setApprover(approvers?.default_approver_uuid ?? ''); setHr(approvers?.default_hr_follower_uuid ?? '')
-    if (start === 'leave' || start === 'late') { setReminded({ [start]: true }); triggerReminder(start) }
-    else { reminderReq.current++; setReminded({}); setReminder(null) }
   }
-  function openEdit(l: LeaveRequest) { reminderReq.current++; setReminder(null); setReminded({}); setType(kindOf(l)); setArrive(String(l.late_minutes ?? '')); setEditing(l); setTimeError(''); { const [k, n] = splitReason(l.reason, KINDS[kindOf(l)].reasons); setKind(k); setNote(n) } setForm({ start_date: l.start_date, end_date: l.end_date, start_period: l.start_period, end_period: l.end_period, reason: l.reason }); setApprover((approvers?.approvers.some(a => a.uuid === l.approver_uuid) ? l.approver_uuid : approvers?.default_approver_uuid) ?? ''); setHr((approvers?.hr_followers?.some(a => a.uuid === l.hr_follower_uuid) ? l.hr_follower_uuid : approvers?.default_hr_follower_uuid) ?? '') }
+  function openEdit(l: LeaveRequest) { reminderReq.current++; setReminder(null); setType(kindOf(l)); setArrive(String(l.late_minutes ?? '')); setEditing(l); setTimeError(''); { const [k, n] = splitReason(l.reason, KINDS[kindOf(l)].reasons); setKind(k); setNote(n) } setForm({ start_date: l.start_date, end_date: l.end_date, start_period: l.start_period, end_period: l.end_period, reason: l.reason }); setApprover((approvers?.approvers.some(a => a.uuid === l.approver_uuid) ? l.approver_uuid : approvers?.default_approver_uuid) ?? ''); setHr((approvers?.hr_followers?.some(a => a.uuid === l.hr_follower_uuid) ? l.hr_follower_uuid : approvers?.default_hr_follower_uuid) ?? '') }
+  async function submitPayload(payload: LeavePayload) {
+    if (sending.current) return
+    sending.current = true
+    setBusy(true)
+    try {
+      if (editing) await api.updateLeave(editing.uuid, { ...payload, expected_version: editing.version })
+      else await api.submitLeave(payload)
+      setForm(null); setEditing(null); openView('mine', 'all')
+      toast(editing ? 'Đã lưu đơn' : type === 'remote' ? 'Đã ghi nhận ngày remote' : KINDS[type].minutes ? `Đã gửi đơn ${KINDS[type].title.toLowerCase()}` : 'Đã gửi đơn')
+      await load(); loadGrants()
+    } catch (e) { setError(e instanceof Error ? e.message : 'Không gửi được đơn.') } finally { sending.current = false; setBusy(false) }
+  }
   async function send(event: React.FormEvent) {
     event.preventDefault()
     if (!form) return
@@ -286,14 +301,12 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
     const reason = kind === 'Khác' ? note.trim() : note.trim() ? `${kind}: ${note.trim()}` : kind
     if (!reason) { setTimeError('Ghi lý do.'); return }
     const payload = k.today ? { ...form, start_date: dayNow(), end_date: dayNow(), start_period: 'am' as const, end_period: 'pm' as const, reason, kind: type, late_minutes: Number(arrive) } : timed ? { ...form, end_date: form.start_date, start_period: k.period!, end_period: k.period!, reason, kind: type, late_minutes: Number(arrive) } : type === 'remote' ? { ...form, end_date: form.start_date, reason, kind: type } : { ...form, reason }
-    setBusy(true)
-    try {
-      if (editing) await api.updateLeave(editing.uuid, { ...payload, approver_uuid: approver, hr_follower_uuid: hr, expected_version: editing.version })
-      else await api.submitLeave({ ...payload, approver_uuid: approver, hr_follower_uuid: hr })
-      setForm(null); setEditing(null); openView('mine', 'all')
-      toast(editing ? 'Đã lưu đơn' : type === 'remote' ? 'Đã ghi nhận ngày remote' : timed ? `Đã gửi đơn ${k.title.toLowerCase()}` : 'Đã gửi đơn')
-      await load(); loadGrants()
-    } catch (e) { setError(e instanceof Error ? e.message : 'Không gửi được đơn.') } finally { setBusy(false) }
+    const fullPayload: LeavePayload = { ...payload, approver_uuid: approver, hr_follower_uuid: hr }
+    if (!editing && (type === 'leave' || type === 'late')) {
+      triggerReminder(type, fullPayload)
+      return
+    }
+    await submitPayload(fullPayload)
   }
   async function decide(l: LeaveRequest, decision: 'approved' | 'rejected', note = '') {
     setBusy(true)
@@ -449,7 +462,7 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
       <form className="grid grid-cols-[minmax(0,1fr)] gap-4" onSubmit={send}>
         {!editing && <div className="[&>div]:flex [&>div]:w-full [&>div]:gap-1"><PressedTabs label="Loại đơn">
           {(Object.keys(KINDS) as Kind[]).filter(v => v !== 'remote' || openDays.length > 0).map(v => <button key={v} type="button" aria-pressed={type === v} disabled={busy}
-            onClick={() => { setType(v); setArrive(String(KINDS[v].preset ?? '')); setKind(KINDS[v].usual ?? ''); setNote(''); setTimeError(''); if (v === 'remote') setForm(f => f && { ...f, start_date: openDays[0].date, end_date: openDays[0].date, ...span(openDays[0].period) }); else if (type === 'remote') setForm(f => f && { ...f, start_date: dayNow(), end_date: dayNow(), ...span() }); if ((v === 'leave' || v === 'late') && !reminded[v]) { setReminded(r => ({ ...r, [v]: true })); triggerReminder(v) } }} className={cx('inline-flex h-full flex-1 cursor-pointer items-center justify-center rounded-md! px-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 max-sm:flex-auto max-sm:px-0.5! max-sm:text-xs', type === v ? KINDS[v].on : KINDS[v].idle)}>{KINDS[v].tab}</button>)}
+            onClick={() => { setType(v); setArrive(String(KINDS[v].preset ?? '')); setKind(KINDS[v].usual ?? ''); setNote(''); setTimeError(''); if (v === 'remote') setForm(f => f && { ...f, start_date: openDays[0].date, end_date: openDays[0].date, ...span(openDays[0].period) }); else if (type === 'remote') setForm(f => f && { ...f, start_date: dayNow(), end_date: dayNow(), ...span() }) }} className={cx('inline-flex h-full flex-1 cursor-pointer items-center justify-center rounded-md! px-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 max-sm:flex-auto max-sm:px-0.5! max-sm:text-xs', type === v ? KINDS[v].on : KINDS[v].idle)}>{KINDS[v].tab}</button>)}
         </PressedTabs></div>}
         <div className="grid grid-cols-2 gap-3">
           {type === 'remote' ? <><label className={fieldLabel}>Ngày<Select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.start_date} onChange={e => { const v = e.target.value; setForm(f => f && { ...f, start_date: v, end_date: v, ...span(openDays.find(g => g.date === v)?.period) }) }}>
@@ -527,8 +540,8 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
           message={reminder.kind === 'leave'
             ? <>{'Bạn đã xin nghỉ '}<strong className="font-semibold text-ink">{nText} ngày</strong>{' trong tháng này. Bạn vẫn muốn tiếp tục?'}</>
             : <>{'Bạn đã đi muộn '}<strong className={cx('font-semibold', overLate ? 'text-danger' : 'text-ink')}>{nText} buổi</strong>{' trong tháng này. Theo quy định chỉ được đi muộn tối đa 2 lần 1 tháng, bạn vẫn muốn tiếp tục?'}</>}
-          onConfirm={() => { reminderReq.current++; setReminder(null) }}
-          onCancel={() => { reminderReq.current++; setReminder(null); setForm(null); setEditing(null) }}
+          onConfirm={() => { const cur = reminder; reminderReq.current++; setReminder(null); if (cur) void submitPayload(cur.payload) }}
+          onCancel={() => { reminderReq.current++; setReminder(null) }}
         />
       })()}
     </RewardDialog>}

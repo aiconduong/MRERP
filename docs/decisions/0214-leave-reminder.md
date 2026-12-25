@@ -11,11 +11,9 @@
 
 ## Decision
 
-1. Khi tạo đơn mới (không áp dụng khi sửa đơn) ở loại **Nghỉ** (`leave`) hoặc **Đến muộn** (`late`), giao diện mở hộp nhắc (`ConfirmDialog` nằm trong `<RewardDialog>`) với nút `Hủy` và `Tiếp tục`:
-   - Mở form ở một trong hai loại đó (kể cả đi từ nút ở màn Chấm công), hoặc
-   - Bấm chuyển sang tab `Nghỉ` / `Đến muộn` lần đầu trong phiên mở form đó.
-2. Mỗi phiên mở form, mỗi loại chỉ nhắc tối đa một lần; các loại `Về sớm`, `Ra ngoài`, `Remote` không nhắc.
-3. Số liệu lấy từ `clockApi.month(YYYY-MM)` (tháng hiện tại theo giờ Việt Nam) trên Bảng công của chính người đang đăng nhập:
+1. Khi tạo đơn mới (không áp dụng khi sửa đơn) ở loại **Nghỉ** (`leave`) hoặc **Đến muộn** (`late`), **sau khi qua kiểm tra nhập liệu lúc bấm "Gửi đơn"**, giao diện mở hộp nhắc (`ConfirmDialog` nằm trong `<RewardDialog>`) với nút `Hủy` và `Tiếp tục` (mở form hay chuyển tab không hiện hộp).
+2. Mỗi lần bấm "Gửi đơn" cho loại `Nghỉ` hoặc `Đến muộn` đều hỏi (kể cả sau khi vừa bấm `Hủy`); các loại `Về sớm`, `Ra ngoài`, `Remote` và sửa đơn gửi thẳng không nhắc.
+3. Số liệu lấy từ `clockApi.month(YYYY-MM)` (tháng hiện tại theo giờ Việt Nam) lúc bấm gửi trên Bảng công của chính người đang đăng nhập (trong lúc chờ hiện `…`):
    - **Nghỉ**: `summary.leave + summary.leave_pending` (đã duyệt + đang chờ, định dạng số Việt Nam).
    - **Đi muộn**: `summary.late` (số buổi muộn trên Bảng công; mốc tối đa 2 lần/tháng khớp ADR-0171, tô đỏ khi `> 2`).
-4. Chỉ nhắc, không chặn gửi đơn: bấm `Tiếp tục` để giữ form, bấm `Hủy` (hoặc `Esc`) để đóng cả hộp nhắc lẫn form; nếu API Bảng công lỗi thì tự đóng hộp nhắc để form hoạt động bình thường.
+4. Chỉ nhắc, không chặn gửi đơn: bấm `Tiếp tục` để đóng hộp và gửi đơn; bấm `Hủy` (hoặc `Esc` / bấm ngoài hộp) chỉ đóng hộp nhắc để quay lại form, giữ nguyên dữ liệu đã nhập; nếu API Bảng công lỗi thì tự đóng hộp và gửi đơn luôn.
