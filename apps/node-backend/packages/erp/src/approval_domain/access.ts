@@ -312,6 +312,21 @@ export async function can_stop_recurring(source: OfficialRequest, actor_id: stri
   return source.requester_id === actor_id || (await payer_ids(source)).includes(actor_id) || (await position_holders('director')).includes(actor_id)
 }
 
+const is_backoffice_accountant = async (employee: Employee) => titles_of(employee).includes(ACCOUNTANT) && await is_backoffice(employee)
+
+/** ADR-0211: Tổng chi and Chi trong tuần are for Sếp duyệt, the CEO and Kế toán BackOffice only. */
+export async function can_view_report(user: User): Promise<boolean> {
+  const actor = await get_actor_employee(user) as Employee
+  return actor.rank === 'ceo' || (await position_holders('director')).includes(actor.uuid) || is_backoffice_accountant(actor)
+}
+
+/** Who is told each Monday that the list of last week is ready. */
+export async function weekly_report_ids(): Promise<string[]> {
+  const ids = await ceo_ids()
+  for (const e of await _usable()) if (!ids.includes(e.uuid) && await is_backoffice_accountant(e)) ids.push(e.uuid)
+  return ids
+}
+
 /** Lưu trữ: Thủ quỹ, Kế toán thanh toán, Kế toán tổng hợp, Kế toán trưởng, CEO and Admin (superuser). */
 export async function is_finance(user: User, actor: Employee | null = null): Promise<boolean> {
   actor = actor ?? await get_actor_employee(user) as Employee

@@ -39,6 +39,7 @@ describe('ERP beat (config/settings.py, winter-20261204)', () => {
       ['documents-retention-daily', 'documents_domain.purge_expired_documents', minutes(1440)],
       ['approval-reminders', 'approval_domain.emit_reminders', minutes(5)],
       ['approval-recurring', 'approval_domain.create_recurring', minutes(5)],
+      ['approval-weekly-report', 'approval_domain.weekly_report', minutes(5)],
       ['attendance-source-retention-daily', 'leave_domain.purge_expired_sources', minutes(1440)],
     ])
   })

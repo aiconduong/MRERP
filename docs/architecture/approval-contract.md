@@ -148,3 +148,12 @@ Tài khoản bị khoá, hoặc nhân sự tạm nghỉ hay đã nghỉ, đều 
 - `GET /api/v1/approvals/recurring/` trả `{results: [{uuid, title, period, amount, next_due, requester, can_stop}]}`, chỉ khoản đang chạy mà người gọi được xem. `amount` là số thực chi của kỳ gần nhất đã chi xong.
 - `POST /api/v1/approvals/recurring/<uuid>/stop/`: 204. 404 nếu không thấy khoản hoặc khoản đã dừng, 403 nếu thấy mà không được dừng, 409 nếu vừa có người dừng trước.
 - Worker `approval_domain.create_recurring` (5 phút một lần) tạo yêu cầu ở `hr_pay` trước hạn 5 ngày. Các bước trước có quyết định `skip`; `actor` là người tạo.
+
+## Cập nhật ADR-0211 (25/12/2026)
+
+- Ba đường dưới đây chỉ cho Sếp duyệt, CEO và Kế toán BackOffice, người khác `403`. `form-options` trả thêm `can_view_report`. Chỉ tính 4 loại mua `approved`; số đã chi là `COALESCE(paid_amount, amount)`, ngày chi là `closed_at` theo +07:00.
+- `GET /api/v1/approvals/report/totals/?month=YYYY-MM` (mặc định tháng này) trả `{month, count, total, by_requester, by_kind, by_beneficiary}`; mỗi nhóm là `[{key, label, count, total, prepaid, mismatched}]`, `total` giảm dần. `key` của Team thụ hưởng là uuid Team, `company` hoặc `none`.
+- `GET /api/v1/approvals/report/week/?week=YYYY-Www` (tuần ISO, mặc định tuần trước) trả `{week, from, to, total, results: [{uuid, date, code, kind_label, requester, team, fund, has_vat, amount}]}`.
+- `GET /api/v1/approvals/report/week.xlsx?week=YYYY-Www` trả cùng danh sách dạng Excel, thêm dòng tổng.
+- Tháng hoặc tuần không có thật: `400`.
+- Worker `approval_domain.weekly_report` (5 phút một lần) gửi thông báo khoá `approval-weekly:<năm>-<tuần>:<người nhận>`, `target_uuid` rỗng.

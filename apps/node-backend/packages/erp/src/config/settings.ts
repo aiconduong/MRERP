@@ -120,6 +120,8 @@ function baseBeatSchedule(): Record<string, BeatEntry> {
     'approval-reminders': { task: 'approval_domain.emit_reminders', schedule: 300.0 },
     // ADR-0210: one request per period (unique), so the same beat is safe.
     'approval-recurring': { task: 'approval_domain.create_recurring', schedule: 300.0 },
+    // ADR-0211: tells each person once a week (deduplication key), from Monday 08:00.
+    'approval-weekly-report': { task: 'approval_domain.weekly_report', schedule: 300.0 },
     'attendance-source-retention-daily': { task: 'leave_domain.purge_expired_sources', schedule: 86400.0 },
   }
 }

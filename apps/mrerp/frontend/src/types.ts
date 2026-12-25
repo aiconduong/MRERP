@@ -674,11 +674,18 @@ export type ApprovalFormOptions = {
   resource_types: ApprovalResourceType[]; route: ApprovalRouteStep[]; missing: string[]
   routes: Record<string, ApprovalRouteStep[]>; missing_by_kind: Record<string, string[]>; categories: ApprovalCategory[]; payable: ApprovalLinked[]; pending_lock: number
   me: ApprovalPerson; teams: { uuid: string; name: string }[]; team_uuid: string | null
-  team_name: string | null; stock_connected: boolean; can_view_archive: boolean; can_manage_settings: boolean; can_delegate: boolean; todo_count: number; sees_others: boolean
+  team_name: string | null; stock_connected: boolean; can_view_archive: boolean; can_view_report?: boolean; can_manage_settings: boolean; can_delegate: boolean; todo_count: number; sees_others: boolean
   // 27/11: a step nobody can decide gets a picker; anyone working may be picked, never the creator
   missing_steps_by_kind: Record<string, { key: string; label: string; text: string }[]>; stand_in_people: { uuid: string; code: string; name: string }[]
   /** User 01/12/2026: Đề nghị thanh toán picks the people of each position of Cài đặt (not the Leader or CEO). */
   payment_rows?: { row: string; label: string; skipped: boolean; most: number; people: { uuid: string; code: string; name: string }[] }[]
+}
+/** ADR-0211: Tổng chi of a month and Chi trong tuần. */
+export type ApprovalSpentGroup = { key: string; label: string; count: number; total: number; prepaid: number; mismatched: number }
+export type ApprovalTotals = { month: string; count: number; total: number; by_requester: ApprovalSpentGroup[]; by_kind: ApprovalSpentGroup[]; by_beneficiary: ApprovalSpentGroup[] }
+export type ApprovalWeek = {
+  week: string; from: string; to: string; total: number
+  results: { uuid: string; date: string; code: string; kind_label: string; requester: string; team: string | null; fund: string | null; has_vat: boolean | null; amount: number }[]
 }
 export type ApprovalArchive = {
   summary: { by_kind: { kind: ApprovalKind; label: string; count: number; amount: number | null }[]; by_group: { group: ApprovalGroup; label: string; count: number; amount: number | null }[]; resources: { code: string; name: string; quantity: number }[]; years: number[] }

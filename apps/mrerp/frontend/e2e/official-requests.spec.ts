@@ -574,6 +574,77 @@ test('Danh sách khoản định kỳ: Dừng phải xác nhận, chỉ người
   await expect(page.getByText('Lặp hằng tháng')).toBeVisible()
 })
 
+const spentGroup = (label: string, count: number, total: number, prepaid = 0, mismatched = 0) => ({ key: label, label, count, total, prepaid, mismatched })
+const spending = async (page: Page) => {
+  const asked: string[] = []
+  await page.route('**/api/v1/approvals/report/**', route => {
+    const url = new URL(route.request().url())
+    asked.push(url.pathname.split('/report/')[1] + url.search)
+    if (url.pathname.endsWith('/week.xlsx')) return route.fulfill({ body: 'PK', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers: { 'content-disposition': 'attachment; filename="chi-tuan-2026-W46.xlsx"' } })
+    if (url.pathname.endsWith('/totals/')) {
+      const month = url.searchParams.get('month')
+      return route.fulfill({ json: month === '2026-10' ? { month, count: 0, total: 0, by_requester: [], by_kind: [], by_beneficiary: [] } : { month, count: 14, total: 10250000,
+        by_requester: [spentGroup('Người 1', 9, 6200000, 4, 1), spentGroup('Người 2', 5, 4050000)], by_kind: [spentGroup('Thiết bị', 2, 8000000), spentGroup('Nguyên liệu', 12, 2250000, 4, 1)],
+        by_beneficiary: [spentGroup('Toàn công ty', 13, 10000000, 4, 1), spentGroup('Chưa ghi', 1, 250000)] } })
+    }
+    const week = url.searchParams.get('week')
+    if (week === '2026-W40') return route.fulfill({ json: { week, from: '2026-09-28', to: '2026-10-04', total: 0, results: [] } })
+    return route.fulfill({ json: { week: '2026-W46', from: '2026-11-09', to: '2026-11-15', total: 4720000, results: [
+      { uuid: 's1', date: '2026-11-10', code: 'YC-0131', kind_label: 'Nguyên liệu', requester: 'Người 1', team: 'Alpha', fund: 'Quỹ nguyên liệu', has_vat: false, amount: 520000 },
+      { uuid: 's2', date: '2026-11-15', code: 'YC-0134', kind_label: 'Thiết bị', requester: 'Người 2', team: null, fund: null, has_vat: null, amount: 4200000 }] } })
+  })
+  return asked
+}
+
+test('Tổng chi: chọn tháng, xem theo người, loại, Team thụ hưởng', async ({ page }) => {
+  await setup(page, 'finance', { options: { can_view_report: true } })
+  const asked = await spending(page)
+  await page.getByRole('tab', { name: 'Tổng chi' }).click()
+  const row = (name: string) => page.getByRole('row', { name: new RegExp(`^${name}`) }).getByRole('cell')
+  await expect(row('Người 1')).toHaveText(['Người 1', '9', '6.200.000 ₫', '4', '1'])
+  await expect(page.getByText('10.250.000 ₫')).toBeVisible()
+  await shoot(page, 'official-requests-totals')
+  await page.getByRole('tab', { name: 'Theo loại' }).click()
+  await expect(row('Thiết bị')).toHaveText(['Thiết bị', '2', '8.000.000 ₫', '0', '0'])
+  await page.getByRole('tab', { name: 'Theo Team thụ hưởng' }).click()
+  await expect(row('Chưa ghi')).toHaveText(['Chưa ghi', '1', '250.000 ₫', '0', '0'])
+  await expect(page.getByRole('columnheader')).toHaveText(['Team thụ hưởng', 'Số đơn', 'Tổng chi', 'Chi trước', 'Bill lệch'])
+  await page.getByLabel('Tháng', { exact: true }).fill('2026-10')
+  await expect(page.getByText('Chưa có khoản chi nào trong tháng này')).toBeVisible()
+  expect([...new Set(asked)]).toEqual(['totals/?month=2026-11', 'totals/?month=2026-10'])
+})
+
+test('Chi trong tuần: mặc định theo máy chủ, tải Excel đúng tuần, chọn tuần khác', async ({ page }) => {
+  await setup(page, 'finance', { options: { can_view_report: true } })
+  const asked = await spending(page)
+  await page.getByRole('tab', { name: 'Chi trong tuần' }).click()
+  await expect(page.getByLabel('Tuần', { exact: true })).toHaveValue('2026-W46')
+  await expect(page.getByText('Thứ Hai 09/11/2026 đến Chủ nhật 15/11/2026')).toBeVisible()
+  await expect(page.getByRole('row', { name: /YC-0131/ }).getByRole('cell')).toHaveText(['10/11', 'YC-0131', 'Nguyên liệu', 'Người 1', 'Alpha', 'Quỹ nguyên liệu', 'Không', '520.000 ₫'])
+  await expect(page.getByRole('row', { name: /YC-0134/ }).getByRole('cell')).toHaveText(['15/11', 'YC-0134', 'Thiết bị', 'Người 2', '—', '—', 'Chưa ghi', '4.200.000 ₫'])
+  await expect(page.getByRole('row', { name: /^Tổng/ })).toContainText('4.720.000 ₫')
+  await shoot(page, 'official-requests-week')
+  const download = page.waitForEvent('download')
+  await page.getByRole('link', { name: 'Tải Excel' }).click()
+  expect((await download).suggestedFilename()).toBe('chi-tuan-2026-W46.xlsx')
+  expect(new URL((await download).url()).search).toBe('?week=2026-W46')
+  await page.getByLabel('Tuần', { exact: true }).fill('2026-W40')
+  await expect(page.getByText('Tuần này không có khoản chi nào')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Tải Excel' })).toHaveCount(0)
+  expect(asked).toContain('week/?week=2026-W40')
+})
+
+test('Báo cáo chi: không có quyền thì không có menu; lỗi máy chủ hiện nguyên câu', async ({ page }) => {
+  await setup(page, 'leader')
+  await expect(page.getByRole('tab', { name: 'Khoản định kỳ' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: /Tổng chi|Chi trong tuần/ })).toHaveCount(0)
+  await page.unrouteAll()
+  await setup(page, 'finance', { options: { can_view_report: true } })
+  await page.route('**/api/v1/approvals/report/**', route => route.fulfill({ status: 403, json: { detail: 'Chỉ Sếp duyệt, CEO và Kế toán xem được báo cáo chi.' } }))
+  await page.getByRole('tab', { name: 'Tổng chi' }).click()
+  await expect(page.getByText('Chỉ Sếp duyệt, CEO và Kế toán xem được báo cáo chi.')).toBeVisible()
+})
+
 test('Trình ký và tạm ứng không có, không gửi người nhận, Team thụ hưởng, VAT', async ({ page }) => {
   const writes = await setup(page, 'staff', { options: { creatable: ['buy_material', 'advance', 'proposal'], funds: [FUNDS[0]] } })
   await openForm(page)

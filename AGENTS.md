@@ -289,3 +289,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 25/12/2026:** [ADR-0209](docs/decisions/0209-request-stand-in-approver.md): người duyệt nghỉ cả ngày hoặc đơn chờ quá 24 giờ (tính cả ngày nghỉ, cuối tuần) thì Sếp duyệt duyệt thay bước Leader, CEO duyệt thay Sếp duyệt (kể cả bill lệch); không áp cho Đề nghị tạm ứng.
 
 **Cập nhật được duyệt 25/12/2026:** [ADR-0210](docs/decisions/0210-recurring-expenses.md): Nguyên liệu và Khoản khác chưa chi chọn được Lặp lại hằng tháng / hằng năm; duyệt một lần, 5 ngày trước hạn mỗi kỳ app tạo yêu cầu thẳng ở bước chi theo số đã chi kỳ gần nhất; người tạo, người chi hoặc Sếp duyệt dừng được.
+
+**Cập nhật được duyệt 25/12/2026:** [ADR-0211](docs/decisions/0211-spending-reports.md): Yêu cầu có Tổng chi theo tháng (theo người, loại, Team thụ hưởng) và Chi trong tuần có tải Excel, chỉ Sếp duyệt, CEO và Kế toán BackOffice xem; sáng thứ Hai app báo CEO và Kế toán có danh sách tuần trước.

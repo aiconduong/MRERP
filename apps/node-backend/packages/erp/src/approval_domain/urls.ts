@@ -5,7 +5,8 @@ import type { App } from '@mrerp/core'
 import {
   ApprovalsRoot, ArchiveView, ArchiveZipView, CategoriesView, CategoryDetailView, DelegationView, FileDownloadView, FilePreviewView, FormOptionsView,
   OfficialRequestAddQuote, OfficialRequestAdvance, OfficialRequestCancel, OfficialRequestDecide, OfficialRequestDetail, OfficialRequestList, OfficialRequestRemove,
-  OfficialRequestRemoveQuote, OfficialRequestResubmit, PositionsView, RecurringListView, RecurringStopView, ResourceTypeDetailView, ResourceTypesView,
+  OfficialRequestRemoveQuote, OfficialRequestResubmit, PositionsView, RecurringListView, RecurringStopView, ReportTotalsView, ReportWeekFileView, ReportWeekView,
+  ResourceTypeDetailView, ResourceTypesView,
 } from './views.js'
 
 export const PREFIX = '/api/v1/approvals/'
@@ -24,6 +25,9 @@ export function register(app: App): void {
   app.mount(PREFIX + 'settings/categories/<uuid:category_uuid>/', CategoryDetailView)
   app.mount(PREFIX + 'recurring/', RecurringListView)
   app.mount(PREFIX + 'recurring/<uuid:recurring_uuid>/stop/', RecurringStopView)
+  app.mount(PREFIX + 'report/totals/', ReportTotalsView)
+  app.mount(PREFIX + 'report/week/', ReportWeekView)
+  app.mount(PREFIX + 'report/week.xlsx', ReportWeekFileView)
   // *router.urls
   app.mount(PREFIX + 'requests/', OfficialRequestList)
   app.mount(PREFIX + 'requests/<pk>/', OfficialRequestDetail)

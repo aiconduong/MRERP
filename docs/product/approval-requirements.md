@@ -183,3 +183,10 @@ Hạn 8 giờ làm việc, nhắc mỗi 2 giờ và thông báo ở mục 5 áp 
 - 5 ngày trước hạn mỗi kỳ, app tạo yêu cầu của kỳ thẳng ở bước chi và báo người chi, người tạo. Số tiền theo số thực chi của kỳ gần nhất; giá khác thì theo luật bill lệch.
 - Người tạo, người đang giữ quỹ hoặc Sếp duyệt dừng được; dừng rồi không mở lại và không đụng yêu cầu đã tạo. Huỷ hoặc từ chối yêu cầu của một kỳ không dừng khoản.
 - Người tạo nghỉ việc thì khoản tự dừng, báo Sếp duyệt. Quỹ không dùng được thì vẫn tạo yêu cầu, báo Sếp duyệt.
+
+## Cập nhật ADR-0211 (25/12/2026): Tổng chi và Chi trong tuần
+
+- Chỉ Sếp duyệt, CEO và Kế toán BackOffice thấy hai màn này.
+- Tổng chi: chọn tháng, xem theo người tạo, loại hoặc Team thụ hưởng; có số đơn chi trước và số đơn bill lệch. Không tính tạm ứng.
+- Chi trong tuần: thứ Hai đến Chủ nhật theo ngày chi, mặc định tuần trước, tải được Excel.
+- Từ 08:00 thứ Hai app báo CEO và Kế toán BackOffice có danh sách tuần trước, một lần; tuần không chi gì thì không báo.
