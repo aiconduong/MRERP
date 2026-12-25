@@ -27,6 +27,8 @@ const ACTION_TEXT: Record<Action, string> = {
   done: 'báo đã làm xong',
   close: 'đã đóng',
   reopen: 'đã mở lại',
+  ask_reopen: 'đã xin mở lại',
+  deny_reopen: 'đã từ chối mở lại',
 }
 
 const ACTION_BTN: Record<Action, { label: string; variant: 'primary' | 'secondary' | 'danger-soft' }> = {
@@ -36,6 +38,25 @@ const ACTION_BTN: Record<Action, { label: string; variant: 'primary' | 'secondar
   done: { label: 'Báo xong', variant: 'primary' },
   close: { label: 'Đóng', variant: 'secondary' },
   reopen: { label: 'Mở lại', variant: 'secondary' },
+  ask_reopen: { label: 'Xin mở lại', variant: 'secondary' },
+  deny_reopen: { label: 'Từ chối mở lại', variant: 'danger-soft' },
+}
+
+/** These need a reason, typed in a dialog; "Lịch sử xử lý" shows it. */
+type ReasonAction = 'reject' | 'ask_reopen' | 'deny_reopen'
+const REASON_DIALOG: Record<ReasonAction, { title: string; label: string; submit: string; variant: 'primary' | 'danger' }> = {
+  reject: { title: 'Từ chối góp ý', label: 'Lý do từ chối', submit: 'Xác nhận từ chối', variant: 'danger' },
+  ask_reopen: { title: 'Xin mở lại góp ý', label: 'Lý do xin mở lại', submit: 'Gửi yêu cầu', variant: 'primary' },
+  deny_reopen: { title: 'Từ chối mở lại', label: 'Lý do từ chối mở lại', submit: 'Xác nhận từ chối', variant: 'danger' },
+}
+const needsReason = (action: string): action is ReasonAction => action in REASON_DIALOG
+
+const urlFeedback = () => new URLSearchParams(window.location.search).get('feedback')
+const dropUrl = () => {
+  const url = new URL(window.location.href)
+  if (!url.searchParams.has('feedback')) return
+  url.searchParams.delete('feedback')
+  window.history.replaceState(null, '', url)
 }
 
 function fmtDate(iso: string) {
@@ -134,9 +155,19 @@ export function FeedbackWorkspace({ session, target, onTargetUsed }: { session: 
     }
   }, [loadDetail])
 
+  // Notification link (?feedback=<uuid>) opens that issue, closed or not, also while the page is already open.
+  useEffect(() => {
+    const sync = () => { const id = urlFeedback(); if (id) openDetail(id) }
+    sync()
+    window.addEventListener('popstate', sync)
+    return () => window.removeEventListener('popstate', sync)
+  }, [openDetail])
+  // Another screen's visit ends the link, or coming back here would open the same issue again.
+  useEffect(() => () => dropUrl(), [])
+
   useEffect(() => {
     if (target?.uuid) {
-      openDetail(target.uuid)
+      if (target.uuid !== selectedIdRef.current) openDetail(target.uuid)
       onTargetUsed?.()
     }
   }, [target?.uuid, target?.revision, openDetail, onTargetUsed])
@@ -168,7 +199,7 @@ export function FeedbackWorkspace({ session, target, onTargetUsed }: { session: 
           detail={detail}
           loading={detailLoading}
           error={detailError}
-          onBack={() => { detailReqIdRef.current++; selectedIdRef.current = null; setSelectedId(null); setDetail(null); setDetailLoading(false); setDetailError('') }}
+          onBack={() => { dropUrl(); detailReqIdRef.current++; selectedIdRef.current = null; setSelectedId(null); setDetail(null); setDetailLoading(false); setDetailError('') }}
           onRetry={(uuid) => { const target = uuid ?? selectedIdRef.current; if (target && target === selectedIdRef.current) void loadDetail(target) }}
           onUpdated={(next) => { if (next.uuid === selectedIdRef.current) setDetail(next) }}
           onVoted={(uuid, res) => {
@@ -284,6 +315,7 @@ export function FeedbackWorkspace({ session, target, onTargetUsed }: { session: 
                         <Badge tone={KIND_TONE[item.kind]} dot={false}>{KIND_LABEL[item.kind]}</Badge>
                         <StatusBadge status={item.status} closed={item.closed}/>
                         {item.closed && item.status !== 'rejected' && item.status !== 'done' && <Badge tone="neutral">Đã đóng</Badge>}
+                        {item.reopen_pending && <Badge tone="probation">Xin mở lại</Badge>}
                         <span className="text-ink-2">{item.author.name}</span>
                         <span>•</span>
                         <span>{fmtDate(item.created_at)}</span>
@@ -467,8 +499,8 @@ function FeedbackDetailView({
 }) {
   const [acting, setActing] = useState(false)
   const [voting, setVoting] = useState(false)
-  const [rejectOpen, setRejectOpen] = useState(false)
-  const [rejectReason, setRejectReason] = useState('')
+  const [reasonFor, setReasonFor] = useState<ReasonAction | null>(null)
+  const [reason, setReason] = useState('')
   const [preview, setPreview] = useState<Attachment | null>(null)
   const [replyTargets, setReplyTargets] = useState<Record<string, { uuid: string; name: string }>>({})
   const commentRef = useRef<HTMLTextAreaElement>(null)
@@ -513,20 +545,20 @@ function FeedbackDetailView({
     }
   }
 
+  const closeReason = () => { setReasonFor(null); setReason('') }
+
   const runAction = async (action: Action, reason?: string) => {
     if (!detail || acting) return
     setActing(true)
     try {
       const next = await feedbackApi.action(detail.uuid, action, reason)
       onUpdated(next)
-      if (action === 'reject') {
-        setRejectOpen(false)
-        setRejectReason('')
-      }
+      if (needsReason(action)) closeReason()
+      if (action === 'ask_reopen') toast('Đã gửi yêu cầu mở lại')
     } catch (err) {
       const status = (err as { status?: number })?.status
       toast(err instanceof Error ? err.message : 'Không thực hiện được hành động.', 'danger')
-      if (status === 409) onRetry(detail.uuid)
+      if (status === 409) { closeReason(); onRetry(detail.uuid) }
     } finally {
       setActing(false)
     }
@@ -600,6 +632,7 @@ function FeedbackDetailView({
                   <StatusBadge status={detail.status} closed={detail.closed}/>
                   <Badge tone={KIND_TONE[detail.kind]} dot={false}>{KIND_LABEL[detail.kind]}</Badge>
                   {detail.closed && detail.status !== 'rejected' && detail.status !== 'done' && <Badge tone="neutral">Đã đóng</Badge>}
+                  {detail.reopen_pending && <Badge tone="probation">Xin mở lại</Badge>}
                 </div>
               </div>
 
@@ -632,8 +665,9 @@ function FeedbackDetailView({
                 <button
                   type="button"
                   data-comment-trigger="root"
+                  disabled={detail.closed}
                   onClick={() => commentRef.current?.focus()}
-                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-line-2 bg-surface-2 px-3 text-xs font-medium text-ink-2 tabular-nums transition-colors hover:text-ink"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-line-2 bg-surface-2 px-3 text-xs font-medium text-ink-2 tabular-nums transition-colors hover:text-ink disabled:cursor-default disabled:hover:text-ink-2"
                 >
                   <AppIcon name="comment" size={14}/>
                   {commentCount} bình luận
@@ -643,12 +677,16 @@ function FeedbackDetailView({
 
             {/* 3. Comment form & list */}
             <div className="order-3 grid min-w-0 gap-4">
-              <CommentBox
-                ref={commentRef}
-                triggerId="root"
-                placeholder="Viết bình luận…"
-                onSubmit={(body, files) => sendComment(body, files)}
-              />
+              {detail.closed ? (
+                <p className="m-0 rounded-ctl border border-line bg-surface-2 px-3.5 py-2.5 text-sm text-ink-2">Góp ý đã đóng</p>
+              ) : (
+                <CommentBox
+                  ref={commentRef}
+                  triggerId="root"
+                  placeholder="Viết bình luận…"
+                  onSubmit={(body, files) => sendComment(body, files)}
+                />
+              )}
 
               {/* Comment list */}
               {roots.length > 0 && (
@@ -668,14 +706,14 @@ function FeedbackDetailView({
                             </div>
                             {root.body && <p className="m-0 text-sm text-ink whitespace-pre-wrap break-words">{root.body}</p>}
                             <AttachmentGrid attachments={root.attachments} onOpen={setPreview}/>
-                            <button
+                            {!detail.closed && <button
                               type="button"
                               data-comment-trigger={root.uuid}
                               onClick={() => openReply(root.uuid, root)}
                               className="w-fit cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold text-ink-3 hover:text-ink"
                             >
                               Trả lời
-                            </button>
+                            </button>}
                           </div>
                         </div>
                         {replies.map((r) => (
@@ -689,18 +727,18 @@ function FeedbackDetailView({
                               </div>
                               {r.body && <p className="m-0 text-sm text-ink whitespace-pre-wrap break-words">{r.body}</p>}
                               <AttachmentGrid attachments={r.attachments} onOpen={setPreview}/>
-                              <button
+                              {!detail.closed && <button
                                 type="button"
                                 data-comment-trigger={root.uuid}
                                 onClick={() => openReply(root.uuid, r)}
                                 className="w-fit cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold text-ink-3 hover:text-ink"
                               >
                                 Trả lời
-                              </button>
+                              </button>}
                             </div>
                           </div>
                         ))}
-                        {replyTarget && (
+                        {replyTarget && !detail.closed && (
                           <div className="ml-9 pt-1">
                             <CommentBox
                               key={root.uuid}
@@ -727,8 +765,9 @@ function FeedbackDetailView({
 
           {twoColumns && (
             <div className="contents lg:col-start-2 lg:row-start-1 lg:flex lg:flex-col lg:gap-4">
-              {detail.actions.length > 0 && (
+              {(detail.actions.length > 0 || detail.reopen_pending) && (
                 <aside className={cx(surface, 'order-2 grid gap-2 p-4')}>
+                  {detail.reopen_pending && <p className="m-0 text-[13px] font-semibold text-warning">Đang chờ mở lại</p>}
                   {detail.actions.map((act) => {
                     const cfg = ACTION_BTN[act]
                     const isReviewDone = detail.status === 'done'
@@ -743,7 +782,7 @@ function FeedbackDetailView({
                         size="sm"
                         variant={act === 'close' && isReviewDone ? 'primary' : cfg.variant}
                         disabled={acting}
-                        onClick={() => (act === 'reject' ? setRejectOpen(true) : void runAction(act))}
+                        onClick={() => (needsReason(act) ? setReasonFor(act) : void runAction(act))}
                       >
                         {label}
                       </Button>
@@ -769,7 +808,7 @@ function FeedbackDetailView({
                           <span>{text}</span>
                           <div>{fmtDate(c.created_at)}</div>
                         </div>
-                        {c.action === 'reject' && c.body && (
+                        {needsReason(c.action) && c.body && (
                           <div className="rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink whitespace-pre-wrap break-words">
                             Lý do: {c.body}
                           </div>
@@ -786,31 +825,31 @@ function FeedbackDetailView({
         </div>
       )}
 
-      {rejectOpen && (
-        <Modal onClose={() => { if (!acting) { setRejectOpen(false); setRejectReason('') } }} className="max-w-md">
-          <ModalHeader title="Từ chối góp ý" onClose={() => { if (!acting) { setRejectOpen(false); setRejectReason('') } }}/>
+      {reasonFor && (
+        <Modal onClose={() => { if (!acting) closeReason() }} className="max-w-md">
+          <ModalHeader title={REASON_DIALOG[reasonFor].title} onClose={() => { if (!acting) closeReason() }}/>
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              if (rejectReason.trim()) void runAction('reject', rejectReason.trim())
+              if (reason.trim()) void runAction(reasonFor, reason.trim())
             }}
             className="grid min-h-0 gap-4 overflow-y-auto p-5"
           >
             <label className="grid gap-1.5 text-xs font-medium text-ink-2">
-              <span>Lý do từ chối</span>
+              <span>{REASON_DIALOG[reasonFor].label}</span>
               <textarea
                 className={cx(control, 'h-auto max-h-[40dvh] min-h-[110px] resize-y py-2')}
                 maxLength={5000}
-                value={rejectReason}
-                onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="Nhập lý do từ chối…"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder={`Nhập ${REASON_DIALOG[reasonFor].label.toLowerCase()}…`}
                 disabled={acting}
                 autoFocus
               />
             </label>
             <div className="flex justify-end gap-2">
-              <Button variant="secondary" disabled={acting} onClick={() => { setRejectOpen(false); setRejectReason('') }}>Hủy</Button>
-              <Button type="submit" variant="danger" busy={acting} disabled={!rejectReason.trim() || acting}>Xác nhận từ chối</Button>
+              <Button variant="secondary" disabled={acting} onClick={closeReason}>Hủy</Button>
+              <Button type="submit" variant={REASON_DIALOG[reasonFor].variant} busy={acting} disabled={!reason.trim() || acting}>{REASON_DIALOG[reasonFor].submit}</Button>
             </div>
           </form>
         </Modal>

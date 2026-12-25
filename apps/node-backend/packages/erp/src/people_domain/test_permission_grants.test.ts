@@ -203,11 +203,11 @@ describe('PersonalPermissionGrants & TechTitle', () => {
 
     // erp-tech-title.sql on empty people_domain_role does NOT create any role; on adopted DB runs twice safely
     const sql = (f: string) => readFileSync(SCHEMA + f, 'utf8')
-    const emptyDb = await pgliteDb([sql('erp.sql'), sql('erp-reference.sql'), sql('erp-role-matrix.sql'), sql('erp-feedback.sql'), sql('erp-tech-title.sql'), sql('erp-tech-title.sql')])
+    const emptyDb = await pgliteDb([sql('erp.sql'), sql('erp-reference.sql'), sql('erp-role-matrix.sql'), sql('erp-feedback.sql'), sql('erp-feedback-reopen-request.sql'), sql('erp-tech-title.sql'), sql('erp-tech-title.sql')])
     expect((await emptyDb.query('SELECT 1 FROM people_domain_role')).rows).toHaveLength(0)
 
     const adoptedDb = await pgliteDb([
-      sql('erp.sql'), sql('erp-reference.sql'), sql('erp-role-matrix.sql'), sql('erp-second-team-career.sql'), sql('erp-feedback.sql'),
+      sql('erp.sql'), sql('erp-reference.sql'), sql('erp-role-matrix.sql'), sql('erp-second-team-career.sql'), sql('erp-feedback.sql'), sql('erp-feedback-reopen-request.sql'),
       `INSERT INTO auth_group (name) VALUES ('Role · Admin');
        INSERT INTO people_domain_role (key, label, kind, match_value, group_id, position)
        SELECT 'extra:admin', 'Admin', 'extra', NULL, id, 0 FROM auth_group WHERE name = 'Role · Admin';`,
