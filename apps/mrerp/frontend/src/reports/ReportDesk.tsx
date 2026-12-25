@@ -33,18 +33,20 @@ export function ReportDesk(props: Props) {
   const { session, role, target, onSent } = props, me = session.employee_uuid ?? ''
   const [picked, setPlace] = useKept<Place>(me, 'reports.place', () => 'reports', oneOf('reports', 'checkin', 'settings'))
   useEffect(() => { if (target) setPlace(target.place ?? 'reports') }, [target, setPlace])
-  const places: [Place, string][] = [['reports', 'Báo cáo'], ...(role.checkin?.writes || role.settings ? [['checkin', 'Check-in'] as [Place, string]] : []), ...(role.settings ? [['settings', 'Cài đặt'] as [Place, string]] : [])]
+  const places: [Place, string][] = [['reports', 'Báo cáo'], ['checkin', 'Check-in'], ...(role.settings ? [['settings', 'Cài đặt'] as [Place, string]] : [])]
   const place = places.some(([k]) => k === picked) ? picked : 'reports'
+  // Check-in is there for everyone, so nobody wonders where it is; who was not asked reads so.
   // Somebody who both leads and answers to a Leader checks in too.
   const [own, setOwn] = useState(false)
   return <div className="tw grid gap-4">
-    {places.length > 1 && <nav aria-label="Mục trong Báo cáo" className="flex gap-1 border-b border-line">{places.map(([k, label]) => <button key={k} type="button" aria-current={place === k ? 'page' : undefined} onClick={() => setPlace(k)}
+    <nav aria-label="Mục trong Báo cáo" className="flex gap-1 border-b border-line">{places.map(([k, label]) => <button key={k} type="button" aria-current={place === k ? 'page' : undefined} onClick={() => setPlace(k)}
       className={cx('-mb-px inline-flex h-11 cursor-pointer items-center gap-2 border-b-2 px-4 text-sm font-semibold', place === k ? 'border-primary text-primary' : 'border-transparent text-ink-2 hover:text-ink')}>{label}
-      {k === 'checkin' && role.checkin?.due && <span className="size-2 rounded-full bg-danger" role="img" aria-label="Chưa gửi hôm nay"/>}</button>)}</nav>}
+      {k === 'checkin' && role.checkin?.due && <span className="size-2 rounded-full bg-danger" role="img" aria-label="Chưa gửi hôm nay"/>}</button>)}</nav>
     {place === 'settings' ? <ReportSettings onSaved={onSent}/>
       : place === 'checkin' ? <>
         {role.settings && role.checkin?.writes && <div className="mx-auto flex w-full max-w-[880px] justify-end"><Segmented label="Xem" value={own ? 'mine' : 'team'} options={[['team', 'Team tôi'], ['mine', 'Của tôi']]} onChange={(v) => setOwn(v === 'mine')}/></div>}
-        {role.settings && !(own && role.checkin?.writes) ? <TeamCheckin me={me} onSetup={() => setPlace('settings')}/> : <MyCheckin me={me} onSent={onSent}/>}</>
+        {role.settings && !(own && role.checkin?.writes) ? <TeamCheckin me={me} onSetup={() => setPlace('settings')}/>
+          : !role.checkin ? <Skeleton className="h-64 rounded-xl"/> : !role.checkin.writes ? <div className={surface}><EmptyState icon="feed" title="Leader chưa yêu cầu bạn Check-in"/></div> : <MyCheckin me={me} onSent={onSent}/>}</>
       : <Reports {...props}/>}
   </div>
 }
