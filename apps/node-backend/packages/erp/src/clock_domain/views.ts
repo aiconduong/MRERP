@@ -10,7 +10,7 @@ import { type Ctx, type ViewDef, apiError, atomic, currentDb, defineView, notFou
 import { settings } from '../config/settings.js'
 import { notify_many } from '../dashboard_domain/services.js'
 import { companyEffect, hasGroup, loadCompanyDays } from '../leave_domain/company_days.js'
-import { timing } from '../leave_domain/hr_month_parser.js'
+import { timing, mark_credit } from '../leave_domain/hr_month_parser.js'
 import { workdays as leaveWorkdays } from '../leave_domain/periods.js'
 import { type RemotePart, remoteDays, remoteHalf, remoteOn } from '../leave_domain/remote.js'
 import { get_actor_employee, not_admin_sql } from '../people_domain/access.js'
@@ -1035,9 +1035,11 @@ async function monthDays(ids: string[], month: string, today: string, statusOf: 
       else if (!check_out) status = date === today ? 'working' : 'missing_out'
       else status = late > 0 ? (early > 0 ? 'late_early' : 'late') : early > 0 ? 'early' : 'ok'
       // the day's "công": HR Excel gives it (may be 0.5); a phone day is worked out from its punches and half-day leave
-      const wd = Number(rec?.data?.workdays)
+      // HR's mark of an Excel day decides its công (Bảng công shows that mark); without one, the clock file's own figure
+      const hrCredit = rec && !phone ? mark_credit(rec.data?.hr_daily_mark) : null
+      const wd = hrCredit ?? Number(rec?.data?.workdays)
       const excelWorkdays = phone ? (check_in && check_out ? dayWorkdays(off) : null)
-        : rec && Number.isFinite(wd) && rec.data?.workdays !== null && rec.data?.workdays !== '' ? wd : null
+        : hrCredit !== null || (rec && Number.isFinite(wd) && rec.data?.workdays !== null && rec.data?.workdays !== '') ? wd : null
       if (ce?.kind === 'credit') { /* công of the day is the company day's credit, whatever was punched */ }
       else if (excelWorkdays !== null) sum.workdays += excelWorkdays
       else if (check_in && check_out) sum.workdays += 1
