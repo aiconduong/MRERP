@@ -122,12 +122,20 @@ export async function stand_in_ids(request: OfficialRequest, key: string): Promi
 
 /**
  * ADR-0203: who pays a purchase: the keeper its fund has right now. Thiết bị is bought by the HCNS buyer, unless Sếp duyệt
- * created it and chose the fund. Nobody while the fund is not chosen yet.
+ * or the CEO created it and chose the fund. Nobody while the fund is not chosen yet.
  */
 export async function payer_ids(request: OfficialRequest): Promise<string[]> {
-  if (request.kind === 'buy_device' && !(await position_holders('director')).includes(request.requester_id)) return position_holders('hr_buyer')
+  if (request.kind === 'buy_device' && !(await position_holders('director')).includes(request.requester_id) && !(await ceo_chose_fund(request))) return position_holders('hr_buyer')
   if (!request.fund_id) return []
   return usable_ids('e.uuid IN (SELECT keeper_id FROM rewards_domain_fund WHERE uuid = $1)', [request.fund_id])
+}
+
+/** A Thiết bị of the CEO sent before ADR 20261225-yeu-cau-ceo-va-truong-nhom went through hr_check and stays with the HCNS buyer. */
+async function ceo_chose_fund(request: OfficialRequest): Promise<boolean> {
+  if ((await OfficialRequest_requester(request)).rank !== 'ceo') return false
+  return !(await currentDb().query(
+    "SELECT 1 FROM approval_domain_requestdecision WHERE request_id = $1 AND step = $2 AND action = 'approve' LIMIT 1",
+    [request.uuid, FLOWS.buy_device.findIndex(([key]) => key === 'hr_check')])).rows.length
 }
 
 /** Everyone holding the role of a step key, before the per-request exclusions. */
@@ -172,12 +180,22 @@ export async function is_ceo_or_admin(employee: Employee): Promise<boolean> {
 
 export type CreatorRole = 'director' | 'hr' | 'lead' | 'staff'
 
-/** ADR-0205: what the creator of a BUY_KINDS request counts as; the first match wins. */
+/**
+ * ADR-0205: what the creator of a BUY_KINDS request counts as; the first match wins. Only about creating.
+ * ADR 20261225-yeu-cau-ceo-va-truong-nhom: the CEO counts as Sếp duyệt, and a Trưởng nhóm who stands in for a missing Leader as staff.
+ */
 export async function creator_role(requester: Employee): Promise<CreatorRole> {
-  if ((await position_holders('director')).includes(requester.uuid)) return 'director'
+  if (requester.rank === 'ceo' || (await position_holders('director')).includes(requester.uuid)) return 'director'
   if (titles_of(requester).includes(HR) || (await position_holders('hr_buyer')).includes(requester.uuid)) return 'hr'
-  if ((await leader_ids(requester.team_id)).includes(requester.uuid) || await is_ceo_or_admin(requester)) return 'lead'
+  if (await leads_own_team(requester) || await is_ceo_or_admin(requester)) return 'lead'
   return 'staff'
+}
+
+/** A real Leader of the Team they are in, not its Trưởng nhóm (leader_ids has both). */
+async function leads_own_team(e: Employee): Promise<boolean> {
+  return (await currentDb().query(
+    'SELECT 1 FROM people_domain_teamleadership l JOIN people_domain_team t ON t.uuid = l.team_id WHERE t.is_active AND l.team_id = $1 AND l.leader_id = $2 LIMIT 1',
+    [e.team_id, e.uuid])).rows.length > 0
 }
 
 /** Whether this person is the one a signer value points to (the CEO, or Sếp duyệt). */

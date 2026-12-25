@@ -156,6 +156,9 @@ test('Khung đường đi đổi theo loại và số tiền', async ({ page }) 
   await expect(rows).toHaveText([/HCNS kiểm tra/, /Sếp duyệt/, /HCNS mua, up bill/])
   await page.getByRole('button', { name: /^Khoản khác/ }).click()
   await expect(rows).toHaveText([/HCNS chuyển khoản/])
+  await expect(panel).toContainText('Không cần duyệt. Sếp và kế toán được báo.') // the CEO
+  await page.unrouteAll(); await setup(page, 'staff', { options: { signer_options: ['ceo'] } }); await openForm(page) // Sếp duyệt
+  await page.getByRole('button', { name: /^Khoản khác/ }).click()
   await expect(panel).toContainText('Không cần duyệt. Kế toán được báo.')
 })
 

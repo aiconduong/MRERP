@@ -49,7 +49,7 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
   }
   const DECIDER: Record<string, string> = { leader: 'leader', hr_check: 'hr_buyer', boss: 'boss' }
   /** ADR-0203: what this creator has to send for this kind. */
-  const chosenFund = (who: string, kind: string) => (who === 'boss' || (kind === 'buy_other' && who.startsWith('hr_')) ? { fund_uuid: otherFund } : {})
+  const chosenFund = (who: string, kind: string) => (who === 'boss' || who === 'ceo' || (kind === 'buy_other' && who.startsWith('hr_')) ? { fund_uuid: otherFund } : {})
   /** Approves a purchase to its end and returns the steps somebody really decided. */
   const walk = async (first: any): Promise<string[]> => {
     const steps: string[] = []
@@ -152,8 +152,11 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
     ['nolead_staff', 'buy_material', 1, ['boss', 'hr_pay']],
     ['nolead_staff', 'buy_other', 1, ['hr_check', 'boss', 'hr_pay']],
     ['nolead_staff', 'buy_device', H, ['hr_check', 'hr_pay']],
-    ['ceo', 'buy_material', M, ['hr_pay']],
-    ['ceo', 'buy_device', M + 1, ['hr_check', 'boss', 'hr_pay']],
+    // The CEO as Sếp duyệt, whatever the amount (ADR 20261225-yeu-cau-ceo-va-truong-nhom).
+    ['ceo', 'buy_material', 20 * M, ['hr_pay']],
+    ['ceo', 'buy_device', 20 * M, ['hr_pay']],
+    ['ceo', 'buy_other', 20 * M, ['hr_pay']],
+    ['ceo', 'buy_admin', 20 * M, ['hr_pay']],
   ]
   it.each(['staff', 'leader', 'hr_title', 'boss', 'nolead_staff', 'ceo'])('routes every purchase of %s by kind and amount', async who => {
     for (const [, kind, amount, steps] of ROUTES.filter(x => x[0] === who)) {
@@ -178,8 +181,8 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
     expect((await decide('ceo', r.json.uuid, 'approve')).status).toBe(403)
     expect((await decide('hr_buyer', r.json.uuid, 'approve')).status).toBe(404) // hr_pay not reached yet
 
-    // Đồ dùng hành chính: HCNS and Sếp duyệt only. An account that is locked creates nothing.
-    for (const who of ['staff', 'leader', 'ceo']) expect((await create(who, { kind: 'buy_admin', amount: 100_000 }, [])).status, who).toBe(403)
+    // Đồ dùng hành chính: HCNS and Sếp duyệt and the CEO only. An account that is locked creates nothing.
+    for (const who of ['staff', 'leader']) expect((await create(who, { kind: 'buy_admin', amount: 100_000 }, [])).status, who).toBe(403)
     await t.db.query('UPDATE auth_user SET is_active = false WHERE id = $1', [uid.staff])
     expect([401, 403]).toContain((await create('staff', { kind: 'buy_material', amount: 100_000 }, [])).status)
   })
@@ -357,7 +360,10 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
     expect(boss.signer_options).toEqual(['ceo'])
     expect(boss.routes.buy_other.filter((x: any) => !x.skipped).map((x: any) => x.key)).toEqual(['hr_pay'])
     expect(await options('ceo')).toMatchObject({ me: { uuid: emp.ceo }, team_uuid: null })
-    expect((await options('ceo')).signer_options).toEqual(['director'])
+    const ceo = await options('ceo')
+    expect(ceo.signer_options).toEqual(['director'])
+    expect(ceo.creatable).toContain('buy_admin')
+    for (const kind of ['buy_material', 'buy_device', 'buy_admin', 'buy_other']) expect(ceo.routes[kind].filter((x: any) => !x.skipped).map((x: any) => x.key), kind).toEqual(['hr_pay'])
 
     // No HCNS at all: said once, though both hr_check and hr_pay need them.
     await t.db.query("DELETE FROM approval_domain_approvalposition WHERE position = 'hr_buyer'")
@@ -483,6 +489,58 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
     }
   })
 
+  // ---------------------------------------------------------------- ADR 20261225-yeu-cau-ceo-va-truong-nhom
+  const skipped = (item: any) => item.decisions.filter((d: any) => d.action === 'skip').map((d: any) => d.note)
+  const told_info = async (uuid: string) => (await t.db.query<{ code: string }>(
+    `SELECT e.employee_code AS code FROM dashboard_domain_notification n JOIN people_domain_employee e ON e.uuid = n.recipient_id
+      WHERE n.target_uuid = $1 AND n.title LIKE 'Thông tin %' ORDER BY 1`, [uuid])).rows.map(x => x.code)
+
+  it('says "CEO tự tạo." on a purchase of the CEO, tells Sếp duyệt too, and gives the CEO nothing else', async () => {
+    const r = await create('ceo', { kind: 'buy_other', amount: 50 * M, fund_uuid: otherFund }, [])
+    expect(skipped(r.json)).toEqual(['CEO tự tạo.', 'CEO tự tạo.', 'CEO tự tạo.'])
+    expect(await told_info(r.json.uuid)).toEqual(['KT01', 'SEP01'])
+    expect((await decide('ceo', r.json.uuid, 'approve', '', { paid_amount: 50 * M }, [png()])).status, 'does not pay').toBe(403)
+    const staff = await create('staff', { kind: 'buy_material', amount: H + 1 }, []); await decide('leader', staff.json.uuid, 'approve')
+    expect((await decide('ceo', staff.json.uuid, 'approve')).status, 'does not take the boss step').toBe(403)
+
+    // The CEO who also is Sếp duyệt: as before, only Kế toán is told.
+    await t.db.query("UPDATE approval_domain_approvalposition SET employee_id = $1 WHERE position = 'director'", [emp.ceo])
+    const both = await create('ceo', { kind: 'buy_admin', amount: M, fund_uuid: hrFund }, [])
+    expect(skipped(both.json)).toEqual(['Sếp duyệt tự tạo.']); expect(await told_info(both.json.uuid)).toEqual(['KT01'])
+  })
+
+  it('leaves a Thiết bị the CEO sent under the old rule to the HCNS buyer', async () => {
+    const r = await create('staff', { kind: 'buy_device', amount: 100_000 }, [])
+    await t.db.query('UPDATE approval_domain_officialrequest SET requester_id = $2, requester_team_id = NULL WHERE uuid = $1', [r.json.uuid, emp.ceo])
+    const at_pay = (await decide('hr_buyer', r.json.uuid, 'approve')).json
+    expect(at_pay.step_key).toBe('hr_pay'); expect(at_pay.actors.map((a: any) => a.uuid)).toEqual([emp.hr_buyer])
+    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 100_000 }, [png()])).json.status).toBe('approved')
+  })
+
+  it('a Trưởng nhóm has the limit of staff for their own purchase and still takes the Leader step of the Team', async () => {
+    await t.db.query("UPDATE people_domain_employee SET rank = 'captain', team_id = $2 WHERE uuid = $1", [emp.other, noLead])
+    await as_('other'); const options = (await t.client.get(`${BASE}/form-options/`)).json
+    expect(options.limits).toMatchObject({ buy_material: H, buy_device: H, buy_other: H }); expect(options.creatable).not.toContain('buy_admin')
+    const at = async (who: string, kind: string, amount: number) => { const r = await create(who, { kind, amount }, []); expect(r.status, r.text).toBe(201); return r.json }
+    expect(await at('other', 'buy_material', H)).toMatchObject({ step_key: 'hr_pay' })
+    expect(await at('other', 'buy_material', H + 1)).toMatchObject({ step_key: 'boss' })
+    for (const kind of ['buy_device', 'buy_other']) for (const [amount, next] of [[H, 'hr_pay'], [H + 1, 'boss']] as const) {
+      const r = await at('other', kind, amount); expect(r.step_key, kind).toBe('hr_check')
+      expect((await decide('hr_buyer', r.uuid, 'approve', '', kind === 'buy_other' ? { fund_uuid: otherFund } : {})).json.step_key, `${kind} ${amount}`).toBe(next)
+    }
+    // Staff of that Team: the Trưởng nhóm approves, and the limit is that of staff.
+    for (const [amount, next] of [[H, 'hr_pay'], [H + 1, 'boss']] as const) {
+      const r = await at('nolead_staff', 'buy_material', amount); expect(r.step_key).toBe('leader')
+      expect((await decide('other', r.uuid, 'approve')).json.step_key, String(amount)).toBe(next)
+    }
+    // A real Leader keeps 1.000.000, also with the rank of Trưởng nhóm.
+    await t.db.query("UPDATE people_domain_employee SET rank = 'captain' WHERE uuid = $1", [emp.leader])
+    expect(await at('leader', 'buy_material', M)).toMatchObject({ step_key: 'hr_pay' }); expect(await at('leader', 'buy_material', M + 1)).toMatchObject({ step_key: 'boss' })
+    // HCNS comes first.
+    await t.db.query("UPDATE people_domain_employee SET job_title = 'HCNS' WHERE uuid = $1", [emp.other])
+    expect(await at('other', 'buy_material', 1)).toMatchObject({ step_key: 'boss' }); expect(await at('other', 'buy_admin', H)).toMatchObject({ step_key: 'hr_pay' })
+  }, 60_000)
+
   // ---------------------------------------------------------------- ADR-0203: one fund per kind, paid by its keeper
   const bal = async (id: string) => Number((await t.db.query('SELECT amount FROM rewards_domain_fund WHERE uuid = $1', [id])).rows[0].amount)
   const entries = async (id: string) => (await t.db.query<{ kind: string; delta: string; note: string }>(
@@ -509,6 +567,10 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
       ['boss', 'buy_admin', matFund, matFund, matFund, 'keeper_m'],
       ['boss', 'buy_device', matFund, matFund, matFund, 'keeper_m'],
       ['boss', 'buy_other', bossFund, bossFund, bossFund, 'boss'],
+      ['ceo', 'buy_material', otherFund, otherFund, otherFund, 'keeper_o'],
+      ['ceo', 'buy_admin', matFund, matFund, matFund, 'keeper_m'],
+      ['ceo', 'buy_device', matFund, matFund, matFund, 'keeper_m'],
+      ['ceo', 'buy_other', bossFund, bossFund, bossFund, 'boss'],
     ]
     for (const [who, kind, sent, atCreate, paidFrom, payer] of rows) {
       const label = `${who} ${kind}`
@@ -572,7 +634,7 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
   it('lets only the right people choose a fund, from the right funds, without telling them the money left', async () => {
     const names = (list: any[]) => list.map(f => f.name).sort()
     const options = async (who: string) => { await as_(who); return (await t.client.get(`${BASE}/form-options/`)).json.create_fund_choices }
-    for (const who of ['staff', 'leader', 'ceo']) expect(await options(who), who).toEqual({})
+    for (const who of ['staff', 'leader']) expect(await options(who), who).toEqual({})
     const hr = await options('hr_title')
     expect(Object.keys(hr)).toEqual(['buy_other'])
     expect(names(hr.buy_other)).toEqual(['Quỹ HCNS', 'Quỹ khác', 'Quỹ nguyên liệu', 'Quỹ nhân viên'])
@@ -580,11 +642,13 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
     const boss = await options('boss')
     expect(Object.keys(boss).sort()).toEqual(['buy_admin', 'buy_device', 'buy_material', 'buy_other'])
     expect(names(boss.buy_device)).toContain('Quỹ Sếp')
+    const ceo = await options('ceo')
+    expect(Object.keys(ceo).sort()).toEqual(Object.keys(boss).sort()); expect(names(ceo.buy_other)).toEqual(names(boss.buy_other))
 
     // At creation: not where the fund is fixed or chosen later; required and checked where the creator chooses.
     const made = (who: string, kind: string, fund_uuid?: string) => create(who, { kind, amount: 100_000, ...(fund_uuid ? { fund_uuid } : {}) }, []).then(r => r.status)
     for (const [who, kind] of [['staff', 'buy_material'], ['staff', 'buy_other'], ['leader', 'buy_device'], ['hr_title', 'buy_admin']]) expect(await made(who, kind, otherFund), `${who} ${kind}`).toBe(400)
-    for (const [who, kind] of [['hr_title', 'buy_other'], ['boss', 'buy_material'], ['boss', 'buy_device']]) expect(await made(who, kind), `${who} ${kind}`).toBe(400)
+    for (const [who, kind] of [['hr_title', 'buy_other'], ['boss', 'buy_material'], ['boss', 'buy_device'], ['ceo', 'buy_material'], ['ceo', 'buy_device']]) expect(await made(who, kind), `${who} ${kind}`).toBe(400)
     expect(await made('hr_title', 'buy_other', bossFund), 'HCNS and the root fund').toBe(400)
     expect(await made('boss', 'buy_other', bossFund), 'Sếp duyệt and the root fund').toBe(201)
 

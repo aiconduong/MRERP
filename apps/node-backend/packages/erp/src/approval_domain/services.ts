@@ -405,6 +405,7 @@ export async function request_advance(o: { user: User; request: Pick<Req, 'uuid'
 
 const WITHIN_LIMIT = 'Trong hạn mức.'
 const DIRECTOR_CREATED = 'Sếp duyệt tự tạo.'
+const CEO_CREATED = 'CEO tự tạo.'
 
 export async function _skip_reason(request: Req, step: number): Promise<string | null> {
   const key = OfficialRequest_key_at(request, step)
@@ -412,7 +413,7 @@ export async function _skip_reason(request: Req, step: number): Promise<string |
   const newFlow = is_new_flow(request)
   if (is_buy_kind(request.kind) && key !== 'hr_pay') {
     const role = await access.creator_role(await OfficialRequest_requester(request))
-    if (role === 'director') return DIRECTOR_CREATED
+    if (role === 'director') return (await access.position_holders('director')).includes(request.requester_id) ? DIRECTOR_CREATED : CEO_CREATED
     if (role === 'hr' && (key === 'leader' || key === 'hr_check')) return 'HCNS tạo, không qua bước này.'
   }
   if (OfficialRequest_flow(request) === 'internal') {
@@ -695,7 +696,7 @@ export async function _validate_fields(data: CreateData, actor?: Employee): Prom
     : [...R.CREATABLE, ...(kind === 'payment' && data.parent ? ['payment'] : [])]
   if (!allowed.includes(kind)) throw validationError({ kind: 'Loại này không còn tạo mới.' })
   if (kind === 'buy_admin' && actor) {
-    if (!(await can_buy_admin(actor))) throw permissionDenied('Chỉ HCNS hoặc Sếp duyệt được tạo Đồ dùng hành chính.')
+    if (!(await can_buy_admin(actor))) throw permissionDenied('Chỉ HCNS, CEO hoặc Sếp duyệt được tạo Đồ dùng hành chính.')
   }
   if (kind === 'advance' && actor) {
     if ((await access.position_holders('director')).includes(actor.uuid)) {
@@ -858,8 +859,8 @@ export async function create_request(o: { user: User; data: CreateData; uploads:
 async function _notify_within_limit_info(request: Req): Promise<void> {
   if (!is_buy_kind(request.kind) || request.status !== 'in_review' || OfficialRequest_current_key(request) !== 'hr_pay') return
   const reason = await _skip_reason(request, OfficialRequest_step_keys(request).indexOf('boss'))
-  if (reason !== WITHIN_LIMIT && reason !== DIRECTOR_CREATED) return
-  const directors = reason === WITHIN_LIMIT ? await access.position_holders('director') : []
+  if (reason !== WITHIN_LIMIT && reason !== DIRECTOR_CREATED && reason !== CEO_CREATED) return
+  const directors = reason === DIRECTOR_CREATED ? [] : await access.position_holders('director')
   const bo: string[] = []
   for (const e of await access._usable()) {
     if (titles_of(e).includes(ACCOUNTANT) && await is_backoffice(e)) bo.push(e.uuid)
