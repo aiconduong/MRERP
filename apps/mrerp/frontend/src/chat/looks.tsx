@@ -4,6 +4,7 @@ import { Avatar } from '../ui/kit'
 import { AppIcon } from '../components/AppIcon'
 import { cx } from '../ui/tw'
 import type { Conversation, Look } from './api'
+import { SCENES } from './wallpapers'
 
 export const initials = (name: string) => name.split(' ').filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase()
 
@@ -21,12 +22,14 @@ export const WALLPAPERS: [string, string, string][] = [
   ['lilac', 'Oải hương', `linear-gradient(160deg, ${tint('#9B8AFB', 32)}, ${tint('#F670C7', 20)})`],
   ['paper', 'Giấy', tint('#B54708', 9)],
 ]
+/** What can be chosen: the drawn ones and the soft colours. The other plain ones still show where a conversation has them. */
+export const CHOICES: [string, string][] = [['', 'Trơn'], ...SCENES.map((s): [string, string] => [s.id, s.label]), ['sunrise', 'Bình minh'], ['mint', 'Bạc hà'], ['lilac', 'Oải hương']]
 /** Fonts every computer and phone already has, all with Vietnamese. */
 export const FONTS: [string, string, string][] = [['', 'Mặc định', 'inherit'], ['serif', 'Có chân', "Georgia, 'Noto Serif', 'Times New Roman', serif"], ['wide', 'Nét rộng', 'Verdana, Tahoma, Geneva, sans-serif'], ['mono', 'Máy chữ', "Consolas, 'Roboto Mono', Menlo, monospace"]]
 
 export function lookStyle(l: Look): CSSProperties {
-  const wall = WALLPAPERS.find(w => w[0] === l.wallpaper)?.[2], font = FONTS.find(f => f[0] === l.font)?.[2]
-  return { '--chat-tone': COLORS.find(c => c[0] === l.color)?.[2] ?? COLORS[0][2], ...(wall ? { background: wall } : {}), ...(font && l.font ? { fontFamily: font } : {}) } as CSSProperties
+  const picture = SCENES.find(s => s.id === l.wallpaper), wall = picture?.css ?? WALLPAPERS.find(w => w[0] === l.wallpaper)?.[2], font = FONTS.find(f => f[0] === l.font)?.[2]
+  return { '--chat-tone': COLORS.find(c => c[0] === l.color)?.[2] ?? COLORS[0][2], ...(wall ? { background: wall } : {}), ...(picture ? { '--color-ink-3': picture.ink, color: picture.ink } : {}), ...(font && l.font ? { fontFamily: font } : {}) } as CSSProperties
 }
 
 export function Face({ c, size = 40 }: { c: Conversation; size?: number }) {
