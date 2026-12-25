@@ -1,6 +1,6 @@
 // ADR-0174: Báo cáo Ads / Báo cáo Test, under /api/v1/reports/role/. The daily report of an Ads or Test person is what
-// they already post in the Team's chat group: screenshots and a few lines. Whoever writes the same report in the same Team
-// reads it once sent, and so does their Leader. Owed every working day, whatever the setting of day / week / month says.
+// they already post in the Team's chat group: screenshots and a few lines. ADR-0215: only the people at "Gửi cho" read it
+// once sent: the Leader, always, and whoever the writer added. Owed every working day, whatever day / week / month says.
 import { randomUUID } from 'node:crypto'
 import { type Ctx, type ViewDef, apiError, atomic, currentDb, defineView, drfDateTime, notFound, now } from '@mrerp/core'
 import { addDaysStr } from '../calendar_domain/recurrence.js'
@@ -32,19 +32,17 @@ const STAFF = `SELECT e.uuid, e.team_id, e.rank, e.job_title, e.second_job_title
   EXISTS (SELECT 1 FROM people_domain_teamleadership tl JOIN people_domain_team t ON t.uuid = tl.team_id AND t.is_active WHERE tl.leader_id = e.uuid) AS leads
   FROM people_domain_employee e WHERE ${ACTIVE_SQL('e')}`
 const staff_of = async (ids: string[]) => new Map(ids.length ? (await db().query<Staff>(`${STAFF} AND e.uuid = ANY($1::uuid[])`, [ids])).rows.map(s => [s.uuid, s]) : [])
-const mates_of = async (team: string) => (await db().query<Staff>(`${STAFF} AND e.team_id = $1`, [team])).rows
 
 /** Writers who named this person at "Gửi cho" for this kind, and still write it. */
 async function named_by(me: string, kind: RoleKind): Promise<string[]> {
   const ids = (await db().query<{ id: string }>('SELECT owner_id AS id FROM report_domain_rolealso WHERE employee_id = $1 AND kind = $2', [me, kind])).rows.map(r => r.id), staff = await staff_of(ids)
   return ids.filter(id => writes(staff.get(id)).includes(kind))
 }
-/** Whose report of this kind the reader sees: the people they lead, their own Team when they write it too, and whoever named them. */
+/** Whose report of this kind the reader sees: the people they lead, whoever named them, and their own. Not their Team's (ADR-0215). */
 async function audience(me: string, kind: RoleKind): Promise<{ ids: string[]; led: string[]; writer: boolean }> {
   const mine = (await staff_of([me])).get(me), led_all = await led_by(me), led_staff = await staff_of(led_all.map(m => m.uuid))
   const led = led_all.map(m => m.uuid).filter(id => writes(led_staff.get(id)).includes(kind)), writer = writes(mine).includes(kind)
-  const mates = writer ? mine!.team_id ? (await mates_of(mine!.team_id)).filter(s => writes(s).includes(kind)).map(s => s.uuid) : [me] : []
-  return { ids: [...new Set([...mates, ...led, ...await named_by(me, kind)])], led, writer }
+  return { ids: [...new Set([...(writer ? [me] : []), ...led, ...await named_by(me, kind)])], led, writer }
 }
 /** For the menu: the reports this person writes, those their people write, how many of their own are due today, and
  *  `optional`: day / week / month are owed by nobody. */
@@ -88,10 +86,12 @@ const pictures_of = async (paper: string) => (await db().query<Picture>('SELECT 
 async function desk(m: Member, kind: RoleKind, day: string) {
   const cal = await calendar([m.uuid], day), past = cal.before(m, 'day', HISTORY)
   const papers = new Map((await db().query<Paper>(`${PAPER} WHERE p.owner_id = $1 AND p.kind = $2 AND p.day = ANY($3::date[])`, [m.uuid, kind, [day, ...past]])).rows.map(p => [p.day, p])), p = papers.get(day)
+  const leader = { id: m.boss_id!, full_name: m.boss_name, username: m.boss_code, position: m.to === 'ceo' ? 'CEO' : 'Leader' }, also = await also_of(m.uuid, kind)
+  const seen = new Map(p?.sent ? (await db().query<{ id: string; seen_at: string }>('SELECT employee_id AS id, seen_at FROM report_domain_roleseen WHERE paper_id = $1', [p.uuid])).rows.map(r => [r.id, r.seen_at]) : [])
   return {
     kind, date: day, state: cal.state(m, 'day', day, p, true), due_at: cal.due(m, 'day', day, true).at, sent_at: p?.sent_at ? drfDateTime(p.sent_at) : null,
-    leader: { id: m.boss_id, full_name: m.boss_name, username: m.boss_code, position: m.to === 'ceo' ? 'CEO' : 'Leader' },
-    also: await also_of(m.uuid, kind),
+    leader,
+    also, recipients: [{ ...leader, fixed: true }, ...also.map(x => ({ ...x, fixed: false }))].map(x => ({ ...x, seen_at: seen.has(x.id) ? drfDateTime(seen.get(x.id)!) : null })),
     text: p?.body ?? '', pictures: p ? (await pictures_of(p.uuid)).map(x => picture_out(x.uuid)) : [], report: report_out(p),
     history: past.map(d => ({ date: d, state: cal.state(m, 'day', d, papers.get(d), true) })),
   }
@@ -150,7 +150,7 @@ async function save_also(ctx: Ctx) {
   })
   return desk(m, kind as RoleKind, today())
 }
-/** A picture not sent yet goes at once; one the Team is reading stays until the report is sent again without it. */
+/** A picture not sent yet goes at once; one the recipients are reading stays until the report is sent again without it. */
 async function detach(ctx: Ctx) {
   const me = await me_of(ctx)
   const gone = await atomic(async () => {
@@ -191,6 +191,8 @@ async function team(me: string, kind: RoleKind, day: string) {
   if (!who.ids.length) throw forbidden()
   const all = await members(who.ids), cal = await calendar(all.map(m => m.uuid), day)
   const papers = new Map((await db().query<Paper>(`${PAPER} WHERE p.kind = $1 AND p.day = $2 AND p.owner_id = ANY($3::uuid[])`, [kind, day, who.ids])).rows.map(p => [p.owner_id, p]))
+  const read = [...papers.values()].filter(p => p.sent && p.owner_id !== me).map(p => p.uuid)
+  if (read.length) await db().query('INSERT INTO report_domain_roleseen (paper_id, employee_id, seen_at) SELECT x, $2, $3 FROM unnest($1::uuid[]) x ON CONFLICT DO NOTHING', [read, me, now()])
   return {
     due_at: cal.common_due('day', day),
     rows: all.map(m => { const p = papers.get(m.uuid); return { person: person(m), state: cal.state(m, 'day', day, p, true), asked: cal.asked(m, 'day', day), sent_at: p?.sent_at ? drfDateTime(p.sent_at) : null, reminded_at: p?.reminded_at ? drfDateTime(p.reminded_at) : null, report: report_out(p) } }),
