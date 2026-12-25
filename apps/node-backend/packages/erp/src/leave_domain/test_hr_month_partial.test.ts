@@ -2,6 +2,7 @@
 // same person may have two blocks, day 31 has no column, names differ a little between tabs. All people are made up.
 import ExcelJS from 'exceljs'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { lateCounts, sheetRows } from '../clock_domain/views.js'
 import { parse_workbook } from './attendance_parser.js'
 import { loose_key, mark_credit } from './hr_month_parser.js'
 import { type Seeded, count, postMultipart, rows, seeded } from './test_support_b.js'
@@ -46,6 +47,12 @@ describe('a month still running', () => {
     expect(e.rows[0]).toMatchObject({ date: '2026-12-01', from_mark: true, workdays: '1', hr_month_summary: true, hr_month_total: '4' })
     expect(e.rows[2]).toMatchObject({ date: '2026-12-14', punches: ['08:08', '17:31', null, null, null, null] })
     expect(e.rows.filter((x: any) => x.hr_month_summary)).toHaveLength(1)
+  })
+
+  it('a lone punch late in the day is the way out', async () => {
+    const r: any = await parse_workbook(await partial_file([{ code: 'MRE901', name: 'Người Mẫu Một', days: { 14: '1741', 15: '0759', 16: '1326' } }], [{ name: 'Người Mẫu Một', marks: { 14: 'x', 15: 'x', 16: 'x/2' } }]))
+    expect(r.employees[0].rows.map((x: any) => x.punches.slice(0, 2))).toEqual([[null, '17:41'], ['07:59', null], ['13:26', null]])
+    expect(r.employees[0].rows[0].timing.late_minutes).toBeNull()
   })
 
   it('joins two blocks of one person, reading the swapped day / month', async () => {
@@ -132,6 +139,20 @@ describe('importing it', () => {
     expect((await rows(s.t, "SELECT to_char(date, 'DD') AS d, mark FROM clock_domain_sheetcell WHERE employee_id = $1 ORDER BY date", [staff]))).toEqual([{ d: '02', mark: 'P' }, { d: '21', mark: 'x' }])
     // a line without a clock code is not remembered as one
     expect((await rows(s.t, 'SELECT source_code FROM leave_domain_attendanceemployeemapping ORDER BY source_code')).map((r: any) => r.source_code)).toEqual(['05', '0777'])
+  })
+
+  it('Lịch sử, Bảng công and the late fine count late days by the marks of the file', async () => {
+    const { staff } = s.employees
+    await setCode(staff, 'MRE903', 'Trần Mẫu Nhung')
+    const b = await upload(await partial_file([{ code: 'MRE903', name: 'Trần Mẫu Nhung', days: { 14: '0804-1731', 15: '0901-1732', 16: '1741', 17: '0830-1600' } }],
+      [{ name: 'Trần Mẫu Nhung', total: 7, marks: { 1: 'm', 2: 'm', 14: 'm', 15: 'x', 16: 'x', 17: 's' } }]))
+    expect((await s.t.client.post(`${URL}${b.uuid}/commit/`, { mappings: b.mappings, replace_existing: false, summary_mappings: {}, selected_codes: ['MRE903'] })).status).toBe(200)
+    expect((await s.t.run(() => lateCounts('2026-12', '2026-12-25'))).map(p => [p.uuid, p.late])).toEqual([[staff, 3]]) // 1, 2 and 14; not 15 (HR gave x)
+    const person = { uuid: staff, code: 'MRE903', name: 'N', title: '', team: null, block: '', market: '', status: 'official', joined_on: null }
+    const { rows: [row], lates } = await s.t.run(() => sheetRows([person], '2026-12', '2026-12-25'))
+    expect(['01', '02', '14', '15', '16', '17'].map(d => row.cells[`2026-12-${d}`].mark)).toEqual(['m', 'm', 'm', 'x', 'x', 's'])
+    expect(row.cells['2026-12-15']).toMatchObject({ check_in: '09:01', check_out: '17:32' })
+    expect([...lates.get(staff)!].sort()).toEqual(['2026-12-01', '2026-12-02', '2026-12-14'])
   })
 
   it('the same file again asks before replacing, then keeps one row a day and one total a month', async () => {

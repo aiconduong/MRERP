@@ -254,6 +254,8 @@ export function parse_hr_month(book: XlWorkbook, header: RegExp, metrics: readon
             invalid_source_metrics: invalid_metrics, ...values,
           }
           if (cutoff) {
+            // the machine writes a day's only punch under "Vào"; from 15:00 on it is the way out, not nine hours late
+            if (punches.filter(p => p !== null).length === 1 && /^\d\d:\d\d/.test(punches[0] ?? '') && punches[0]! >= '15:00') punches.splice(0, 2, null, punches[0])
             // a day without a punch says nothing: HR's mark decides it, and what ERP already has of that day stays
             if (punches.every(p => p === null) && !(Number(parsed.workdays) > 0)) continue
             if (parsed.date > cutoff) throw new PyValueError('ngày sau ô "Chấm đến" của Bảng công.')

@@ -10,7 +10,7 @@ import { type Ctx, type ViewDef, apiError, atomic, currentDb, defineView, notFou
 import { settings } from '../config/settings.js'
 import { notify_many } from '../dashboard_domain/services.js'
 import { companyEffect, hasGroup, loadCompanyDays } from '../leave_domain/company_days.js'
-import { timing, mark_credit } from '../leave_domain/hr_month_parser.js'
+import { mark_credit, mark_flags, timing } from '../leave_domain/hr_month_parser.js'
 import { workdays as leaveWorkdays } from '../leave_domain/periods.js'
 import { type RemotePart, remoteDays, remoteHalf, remoteOn } from '../leave_domain/remote.js'
 import { get_actor_employee, not_admin_sql } from '../people_domain/access.js'
@@ -1026,7 +1026,12 @@ async function monthDays(ids: string[], month: string, today: string, statusOf: 
       const off0 = check_in && check_out ? t?.off ?? null : null
       const off = earlyExcused && off0 === 'pm' ? null : off0 // an excused early leave does not cost the afternoon
       // any late / early second counts (as the month sheet does); minutes are rounded up for display
-      const late = t?.late_minutes ? Math.ceil(Number(t.late_minutes)) : 0, early = !earlyExcused && t?.early_minutes ? Math.ceil(Number(t.early_minutes)) : 0
+      let late = t?.late_minutes ? Math.ceil(Number(t.late_minutes)) : 0, early = !earlyExcused && t?.early_minutes ? Math.ceil(Number(t.early_minutes)) : 0
+      // an Excel day HR has marked: HR's mark says late / early or not (HR counts from 08:03, forgives a broken machine…), so
+      // the counts and the late fine are the ones of HR's sheet, also on a day without clock times
+      const [hrLate, hrEarly] = rec && !phone && mark_credit(rec.data?.hr_daily_mark) !== null ? mark_flags(rec.data.hr_daily_mark) : [null, null]
+      if (hrLate !== null) late = hrLate ? Math.max(1, late) : 0
+      if (hrEarly !== null) early = hrEarly && !earlyExcused ? Math.max(1, early) : 0
       const hol = hols.find(h => h.date === date) ?? (ce?.kind === 'credit' ? { name: ce.name } : undefined)
       let status: string
       if (date > today) status = hol ? 'holiday' : lv && !lv.pending ? 'leave' : 'future'
@@ -1043,12 +1048,12 @@ async function monthDays(ids: string[], month: string, today: string, statusOf: 
       if (ce?.kind === 'credit') { /* công of the day is the company day's credit, whatever was punched */ }
       else if (excelWorkdays !== null) sum.workdays += excelWorkdays
       else if (check_in && check_out) sum.workdays += 1
-      if (check_in && late > 0) { sum.late++; sum.late_minutes += late }
-      if (check_out && early > 0) { sum.early++; sum.early_minutes += early }
+      if ((check_in || hrLate) && late > 0) { sum.late++; sum.late_minutes += check_in ? late : 0 }
+      if ((check_out || hrEarly) && early > 0) { sum.early++; sum.early_minutes += check_out ? early : 0 }
       if (status === 'missing_in' || status === 'missing_out') sum.missing++
       if (lv) { if (lv.pending) sum.leave_pending += lv.days; else sum.leave += lv.days }
       return {
-        date, weekday, status, check_in, check_out, late_minutes: check_in ? late : 0, early_minutes: check_out ? early : 0, early_excused: earlyExcused, late_ok: lateOk.has(`${id}|${date}`), early_ok: earlyExcused && Number(t?.early_minutes ?? 0) > 0,
+        date, weekday, status, check_in, check_out, late_minutes: check_in ? late : 0, hr_late: hrLate === true, early_minutes: check_out ? early : 0, early_excused: earlyExcused, late_ok: lateOk.has(`${id}|${date}`), early_ok: earlyExcused && Number(t?.early_minutes ?? 0) > 0,
         hours: rec?.data?.hours ?? null, source: rec ? (phone ? 'phone' : 'excel') : null, off,
         leave: lv,
         holiday: hol?.name ?? ce?.name ?? null, holiday_credit: ce?.kind === 'credit' ? ce.credit : null, company: ce?.kind ?? null, remote: remote.has(`${id}|${date}`), remote_half: remoteHalf(remote.get(`${id}|${date}`)),
@@ -1133,7 +1138,7 @@ async function myMonth(ctx: Ctx) {
   const paid = bal.opening - left
   // a leave day worked after all (Bảng công counts the whole day) is not leave beyond the balance either
   const worked = marks.filter(x => x.d.leave && !x.d.leave.pending && x.d.leave.days >= 1 && FULL_DAY_MARKS.includes(x.mark)).length
-  const days = full.map(({ workdays: _w, hr_mark: _h, ...d }) => ({ ...d, absent_np: markOf.get(d.date) === 'KP' }))
+  const days = full.map(({ workdays: _w, hr_mark: _h, hr_late: _l, ...d }) => ({ ...d, absent_np: markOf.get(d.date) === 'KP' }))
   return {
     month, today: now.date, employee: { id: e.uuid, name: e.display_name || e.employee_code, code: e.employee_code, employment_status: e.employment_status }, days,
     summary: {
@@ -1272,7 +1277,7 @@ export async function sheetRows(people: SheetPersonIn[], month: string, today: s
     for (const { d, auto, edit: e, mark } of marks) {
       if (d.off) cellOffs[d.date] = d.off
       const edited = !!(e && e.source !== 'sheet')
-      if (edited ? (mark === 'm' || mark === 'mk' || mark === 'm/s') : (d.late_minutes > 0 && (mark === 'm' || mark === 'mk' || mark === 'm/s' || mark === 'tv' || mark === 'tv/2'))) cellLates.add(d.date)
+      if (edited ? (mark === 'm' || mark === 'mk' || mark === 'm/s') : ((d.late_minutes > 0 || d.hr_late) && (mark === 'm' || mark === 'mk' || mark === 'm/s' || mark === 'tv' || mark === 'tv/2'))) cellLates.add(d.date)
       if (!auto && !e && !d.check_in && !d.check_out) continue
       // ADR-0164: a company day worth 1.5 or 2 công says so; the screen multiplies the Lễ column by it
       cells[d.date] = { mark, ...(mark === 'L' && d.holiday_credit && d.holiday_credit !== 1 ? { credit: d.holiday_credit } : {}),
