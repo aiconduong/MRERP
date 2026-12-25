@@ -74,7 +74,7 @@ switch() { # <backend> <crm> <frontend>
   printf 'ANH_BACKEND=%s\nANH_CRM=%s\nANH_FRONTEND=%s\nCADDY=Caddyfile.dev\n' "$1" "$2" "$3" > "$DEV/anh.env.moi"
   mv "$DEV/anh.env.moi" "$DEV/anh.env"
   (cd "$DEV" && docker compose -p mrerp-dev-moi --env-file .env --env-file anh.env -f compose.yaml -f rieng-dev.yaml \
-    up -d --no-deps --no-build backend crm-backend frontend </dev/null >"$H/compose.log" 2>&1) || { tail -5 "$H/compose.log"; return 1; }
+    up -d --no-deps --no-build backend crm-backend frontend erp-worker erp-beat </dev/null >"$H/compose.log" 2>&1) || { tail -5 "$H/compose.log"; return 1; }
   local s i
   for s in backend crm-backend frontend; do
     for ((i = 0; i < 120; i++)); do
@@ -82,6 +82,11 @@ switch() { # <backend> <crm> <frontend>
       sleep 1
     done
     echo "$s không khỏe sau 120 giây"; docker logs --tail 15 "mrerp-dev-moi-$s-1" 2>&1 | cut -c1-300
+    return 1
+  done
+  for s in erp-worker erp-beat; do
+    [[ $(docker inspect -f '{{.State.Status}}' "mrerp-dev-moi-$s-1" 2>/dev/null) == running ]] && continue
+    echo "$s không chạy"; docker logs --tail 15 "mrerp-dev-moi-$s-1" 2>&1 | cut -c1-300
     return 1
   done
   # Báo cáo tính sẵn không biết mã đã đổi.

@@ -7,6 +7,7 @@ import { errorText, tb } from '../taskboard/api'
 import { Avatar } from '../taskboard/shared'
 import { TaskModal } from '../taskboard/TaskModal'
 import type { TbPerson } from '../taskboard/types'
+import { oneOf, useKept } from '../ui/kept'
 import { Button, EmptyState, Segmented, Skeleton, surface, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import type { ReportKind } from './api'
@@ -54,7 +55,7 @@ const title = (p: Piece, kind: ReportKind) => p.which === 'desk' ? KIND[kind].ti
 export function TeamReports({ kind, start, onMove, me, kinds, openId, onOpen, tabs }: { kind: ReportKind; start: string; onMove: (k: ReportKind, s: string) => void; me: string; kinds: RoleKind[]; openId: string | null; onOpen: (id: string | null) => void; tabs?: ReactNode }) {
   const [team, setTeam] = useState<Team | null>(null)
   const [failed, setFailed] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
+  const [filter, setFilter] = useKept<Filter>(me, 'reports.filter', () => 'all', oneOf('ads', 'test', 'other'))
   const [people, setPeople] = useState<TbPerson[]>([])
   const [giving, setGiving] = useState<DeskPerson | null>(null)
   const [zoom, setZoom] = useState<string | null>(null)
