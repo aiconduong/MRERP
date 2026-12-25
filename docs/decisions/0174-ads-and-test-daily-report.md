@@ -6,7 +6,7 @@
 - Related source of truth: `apps/node-backend/packages/erp/src/report_domain/role.ts`, `apps/node-backend/schema/erp-role-report.sql`
 - Related open decision: `Không có`
 - Supersedes: `Phần "báo cáo ngày / tuần / tháng là việc phải gửi" của ADR-0172`
-- Superseded by: `ADR-0175 (chỉ cách Leader xem; phần còn lại giữ nguyên)`
+- Superseded by: `ADR-0175 (chỉ cách Leader xem); ADR-0215 (mục 5: người cùng Team không còn đọc; bố cục màn viết)`
 - Status rationale: `Người dùng 19/12/2026: "thu gọn lại 3 cái báo cáo ngày tuần tháng thì thành 1 tab báo cáo khác, còn tab chính là báo cáo cho ads, test (tùy role trong hệ thống) (sẽ phải copy paste ảnh từ nơi khác được) và trường nhập là tự do"; "nếu ai xin nghỉ thì ko cần nộp báo cáo ngày đó"; "làm theo cái form này thoi, ảnh + text"; duyệt mockup "Duyệt, làm thật".`
 
 ## Context

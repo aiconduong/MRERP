@@ -196,8 +196,9 @@ describe('Wall (ADR-0195)', () => {
     await t.db.query("UPDATE rewards_domain_stargift SET recipient_id = $1 WHERE request_key = '00000000-0000-4000-8000-000000000004'", [(await employee('staff.demo')).uuid])
     await login_as('staff.demo')
     const wall = await t.client.get(`/api/v1/feed/walls/${owner.uuid}/`)
-    expect(wall.json.star_gifts.map((g: any) => [g.amount, g.message, g.from_uuid, g.from_code])).toEqual([[5, '', giver.uuid, giver.employee_code], [3, 'Làm rất chắc tay', giver.uuid, giver.employee_code]])
-    expect(Object.keys(wall.json.star_gifts[0]).sort()).toEqual(['amount', 'created_at', 'from_code', 'from_name', 'from_uuid', 'message', 'uuid'])
+    expect(wall.json.star_gifts.map((g: any) => [g.amount, g.message])).toEqual([[5, ''], [3, 'Làm rất chắc tay']])
+    expect(JSON.stringify(wall.json.star_gifts)).not.toContain(giver.uuid)
+    expect(Object.keys(wall.json.star_gifts[0]).sort()).toEqual(['amount', 'created_at', 'message', 'uuid'])
     // Without the rewards permission: no list and no total.
     await t.db.query(`DELETE FROM auth_group_permissions WHERE permission_id IN (SELECT id FROM auth_permission WHERE codename = 'view_rewards')`)
     await t.db.query(`DELETE FROM auth_user_user_permissions WHERE permission_id IN (SELECT id FROM auth_permission WHERE codename = 'view_rewards')`)

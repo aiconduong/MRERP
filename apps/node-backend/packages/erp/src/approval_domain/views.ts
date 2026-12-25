@@ -10,7 +10,8 @@ import type { Employee } from '../platform/identity.js'
 import * as access from './access.js'
 import * as services from './services.js'
 import {
-  BUY_KINDS, FLOWS, OfficialRequest, type OfficialRequest as Req, OfficialRequest_key_at, OfficialRequest_last_step, OfficialRequest_step_label_at,
+  BUY_KINDS, FLOWS, OfficialRequest, type OfficialRequest as Req, OfficialRequest_code, OfficialRequest_get_kind_display, OfficialRequest_key_at, OfficialRequest_last_step,
+  OfficialRequest_step_label_at,
   type PurchaseCategory, type RequestFile, RequestFile_is_image, type ResourceType, SIGNERS, type Signer,
 } from './models.js'
 import {
@@ -147,7 +148,7 @@ export const OfficialRequestDecide = defineView({
     const v = DecideSerializer.validate(data_without(ctx, 'files'))
     const updated = await services.decide({
       user, request: item, decision: v.decision, note: v.note ?? '', expected_version: v.expected_version ?? null, quote: v.quote ?? null,
-      voucher_no: v.voucher_no ?? '', confirm_lock: v.confirm_lock ?? false, paid_amount: v.paid_amount ?? null, fund_uuid: v.fund_uuid ?? null, uploads: _files(ctx),
+      voucher_no: v.voucher_no ?? '', confirm_lock: v.confirm_lock ?? false, paid_amount: v.paid_amount ?? null, mismatch_reason: v.mismatch_reason ?? '', fund_uuid: v.fund_uuid ?? null, uploads: _files(ctx),
     })
     return detail(updated, user)
   },
@@ -221,6 +222,20 @@ export const OfficialRequestRemove = defineView({
     const item = await get_object(ctx)
     const v = DeleteSerializer.validate(ctx.data)
     await services.delete_request({ user, request: item, reason: v.reason, expected_version: v.expected_version ?? null })
+    return noContent()
+  },
+})
+
+/** ADR-0210: khoản định kỳ already running. */
+export const RecurringListView = defineView({
+  async get(ctx) {
+    return { results: (await services.recurring_list(user_of(ctx))).map(r => ({ ...r, requester: person(r.requester) })) }
+  },
+})
+
+export const RecurringStopView = defineView({
+  async post(ctx) {
+    await services.stop_recurring({ user: user_of(ctx), uuid: ctx.params.recurring_uuid })
     return noContent()
   },
 })
@@ -328,6 +343,7 @@ export const FormOptionsView = defineView({
     }
     const resource_types = (await db.query<ResourceType>('SELECT * FROM approval_domain_resourcetype WHERE is_active ORDER BY sort, name')).rows
     const categories = (await db.query<PurchaseCategory>('SELECT * FROM approval_domain_purchasecategory WHERE is_active ORDER BY sort, name')).rows
+    const teams = (await db.query<{ uuid: string; name: string }>('SELECT uuid, name FROM people_domain_team WHERE is_active ORDER BY name')).rows
     const category_data = []
     for (const c of categories) category_data.push(await category(c))
     return {
@@ -335,9 +351,10 @@ export const FormOptionsView = defineView({
       resource_types: resource_types.map(ResourceTypeSerializer),
       route: routes.general, missing: missing.general, routes, missing_by_kind: missing,
       missing_steps_by_kind: missing_steps, stand_in_people: pickable, payment_rows,
-      categories: category_data,
+      categories: category_data, teams,
       payable, pending_lock,
-      team_name: team ? team.name : null, stock_connected: false,
+      me: person(actor), team_uuid: actor.team_id ?? null, team_name: team ? team.name : null, stock_connected: false,
+      can_view_report: await access.can_view_report(user),
       can_view_archive: await access.is_finance(user, actor), can_manage_settings: await access.can_manage_settings(user),
       can_delegate: await access.can_delegate(user), todo_count: todo, sees_others,
     }
@@ -532,6 +549,125 @@ export const ArchiveZipView = defineView({
     return rawResponse(200, handle, 'application/zip', {
       'content-length': String(handle.length),
       'content-disposition': content_disposition_header(true, name),
+      'cache-control': 'private, no-store',
+    })
+  },
+})
+
+// ---------------------------------------------------------------- Tổng chi, Chi trong tuần (ADR-0211)
+const DAY_MS = 86_400_000
+const iso_day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+const add_days = (day: string, days: number) => iso_day(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS)
+
+/** "2026-W52": the ISO week (Monday to Sunday) of a date. */
+export function iso_week(day: string): string {
+  const at = Date.parse(`${day}T00:00:00Z`)
+  const thursday = at + (3 - (new Date(at).getUTCDay() + 6) % 7) * DAY_MS, year = new Date(thursday).getUTCFullYear()
+  return `${year}-W${String(Math.floor((thursday - Date.UTC(year, 0, 1)) / DAY_MS / 7) + 1).padStart(2, '0')}`
+}
+export const last_week = (today: string): string => iso_week(add_days(today, -7))
+
+/** First and last day of an ISO week; null when there is no such week. */
+export function week_days(week: string): { from: string; to: string } | null {
+  const m = /^(20\d\d)-W(\d\d)$/.exec(week)
+  if (!m) return null
+  const jan4 = `${m[1]}-01-04` // always in week 1
+  const from = add_days(jan4, (Number(m[2]) - 1) * 7 - (new Date(`${jan4}T00:00:00Z`).getUTCDay() + 6) % 7)
+  return iso_week(from) === week ? { from, to: add_days(from, 6) } : null
+}
+
+interface SpentRow {
+  uuid: string; number: number; kind: string; closed_at: string; spent: string | number; already_paid: boolean; mismatched: boolean; has_vat: boolean | null
+  requester_id: string; requester: string; team: string | null; fund: string | null; beneficiary_team_id: string | null; beneficiary: string | null; beneficiary_company: boolean
+}
+/** Purchases paid from one local day to another, both included. A tạm ứng only moves money between funds, so it is not here. */
+async function spent_rows(from: string, to: string): Promise<SpentRow[]> {
+  return (await currentDb().query<SpentRow>(
+    `SELECT r.uuid, r.number, r.kind, r.closed_at, COALESCE(r.paid_amount, r.amount, 0) AS spent, r.already_paid, COALESCE(r.paid_amount <> r.amount, FALSE) AS mismatched,
+            r.has_vat, r.requester_id, e.display_name AS requester, t.name AS team, f.name AS fund, r.beneficiary_team_id, b.name AS beneficiary, r.beneficiary_company
+       FROM approval_domain_officialrequest r JOIN people_domain_employee e ON e.uuid = r.requester_id
+       LEFT JOIN people_domain_team t ON t.uuid = r.requester_team_id LEFT JOIN people_domain_team b ON b.uuid = r.beneficiary_team_id
+       LEFT JOIN rewards_domain_fund f ON f.uuid = r.fund_id
+      WHERE r.status = 'approved' AND r.kind = ANY($1::text[]) AND r.closed_at >= $2::timestamptz AND r.closed_at < $3::timestamptz
+      ORDER BY r.closed_at, r.number`, [[...BUY_KINDS], `${from}T00:00:00+07:00`, `${add_days(to, 1)}T00:00:00+07:00`])).rows
+}
+
+async function require_report(ctx: Ctx): Promise<void> {
+  if (!(await access.can_view_report(user_of(ctx)))) throw permissionDenied('Chỉ Sếp duyệt, CEO và Kế toán xem được báo cáo chi.')
+}
+
+interface SpentGroup { key: string; label: string; count: number; total: number; prepaid: number; mismatched: number }
+function spent_groups(rows: SpentRow[], of: (r: SpentRow) => [string, string]): SpentGroup[] {
+  const groups = new Map<string, SpentGroup>()
+  for (const r of rows) {
+    const [key, label] = of(r)
+    const g = groups.get(key) ?? { key, label, count: 0, total: 0, prepaid: 0, mismatched: 0 }
+    g.count += 1
+    g.total += Number(r.spent)
+    if (r.already_paid) g.prepaid += 1
+    if (r.mismatched) g.mismatched += 1
+    groups.set(key, g)
+  }
+  return [...groups.values()].sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, 'vi'))
+}
+
+export const ReportTotalsView = defineView({
+  async get(ctx) {
+    await require_report(ctx)
+    const month = ctx.query.month || localDate(now()).slice(0, 7)
+    if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(month)) throw validationError({ month: 'Tháng không hợp lệ.' })
+    const rows = await spent_rows(`${month}-01`, `${month}-${month_days(Number(month.slice(0, 4)), Number(month.slice(5)))}`)
+    return {
+      month, count: rows.length, total: rows.reduce((sum, r) => sum + Number(r.spent), 0),
+      by_requester: spent_groups(rows, r => [r.requester_id, r.requester]),
+      by_kind: spent_groups(rows, r => [r.kind, OfficialRequest_get_kind_display(r)]),
+      by_beneficiary: spent_groups(rows, r => (r.beneficiary_company ? ['company', 'Toàn công ty'] : r.beneficiary_team_id ? [r.beneficiary_team_id, r.beneficiary!] : ['none', 'Chưa ghi'])),
+    }
+  },
+})
+
+export async function week_report(week: string) {
+  const days = week_days(week)
+  if (!days) throw validationError({ week: 'Tuần không hợp lệ.' })
+  const results = (await spent_rows(days.from, days.to)).map(r => ({
+    uuid: r.uuid, date: localDate(r.closed_at), code: OfficialRequest_code(r), kind_label: OfficialRequest_get_kind_display(r), requester: r.requester, team: r.team, fund: r.fund,
+    has_vat: r.has_vat, amount: Number(r.spent),
+  }))
+  return { week, ...days, total: results.reduce((sum, r) => sum + r.amount, 0), results }
+}
+const asked_week = (ctx: Ctx) => ctx.query.week || last_week(localDate(now()))
+
+export const ReportWeekView = defineView({
+  async get(ctx) {
+    await require_report(ctx)
+    return week_report(asked_week(ctx))
+  },
+})
+
+/** Names are text cells ("@"), so what starts with = + - @ is never read as a formula, not even after editing the cell. */
+async function week_workbook(report: Awaited<ReturnType<typeof week_report>>): Promise<Buffer> {
+  const { default: ExcelJS } = await import('exceljs')
+  const book = new ExcelJS.Workbook(), sheet = book.addWorksheet('Chi trong tuần', { views: [{ state: 'frozen', ySplit: 1 }] })
+  const text = { numFmt: '@' }
+  sheet.columns = [
+    { header: 'Ngày', width: 12, style: { numFmt: 'dd/mm/yyyy' } }, { header: 'Mã', width: 11, style: text }, { header: 'Loại', width: 22, style: text },
+    { header: 'Người tạo', width: 26, style: text }, { header: 'Team', width: 20, style: text }, { header: 'Quỹ', width: 22, style: text },
+    { header: 'VAT', width: 10, style: text }, { header: 'Đã chi', width: 16, style: { numFmt: '#,##0' } },
+  ]
+  for (const r of report.results) {
+    sheet.addRow([new Date(`${r.date}T00:00:00Z`), r.code, r.kind_label, r.requester, r.team, r.fund, r.has_vat === null ? 'Chưa ghi' : r.has_vat ? 'Có' : 'Không', r.amount])
+  }
+  sheet.addRow(['Tổng', null, null, null, null, null, null, report.total]).font = { bold: true }
+  sheet.getRow(1).font = { bold: true }
+  return Buffer.from(await book.xlsx.writeBuffer())
+}
+
+export const ReportWeekFileView = defineView({
+  async get(ctx) {
+    await require_report(ctx)
+    const report = await week_report(asked_week(ctx))
+    return rawResponse(200, await week_workbook(report), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', {
+      'content-disposition': content_disposition_header(true, `chi-tuan-${report.week}.xlsx`),
       'cache-control': 'private, no-store',
     })
   },

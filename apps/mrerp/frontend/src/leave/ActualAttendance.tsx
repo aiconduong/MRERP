@@ -3,6 +3,7 @@ import { request } from '../api'
 import type { Session } from '../types'
 import { AppIcon } from '../components/AppIcon'
 import { cx } from '../ui/tw'
+import { Combobox } from '../ui/combobox'
 import { Button, EmptyState, Notice, Skeleton, surface, Select } from '../ui/kit'
 import { fileButton, fieldLabel, gridCell, gridFirst, gridHead, gridTable, gridWrap, input, note } from './ui'
 
@@ -91,7 +92,7 @@ export function ActualAttendance({ session, onOpenSource, initialMonth, ownOnly=
     {notice && <Notice tone="success">{notice}</Notice>}
     {error && <Notice>{error}</Notice>}
     {canImport && <div className={cx(surface, 'flex flex-wrap items-end justify-between gap-3 px-4 py-3 max-sm:grid max-sm:grid-cols-1')}>
-      <label className={fieldLabel}>Team nhập công<Select className={cx(input, 'w-60 cursor-pointer max-sm:w-full')} aria-label="Team nhập công" value={importTeam} disabled={busy || Boolean(preview)} onChange={e=>setImportTeam(e.target.value)}><option value="">Chọn Team…</option>{teams.map(t=><option key={t.uuid} value={t.uuid}>{t.name}</option>)}</Select></label>
+      <label className={fieldLabel}>Team nhập công<Combobox wrapperClassName="w-60 max-sm:w-full" aria-label="Team nhập công" placeholder="Chọn Team…" display={importTeam?(teams.find(t=>t.uuid===importTeam)?.name??''):''} value={importTeam||'none'} disabled={busy || Boolean(preview)} groups={[{label:'Team',options:[{value:'none',label:'Chọn Team…'},...teams.map(t=>({value:t.uuid,label:t.name}))]}]} onValueChange={val=>setImportTeam(val==='none'||!val?'':val)}/></label>
       <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-1"><label className={fileButton}><AppIcon name="upload" size={16}/>{busy ? 'Đang xử lý…' : 'Nhập Excel'}<input aria-label="Chọn file Excel" type="file" accept=".xlsx" disabled={busy || !importTeam || Boolean(preview)} onChange={e => { void upload(e.target.files?.[0]); e.target.value = '' }} /></label>{onOpenSource&&<Button disabled={busy || Boolean(preview)} onClick={onOpenSource}>Đăng ảnh / xem file gốc</Button>}</div>
     </div>}
     {preview && <section className={cx(surface, 'grid min-w-0 gap-3 p-4')} aria-label="Xem trước nhập công">

@@ -105,7 +105,7 @@ html[data-theme="dark"] .rq{--rq-ok:#6fcf8f;--rq-ok-bg:#16301f;--rq-warn:#f0b35c
 .rq-field{display:grid;gap:6px;margin:0}
 .rq-field>span{font-weight:700;font-size:12px}
 .rq-field>span em{font-style:normal;font-weight:400;color:var(--muted)}
-.rq-field input,.rq-field select,.rq-field textarea,.rq-tools input,.rq-tools select,.rq-line select,.rq-line input,.rq-multi select,.rq-cal-head select{width:100%;min-height:44px;border:1px solid var(--rq-field);border-radius:6px;background:var(--rq-surface);color:var(--ink);padding:0 12px;font:inherit}
+.rq-field input:not([role="combobox"]),.rq-field select,.rq-field button[role="combobox"],.rq-field textarea,.rq-tools input,.rq-tools select,.rq-tools button[role="combobox"],.rq-line select,.rq-line button[role="combobox"],.rq-line input:not([role="combobox"]),.rq-multi select,.rq-multi button[role="combobox"],.rq-cal-head select,.rq-cal-head button[role="combobox"]{width:100%;min-height:44px;border:1px solid var(--rq-field);border-radius:6px;background:var(--rq-surface);color:var(--ink);padding:0 12px;font:inherit}
 .rq-field textarea{min-height:76px;padding:10px 12px;resize:vertical}
 .rq-field.err input,.rq-field.err textarea,.rq-field.err .rq-drop{border-color:var(--rq-bad)}
 .rq-msg{font-size:12px;color:var(--rq-bad)}
@@ -166,7 +166,7 @@ html[data-theme="dark"] .rq{--rq-ok:#6fcf8f;--rq-ok-bg:#16301f;--rq-warn:#f0b35c
 .rq-seg{display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:10px}
 .rq-cal-head{display:flex;gap:6px;margin-bottom:8px}
 .rq-cal-head button{flex:none;width:36px;min-height:36px;border:1px solid var(--rq-field);border-radius:5px;background:var(--rq-surface);color:var(--ink);display:grid;place-items:center}
-.rq-cal-head select{min-height:36px;padding:0 6px}
+.rq-cal-head select,.rq-cal-head button[role="combobox"]{min-height:36px;padding:0 6px}
 .rq-days{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
 .rq-days .wd{font-size:10px;font-weight:700;color:var(--muted);text-align:center;padding:2px 0}
 .rq-days button{aspect-ratio:1/1;border:1px solid transparent;border-radius:4px;background:none;color:var(--ink);font-size:12px;display:grid;place-content:center;justify-items:center;gap:1px;padding:0}
@@ -188,7 +188,7 @@ html[data-theme="dark"] .rq{--rq-ok:#6fcf8f;--rq-ok-bg:#16301f;--rq-warn:#f0b35c
 .rq-full{width:100%;min-height:36px}
 .rq-tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .rq-tools input{flex:1 1 220px;min-height:38px}
-.rq-tools select{width:auto;min-height:38px}
+.rq-tools select,.rq-tools button[role="combobox"]{width:auto;min-height:38px}
 /* dialog */
 .rq-dialog{width:min(920px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:0;border:0;border-radius:6px;background:var(--rq-surface,#fff);color:var(--ink);box-shadow:0 24px 70px rgba(0,0,0,.28);overflow:hidden}
 .rq-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
@@ -234,7 +234,7 @@ html[data-theme="dark"] .rq{--rq-ok:#6fcf8f;--rq-ok-bg:#16301f;--rq-warn:#f0b35c
 .rq-multi{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .rq-multi span{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:0 4px 0 10px;background:var(--mineral);font-size:12px}
 .rq-multi span button{border:0;background:none;color:var(--muted);width:22px;height:22px;display:grid;place-items:center}
-.rq-multi select{width:auto;min-height:34px}
+.rq-multi select,.rq-multi button[role="combobox"]{width:auto;min-height:34px}
 .rq-deleg{display:grid;gap:12px;padding-bottom:16px}
 .rq-deleg>*:not(h2){margin-inline:18px}
 .rq-settings .alert{margin-bottom:12px}
@@ -277,11 +277,11 @@ html[data-theme="dark"] .rq{--rq-ok:#6fcf8f;--rq-ok-bg:#16301f;--rq-warn:#f0b35c
 .rq-done{padding:10px 12px;background:var(--sel-bg);color:var(--ink);border-radius:5px}
 @media(max-width:860px){.rq-kinds{grid-template-columns:1fr 1fr}}
 .rq-cat{display:flex;gap:6px;align-items:center}
-.rq-cat select{flex:1;min-width:0;min-height:36px}
+.rq-cat select,.rq-cat button[role="combobox"]{flex:1;min-width:0;min-height:36px}
 .rq-cat button{flex:none}
 /* 27/11: one person for every step nobody can decide */
-.rq-standins select{max-width:360px}
+.rq-standins select,.rq-standins [role="combobox"]{max-width:360px}
 /* User 01/12/2026: Đề nghị thanh toán picks the people of each position, laid out like Cài đặt */
 .rq-handlers .rq-line{padding:10px 0}
-.rq-handlers .rq-line.err select{border-color:#B91C1C}
+.rq-handlers .rq-line.err select,.rq-handlers .rq-line.err [role="combobox"]{border-color:#B91C1C}
 .rq-handlers>.rq-msg{display:block;margin-top:8px}

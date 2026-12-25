@@ -4,13 +4,16 @@
 // "Nghỉ & Công" laid out like the Phê duyệt page of work.mrecom.vn (approved 14/12/2026): one primary action opening a
 // dialog, status pills with counts, filters for reviewers, a table on desktop and cards on phones, approve in one click,
 // reject with a required reason. Same API as before; the server still decides who may review or edit.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, request } from '../api'
+import { clockApi } from '../clock/api'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import type { LeaveRequest, Session } from '../types'
 import { UnifiedAttendance } from './UnifiedAttendance'
 import { ActualAttendance } from './ActualAttendance'
 import { RewardDialog } from '../rewards/RewardDialog'
 import { cx } from '../ui/tw'
+import { Combobox } from '../ui/combobox'
 import { Avatar, Badge, Button, EmptyState, Notice, PageHeader, Skeleton, surface, th, td, toast, Select } from '../ui/kit'
 import { AppIcon } from '../components/AppIcon'
 import { fieldLabel, input, PressedTabs, textarea, textLink } from './ui'
@@ -88,21 +91,25 @@ const creditOf = (typed: string) => { const t = typed.trim().replace(',', '.'); 
 /** Days of a span that count: Sundays never do. */
 const countedDays = (start: string, end: string) => Array.from({ length: Math.max(0, spanOf(start, end)) }, (_, i) => new Date(Date.parse(start) + i * 86400000).getUTCDay()).filter(d => d !== 0).length
 const GROUPS: ['probation' | 'official', string][] = [['probation', 'Thử việc'], ['official', 'Chính thức']]
-const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
-/** Named people of a company day (user, 18/12/2026): search, tick; the ticked ones stay on top as chips. */
+/** Named people of a company day (user, 18/12/2026): searchable combobox, chips below. */
 function PeoplePick({ all, picked, disabled, onChange }: { all: Person[]; picked: Person[]; disabled: boolean; onChange: (next: Person[]) => void }) {
-  const [q, setQ] = useState(''), chosen = new Set(picked.map(p => p.uuid)), words = plain(q).split(/\s+/).filter(Boolean)
-  const shown = all.filter(p => { const text = plain(`${p.code} ${p.name}`); return words.every(w => text.includes(w)) })
+  const byId = new Map(all.map(p => [p.uuid, p]))
   return <div className="grid gap-2">
+    <Combobox
+      multiple
+      aria-label="Tìm nhân sự"
+      placeholder="Tìm tên hoặc mã"
+      display=""
+      disabled={disabled}
+      value={picked.map(p => p.uuid)}
+      groups={[{
+        label: 'Nhân sự',
+        options: all.map(p => ({ value: p.uuid, label: p.name, hint: p.code, keywords: p.code })),
+      }]}
+      onValueChange={ids => onChange(ids.map(id => byId.get(id) ?? picked.find(p => p.uuid === id)).filter((p): p is Person => !!p))}
+    />
     {picked.length > 0 && <div className="flex max-h-[74px] flex-wrap gap-1.5 overflow-y-auto p-px">{picked.map(p => <button key={p.uuid} type="button" disabled={disabled} aria-label={`Bỏ ${p.name}`} onClick={() => onChange(picked.filter(x => x.uuid !== p.uuid))}
       className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-primary bg-primary-transparent pr-1.5 pl-2.5 text-[12.5px] font-medium text-primary">{p.name}<AppIcon name="close" size={13} /></button>)}</div>}
-    <input type="search" className={input} aria-label="Tìm nhân sự" placeholder="Tìm tên hoặc mã" disabled={disabled} value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} />
-    <ul role="group" aria-label="Nhân sự" className="m-0 grid max-h-[196px] list-none overflow-y-auto rounded-lg border border-line p-1">
-      {shown.map(p => <li key={p.uuid}><label className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-md px-2 text-sm text-ink hover:bg-surface-2">
-        <input type="checkbox" className="m-0 size-4 shrink-0 accent-primary" disabled={disabled} checked={chosen.has(p.uuid)} onChange={e => onChange(e.target.checked ? [...picked, p] : picked.filter(x => x.uuid !== p.uuid))} />
-        <span className="min-w-0 flex-1 truncate">{p.name}</span><span className="text-[12.5px] text-ink-3 tabular-nums">{p.code}</span></label></li>)}
-      {shown.length === 0 && <li className="px-2 py-3 text-center text-[13px] text-ink-3">Không tìm thấy</li>}
-    </ul>
   </div>
 }
 const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`
@@ -246,9 +253,28 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
 
   // "Xin nghỉ" / "Xin đến muộn" pressed on Chấm công: open the form once the approvers are known
   const [newDone, setNewDone] = useState(0)
+  const [reminded, setReminded] = useState<Partial<Record<'leave' | 'late', boolean>>>({})
+  const [reminder, setReminder] = useState<{ kind: 'leave' | 'late'; count: number | null } | null>(null)
+  const reminderReq = useRef(0)
+  function triggerReminder(k: Kind) {
+    if (k !== 'leave' && k !== 'late') return
+    const id = ++reminderReq.current
+    setReminder({ kind: k, count: null })
+    clockApi.month(dayNow().slice(0, 7))
+      .then(data => {
+        if (id !== reminderReq.current) return
+        const count = k === 'leave' ? data.summary.leave + data.summary.leave_pending : data.summary.late
+        setReminder(cur => cur && cur.kind === k ? { kind: k, count } : cur)
+      })
+      .catch(() => { if (id === reminderReq.current) setReminder(null) })
+  }
   useEffect(() => { if (newAt && newAt !== newDone && approvers) { setNewDone(newAt); openNew(newKind) } }, [newAt, newDone, approvers]) // eslint-disable-line react-hooks/exhaustive-deps
-  function openNew(start: Kind = 'leave') { const day = dayNow(); setType(start); setArrive(String(KINDS[start].preset ?? '')); setEditing(null); setTimeError(''); setKind(KINDS[start].usual ?? ''); setNote(''); setForm({ ...empty, start_date: day, end_date: day }); setApprover(approvers?.default_approver_uuid ?? ''); setHr(approvers?.default_hr_follower_uuid ?? '') }
-  function openEdit(l: LeaveRequest) { setType(kindOf(l)); setArrive(String(l.late_minutes ?? '')); setEditing(l); setTimeError(''); { const [k, n] = splitReason(l.reason, KINDS[kindOf(l)].reasons); setKind(k); setNote(n) } setForm({ start_date: l.start_date, end_date: l.end_date, start_period: l.start_period, end_period: l.end_period, reason: l.reason }); setApprover((approvers?.approvers.some(a => a.uuid === l.approver_uuid) ? l.approver_uuid : approvers?.default_approver_uuid) ?? ''); setHr((approvers?.hr_followers?.some(a => a.uuid === l.hr_follower_uuid) ? l.hr_follower_uuid : approvers?.default_hr_follower_uuid) ?? '') }
+  function openNew(start: Kind = 'leave') {
+    const day = dayNow(); setType(start); setArrive(String(KINDS[start].preset ?? '')); setEditing(null); setTimeError(''); setKind(KINDS[start].usual ?? ''); setNote(''); setForm({ ...empty, start_date: day, end_date: day }); setApprover(approvers?.default_approver_uuid ?? ''); setHr(approvers?.default_hr_follower_uuid ?? '')
+    if (start === 'leave' || start === 'late') { setReminded({ [start]: true }); triggerReminder(start) }
+    else { reminderReq.current++; setReminded({}); setReminder(null) }
+  }
+  function openEdit(l: LeaveRequest) { reminderReq.current++; setReminder(null); setReminded({}); setType(kindOf(l)); setArrive(String(l.late_minutes ?? '')); setEditing(l); setTimeError(''); { const [k, n] = splitReason(l.reason, KINDS[kindOf(l)].reasons); setKind(k); setNote(n) } setForm({ start_date: l.start_date, end_date: l.end_date, start_period: l.start_period, end_period: l.end_period, reason: l.reason }); setApprover((approvers?.approvers.some(a => a.uuid === l.approver_uuid) ? l.approver_uuid : approvers?.default_approver_uuid) ?? ''); setHr((approvers?.hr_followers?.some(a => a.uuid === l.hr_follower_uuid) ? l.hr_follower_uuid : approvers?.default_hr_follower_uuid) ?? '') }
   async function send(event: React.FormEvent) {
     event.preventDefault()
     if (!form) return
@@ -347,8 +373,21 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
           <span className="text-[13px] text-ink-3 tabular-nums"><b className="font-semibold text-ink">{review ? card.label : 'Đơn của tôi'}</b>{loading ? '' : ` · ${num(shown.length)} đơn`}</span>
           <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
             {filtered && <button type="button" onClick={clearFilters} className={cx(textLink, 'mr-1 max-sm:col-span-2 max-sm:justify-self-end')}>Bỏ lọc</button>}
-            {review && <Select aria-label="Nhân viên" wrapperClassName={!detailed ? 'max-sm:col-span-2' : undefined} className={cx(select, 'w-48!')} value={person} onChange={e => setPerson(e.target.value)}>
-              <option value="">Tất cả nhân viên</option>{people.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</Select>}
+            {review && <Combobox
+              aria-label="Nhân viên"
+              placeholder="Tất cả nhân viên"
+              display={person ? (people.find(([c]) => c === person)?.[1] ?? '') : ''}
+              wrapperClassName={cx('w-48 max-sm:w-full', !detailed && 'max-sm:col-span-2')}
+              value={person || 'all'}
+              groups={[{
+                label: 'Nhân viên',
+                options: [
+                  { value: 'all', label: 'Tất cả nhân viên' },
+                  ...people.map(([code, name]) => ({ value: code, label: name, keywords: code })),
+                ],
+              }]}
+              onValueChange={val => setPerson(val === 'all' || !val ? '' : val)}
+            />}
             {detailed && <>
               <Select aria-label="Loại đơn" className={cx(select, 'w-36!')} value={kindFilter} onChange={e => setKindFilter(e.target.value as Kind | '')}>
                 <option value="">Mọi loại đơn</option>{(Object.keys(KINDS) as Kind[]).map(k => <option key={k} value={k}>{KINDS[k].tab}</option>)}</Select>
@@ -406,11 +445,11 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
         </div> })()}
     </RewardDialog>}
 
-    {form && <RewardDialog size="sm" title={editing ? `Sửa đơn ${KINDS[type].title.toLowerCase()}` : KINDS[type].title} busy={busy} onClose={() => { setForm(null); setEditing(null) }}>
+    {form && <RewardDialog size="sm" title={editing ? `Sửa đơn ${KINDS[type].title.toLowerCase()}` : KINDS[type].title} busy={busy} onClose={() => { reminderReq.current++; setReminder(null); setForm(null); setEditing(null) }}>
       <form className="grid grid-cols-[minmax(0,1fr)] gap-4" onSubmit={send}>
         {!editing && <div className="[&>div]:flex [&>div]:w-full [&>div]:gap-1"><PressedTabs label="Loại đơn">
           {(Object.keys(KINDS) as Kind[]).filter(v => v !== 'remote' || openDays.length > 0).map(v => <button key={v} type="button" aria-pressed={type === v} disabled={busy}
-            onClick={() => { setType(v); setArrive(String(KINDS[v].preset ?? '')); setKind(KINDS[v].usual ?? ''); setNote(''); setTimeError(''); if (v === 'remote') setForm(f => f && { ...f, start_date: openDays[0].date, end_date: openDays[0].date, ...span(openDays[0].period) }); else if (type === 'remote') setForm(f => f && { ...f, start_date: dayNow(), end_date: dayNow(), ...span() }) }} className={cx('inline-flex h-full flex-1 cursor-pointer items-center justify-center rounded-md! px-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 max-sm:flex-auto max-sm:px-0.5! max-sm:text-xs', type === v ? KINDS[v].on : KINDS[v].idle)}>{KINDS[v].tab}</button>)}
+            onClick={() => { setType(v); setArrive(String(KINDS[v].preset ?? '')); setKind(KINDS[v].usual ?? ''); setNote(''); setTimeError(''); if (v === 'remote') setForm(f => f && { ...f, start_date: openDays[0].date, end_date: openDays[0].date, ...span(openDays[0].period) }); else if (type === 'remote') setForm(f => f && { ...f, start_date: dayNow(), end_date: dayNow(), ...span() }); if ((v === 'leave' || v === 'late') && !reminded[v]) { setReminded(r => ({ ...r, [v]: true })); triggerReminder(v) } }} className={cx('inline-flex h-full flex-1 cursor-pointer items-center justify-center rounded-md! px-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 max-sm:flex-auto max-sm:px-0.5! max-sm:text-xs', type === v ? KINDS[v].on : KINDS[v].idle)}>{KINDS[v].tab}</button>)}
         </PressedTabs></div>}
         <div className="grid grid-cols-2 gap-3">
           {type === 'remote' ? <><label className={fieldLabel}>Ngày<Select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.start_date} onChange={e => { const v = e.target.value; setForm(f => f && { ...f, start_date: v, end_date: v, ...span(openDays.find(g => g.date === v)?.period) }) }}>
@@ -436,24 +475,78 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
           <div role="group" aria-label="Lý do" className="flex flex-wrap gap-1.5">{KINDS[type].reasons.map(k => <button key={k} type="button" aria-pressed={kind === k} disabled={busy} onClick={() => { setKind(k); setTimeError('') }} className={cx('inline-flex h-8 cursor-pointer items-center rounded-full border px-3 text-[13px] font-medium transition-colors', kind === k ? 'border-primary bg-primary-transparent text-primary' : 'border-line-2 bg-surface text-ink-2 hover:text-ink')}>{k}</button>)}</div>
           {kind && <textarea aria-label={kind === 'Khác' ? 'Lý do' : 'Ghi chú'} className={textarea} required={kind === 'Khác'} maxLength={1900} rows={2} placeholder={kind === 'Khác' ? 'Ghi lý do' : 'Ghi chú thêm (không bắt buộc)'} value={note} onChange={e => setNote(e.target.value)} />}
         </div>
-        {type !== 'remote' && <label className={fieldLabel}>Người duyệt<Select className={cx(input, 'cursor-pointer')} aria-label="Người duyệt" required value={approver} disabled={busy || !approvers?.approvers.length} onChange={e => setApprover(e.target.value)}>
-          {!approver && <option value="">{approvers ? 'Chưa có người duyệt' : approverError ? 'Không tải được người duyệt' : 'Đang tải…'}</option>}
-          {approvers?.approvers.map(a => <option key={a.uuid} value={a.uuid}>{a.display_name || a.employee_code} · {{ ceo: 'CEO', captain: 'Trưởng nhóm', team: 'Leader' }[approvers.route]}</option>)}
-        </Select></label>}
-        <label className={fieldLabel}>Hành chính nhân sự<Select className={cx(input, 'cursor-pointer')} aria-label="Hành chính nhân sự" required value={hr} disabled={busy || !approvers?.hr_followers?.length} onChange={e => setHr(e.target.value)}>
-          {!hr && <option value="">{approvers ? 'Chưa có người hành chính nhân sự' : approverError ? 'Không tải được danh sách' : 'Đang tải…'}</option>}
-          {approvers?.hr_followers?.map(a => <option key={a.uuid} value={a.uuid}>{a.display_name || a.employee_code}</option>)}
-        </Select></label>
+        {type !== 'remote' && <label className={fieldLabel}>Người duyệt<Combobox
+          aria-label="Người duyệt"
+          required
+          placeholder={approvers ? 'Chưa có người duyệt' : approverError ? 'Không tải được người duyệt' : 'Đang tải…'}
+          emptyText={approvers ? 'Chưa có người duyệt' : approverError ? 'Không tải được người duyệt' : 'Đang tải…'}
+          display={approver ? (() => { const a = approvers?.approvers.find(x => x.uuid === approver); return a ? `${a.display_name || a.employee_code} · ${{ ceo: 'CEO', captain: 'Trưởng nhóm', team: 'Leader' }[approvers!.route]}` : '' })() : ''}
+          disabled={busy || !approvers?.approvers.length}
+          value={approver}
+          groups={[{
+            label: 'Người duyệt',
+            options: approvers?.approvers.map(a => ({
+              value: a.uuid,
+              label: `${a.display_name || a.employee_code} · ${{ ceo: 'CEO', captain: 'Trưởng nhóm', team: 'Leader' }[approvers.route]}`,
+              keywords: a.employee_code,
+            })) ?? [],
+          }]}
+          onValueChange={setApprover}
+        /></label>}
+        <label className={fieldLabel}>Hành chính nhân sự<Combobox
+          aria-label="Hành chính nhân sự"
+          required
+          placeholder={approvers ? 'Chưa có người hành chính nhân sự' : approverError ? 'Không tải được danh sách' : 'Đang tải…'}
+          emptyText={approvers ? 'Chưa có người hành chính nhân sự' : approverError ? 'Không tải được danh sách' : 'Đang tải…'}
+          display={hr ? (() => { const a = approvers?.hr_followers?.find(x => x.uuid === hr); return a ? (a.display_name || a.employee_code) : '' })() : ''}
+          disabled={busy || !approvers?.hr_followers?.length}
+          value={hr}
+          groups={[{
+            label: 'Hành chính nhân sự',
+            options: approvers?.hr_followers?.map(a => ({
+              value: a.uuid,
+              label: a.display_name || a.employee_code,
+              keywords: a.employee_code,
+            })) ?? [],
+          }]}
+          onValueChange={setHr}
+        /></label>
         {approverError && <p role="alert" className="flex flex-wrap items-center gap-2 text-[13px] text-danger">{approverError}<Button size="xs" onClick={loadApprovers}>Thử lại</Button></p>}
         {approvers && !approvers.approvers.length && <p className="text-xs text-ink-3">Liên hệ HR để cấu hình người duyệt.</p>}
         <div className="sticky bottom-0 z-[1] -mx-6 -mb-6 flex justify-end gap-2 border-t border-line bg-surface px-6 py-4 max-sm:-mx-4 max-sm:-mb-4 max-sm:px-4 max-sm:py-3 max-sm:[&>button]:h-11 max-sm:[&>button:last-child]:flex-1"><Button disabled={busy} onClick={() => { setForm(null); setEditing(null) }}>Hủy</Button><Button type="submit" variant="primary" busy={busy} disabled={(type !== 'remote' && !approver) || (!!approvers?.hr_followers?.length && !hr)}>{editing ? 'Lưu' : type === 'remote' ? 'Xác nhận' : 'Gửi đơn'}</Button></div>
       </form>
+      {reminder && !editing && (() => {
+        const nText = reminder.count == null ? '…' : num(reminder.count)
+        const overLate = reminder.kind === 'late' && reminder.count != null && reminder.count > 2
+        return <ConfirmDialog
+          portal={false}
+          tone="primary"
+          icon="calendar"
+          title={KINDS[reminder.kind].title}
+          confirmLabel="Tiếp tục"
+          message={reminder.kind === 'leave'
+            ? <>{'Bạn đã xin nghỉ '}<strong className="font-semibold text-ink">{nText} ngày</strong>{' trong tháng này. Bạn vẫn muốn tiếp tục?'}</>
+            : <>{'Bạn đã đi muộn '}<strong className={cx('font-semibold', overLate ? 'text-danger' : 'text-ink')}>{nText} buổi</strong>{' trong tháng này. Theo quy định chỉ được đi muộn tối đa 2 lần 1 tháng, bạn vẫn muốn tiếp tục?'}</>}
+          onConfirm={() => { reminderReq.current++; setReminder(null) }}
+          onCancel={() => { reminderReq.current++; setReminder(null); setForm(null); setEditing(null) }}
+        />
+      })()}
     </RewardDialog>}
 
     {granting && grants && <RewardDialog size="sm" title="Cho làm remote" busy={busy} onClose={() => setGranting(false)}>
       <div className="grid gap-4">
         <form className="grid grid-cols-[1fr_auto] items-end gap-3 max-sm:grid-cols-1" onSubmit={grant}>
-          <label className={cx(fieldLabel, 'col-span-full')}>Nhân sự<Select className={cx(input, 'cursor-pointer')} required disabled={busy} value={gPerson} onChange={e => setGPerson(e.target.value)}>{grants.people.map(p => <option key={p.code} value={p.code}>{p.name}</option>)}</Select></label>
+          <label className={cx(fieldLabel, 'col-span-full')}>Nhân sự<Combobox
+            aria-label="Nhân sự"
+            required
+            disabled={busy}
+            value={gPerson}
+            groups={[{
+              label: 'Nhân sự',
+              options: grants.people.map(p => ({ value: p.code, label: p.name, keywords: p.code })),
+            }]}
+            onValueChange={val => setGPerson(val)}
+          /></label>
           <div className="grid grid-cols-2 gap-3"><label className={fieldLabel}>Ngày<input type="date" className={input} required disabled={busy} min={today} value={gDate} onChange={e => setGDate(e.target.value)} /></label>
             <label className={fieldLabel}>Buổi<Select className={cx(input, 'cursor-pointer')} disabled={busy} value={gPart} onChange={e => setGPart(e.target.value as Part)}>{PARTS.map(([p, label]) => <option key={p} value={p}>{label}</option>)}</Select></label></div>
           <Button type="submit" variant="primary" busy={busy} disabled={!gPerson || !gDate}>Mở</Button>

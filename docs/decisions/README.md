@@ -291,3 +291,15 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0202 — Vai trò của quỹ, chỉ Sếp duyệt thay đổi quỹ, quỹ con không âm](0202-fund-roles-and-director-rights.md) — Accepted 24/12/2026 (thay một phần ADR-0169 và ADR-0186; số dư chỉ đổi bằng Chuyển hoặc Điều chỉnh có chứng từ).
 - [ADR-0203 — Mỗi loại mua trừ đúng một quỹ, người giữ quỹ đó chi](0203-fund-per-request-kind.md) — Accepted 24/12/2026 (thay một phần ADR-0206; thiết bị vẫn do HCNS mua).
 - [ADR-0204 — Quỹ thiếu tiền thì tự tạo Đề nghị tạm ứng](0204-auto-advance.md) — Accepted 24/12/2026 (gửi thẳng Sếp duyệt; đơn chờ chi chạy tiếp khi tiền về quỹ).
+- [ADR-0207 — Yêu cầu mua có người nhận, Team thụ hưởng và VAT](0207-request-recipient-beneficiary-vat.md) — Accepted 25/12/2026 (bắt buộc ở 4 loại mua; chỉ nhập VND; không đổi đường duyệt, hạn mức, quỹ).
+- [ADR-0208 — Bill lệch chờ Sếp duyệt, chặn dùng lại ảnh bill](0208-bill-mismatch-and-duplicate.md) — Accepted 25/12/2026 (thay một phần ADR-0205: luật số thực chi không vượt số duyệt).
+- [ADR-0209 — Duyệt thay khi người duyệt nghỉ hoặc đơn chờ quá 24 giờ](0209-request-stand-in-approver.md) — Accepted 25/12/2026 (Sếp duyệt thay Leader, CEO thay Sếp duyệt; không áp cho tạm ứng).
+- [ADR-0210 — Khoản chi định kỳ](0210-recurring-expenses.md) — Accepted 25/12/2026 (Nguyên liệu và Khoản khác; duyệt một lần, mỗi kỳ tự tạo yêu cầu ở bước chi).
+- [ADR-0211 — Tổng chi và danh sách chi trong tuần](0211-spending-reports.md) — Accepted 25/12/2026 (chỉ đọc; Sếp duyệt, CEO, Kế toán BackOffice; Excel; báo sáng thứ Hai).
+- [ADR-0212 — Ô chọn có tìm kiếm dùng chung (Combobox)](0212-searchable-combobox.md) — Accepted 25/12/2026 (ô chọn danh sách dài dùng `src/ui/combobox.tsx` trên `@base-ui/react`, gõ tại ô, tìm không dấu; bổ sung ADR-0193).
+- [ADR-0213 — Tải lại trang ở nguyên màn và bộ lọc](0213-keep-screen-after-reload.md) — Accepted 25/12/2026 (F5 giữ màn, bộ lọc của Task và Báo cáo; mở mới vẫn vào màn hình khi mở app; thay một phần ADR-0181).
+- [ADR-0214 — Hộp nhắc khi tạo đơn xin nghỉ và xin đi muộn](0214-leave-reminder.md) — Accepted 25/12/2026 (chỉ nhắc, không chặn gửi; số ngày nghỉ và số buổi đi muộn lấy từ Bảng công tháng hiện tại, mốc 2 lần khớp ADR-0171).
+- [ADR 20261225 — Tài khoản quản trị dùng được Tin nhắn](20261225-admin-dung-tin-nhan.md) — Accepted 25/12/2026.
+- [ADR 20261225 — Admin sửa giờ vào/ra ở Bảng công](20261225-admin-sua-gio-cong.md) — Accepted 25/12/2026.
+- [ADR 20261225 — Nhập Excel nhận bảng công của tháng đang chạy](20261225-nhap-excel-thang-dang-chay.md) — Accepted 25/12/2026.
+- [ADR-0215 — Báo cáo Ads / Test chỉ người được chọn mới đọc](0215-report-only-named-recipients.md) — Accepted 25/12/2026 (Leader luôn nhận, người cùng Team hết tự xem; màn viết 3 bước, dải 7 ngày, "Đã xem").

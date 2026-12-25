@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
+import { pickOption } from './helpers/dropdown'
 
 // ADR-0202 Quỹ tab with a mocked API: only Sếp duyệt (can_edit) changes funds, and a balance moves by Chuyển or Điều chỉnh.
 const shots = path.resolve(process.cwd(), '.impeccable/review')
@@ -57,12 +58,14 @@ test('Sếp duyệt: đủ nút, nhãn vai trò, chuyển tiền gửi đúng d�
   await expect(page.getByRole('button', { name: 'Thêm quỹ' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Chuyển tiền' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Chuyển tiền' }), from = dialog.getByLabel('Từ quỹ'), to = dialog.getByLabel('Sang quỹ')
-  await expect(from.locator('option')).toHaveText(['Chọn quỹ', 'Quỹ gốc · còn -1.200.000đ', 'Quỹ nguyên liệu · còn 350.000đ', 'Quỹ hành chính · còn 2.400.000đ', 'Quỹ trà sữa · còn 860.000đ'])  // not the paused one
+  const dialog = page.getByRole('dialog', { name: 'Chuyển tiền' }), from = dialog.getByRole('combobox', { name: /Từ quỹ/ }), to = dialog.getByRole('combobox', { name: /Sang quỹ/ })
+  await from.click()
+  await expect(page.getByRole('option')).toHaveText([/Quỹ gốc.*còn -1\.200\.000đ/, /Quỹ nguyên liệu.*còn 350\.000đ/, /Quỹ hành chính.*còn 2\.400\.000đ/, /Quỹ trà sữa.*còn 860\.000đ/])  // not the paused one
   const go = dialog.getByRole('button', { name: 'Chuyển', exact: true })
-  await from.selectOption('f3')
-  await expect(to.locator('option[value=f3]')).toHaveCount(0)
-  await to.selectOption('f2')
+  await page.getByRole('option', { name: /Quỹ hành chính.*còn 2\.400\.000đ/ }).click()
+  await to.click()
+  await expect(page.getByRole('option', { name: /Quỹ hành chính/ })).toHaveCount(0)
+  await page.getByRole('option', { name: /Quỹ nguyên liệu.*còn 350\.000đ/ }).click()
   await dialog.getByLabel('Số tiền').fill('500000')
   await expect(go).toBeDisabled()
   await dialog.getByLabel('Ghi chú').fill('Phân bổ tuần này')
@@ -85,7 +88,7 @@ test('Sếp duyệt: điều chỉnh giảm bớt bắt buộc lý do và chứn
   const { writes } = await open(page, { edit: true })
   await card(page, 'Quỹ nguyên liệu').getByRole('button', { name: 'Điều chỉnh' }).click()
   const dialog = page.getByRole('dialog', { name: 'Điều chỉnh · Quỹ nguyên liệu' }), save = dialog.getByRole('button', { name: 'Lưu điều chỉnh' }), file = dialog.locator('input[type=file]')
-  await dialog.getByLabel('Tăng hay giảm').selectOption('Giảm bớt')
+  await pickOption(page, dialog.getByRole('combobox', { name: 'Tăng hay giảm' }), 'Giảm bớt')
   await dialog.getByLabel('Số tiền').fill('50000')
   await dialog.getByLabel('Lý do').fill('Lệch đối soát')
   await expect(save).toBeDisabled()
@@ -109,14 +112,17 @@ test('Form quỹ: không còn ô số dư, có loại chi', async ({ page }) => 
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('Còn lại')).toHaveCount(0)
   await expect(dialog.getByText('Quỹ mới bắt đầu bằng 0.')).toBeVisible()
-  await expect(dialog.getByLabel('Dùng cho loại chi').locator('option')).toHaveText(['Không gắn', 'Quỹ gốc (thiết bị)', 'Nguyên liệu', 'Hành chính'])
+  const role = dialog.getByRole('combobox', { name: 'Dùng cho loại chi' })
+  await role.click()
+  await expect(page.getByRole('option')).toHaveText(['Không gắn', 'Quỹ gốc (thiết bị)', 'Nguyên liệu', 'Hành chính'])
+  await page.keyboard.press('Escape')
   await dialog.getByLabel('Người giữ quỹ').click()
   await dialog.getByRole('option', { name: /Người giữ quỹ/ }).click()
-  await dialog.getByLabel('Dùng cho loại chi').selectOption('admin')
+  await pickOption(page, role, 'Hành chính')
   await dialog.getByRole('button', { name: 'Thêm quỹ' }).click()
   await expect(page.getByText('Đã thêm quỹ')).toBeVisible()
   await card(page, 'Quỹ nguyên liệu').getByRole('button', { name: 'Sửa Quỹ nguyên liệu' }).click()
-  await expect(dialog.getByLabel('Dùng cho loại chi')).toHaveValue('material')
+  await expect(dialog.getByRole('combobox', { name: 'Dùng cho loại chi' })).toHaveText('Nguyên liệu')
   await expect(dialog.getByText('Còn lại')).toHaveCount(0)
   await expect(dialog.getByText('Quỹ mới bắt đầu bằng 0.')).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Lưu', exact: true }).click()

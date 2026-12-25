@@ -170,6 +170,19 @@ export interface OfficialRequest {
   signer: Signer | null
   /** ADR-0204: set on a tạm ứng the app made itself, to the purchase whose fund is short. */
   advance_for_id: string | null
+  /** ADR-0207, BUY_KINDS only: who receives the item, and the Team (or the whole company) it is for. Null on older requests. */
+  recipient_id: string | null
+  beneficiary_team_id: string | null
+  beneficiary_company: boolean
+  has_vat: boolean | null
+  /** ADR-0208: the payer paid another amount than the approved one. While pending, the request stays at hr_pay and Sếp duyệt decides. */
+  mismatch_pending: boolean
+  mismatch_reason: string | null
+  mismatch_by_id: string | null
+  /** Why Sếp duyệt sent the last differing amount back; until the payer sends again, pays, or returns the request to its creator. */
+  mismatch_return_note: string | null
+  /** ADR-0210: the khoản định kỳ this request started, or was made for. */
+  recurring_id: string | null
   // Optional preloaded relations (select_related / cached attributes).
   requester?: Employee
   requester_team?: { uuid: string; name: string } | null
@@ -182,6 +195,29 @@ export interface OfficialRequest {
   _adding?: boolean
   /** Annotated file count (views: n_files). */
   n_files?: number
+}
+
+/** ADR-0210: a purchase approved once, then made again every period (approval_domain_recurring). */
+export const REPEAT_PERIODS = ['month', 'year'] as const
+export type RepeatPeriod = (typeof REPEAT_PERIODS)[number]
+export const REPEATABLE_KINDS = ['buy_material', 'buy_other']
+export interface Recurring {
+  uuid: string
+  source_request_id: string
+  period: RepeatPeriod
+  /** The due date of the first request; its day of the month is kept where the month has it. */
+  anchor_date: string
+  next_due: string
+  stopped_by_id: string | null
+  stopped_at: string | null
+}
+
+/** The first due date after `due`: whole periods from the anchor, so 31/01 -> 28/02 -> 31/03. */
+export function next_period(anchor: string, due: string, period: RepeatPeriod): string {
+  const months = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1
+  const month = months(due) + (period === 'year' ? 12 : 1), year = Math.floor(month / 12), of_year = month % 12
+  const day = Math.min(Number(anchor.slice(8, 10)), new Date(Date.UTC(year, of_year + 1, 0)).getUTCDate())
+  return `${year}-${String(of_year + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
 /** Values of OfficialRequest.signer -> the step of the internal flow each one decides. */
@@ -244,6 +280,10 @@ export function OfficialRequest_key_at(r: Pick<OfficialRequest, 'kind'>, step: n
 export function OfficialRequest_step_label_at(r: Labelled, step: number): string {
   if (r.already_paid && OfficialRequest_key_at(r, step) === 'hr_pay') return pay_back_label(r.kind)
   return FLOWS[OfficialRequest_flow(r)][Math.min(step, OfficialRequest_last_step(r))][1]
+}
+/** What the request waits for now: its step, or Sếp duyệt when the paid amount differs (ADR-0208). */
+export function OfficialRequest_current_label(r: Labelled & Pick<OfficialRequest, 'current_step' | 'mismatch_pending'>): string {
+  return r.mismatch_pending ? 'Chờ Sếp duyệt xử bill lệch' : OfficialRequest_step_label_at(r, r.current_step)
 }
 export function OfficialRequest_current_key(r: Pick<OfficialRequest, 'kind' | 'current_step'>): string {
   return OfficialRequest_key_at(r, r.current_step)
@@ -379,6 +419,8 @@ export interface RequestFile {
   request_id: string
   uploaded_by_id: string
   is_bill?: boolean
+  /** Of the content of a bill; null on other files and on bills from before ADR-0208. */
+  bill_sha256?: string | null
 }
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 export const RequestFile_is_image = (f: Pick<RequestFile, 'content_type'>) => IMAGE_TYPES.has(f.content_type)

@@ -35,6 +35,7 @@ import { RequestsWorkspace } from './requests/RequestsWorkspace'
 import './crm/crm.css'
 import { CRMApp } from './crm/CRMApp'
 import type { Session } from './types'
+import { dropKept, readKept, writeKept } from './ui/kept'
 import { loadAvatarPhotos, refreshAvatarPhotos } from './ui/avatarPhotos'
 // ADR-0146: Ghi chú carries the Tiptap editor, so it loads only when opened.
 const DocsWorkspace = lazy(() => import('./docs/DocsWorkspace').then((m) => ({ default: m.DocsWorkspace })))
@@ -47,7 +48,19 @@ const ChatWorkspace = lazy(() => import('./chat/ChatWorkspace').then((m) => ({ d
 const NotesWorkspace = lazy(() => import('./notes/NotesWorkspace').then((m) => ({ default: m.NotesWorkspace })))
 const FeedbackWorkspace = lazy(() => import('./feedback/FeedbackWorkspace').then((m) => ({ default: m.FeedbackWorkspace })))
 const PayrollWorkspace = lazy(() => import('./payroll/PayrollWorkspace').then((m) => ({ default: m.PayrollWorkspace })))
+const MyGiftInbox = lazy(() => import('./rewards/GiftInbox').then((m) => ({ default: m.MyGiftInbox })))
 const MyPayslip = lazy(() => import('./payroll/MyPayslip').then((m) => ({ default: m.MyPayslip })))
+
+// 'tasks' and 'performance' are only names in links: openTab turns them into 'taskboard' and 'rewards'.
+const TABS = ['feed', 'people', 'leave', 'progress', 'profile', 'admin', 'settings', 'recruitment', 'documents', 'rewards', 'requests', 'calendar', 'taskboard', 'notes', 'reports', 'clock', 'clockreview', 'payroll', 'mypay', 'feedback', 'chat', 'wall'] as const
+type Tab = typeof TABS[number] | 'tasks' | 'performance'
+/** ADR-0213: the screen open before F5. A wall also needs whose it is; an unknown value is ignored. */
+function keptScreen(who: string): { tab: Tab; who: string; from: Tab } | null {
+  const old = readKept(who, 'screen') as { tab?: unknown; who?: unknown; from?: unknown } | undefined
+  const known = (value: unknown) => TABS.find(key => key === value)
+  const tab = known(old?.tab), wall = typeof old?.who === 'string' ? old.who : ''
+  return tab && (tab !== 'wall' || wall) ? { tab, who: wall, from: known(old?.from) ?? 'feed' } : null
+}
 
 function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }: { session: Session; theme: Theme; onThemeChange: (theme: Theme) => void; onLogout: () => void; onSwitchSession: (session: Session) => void }) {
   // User 04/12/2026: the winter effect is a per-browser choice beside the theme, on until switched off.
@@ -56,18 +69,26 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
   // User 16/12/2026: spring (falling cherry petals) is the other season; one at a time.
   const winter = effect === 'winter' ? <WinterEffect /> : effect === 'spring' ? <SpringEffect /> : null
   useEffect(() => { document.documentElement.dataset.effect = effect }, [effect])
-  const [tab, setTab] = useState<'feed' | 'tasks' | 'people' | 'leave' | 'progress' | 'profile' | 'admin' | 'settings' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests' | 'calendar' | 'taskboard' | 'notes' | 'reports' | 'clock' | 'clockreview' | 'payroll' | 'mypay' | 'feedback' | 'chat' | 'wall'>(() => { const view = new URLSearchParams(window.location.search).get('workspace'); if (session.profile_confirmed === false && !session.view_as) return 'profile'; return view === 'profile' || view === 'settings' || view === 'people' || view === 'calendar' || view === 'taskboard' || view === 'notes' || view === 'reports' || view === 'documents' || view === 'feedback' ? view : startScreenOf(session.start_screen) })
-  const push = usePush(session) // ADR-0184
   const isCRM = /^\/crm(?:\/|$)/.test(window.location.pathname)
+  const me = session.employee_uuid ?? ''
+  const [kept] = useState(() => isCRM ? null : keptScreen(me))
+  const [tab, setTab] = useState<Tab>(() => { const view = new URLSearchParams(window.location.search).get('workspace'); if (session.profile_confirmed === false && !session.view_as) return 'profile'; if (kept) return kept.tab; return view === 'profile' || view === 'settings' || view === 'people' || view === 'calendar' || view === 'taskboard' || view === 'notes' || view === 'reports' || view === 'documents' || view === 'feedback' ? view : startScreenOf(session.start_screen) })
+  const push = usePush(session) // ADR-0184
   const [switchingPersona, setSwitchingPersona] = useState(false)
   const [personaError, setPersonaError] = useState('')
   const [leaveTarget, setLeaveTarget] = useState<{uuid:string;revision:number}|null>(null)
   const [leaveNew, setLeaveNew] = useState<{ at: number; kind: 'leave' | 'late' }>({ at: 0, kind: 'leave' }) // "Xin nghỉ" / "Xin đến muộn" from Chấm công → open the form
   const [requestTarget, setRequestTarget] = useState<{uuid:string;revision:number}|null>(null)
   // ADR-0195: a person's wall, opened from a name anywhere; "Nhắn tin" there opens the private conversation.
-  const [wall, setWall] = useState<{ who: string; greet: string; at: number; from: typeof tab } | null>(null)
+  const [wall, setWall] = useState<{ who: string; greet: string; at: number; from: Tab; stars?: boolean } | null>(() => tab === 'wall' && kept ? { who: kept.who, greet: '', at: 0, from: kept.from } : null)
+  useEffect(() => {
+    if (isCRM) return
+    writeKept(me, 'screen', { tab, who: tab === 'wall' ? wall?.who : undefined, from: tab === 'wall' ? wall?.from : undefined })
+    return () => dropKept(me, 'screen')
+  }, [tab, wall, me, isCRM])
+  const [giftSignal, setGiftSignal] = useState('') // unread star gifts, told by the bell
   const [chatWith, setChatWith] = useState<{ code: string; at: number } | null>(null)
-  const openWall = (who: string, greet = '') => { setWall(was => ({ who, greet, at: Date.now(), from: tab === 'wall' ? was?.from ?? 'feed' : tab })); setTab('wall'); setNavOpen(false); window.scrollTo({ top: 0 }) }
+  const openWall = (who: string, greet = '', stars = false) => { setWall(was => ({ who, greet, stars, at: Date.now(), from: tab === 'wall' ? was?.from ?? 'feed' : tab })); setTab('wall'); setNavOpen(false); window.scrollTo({ top: 0 }) }
   const [feedbackTarget, setFeedbackTarget] = useState<{uuid:string;revision:number}|null>(null)
   const [docTarget, setDocTarget] = useState<{uuid:string;revision:number}|null>(null)
   const [reportTarget, setReportTarget] = useState<(ReportGoal&{revision:number})|null>(null)
@@ -200,7 +221,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
         {session.mock_identity && (session.debug_personas?.length ?? 0) > 0 && <label className="debug-role-switcher debug-role-switcher--dark"><span><i className="live-dot" />Vai trò</span><Select aria-label="Xem theo vai trò debug" className="h-7 min-w-[170px] text-[11px] font-bold" value={session.username ?? ''} disabled={switchingPersona} onChange={(event) => switchPersona(event.target.value)}>{session.debug_personas?.map((persona) => <option key={persona.username} value={persona.username}>{persona.label}</option>)}</Select></label>}
         <ViewAsControl session={session}/>
         <Toaster />
-        <GlobalNotifications key={session.employee_uuid} refreshKey={tab} onNavigate={(target,uuid) => {if(target==='wall'){if(uuid)openWall(uuid);else openTab('feed');return}openTab(target==='clock'&&clockReviewer?'clockreview':target);if(target==='leave'&&uuid)setLeaveTarget({uuid,revision:Date.now()});if(target==='requests'&&uuid)setRequestTarget({uuid,revision:Date.now()});if(target==='documents'&&uuid)setDocTarget({uuid,revision:Date.now()});if(target==='reports'&&uuid)setReportTarget({uuid,revision:Date.now()});if(target==='feedback'&&uuid)setFeedbackTarget({uuid,revision:Date.now()})}} />
+        <GlobalNotifications key={session.employee_uuid} refreshKey={tab} onGifts={setGiftSignal} onNavigate={(target,uuid) => {if(target==='wall'){if(uuid)openWall(uuid);else openTab('feed');return}openTab(target==='clock'&&clockReviewer?'clockreview':target);if(target==='leave'&&uuid)setLeaveTarget({uuid,revision:Date.now()});if(target==='requests'&&uuid)setRequestTarget({uuid,revision:Date.now()});if(target==='documents'&&uuid)setDocTarget({uuid,revision:Date.now()});if(target==='reports'&&uuid)setReportTarget({uuid,revision:Date.now()});if(target==='feedback'&&uuid)setFeedbackTarget({uuid,revision:Date.now()})}} />
         <SettingsMenu theme={theme} onThemeChange={onThemeChange} effect={effect} onEffectChange={changeEffect} />
       </div>
     </header>
@@ -213,10 +234,11 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
           <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => go(key)} className={`relative flex h-[60px] flex-col items-center justify-center gap-1 border-0 bg-transparent p-0 text-[11px] font-medium ${tab === key ? 'text-primary' : 'text-ink-3'}`}><AppIcon name={icon} size={22}/>{label}{key === 'chat' && unread > 0 && <span aria-hidden="true" title={`${unread} tin chưa đọc`} className="absolute top-1.5 left-[calc(50%+6px)] grid h-[18px] min-w-[18px] place-items-center rounded-full border-2 border-surface bg-danger px-1 text-[10px] font-semibold text-white tabular-nums">{unread > 99 ? '99+' : unread}</span>}</button>)}
         <button type="button" aria-label="Mở menu" aria-expanded={navOpen} aria-controls="erp-sidebar" onClick={() => setNavOpen(true)} className={`relative flex h-[60px] flex-col items-center justify-center gap-1 border-0 bg-transparent p-0 text-[11px] font-medium ${['feed', 'chat', 'clock', 'taskboard'].includes(tab) ? 'text-ink-3' : 'text-primary'}`}><AppIcon name="menu" size={22}/>Thêm{role.count > 0 && <span className="absolute top-2 left-[calc(50%+8px)] size-2 rounded-full bg-danger"/>}</button>
       </nav>}
+    {rewards && session.employee_uuid && !session.view_as && <Suspense fallback={null}><MyGiftInbox signal={giftSignal} onSeeAll={() => openWall(session.employee_uuid!, '', true)}/></Suspense>}
     <main className={`workspace dx-main dx-main--bar ${narrow ? 'dx-main--rail' : ''}`} inert={switchingPersona}>
       {personaError && <div className="alert alert--error persona-error">{personaError}</div>}
       {tab !== 'settings' && tab !== 'chat' && <PushPrompt push={push}/>}
-      {tab === 'wall' && wall ? <WallWorkspace key={`${wall.who}:${wall.at}`} session={session} onGiveStars={rewards ? () => openTab('rewards') : undefined} who={wall.who} greet={wall.greet} onOpenWall={openWall} onBack={() => openTab(wall.from === 'wall' ? 'feed' : wall.from)} onMessage={(code) => { setChatWith({ code, at: Date.now() }); openTab('chat') }} onEditProfile={() => openTab('profile')} /> : tab === 'chat' ? <ChatWorkspace session={session} openWith={chatWith} onOpenWall={openWall} /> : tab === 'feed' ? <FeedWorkspace session={session} onOpenWall={openWall} /> : tab === 'progress' ? <ProjectProgress /> : tab === 'calendar' ? <CalendarWorkspace session={session} onReport={(goal) => { openTab('reports'); setReportTarget({ ...goal, revision: Date.now() }) }} /> : tab === 'taskboard' ? <TaskBoardWorkspace session={session} /> : tab === 'reports' ? <Suspense fallback={null}><ReportDesk session={session} role={role} target={reportTarget} onSent={countDue} onBoard={() => openTab('taskboard')}/></Suspense> : tab === 'notes' ? <Suspense fallback={null}><NotesWorkspace session={session} /></Suspense> : tab === 'feedback' ? <Suspense fallback={null}><FeedbackWorkspace session={session} target={feedbackTarget} onTargetUsed={() => setFeedbackTarget(null)} /></Suspense> : tab === 'clock' ? <Suspense fallback={null}><ClockMine onLeave={kind => { openTab('leave'); setLeaveNew({ at: Date.now(), kind }) }} /></Suspense> : tab === 'mypay' ? <Suspense fallback={null}><MyPayslip /></Suspense> : tab === 'clockreview' ? <Suspense fallback={null}><ClockReview canReview={clockReviewer} /></Suspense> : tab === 'payroll' ? <Suspense fallback={null}><PayrollWorkspace /></Suspense> : tab === 'leave' ? <LeaveWorkspace session={session} target={leaveTarget} newAt={leaveNew.at} newKind={leaveNew.kind} /> : tab === 'profile' ? <ProfileWorkspace session={session} onStartScreen={(start_screen) => onSwitchSession({ ...session, start_screen })} onProfileUpdated={(employee) => onSwitchSession({ ...session, display_name: employee.display_name, profile_confirmed: session.profile_confirmed || !!employee.profile_confirmed_at })} /> : tab === 'settings' ? <SettingsWorkspace push={push} /> : tab === 'recruitment' ? <RecruitmentWorkspace session={session} /> : tab === 'documents' ? <Suspense fallback={null}><DocsWorkspace session={session} target={docTarget} /></Suspense> : tab === 'rewards' ? <RewardsWorkspace key={reviewTarget} session={session} reviewTarget={reviewTarget} /> : tab === 'requests' ? <RequestsWorkspace session={session} target={requestTarget} /> : tab === 'admin' ? <AdminWorkspace session={session} /> : <PeopleWorkspace session={session} onOpenWall={openWall} />}
+      {tab === 'wall' && wall ? <WallWorkspace key={`${wall.who}:${wall.at}`} session={session} onGiveStars={rewards ? () => openTab('rewards') : undefined} who={wall.who} greet={wall.greet} start={wall.stars ? 'stars' : ''} onOpenWall={openWall} onBack={() => openTab(wall.from === 'wall' ? 'feed' : wall.from)} onMessage={(code) => { setChatWith({ code, at: Date.now() }); openTab('chat') }} onEditProfile={() => openTab('profile')} /> : tab === 'chat' ? <ChatWorkspace session={session} openWith={chatWith} onOpenWall={openWall} /> : tab === 'feed' ? <FeedWorkspace session={session} onOpenWall={openWall} /> : tab === 'progress' ? <ProjectProgress /> : tab === 'calendar' ? <CalendarWorkspace session={session} onReport={(goal) => { openTab('reports'); setReportTarget({ ...goal, revision: Date.now() }) }} /> : tab === 'taskboard' ? <TaskBoardWorkspace session={session} /> : tab === 'reports' ? <Suspense fallback={null}><ReportDesk session={session} role={role} target={reportTarget} onSent={countDue} onBoard={() => openTab('taskboard')}/></Suspense> : tab === 'notes' ? <Suspense fallback={null}><NotesWorkspace session={session} /></Suspense> : tab === 'feedback' ? <Suspense fallback={null}><FeedbackWorkspace session={session} target={feedbackTarget} onTargetUsed={() => setFeedbackTarget(null)} /></Suspense> : tab === 'clock' ? <Suspense fallback={null}><ClockMine onLeave={kind => { openTab('leave'); setLeaveNew({ at: Date.now(), kind }) }} /></Suspense> : tab === 'mypay' ? <Suspense fallback={null}><MyPayslip /></Suspense> : tab === 'clockreview' ? <Suspense fallback={null}><ClockReview canReview={clockReviewer} /></Suspense> : tab === 'payroll' ? <Suspense fallback={null}><PayrollWorkspace /></Suspense> : tab === 'leave' ? <LeaveWorkspace session={session} target={leaveTarget} newAt={leaveNew.at} newKind={leaveNew.kind} /> : tab === 'profile' ? <ProfileWorkspace session={session} onStartScreen={(start_screen) => onSwitchSession({ ...session, start_screen })} onProfileUpdated={(employee) => onSwitchSession({ ...session, display_name: employee.display_name, profile_confirmed: session.profile_confirmed || !!employee.profile_confirmed_at })} /> : tab === 'settings' ? <SettingsWorkspace push={push} /> : tab === 'recruitment' ? <RecruitmentWorkspace session={session} /> : tab === 'documents' ? <Suspense fallback={null}><DocsWorkspace session={session} target={docTarget} /></Suspense> : tab === 'rewards' ? <RewardsWorkspace key={reviewTarget} session={session} reviewTarget={reviewTarget} /> : tab === 'requests' ? <RequestsWorkspace session={session} target={requestTarget} /> : tab === 'admin' ? <AdminWorkspace session={session} /> : <PeopleWorkspace session={session} onOpenWall={openWall} />}
     </main>
   </div>
 }

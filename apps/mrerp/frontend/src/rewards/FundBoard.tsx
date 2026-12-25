@@ -1,9 +1,10 @@
 // User 19/12/2026: "Quỹ" tab of Đánh giá & Đổi thưởng. HR, the Leader and the accountants of BackOffice, plus the CEO,
 // see every fund and a keeper sees theirs. ADR-0202: only Sếp duyệt changes them (can_edit from the server).
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { request } from '../api'
 import { AppIcon } from '../components/AppIcon'
 import { useConfirm } from '../taskboard/shared'
+import { Combobox } from '../ui/combobox'
 import { Badge, Button, EmptyState, Notice, Segmented, Select, Skeleton, surface, toast } from '../ui/kit'
 import { cx, field } from '../ui/tw'
 import { FundLedger } from './FundLedger'
@@ -41,35 +42,33 @@ export const FUND_PHOTOS: { id: string; label: string; name: string; note: strin
 ]
 const photoOf = (f: Pick<Fund, 'photo' | 'photo_url'>) => f.photo_url ?? `/gifts/${f.photo || 'milk-tea'}.webp`
 const Photo = ({ src }: { src: string }) => <span className="block aspect-[16/10] w-full overflow-hidden bg-surface-2"><img className="block size-full object-cover" src={src} alt="" decoding="async" width={640} height={400}/></span>
-const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
 const stamp = (iso: string) => new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })
 const message = (e: unknown, fallback: string) => e instanceof Error ? e.message : fallback
 
 const choice = cx(field.select, 'w-full')
 
-/** Type to filter, arrows and Enter to choose. Leaving without choosing puts the chosen name back. */
 function KeeperField({ people, value, onChange }: { people: Keeper[]; value: Keeper | null; onChange: (next: Keeper) => void }) {
-  const [query, setQuery] = useState<string | null>(null), [at, setAt] = useState(0), list = useRef<HTMLUListElement>(null), id = useId()
-  const shown = query !== null
-  const found = useMemo(() => { const q = fold((query ?? '').trim()); return people.filter(p => !q || fold(`${p.display_name} ${p.employee_code} ${p.team_name ?? ''}`).includes(q)) }, [people, query])
-  useEffect(() => { list.current?.children[at]?.scrollIntoView({ block: 'nearest' }) }, [at, shown])
-  const choose = (p: Keeper) => { onChange(p); setQuery(null) }
-  return <div className={cx(field.label, 'relative content-start')}><label htmlFor={id}>Người giữ quỹ<Must/></label>
-    <input id={id} className={cx(field.input, 'pr-8')} role="combobox" aria-expanded={shown} aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={shown && found[at] ? `${id}-${at}` : undefined} autoComplete="off" required
-      placeholder="Tìm tên hoặc mã nhân sự" value={query ?? value?.display_name ?? ''}
-      onFocus={e => e.target.select()} onClick={() => { if (!shown) { setQuery(''); setAt(0) } }} onChange={e => { setQuery(e.target.value); setAt(0) }} onBlur={() => setQuery(null)}
-      onKeyDown={e => {
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!shown) { setQuery(''); setAt(0) } else setAt(k => Math.max(0, Math.min(found.length - 1, k + (e.key === 'ArrowDown' ? 1 : -1)))) }
-        else if (e.key === 'Enter' && shown) { e.preventDefault(); if (found[at]) choose(found[at]) }
-        else if (e.key === 'Escape' && shown) { e.preventDefault(); e.stopPropagation(); setQuery(null) }
-      }}/>
-    <span className="pointer-events-none absolute right-2.5 bottom-2.5 text-ink-3"><AppIcon name="selector" size={14}/></span>
-    {shown && <ul ref={list} id={`${id}-list`} role="listbox" aria-label="Nhân sự" className="absolute inset-x-0 top-full z-[3] m-0 mt-1 max-h-52 list-none overflow-auto rounded-ctl border border-line bg-surface p-1 shadow-pop">
-      {found.map((p, k) => <li key={p.uuid} id={`${id}-${k}`} role="option" aria-selected={k === at} onMouseDown={e => { e.preventDefault(); choose(p) }} onMouseMove={() => setAt(k)}
-        className={cx('flex cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-2', k === at && 'bg-surface-2')}><span className="min-w-0 truncate text-sm font-normal text-ink">{p.display_name}</span><small className="shrink-0 text-xs font-normal text-ink-3">{[p.employee_code, p.team_name].filter(Boolean).join(' · ')}</small></li>)}
-      {!found.length && <li className="px-2.5 py-2 text-[13px] font-normal text-ink-3">Không tìm thấy người này.</li>}
-    </ul>}
-  </div>
+  return <label className={cx(field.label, 'content-start')}>
+    <span>Người giữ quỹ<Must/></span>
+    <Combobox
+      required
+      aria-label="Người giữ quỹ"
+      placeholder="Tìm tên hoặc mã nhân sự"
+      display={value?.display_name ?? ''}
+      className={cx(field.input, 'pr-8 pl-9')}
+      value={value?.uuid ?? ''}
+      groups={[{
+        label: 'Nhân sự',
+        options: people.map(p => ({
+          value: p.uuid,
+          label: p.display_name,
+          hint: [p.employee_code, p.team_name].filter(Boolean).join(' · ') || undefined,
+          keywords: `${p.employee_code} ${p.team_name ?? ''}`,
+        })),
+      }]}
+      onValueChange={id => { const next = people.find(p => p.uuid === id); if (next) onChange(next) }}
+    />
+  </label>
 }
 
 function FundForm({ fund, options, busy, error, onSave, onClose }: { fund: Fund | null; options: Options; busy: boolean; error: string; onSave: (body: FormData) => void; onClose: () => void }) {
@@ -121,7 +120,7 @@ function FundForm({ fund, options, busy, error, onSave, onClose }: { fund: Fund 
     <div className="grid grid-cols-6 gap-x-4 gap-y-4 max-md:grid-cols-2 max-sm:grid-cols-1 [&>*]:col-span-2 max-md:[&>*]:col-span-1">
       <label className={cx(field.label, 'col-span-3! max-md:col-span-1!')}><span>Tên quỹ<Must/></span><input className={field.input} data-dialog-focus required maxLength={120} value={name} onChange={e => setName(e.target.value)}/></label>
       <div className="col-span-3! max-md:col-span-1!"><KeeperField people={options.people} value={keeper} onChange={setKeeper}/></div>
-      <label className={field.label}>Dùng cho loại chi<select className={choice} value={role} onChange={e => setRole(e.target.value as Role)}>{ROLES.map(([k,, text]) => <option key={k} value={k}>{text}</option>)}</select></label>
+      <label className={field.label}>Dùng cho loại chi<Select wrapperClassName="w-full" className={choice} value={role} onChange={e => setRole(e.target.value as Role)}>{ROLES.map(([k,, text]) => <option key={k} value={k}>{text}</option>)}</Select></label>
       <Money label="Ngân sách mỗi kỳ" hint="Không đặt" value={budget} onChange={setBudget}/>
       <label className={field.label}>Kỳ cấp<Select wrapperClassName="w-full" className={choice} value={period} onChange={e => setPeriod(e.target.value as Period)}>{!period && <option value="">Chưa chọn</option>}{PERIODS.map(([k, text]) => <option key={k} value={k}>{text}</option>)}</Select></label>
       <label className={field.label}>Nguồn tiền<Select wrapperClassName="w-full" className={choice} value={source} onChange={e => setSource(e.target.value as Source)}>{!source && <option value="">Chưa chọn</option>}{SOURCES.map(([k, text]) => <option key={k} value={k}>{text}</option>)}</Select></label>

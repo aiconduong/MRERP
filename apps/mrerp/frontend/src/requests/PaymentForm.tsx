@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
 import type { ApprovalFormOptions, ApprovalLevel, ApprovalRequestDetail } from '../types'
+import { Combobox } from '../ui/combobox'
 import { Button, Notice, control, surface } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { FilePicker } from './FilePicker'
@@ -12,7 +13,6 @@ import { Field, pick, textarea } from './ui'
 
 type Errors = Partial<Record<'parent' | 'amount' | 'due_date' | 'level' | 'content' | 'files', string>>
 const input = cx(control, '[.err_&]:border-danger!')
-const select = cx(control, 'cursor-pointer')
 
 /** A numbered block of the form: step number, title, then fields. */
 function Block({ n, title, children, className }: { n: number; title: string; children: ReactNode; className?: string }) {
@@ -92,9 +92,19 @@ export function PaymentForm({ options, parent: startUuid, onCancel, onCreated }:
   const rowLine = (r: typeof payRows[number]) => <Line key={r.row} label={rowLabel[r.row] ?? r.label} className={cx(!r.skipped && !picked(r).length && 'err')}>
     {r.most > 1
       ? <MultiPick label={`Thêm ${rowLabel[r.row] ?? r.label}`} value={picked(r)} options={people} max={r.most} onChange={v => setHandlers({ ...handlers, [r.row]: v })}/>
-      : <select aria-label={rowLabel[r.row] ?? r.label} className={cx(select, '[.err_&]:border-danger!')} value={picked(r)[0] ?? ''} onChange={e => setHandlers({ ...handlers, [r.row]: e.target.value ? [e.target.value] : [] })}>
-          <option value="">{r.skipped ? '— Bỏ qua (bạn giữ vị trí này) —' : '— Chưa gán —'}</option>
-          {people.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}</select>}</Line>
+      : <Combobox
+          aria-label={rowLabel[r.row] ?? r.label}
+          wrapperClassName="w-full"
+          className="[.err_&]:border-danger!"
+          value={picked(r)[0] || 'none'}
+          display={picked(r)[0] ? undefined : ''}
+          placeholder={r.skipped ? '— Bỏ qua (bạn giữ vị trí này) —' : '— Chưa gán —'}
+          groups={[
+            { label: 'Lựa chọn', options: [{ value: 'none', label: r.skipped ? '— Bỏ qua (bạn giữ vị trí này) —' : '— Chưa gán —' }] },
+            { label: 'Nhân sự', options: people.map(p => ({ value: p.uuid, label: p.name, hint: p.code, keywords: p.code })) },
+          ]}
+          onValueChange={v => setHandlers({ ...handlers, [r.row]: v && v !== 'none' ? [v] : [] })}
+        />}</Line>
 
   return <form className={cx(surface, 'rq-form min-w-0 overflow-hidden')} onSubmit={submit} noValidate>
     <div className="flex flex-wrap items-center gap-3 border-b border-line bg-surface-2/60 px-6 py-3.5 max-sm:px-4">
@@ -104,8 +114,9 @@ export function PaymentForm({ options, parent: startUuid, onCancel, onCreated }:
     </div>
     <Block n={1} title="Số tiền">
       {options.payable.length > 0 && <Field label="Theo chủ trương" error={errors.parent}>
-        <select className={select} value={parent} onChange={e => chooseParent(e.target.value)}>
-          {options.payable.map(p => <option key={p.uuid} value={p.uuid}>{p.code} · {p.title} · {money(p.amount)}</option>)}</select></Field>}
+        <Combobox aria-label="Theo chủ trương" wrapperClassName="w-full" value={parent} placeholder="Chọn chủ trương…"
+          groups={[{ label: 'Chủ trương đã duyệt', options: options.payable.map(p => ({ value: p.uuid, label: `${p.code} · ${p.title}`, hint: money(p.amount), keywords: `${p.code} ${p.title}` })) }]}
+          onValueChange={v => v && chooseParent(v)}/></Field>}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Số tiền" hint={chosenParent ? 'không vượt số đã duyệt' : undefined} error={errors.amount}><input className={cx(input, 'tabular-nums')} inputMode="numeric" placeholder="0 ₫" value={amount}
           onChange={e => setAmount(e.target.value)} onBlur={() => amountValue && setAmount(amountValue.toLocaleString('vi-VN'))} /></Field>

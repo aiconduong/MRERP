@@ -4,15 +4,20 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { request } from '../api'
 import { cx } from '../ui/tw'
+import { Combobox } from '../ui/combobox'
 import { Button, Notice, SearchField, Select, Skeleton, control, toast } from '../ui/kit'
 
-import { MARKS, autoTotals, markLabel, sheetTotals, type SheetDay, type SheetRow, type TotalKey, type Totals } from './sheetTotals'
+import { MARKS, autoTotals, markForTimes, markLabel, readTime, sheetTotals, type SheetDay, type SheetRow, type Shift, type TotalKey, type Totals } from './sheetTotals'
 export { MARKS, autoTotals, sheetTotals, type SheetCell, type SheetDay, type SheetRow, type TotalKey, type Totals } from './sheetTotals'
 import { ExportDialog } from './SheetExport'
 export type SheetData = {
   month: string; today: string; standard: number; cutoff: string; days: SheetDay[]; rows: SheetRow[]
   teams: string[]; blocks: string[]; scope: 'all' | 'team' | 'self'; can_edit?: boolean
+  /** the Administrator only: may set the Vào / Ra of a day; `shift` lets the screen show the mark they give */
+  can_edit_times?: boolean; shift?: Shift
 }
+/** Vào / Ra to set; null = back to what the clock recorded */
+export type TimeEdit = { in: string; out: string } | null
 
 const parseNum = (s: string) => { const v = Number(s.trim().replace(',', '.')); return s.trim() === '' ? null : Number.isFinite(v) && v >= 0 && v <= 31 ? Math.round(v * 2) / 2 : NaN }
 
@@ -36,7 +41,8 @@ export function AttendanceSheet({ data, canEdit, onEdit, onEditTotal, title, ful
   data: SheetData; canEdit: boolean; title?: string
   /** the whole month when `data` is one week of it (Kỳ xem), so "Xuất" can still give the month */
   full?: SheetData
-  onEdit?: (rowId: string, date: string, mark: string | null, note: string) => void
+  /** mark null = what ERP fills in; times only when the Administrator changed them */
+  onEdit?: (rowId: string, date: string, mark: string | null, note: string, times?: TimeEdit) => void
   /** value null = back to what ERP counts */
   onEditTotal?: (rowId: string, key: TotalKey, value: number | null) => void
 }) {
@@ -59,9 +65,21 @@ export function AttendanceSheet({ data, canEdit, onEdit, onEditTotal, title, ful
         </div>
         {lead}
         {data.scope === 'all' && <>
-          {data.teams.length > 1 && <Select aria-label="Team" value={team} onChange={e => setTeam(e.target.value)} className="w-40">
-            <option value="">Tất cả Team</option>{data.teams.map(t => <option key={t}>{t}</option>)}
-          </Select>}
+          {data.teams.length > 1 && <Combobox
+            aria-label="Team"
+            placeholder="Tất cả Team"
+            display={team ? (team === 'all' ? 'Tất cả Team' : team) : ''}
+            wrapperClassName="w-40"
+            value={team || 'all'}
+            groups={[{
+              label: 'Team',
+              options: [
+                { value: 'all', label: 'Tất cả Team' },
+                ...data.teams.filter(t => t !== 'all').map(t => ({ value: t, label: t })),
+              ],
+            }]}
+            onValueChange={val => setTeam(val === 'all' || !val ? '' : val)}
+          />}
           <Select aria-label="Khối" value={block} onChange={e => setBlock(e.target.value)} className="w-36">
             <option value="">Tất cả khối</option>{data.blocks.map(b => <option key={b}>{b}</option>)}
           </Select>
@@ -159,17 +177,23 @@ export function AttendanceSheet({ data, canEdit, onEdit, onEditTotal, title, ful
         team={team || (new Set(rows.map(r => r.team)).size === 1 ? rows[0].team : '')} />}
       {tip && !open && <div role="tooltip" className="pointer-events-none fixed z-50 max-w-64 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[12.5px] text-ink shadow-pop"
         style={{ left: Math.min(tip.x, window.innerWidth - 270), top: tip.y + 4 }}>{tip.note}</div>}
-      {open && <CellEditor key={open.row.id + open.day.date} {...open} canEdit={canEdit} onClose={() => { setOpen(null); setTip(null) }}
-        onSave={(mark, note) => { onEdit?.(open.row.id, open.day.date, mark, note); setOpen(null) }} />}
+      {open && <CellEditor key={open.row.id + open.day.date} {...open} canEdit={canEdit} shift={data.can_edit_times && open.day.date <= data.today ? data.shift : undefined} onClose={() => { setOpen(null); setTip(null) }}
+        onSave={(mark, note, times) => { onEdit?.(open.row.id, open.day.date, mark, note, times); setOpen(null) }} />}
     </div>
   )
 }
 
-function CellEditor({ row, day, x, y, canEdit, onClose, onSave }: {
-  row: SheetRow; day: SheetDay; x: number; y: number; canEdit: boolean; onClose: () => void; onSave: (mark: string | null, note: string) => void
+function CellEditor({ row, day, x, y, canEdit, shift, onClose, onSave }: {
+  row: SheetRow; day: SheetDay; x: number; y: number; canEdit: boolean; shift?: Shift; onClose: () => void; onSave: (mark: string | null, note: string, times?: TimeEdit) => void
 }) {
   const c = row.cells[day.date]
-  const [mark, setMark] = useState(c?.mark ?? ''), [note, setNote] = useState(c?.note ?? '')
+  const [picked, setMark] = useState<string | null>(null), [note, setNote] = useState(c?.note ?? '')
+  // The Administrator sets Vào / Ra here; the mark follows the new times until one is picked by hand.
+  const [tin, setTin] = useState(c?.check_in ?? ''), [tout, setTout] = useState(c?.check_out ?? '')
+  const a = readTime(tin), b = readTime(tout), wrong = a === null || b === null ? 'Giờ chưa đúng, ví dụ 08:00' : a && b && a >= b ? 'Giờ ra phải sau giờ vào' : ''
+  const retimed = !!shift && (a !== (c?.check_in ?? '') || b !== (c?.check_out ?? ''))
+  const mark = picked ?? (retimed && !wrong ? markForTimes(a!, b!, row.status, shift!) : c?.mark ?? '')
+  const machine = c?.punched ? c.punched : retimed ? { in: c?.check_in ?? null, out: c?.check_out ?? null } : null
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) onClose() }
@@ -183,7 +207,8 @@ function CellEditor({ row, day, x, y, canEdit, onClose, onSave }: {
   useLayoutEffect(() => {
     const place = () => setTop(Math.max(8, Math.min(y + 4, window.innerHeight - 8 - (box.current?.offsetHeight ?? 0))))
     place(); window.addEventListener('resize', place)
-    return () => window.removeEventListener('resize', place)
+    const grown = new ResizeObserver(place); if (box.current) grown.observe(box.current) // it gets taller once the times change
+    return () => { window.removeEventListener('resize', place); grown.disconnect() }
   }, [y])
   return (
     <div ref={box} role="dialog" aria-label={`Ngày ${day.date.slice(8)}/${day.date.slice(5, 7)} của ${row.name}`}
@@ -193,30 +218,39 @@ function CellEditor({ row, day, x, y, canEdit, onClose, onSave }: {
         <span className="shrink-0 text-xs text-ink-3">{WD[day.weekday]}, {day.date.slice(8)}/{day.date.slice(5, 7)}</span>
       </div>
       <div className="mt-2 grid grid-cols-2 gap-2 rounded-xl bg-surface-2 px-3 py-2 text-center text-xs text-ink-3">
-        <div>Vào<b className="block text-sm text-ink tabular-nums">{c?.check_in ?? '--:--'}</b></div>
-        <div>Ra<b className="block text-sm text-ink tabular-nums">{c?.check_out ?? '--:--'}</b></div>
+        {shift ? ([['Vào', tin, setTin, machine?.in], ['Ra', tout, setTout, machine?.out]] as const).map(([name, value, set, was]) => <label key={name}>{name}
+            <input inputMode="numeric" autoComplete="off" placeholder="--:--" maxLength={5} aria-label={`Giờ ${name.toLowerCase()}`} aria-invalid={readTime(value) === null || undefined} value={value} onFocus={e => e.target.select()}
+              onChange={e => set(e.target.value)} onBlur={() => { const t = readTime(value); if (t !== null) set(t) }}
+              className={cx(control, 'mt-1 h-9 text-center text-sm font-semibold tabular-nums')} />
+            {machine && <span className="mt-1 block min-h-4 text-[11px] tabular-nums">{(was ?? '') === (readTime(value) ?? value) ? '' : was ? <>Máy <s>{was}</s></> : 'Máy không có'}</span>}
+          </label>)
+          : <><div>Vào<b className="block text-sm text-ink tabular-nums">{c?.check_in ?? '--:--'}</b></div>
+            <div>Ra<b className="block text-sm text-ink tabular-nums">{c?.check_out ?? '--:--'}</b></div></>}
+        {shift && wrong && <p role="alert" className="col-span-2 m-0 text-danger">{wrong}</p>}
+        {shift && c?.punched && <button type="button" onClick={() => onSave(null, '', null)} className="col-span-2 cursor-pointer border-0 bg-transparent p-0 text-xs font-medium text-primary hover:underline">Về giờ máy</button>}
       </div>
       {canEdit ? <>
         <div className="mt-3 grid grid-cols-4 gap-1.5">
           {[...choices, ['', { label: 'Để trống', tone: 'text-ink-3' }] as const].map(([k, m]) => (
             <button key={k || 'empty'} type="button" onClick={() => setMark(k)} title={m.label} aria-pressed={mark === k}
-              className={cx('h-9 cursor-pointer rounded-lg! border text-[13px] font-mono', m.tone, mark === k ? 'border-primary bg-primary/10' : 'border-line bg-surface hover:bg-surface-2')}>
+              className={cx('h-9 cursor-pointer rounded-lg! border p-0 text-center! text-[13px] font-mono', m.tone, mark === k ? 'border-primary bg-primary/10' : 'border-line bg-surface hover:bg-surface-2')}>
               {k || '—'}</button>
           ))}
         </div>
         <p className="m-0 mt-1.5 min-h-4 text-xs text-ink-2">{markLabel({ mark, credit: c?.credit }) ?? 'Để trống = nghỉ'}</p>
         <label className="mt-2 grid gap-1 text-xs font-medium text-ink">Lý do sửa<textarea className={cx(control, 'h-auto min-h-16 py-1.5 text-[13px]')} placeholder="VD: quên chấm ra, đã xác nhận" maxLength={300} value={note} onChange={e => setNote(e.target.value)} /></label>
         <div className="mt-3 flex justify-end gap-2">
-          {c?.edited && <Button size="sm" variant="ghost" className="mr-auto" onClick={() => onSave(null, '')}>Theo tự động</Button>}
+          {c?.edited && !c.punched && <Button size="sm" variant="ghost" className="mr-auto" onClick={() => onSave(null, '')}>Theo tự động</Button>}
           <Button size="sm" variant="ghost" onClick={onClose}>Huỷ</Button>
-          <Button size="sm" variant="primary" disabled={(mark === (c?.mark ?? '') && note === (c?.note ?? '')) || note.trim().length < 3} onClick={() => onSave(mark, note.trim())}>Lưu</Button>
+          <Button size="sm" variant="primary" disabled={!!(shift && wrong) || (!retimed && mark === (c?.mark ?? '') && note === (c?.note ?? '')) || note.trim().length < 3}
+            onClick={() => retimed ? onSave(picked, note.trim(), { in: a!, out: b! }) : onSave(mark, note.trim())}>Lưu</Button>
         </div>
       </> : <><p className="m-0 mt-2 text-sm text-ink-2">{markLabel({ mark, credit: c?.credit }) ?? 'Nghỉ'}</p>{c?.note && <p className="m-0 mt-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[12.5px] text-ink">{c.note}</p>}</>}
     </div>
   )
 }
 
-type LogItem = { id: number; at: string; by: string; person: string; code: string; kind: 'cell' | 'total'; date?: string | null; field?: string | null; from: string | number | null; to: string | number | null; auto?: number | null; note?: string }
+type LogItem = { id: number; at: string; by: string; person: string; code: string; kind: 'cell' | 'total' | 'time'; date?: string | null; field?: string | null; from: string | number | null; to: string | number | null; auto?: number | null; note?: string }
 const FIELD = Object.fromEntries(SUM) as Record<string, string>
 const show = (v: string | number | null | undefined, field?: string | null) => v == null || v === '' ? (field ? 'số ERP' : 'tự động') : typeof v === 'number' ? ((field === 'late' || field === 'early' || field === 'np') ? String(v) : num(v) === '–' ? '0' : num(v)) : v
 /** "Nhật ký" of the month sheet: who changed which day mark or total, from what to what. HR / CEO / admin only (server checks). */
@@ -268,10 +302,10 @@ export function AttendanceSheetPanel({ month, reload = 0, period, bar = {} }: { 
   const bare = (bar.lead || bar.tail) && <div className="flex flex-wrap items-end gap-2">{bar.lead}<span className="ml-auto" />{bar.tail}</div>
   if (error) return <div className="grid min-w-0 gap-3">{bare}<Notice>{error}</Notice></div>
   if (!data) return <div className="grid min-w-0 gap-3">{bare}<div className="grid gap-2" role="status" aria-label="Đang tải bảng công…">{[0, 1, 2, 3, 4].map(i => <Skeleton key={i} className="h-9 w-full" />)}</div></div>
-  return <AttendanceSheet {...bar} data={period ? periodSheet(data, period) : data} full={period ? data : undefined} title={period ? `Bảng công ${period.label}` : undefined} canEdit={!!data.can_edit} onEdit={async (employee, date, mark, note) => {
+  return <AttendanceSheet {...bar} data={period ? periodSheet(data, period) : data} full={period ? data : undefined} title={period ? `Bảng công ${period.label}` : undefined} canEdit={!!data.can_edit} onEdit={async (employee, date, mark, note, times) => {
     try {
-      await request('/api/v1/attendance-clock/sheet/cell/', { method: 'PUT', body: JSON.stringify({ employee, date, mark, note }) })
-      toast(mark === null ? 'Đã trả về tự động' : 'Đã lưu'); await load()
+      await request('/api/v1/attendance-clock/sheet/cell/', { method: 'PUT', body: JSON.stringify({ employee, date, mark, note, ...(times === undefined ? {} : { times }) }) })
+      toast(mark === null && !times ? 'Đã trả về tự động' : 'Đã lưu'); await load()
     } catch (e) { toast((e as Error).message, 'danger') }
   }} onEditTotal={period ? undefined : async (employee, field, value) => {
     try {
@@ -298,11 +332,11 @@ function LogList({ list }: { list: LogItem[] }) {
     <ol className="m-0 list-none p-0">{list.filter(i => dayKey(i.at) === d).map(i => {
       const time = <span className="w-10 shrink-0 text-[12px] tabular-nums text-ink-3">{i.at.slice(11, 16)}</span>
       const by = <span className="text-[11.5px] text-ink-3">{short(i.by)}</span>
-      const what = i.kind === 'cell' ? `${i.date?.slice(8)}/${i.date?.slice(5, 7)}` : FIELD[i.field ?? ''] ?? i.field
+      const what = i.kind === 'time' ? `Giờ ${i.date?.slice(8)}/${i.date?.slice(5, 7)}` : i.kind === 'cell' ? `${i.date?.slice(8)}/${i.date?.slice(5, 7)}` : FIELD[i.field ?? ''] ?? i.field
       return <li key={i.id} className="flex items-start gap-2 border-b border-line px-4 py-2" title={i.note || undefined}>{time}
         <div className="min-w-0 flex-1"><div className="truncate text-[13px] font-medium text-ink">{i.person}</div>
           <div className="flex items-center gap-1.5">{by}<span className="text-[11.5px] text-ink-3">· {what}</span></div></div>
-        <Chip from={show(i.from, i.field)} to={show(i.to, i.field)} /></li>
+        {i.kind === 'time' ? <Chip from={String(i.from ?? '')} to={String(i.to ?? 'giờ máy')} /> : <Chip from={show(i.from, i.field)} to={show(i.to, i.field)} />}</li>
     })}</ol>
   </section>)}</div>
 }

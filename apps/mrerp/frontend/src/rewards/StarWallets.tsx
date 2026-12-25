@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ClipboardEvent, FormEvent } from 'react'
+import { Combobox } from '../ui/combobox'
 import { cx, field } from '../ui/tw'
 import { Badge, Button, EmptyState } from '../ui/kit'
+import { GiftEffect } from './GiftEffect'
+import { GiftArt, giftOf, starGifts } from './star-gifts'
 
 // ADR-0159: one star wallet (opening stars, monthly stars, giving moves stars); ADR-0151 bills paid by the payment accountant.
 export type GiftRecord = { uuid: string; amount: number; message: string; month: string; created_at: string; sender: string; sender_name: string; recipient: string; recipient_name: string }
@@ -10,12 +13,11 @@ export type Wallet = {
   wallet?: OneWallet
   receive: { balance: number; held: number; vnd: number }
   give: { month: string; monthly: number; used: number; remaining: number }
-  max_per_gift: number
   vnd_per_star: number
   can_pay: boolean
   sees_payments: boolean; sees_funds?: boolean; manages_funds?: boolean
   sent: GiftRecord[]
-  received: GiftRecord[]
+  received: Omit<GiftRecord, 'sender' | 'sender_name'>[]
 }
 export type Redemption = {
   uuid: string; employee: string; employee_name: string; gift_title: string; cost: number; status: string; status_label: string; note: string; created_at: string
@@ -23,10 +25,10 @@ export type Redemption = {
   bank_name?: string; bank_account?: string; beneficiary?: string; bill_amount_vnd?: number | null; has_bill?: boolean; bill_name?: string; has_qr?: boolean; qr_name?: string
 }
 export type Person = { uuid: string; employee_code: string; display_name: string; team_name: string | null }
-export type StarSettings = { monthly_give: number; max_per_gift: number; vnd_per_star: number; opening_stars?: number }
+export type StarSettings = { monthly_give: number; vnd_per_star: number; opening_stars?: number }
 export type WalletRow = Person & { balance: number; given: number }
 
-export const emptyWallet: Wallet = { receive: { balance: 0, held: 0, vnd: 0 }, give: { month: '', monthly: 0, used: 0, remaining: 0 }, max_per_gift: 5, vnd_per_star: 1000, can_pay: false, sees_payments: false, sent: [], received: [] }
+export const emptyWallet: Wallet = { receive: { balance: 0, held: 0, vnd: 0 }, give: { month: '', monthly: 0, used: 0, remaining: 0 }, vnd_per_star: 1000, can_pay: false, sees_payments: false, sent: [], received: [] }
 export const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`
 /** The one wallet; older servers answer with the two-wallet names. */
 export const walletOf = (w: Wallet): OneWallet => w.wallet ?? { balance: w.receive.balance, held: w.receive.held, vnd: w.receive.vnd, monthly: w.give.monthly, opening: 0, next_on: '', given_this_month: w.give.used }
@@ -39,53 +41,66 @@ export const statusTone: Record<string, string> = { pending: 'probation', approv
 const Star = ({ size = 14 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
 
-/** "Tặng sao": pick a person, 1..max stars (never more than my balance), a short message. */
+/** "Tặng sao": pick a person, a gift or any number of stars (never more than my balance), a short message; the gift then plays. */
 export function GivePanel({ wallet, people, busy, onGive }: { wallet: Wallet; people: Person[]; busy: boolean; onGive: (to: Person, amount: number, message: string) => Promise<boolean> }) {
-  const [query, setQuery] = useState(''), [to, setTo] = useState<Person | null>(null), [amount, setAmount] = useState(1), [message, setMessage] = useState('')
+  const [to, setTo] = useState<Person | null>(null), [amount, setAmount] = useState('1'), [message, setMessage] = useState('')
+  const [sent, setSent] = useState<{ amount: number; name: string; note: string } | null>(null)
   const search = useRef<HTMLInputElement>(null)
   const mine = walletOf(wallet)
-  const top = Math.min(wallet.max_per_gift, mine.balance)
-  const found = useMemo(() => { const q = fold(query.trim()); return (q ? people.filter(p => fold(`${p.display_name} ${p.employee_code} ${p.team_name ?? ''}`).includes(q)) : people).slice(0, 8) }, [people, query])
-  useEffect(() => { if (amount > top) setAmount(Math.max(1, top)) }, [top, amount])
+  const top = mine.balance, stars = Number(amount) || 0
   return <section className="grid gap-4">
     <h3>Tặng sao</h3>
+    {sent && <GiftEffect amount={sent.amount} title={`Đã tặng ${giftOf(sent.amount).name} cho ${sent.name}`} note={sent.note} onDone={() => setSent(null)}/>}
     <div className="flex items-center justify-between gap-3 rounded-ctl border border-line bg-surface-2 px-3.5 py-2.5 text-[13px]">
       <span className="text-ink-2">Ví sao của bạn</span>
       <span className="font-semibold text-ink tabular-nums">còn {n(mine.balance)} sao</span>
     </div>
     {mine.balance < 1 ? <EmptyState icon="star" title="Ví đã hết sao" description={mine.next_on ? `Ngày ${dayMonth(mine.next_on)} được cộng ${n(mine.monthly)} sao.` : 'Sang tháng mới được cộng thêm sao.'}/> : <form className="grid gap-4" onSubmit={async (e: FormEvent) => {
-      e.preventDefault(); if (!to) return
-      if (await onGive(to, amount, message.trim())) { setTo(null); setQuery(''); setMessage(''); setAmount(1); requestAnimationFrame(() => search.current?.focus()) }
+      e.preventDefault(); if (!to || stars < 1 || stars > top) return
+      if (await onGive(to, stars, message.trim())) { setSent({ amount: stars, name: to.display_name, note: message.trim() }); setTo(null); setMessage(''); setAmount('1'); requestAnimationFrame(() => search.current?.focus()) }
     }}>
+      <label className={field.label}>
+        <span>Tặng cho</span>
+        <Combobox
+          ref={search}
+          dataDialogFocus
+          aria-label="Tìm người nhận"
+          placeholder="Tìm tên, mã nhân sự hoặc Team"
+          display={to?.display_name ?? ''}
+          className={cx(field.input, 'pr-8 pl-9')}
+          value={to?.uuid ?? ''}
+          groups={[{
+            label: 'Nhân sự',
+            options: people.map(p => ({
+              value: p.uuid,
+              label: p.display_name,
+              hint: p.team_name ?? p.employee_code,
+              keywords: `${p.employee_code} ${p.team_name ?? ''}`,
+            })),
+          }]}
+          onValueChange={id => setTo(people.find(p => p.uuid === id) ?? null)}
+        />
+      </label>
       <div className="grid gap-1.5">
-        <span className="text-[13px] font-medium text-ink">Tặng cho</span>
-        {to ? <div className="flex items-center justify-between gap-3 rounded-ctl border border-primary/40 bg-primary-transparent px-3 py-2">
-          <span className="grid"><b className="text-sm font-semibold text-ink">{to.display_name}</b><small className="text-xs text-ink-3">{to.employee_code}{to.team_name ? ` · ${to.team_name}` : ''}</small></span>
-          <Button size="xs" variant="ghost" onClick={() => { setTo(null); requestAnimationFrame(() => search.current?.focus()) }}>Đổi người</Button>
-        </div> : <>
-          <input ref={search} data-dialog-focus className={field.input} placeholder="Tìm tên, mã nhân sự hoặc Team" value={query} onChange={e => setQuery(e.target.value)} aria-label="Tìm người nhận"/>
-          <ul className="grid max-h-60 overflow-auto rounded-ctl border border-line" role="listbox" aria-label="Người nhận">
-            {found.map(p => <li key={p.uuid}><button type="button" role="option" aria-selected="false" className="flex w-full cursor-pointer items-center justify-between gap-3 border-b border-line px-3 py-2 text-left last:border-b-0 hover:bg-surface-2" onClick={() => setTo(p)}>
-              <span className="text-sm text-ink">{p.display_name}</span><small className="text-xs text-ink-3">{p.team_name ?? p.employee_code}</small></button></li>)}
-            {!found.length && <li className="px-3 py-3 text-[13px] text-ink-3">Không tìm thấy người này.</li>}
-          </ul>
-        </>}
-      </div>
-      <div className="grid gap-1.5">
-        <span className="text-[13px] font-medium text-ink">Số sao <small className="font-normal text-ink-3">(tối đa {wallet.max_per_gift} sao mỗi lần)</small></span>
-        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Số sao">
-          {Array.from({ length: wallet.max_per_gift }, (_, i) => i + 1).map(k => <button key={k} type="button" role="radio" aria-checked={amount === k} disabled={k > top}
-            className={cx('inline-flex h-10 min-w-12 cursor-pointer items-center justify-center gap-1 rounded-ctl! border px-3 text-sm font-semibold tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-40', amount === k ? 'border-warning bg-warning-transparent text-ink' : 'border-line bg-surface text-ink-2 hover:border-line-2')}
-            onClick={() => setAmount(k)}><span className="text-warning"><Star/></span>{k}</button>)}
+        <span className="text-[13px] font-medium text-ink">Chọn quà</span>
+        <div className="grid grid-cols-5 gap-2 max-sm:gap-1.5" role="radiogroup" aria-label="Chọn quà">
+          {starGifts.map(g => <button key={g.kind} type="button" role="radio" aria-checked={stars > 0 && giftOf(stars) === g} aria-label={`${g.name}, ${g.stars} sao`} disabled={g.stars > top}
+            className={cx('gift-pick grid cursor-pointer content-start justify-items-center gap-1 rounded-xl! border px-1 pt-3 pb-2.5 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-40', stars > 0 && giftOf(stars) === g ? 'border-warning bg-warning-transparent' : 'border-line bg-surface hover:border-line-2 hover:bg-surface-2')}
+            onClick={() => setAmount(String(g.stars))}><GiftArt kind={g.kind} size={52}/><span className="mt-1 text-[13px] leading-tight font-semibold text-ink max-sm:text-xs">{g.name}</span>
+            <span className="inline-flex items-center gap-1 text-[12.5px] text-ink-2 tabular-nums"><span className="flex text-warning"><Star size={12}/></span>{g.stars}</span></button>)}
         </div>
       </div>
+      <label className={field.label}>Số sao
+        <span className="flex items-center gap-3"><input className={cx(field.input, 'w-36! shrink-0 text-[15px] font-semibold tabular-nums')} inputMode="numeric" pattern="[0-9]+" maxLength={6} required value={amount} aria-invalid={stars > top || undefined} onFocus={e => e.target.select()} onChange={e => setAmount(e.target.value.replace(/\D/g, '').replace(/^0+/, ''))}/>
+          <span className={cx('text-[13px] font-normal tabular-nums', stars > top ? 'text-danger' : 'text-ink-3')} role={stars > top ? 'alert' : undefined}>{stars > top ? `Ví chỉ còn ${n(top)} sao` : stars > 0 ? `≈ ${vnd(stars * wallet.vnd_per_star)}` : ''}</span></span>
+      </label>
       <label className={field.label}>Lời nhắn<textarea className={cx(field.textarea, 'min-h-16')} maxLength={500} rows={2} placeholder="Cảm ơn vì…" value={message} onChange={e => setMessage(e.target.value)}/></label>
-      <div><Button type="submit" variant="primary" icon="star" busy={busy} disabled={busy || !to}>Tặng {amount} sao{to ? ` cho ${to.display_name}` : ''}</Button></div>
+      <div><Button type="submit" variant="primary" icon="star" busy={busy} disabled={busy || !to || stars < 1 || stars > top}>Tặng {stars > 0 ? `${giftOf(stars).name} · ${n(stars)} sao` : 'quà'}{to ? ` cho ${to.display_name}` : ''}</Button></div>
     </form>}
     {wallet.sent.length > 0 && <div className="grid gap-1.5">
       <h4 className="text-[13px] font-semibold text-ink-2">Đã tặng gần đây</h4>
       <ul className="overflow-hidden rounded-ctl border border-line">{wallet.sent.slice(0, 6).map(g => <li key={g.uuid} className="flex items-center justify-between gap-3 border-b border-line px-3 py-2 text-[13px] last:border-b-0">
-        <span className="min-w-0 truncate text-ink">{g.recipient_name}{g.message ? <span className="text-ink-3"> · {g.message}</span> : null}</span><span className="shrink-0 text-ink-3 tabular-nums">{g.amount} sao · {when(g.created_at)}</span></li>)}</ul>
+        <span className="flex min-w-0 items-center gap-2"><GiftArt kind={giftOf(g.amount).kind} size={26} className="shrink-0"/><span className="min-w-0 truncate text-ink">{g.recipient_name}{g.message ? <span className="text-ink-3"> · {g.message}</span> : null}</span></span><span className="shrink-0 text-ink-3 tabular-nums">{g.amount} sao · {when(g.created_at)}</span></li>)}</ul>
     </div>}
   </section>
 }
@@ -213,10 +228,9 @@ export function StarSettingsPanel({ settings, wallets, busy, onSave, onAdjust }:
   const num = (k: keyof StarSettings) => (e: { target: { value: string } }) => setForm({ ...form, [k]: Number(e.target.value) })
   return <section className="grid gap-5">
     <h3>Cài đặt sao</h3>
-    <form className="grid grid-cols-4 gap-3 rounded-card border border-line bg-surface-2 p-4 max-lg:grid-cols-2 max-sm:grid-cols-1" onSubmit={e => { e.preventDefault(); void onSave(form) }}>
+    <form className="grid grid-cols-3 gap-3 rounded-card border border-line bg-surface-2 p-4 max-lg:grid-cols-2 max-sm:grid-cols-1" onSubmit={e => { e.preventDefault(); void onSave(form) }}>
       <label className={field.label}>Sao mở ví<input className={cx(field.input, 'tabular-nums')} type="number" min={0} max={100000} required value={form.opening_stars ?? 100} onChange={num('opening_stars')}/><span className={field.hint}>Cộng một lần</span></label>
       <label className={field.label}>Cộng mỗi tháng<input className={cx(field.input, 'tabular-nums')} type="number" min={0} max={100000} required value={form.monthly_give} onChange={num('monthly_give')}/><span className={field.hint}>Ngày 1 hằng tháng</span></label>
-      <label className={field.label}>Tối đa mỗi lần tặng<input className={cx(field.input, 'tabular-nums')} type="number" min={1} max={100000} required value={form.max_per_gift} onChange={num('max_per_gift')}/></label>
       <label className={field.label}>1 sao bằng (đ)<input className={cx(field.input, 'tabular-nums')} type="number" min={1} max={100000000} required value={form.vnd_per_star} onChange={num('vnd_per_star')}/></label>
       <div className="col-span-full"><Button type="submit" variant="primary" disabled={busy}>Lưu cài đặt</Button></div>
     </form>

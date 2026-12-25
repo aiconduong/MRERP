@@ -53,15 +53,27 @@ describe('chat_domain', () => {
   })
   afterEach(() => rmSync(media, { recursive: true, force: true }))
 
-  it('only a working, linked, signed-in person gets in; the Administrator login and view-as do not', async () => {
+  it('only a working, linked, signed-in person gets in; view-as does not', async () => {
     t.client.logout()
     expect((await t.client.get(`${B}/conversations/`)).status).toBe(403)
-    for (const key of ['paused', 'left', 'nobody', 'admin']) { await as(key); expect((await t.client.get(`${B}/conversations/`)).status, key).toBe(403); expect((await t.client.get(`${B}/people/`)).status, key).toBe(403) }
+    for (const key of ['paused', 'left', 'nobody']) { await as(key); expect((await t.client.get(`${B}/conversations/`)).status, key).toBe(403); expect((await t.client.get(`${B}/people/`)).status, key).toBe(403) }
     await as('prob'); expect((await list()).map(c => c.kind).sort()).toEqual(['company', 'team'])
     await as('admin')
     expect((await t.client.post('/api/v1/auth/view-as/', { employee_uuid: emp.anna })).status).toBe(200)
     expect((await t.client.get('/api/v1/auth/session/')).json.employee_code).toBe('STF01')
     expect((await t.client.get(`${B}/conversations/`)).status).toBe(403)
+  })
+
+  it('the Administrator login chats as itself, and still reads only what it is in (ADR 20261225)', async () => {
+    await as('anna'); const secret = await open(['STF03']); await say(secret.id, 'Chuyện riêng')
+    expect((await t.client.get(`${B}/people/`)).json.map((p: any) => p.code)).toContain('MRE0')
+    await as('admin')
+    expect((await list()).map(c => c.kind)).toEqual(['company']) // no Team, so no Team group
+    expect((await t.client.get(`${B}/conversations/${secret.id}/messages/`)).status).toBe(404)
+    const c = await open(['STF01']); await say(c.id, 'Chào Anna')
+    await as('anna')
+    expect((await list()).find(x => x.id === c.id)).toMatchObject({ kind: 'direct', name: 'admin', unread: 1, peer: { code: 'MRE0', working: true } })
+    await say(c.id, 'Dạ em nghe'); await as('admin'); expect(await texts(c.id)).toEqual(['Chào Anna', 'Dạ em nghe'])
   })
 
   it('a private chat is read by its two people only: not by the CEO, not by a Team mate', async () => {
@@ -104,13 +116,13 @@ describe('chat_domain', () => {
   it('a group is made by anyone, needs a name, takes only working people', async () => {
     await as('anna')
     expect((await t.client.post(`${B}/conversations/`, { member_codes: ['STF02', 'STF03'], name: ' ' })).status).toBe(400)
-    for (const code of ['PAU01', 'TER01', 'MRE0', 'STF01', 'NOPE']) expect((await t.client.post(`${B}/conversations/`, { member_codes: ['STF02', code], name: 'Nhóm' })).status, code).toBe(400)
+    for (const code of ['PAU01', 'TER01', 'STF01', 'NOPE']) expect((await t.client.post(`${B}/conversations/`, { member_codes: ['STF02', code], name: 'Nhóm' })).status, code).toBe(400)
     expect((await t.client.post(`${B}/conversations/`, { member_codes: [] })).status).toBe(400)
     const g = await open(['STF02', 'STF03'], 'Dự án')
     expect(g).toMatchObject({ kind: 'group', name: 'Dự án', members_count: 3, peer: null })
     expect((await t.client.get(`${B}/conversations/${g.id}/members/`)).json).toEqual([
       { code: 'STF01', name: 'anna', title: '', role: 'owner', nick: '' }, { code: 'STF02', name: 'binh', title: '', role: 'member', nick: '' }, { code: 'STF03', name: 'chi', title: '', role: 'member', nick: '' }])
-    expect((await t.client.get(`${B}/people/`)).json.map((p: any) => p.code)).toEqual(['CEO01', 'PRB01', 'STF02', 'STF03'])
+    expect((await t.client.get(`${B}/people/`)).json.map((p: any) => p.code)).toEqual(['CEO01', 'MRE0', 'PRB01', 'STF02', 'STF03'])
     await as('prob'); await allAnswer(g.id, 404)
   })
 
@@ -386,7 +398,7 @@ describe('chat_domain', () => {
     const add = (codes: unknown) => t.client.post(`${B}/conversations/${g.id}/members/`, { member_codes: codes })
     const kick = (code: unknown) => t.client.post(`${B}/conversations/${g.id}/members/remove/`, { code })
     const codes = async () => ((await t.client.get(`${B}/conversations/${g.id}/members/`)).json as any[]).map(m => `${m.code}:${m.role}`)
-    for (const wrong of [[], 'STF03', [5], ['NOPE'], ['STF02'], ['PAU01'], ['TER01'], ['MRE0']]) expect((await add(wrong)).status, JSON.stringify(wrong)).toBe(400)
+    for (const wrong of [[], 'STF03', [5], ['NOPE'], ['STF02'], ['PAU01'], ['TER01']]) expect((await add(wrong)).status, JSON.stringify(wrong)).toBe(400)
     expect((await add(['STF03', 'PRB01', 'STF03'])).json.map((m: any) => m.code)).toEqual(['STF01', 'PRB01', 'STF02', 'STF03'])
     expect((await texts(g.id)).at(-1)).toBe('đã thêm prob, chi vào nhóm')
     await as('chi'); expect(await texts(g.id)).toEqual(['trước khi Chi vào', 'đã thêm prob, chi vào nhóm']) // a newcomer reads what came before
@@ -443,6 +455,46 @@ describe('chat_domain', () => {
     await t.client.post(`${B}/conversations/${g.id}/messages/${n.id}/forward/`, { to: [d.id] })
     expect((await t.client.get(`${B}/conversations/${d.id}/messages/`)).json.messages[0].mentions).toEqual([]); expect((await bell('chi')).slice(before).every(b => !b.title.includes('nhắc đến'))).toBe(true)
     expect((await t.client.post(`${B}/conversations/${g.id}/messages/${n.id}/recall/`)).json.mentions).toEqual([])
+  })
+
+  it('naming everyone with @Tất cả: every group, nobody who muted it, and the company group by anyone in it', async () => {
+    await make('hr', 'HR001', { groups: ['People HR'] })
+    const all = { mentions: ['*'] }, tagged = async (key: string) => (await bell(key)).filter(b => b.title.includes('đã nhắc')).map(b => b.title)
+    await as('anna'); const g = await open(['STF02', 'STF03', 'PRB01'], 'Nhóm tất cả')
+    await as('chi'); await t.client.post(`${B}/conversations/${g.id}/mute/`, { muted: true })
+    await as('prob'); await t.client.post(`${B}/conversations/${g.id}/mute/`, { muted: true })
+    await as('anna'); const m = await say(g.id, '@Tất cả họp lúc 14h, nhớ có @prob', { mentions: ['*', 'PRB01'] })
+    expect(m.mentions).toEqual([{ code: '*', name: 'Tất cả', me: false }, { code: 'PRB01', name: 'prob', me: false }])
+    expect(await bell('binh')).toMatchObject([{ title: 'anna đã nhắc cả nhóm · Nhóm tất cả', body: '@Tất cả họp lúc 14h, nhớ có @prob' }]) // one line, not two
+    expect(await bell('chi')).toEqual([]); expect(await tagged('prob')).toEqual(['anna đã nhắc đến bạn · Nhóm tất cả']) // named in person reaches a muted one
+    expect(await bell('anna')).toEqual([])
+    await say(g.id, '@Tất cả lần nữa', all); expect((await tagged('binh')).length).toBe(2) // each time counts
+    expect((await row(g.id)).mentioned).toBe(false)
+    await as('chi'); expect(await row(g.id)).toMatchObject({ mentioned: true, muted: true, can_tag_all: true })
+    expect((await t.client.get(`${B}/conversations/${g.id}/messages/`)).json.messages.at(-1).mentions).toEqual([{ code: '*', name: 'Tất cả', me: true }])
+    await t.client.post(`${B}/conversations/${g.id}/read/`); expect((await row(g.id)).mentioned).toBe(false)
+    // the words alone, or taken out of the text: an ordinary message
+    await as('anna'); expect((await say(g.id, '@Tất cả chỉ là chữ')).mentions).toEqual([]); expect((await say(g.id, 'đã bỏ', all)).mentions).toEqual([])
+    // recalled: no longer named; forwarded: the text goes, the call does not
+    const n = await say(g.id, '@Tất cả gấp', all), h = await open(['STF02', 'STF03'], 'Nhóm nhận'), before = (await tagged('binh')).length
+    await t.client.post(`${B}/conversations/${g.id}/messages/${n.id}/forward/`, { to: [h.id] })
+    expect((await t.client.get(`${B}/conversations/${h.id}/messages/`)).json.messages.at(-1).mentions).toEqual([]); expect((await tagged('binh')).length).toBe(before)
+    expect((await t.client.post(`${B}/conversations/${g.id}/messages/${n.id}/recall/`)).json.mentions).toEqual([])
+    // a private chat has nobody else to name; outsiders and people not working are kept out as always
+    const d = await open(['STF02']); expect(d.can_tag_all).toBe(false); const post = (id: string) => t.client.post(`${B}/conversations/${id}/messages/`, { text: '@Tất cả x', ...all })
+    expect((await post(d.id)).status).toBe(400)
+    await as('ceo'); expect((await post(g.id)).status).toBe(404); await as('paused'); expect((await post(g.id)).status).toBe(403)
+    // a Team group: anyone of the Team, and only the Team is told
+    await as('anna'); const own = (await list()).find(c => c.kind === 'team'), count = (await tagged('chi')).length
+    expect(own.can_tag_all).toBe(true); expect((await post(own.id)).status).toBe(200)
+    expect((await tagged('binh')).at(-1)).toBe('anna đã nhắc cả nhóm · Team A'); expect((await tagged('chi')).length).toBe(count)
+    // the company group: anyone in it (user 24/12/2026), staff included
+    const co = (await list()).find(c => c.kind === 'company'); expect(co.can_tag_all).toBe(true); expect((await post(co.id)).status).toBe(200)
+    expect((await tagged('chi')).at(-1)).toBe('anna đã nhắc cả nhóm · Toàn công ty')
+    expect((await t.client.post(`${B}/conversations/${co.id}/mute/`, { muted: false })).status).toBe(200)
+    for (const who of ['hr', 'ceo']) { await as(who); expect((await row(co.id)).can_tag_all).toBe(true); expect((await post(co.id)).status, who).toBe(200); expect((await tagged('chi')).at(-1)).toBe(`${who} đã nhắc cả nhóm · Toàn công ty`) }
+    expect((await tagged('admin')).length).toBe(3) // in the company group like anyone working (ADR 20261225)
+    expect(await tagged('paused')).toEqual([])
   })
 
   it('clear history: gone for me only, in every kind of conversation; new messages still come', async () => {
@@ -518,6 +570,12 @@ describe('chat_domain', () => {
     await as('chi'); expect((await shared('file')).items.length).toBe(1)
     expect(await shared('x')).toBe(400); expect(await shared('')).toBe(400)
     await as('ceo'); expect(await shared('media')).toBe(404); await as('paused'); expect(await shared('media')).toBe(403)
+  })
+
+  it('erp-chat-tag-all.sql can be run again', async () => {
+    const sql = (f: string) => readFileSync(fileURLToPath(new URL('../../../../schema/' + f, import.meta.url)), 'utf8')
+    const db = await pgliteDb([sql('erp.sql'), sql('erp-reference.sql'), sql('erp-chat.sql'), sql('erp-chat-tag-all.sql'), sql('erp-chat-tag-all.sql')])
+    expect((await db.query("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = 'chat_domain_message' AND column_name = 'tag_all'")).rows[0].n).toBe(1)
   })
 
   it('erp-chat-list.sql can be run again', async () => {

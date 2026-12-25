@@ -158,3 +158,35 @@ Hạn 8 giờ làm việc, nhắc mỗi 2 giờ và thông báo ở mục 5 áp 
 - Chưa có quỹ dùng được cho một loại thì không tạo được loại đó.
 - Đơn tới bước chi mà quỹ thiếu tiền thì app tự tạo Đề nghị tạm ứng đúng số thiếu, gửi thẳng Sếp duyệt. Sếp duyệt đồng ý thì tiền vào quỹ và người chi được báo để chi tiếp; từ chối thì đơn vẫn chờ và người chi xin lại được.
 - Đơn chờ bị trả về, huỷ hoặc xoá thì tạm ứng tự tạo đóng theo. Quỹ gốc được âm nên không cần tạm ứng.
+
+## Cập nhật ADR-0207 (25/12/2026): Người nhận, Team thụ hưởng và VAT
+
+- Bốn loại mua bắt buộc có người nhận món đồ (được là chính người tạo), Team thụ hưởng hoặc Toàn công ty, và có VAT hay không. Loại khác không có ba mục này.
+- Trả về rồi trình lại thì ba mục giữ nguyên. Chỉ nhập VND.
+
+## Cập nhật ADR-0208 (25/12/2026): Bill lệch và bill trùng
+
+- Số thực chi khác số duyệt, cao hơn hoặc thấp hơn, thì người chi ghi lý do và đơn chờ Sếp duyệt. Luật này thay luật "số thực chi không vượt số duyệt".
+- Sếp duyệt đồng ý thì quỹ bị trừ đúng số thực chi và đơn hoàn tất; trả lại thì người chi chi lại, đơn không về người tạo. Quỹ con thiếu tiền thì phải chuyển tiền vào quỹ rồi mới đồng ý được.
+- Trong lúc chờ thì không huỷ đơn, không xin tạm ứng, không chi lần hai. Sếp duyệt là người chi thì vẫn ghi lý do và hoàn tất luôn.
+- Một tệp bill đã dùng ở yêu cầu khác thì không dùng lại được, trừ khi yêu cầu kia đã huỷ hoặc không được duyệt. Chỉ bắt đúng cùng một tệp; ảnh chụp lại và bill cũ trước luật này không bắt được.
+
+## Cập nhật ADR-0209 (25/12/2026): Duyệt thay
+
+- Mọi người duyệt của một bước đều nghỉ cả ngày hôm nay (đơn nghỉ đã duyệt), hoặc đơn đã chờ ở bước đó quá 24 giờ (giờ đồng hồ, tính cả ngày nghỉ và cuối tuần), thì có người duyệt thay: Sếp duyệt thay Leader, CEO thay Sếp duyệt, kể cả khi xử bill lệch.
+- Người duyệt gốc vẫn quyết được, ai quyết trước thì xong. Người tạo không duyệt thay đơn của mình, người đã chi không duyệt thay bill lệch của mình.
+- Không áp cho Đề nghị tạm ứng và các bước khác.
+
+## Cập nhật ADR-0210 (25/12/2026): Khoản chi định kỳ
+
+- Nguyên liệu và Khoản khác chưa chi chọn được lặp lại hằng tháng hoặc hằng năm. Khoản chạy từ khi yêu cầu gốc đã chi xong.
+- 5 ngày trước hạn mỗi kỳ, app tạo yêu cầu của kỳ thẳng ở bước chi và báo người chi, người tạo. Số tiền theo số thực chi của kỳ gần nhất; giá khác thì theo luật bill lệch.
+- Người tạo, người đang giữ quỹ hoặc Sếp duyệt dừng được; dừng rồi không mở lại và không đụng yêu cầu đã tạo. Huỷ hoặc từ chối yêu cầu của một kỳ không dừng khoản.
+- Người tạo nghỉ việc thì khoản tự dừng, báo Sếp duyệt. Quỹ không dùng được thì vẫn tạo yêu cầu, báo Sếp duyệt.
+
+## Cập nhật ADR-0211 (25/12/2026): Tổng chi và Chi trong tuần
+
+- Chỉ Sếp duyệt, CEO và Kế toán BackOffice thấy hai màn này.
+- Tổng chi: chọn tháng, xem theo người tạo, loại hoặc Team thụ hưởng; có số đơn chi trước và số đơn bill lệch. Không tính tạm ứng.
+- Chi trong tuần: thứ Hai đến Chủ nhật theo ngày chi, mặc định tuần trước, tải được Excel.
+- Từ 08:00 thứ Hai app báo CEO và Kế toán BackOffice có danh sách tuần trước, một lần; tuần không chi gì thì không báo.

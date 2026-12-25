@@ -3,6 +3,7 @@ import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import type { CatalogRow, Employee, MatrixData, MatrixRole, RoleMember } from '../types'
+import { Combobox } from '../ui/combobox'
 import { Button, EmptyState, Notice, SearchField, Segmented, Skeleton } from '../ui/kit'
 import { cx } from '../ui/tw'
 import './matrix.css'
@@ -160,21 +161,19 @@ function Elsewhere() {
 
 export function MembersDrawer({ role, canEdit, ownId, onClose, onChanged }: { role: MatrixRole; canEdit: boolean; ownId: string; onClose: () => void; onChanged: () => Promise<void> }) {
   const [members, setMembers] = useState<RoleMember[] | null>(null)
-  const [search, setSearch] = useState('')
-  const [found, setFound] = useState<Employee[]>([])
+  const [employees, setEmployees] = useState<Employee[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
   const reload = useCallback(() => api.roleMembers(role.key).then(setMembers).catch(r => setError(r instanceof Error ? r.message : 'Không tải được.')), [role.key])
   useEffect(() => { void reload() }, [reload])
   useEffect(() => { const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }; document.addEventListener('keydown', onKey); return () => document.removeEventListener('keydown', onKey) }, [onClose])
   useEffect(() => {
-    if (!canEdit || search.trim().length < 2) { setFound([]); return }
-    const t = setTimeout(() => { api.allEmployees(search.trim()).then(rows => setFound(rows.filter(e => ['probation', 'official'].includes(e.employment_status ?? '')).slice(0, 8))).catch(() => setFound([])) }, 250)
-    return () => clearTimeout(t)
-  }, [search, canEdit])
+    if (!canEdit) return
+    api.allEmployees().then(rows => setEmployees(rows.filter(e => ['probation', 'official'].includes(e.employment_status ?? '')))).catch(() => setEmployees([]))
+  }, [canEdit])
   async function change(employee_uuid: string, on: boolean) {
     setBusy(employee_uuid); setError('')
-    try { await api.setRoleMember(role.key, { employee_uuid, on }); await reload(); await onChanged(); setSearch('') }
+    try { await api.setRoleMember(role.key, { employee_uuid, on }); await reload(); await onChanged() }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Không đổi được.') }
     finally { setBusy('') }
   }
@@ -187,12 +186,32 @@ export function MembersDrawer({ role, canEdit, ownId, onClose, onChanged }: { ro
         <Button variant="ghost" square icon="close" aria-label="Đóng" onClick={onClose}/>
       </header>
       {canEdit && <div className="grid gap-2 border-b border-line p-4">
-        <SearchField placeholder="Thêm người kiêm nhiệm…" aria-label="Tìm người để thêm" value={search} onChange={e => setSearch(e.target.value)}/>
-        {found.length > 0 && <ul className="grid gap-1">{found.map(e => <li key={e.uuid} className="flex items-center gap-2 rounded-ctl px-2 py-1.5 hover:bg-surface-2">
-          <span className="grid flex-1 leading-tight"><strong className="text-[13px] font-medium text-ink">{e.display_name}</strong><small className="text-xs text-ink-2">{e.employee_code} · {e.team_name || 'Chưa có Team'}</small></span>
-          {ids.has(e.uuid) ? <small className="text-xs text-ink-2">Đã có</small> : e.uuid === ownId ? <small className="text-xs text-ink-2">Không tự thêm</small>
-            : <Button size="xs" icon="plus" busy={busy === e.uuid} onClick={() => change(e.uuid, true)}>Thêm</Button>}
-        </li>)}</ul>}
+        <Combobox
+          multiple
+          aria-label="Thêm người kiêm nhiệm"
+          placeholder="Thêm người kiêm nhiệm…"
+          display=""
+          value={[]}
+          groups={[{
+            label: 'Nhân sự',
+            options: employees.map(e => {
+              const has = ids.has(e.uuid)
+              const isMe = e.uuid === ownId
+              return {
+                value: e.uuid,
+                label: e.display_name,
+                hint: has ? 'Đã có' : isMe ? 'Không tự thêm' : `${e.employee_code} · ${e.team_name || 'Chưa có Team'}`,
+                keywords: `${e.employee_code} ${e.team_name ?? ''}`,
+                disabled: has || isMe,
+              }
+            }),
+          }]}
+          onValueChange={picked => {
+            if (busy) return
+            const id = picked[0]
+            if (id) void change(id, true)
+          }}
+        />
       </div>}
       {error && <div className="p-4 pb-0"><Notice tone="danger" onClose={() => setError('')}>{error}</Notice></div>}
       <ul className="grid flex-1 content-start gap-0.5 overflow-auto p-3">

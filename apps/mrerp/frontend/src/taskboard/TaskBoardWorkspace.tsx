@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '../types'
 import { AppIcon } from '../components/AppIcon'
+import { Combobox } from '../ui/combobox'
+import { isText, oneOf, useKept } from '../ui/kept'
 import { Button, EmptyState, SearchField, Select, Spinner, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { errorText, tb, uploadAll } from './api'
@@ -38,10 +40,17 @@ const ICON_BUTTON = 'relative grid size-9 shrink-0 cursor-pointer place-items-ce
 /** An icon button with a small panel under it: closed by a click outside or Esc. */
 function Panel({ label, icon, on = false, className, children }: { label: string; icon: ReactNode; on?: boolean; className?: string; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
-    const outside = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    // The lists of Combobox and Select are drawn outside the panel but belong to it.
+    // While a Select is open the page takes no pointer, so a press on the panel arrives as one on <html>: its place decides.
+    const outside = (e: PointerEvent) => {
+      const target = e.target as Element, area = target === document.documentElement ? panel.current?.getBoundingClientRect() : undefined
+      if (box.current?.contains(target) || target.closest?.('[data-combobox-popup], [data-select-popup]')) return
+      if (area && e.clientX >= area.left && e.clientX <= area.right && e.clientY >= area.top && e.clientY <= area.bottom) return
+      setOpen(false)
+    }
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
     document.addEventListener('pointerdown', outside); document.addEventListener('keydown', esc)
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', esc) }
@@ -50,7 +59,7 @@ function Panel({ label, icon, on = false, className, children }: { label: string
     <button type="button" aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)} className={cx(ICON_BUTTON, open && 'bg-surface-2 text-ink')}>
       {icon}{on && <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-primary ring-2 ring-surface"/>}
     </button>
-    {open && <div role="group" aria-label={label} className={cx('absolute top-11 right-0 z-20 rounded-lg border border-line bg-surface p-3 shadow-card', className)}>{children(() => setOpen(false))}</div>}
+    {open && <div ref={panel} role="group" aria-label={label} className={cx('absolute top-11 right-0 z-20 rounded-lg border border-line bg-surface p-3 shadow-card', className)}>{children(() => setOpen(false))}</div>}
   </div>
 }
 const FilterIcon = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
@@ -63,20 +72,24 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
   const [groups, setGroups] = useState<TbGroup[]>([])
   const [people, setPeople] = useState<TbPerson[]>([])
   const [loading, setLoading] = useState(true)
-  const [layout, setLayout] = useState<Layout>(() => window.innerWidth >= 768 ? 'kanban' : 'list')
-  const [scope, setScope] = useState<Scope>('all')
-  const [groupId, setGroupId] = useState<string | null>(null)
+  // ADR-0213: F5 keeps the view and the filters (not the page number).
+  const [layout, setLayout] = useKept<Layout>(me, 'task.layout', () => window.innerWidth >= 768 ? 'kanban' : 'list', oneOf('kanban', 'list'))
+  const [scope, setScope] = useKept<Scope>(me, 'task.scope', () => 'all', oneOf('all', 'mine', 'given', 'review'))
+  const [groupId, setGroupId] = useKept<string | null>(me, 'task.group', () => null, isText)
   const [group, setGroup] = useState<TbGroup | null>(null)
-  const [typeFilter, setTypeFilter] = useState('')
-  const [status, setStatus] = useState('')
-  const [priority, setPriority] = useState('')
-  const [search, setSearch] = useState('')
-  const [due, setDue] = useState<Due>('')
-  const [worker, setWorker] = useState('')
-  const [creator, setCreator] = useState('')
-  const [sort, setSort] = useState('due')
+  const [typeFilter, setTypeFilter] = useKept(me, 'task.type', () => '', isText)
+  const [status, setStatus] = useKept(me, 'task.status', () => '', oneOf(...STATUSES.map((x) => x.key)))
+  const [priority, setPriority] = useKept(me, 'task.priority', () => '', oneOf(...PRIORITIES.map((x) => x.key)))
+  const [search, setSearch] = useKept(me, 'task.search', () => '', isText)
+  const [due, setDue] = useKept<Due>(me, 'task.due', () => '', oneOf(...DUES.map(([key]) => key)))
+  const [worker, setWorker] = useKept(me, 'task.worker', () => '', isText)
+  const [creator, setCreator] = useKept(me, 'task.creator', () => '', isText)
+  const [sort, setSort] = useKept(me, 'task.sort', () => 'due', oneOf('due', 'newest'))
   const [page, setPage] = useState(1)
-  const [perPage, setPerPage] = useState(20)
+  const [perPage, setPerPage] = useKept(me, 'task.perPage', () => 20, oneOf(10, 20, 50, 100))
+  const shownGroup = useRef(groupId)
+  // Values from before F5, until the data shows they still exist.
+  const restoredGroup = useRef(groupId), restored = useRef(true)
   const [creating, setCreating] = useState(false)
   const [newGroup, setNewGroup] = useState<'personal' | 'work' | null>(null)
   const [groupModal, setGroupModal] = useState<GroupModal>(null)
@@ -91,14 +104,20 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
   const loadGroup = useCallback(async (id: string) => {
     try {
       const [detail, list] = await Promise.all([tb.group(id), tb.groupTasks(id, {})])
-      setGroup(detail); setGroupTasks(list)
-    } catch (e) { fail(e, 'Không thể tải dữ liệu nhóm') }
+      setGroup(detail); setGroupTasks(list); restoredGroup.current = null
+    } catch (e) {
+      // The group kept from before F5 is gone or closed to this person: back to all tasks.
+      if (restoredGroup.current === id) { restoredGroup.current = null; if (shownGroup.current === id) setGroupId(null) } else fail(e, 'Không thể tải dữ liệu nhóm')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => { void loadTasks(); loadGroups(); tb.people().then(setPeople).catch(() => {}) }, [loadTasks, loadGroups])
   useEffect(() => {
-    setGroup(null); setGroupTasks([]); setTypeFilter('')
+    setGroup(null); setGroupTasks([])
+    if (shownGroup.current !== groupId) { shownGroup.current = groupId; setTypeFilter('') }
     if (groupId) void loadGroup(groupId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupId, loadGroup])
   // Notification link (?task=<uuid>) opens that task, also while the page is already open.
   useEffect(() => {
@@ -126,6 +145,14 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
   const paged = filtered.slice((page - 1) * perPage, page * perPage)
   const workers = [...new Map(source.flatMap((t) => (t.assignees ?? []).map((a) => [a.user_id, a.full_name] as const))).entries()]
   const creators = [...new Map(source.map((t) => [t.created_by, t.creator_name || t.creator_username || '—'])).entries()]
+  // Once after opening: a person or type kept from before F5 that no task has any more would leave an empty board.
+  useEffect(() => {
+    if (!restored.current || loading || (groupId && !group)) return
+    restored.current = false
+    if (worker && !workers.some(([id]) => id === worker)) setWorker('')
+    if (creator && !creators.some(([id]) => id === creator)) setCreator('')
+    if (typeFilter && !group?.types?.some((x) => x.id === typeFilter)) setTypeFilter('')
+  })
   const role = group?.my_role ?? null
   const canManage = admin || role === 'owner'
   const canApprove = admin || role === 'owner' || role === 'admin'
@@ -209,9 +236,55 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
         <h2 className="mr-auto min-w-0 truncate text-lg font-semibold text-ink max-md:hidden">{title}</h2>
         <SearchField aria-label="Tìm task" placeholder="Tìm" value={search} onChange={(e) => setSearch(e.target.value)} wrapperClassName="w-44 max-md:w-auto max-md:min-w-0 max-md:flex-1"/>
         <Panel label="Bộ lọc" icon={FilterIcon} on={extraFilter} className="grid w-60 gap-2 max-md:inset-x-4 max-md:top-[56px] max-md:w-auto">{(close) => <>
-          <div className="grid md:hidden"><Select aria-label="Nhóm" value={groupId ?? ''} onChange={(e) => { if (e.target.value === 'new') { close(); setNewGroup('work') } else if (e.target.value) setGroupId(e.target.value); else selectScope('all') }}><option value="">Nhóm</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}<option value="new">+ Tạo nhóm</option></Select></div>
-          <Select aria-label="Người làm" value={worker} onChange={(e) => setWorker(e.target.value)}><option value="">Người làm</option>{workers.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</Select>
-          <Select aria-label="Người tạo" value={creator} onChange={(e) => setCreator(e.target.value)}><option value="">Người tạo</option>{creators.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</Select>
+          <div className="grid md:hidden">
+            <Combobox
+              aria-label="Nhóm"
+              placeholder="Nhóm"
+              value={groupId ?? 'all'}
+              display={groupId ? (groups.find((g) => g.id === groupId)?.name ?? '') : ''}
+              groups={[{
+                label: 'Nhóm',
+                options: [
+                  { value: 'all', label: 'Tất cả' },
+                  ...groups.map((g) => ({ value: g.id, label: g.name })),
+                  { value: 'new', label: '+ Tạo nhóm' },
+                ],
+              }]}
+              onValueChange={(val) => {
+                if (val === 'new') { close(); setNewGroup('work') }
+                else if (val && val !== 'all') setGroupId(val)
+                else selectScope('all')
+              }}
+            />
+          </div>
+          <Combobox
+            aria-label="Người làm"
+            placeholder="Người làm"
+            value={worker || 'all'}
+            display={worker ? (workers.find(([id]) => id === worker)?.[1] ?? '') : ''}
+            groups={[{
+              label: 'Người làm',
+              options: [
+                { value: 'all', label: 'Tất cả' },
+                ...workers.map(([id, name]) => ({ value: id, label: name || '—' })),
+              ],
+            }]}
+            onValueChange={(val) => setWorker(val === 'all' ? '' : val)}
+          />
+          <Combobox
+            aria-label="Người tạo"
+            placeholder="Người tạo"
+            value={creator || 'all'}
+            display={creator ? (creators.find(([id]) => id === creator)?.[1] ?? '') : ''}
+            groups={[{
+              label: 'Người tạo',
+              options: [
+                { value: 'all', label: 'Tất cả' },
+                ...creators.map(([id, name]) => ({ value: id, label: name })),
+              ],
+            }]}
+            onValueChange={(val) => setCreator(val === 'all' ? '' : val)}
+          />
           <Select aria-label="Ưu tiên" value={priority} onChange={(e) => setPriority(e.target.value)}><option value="">Ưu tiên</option>{PRIORITIES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select>
           {layout === 'list' && <Select aria-label="Trạng thái" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Trạng thái</option>{STATUSES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select>}
           <Select aria-label="Sắp xếp" value={sort} onChange={(e) => setSort(e.target.value)}><option value="due">Hạn gần nhất trước</option><option value="newest">Mới tạo trước</option></Select>

@@ -197,3 +197,31 @@ Các dòng này trước đây nằm trong `AGENTS.md`, chuyển sang đây nguy
 **Cập nhật được duyệt 24/12/2026:** [ADR-0203](0203-fund-per-request-kind.md): mỗi loại mua trừ đúng một quỹ (nguyên liệu, hành chính, thiết bị là quỹ gốc; Khoản khác HCNS chọn; Sếp duyệt tự chọn) và người giữ quỹ đó chi, riêng thiết bị HCNS mua; tạm ứng lấy từ mọi quỹ đang dùng trừ quỹ nhận.
 
 **Cập nhật được duyệt 24/12/2026:** [ADR-0204](0204-auto-advance.md): đơn mua tới bước chi mà quỹ thiếu tiền thì app tự tạo Đề nghị tạm ứng đúng số thiếu, gửi thẳng Sếp duyệt (chỉ đồng ý hoặc từ chối hẳn); bị từ chối thì người chi xin lại được; quỹ gốc không bao giờ tạm ứng.
+
+## Bổ sung khi gộp (25/12/2026)
+
+Các quyết định ghi vào `AGENTS.md` trước khi quy tắc mới có hiệu lực.
+
+**Cập nhật được duyệt 25/12/2026:** [ADR-0207](0207-request-recipient-beneficiary-vat.md): yêu cầu mua bắt buộc có người nhận món đồ, Team thụ hưởng (hoặc Toàn công ty) và có VAT hay không; chỉ nhập VND; phân loại chi là 4 loại mua sẵn có.
+
+**Cập nhật được duyệt 25/12/2026:** [ADR-0208](0208-bill-mismatch-and-duplicate.md): số thực chi khác số duyệt (cao hoặc thấp hơn) thì người chi ghi lý do và chờ Sếp duyệt đồng ý hoặc trả lại người chi, đồng ý mới trừ quỹ; một tệp bill đã dùng ở yêu cầu khác thì bị chặn.
+
+**Cập nhật được duyệt 25/12/2026:** [ADR-0209](0209-request-stand-in-approver.md): người duyệt nghỉ cả ngày hoặc đơn chờ quá 24 giờ (tính cả ngày nghỉ, cuối tuần) thì Sếp duyệt duyệt thay bước Leader, CEO duyệt thay Sếp duyệt (kể cả bill lệch); không áp cho Đề nghị tạm ứng.
+
+**Cập nhật được duyệt 25/12/2026:** [ADR-0210](0210-recurring-expenses.md): Nguyên liệu và Khoản khác chưa chi chọn được Lặp lại hằng tháng / hằng năm; duyệt một lần, 5 ngày trước hạn mỗi kỳ app tạo yêu cầu thẳng ở bước chi theo số đã chi kỳ gần nhất; người tạo, người chi hoặc Sếp duyệt dừng được.
+
+**Cập nhật được duyệt 25/12/2026:** [ADR-0211](0211-spending-reports.md): Yêu cầu có Tổng chi theo tháng (theo người, loại, Team thụ hưởng) và Chi trong tuần có tải Excel, chỉ Sếp duyệt, CEO và Kế toán BackOffice xem; sáng thứ Hai app báo CEO và Kế toán có danh sách tuần trước.
+
+**Cập nhật được duyệt 25/12/2026:** [ADR-0212](0212-searchable-combobox.md): ô chọn danh sách dài (người, Team) dùng `src/ui/combobox.tsx` trên `@base-ui/react`, gõ tại ô và tìm không dấu qua `src/ui/search.ts`; bổ sung ADR-0193 (danh sách ngắn vẫn dùng `Dropdown`).
+
+**Cập nhật được duyệt 25/12/2026:** [ADR-0213](0213-keep-screen-after-reload.md): tải lại trang (F5) ở nguyên màn đang đứng, giữ tab và bộ lọc ở Quản lý Task và Báo cáo; mở mới vẫn vào "Màn hình khi mở app" (thay một phần ADR-0181).
+
+**Cập nhật được duyệt 25/12/2026:** [ADR-0214](0214-leave-reminder.md): khi tạo đơn mới loại Nghỉ hoặc Đến muộn, hiện hộp nhắc số ngày đã xin nghỉ (`leave + leave_pending`) và số buổi đi muộn (`late`, mốc 2 lần/tháng khớp ADR-0171) từ Bảng công tháng hiện tại; mỗi loại nhắc một lần mỗi phiên mở form, chỉ nhắc không chặn gửi.
+
+**Cập nhật được duyệt 25/12/2026:** [ADR 20261225](20261225-admin-dung-tin-nhan.md): tài khoản quản trị dùng được Tin nhắn như mọi người đang làm việc; vẫn không đọc tin của người khác, "xem với tư cách" vẫn bị chặn.
+
+**Cập nhật được duyệt 25/12/2026:** [ADR 20261225](20261225-admin-sua-gio-cong.md): chỉ tài khoản Admin sửa được giờ vào/ra của một ngày ở Bảng công (có lý do, có Nhật ký, "Về giờ máy" trả lại); HCNS và CEO vẫn chỉ đổi ký hiệu.
+
+**Cập nhật được duyệt 25/12/2026:** [ADR 20261225](20261225-nhap-excel-thang-dang-chay.md): Nhập Excel nhận bảng công HR khi tháng chưa hết (ô "Chấm đến"); ngày từ Excel tính công, muộn, sớm theo ký hiệu HR.
+
+**Cập nhật được duyệt 25/12/2026:** [ADR-0215](0215-report-only-named-recipients.md): Báo cáo Ads / Test chỉ Leader và người được chọn ở "Gửi cho" đọc (người cùng Team hết tự xem); màn viết mới: câu tình trạng, dải 7 ngày, form 3 bước, khối "Gửi cho bạn", người nhận hiện đã xem hay chưa.
