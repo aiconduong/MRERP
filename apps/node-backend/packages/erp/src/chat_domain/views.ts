@@ -1,6 +1,7 @@
 // ADR-0194: Tin nhắn. One "conversation" for a private chat (direct) and for groups; the same tables and endpoints.
 // Who may read is decided here on every call: a member row for direct / group, the person's current Teams for a Team
 // group, a working employment for the company group. Nobody else (CEO and Admin included) reads a conversation.
+// ADR-0214: the Administrator login chats as its own profile like anyone else; it still reads only what it is in.
 import { randomUUID } from 'node:crypto'
 import { copyFile, mkdir } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
@@ -9,7 +10,7 @@ import { FileNotFoundError, MAX_FILE_SIZE, type StoredFile, delete_stored_file, 
 import { settings } from '../config/settings.js'
 import { Kind } from '../dashboard_domain/models.js'
 import { real_user } from '../identity_domain/view_as.js'
-import { get_actor_employee, not_admin_sql } from '../people_domain/access.js'
+import { get_actor_employee } from '../people_domain/access.js'
 
 export const PREFIX = '/api/v1/chat/'
 export const PAGE = 50
@@ -42,8 +43,8 @@ const gone = () => notFound('Không tìm thấy cuộc trò chuyện.')
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const WORKING = "e.employment_status IN ('probation', 'official')"
 const NAME = "COALESCE(NULLIF(e.display_name, ''), e.employee_code)"
-/** People who can be written to: working, and not the Administrator login. */
-const REACHABLE = `${WORKING} AND ${not_admin_sql('e')}`
+/** People who can be written to: anyone working (the Administrator login too, ADR-0214). */
+const REACHABLE = WORKING
 const MY_TEAMS = `SELECT t.uuid FROM people_domain_team t WHERE t.is_active AND t.uuid IN (
   SELECT team_id FROM people_domain_employee WHERE uuid = $1 UNION SELECT team_id FROM people_domain_extrateam WHERE employee_id = $1
   UNION SELECT team_id FROM people_domain_teamleadership WHERE leader_id = $1)`
@@ -59,7 +60,6 @@ async function actorOf(ctx: Ctx) {
   const real = real_user(ctx)
   // Reading someone's messages through "xem với tư cách" would be reading them as Admin.
   if (real !== ctx.user && real.id !== ctx.user.id) throw permissionDenied('Không mở Tin nhắn khi đang xem với tư cách người khác.')
-  if ((ctx.user as any).is_superuser) throw permissionDenied('Tài khoản quản trị không dùng Tin nhắn.')
   return me
 }
 

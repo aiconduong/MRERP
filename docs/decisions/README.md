@@ -295,3 +295,4 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0210 — Khoản chi định kỳ](0210-recurring-expenses.md) — Accepted 25/12/2026 (Nguyên liệu và Khoản khác; duyệt một lần, mỗi kỳ tự tạo yêu cầu ở bước chi).
 - [ADR-0211 — Tổng chi và danh sách chi trong tuần](0211-spending-reports.md) — Accepted 25/12/2026 (chỉ đọc; Sếp duyệt, CEO, Kế toán BackOffice; Excel; báo sáng thứ Hai).
 - [ADR-0212 — Ô chọn có tìm kiếm dùng chung (Combobox)](0212-searchable-combobox.md) — Accepted 25/12/2026 (ô chọn danh sách dài dùng `src/ui/combobox.tsx` trên `@base-ui/react`, gõ tại ô, tìm không dấu; bổ sung ADR-0193).
+- [ADR-0214 — Tài khoản quản trị dùng được Tin nhắn](0214-admin-uses-chat.md) — Accepted 25/12/2026 (nhắn như mọi người; vẫn không đọc tin người khác; "xem với tư cách" vẫn bị chặn).
