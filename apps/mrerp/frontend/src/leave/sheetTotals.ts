@@ -3,7 +3,29 @@
 export type SheetDay = { date: string; weekday: number; holiday?: string | null }
 export type SheetCell = { mark: string; edited?: boolean; check_in?: string | null; check_out?: string | null; note?: string | null
   /** ADR-0164: công of a company day off (1.5 or 2) when the mark is L; a plain L is 1 */
-  credit?: number }
+  credit?: number
+  /** what the clock recorded, when the Administrator set other times for this day */
+  punched?: { in: string | null; out: string | null } }
+/** Minutes of the day the marks turn on, as set in Thiết lập chấm công. */
+export type Shift = { late_after: number; early_before: number; am_end: number; pm_start: number; pm_late_after: number }
+/** "830", "8:30", "8h30" -> "08:30"; '' stays empty; null when it is not a time. */
+export function readTime(s: string): string | null {
+  const t = s.trim()
+  if (!t) return ''
+  const m = /^(\d{1,2})\s*[:h.]\s*(\d{2})$/i.exec(t) ?? /^(\d{1,2})(\d{2})$/.exec(t) ?? /^(\d{1,2})()$/.exec(t)
+  if (!m || Number(m[1]) > 23 || Number(m[2] || 0) > 59) return null
+  return `${m[1].padStart(2, '0')}:${(m[2] || '00').padStart(2, '0')}`
+}
+/** The mark two times give (preview only: the server decides when it saves). */
+export function markForTimes(tin: string, tout: string, status: SheetRow['status'], s: Shift): string {
+  if (!tin && !tout) return ''
+  if (!tin || !tout) return '?'
+  const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)), a = min(tin), b = min(tout), half = a >= s.am_end || b <= s.pm_start
+  if (status === 'probation') return half ? 'tv/2' : 'tv'
+  if (half) return 'x/2'
+  const late = a > s.late_after, early = b < s.early_before
+  return late && early ? 'm/s' : late ? 'mk' : early ? 'sk' : 'x'
+}
 export type SheetRow = {
   id: string; code: string; name: string; title: string; team: string; block: string; market: string
   status: 'probation' | 'official'; joined_on?: string | null; cells: Record<string, SheetCell>
