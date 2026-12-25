@@ -90,7 +90,7 @@ export function TaskModal({ task, people, currentUserId, onSave, onClose }: {
     finally { setSaving(false) }
   }
 
-  return <Modal onClose={onClose} className="max-w-lg max-sm:max-h-[94dvh]" z="z-[90] max-sm:p-2">
+  return <Modal top onClose={onClose} className="max-w-lg max-sm:max-h-[94dvh]" z="z-[90] max-sm:p-2">
     <ModalHeader title={isEdit ? 'Chỉnh sửa task' : 'Tạo task'} onClose={onClose}/>
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
       <div className="grid flex-1 gap-4 overflow-y-auto p-5">
@@ -117,6 +117,7 @@ export function TaskModal({ task, people, currentUserId, onSave, onClose }: {
             onValueChange={(nextIds) => {
               const keptExtra = assignees.filter((a) => !candidateIds.has(a.user_id))
               const picked = nextIds
+                .filter((id) => candidateIds.has(id))
                 .map((id) => assignees.find((a) => a.user_id === id) ?? candidates.find((p) => p.id === id))
                 .filter((x): x is TbPerson | PickedAssignee => !!x)
                 .map((x) => 'id' in x ? { user_id: x.id, full_name: x.full_name, username: x.username } : x)

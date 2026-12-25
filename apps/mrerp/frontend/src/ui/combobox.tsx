@@ -18,6 +18,7 @@ type CommonProps = {
   disabled?: boolean
   className?: string
   wrapperClassName?: string
+  emptyText?: string
   onOpenChange?: (open: boolean) => void
 }
 
@@ -27,7 +28,7 @@ export type ComboboxProps = CommonProps & (
 )
 
 function typedOnClosed(prev: string, next: string): string {
-  if (!prev) return next
+  if (!prev || next.length === 1) return next
   let p = 0
   while (p < prev.length && p < next.length && prev[p] === next[p]) p++
   let s = 0
@@ -58,6 +59,7 @@ export function Combobox(props: ComboboxProps) {
     disabled,
     className,
     wrapperClassName,
+    emptyText,
     onOpenChange,
     multiple,
   } = props
@@ -221,7 +223,7 @@ export function Combobox(props: ComboboxProps) {
               ))}
               {filteredGroups.length === 0 && (
                 <div className="px-2.5 py-2 text-xs text-ink-3">
-                  Không tìm thấy “{query.trim()}”.
+                  {query.trim() ? `Không tìm thấy “${query.trim()}”.` : (emptyText ?? 'Không có mục nào.')}
                 </div>
               )}
             </BaseCombobox.List>
