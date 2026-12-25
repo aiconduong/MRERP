@@ -8,11 +8,12 @@ import { PersonSearch } from '../docs/sharing'
 import { errorText, tb } from '../taskboard/api'
 import { Avatar, INP, Modal, ModalHeader } from '../taskboard/shared'
 import type { TbPerson } from '../taskboard/types'
+import { useKept } from '../ui/kept'
 import { Button, EmptyState, Skeleton, surface, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { notOwed, roleApi, type RoleDesk, type RoleKind, type RolePicture, type RoleRow, type RoleSent, type RoleTeam } from './deskApi'
 import { Chip, clock } from './deskParts'
-import { periodLabel, step, today } from './period'
+import { isStart, periodLabel, step, today } from './period'
 
 export const ROLE: Record<RoleKind, { title: string }> = { ads: { title: 'Báo cáo Ads' }, test: { title: 'Báo cáo Test' } }
 const MAX_SIDE = 1600, MAX_PICTURES = 6
@@ -75,7 +76,7 @@ export function Zoom({ url, onClose }: { url: string; onClose: () => void }) {
 
 /** `writes`: this person owes the report. `leads`: reads the Team's and may remind. `tabs`: the report switcher of the page. */
 export function RoleReport({ kind, me, writes, leads, onSent, tabs }: { kind: RoleKind; me: string; writes: boolean; leads: boolean; onSent: () => void; tabs?: ReactNode }) {
-  const [date, setDate] = useState(today)
+  const [date, setDate] = useKept(me, `reports.${kind}.date`, today, (v) => isStart('day', v))
   const [team, setTeam] = useState<RoleTeam | null>(null)
   const [desk, setDesk] = useState<RoleDesk | null>(null)
   const [failed, setFailed] = useState('')

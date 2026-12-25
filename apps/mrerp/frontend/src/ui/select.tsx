@@ -108,6 +108,7 @@ export function Dropdown<T extends string>({
       </span>
       <SelectPrimitive.Portal container={dialog}>
         <SelectPrimitive.Content
+          data-select-popup=""
           position="popper"
           sideOffset={4}
           onCloseAutoFocus={onCloseAutoFocus}
