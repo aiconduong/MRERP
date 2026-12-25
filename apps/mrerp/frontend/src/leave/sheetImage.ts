@@ -12,11 +12,11 @@ export const COLS: [keyof Totals, string][] = [['official', 'Công CT'], ['proba
   ['late', 'Muộn'], ['early', 'Sớm'], ['np', 'M/S KP'], ['off', 'Nghỉ'], ['off_np', 'Nghỉ KP']]
 export const num = (n: number) => (n ? String(Math.round(n * 10) / 10).replace('.', ',') : '')
 
-export type SheetImage = { title: string; subtitle: string; days: SheetDay[]; rows: SheetRow[]; cutoff: string; today: string; stamp: string }
+export type SheetImage = { title: string; subtitle: string; days: SheetDay[]; rows: SheetRow[]; cutoff: string; stamp: string }
 /** Totals of a row over the days drawn: the whole month shows what Bảng công shows (HR's typed totals win), a week is counted from its days. */
-export const spanTotals = (r: SheetRow, days: SheetDay[], all: number, cutoff: string, today: string) => days.length === all ? sheetTotals(r, days, cutoff, today) : autoTotals(r, days, cutoff, today)
+export const spanTotals = (r: SheetRow, days: SheetDay[], all: number, cutoff: string) => days.length === all ? sheetTotals(r, days, cutoff) : autoTotals(r, days, cutoff)
 
-export function drawSheet({ title, subtitle, days, rows, cutoff, today, stamp }: SheetImage, all: number, scale = 2): HTMLCanvasElement {
+export function drawSheet({ title, subtitle, days, rows, cutoff, stamp }: SheetImage, all: number, scale = 2): HTMLCanvasElement {
   const week = days.length <= 7
   const dayW = week ? 46 : 28, rowH = 26, pad = 24, headH = 40, top = 74
   const fixed: [string, number][] = [['#', 30], ['Mã', 64], ['Họ và tên', week ? 190 : 168], ['Team', 92]]
@@ -63,7 +63,7 @@ export function drawSheet({ title, subtitle, days, rows, cutoff, today, stamp }:
       if (m) { g.fillStyle = markColor(m); g.font = font(/font-(semibold|bold|extrabold)/.test(MARKS[m]?.tone ?? '') ? 700 : 500, m.length > 2 ? 10 : 12); text(m, cx, dayW, mid) }
       cx += dayW
     }
-    const t = spanTotals(r, days, all, cutoff, today)
+    const t = spanTotals(r, days, all, cutoff)
     for (const [k] of COLS) {
       const v = t[k]; g.fillStyle = (k === 'np' || k === 'off_np') && v ? '#b91c1c' : k === 'total' ? INK : INK2
       g.font = font(k === 'total' ? 700 : 500, 12); text(num(v), cx, sumW, mid); cx += sumW

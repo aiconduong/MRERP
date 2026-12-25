@@ -108,7 +108,7 @@ export function AttendanceSheet({ data, canEdit, onEdit, onEditTotal, title, ful
           </thead>
           <tbody>
             {rows.map((r, i) => {
-              const t = sheetTotals(r, data.days, data.cutoff, data.today), probation = r.status === 'probation'
+              const t = sheetTotals(r, data.days, data.cutoff), probation = r.status === 'probation'
               const bg = probation ? 'bg-amber-50' : 'bg-surface'
               return (
                 <tr key={r.id} className={cx('h-9', probation && 'italic')}>
@@ -123,7 +123,7 @@ export function AttendanceSheet({ data, canEdit, onEdit, onEditTotal, title, ful
                     const shown = (k === 'late' || k === 'early' || k === 'np') ? (t[k] || '–') : num(t[k])
                     const tone = k === 'total' ? 'bg-primary/5 font-semibold text-ink' : (k === 'late' || k === 'early') && t[k] ? 'text-amber-700' : (k === 'off' || k === 'np' || k === 'off_np') && t[k] ? 'text-red-700' : 'text-ink-2'
                     if (k === 'total' || !canEdit || !onEditTotal) return <td key={k} className={cx(cell, bg, tone)}>{shown}</td>
-                    const typed = r.totals_edit?.[k] != null, edited = typed && !r.totals_plain?.includes(k), auto = edited ? autoTotals(r, data.days, data.cutoff, data.today)[k] : 0
+                    const typed = r.totals_edit?.[k] != null, edited = typed && !r.totals_plain?.includes(k), auto = edited ? autoTotals(r, data.days, data.cutoff)[k] : 0
                     const save = () => {
                       if (!typing) return
                       const v = parseNum(typing.text)
@@ -147,7 +147,7 @@ export function AttendanceSheet({ data, canEdit, onEdit, onEditTotal, title, ful
                   })}
                   {data.days.map(d => {
                     const c = r.cells[d.date], future = d.date > data.cutoff, sunday = d.weekday === 0, before = !!r.joined_on && d.date < r.joined_on
-                    const mark = c?.mark ?? '', off = !mark && !future && !sunday && !before && d.date !== data.today
+                    const mark = c?.mark ?? '', off = !mark && !!c?.away && !sunday && !before
                     const look = MARKS[mark]
                     return (
                       <td key={d.date} className={cx(cell, 'relative p-0', sunday || before ? 'bg-line-2/40' : off ? 'bg-red-50' : mark === '?' ? 'bg-red-100' : mark === 'KP' ? 'bg-red-200' : bg)}
@@ -309,7 +309,7 @@ export function AttendanceSheetPanel({ month, reload = 0, period, bar = {} }: { 
     } catch (e) { toast((e as Error).message, 'danger') }
   }} onEditTotal={period ? undefined : async (employee, field, value) => {
     try {
-      const auto = autoTotals(data.rows.find(r => r.id === employee)!, data.days, data.cutoff, data.today)[field]
+      const auto = autoTotals(data.rows.find(r => r.id === employee)!, data.days, data.cutoff)[field]
       await request('/api/v1/attendance-clock/sheet/total/', { method: 'PUT', body: JSON.stringify({ employee, month, field, value, auto }) })
       toast(value === null ? 'Đã về số ERP' : 'Đã lưu'); await load()
     } catch (e) { toast((e as Error).message, 'danger') }

@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest'
 import { ABSENCE_POLICY, SHEET_MARKS, SHEET_TOTALS, autoMark } from './views.js'
 
 const day = (o: Partial<Parameters<typeof autoMark>[0]> = {}) =>
-  ({ date: '2026-12-18', weekday: 5, status: 'none', leave: null, workdays: null, hr_mark: null, ...o })
+  ({ date: '2026-12-22', weekday: 2, status: 'none', leave: null, workdays: null, hr_mark: null, ...o })
 const mark = (d: Parameters<typeof autoMark>[0], o: Partial<Parameters<typeof autoMark>[1]> = {}) =>
-  autoMark(d, { probation: false, t3: false, quota: { left: 1 }, today: '2026-12-21', ...o })
+  autoMark(d, { probation: false, t3: false, quota: { left: 1 }, today: '2026-12-28', ...o })
 
 describe('Bảng công có phép / không phép', () => {
   it('late: approved request = m, otherwise mk; early: approved and really early = s, otherwise sk', () => {
@@ -17,15 +17,15 @@ describe('Bảng công có phép / không phép', () => {
     expect(mark(day({ status: 'ok' }))).toBe('x')
   })
 
-  it('KP: a past working day, no punch, no approved leave, from 18/12 on', () => {
-    expect(ABSENCE_POLICY.from).toBe('2026-12-18')
+  it('KP: a past working day, no punch, no approved leave, from 22/12 on', () => {
+    expect(ABSENCE_POLICY.from).toBe('2026-12-22')
     expect(mark(day())).toBe('KP')
     expect(mark(day({ leave: { days: 1, pending: true } }))).toBe('KP')            // a leave still waiting is not leave yet
     expect(mark(day({ status: 'leave', leave: { days: 1, pending: false } }))).toBe('P')
     expect(mark(day({ status: 'leave', leave: { days: 1, pending: false } }), { quota: { left: 0 } })).toBe('') // over the allowance: as before
-    expect(mark(day({ date: '2026-12-17' }))).toBe('')                              // before the start: as before
-    expect(mark(day({ date: '2026-12-21' }))).toBe('')                              // today: not over yet
-    expect(mark(day({ date: '2026-12-20', weekday: 0 }))).toBe('')                  // Sunday
+    expect(mark(day({ date: '2026-12-21' }))).toBe('')                              // before the start: as before
+    expect(mark(day({ date: '2026-12-28' }))).toBe('')                              // today: not over yet
+    expect(mark(day({ date: '2026-12-27', weekday: 0 }))).toBe('')                  // Sunday
     expect(mark(day({ status: 'holiday' }))).toBe('L')
     expect(mark(day(), { probation: true })).toBe('KP')                             // probation too
     expect(mark(day({ hr_mark: 'x' }))).toBe('x')                                   // HR Excel wins
