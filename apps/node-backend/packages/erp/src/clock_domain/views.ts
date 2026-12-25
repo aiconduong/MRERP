@@ -799,21 +799,22 @@ async function today(ctx: Ctx) {
      WHERE r.date = $1 AND r.employee_id = ANY($2::uuid[])`, [date, ids])).rows
   const by = <T extends Record<string, any>>(rows: T[], k: string) => rows.reduce((m, r) => { (m[r[k]] ||= []).push(r); return m }, {} as Record<string, T[]>)
   const devOut = (d: any) => (d ? { ...d, id: Number(d.id) } : null)
+  const T = await sheetTimes(ids, date, date)
   const D = by(devs, 'employee_id'), E = by(evs, 'employee_id'), L = by(lvs, 'requester_id'), R = by(recs, 'employee_id')
   const people = emps.map(e => {
     const ds = D[e.uuid] ?? [], lv = (L[e.uuid] ?? [])[0], rec = (R[e.uuid] ?? [])[0]
     const half = lv && ((lv.start_date === date && lv.start_period === 'pm') || (lv.end_date === date && lv.end_period === 'am'))
-    const punches: (string | null)[] = rec?.data?.punches ?? []
+    const set = T.get(`${e.uuid}|${date}`), punches: (string | null)[] = set ? [set.time_in, set.time_out] : rec?.data?.punches ?? []
     return {
       id: e.uuid, full_name: e.display_name || e.employee_code, employee_code: e.employee_code, work_mode: e.work_mode === 'remote' || remote.has(`${e.uuid}|${date}`) ? 'remote' : 'office', remote_half: e.work_mode === 'remote' ? null : remoteHalf(remote.get(`${e.uuid}|${date}`)), department_name: e.team_name,
       device: devOut(ds.find(d => d.status === 'approved')),
       pending_device: devOut(ds.find(d => d.status === 'pending')),
       events: (E[e.uuid] ?? []).map(v => ({ id: Number(v.id), type: v.type, local_time: v.local_time, status: v.status, device_label: v.device_label, webauthn: v.webauthn, flags: v.flags ?? [], work_mode: v.work_mode })),
       leave: lv ? { leave_type: 'annual', half_day_period: half ? (lv.start_date === date && lv.start_period === 'pm' ? 'pm' : 'am') : null } : null,
-      day: rec ? {
+      day: rec || set ? {
         check_in: punches.filter((p, i) => i % 2 === 0 && p).sort()[0]?.slice(0, 5) ?? null,
         check_out: punches.filter((p, i) => i % 2 === 1 && p).sort().at(-1)?.slice(0, 5) ?? null,
-        source: rec.sha256.startsWith(PHONE_BATCH) ? 'phone' : 'excel', manual_lock: !rec.sha256.startsWith(PHONE_BATCH),
+        source: !rec || rec.sha256.startsWith(PHONE_BATCH) ? 'phone' : 'excel', manual_lock: !!rec && !rec.sha256.startsWith(PHONE_BATCH),
       } : null,
     }
   })
@@ -963,6 +964,13 @@ export function leaveAllowance(status: string, used: number) {
   return { quota, left: Math.max(0, quota - used), over: Math.max(0, used - quota) }
 }
 
+type SheetTime = { employee_id: string; date: string; time_in: string | null; time_out: string | null; note: string }
+/** The Vào / Ra the Administrator set, by `person|date`: they win over the phone, HR's Excel and an approved giải trình. */
+async function sheetTimes(ids: string[], from: string, to: string): Promise<Map<string, SheetTime>> {
+  return new Map((await db().query<SheetTime>(
+    "SELECT employee_id, to_char(date, 'YYYY-MM-DD') AS date, time_in, time_out, note FROM clock_domain_sheettime WHERE employee_id = ANY($1::uuid[]) AND date BETWEEN $2 AND $3", [ids, from, to])).rows.map(r => [`${r.employee_id}|${r.date}`, r]))
+}
+
 type LeaveRow = { employee_id: string; start_date: string; end_date: string; start_period: string; end_period: string; status: string }
 /** One month of days for several people, with the same rules as "Lịch sử" (one query per table, not per person).
  *  `without` = a request to leave out, as if it were cancelled (cancelEffect). */
@@ -987,7 +995,7 @@ async function monthDays(ids: string[], month: string, today: string, statusOf: 
      WHERE requester_id = ANY($1) AND status = 'approved' AND kind = 'late' AND start_date BETWEEN $2 AND $3 AND ($4::uuid IS NULL OR uuid <> $4)`, [ids, from, to, without])).rows.map(r => `${r.employee_id}|${r.date}`))
   const hols = (await db().query<{ date: string; name: string }>(
     "SELECT to_char(date, 'YYYY-MM-DD') AS date, name FROM leave_domain_publicholiday WHERE is_active AND date BETWEEN $1 AND $2", [from, to])).rows
-  const holSet = new Set(hols.map(h => h.date))
+  const holSet = new Set(hols.map(h => h.date)), times = await sheetTimes(ids, from, to)
   // ADR-0164: company days (công credit / paid leave / off) and confirmed remote days
   const cdays = await loadCompanyDays(from, to), remote = await remoteDays(ids, from, to)
   const dates = Array.from({ length: last }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`), wdOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay()
@@ -1012,7 +1020,11 @@ async function monthDays(ids: string[], month: string, today: string, statusOf: 
     const days = Array.from({ length: last }, (_, i) => {
       const date = `${month}-${String(i + 1).padStart(2, '0')}`
       const weekday = new Date(`${date}T00:00:00Z`).getUTCDay() // 0 = Sunday
-      const rec = myRecs.find(r => r.date === date), punches: (string | null)[] = rec?.data?.punches ?? []
+      const recorded = myRecs.find(r => r.date === date), set = times.get(`${id}|${date}`)
+      // times the Administrator set are read like punches: công, muộn / sớm and the mark come from them, not from the file
+      const rec = set ? { data: { punches: [set.time_in, set.time_out], workdays: null, hours: null } as any, sha256: PHONE_BATCH } : recorded
+      const punches: (string | null)[] = rec?.data?.punches ?? []
+      const was = (side: number) => (recorded?.data?.punches as (string | null)[] ?? []).filter((p, k) => k % 2 === side && p).sort() as string[]
       const ins = punches.filter((p, k) => k % 2 === 0 && p).sort() as string[], outs = punches.filter((p, k) => k % 2 === 1 && p).sort() as string[]
       const check_in = ins[0]?.slice(0, 5) ?? null, check_out = outs.at(-1)?.slice(0, 5) ?? null
       const ce = companyEffect(cdays, date, weekday, group, id), own = leaveOn(date)
@@ -1055,6 +1067,7 @@ async function monthDays(ids: string[], month: string, today: string, statusOf: 
       return {
         date, weekday, status, check_in, check_out, late_minutes: check_in ? late : 0, hr_late: hrLate === true, early_minutes: check_out ? early : 0, early_excused: earlyExcused, late_ok: lateOk.has(`${id}|${date}`), early_ok: earlyExcused && Number(t?.early_minutes ?? 0) > 0,
         hours: rec?.data?.hours ?? null, source: rec ? (phone ? 'phone' : 'excel') : null, off,
+        ...(set ? { punched: { in: was(0)[0]?.slice(0, 5) ?? null, out: was(1).at(-1)?.slice(0, 5) ?? null }, time_note: set.note } : {}),
         leave: lv,
         holiday: hol?.name ?? ce?.name ?? null, holiday_credit: ce?.kind === 'credit' ? ce.credit : null, company: ce?.kind ?? null, remote: remote.has(`${id}|${date}`), remote_half: remoteHalf(remote.get(`${id}|${date}`)),
         workdays: excelWorkdays, hr_mark: typeof rec?.data?.hr_daily_mark === 'string' ? rec.data.hr_daily_mark as string : null,
@@ -1138,7 +1151,7 @@ async function myMonth(ctx: Ctx) {
   const paid = bal.opening - left
   // a leave day worked after all (Bảng công counts the whole day) is not leave beyond the balance either
   const worked = marks.filter(x => x.d.leave && !x.d.leave.pending && x.d.leave.days >= 1 && FULL_DAY_MARKS.includes(x.mark)).length
-  const days = full.map(({ workdays: _w, hr_mark: _h, hr_late: _l, ...d }) => ({ ...d, absent_np: markOf.get(d.date) === 'KP' }))
+  const days = full.map(({ workdays: _w, hr_mark: _h, hr_late: _l, punched: _p, time_note: _t, ...d }) => ({ ...d, absent_np: markOf.get(d.date) === 'KP' }))
   return {
     month, today: now.date, employee: { id: e.uuid, name: e.display_name || e.employee_code, code: e.employee_code, employment_status: e.employment_status }, days,
     summary: {
@@ -1270,7 +1283,7 @@ export async function sheetRows(people: SheetPersonIn[], month: string, today: s
   const rows = people.map(p => {
     const { days } = md.people.get(p.uuid)!, probation = p.status === 'probation'
     const t3 = probation ? firstThree(p.joined_on, md.holSet) : new Set<string>()
-    const cells: Record<string, { mark: string; credit?: number; edited?: boolean; note?: string; check_in: string | null; check_out: string | null }> = {}
+    const cells: Record<string, { mark: string; credit?: number; edited?: boolean; note?: string; check_in: string | null; check_out: string | null; punched?: { in: string | null; out: string | null } }> = {}
     const cellOffs: Record<string, string | null> = {}
     const cellLates = new Set<string>()
     const { marks } = monthMarks(days, { probation, joined_on: p.joined_on, t3, opening: openings.get(p.uuid)!.opening, today, edits: editsOf.get(p.uuid) ?? [] })
@@ -1278,10 +1291,10 @@ export async function sheetRows(people: SheetPersonIn[], month: string, today: s
       if (d.off) cellOffs[d.date] = d.off
       const edited = !!(e && e.source !== 'sheet')
       if (edited ? (mark === 'm' || mark === 'mk' || mark === 'm/s') : ((d.late_minutes > 0 || d.hr_late) && (mark === 'm' || mark === 'mk' || mark === 'm/s' || mark === 'tv' || mark === 'tv/2'))) cellLates.add(d.date)
-      if (!auto && !e && !d.check_in && !d.check_out) continue
+      if (!auto && !e && !d.check_in && !d.check_out && !d.punched) continue
       // ADR-0164: a company day worth 1.5 or 2 công says so; the screen multiplies the Lễ column by it
       cells[d.date] = { mark, ...(mark === 'L' && d.holiday_credit && d.holiday_credit !== 1 ? { credit: d.holiday_credit } : {}),
-        ...(e ? { ...(e.source === 'sheet' ? {} : { edited: true }), note: e.note } : {}), check_in: d.check_in, check_out: d.check_out }
+        ...(e ? { ...(e.source === 'sheet' ? {} : { edited: true }), note: e.note } : {}), ...(d.punched ? { edited: true, note: e?.note || d.time_note, punched: d.punched } : {}), check_in: d.check_in, check_out: d.check_out }
     }
     offs.set(p.uuid, cellOffs)
     lates.set(p.uuid, cellLates)
@@ -1319,13 +1332,14 @@ async function sheet(ctx: Ctx) {
   return {
     month, today: now.date, cutoff, standard, days, rows,
     teams: [...new Set(rows.map(r => r.team).filter(Boolean))], blocks: [...new Set(rows.map(r => r.block).filter(Boolean))],
-    scope, can_edit: all,
+    scope, can_edit: all, ...((ctx.user as any).is_superuser ? { can_edit_times: true, shift: shiftRule(cfg) } : {}),
   }
 }
 
 /** PUT {employee, date, mark, note}: HR / CEO set one day's mark; mark null goes back to what ERP fills in. */
 async function sheetCell(ctx: Ctx) {
   const by = await reviewer(ctx), b = ctx.data ?? {}
+  if (b.times !== undefined) return sheetTime(ctx, by)
   const emp = String(b.employee ?? ''), date = String(b.date ?? ''), note = String(b.note ?? '').trim().slice(0, 300)
   if (!/^[0-9a-f-]{36}$/i.test(emp) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return msg(400, 'Thiếu nhân sự hoặc ngày.')
   // Security review 18/12/2026: HR never edits their own Bảng công (the CEO may), like approving one's own punches.
@@ -1342,6 +1356,50 @@ async function sheetCell(ctx: Ctx) {
     ON CONFLICT (employee_id, date) DO UPDATE SET mark = EXCLUDED.mark, note = EXCLUDED.note, by_id = EXCLUDED.by_id, updated_at = now(), source = 'hr'`, [emp, date, mark, note, by.uuid])
   await audit({ employee: emp, date, action: 'sheet_cell', json: { from: old, to: mark === null ? null : { mark, note } }, reason: note, by })
   return { ok: true }
+}
+
+/** PUT {employee, date, times: {in, out} | null, mark, note}: the Administrator only. The times a day should have; the mark
+ *  follows them unless one was picked. times null goes back to what the clock recorded, and to the mark the day had. */
+async function sheetTime(ctx: Ctx, by: Employee) {
+  const b = ctx.data ?? {}, emp = String(b.employee ?? ''), date = String(b.date ?? ''), note = String(b.note ?? '').trim().slice(0, 300)
+  if (!(ctx.user as any).is_superuser) return msg(403, 'Chỉ Admin sửa được giờ vào/ra.')
+  if (!/^[0-9a-f-]{36}$/i.test(emp) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return msg(400, 'Thiếu nhân sự hoặc ngày.')
+  if (emp === by.uuid && by.rank !== 'ceo') return msg(403, 'Không tự sửa bảng công của chính mình. Hãy nhờ CEO.')
+  if (date > vnParts(new Date()).date) return msg(400, 'Chưa sửa giờ cho ngày chưa tới.')
+  const mark = b.mark === null || b.mark === undefined ? null : String(b.mark), t = b.times
+  if (mark !== null && !(SHEET_MARKS as readonly string[]).includes(mark)) return msg(400, 'Ký hiệu không hợp lệ.')
+  const side = (v: unknown) => (v === null || v === undefined || v === '' ? null : String(v))
+  const tin = t === null ? null : side(t?.in), tout = t === null ? null : side(t?.out)
+  if (t !== null) {
+    if (typeof t !== 'object' || [tin, tout].some(x => x !== null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(x))) return msg(400, 'Giờ chưa đúng, ví dụ 08:00.')
+    if (tin && tout && tin >= tout) return msg(400, 'Giờ ra phải sau giờ vào.')
+    if ([...note].length < 3) return msg(400, 'Ghi lý do sửa (ít nhất 3 ký tự).')
+  }
+  return atomic(async () => {
+    const e = (await db().query<{ uuid: string }>(`SELECT e.uuid FROM people_domain_employee e WHERE e.uuid = $1 AND ${ACTIVE()} FOR UPDATE`, [emp])).rows[0]
+    if (!e) return msg(404, 'Không tìm thấy nhân sự đang làm việc.')
+    const old = (await db().query<{ time_in: string | null; time_out: string | null; prev: any }>('SELECT time_in, time_out, prev FROM clock_domain_sheettime WHERE employee_id = $1 AND date = $2', [emp, date])).rows[0]
+    const cell = (await db().query<{ mark: string; note: string; source: string; by_id: string | null }>('SELECT mark, note, source, by_id FROM clock_domain_sheetcell WHERE employee_id = $1 AND date = $2', [emp, date])).rows[0] ?? null
+    const punches: (string | null)[] = (await db().query<{ data: any }>('SELECT data FROM leave_domain_attendancerecord WHERE employee_id = $1 AND date = $2', [emp, date])).rows[0]?.data?.punches ?? []
+    const machine = { in: (punches.filter((p, i) => i % 2 === 0 && p).sort()[0] ?? null)?.slice(0, 5) ?? null, out: (punches.filter((p, i) => i % 2 === 1 && p).sort().at(-1) ?? null)?.slice(0, 5) ?? null }
+    const from = old ? { in: old.time_in, out: old.time_out } : machine
+    if (t === null && !old) return { ok: true }
+    const put = (m: { mark: string; note: string; source: string; by_id: string | null }) => db().query(
+      `INSERT INTO clock_domain_sheetcell (employee_id, date, mark, note, by_id, updated_at, source) VALUES ($1,$2,$3,$4,$5,now(),$6)
+       ON CONFLICT (employee_id, date) DO UPDATE SET mark = EXCLUDED.mark, note = EXCLUDED.note, by_id = EXCLUDED.by_id, updated_at = now(), source = EXCLUDED.source`, [emp, date, m.mark, m.note, m.by_id, m.source])
+    await db().query('DELETE FROM clock_domain_sheetcell WHERE employee_id = $1 AND date = $2', [emp, date])
+    if (t === null) {
+      await db().query('DELETE FROM clock_domain_sheettime WHERE employee_id = $1 AND date = $2', [emp, date])
+      if (old!.prev) await put(old!.prev)
+    } else {
+      await db().query(`INSERT INTO clock_domain_sheettime (employee_id, date, time_in, time_out, note, prev, by_id, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,now())
+        ON CONFLICT (employee_id, date) DO UPDATE SET time_in = EXCLUDED.time_in, time_out = EXCLUDED.time_out, note = EXCLUDED.note, by_id = EXCLUDED.by_id, updated_at = now()`,
+        [emp, date, tin, tout, note, cell ? JSON.stringify(cell) : null, by.uuid])
+      if (mark !== null) await put({ mark, note, source: 'hr', by_id: by.uuid })
+    }
+    await audit({ employee: emp, date, action: 'sheet_time', json: { from, to: t === null ? null : { in: tin, out: tout }, machine, mark, prev_mark: cell?.mark ?? null }, reason: note, by })
+    return { ok: true }
+  })
 }
 
 /** The total columns of Bảng công HR may type over (the screen's SUM columns, Tổng excluded: it adds the others). */
@@ -1379,10 +1437,12 @@ async function sheetLog(ctx: Ctx) {
     `SELECT a.id, to_char(a.date, 'YYYY-MM-DD') AS date, a.action, a.new_json, a.reason, a.by_name,
        to_char(a.at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI') AS at, e.display_name AS name, e.employee_code AS code
      FROM clock_domain_audit a LEFT JOIN people_domain_employee e ON e.uuid = a.employee_id
-     WHERE a.action IN ('sheet_cell', 'sheet_total') AND a.date BETWEEN $1 AND $2 ORDER BY a.id DESC LIMIT 500`, [`${month}-01`, to])).rows
+     WHERE a.action IN ('sheet_cell', 'sheet_total', 'sheet_time') AND a.date BETWEEN $1 AND $2 ORDER BY a.id DESC LIMIT 500`, [`${month}-01`, to])).rows
   return rows.map(r => {
     const j = typeof r.new_json === 'string' ? JSON.parse(r.new_json) : r.new_json ?? {}
     const base = { id: Number(r.id), at: r.at, by: r.by_name, person: r.name || r.code || '', code: r.code ?? '', note: r.reason ?? '' }
+    const span = (t: any) => `${t?.in ?? 'thiếu'} – ${t?.out ?? 'thiếu'}`
+    if (r.action === 'sheet_time') return { ...base, kind: 'time', date: r.date, from: span(j.from), to: j.to ? span(j.to) : null }
     return r.action === 'sheet_total'
       ? { ...base, kind: 'total', field: j.field ?? null, from: j.from ?? null, to: j.to ?? null, auto: j.auto ?? null }
       : { ...base, kind: 'cell', date: r.date, from: j.from?.mark ?? null, to: j.to?.mark ?? null }
