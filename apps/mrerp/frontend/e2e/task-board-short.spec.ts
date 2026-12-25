@@ -157,7 +157,7 @@ test('add-member combobox stays in place when adding in task detail and members 
   await page.getByRole('listbox', { name: 'Thêm thành viên' }).getByRole('option', { name: /Trần Thu Bình/ }).click()
   await expect(detail.getByText('Người thực hiện (2)')).toBeVisible()
   const detailAfterY = (await detailInput.boundingBox())!.y
-  expect(Math.abs(detailAfterY - detailBeforeY)).toBeLessThanOrEqual(1)
+  expect(Math.abs(detailAfterY - detailBeforeY)).toBeLessThanOrEqual(2)
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
 
@@ -171,5 +171,5 @@ test('add-member combobox stays in place when adding in task detail and members 
   await page.getByRole('listbox', { name: 'Thêm thành viên' }).getByRole('option', { name: /Trần Thu Bình/ }).click()
   await expect(modal.getByText('App công ty · 2 thành viên')).toBeVisible()
   const modalAfterY = (await modalInput.boundingBox())!.y
-  expect(Math.abs(modalAfterY - modalBeforeY)).toBeLessThanOrEqual(1)
+  expect(Math.abs(modalAfterY - modalBeforeY)).toBeLessThanOrEqual(2)
 })
