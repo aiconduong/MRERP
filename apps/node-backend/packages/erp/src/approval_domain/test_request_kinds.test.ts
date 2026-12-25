@@ -556,6 +556,17 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
     await t.db.query('UPDATE auth_user SET is_active = false WHERE id = $1', [uid.keeper_m]); await check('buy_material', 'keeper locked')
     await t.db.query('UPDATE auth_user SET is_active = true WHERE id = $1', [uid.keeper_m])
     await keeper(bossFund, null); await check('', 'the root fund needs no keeper')
+
+    // Nobody is Sếp duyệt: the text must not send people to them, and it is said once.
+    await t.db.query("DELETE FROM approval_domain_approvalposition WHERE position = 'director'")
+    for (const [kind, [role, fund]] of Object.entries(KINDS)) {
+      await setFund(fund, "role = ''")
+      const r = await create('hr_title', { kind, amount: 100_000 }, [])
+      expect(r.status, kind).toBe(400)
+      expect(r.json.errors.route, kind).toEqual(['Chưa chọn Sếp duyệt trong Cài đặt.'])
+      expect((await t.client.get(`${BASE}/form-options/`)).json.missing_by_kind[kind], kind).toEqual(['Chưa chọn Sếp duyệt trong Cài đặt.'])
+      await setFund(fund, `role = '${role}'`)
+    }
   }, 60_000)
 
   it('lets only the right people choose a fund, from the right funds, without telling them the money left', async () => {

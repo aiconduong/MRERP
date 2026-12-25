@@ -65,11 +65,11 @@ async function setup(page: Page, role: Role, { request = {}, options = {}, decid
     }
     if (p === '/api/v1/approvals/requests/r1/advance/') {
       writes.push({ path: p, body: req.postDataJSON() })
-      item = { ...item, advance: { uuid: 'a1', code: 'YC-0002', amount: 150000, status: 'in_review' }, can_request_advance: false } as typeof item
+      item = { ...item, advance: { uuid: 'a1', code: 'YC-0002', amount: 150000, status: 'in_review', can_open: true }, can_request_advance: false } as typeof item
       return route.fulfill({ json: item })
     }
     if (p === '/api/v1/approvals/requests/a1/') return route.fulfill({ json: detail({ uuid: 'a1', code: 'YC-0002', title: 'Tự tạo: Quỹ nguyên liệu thiếu tiền', kind: 'advance', kind_label: 'Đề nghị tạm ứng', step_key: 'boss', step_label: 'Sếp duyệt', step_labels: ['Sếp duyệt'],
-      can_cancel: false, advance_for: { uuid: 'r1', code: 'YC-0001' } }) })
+      can_cancel: false, advance_for: { uuid: 'r1', code: 'YC-0001', can_open: true } }) })
     if (p === '/api/v1/approvals/requests/r1/') return route.fulfill({ json: item })
     if (p === '/api/v1/approvals/archive/') return route.fulfill({ json: {
       summary: { by_kind: [{ kind: 'payment_request', label: 'Đề nghị chi tiền', count: 1, amount: 1500000 }, { kind: 'payment_approval', label: 'Phê duyệt thanh toán', count: 0, amount: null }, { kind: 'signature', label: 'Trình ký', count: 0, amount: null }, { kind: 'other', label: 'Khác', count: 0, amount: null }],
@@ -387,7 +387,7 @@ test('HCNS trả về Khoản khác không cần chọn quỹ', async ({ page })
 
 test('Duyệt tạm ứng tự tạo: chọn quỹ cấp, không có nút trả về, mở được đơn đang chờ', async ({ page }) => {
   const writes = await setup(page, 'leader', { request: { ...BUY, kind: 'advance', kind_label: 'Đề nghị tạm ứng', step_key: 'boss', step_label: 'Sếp duyệt', step_labels: ['Sếp duyệt'], can_return: false, can_refuse: true, can_cancel: false,
-    fund: { uuid: 'q1', name: 'Quỹ nguyên liệu', amount: 350000, root: false }, fund_choices: [FUNDS[1]], advance_for: { uuid: 'a1', code: 'YC-0002' } } })
+    fund: { uuid: 'q1', name: 'Quỹ nguyên liệu', amount: 350000, root: false }, fund_choices: [FUNDS[1]], advance_for: { uuid: 'a1', code: 'YC-0002', can_open: true } } })
   const drawer = await openDrawer(page)
   await expect(drawer.getByRole('button', { name: 'Trả về bổ sung' })).toHaveCount(0)
   await expect(drawer.getByRole('button', { name: 'Huỷ yêu cầu' })).toHaveCount(0)
@@ -402,7 +402,7 @@ test('Duyệt tạm ứng tự tạo: chọn quỹ cấp, không có nút trả 
 
 test('Quỹ thiếu: khoá Hoàn tất, xin lại tạm ứng, mở được tạm ứng', async ({ page }) => {
   const writes = await setup(page, 'leader', { request: { ...BUY, kind: 'buy_material', kind_label: 'Nguyên liệu', step_key: 'hr_pay', step_label: 'Người giữ quỹ chuyển khoản, up bill',
-    fund: { uuid: 'q1', name: 'Quỹ nguyên liệu', amount: 300000, root: false }, advance: { uuid: 'a1', code: 'YC-0002', amount: 150000, status: 'refused' }, can_request_advance: true } })
+    fund: { uuid: 'q1', name: 'Quỹ nguyên liệu', amount: 300000, root: false }, advance: { uuid: 'a1', code: 'YC-0002', amount: 150000, status: 'refused', can_open: true }, can_request_advance: true } })
   const drawer = await openDrawer(page), done = drawer.getByRole('button', { name: 'Hoàn tất' })
   await drawer.locator('.rq-drop input[type=file]').setInputFiles({ name: 'bill.png', mimeType: 'image/png', buffer: PNG })
   await expect(drawer.getByText('Quỹ thiếu 150.000 ₫.')).toBeVisible()
@@ -421,6 +421,22 @@ test('Quỹ thiếu: khoá Hoàn tất, xin lại tạm ứng, mở được t�
   const other = page.getByRole('complementary', { name: 'Chi tiết YC-0002' })
   await other.getByRole('button', { name: 'YC-0001' }).click()
   await expect(drawer).toBeVisible()
+})
+
+test('Không xem được đơn kia thì mã tạm ứng chỉ là chữ', async ({ page }) => {
+  const pay = { ...BUY, kind: 'buy_material', kind_label: 'Nguyên liệu', step_key: 'hr_pay', step_label: 'Người giữ quỹ chuyển khoản, up bill', can_decide: false, can_return: false }
+  for (const [status, text] of [['in_review', 'Đã gửi tạm ứng YC-0002 cho Sếp duyệt.'], ['refused', 'Sếp duyệt đã từ chối tạm ứng YC-0002.']]) {
+    await page.unrouteAll()
+    await setup(page, 'leader', { request: { ...pay, advance: { uuid: 'a1', code: 'YC-0002', amount: 150000, status, can_open: false } } })
+    const drawer = await openDrawer(page)
+    await expect(drawer.getByText(text)).toBeVisible()
+    await expect(drawer.getByRole('button', { name: 'YC-0002' })).toHaveCount(0)
+  }
+  await page.unrouteAll()
+  await setup(page, 'leader', { request: { ...BUY, kind: 'advance', kind_label: 'Đề nghị tạm ứng', step_key: 'boss', step_label: 'Sếp duyệt', advance_for: { uuid: 'a1', code: 'YC-0002', can_open: false } } })
+  const drawer = await openDrawer(page)
+  await expect(drawer.getByText('YC-0002', { exact: true })).toBeVisible()
+  await expect(drawer.getByRole('button', { name: 'YC-0002' })).toHaveCount(0)
 })
 
 for (const [name, fund] of [['quỹ gốc', { uuid: 'q0', name: 'Quỹ gốc', amount: -5000, root: true }], ['người không xem được số dư', { uuid: 'q1', name: 'Quỹ nguyên liệu', amount: null, root: false }]] as const) {

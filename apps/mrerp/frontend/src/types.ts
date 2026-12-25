@@ -653,7 +653,7 @@ export type ApprovalRequestDetail = ApprovalRequest & {
   category: ApprovalCategory | null; parent: ApprovalLinked | null; payments: ApprovalLinked[]; quotes: ApprovalQuote[]; max_quotes: number; voucher_no: string; paid_amount?: number | null
   fund?: (ApprovalFund & { root: boolean }) | null; source_fund?: { uuid: string; name: string } | null; fund_choices?: ApprovalFund[]
   /** ADR-0204: the newest tạm ứng the app made for this purchase, and the purchase a tạm ứng was made for. */
-  advance?: { uuid: string; code: string; amount: number; status: ApprovalStatus } | null; advance_for?: { uuid: string; code: string } | null; can_request_advance?: boolean
+  advance?: { uuid: string; code: string; amount: number; status: ApprovalStatus; can_open: boolean } | null; advance_for?: { uuid: string; code: string; can_open: boolean } | null; can_request_advance?: boolean
   /** ADR-0207: purchases only; empty on older requests. */
   recipient?: ApprovalPerson | null; beneficiary_name?: string | null; has_vat?: boolean | null
   /** ADR-0208: the paid amount differs from the approved one. `difference` is paid minus approved. */

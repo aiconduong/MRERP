@@ -76,11 +76,27 @@ describe('Automatic tạm ứng (ADR-0204)', () => {
     expect(a).toMatchObject({ amount: 200 * K, status: 'in_review', requester_id: emp.keeper, fund_id: fund, advance_for_id: r.uuid, current_step: 0, due_date: localDate(new Date()),
       content: `Tự tạo: Quỹ nguyên liệu thiếu tiền cho ${r.code}` })
     const code = `YC-${String(a.number).padStart(4, '0')}`
-    expect(r.advance).toEqual({ uuid: a.uuid, code, amount: 200 * K, status: 'in_review' }); expect(r.advance_for).toBeNull()
+    expect(r.advance).toEqual({ uuid: a.uuid, code, amount: 200 * K, status: 'in_review', can_open: false }); expect(r.advance_for).toBeNull()
     const seen = (await get('boss', a.uuid)).json
-    expect(seen).toMatchObject({ code, can_decide: true, can_return: false, can_refuse: true, advance: null, advance_for: { uuid: r.uuid, code: r.code }, can_request_advance: false })
+    expect(seen).toMatchObject({ code, can_decide: true, can_return: false, can_refuse: true, advance: null, advance_for: { uuid: r.uuid, code: r.code, can_open: true }, can_request_advance: false })
     expect((await told('boss', a.uuid)).some(n => n.title.includes('chờ bạn: Sếp duyệt'))).toBe(true)
     expect((await t.db.query("SELECT changes FROM people_domain_auditevent WHERE action = 'approval.request.created' AND target_uuid = $1", [a.uuid])).rows[0].changes).toMatchObject({ advance_for: r.code, amount: 200 * K })
+  })
+
+  it('says whether the reader may open the linked request, as opening it does', async () => {
+    const r = await buy(300 * K), [a] = await advances()
+    for (const [who, sees] of [['keeper', true], ['boss', true], ['leader', false]] as const) {
+      expect((await get(who, r.uuid)).json.advance.can_open, who).toBe(sees)
+      expect((await get(who, a.uuid)).status, who).toBe(sees ? 200 : 404)
+    }
+    for (const who of ['keeper', 'boss']) {
+      expect((await get(who, a.uuid)).json.advance_for.can_open, who).toBe(true)
+      expect((await get(who, r.uuid)).status, who).toBe(200)
+    }
+    // Their fund went to somebody else: they still read the tạm ứng they asked for, not the purchase.
+    await setKeeper('keeper2')
+    expect((await get('keeper', a.uuid)).json.advance_for).toEqual({ uuid: r.uuid, code: r.code, can_open: false })
+    expect((await get('keeper', r.uuid)).status).toBe(404)
   })
 
   it('makes it when the last approval brings the purchase to hr_pay, and again after it was sent back', async () => {

@@ -463,11 +463,14 @@ const MISSING_FUND = {
   root: 'Chưa có quỹ gốc dùng được. Báo Sếp duyệt.',
 }
 
+/** A text that says to tell Sếp duyệt, or that nobody is Sếp duyệt yet. */
+const tell_boss = async (text: string) => ((await access.position_holders('director')).length ? text : MISSING.boss)
+
 /** ADR-0203: why nobody could pay this purchase, or null. A fund somebody still has to choose is not missing. */
 async function missing_payer(request: Req): Promise<string | null> {
   if (!request.fund_id) {
     const rule = await fund_rule(request.kind as BuyKind, await OfficialRequest_requester(request))
-    return rule.from === 'role' ? MISSING_FUND[rule.role] : null
+    return rule.from === 'role' ? tell_boss(MISSING_FUND[rule.role]) : null
   }
   return (await access.payer_ids(request)).length ? null : MISSING.hr_pay
 }
@@ -999,7 +1002,7 @@ export async function decide(o: {
           }
           // Who may pay was checked by can_decide: HCNS pays Thiết bị from a fund they do not keep.
           const fund = await lock_fund(locked.fund_id)
-          if (!fund) throw validationError('Quỹ của đơn không còn dùng được. Báo Sếp duyệt.')
+          if (!fund) throw validationError(await tell_boss('Quỹ của đơn không còn dùng được. Báo Sếp duyệt.'))
           if (settles) {
             const missing = paid - Number(fund.amount)
             if (fund.role !== 'root' && missing > 0) throw validationError(`Quỹ còn thiếu ${vnd(missing)}. Chuyển tiền vào quỹ rồi đồng ý lại.`)

@@ -161,8 +161,8 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen, onPay }: {
     void run(() => api.cancelApproval(current.uuid, current.version))
   }
 
-  const codeLink = (to: { uuid: string; code: string }) => <button type="button" className="cursor-pointer font-mono font-semibold text-primary underline-offset-2 hover:underline focus-visible:shadow-ring focus-visible:outline-none" onClick={() => onOpen?.(to.uuid)}>{to.code}</button>
-  const codeEnd = (to: { uuid: string; code: string }) => <span className="whitespace-nowrap">{codeLink(to)}.</span>
+  const codeLink = (to: { uuid: string; code: string; can_open: boolean }) => !to.can_open ? <span className="font-mono">{to.code}</span> : <button type="button" className="cursor-pointer font-mono font-semibold text-primary underline-offset-2 hover:underline focus-visible:shadow-ring focus-visible:outline-none" onClick={() => onOpen?.(to.uuid)}>{to.code}</button>
+  const codeEnd = (to: { uuid: string; code: string; can_open: boolean }) => <span className="whitespace-nowrap">{codeLink(to)}.</span>
   const waiting = item.status === 'in_review' && item.step_key === 'hr_pay'
   const advanceText = !waiting || !item.advance ? null : item.advance.status === 'in_review' ? <>Đã gửi tạm ứng {codeLink(item.advance)} cho Sếp duyệt.</>
     : item.advance.status === 'refused' ? <>Sếp duyệt đã từ chối tạm ứng {codeEnd(item.advance)}</> : null

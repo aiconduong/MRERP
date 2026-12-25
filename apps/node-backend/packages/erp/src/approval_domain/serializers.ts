@@ -20,6 +20,7 @@ import {
   is_new_flow, type PurchaseCategory, type RequestDecision as Decision, type RequestFile, RequestFile_is_image,
   type RequestQuote, type ResourceType, SIGNERS, type Signer,
 } from './models.js'
+import { readable_for } from './views.js' // circular, used only inside detail()
 import { LIMIT_MINUTES, REMIND_EVERY_MINUTES, type When, add_working_minutes, iso_utc, working_minutes } from './worktime.js'
 
 type User = AuthUser
@@ -181,6 +182,15 @@ export async function detail(item: Req, user: User) {
   const advanceFor = item.advance_for_id
     ? (await db.query<Req>('SELECT * FROM approval_domain_officialrequest WHERE uuid = $1', [item.advance_for_id])).rows[0]
     : undefined
+  // Whether the reader may open the linked request: the same rule as opening it.
+  const linkedIds = [advance, advanceFor].flatMap(r => (r ? [r.uuid] : []))
+  const openable = new Set<string>()
+  if (linkedIds.length) {
+    const q = await readable_for(user)
+    const rows = (await db.query<{ uuid: string }>(
+      `SELECT r.uuid FROM approval_domain_officialrequest r WHERE (${q.where}) AND r.uuid = ANY($${q.params.length + 1}::uuid[])`, [...q.params, linkedIds])).rows
+    for (const row of rows) openable.add(row.uuid)
+  }
   // ADR-0203: HCNS chooses the fund of Khoản khác, Sếp duyệt the one a tạm ứng is taken from.
   const fundChoices = can && item.kind === 'buy_other' && current_key === 'hr_check' ? await fund_choices(actor, { root: false })
     : can && item.kind === 'advance' && current_key === 'boss' ? await fund_choices(actor, { except: item.fund_id })
@@ -223,8 +233,8 @@ export async function detail(item: Req, user: User) {
     has_vat: item.has_vat ?? null,
     fund: fundRow ? { uuid: fundRow.uuid, name: fundRow.name, amount: seesFund ? Number(fundRow.amount) : null, root: fundRow.role === 'root' } : null,
     source_fund: sourceFundRow,
-    advance: advance ? { uuid: advance.uuid, code: OfficialRequest_code(advance), amount: advance.amount, status: advance.status } : null,
-    advance_for: advanceFor ? { uuid: advanceFor.uuid, code: OfficialRequest_code(advanceFor) } : null,
+    advance: advance ? { uuid: advance.uuid, code: OfficialRequest_code(advance), amount: advance.amount, status: advance.status, can_open: openable.has(advance.uuid) } : null,
+    advance_for: advanceFor ? { uuid: advanceFor.uuid, code: OfficialRequest_code(advanceFor), can_open: openable.has(advanceFor.uuid) } : null,
     can_request_advance: can && !item.mismatch_pending && current_key === 'hr_pay' && !(await has_open_advance(item)) && (await short_fund(item, false)) !== null,
     ...(fundChoices !== undefined ? { fund_choices: fundChoices } : {}),
     my_decision: mine ? await _decision(mine, item) : null,
