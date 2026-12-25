@@ -141,3 +141,35 @@ test('editing task keeps extra assignee without duplicating when adding more', a
   await expect(form.getByRole('button', { name: 'Bỏ Trần Thu Bình' })).toHaveCount(1)
   await expect(form.getByRole('button', { name: 'Bỏ Phạm Quốc Cường' })).toHaveCount(1)
 })
+
+test('add-member combobox stays in place when adding in task detail and members modal', async ({ page }) => {
+  await open(page)
+  await page.route('**/api/v1/taskboard/tasks/b/assignees/', route => {
+    const { user_id } = route.request().postDataJSON() as { user_id: string }
+    const p = people.find(x => x.id === user_id)!
+    return route.fulfill({ json: { ...tasks[1], assignees: [...tasks[1].assignees, { user_id: p.id, full_name: p.full_name, username: p.username }], attachments: [], comments: [], is_subscribed: false } })
+  })
+  await page.goto('/?workspace=taskboard&todo=b')
+  const detail = page.getByRole('complementary', { name: 'Chi tiết task' })
+  const detailInput = detail.getByRole('combobox', { name: 'Thêm thành viên' })
+  await detailInput.click()
+  const detailBeforeY = (await detailInput.boundingBox())!.y
+  await page.getByRole('listbox', { name: 'Thêm thành viên' }).getByRole('option', { name: /Trần Thu Bình/ }).click()
+  await expect(detail.getByText('Người thực hiện (2)')).toBeVisible()
+  const detailAfterY = (await detailInput.boundingBox())!.y
+  expect(Math.abs(detailAfterY - detailBeforeY)).toBeLessThanOrEqual(1)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('button', { name: /App công ty/ }).click()
+  await page.getByRole('button', { name: 'Nhóm này' }).click()
+  await page.getByRole('button', { name: 'Thành viên' }).click()
+  const modal = page.getByRole('dialog')
+  const modalInput = modal.getByRole('combobox', { name: 'Thêm thành viên' })
+  await modalInput.click()
+  const modalBeforeY = (await modalInput.boundingBox())!.y
+  await page.getByRole('listbox', { name: 'Thêm thành viên' }).getByRole('option', { name: /Trần Thu Bình/ }).click()
+  await expect(modal.getByText('App công ty · 2 thành viên')).toBeVisible()
+  const modalAfterY = (await modalInput.boundingBox())!.y
+  expect(Math.abs(modalAfterY - modalBeforeY)).toBeLessThanOrEqual(1)
+})

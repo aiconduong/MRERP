@@ -281,16 +281,12 @@ export function TaskDetail({ taskId, people, currentUserId, currentUserName, isA
         </Section>}
 
         <Section title={`Người thực hiện (${task.assignees?.length || 0})`}>
-          <div className="mb-3 grid gap-2">{task.assignees?.map((a) => <div key={a.user_id} className="group flex items-center gap-2.5">
-            <Avatar name={a.full_name || a.username} seed={a.user_id} size={24}/>
-            <div className="min-w-0 flex-1"><p className="text-sm font-medium text-ink">{a.full_name || a.username}</p>{a.position && <p className="text-xs text-ink-3">{a.position}</p>}</div>
-            {canManage && a.user_id !== task.created_by && <button type="button" aria-label={`Gỡ ${a.full_name || a.username}`} onClick={() => removeAssignee(a.user_id)} className="cursor-pointer p-1 text-ink-3 opacity-0 transition group-hover:opacity-100 hover:text-danger focus-visible:opacity-100">✕</button>}
-          </div>)}</div>
           {canManage && <Combobox
             multiple
             aria-label="Thêm thành viên"
             placeholder="+ Thêm thành viên..."
             display=""
+            wrapperClassName="mb-3"
             className={cx(INP, 'border-dashed! py-1.5 pr-8 pl-9')}
             value={[]}
             groups={[{
@@ -308,6 +304,11 @@ export function TaskDetail({ taskId, people, currentUserId, currentUserName, isA
               if (picked) void addAssignee(picked)
             }}
           />}
+          <div className="grid gap-2">{task.assignees?.map((a) => <div key={a.user_id} className="group flex items-center gap-2.5">
+            <Avatar name={a.full_name || a.username} seed={a.user_id} size={24}/>
+            <div className="min-w-0 flex-1"><p className="text-sm font-medium text-ink">{a.full_name || a.username}</p>{a.position && <p className="text-xs text-ink-3">{a.position}</p>}</div>
+            {canManage && a.user_id !== task.created_by && <button type="button" aria-label={`Gỡ ${a.full_name || a.username}`} onClick={() => removeAssignee(a.user_id)} className="cursor-pointer p-1 text-ink-3 opacity-0 transition group-hover:opacity-100 hover:text-danger focus-visible:opacity-100">✕</button>}
+          </div>)}</div>
         </Section>
 
         <Section title={`Tài liệu đính kèm (${task.attachments?.length || 0})`} action={<button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-primary disabled:opacity-60">{uploading ? <span className="size-3 animate-spin rounded-full border-2 border-primary border-t-transparent"/> : '+'} Đính kèm</button>}>

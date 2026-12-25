@@ -97,21 +97,9 @@ export function MembersModal({ group, people, canManage, onClose, onUpdated }: {
     const role = m.role === 'owner' ? 'member' : 'owner'
     return run(() => tb.setMemberRole(group.id, m.user_id, role), () => setMembers((list) => list.map((x) => x.user_id === m.user_id ? { ...x, role } : x)))
   }
-  return <Modal onClose={onClose} className="max-w-lg">
+  return <Modal top onClose={onClose} className="max-w-lg">
     <ModalHeader title="Thành viên nhóm" subtitle={`${group.name} · ${members.length} thành viên`} onClose={onClose}/>
     <div className="grid min-h-0 gap-4 overflow-y-auto p-5">
-      <div className="grid gap-1.5">
-        <p className={LABEL_SOFT}>Thành viên hiện tại</p>
-        {members.map((m) => <div key={m.user_id} className="flex items-center gap-2.5 rounded-lg border border-line px-3 py-2">
-          <Avatar name={m.full_name || m.username} seed={m.user_id} size={28}/>
-          <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-ink">{m.full_name || m.username}</p><p className="truncate text-xs text-ink-3">{m.department_name || m.username}</p></div>
-          {m.role === 'owner' && <span className="rounded-full bg-warning-transparent px-2 py-0.5 text-xs font-semibold text-warning">Owner</span>}
-          {canManage && <>
-            <Button size="sm" onClick={() => toggle(m)} title={m.role === 'owner' ? 'Đổi sang Member' : 'Đặt làm Owner'}>{m.role === 'owner' ? '↓ Member' : '↑ Owner'}</Button>
-            <Button size="sm" variant="danger" aria-label={`Xóa ${m.full_name || m.username}`} onClick={() => remove(m)}>✕</Button>
-          </>}
-        </div>)}
-      </div>
       {canManage && <div className="grid gap-1.5">
         <p className={LABEL_SOFT}>Thêm thành viên</p>
         <Combobox
@@ -138,6 +126,18 @@ export function MembersModal({ group, people, canManage, onClose, onUpdated }: {
           }}
         />
       </div>}
+      <div className="grid gap-1.5">
+        <p className={LABEL_SOFT}>Thành viên hiện tại</p>
+        {members.map((m) => <div key={m.user_id} className="flex items-center gap-2.5 rounded-lg border border-line px-3 py-2">
+          <Avatar name={m.full_name || m.username} seed={m.user_id} size={28}/>
+          <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-ink">{m.full_name || m.username}</p><p className="truncate text-xs text-ink-3">{m.department_name || m.username}</p></div>
+          {m.role === 'owner' && <span className="rounded-full bg-warning-transparent px-2 py-0.5 text-xs font-semibold text-warning">Owner</span>}
+          {canManage && <>
+            <Button size="sm" onClick={() => toggle(m)} title={m.role === 'owner' ? 'Đổi sang Member' : 'Đặt làm Owner'}>{m.role === 'owner' ? '↓ Member' : '↑ Owner'}</Button>
+            <Button size="sm" variant="danger" aria-label={`Xóa ${m.full_name || m.username}`} onClick={() => remove(m)}>✕</Button>
+          </>}
+        </div>)}
+      </div>
     </div>
     {dialog}
   </Modal>
