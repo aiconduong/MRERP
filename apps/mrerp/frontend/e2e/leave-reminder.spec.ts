@@ -4,6 +4,7 @@ type MonthMode = 'ok' | 'error'
 
 async function setup(page: Page, { mode = 'ok', leave = 1, leavePending = 0.5, late = 3 }: { mode?: MonthMode; leave?: number; leavePending?: number; late?: number } = {}) {
   const sent: Record<string, unknown>[] = []
+  let monthCalls = 0
   await page.route('**/api/**', async route => {
     const req = route.request()
     const path = new URL(req.url()).pathname
@@ -29,6 +30,7 @@ async function setup(page: Page, { mode = 'ok', leave = 1, leavePending = 0.5, l
       return route.fulfill({ json: { count: 0, results: [] } })
     }
     if (path === '/api/v1/attendance-clock/my-month/') {
+      monthCalls++
       if (mode === 'error') return route.fulfill({ status: 500, json: { detail: 'Lỗi máy chủ' } })
       return route.fulfill({
         json: {
@@ -48,70 +50,85 @@ async function setup(page: Page, { mode = 'ok', leave = 1, leavePending = 0.5, l
   })
   await page.goto('/')
   await page.getByRole('button', { name: 'Nghỉ & Công', exact: true }).click()
-  return sent
+  return { sent, monthCalls: () => monthCalls }
 }
 
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 
-test('nhắc khi mở Nghỉ (số lẻ ,5), chuyển tab Đến muộn, không nhắc lại, Hủy đóng form, Tiếp tục gửi được', async ({ page }) => {
-  const sent = await setup(page, { leave: 1, leavePending: 0.5, late: 3 })
-  await page.setViewportSize({ width: 1366, height: 900 })
+for (const width of [1366, 375]) test(`mở form và chuyển tab không nhắc; gửi thì hỏi, Hủy giữ dữ liệu, Tiếp tục gửi 1 lần (${width}px)`, async ({ page }) => {
+  const { sent, monthCalls } = await setup(page, { leave: 1, leavePending: 0.5, late: 3 })
+  await page.setViewportSize({ width, height: 812 })
 
-  // 1. Mở Xin phép -> nhắc Nghỉ với 1,5 ngày; Hủy đóng cả form
   await page.getByRole('button', { name: 'Xin phép', exact: true }).click()
-  const alert1 = page.getByRole('alertdialog')
-  await expect(alert1).toBeVisible()
-  await expect(alert1).toContainText('Bạn đã xin nghỉ 1,5 ngày trong tháng này. Bạn vẫn muốn tiếp tục?')
-  expect(await fits(page)).toBe(true)
-  await alert1.getByRole('button', { name: 'Hủy', exact: true }).click()
-  await expect(alert1).toHaveCount(0)
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-
-  // 2. Mở lại -> Tiếp tục giữ form -> chuyển sang Đến muộn hiện 3 buổi (đỏ) -> chuyển qua lại không nhắc lần hai
-  await page.getByRole('button', { name: 'Xin phép', exact: true }).click()
-  await expect(page.getByRole('alertdialog')).toContainText('1,5 ngày')
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Tiếp tục', exact: true }).click()
-  await expect(page.getByRole('alertdialog')).toHaveCount(0)
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
 
+  // Chuyển qua lại giữa các tab không hiện hộp
   await dialog.getByRole('button', { name: 'Đến muộn', exact: true }).click()
-  const alert2 = page.getByRole('alertdialog')
-  await expect(alert2).toBeVisible()
-  await expect(alert2).toContainText('Bạn đã đi muộn 3 buổi trong tháng này. Theo quy định chỉ được đi muộn tối đa 2 lần 1 tháng, bạn vẫn muốn tiếp tục?')
-  await expect(alert2.locator('strong')).toHaveClass(/text-danger/)
-  await alert2.getByRole('button', { name: 'Tiếp tục', exact: true }).click()
-  await expect(alert2).toHaveCount(0)
-
-  // Chuyển qua Về sớm, Nghỉ, Đến muộn lại: không nhắc nữa
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Về sớm', exact: true }).click()
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Nghỉ', exact: true }).click()
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
-  await dialog.getByRole('button', { name: 'Đến muộn', exact: true }).click()
-  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  expect(monthCalls()).toBe(0)
 
-  // Gửi đơn vẫn được (chỉ nhắc, không chặn)
+  // Chọn lý do, nhập ghi chú rồi bấm Gửi đơn -> hiện hộp nhắc Nghỉ 1,5 ngày
+  await dialog.getByRole('button', { name: 'Việc gia đình' }).click()
+  await dialog.getByLabel('Ghi chú').fill('Đưa người nhà đi khám')
   await dialog.getByRole('button', { name: 'Gửi đơn', exact: true }).click()
-  await expect.poll(() => sent.length).toBe(1)
-
-  // Mobile 375px không tràn ngang khi hộp nhắc mở
-  await page.setViewportSize({ width: 375, height: 812 })
-  await page.getByRole('button', { name: 'Xin phép', exact: true }).click()
-  await expect(page.getByRole('alertdialog')).toBeVisible()
+  const alert1 = page.getByRole('alertdialog')
+  await expect(alert1).toBeVisible()
+  await expect(alert1).toContainText('Bạn đã xin nghỉ 1,5 ngày trong tháng này. Bạn vẫn muốn tiếp tục?')
   expect(await fits(page)).toBe(true)
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('alertdialog')).toHaveCount(0)
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  // Hủy chỉ đóng hộp, giữ nguyên form và ghi chú, không gọi API gửi đơn
+  await alert1.getByRole('button', { name: 'Hủy', exact: true }).click()
+  await expect(alert1).toHaveCount(0)
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByLabel('Ghi chú')).toHaveValue('Đưa người nhà đi khám')
+  expect(sent).toHaveLength(0)
+
+  // Bấm Gửi đơn lại vẫn hỏi -> Tiếp tục gửi đúng 1 lần
+  await dialog.getByRole('button', { name: 'Gửi đơn', exact: true }).click()
+  await expect(alert1).toBeVisible()
+  await alert1.getByRole('button', { name: 'Tiếp tục', exact: true }).click()
+  await expect.poll(() => sent.length).toBe(1)
+  expect(sent[0]).toMatchObject({ reason: 'Việc gia đình: Đưa người nhà đi khám' })
 })
 
-test('API Bảng công lỗi thì tự đóng hộp nhắc, form dùng bình thường', async ({ page }) => {
-  const sent = await setup(page, { mode: 'error' })
+test('Đến muộn > 2 tô đỏ; thiếu lý do không hiện hộp; API Bảng công lỗi thì gửi luôn', async ({ page }) => {
+  const { sent } = await setup(page, { late: 3 })
   await page.getByRole('button', { name: 'Xin phép', exact: true }).click()
-  await expect(page.getByRole('alertdialog')).toHaveCount(0)
   const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Đến muộn', exact: true }).click()
+
+  // Thiếu lý do (chọn Khác nhưng bỏ trống): báo lỗi, không hiện hộp
+  await dialog.getByRole('button', { name: 'Khác', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Gửi đơn', exact: true }).click()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  expect(sent).toHaveLength(0)
+
+  // Điền lý do và gửi -> hiện hộp Đến muộn 3 buổi (đỏ), Esc đóng hộp giữ form
+  await dialog.getByRole('textbox', { name: 'Lý do' }).fill('Kẹt xe')
+  await dialog.getByRole('button', { name: 'Gửi đơn', exact: true }).click()
+  const alert = page.getByRole('alertdialog')
+  await expect(alert).toBeVisible()
+  await expect(alert).toContainText('Bạn đã đi muộn 3 buổi trong tháng này. Theo quy định chỉ được đi muộn tối đa 2 lần 1 tháng, bạn vẫn muốn tiếp tục?')
+  await expect(alert.locator('strong')).toHaveClass(/text-danger/)
+  await page.keyboard.press('Escape')
+  await expect(alert).toHaveCount(0)
   await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('textbox', { name: 'Lý do' })).toHaveValue('Kẹt xe')
+  expect(sent).toHaveLength(0)
+})
+
+test('API Bảng công lỗi lúc bấm gửi thì đóng hộp và gửi đơn luôn', async ({ page }) => {
+  const { sent } = await setup(page, { mode: 'error' })
+  await page.getByRole('button', { name: 'Xin phép', exact: true }).click()
+  const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Việc gia đình' }).click()
   await dialog.getByRole('button', { name: 'Gửi đơn', exact: true }).click()
   await expect.poll(() => sent.length).toBe(1)
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
 })

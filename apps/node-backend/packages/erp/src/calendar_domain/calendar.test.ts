@@ -196,6 +196,10 @@ describe('calendar_domain', () => {
     expect((await t.client.post(`${B}/events/${ev.id}/respond/`, { status: 'maybe' })).json.detail).toBe('Trạng thái không hợp lệ')
     let r = await t.client.post(`${B}/events/${ev.id}/respond/`, { status: 'accepted' })
     expect(r.json.my_status).toBe('accepted')
+    // Repeating the same answer returns 200 without sending another notification.
+    r = await t.client.post(`${B}/events/${ev.id}/respond/`, { status: 'accepted' })
+    expect(r.status).toBe(200)
+    expect(r.json.my_status).toBe('accepted')
     r = await t.client.post(`${B}/events/${ev.id}/respond/`, { status: 'declined' })
     expect(r.json.attendees[0].status).toBe('declined')
     await t.client.post(`${B}/events/${ev.id}/respond/`, { status: 'pending' })

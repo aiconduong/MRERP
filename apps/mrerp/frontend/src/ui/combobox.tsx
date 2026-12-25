@@ -207,7 +207,7 @@ export function Combobox(props: ComboboxProps) {
         </span>
       </div>
       <BaseCombobox.Portal container={dialog ?? undefined}>
-        <BaseCombobox.Positioner sideOffset={4} align="start" className="tw z-[1100]">
+        <BaseCombobox.Positioner positionMethod="fixed" sideOffset={4} align="start" className="tw z-[1100]">
           <BaseCombobox.Popup data-combobox-popup="" className="flex max-h-[min(340px,var(--available-height))] min-w-[max(280px,var(--anchor-width))] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-[10px] border border-line bg-surface text-ink shadow-card">
             <BaseCombobox.List
               ref={listRef}

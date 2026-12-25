@@ -10,9 +10,9 @@ const long = {
   attachments: Array.from({ length: 6 }, (_, i) => ({ id: `f${i}`, kind: 'link', title: `Tệp số ${i + 1}`, url: 'https://example.com/a', size: null })),
 }
 async function open(page: Page, x: { width?: number; height?: number; url?: string; event?: object } = {}) {
-  const s = { status: null as string | null, sent: [] as string[], fail: false, hold: null as Promise<void> | null }
+  const s = { status: 'pending' as string, sent: [] as string[], fail: false, hold: null as Promise<void> | null }
   const ev = (id: string) => ({ id, title: id === 'e1' ? 'Họp Demo' : 'Họp khác', description: null, type_id: null, type_name: null, type_color: null, start_at: `${day}T${id === 'e1' ? '09' : '11'}:00`, end_at: `${day}T${id === 'e1' ? '10' : '12'}:00`, all_day: 0, location: null, meeting_link: null, reminder_minutes: 0,
-    created_by: 'boss', creator_name: 'Demo Sếp', creator_avatar: null, attendees: [{ user_id: 'me', status: s.status ?? 'accepted', full_name: 'Demo Một', avatar: null }], attachments: [], attachment_count: 0, is_owner: false, can_edit: false, my_status: s.status ?? 'accepted', recurrence: null, ...x.event })
+    created_by: 'boss', creator_name: 'Demo Sếp', creator_avatar: null, attendees: [{ user_id: 'me', status: s.status, full_name: 'Demo Một', avatar: null }], attachments: [], attachment_count: 0, is_owner: false, can_edit: false, my_status: s.status, recurrence: null, ...x.event })
   await page.setViewportSize({ width: x.width ?? 1280, height: x.height ?? 800 })
   await page.context().route('**/api/**', async route => {
     const p = new URL(route.request().url()).pathname, json = (body: unknown, status = 200) => route.fulfill({ status, json: body })
@@ -38,15 +38,51 @@ const popup = (page: Page) => page.getByRole('dialog')
 const answer = (page: Page, name: string) => popup(page).getByRole('button', { name, exact: true })
 const inCalendar = (page: Page, name = 'Họp Demo') => page.getByRole('region', { name: 'Lịch', exact: true }).getByText(name).first()
 
-for (const [name, status] of [['Tham gia', 'accepted'], ['Chưa chắc', 'pending'], ['Từ chối', 'declined']]) test(`${name}: lưu xong thì đóng, báo đã trả lời, mở lại vẫn thấy lựa chọn`, async ({ page }) => {
-  const s = await open(page); s.status = status === 'accepted' ? 'pending' : 'accepted'
+for (const [name, status] of [['Tham gia', 'accepted'], ['Chưa chắc', 'pending'], ['Từ chối', 'declined']]) test(`${name}: lưu xong thì đóng, báo đã trả lời, mở lại đúng trạng thái`, async ({ page }) => {
+  const s = await open(page)
+  for (const label of ['Tham gia', 'Chưa chắc', 'Từ chối']) await expect(answer(page, label)).toHaveAttribute('aria-pressed', 'false')
   await answer(page, name).click()
   await expect(popup(page)).toHaveCount(0); await expect(page.getByText(`Đã trả lời: ${name}`)).toBeVisible()
   expect(s.sent).toEqual([status]); expect(page.url()).not.toContain('event=')
   // The page under it takes a press at once: open the same event from the calendar.
   await inCalendar(page).click({ timeout: 2000 })
-  await expect(answer(page, name)).toHaveAttribute('aria-pressed', 'true')
-  await answer(page, name === 'Từ chối' ? 'Tham gia' : 'Từ chối').click(); await expect(popup(page)).toHaveCount(0); expect(s.sent).toHaveLength(2)
+  if (status === 'pending') {
+    for (const label of ['Tham gia', 'Chưa chắc', 'Từ chối']) {
+      await expect(answer(page, label)).toHaveAttribute('aria-pressed', 'false')
+      await expect(answer(page, label)).toBeEnabled()
+    }
+    await answer(page, 'Từ chối').click()
+  } else {
+    await expect(answer(page, name)).toHaveAttribute('aria-pressed', 'true')
+    await expect(answer(page, name)).toBeDisabled()
+    await answer(page, name === 'Từ chối' ? 'Tham gia' : 'Từ chối').click()
+    await expect(page.getByRole('alertdialog')).toBeVisible()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Đổi', exact: true }).click()
+  }
+  await expect(popup(page)).toHaveCount(0); expect(s.sent).toHaveLength(2)
+})
+
+for (const width of [1366, 375]) test(`đã trả lời thì khóa nút đang chọn, đổi câu trả lời hỏi lại ở ${width}px`, async ({ page }) => {
+  const s = await open(page, { width, height: 768, event: { my_status: 'accepted' } })
+  await expect(answer(page, 'Tham gia')).toHaveAttribute('aria-pressed', 'true')
+  await expect(answer(page, 'Tham gia')).toBeDisabled()
+  await answer(page, 'Từ chối').click()
+  const confirm = page.getByRole('alertdialog')
+  await expect(confirm).toBeVisible()
+  await expect(confirm).toContainText('Đổi câu trả lời?')
+  await expect(confirm).toContainText('Bạn đang chọn “Tham gia”. Đổi sang “Từ chối”?')
+  // Hủy and Esc close only the confirm dialog; the event popup stays open and no API call is made.
+  await confirm.getByRole('button', { name: 'Hủy', exact: true }).click()
+  await expect(confirm).toHaveCount(0); await expect(popup(page)).toBeVisible(); expect(s.sent).toEqual([])
+  await answer(page, 'Chưa chắc').click(); await expect(confirm).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(confirm).toHaveCount(0); await expect(popup(page)).toBeVisible(); expect(s.sent).toEqual([])
+  // Confirming sends once and closes the event popup.
+  await answer(page, 'Từ chối').click(); await expect(confirm).toBeVisible()
+  await confirm.getByRole('button', { name: 'Đổi', exact: true }).click()
+  await expect(confirm).toHaveCount(0); await expect(popup(page)).toHaveCount(0)
+  await expect(page.getByText('Đã trả lời: Từ chối')).toBeVisible()
+  expect(s.sent).toEqual(['declined'])
 })
 
 test('mở từ thông báo rồi trả lời: F5 không bật lại popup', async ({ page }) => {
