@@ -35,6 +35,7 @@ import { RequestsWorkspace } from './requests/RequestsWorkspace'
 import './crm/crm.css'
 import { CRMApp } from './crm/CRMApp'
 import type { Session } from './types'
+import { dropKept, readKept, writeKept } from './ui/kept'
 import { loadAvatarPhotos, refreshAvatarPhotos } from './ui/avatarPhotos'
 // ADR-0146: Ghi chú carries the Tiptap editor, so it loads only when opened.
 const DocsWorkspace = lazy(() => import('./docs/DocsWorkspace').then((m) => ({ default: m.DocsWorkspace })))
@@ -49,6 +50,17 @@ const FeedbackWorkspace = lazy(() => import('./feedback/FeedbackWorkspace').then
 const PayrollWorkspace = lazy(() => import('./payroll/PayrollWorkspace').then((m) => ({ default: m.PayrollWorkspace })))
 const MyPayslip = lazy(() => import('./payroll/MyPayslip').then((m) => ({ default: m.MyPayslip })))
 
+// 'tasks' and 'performance' are only names in links: openTab turns them into 'taskboard' and 'rewards'.
+const TABS = ['feed', 'people', 'leave', 'progress', 'profile', 'admin', 'settings', 'recruitment', 'documents', 'rewards', 'requests', 'calendar', 'taskboard', 'notes', 'reports', 'clock', 'clockreview', 'payroll', 'mypay', 'feedback', 'chat', 'wall'] as const
+type Tab = typeof TABS[number] | 'tasks' | 'performance'
+/** ADR-0213: the screen open before F5. A wall also needs whose it is; an unknown value is ignored. */
+function keptScreen(who: string): { tab: Tab; who: string; from: Tab } | null {
+  const old = readKept(who, 'screen') as { tab?: unknown; who?: unknown; from?: unknown } | undefined
+  const known = (value: unknown) => TABS.find(key => key === value)
+  const tab = known(old?.tab), wall = typeof old?.who === 'string' ? old.who : ''
+  return tab && (tab !== 'wall' || wall) ? { tab, who: wall, from: known(old?.from) ?? 'feed' } : null
+}
+
 function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }: { session: Session; theme: Theme; onThemeChange: (theme: Theme) => void; onLogout: () => void; onSwitchSession: (session: Session) => void }) {
   // User 04/12/2026: the winter effect is a per-browser choice beside the theme, on until switched off.
   const [effect, setEffect] = useState<Effect>(readEffect)
@@ -56,16 +68,23 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
   // User 16/12/2026: spring (falling cherry petals) is the other season; one at a time.
   const winter = effect === 'winter' ? <WinterEffect /> : effect === 'spring' ? <SpringEffect /> : null
   useEffect(() => { document.documentElement.dataset.effect = effect }, [effect])
-  const [tab, setTab] = useState<'feed' | 'tasks' | 'people' | 'leave' | 'progress' | 'profile' | 'admin' | 'settings' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests' | 'calendar' | 'taskboard' | 'notes' | 'reports' | 'clock' | 'clockreview' | 'payroll' | 'mypay' | 'feedback' | 'chat' | 'wall'>(() => { const view = new URLSearchParams(window.location.search).get('workspace'); if (session.profile_confirmed === false && !session.view_as) return 'profile'; return view === 'profile' || view === 'settings' || view === 'people' || view === 'calendar' || view === 'taskboard' || view === 'notes' || view === 'reports' || view === 'documents' || view === 'feedback' ? view : startScreenOf(session.start_screen) })
-  const push = usePush(session) // ADR-0184
   const isCRM = /^\/crm(?:\/|$)/.test(window.location.pathname)
+  const me = session.employee_uuid ?? ''
+  const [kept] = useState(() => isCRM ? null : keptScreen(me))
+  const [tab, setTab] = useState<Tab>(() => { const view = new URLSearchParams(window.location.search).get('workspace'); if (session.profile_confirmed === false && !session.view_as) return 'profile'; if (kept) return kept.tab; return view === 'profile' || view === 'settings' || view === 'people' || view === 'calendar' || view === 'taskboard' || view === 'notes' || view === 'reports' || view === 'documents' || view === 'feedback' ? view : startScreenOf(session.start_screen) })
+  const push = usePush(session) // ADR-0184
   const [switchingPersona, setSwitchingPersona] = useState(false)
   const [personaError, setPersonaError] = useState('')
   const [leaveTarget, setLeaveTarget] = useState<{uuid:string;revision:number}|null>(null)
   const [leaveNew, setLeaveNew] = useState<{ at: number; kind: 'leave' | 'late' }>({ at: 0, kind: 'leave' }) // "Xin nghỉ" / "Xin đến muộn" from Chấm công → open the form
   const [requestTarget, setRequestTarget] = useState<{uuid:string;revision:number}|null>(null)
   // ADR-0195: a person's wall, opened from a name anywhere; "Nhắn tin" there opens the private conversation.
-  const [wall, setWall] = useState<{ who: string; greet: string; at: number; from: typeof tab } | null>(null)
+  const [wall, setWall] = useState<{ who: string; greet: string; at: number; from: Tab } | null>(() => tab === 'wall' && kept ? { who: kept.who, greet: '', at: 0, from: kept.from } : null)
+  useEffect(() => {
+    if (isCRM) return
+    writeKept(me, 'screen', { tab, who: tab === 'wall' ? wall?.who : undefined, from: tab === 'wall' ? wall?.from : undefined })
+    return () => dropKept(me, 'screen')
+  }, [tab, wall, me, isCRM])
   const [chatWith, setChatWith] = useState<{ code: string; at: number } | null>(null)
   const openWall = (who: string, greet = '') => { setWall(was => ({ who, greet, at: Date.now(), from: tab === 'wall' ? was?.from ?? 'feed' : tab })); setTab('wall'); setNavOpen(false); window.scrollTo({ top: 0 }) }
   const [feedbackTarget, setFeedbackTarget] = useState<{uuid:string;revision:number}|null>(null)

@@ -8,13 +8,14 @@ import { Avatar, INP, Modal, ModalHeader, fileIcon, formatFileSize } from '../ta
 import { TaskDetail, taskBody } from '../taskboard/TaskDetail'
 import type { TbPerson } from '../taskboard/types'
 import type { Session } from '../types'
+import { oneOf, useKept } from '../ui/kept'
 import { Button, EmptyState, Segmented, Skeleton, surface, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import type { ReportKind } from './api'
 import type { ReportGoal } from './CheckinPanel'
 import { deskApi, notOwed, type Desk, type DeskMode, type DeskPeriod, type DeskRole, type DeskTask, type RoleKind } from './deskApi'
 import { AddRow, Chip, clock, dueText, optional, taskDone } from './deskParts'
-import { KIND, periodLabel, startOf, step, today } from './period'
+import { KIND, isStart, periodLabel, startOf, step, today } from './period'
 import { RepeatPick, Tick, repeatLabel } from './TaskList'
 import { ROLE, RoleReport } from './RoleReport'
 import { ReportBody, TeamReports } from './TeamReports'
@@ -24,26 +25,30 @@ const FREE: Record<ReportKind, string> = { day: 'Hôm nay bạn đã làm gì?',
 type Moves = { kind: ReportKind; start: string; onMove: (k: ReportKind, s: string) => void }
 
 export function ReportDesk({ session, role, target, onSent, onBoard }: { session: Session; role: DeskRole; target: (ReportGoal & { revision: number }) | null; onSent: () => void; onBoard: () => void }) {
-  const [picked, setView] = useState<'team' | 'mine' | null>(null)
+  // ADR-0213: F5 keeps the tab and the period; the current period is not kept, so F5 after midnight opens the new day.
+  const me = session.employee_uuid ?? ''
+  const [picked, setView] = useKept<'team' | 'mine' | null>(me, 'reports.view', () => null, oneOf('team', 'mine'))
   const [person, setPerson] = useState<string | null>(null)
-  const [kind, setKind] = useState<ReportKind>('day')
-  const [start, setStart] = useState(today)
+  const [kind, setKind] = useKept<ReportKind>(me, 'reports.kind', () => 'day', oneOf(...KINDS))
+  const [start, setStart] = useKept(me, 'reports.start', () => startOf(kind, today()), (v) => isStart(kind, v))
   // Ads and Test people open on their own daily report; day / week / month sit behind "Báo cáo khác".
-  const [tab, setTab] = useState<RoleKind | 'other' | null>(null)
+  const [tab, setTab] = useKept<RoleKind | 'other' | null>(me, 'reports.tab', () => null, oneOf('ads', 'test', 'other'))
   const mineKinds = role.kinds ?? [], teamKinds = role.team_kinds ?? []
-  const kinds = (['ads', 'test'] as const).filter((k) => mineKinds.includes(k) || teamKinds.includes(k)), at = tab ?? kinds[0] ?? 'other'
+  const kinds = (['ads', 'test'] as const).filter((k) => mineKinds.includes(k) || teamKinds.includes(k)), at = tab === 'other' || (tab && kinds.includes(tab)) ? tab : kinds[0] ?? 'other'
   optional.on = !!role.optional
-  const reads = role.leads || role.reads, view = picked ?? (role.leads || !role.owes ? 'team' : 'mine')
-  const moves: Moves = { kind, start, onMove: (k, s) => { setKind(k); setStart(s); setPerson(null) } }
+  const reads = role.leads || role.reads, view = (target || (reads && role.owes) ? picked : null) ?? (role.leads || !role.owes ? 'team' : 'mine')
+  const move = (k: ReportKind, s: string) => { setKind(k); setStart(s, startOf(k, today())) }
+  const moves: Moves = { kind, start, onMove: (k, s) => { move(k, s); setPerson(null) } }
   // From a notification or a check-in of Lịch.
   useEffect(() => {
     if (!target) return
-    const go = (k: ReportKind, s: string, who: string | null) => { setTab('other'); setKind(k); setStart(s); setPerson(who); setView(who ? 'team' : 'mine') }
+    const go = (k: ReportKind, s: string, who: string | null) => { setTab('other'); move(k, s); setPerson(who); setView(who ? 'team' : 'mine') }
     if (target.write) go(target.write.kind, target.write.start, null)
     else if (target.uuid) deskApi.open(target.uuid).then((r) => go(r.kind, r.start, r.mine ? null : r.person_id)).catch((e) => toast(errorText(e, 'Không mở được báo cáo'), 'danger'))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target])
   const swap = reads && role.owes && <Segmented label="Xem" value={view} options={[['team', role.leads ? 'Team tôi' : 'Gửi cho tôi'], ['mine', 'Báo cáo của tôi']]} onChange={setView}/>
-  const team = <TeamReports {...moves} me={session.employee_uuid ?? ''} kinds={role.leads ? teamKinds : []} openId={person} onOpen={setPerson} tabs={role.leads && swap}/>, mine = <Mine {...moves} session={session} onSent={onSent} onBoard={onBoard}/>
+  const team = <TeamReports {...moves} me={me} kinds={role.leads ? teamKinds : []} openId={person} onOpen={setPerson} tabs={role.leads && swap}/>, mine = <Mine {...moves} session={session} onSent={onSent} onBoard={onBoard}/>
   // A Leader reads everyone in one list; the tabs are for those who write Ads / Test reports.
   if (role.leads) return <div className="tw grid gap-4">{view === 'team' ? team : <>{swap && <div className="flex justify-end">{swap}</div>}{mine}</>}</div>
   const tabs = kinds.length > 0 && <Segmented label="Nhóm báo cáo" value={at} options={[...kinds.map((k) => [k, ROLE[k].title] as const), ['other', 'Báo cáo khác'] as const]} onChange={setTab}/>
@@ -52,7 +57,7 @@ export function ReportDesk({ session, role, target, onSent, onBoard }: { session
       {tabs}
       {swap}
     </div>}
-    {at !== 'other' ? <RoleReport key={at} kind={at} me={session.employee_uuid ?? ''} writes={mineKinds.includes(at)} leads={teamKinds.includes(at)} onSent={onSent} tabs={tabs}/>
+    {at !== 'other' ? <RoleReport key={at} kind={at} me={me} writes={mineKinds.includes(at)} leads={teamKinds.includes(at)} onSent={onSent} tabs={tabs}/>
       : !reads && !role.owes ? <div className={surface}><EmptyState icon="feed" title="Bạn không phải gửi báo cáo"/></div>
       : view === 'team' ? team : mine}
   </div>
