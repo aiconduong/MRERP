@@ -1177,7 +1177,7 @@ const FULL_DAY_MARKS: string[] = ['x', 'm', 'mk', 's', 'sk', 'm/s']
 const MARK_ALIAS: Record<string, string> = { 'p': 'P', 'p/2': 'P/2', 'l': 'L', 's/m': 'm/s', 'k/2': 'x/2', 'kp': 'KP' }
 /** Có phép / không phép (user, 18/12/2026): late or early with an approved request is m / s, without one mk / sk; a past
  *  working day with no punch and no approved leave is KP (nghỉ không phép), from `from` on (earlier days stay as they were). */
-export const ABSENCE_POLICY = { from: '2026-12-18' }
+export const ABSENCE_POLICY = { from: '2026-12-22' } // the day everyone started clocking in on ERP (user, 25/12/2026)
 /** HR's own Excel mark of a day, when it is one the sheet knows. */
 const excelMark = (m: string | null) => { if (!m) return null; const k = m.trim(); const v = MARK_ALIAS[k.toLowerCase()] ?? k.toLowerCase(); return (SHEET_MARKS as readonly string[]).includes(v) ? v : null }
 
@@ -1287,23 +1287,31 @@ export async function sheetRows(people: SheetPersonIn[], month: string, today: s
     `SELECT employee_id, field, value, ${byAdmin('c.by_id')} AS by_admin FROM clock_domain_sheettotal c WHERE employee_id = ANY($1) AND month = $2`, [ids, md.from])).rows : []
   const editsOf = new Map<string, SheetEdit[]>()
   for (const e of edits) editsOf.set(e.employee_id, [...(editsOf.get(e.employee_id) ?? []), e])
+  // the span HR kept the marks of (Sheet / Excel): there, a day left blank for someone on HR's list is a day away
+  const hr = (await db().query<{ from: string | null; to: string | null }>(
+    `SELECT to_char(min(d), 'YYYY-MM-DD') AS from, to_char(max(d), 'YYYY-MM-DD') AS to FROM (
+       SELECT date AS d FROM clock_domain_sheetcell WHERE source = 'sheet' AND date BETWEEN $1 AND $2
+       UNION ALL SELECT r.date FROM leave_domain_attendancerecord r JOIN leave_domain_attendanceimport b ON b.uuid = r.batch_id WHERE b.sha256 NOT LIKE 'phone%' AND r.date BETWEEN $1 AND $2) x`, [md.from, md.to])).rows[0]
   const offs = new Map<string, Record<string, string | null>>()
   const lates = new Map<string, Set<string>>()
   const rows = people.map(p => {
     const { days } = md.people.get(p.uuid)!, probation = p.status === 'probation'
     const t3 = probation ? firstThree(p.joined_on, md.holSet) : new Set<string>()
-    const cells: Record<string, { mark: string; credit?: number; edited?: boolean; note?: string; check_in: string | null; check_out: string | null; punched?: { in: string | null; out: string | null } }> = {}
+    const cells: Record<string, { mark: string; away?: boolean; credit?: number; edited?: boolean; note?: string; check_in: string | null; check_out: string | null; punched?: { in: string | null; out: string | null } }> = {}
     const cellOffs: Record<string, string | null> = {}
     const cellLates = new Set<string>()
     const { marks } = monthMarks(days, { probation, joined_on: p.joined_on, t3, opening: openings.get(p.uuid)!.opening, today, edits: editsOf.get(p.uuid) ?? [] })
+    const listed = marks.some(x => x.d.source === 'excel' || x.edit?.source === 'sheet')
     for (const { d, auto, edit: e, mark } of marks) {
+      // Số ngày nghỉ counts days away, never "days with nothing": an approved leave or company day off, or a day HR left blank
+      const away = !mark && d.weekday !== 0 && d.date <= today && !!((d.leave && !d.leave.pending) || d.company || (listed && hr.from && d.date < today && d.date >= hr.from && d.date <= hr.to!))
       if (d.off) cellOffs[d.date] = d.off
       const edited = !!(e && e.source !== 'sheet')
       if (edited ? (mark === 'm' || mark === 'mk' || mark === 'm/s') : ((d.late_minutes > 0 || d.hr_late) && (mark === 'm' || mark === 'mk' || mark === 'm/s' || mark === 'tv' || mark === 'tv/2'))) cellLates.add(d.date)
       const says = e && (seesAdmin || !e.by_admin || e.source === 'sheet') ? e : null, punched = seesAdmin ? d.punched : undefined
-      if (!auto && !e && !d.check_in && !d.check_out && !punched) continue
+      if (!auto && !e && !d.check_in && !d.check_out && !punched && !away) continue
       // ADR-0164: a company day worth 1.5 or 2 công says so; the screen multiplies the Lễ column by it
-      cells[d.date] = { mark, ...(mark === 'L' && d.holiday_credit && d.holiday_credit !== 1 ? { credit: d.holiday_credit } : {}),
+      cells[d.date] = { mark, ...(away ? { away } : {}), ...(mark === 'L' && d.holiday_credit && d.holiday_credit !== 1 ? { credit: d.holiday_credit } : {}),
         ...(says ? { ...(says.source === 'sheet' ? {} : { edited: true }), note: says.note } : {}), ...(punched ? { edited: true, note: e?.note || d.time_note, punched } : {}), check_in: d.check_in, check_out: d.check_out }
     }
     offs.set(p.uuid, cellOffs)

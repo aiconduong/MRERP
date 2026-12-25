@@ -713,7 +713,7 @@ describe('clock_domain', () => {
     const marks = (code: string) => Object.fromEntries(Object.entries(row(code).cells).map(([d, c]: [string, any]) => [d.slice(8), c.mark]))
     // Excel half day, on time, early, forgot to clock out, paid leave (1 a month) then unpaid, HR's own Excel "p", late+early, holiday
     expect(marks('MRE020')).toMatchObject({ '02': 'x/2', '03': 'x', '04': 'sk', '05': '?', '06': 'P', '10': 'P', '11': 'm/s', '19': 'L' }) // no request = không phép (18/12)
-    expect(marks('MRE020')['07']).toBeUndefined() // over the allowance: nothing written, the screen counts it as a day off
+    expect(row('MRE020').cells['2026-11-07']).toMatchObject({ mark: '', away: true }) // over the allowance: no mark, a day away
     expect(row('MRE020').cells['2026-11-03']).toMatchObject({ check_in: '08:00', check_out: '17:40' })
     // probation: first three working days from the join date are t3, then tv / tv/2; nothing before the join date
     expect(row('MRE030')).toMatchObject({ status: 'probation', joined_on: '2026-11-02', team: 'THÁI FACEBOOK' })
@@ -727,7 +727,7 @@ describe('clock_domain', () => {
     expect(a).toMatchObject({ mark: 'P', edited: true, note: 'CEO cho thêm phép' })
     expect((await cell({ employee: emp.anna, date: '2026-11-07', mark: null })).status).toBe(200)
     a = (await t.client.get(`${B}/sheet/?month=2026-11`)).json.rows.find((x: any) => x.code === 'MRE020').cells['2026-11-07']
-    expect(a).toBeUndefined()
+    expect(a).toMatchObject({ mark: '', away: true })
     expect((await cell({ employee: emp.anna, date: '2026-11-07', mark: 'zz' })).status).toBe(400)
     expect((await cell({ employee: emp.anna, date: '2026-13-40', mark: 'x' })).status).toBe(400)
     expect((await cell({ employee: emp.admin, date: '2026-11-07', mark: 'x', note: 'Thử lỗi' })).status).toBe(404)
