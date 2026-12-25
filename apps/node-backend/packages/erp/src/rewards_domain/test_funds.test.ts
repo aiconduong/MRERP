@@ -519,17 +519,17 @@ describe('Funds (ADR-0169)', () => {
     // Non-CEO/Admin cannot change approval positions
     await login('other')
     expect((await t.client.put('/api/v1/approvals/settings/positions/', {
-      treasurers: [], payment_accountant: ktt, chief_accountant: ktt, assistants: [], director: oth,
+      payment_accountant: ktt, chief_accountant: ktt, assistants: [], director: oth,
     })).status).toBe(403)
 
     // CEO sets OTH01 as director while preserving other positions
     await login('ceo')
     const put1 = await t.client.put('/api/v1/approvals/settings/positions/', {
-      treasurers: [], payment_accountant: ktt, chief_accountant: ktt, assistants: [], general_accountant: null, purchase_head: ldr, director: oth,
+      payment_accountant: ktt, chief_accountant: ktt, assistants: [], director: oth,
     })
     expect(put1.status, put1.text).toBe(200)
     expect(put1.json.director?.uuid).toBe(oth)
-    expect(put1.json.purchase_head?.uuid).toBe(ldr)
+    expect(put1.json.chief_accountant?.uuid).toBe(ktt)
 
     await login('other')
     const w = (await t.client.get('/api/v1/rewards/wallet/')).json
@@ -543,7 +543,7 @@ describe('Funds (ADR-0169)', () => {
     // Change director to LDR01 -> OTH01 loses access immediately
     await login('ceo')
     const put2 = await t.client.put('/api/v1/approvals/settings/positions/', {
-      treasurers: [], payment_accountant: ktt, chief_accountant: ktt, assistants: [], general_accountant: null, purchase_head: ldr, director: ldr,
+      payment_accountant: ktt, chief_accountant: ktt, assistants: [], director: ldr,
     })
     expect(put2.status).toBe(200)
 

@@ -126,7 +126,6 @@ describe('Tổng chi và Chi trong tuần (ADR-0211)', () => {
     await spent('2031-03-31T23:59:59', { paid_amount: 350 * K, amount: 300 * K, beneficiary_company: false, beneficiary_team_id: alpha })
     await spent('2031-03-10T10:00:00', { kind: 'buy_device', requester_id: emp.leader, already_paid: true, paid_amount: 4000 * K, amount: 4000 * K, beneficiary_company: false, beneficiary_team_id: null })
     await spent('2031-03-10T10:00:00', { kind: 'advance' })
-    await spent('2031-03-10T10:00:00', { kind: 'payment', level: 'low' })
     for (const status of ['in_review', 'cancelled', 'refused']) await spent('2031-03-10T10:00:00', { status })
 
     const r = (await report('boss', 'totals/?month=2031-03')).json

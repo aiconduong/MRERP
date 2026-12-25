@@ -28,8 +28,8 @@ async function open(page: Page, who: Who, rows: Fund[] = FULL) {
     }
     gets.push(p)
     if (p === '/api/v1/auth/session/') return route.fulfill({ json: { authenticated: true, username: who, display_name: 'Demo', employee_code: 'DEMO00', employee_uuid: 'me', capabilities: [] } })
-    if (p === '/api/v1/approvals/form-options/') return route.fulfill({ json: { creatable: ['buy_material'], limits: {}, signer_options: [], resource_types: [], route: [], routes: {}, missing: [], missing_by_kind: {}, missing_steps_by_kind: {}, stand_in_people: [],
-      categories: [], payable: [], pending_lock: 0, me: { uuid: 'me', code: 'DEMO00', name: 'Demo' }, teams: [], team_uuid: null, team_name: null, stock_connected: false, can_view_archive: false, can_manage_settings: false, can_delegate: false, todo_count: 0, sees_others: false,
+    if (p === '/api/v1/approvals/form-options/') return route.fulfill({ json: { creatable: ['buy_material'], limits: {}, signer_options: [], route: [], routes: {}, missing: [], missing_by_kind: {}, missing_steps_by_kind: {}, stand_in_people: [],
+      me: { uuid: 'me', code: 'DEMO00', name: 'Demo' }, teams: [], team_uuid: null, team_name: null, can_view_archive: false, can_manage_settings: false, can_delegate: false, todo_count: 0, sees_others: false,
       can_view_funds: who !== 'staff', sees_all_funds: who === 'boss' || who === 'hr' } })
     if (p === '/api/v1/approvals/requests/') return route.fulfill({ json: { count: 0, next: null, results: [] } })
     if (p === API) return route.fulfill({ json: funds.map(show) })
@@ -130,7 +130,7 @@ test('HCNS chỉ xem, người giữ quỹ chỉ thấy quỹ mình, người kh
 test('F5 ở nguyên tab Quỹ; mất quyền xem thì về Cần tôi xử lý', async ({ page }) => {
   await open(page, 'boss'); await page.reload()
   await expect(page.getByRole('tab', { name: 'Quỹ', exact: true })).toHaveAttribute('aria-selected', 'true'); await expect(page.locator('.request-fund')).toHaveCount(5)
-  await page.route('**/api/v1/approvals/form-options/', async route => route.fulfill({ json: { resource_types: [], route: [], routes: {}, missing: [], missing_by_kind: {}, missing_steps_by_kind: {}, categories: [], payable: [], pending_lock: 0, teams: [], todo_count: 0, me: {}, can_view_funds: false } }))
+  await page.route('**/api/v1/approvals/form-options/', async route => route.fulfill({ json: { route: [], routes: {}, missing: [], missing_by_kind: {}, missing_steps_by_kind: {}, teams: [], todo_count: 0, me: {}, can_view_funds: false } }))
   await page.reload()
   await expect(page.getByRole('tab', { name: 'Cần tôi xử lý' })).toHaveAttribute('aria-selected', 'true'); await expect(page.getByRole('tab', { name: 'Quỹ', exact: true })).toHaveCount(0)
 })

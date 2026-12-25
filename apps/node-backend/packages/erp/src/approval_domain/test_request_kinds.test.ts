@@ -119,7 +119,6 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
 
   afterEach(() => {
     services._deps.notify = null
-    services._deps.allow_retired = false
     rmSync(media, { recursive: true, force: true })
   })
 
@@ -385,10 +384,7 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
     expect(done.json.status).toBe('approved')
   })
 
-  it('blocks missing director/hr_buyer when needed and rejects stand_in on new flows', async () => {
-    const rStand = await create('staff', { kind: 'buy_material', amount: 600_000, stand_in: emp.other })
-    expect(rStand.status).toBe(400)
-
+  it('blocks missing director/hr_buyer when needed', async () => {
     await t.db.query("DELETE FROM approval_domain_approvalposition WHERE position = 'director'")
     expect((await create('staff', { kind: 'buy_material', amount: 600_000 })).status).toBe(400)
     // Within limit (<= 500k) doesn't need director -> succeeds!
@@ -443,25 +439,6 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
     expect((await t.client.post(`${BASE}/requests/${r2.json.uuid}/resubmit/`, ...multipart({ note: 'Xin lại' }))).status).toBe(409)
   })
 
-  it('retires old kinds for new creation while allowing payment linked to approved legacy purchase', async () => {
-    for (const oldKind of ['purchase', 'signature', 'other', 'payment']) {
-      expect((await create('staff', { kind: oldKind, amount: 100_000, level: 'low' })).status, oldKind).toBe(400)
-    }
-    const parentId = (await t.db.query<{ uuid: string }>(
-      `INSERT INTO approval_domain_officialrequest (created_at, updated_at, uuid, number, kind, content, amount, due_date, level, status, current_step, furthest_step, round, version, paused_minutes, voucher_no, sent_at, step_started_at, requester_id)
-       VALUES (now(), now(), gen_random_uuid(), 99, 'purchase', 'Chủ trương cũ', 500000, $2, 'low', 'approved', 5, 5, 1, 1, 0, '', now(), now(), $1) RETURNING uuid`, [emp.staff, due()])).rows[0].uuid
-    await t.db.query(
-      `INSERT INTO approval_domain_approvalposition (created_at, updated_at, uuid, position, employee_id)
-       VALUES (clock_timestamp(), clock_timestamp(), gen_random_uuid(), 'payment_accountant', $1),
-              (clock_timestamp(), clock_timestamp(), gen_random_uuid(), 'chief_accountant', $1),
-              (clock_timestamp(), clock_timestamp(), gen_random_uuid(), 'general_accountant', $1),
-              (clock_timestamp(), clock_timestamp(), gen_random_uuid(), 'purchase_head', $2),
-              (clock_timestamp(), clock_timestamp(), gen_random_uuid(), 'ceo_assistant', $2),
-              (clock_timestamp(), clock_timestamp(), gen_random_uuid(), 'treasurer', $2)`, [emp.acc_bo, emp.other])
-    const pay = await create('staff', { kind: 'payment', parent: parentId, amount: 400_000, level: 'low' })
-    expect(pay.status, pay.text).toBe(201)
-  })
-
   it('tells Sếp duyệt and Kế toán BackOffice about a purchase that skipped the boss step, and keeps others out', async () => {
     const told = async (uuid: string) => (await t.db.query<{ code: string; body: string }>(
       `SELECT e.employee_code AS code, n.body FROM dashboard_domain_notification n JOIN people_domain_employee e ON e.uuid = n.recipient_id
@@ -507,14 +484,6 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
     await t.db.query("UPDATE approval_domain_approvalposition SET employee_id = $1 WHERE position = 'director'", [emp.ceo])
     const both = await create('ceo', { kind: 'buy_admin', amount: M, fund_uuid: hrFund }, [])
     expect(skipped(both.json)).toEqual(['Sếp duyệt tự tạo.']); expect(await told_info(both.json.uuid)).toEqual(['KT01'])
-  })
-
-  it('leaves a Thiết bị the CEO sent under the old rule to the HCNS buyer', async () => {
-    const r = await create('staff', { kind: 'buy_device', amount: 100_000 }, [])
-    await t.db.query('UPDATE approval_domain_officialrequest SET requester_id = $2, requester_team_id = NULL WHERE uuid = $1', [r.json.uuid, emp.ceo])
-    const at_pay = (await decide('hr_buyer', r.json.uuid, 'approve')).json
-    expect(at_pay.step_key).toBe('hr_pay'); expect(at_pay.actors.map((a: any) => a.uuid)).toEqual([emp.hr_buyer])
-    expect((await decide('hr_buyer', r.json.uuid, 'approve', '', { paid_amount: 100_000 }, [png()])).json.status).toBe('approved')
   })
 
   it('a Trưởng nhóm has the limit of staff for their own purchase and still takes the Leader step of the Team', async () => {
@@ -625,8 +594,8 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
       await setFund(fund, "role = ''")
       const r = await create('hr_title', { kind, amount: 100_000 }, [])
       expect(r.status, kind).toBe(400)
-      expect(r.json.errors.route, kind).toEqual(['Chưa chọn Sếp duyệt trong Cài đặt.'])
-      expect((await t.client.get(`${BASE}/form-options/`)).json.missing_by_kind[kind], kind).toEqual(['Chưa chọn Sếp duyệt trong Cài đặt.'])
+      expect(r.json.errors.route, kind).toEqual(['Chưa chọn Sếp duyệt (dòng Chị Hương) trong Cài đặt.'])
+      expect((await t.client.get(`${BASE}/form-options/`)).json.missing_by_kind[kind], kind).toEqual(['Chưa chọn Sếp duyệt (dòng Chị Hương) trong Cài đặt.'])
       await setFund(fund, `role = '${role}'`)
     }
   }, 60_000)
@@ -795,33 +764,6 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
     expect((await t.client.get(`${BASE}/form-options/`)).json).toMatchObject({ todo_count: 1, sees_others: false })
   })
 
-  it('approves legacy payment through lock without touching any fund', async () => {
-    const parentId = (await t.db.query<{ uuid: string }>(
-      `INSERT INTO approval_domain_officialrequest (created_at, updated_at, uuid, number, kind, content, amount, due_date, level, status, current_step, furthest_step, round, version, paused_minutes, voucher_no, sent_at, step_started_at, requester_id)
-       VALUES (now(), now(), gen_random_uuid(), 100, 'purchase', 'Chủ trương cũ', 500000, $2, 'low', 'approved', 5, 5, 1, 1, 0, '', now(), now(), $1) RETURNING uuid`, [emp.staff, due()])).rows[0].uuid
-    await t.db.query(
-      `INSERT INTO approval_domain_approvalposition (created_at, updated_at, uuid, position, employee_id)
-       VALUES (clock_timestamp(), clock_timestamp(), gen_random_uuid(), 'payment_accountant', $1),
-              (clock_timestamp(), clock_timestamp(), gen_random_uuid(), 'chief_accountant', $1),
-              (clock_timestamp(), clock_timestamp(), gen_random_uuid(), 'general_accountant', $1),
-              (clock_timestamp(), clock_timestamp(), gen_random_uuid(), 'purchase_head', $2),
-              (clock_timestamp(), clock_timestamp(), gen_random_uuid(), 'ceo_assistant', $2),
-              (clock_timestamp(), clock_timestamp(), gen_random_uuid(), 'treasurer', $2)`, [emp.acc_bo, emp.other])
-    const beforeCount = Number((await t.db.query<{ n: number }>('SELECT count(*)::int AS n FROM rewards_domain_fundentry')).rows[0].n)
-    const pay = await create('staff', { kind: 'payment', parent: parentId, amount: 400_000, level: 'low' })
-    expect(pay.status, pay.text).toBe(201)
-    const id = pay.json.uuid
-    for (const [who, extra] of [
-      ['leader', {}], ['other', {}], ['acc_bo', {}], ['acc_bo', {}], ['acc_bo', {}],
-      ['other', {}], ['ceo', {}], ['other', { voucher_no: 'PC-1' }], ['acc_bo', { confirm_lock: true }],
-    ] as [string, Record<string, unknown>][]) {
-      const res = await decide(who, id, 'approve', '', extra)
-      expect(res.status, `${who}: ${res.text}`).toBe(200)
-    }
-    const afterCount = Number((await t.db.query<{ n: number }>('SELECT count(*)::int AS n FROM rewards_domain_fundentry')).rows[0].n)
-    expect(afterCount).toBe(beforeCount)
-  })
-
   // ---------------------------------------------------------------- ADR-0208: a paid amount that differs, and a bill used twice
   const PENDING = 'Đơn đang chờ Sếp duyệt xử bill lệch.'
   const LABEL = 'Chờ Sếp duyệt xử bill lệch'
@@ -929,7 +871,7 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
     await t.db.query("DELETE FROM approval_domain_approvalposition WHERE position = 'director'")
     const { uuid: nobody } = await waiting()
     const refused = await pay('keeper_m', nobody, 510_000, { mismatch_reason: 'Phí' })
-    expect(refused.status).toBe(400); expect(refused.json.detail).toBe('Chưa chọn Sếp duyệt trong Cài đặt.')
+    expect(refused.status).toBe(400); expect(refused.json.detail).toBe('Chưa chọn Sếp duyệt (dòng Chị Hương) trong Cài đặt.')
     expect((await pay('keeper_m', nobody, 500_000)).json.status).toBe('approved')
   })
 

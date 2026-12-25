@@ -29,21 +29,21 @@ export async function emit_reminders_now(now: Date | null = null): Promise<numbe
       // hr_pay may pass to Sếp duyệt and back within one round (ADR-0208): each stretch reminds on its own.
       const stretch = OfficialRequest_current_key(item) === 'hr_pay' ? `v${item.version}:` : ''
       await _notify(holders, {
-        title: `Nhắc duyệt ${code}`, body: `${await OfficialRequest_title(item)} · chờ ${label}`,
+        title: `Nhắc duyệt ${code}`, body: `${OfficialRequest_title(item)} · chờ ${label}`,
         request: item, key: `approval-remind:${item.uuid}:${item.round}:${item.current_step}:${stretch}${n}`,
       })
       sent += 1
     }
     if ((await working_minutes(item.sent_at, at)) - item.paused_minutes >= LIMIT_MINUTES) {
       await _notify(await access.ceo_ids(), {
-        title: `${code} quá 8 giờ làm việc`, body: `${await OfficialRequest_title(item)} · đang ở ${label}`,
+        title: `${code} quá 8 giờ làm việc`, body: `${OfficialRequest_title(item)} · đang ở ${label}`,
         request: item, key: `approval-overdue:${item.uuid}`,
       })
     }
     const due = item.due_date ? String(item.due_date).slice(0, 10) : null
     if (due && due <= today && holders.length) {
       await _notify(holders, {
-        title: `${code} cần xử lý ${due === today ? 'hôm nay' : 'đã quá ngày'}`, body: await OfficialRequest_title(item),
+        title: `${code} cần xử lý ${due === today ? 'hôm nay' : 'đã quá ngày'}`, body: OfficialRequest_title(item),
         request: item, key: `approval-due:${item.uuid}:${today}`,
       })
     }

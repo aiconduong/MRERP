@@ -11,20 +11,18 @@ import { can_manage_funds, is_fund_keeper } from '../rewards_domain/funds.js'
 import * as access from './access.js'
 import * as services from './services.js'
 import {
-  BUY_KINDS, FLOWS, OfficialRequest, type OfficialRequest as Req, OfficialRequest_code, OfficialRequest_get_kind_display, OfficialRequest_key_at, OfficialRequest_last_step,
+  BUY_KINDS, OfficialRequest, type OfficialRequest as Req, OfficialRequest_code, OfficialRequest_get_kind_display, OfficialRequest_key_at, OfficialRequest_last_step,
   OfficialRequest_step_label_at,
-  type PurchaseCategory, type RequestFile, RequestFile_is_image, type ResourceType, SIGNERS, type Signer,
+  type RequestFile, RequestFile_is_image, SIGNERS, type Signer,
 } from './models.js'
 import {
-  CategoryWriteSerializer, DecideSerializer, DelegationSerializer, DeleteSerializer, PositionsSerializer, QuoteCreateSerializer,
-  RequestCreateSerializer, ResourceTypeSerializer, ResubmitSerializer, VersionSerializer, category, detail, linked, person, positions_view, summary,
+  DecideSerializer, DelegationSerializer, DeleteSerializer, PositionsSerializer, RequestCreateSerializer, ResubmitSerializer, VersionSerializer,
+  detail, person, positions_view, summary,
 } from './serializers.js'
 
 type User = AuthUser
 const R = OfficialRequest
 const ORDERING = 'r.sent_at DESC, r.number DESC'
-
-export const LOCK_STEP = FLOWS.payment.map(([key]) => key).indexOf('lock')
 
 const DJANGO_404 = '<!doctype html>\n<html lang="en">\n<head>\n  <title>Not Found</title>\n</head>\n<body>\n  <h1>Not Found</h1><p>The requested resource was not found on this server.</p>\n</body>\n</html>\n'
 const html404 = () => rawResponse(404, DJANGO_404, 'text/html; charset=utf-8')
@@ -68,8 +66,7 @@ export async function visible_for(user: User): Promise<Query> {
 
 /** Detail and files: what the caller may see in lists, plus the whole archive for the finance group. */
 export async function readable_for(user: User): Promise<Query> {
-  const actor = await get_actor_employee(user) as Employee
-  if (await access.is_finance(user, actor)) return { where: 'TRUE', params: [] }
+  if (await access.is_finance(user)) return { where: 'TRUE', params: [] }
   return visible_for(user)
 }
 
@@ -148,8 +145,7 @@ export const OfficialRequestDecide = defineView({
     const item = await get_object(ctx)
     const v = DecideSerializer.validate(data_without(ctx, 'files'))
     const updated = await services.decide({
-      user, request: item, decision: v.decision, note: v.note ?? '', expected_version: v.expected_version ?? null, quote: v.quote ?? null,
-      voucher_no: v.voucher_no ?? '', confirm_lock: v.confirm_lock ?? false, paid_amount: v.paid_amount ?? null, mismatch_reason: v.mismatch_reason ?? '', fund_uuid: v.fund_uuid ?? null, uploads: _files(ctx),
+      user, request: item, decision: v.decision, note: v.note ?? '', expected_version: v.expected_version ?? null, paid_amount: v.paid_amount ?? null, mismatch_reason: v.mismatch_reason ?? '', fund_uuid: v.fund_uuid ?? null, uploads: _files(ctx),
     })
     return detail(updated, user)
   },
@@ -186,32 +182,6 @@ export const OfficialRequestAdvance = defineView({
     const v = VersionSerializer.validate(ctx.data)
     await services.request_advance({ user, request: item, expected_version: v.expected_version ?? null })
     return detail(await reload(item.uuid), user)
-  },
-})
-
-/** ADR-0100: the buyer of the item group adds a quote (max 3) at the quoting step. */
-export const OfficialRequestAddQuote = defineView({
-  async post(ctx) {
-    if (!lookup_ok(ctx)) return html404()
-    const user = user_of(ctx)
-    const item = await get_object(ctx)
-    const v = QuoteCreateSerializer.validate(data_without(ctx, 'file'))
-    const upload = ctx.files.filter(f => f.field === 'file').at(-1) ?? null
-    const [updated] = await services.add_quote({
-      user, request: item, vendor: v.vendor, description: v.description ?? '', price: v.price, upload, expected_version: v.expected_version ?? null,
-    })
-    return detail(await reload(updated.uuid), user)
-  },
-})
-
-export const OfficialRequestRemoveQuote = defineView({
-  async post(ctx) {
-    if (!lookup_ok(ctx) || !/^[0-9a-f-]+$/.test(ctx.params.quote_uuid)) return html404()
-    const user = user_of(ctx)
-    const item = await get_object(ctx)
-    const v = VersionSerializer.validate(ctx.data)
-    const updated = await services.remove_quote({ user, request: item, quote_uuid: ctx.params.quote_uuid, expected_version: v.expected_version ?? null })
-    return detail(await reload(updated.uuid), user)
   },
 })
 
@@ -284,7 +254,7 @@ export const FormOptionsView = defineView({
     const db = currentDb()
     const team = actor.team_id ? (await db.query<{ uuid: string; name: string }>('SELECT * FROM people_domain_team WHERE uuid = $1', [actor.team_id])).rows[0] ?? null : null
     const probes: Record<string, Req> = {}
-    for (const kind of [...R.CREATABLE, 'payment']) {
+    for (const kind of R.CREATABLE) {
       probes[kind] = services.new_request({ kind, requester_id: actor.uuid, requester: actor, requester_team_id: actor.team_id, requester_team: team })
       probes[kind].fund_id = await services.role_fund_id(kind, actor)
     }
@@ -304,26 +274,14 @@ export const FormOptionsView = defineView({
     for (const signer of SIGNERS) if (!(await access.holds_signer(signer, actor.uuid))) signer_options.push(signer)
     const routes: Record<string, unknown> = {}
     for (const [kind, probe] of Object.entries(probes)) routes[kind] = await _route(probe)
-    const missing: Record<string, string[]> = {}
-    for (const [kind, probe] of Object.entries(probes)) missing[kind] = await services.missing_positions(probe)
-    // User 27/11/2026: a step nobody can decide gets a picker; anyone working may be picked, never the creator.
-    const missing_steps: Record<string, unknown> = {}
-    for (const [kind, probe] of Object.entries(probes)) missing_steps[kind] = await services.missing_steps(probe, { probe: true })
-    missing_steps.purchase_no_buyer = [{ key: 'buyer', label: FLOWS.purchase[1][1], text: services.MISSING.buyer }]
+    const missing_steps: Record<string, services.MissingStep[]> = {}
+    for (const [kind, probe] of Object.entries(probes)) missing_steps[kind] = await services.missing_steps(probe)
+    const missing = Object.fromEntries(Object.entries(missing_steps).map(([kind, steps]) => [kind, steps.map(m => m.text)]))
     // User 28/11/2026: "nên sắp xếp theo mã nhân sự từ 1 đến n" — MRE001, MRE002 … MRE010 (numbers as numbers).
     const usable = await access._usable({ exclude: [actor.uuid] })
     const keyed = usable.map(e => ({ e, k: by_code_key(e) }))
     keyed.sort((a, b) => py_cmp(a.k, b.k))
     const pickable = keyed.map(x => person(x.e))
-    // User 01/12/2026: Đề nghị thanh toán shows every position of Cài đặt, filled with its holders, to pick from.
-    const rows = await services.payment_defaults(probes.payment)
-    const all_pks = [...new Set(Object.values(rows).flatMap(r => r.people))]
-    const people_by_pk = new Map((all_pks.length
-      ? (await db.query<Employee>('SELECT * FROM people_domain_employee WHERE uuid = ANY($1::uuid[])', [all_pks])).rows : []).map(e => [e.uuid, e]))
-    const payment_rows = Object.entries(rows).sort((a, b) => a[1].step - b[1].step).map(([row, r]) => ({
-      row, label: r.label, skipped: r.skipped, most: services.PAYMENT_ROWS[row][1],
-      people: r.people.filter(pk => people_by_pk.has(pk)).map(pk => person(people_by_pk.get(pk))),
-    }))
     const visible = await visible_for(user)
     const others = await db.query(
       `SELECT 1 FROM approval_domain_officialrequest r WHERE (${visible.where}) AND NOT (r.requester_id = $${visible.params.length + 1}) LIMIT 1`,
@@ -332,33 +290,16 @@ export const FormOptionsView = defineView({
     const rejected = Number((await db.query<{ n: number }>(
       "SELECT count(*)::int AS n FROM approval_domain_officialrequest WHERE requester_id = $1 AND status = 'rejected'", [actor.uuid])).rows[0].n)
     const todo = (await actionable_ids(user)).length + rejected
-    const payable_rows = (await db.query<Req>(
-      `SELECT r.* FROM approval_domain_officialrequest r WHERE r.kind = 'purchase' AND r.status = 'approved' AND r.requester_id = $1
-       AND NOT EXISTS (SELECT 1 FROM approval_domain_officialrequest p WHERE p.parent_id = r.uuid AND p.status IN ('in_review', 'rejected', 'approved'))
-       ORDER BY r.sent_at DESC`, [actor.uuid])).rows
-    const payable = []
-    for (const p of payable_rows) payable.push(await linked(p))
-    let pending_lock = 0
-    for (const item of await rows_of({ where: "r.kind = 'payment' AND r.status = 'in_review' AND r.current_step = $1", params: [LOCK_STEP] })) {
-      if ((await access.step_actor_ids(item)).includes(actor.uuid)) pending_lock += 1
-    }
-    const resource_types = (await db.query<ResourceType>('SELECT * FROM approval_domain_resourcetype WHERE is_active ORDER BY sort, name')).rows
-    const categories = (await db.query<PurchaseCategory>('SELECT * FROM approval_domain_purchasecategory WHERE is_active ORDER BY sort, name')).rows
     const teams = (await db.query<{ uuid: string; name: string }>('SELECT uuid, name FROM people_domain_team WHERE is_active ORDER BY name')).rows
     const sees_all_funds = await can_manage_funds(actor)
-    const category_data = []
-    for (const c of categories) category_data.push(await category(c))
     return {
       creatable, limits, funds, create_fund_choices, signer_options,
-      resource_types: resource_types.map(ResourceTypeSerializer),
       route: routes.general, missing: missing.general, routes, missing_by_kind: missing,
-      missing_steps_by_kind: missing_steps, stand_in_people: pickable, payment_rows,
-      categories: category_data, teams,
-      payable, pending_lock,
-      me: person(actor), team_uuid: actor.team_id ?? null, team_name: team ? team.name : null, stock_connected: false,
+      missing_steps_by_kind: missing_steps, stand_in_people: pickable, teams,
+      me: person(actor), team_uuid: actor.team_id ?? null, team_name: team ? team.name : null,
       can_view_report: await access.can_view_report(user),
       can_view_funds: sees_all_funds || await is_fund_keeper(actor, 'requests'), sees_all_funds, // shows the Quỹ tab; funds/ checks again
-      can_view_archive: await access.is_finance(user, actor), can_manage_settings: await access.can_manage_settings(user),
+      can_view_archive: await access.is_finance(user), can_manage_settings: await access.can_manage_settings(user),
       can_delegate: await access.can_delegate(user), todo_count: todo, sees_others,
     }
   },
@@ -422,12 +363,11 @@ const month_days = (year: number, month: number) => {
 /** Django icontains pattern: %value% with \ % _ escaped. */
 const like = (value: string) => `%${value.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_')}%`
 
-/** The filtered archive: `joins` when the search needs the employee/file/resource-type joins (as Django builds them). */
+/** The filtered archive: `joins` when the search needs the employee/file joins (as Django builds them). */
 export interface ArchiveSql { joins: boolean; where: string; params: unknown[] }
 
 const JOINS = `LEFT JOIN people_domain_employee e ON e.uuid = r.requester_id
-  LEFT JOIN approval_domain_requestfile f ON f.request_id = r.uuid
-  LEFT JOIN approval_domain_resourcetype rt ON rt.uuid = r.resource_type_id`
+  LEFT JOIN approval_domain_requestfile f ON f.request_id = r.uuid`
 
 /** SELECT r.uuid of a filtered set (a subquery usable in IN (...)). */
 const ids_sql = (s: ArchiveSql) => `SELECT r.uuid FROM approval_domain_officialrequest r ${s.joins ? JOINS : ''} WHERE ${s.where}`
@@ -468,7 +408,6 @@ export async function _archive_filter(ctx: Ctx) {
       `UPPER(e.display_name::text) LIKE UPPER(${add(like(q))})`,
       `UPPER(e.employee_code::text) = UPPER(${add(q)})`,
       `UPPER(f.original_name::text) LIKE UPPER(${add(like(q))})`,
-      `UPPER(rt.name::text) LIKE UPPER(${add(like(q))})`,
     ]
     if (/^[0-9]+$/.test(number)) ors.push(`r.number = ${add(Number(number))}`)
     conds.push(`(${ors.join(' OR ')})`)
@@ -495,13 +434,6 @@ export const ArchiveView = defineView({
     }
     const by_kind = []
     for (const [k, label] of Object.entries(R.Kind)) by_kind.push({ kind: k, label, ...await agg(period, 'r.kind', k) })
-    const money: ArchiveSql = { ...rows, where: `${rows.where} AND r.kind IN ('payment_request', 'payment_approval')` } // by group: old money kinds only
-    const by_group = []
-    for (const [g, label] of Object.entries(R.Group)) by_group.push({ group: g, label, ...await agg(money, 'r."group"', g) })
-    const resources = (await db.query<{ code: string | null; name: string | null; quantity: unknown }>(
-      `SELECT rt2.code, rt2.name, SUM(r.quantity) AS quantity FROM approval_domain_officialrequest r
-       ${money.joins ? JOINS : ''} LEFT JOIN approval_domain_resourcetype rt2 ON rt2.uuid = r.resource_type_id
-       WHERE ${money.where} AND r."group" = 'resource' GROUP BY rt2.code, rt2.name ORDER BY quantity DESC LIMIT 6`, money.params)).rows
     // Calendar: days of the month in month/day mode, months of the year in year mode. Tone marks open or refused items.
     const base = and(qs, `EXTRACT(YEAR FROM ${LOCAL_SENT}) = $1`, [year])
     const cells: { key: number; count: number; tone: string }[] = []
@@ -534,8 +466,7 @@ export const ArchiveView = defineView({
     for (const i of items.slice(0, 500)) results.push(await summary(i, Number(i.n_files)))
     return {
       summary: {
-        by_kind, by_group,
-        resources: resources.map(r => ({ code: r.code, name: r.name, quantity: num(r.quantity) })),
+        by_kind,
         years: [...years].sort((a, b) => a - b),
       },
       calendar: cells, results, truncated: items.length > 500,
@@ -685,38 +616,10 @@ export const PositionsView = defineView({
   async put(ctx) {
     const v = PositionsSerializer.validate(ctx.data)
     await services.set_positions({
-      user: user_of(ctx), treasurers: v.treasurers ?? null, payment_accountant: v.payment_accountant ?? null, chief_accountant: v.chief_accountant ?? null,
-      assistants: v.assistants ?? null, general_accountant: v.general_accountant ?? null, purchase_head: v.purchase_head ?? null, director: v.director ?? null, hr_buyer: v.hr_buyer ?? null,
+      user: user_of(ctx), payment_accountant: v.payment_accountant ?? null, chief_accountant: v.chief_accountant ?? null,
+      assistants: v.assistants ?? null, director: v.director ?? null, hr_buyer: v.hr_buyer ?? null,
     })
     return positions_view(user_of(ctx))
-  },
-})
-
-const data_get = (ctx: Ctx, key: string): unknown => {
-  const data = ctx.data
-  if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new TypeError("'list' object has no attribute 'get'")
-  return data[key] ?? null
-}
-
-export const ResourceTypesView = defineView({
-  async get(ctx) {
-    if (!(await access.can_manage_settings(user_of(ctx)))) throw permissionDenied('Chỉ CEO hoặc Admin được sửa loại tài nguyên.')
-    return (await currentDb().query<ResourceType>('SELECT * FROM approval_domain_resourcetype ORDER BY sort, name')).rows.map(ResourceTypeSerializer)
-  },
-  async post(ctx) {
-    const item = await services.save_resource_type({ user: user_of(ctx), code: data_get(ctx, 'code'), name: data_get(ctx, 'name') })
-    return respond(201, ResourceTypeSerializer(item))
-  },
-})
-
-export const ResourceTypeDetailView = defineView({
-  async patch(ctx) {
-    if (!(await access.can_manage_settings(user_of(ctx)))) throw permissionDenied('Chỉ CEO hoặc Admin được sửa loại tài nguyên.')
-    const found = (await currentDb().query<ResourceType>(
-      'SELECT * FROM approval_domain_resourcetype WHERE uuid = $1 ORDER BY sort, name LIMIT 1', [ctx.params.type_uuid])).rows[0]
-    if (!found) throw notFound()
-    const item = await services.save_resource_type({ user: user_of(ctx), instance: found, name: data_get(ctx, 'name'), is_active: data_get(ctx, 'is_active') })
-    return ResourceTypeSerializer(item)
   },
 })
 
@@ -729,35 +632,5 @@ export const DelegationView = defineView({
   async delete(ctx) {
     await services.revoke_delegation({ user: user_of(ctx) })
     return noContent()
-  },
-})
-
-/** ADR-0100: item groups of Duyệt chủ trương and who buys each. CEO and Admin. */
-export const CategoriesView = defineView({
-  async get(ctx) {
-    if (!(await access.can_manage_settings(user_of(ctx)))) throw permissionDenied('Chỉ CEO hoặc Admin được sửa nhóm hàng.')
-    const out = []
-    for (const c of (await currentDb().query<PurchaseCategory>('SELECT * FROM approval_domain_purchasecategory ORDER BY sort, name')).rows) out.push(await category(c))
-    return out
-  },
-  async post(ctx) {
-    const v = CategoryWriteSerializer.validate(ctx.data)
-    const item = await services.save_category({ user: user_of(ctx), name: v.name ?? null, buyer_uuid: v.buyer_uuid ?? null })
-    return respond(201, await category(item))
-  },
-})
-
-export const CategoryDetailView = defineView({
-  async patch(ctx) {
-    if (!(await access.can_manage_settings(user_of(ctx)))) throw permissionDenied('Chỉ CEO hoặc Admin được sửa nhóm hàng.')
-    const found = (await currentDb().query<PurchaseCategory>(
-      'SELECT * FROM approval_domain_purchasecategory WHERE uuid = $1 ORDER BY sort, name LIMIT 1', [ctx.params.category_uuid])).rows[0]
-    if (!found) throw notFound()
-    const v = CategoryWriteSerializer.validate(ctx.data)
-    const item = await services.save_category({
-      user: user_of(ctx), instance: found, name: v.name ?? null, buyer_uuid: v.buyer_uuid ?? null,
-      is_active: v.is_active ?? null, clear_buyer: 'buyer_uuid' in v && v.buyer_uuid === null,
-    })
-    return category(item)
   },
 })

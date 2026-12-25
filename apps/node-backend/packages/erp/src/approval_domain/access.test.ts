@@ -1,19 +1,18 @@
-// Unit tests for approval_domain/access.py, models.py and serializers.py. The Python suite (tests.py,
-// test_payment_handlers.py) checks these through the API; those tests are ported with views.ts. Here the same
-// fixtures as tests.py Base (tq / tl / ktt / kt / tq2 / ngoc / admin, a CEO, a Leader of ALPHA) are built directly.
+// Unit tests for access.ts, models.ts and serializers.ts, on rows written directly.
 import { randomUUID } from 'node:crypto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { type AuthUser, authUser, userById } from '@mrerp/core'
 import { type TestApp, erpTestApp, makeEmployee, makeLeader, makeTeam, makeUser } from '../platform/testing.js'
 import * as access from './access.js'
-import { OfficialRequest, type OfficialRequest as Req } from './models.js'
-import { DecideSerializer, PositionsSerializer, RequestCreateSerializer, detail, linked, person, positions_view, summary } from './serializers.js'
+import { OfficialRequest, OfficialRequest_refusable_at, type OfficialRequest as Req } from './models.js'
+import { DecideSerializer, PositionsSerializer, RequestCreateSerializer, person, positions_view, summary } from './serializers.js'
 
 describe('approval_domain access', () => {
   let t: TestApp
   const emp: Record<string, string> = {}
   const uid: Record<string, number> = {}
   let alpha: string
+  const sign = (who: string, signer: 'ceo' | 'director' = 'ceo', o: Partial<Req> = {}) => request(who, { kind: 'doc_sign', amount: null, signer, ...o })
 
   async function make(name: string, code: string, o: { team?: string; job_title?: string; rank?: string; superuser?: boolean; status?: string } = {}) {
     uid[name] = await makeUser(t.db, { username: `${name}.demo`, groups: ['People Staff'], superuser: o.superuser })
@@ -29,11 +28,10 @@ describe('approval_domain access', () => {
   async function request(who: string, o: Partial<Req> = {}): Promise<Req> {
     const team = (await t.db.query<{ team_id: string | null }>('SELECT team_id FROM people_domain_employee WHERE uuid = $1', [emp[who]])).rows[0].team_id
     const row = {
-      uuid: randomUUID(), number: ++number, kind: 'payment_request', group: 'need', quantity: null, amount: 1500000, due_date: '2026-11-21', level: 'high',
+      uuid: randomUUID(), number: ++number, kind: 'buy_device', amount: 1500000, due_date: '2026-11-21',
       content: 'Gia hạn ChatGPT\nchi tiết', status: 'in_review', current_step: 0, furthest_step: 0, round: 1, rejected_step: null,
       sent_at: '2026-11-19 04:00:00+00', step_started_at: '2026-11-19 04:00:00+00', rejected_at: null, paused_minutes: 0, closed_at: null,
-      version: 1, requester_id: emp[who], requester_team_id: team, resource_type_id: null, parent_id: null, voucher_no: '', category_id: null,
-      chosen_quote_id: null, ...o,
+      version: 1, requester_id: emp[who], requester_team_id: team, voucher_no: '', ...o,
     } as Record<string, unknown>
     const cols = Object.keys(row)
     await t.db.query(`INSERT INTO approval_domain_officialrequest (created_at, updated_at, ${cols.map(c => `"${c}"`).join(', ')})
@@ -57,112 +55,61 @@ describe('approval_domain access', () => {
     await make('tq2', 'TQ02')
     await make('ngoc', 'NG01', { team: alpha })
     await make('admin', 'MRE0', { superuser: true })
-    for (const [n, p] of [['tq', 'treasurer'], ['tl', 'payment_accountant'], ['ktt', 'chief_accountant'], ['kt', 'ceo_assistant']]) await position(n, p)
+    await make('boss', 'SEP01')
+    await make('hr', 'HCNS01')
+    await make('acc', 'KTBO1', { job_title: 'Kế toán', team: await makeTeam(t.db, { code: 'BACKOFFICE', name: 'BackOffice' }) })
+    for (const [n, p] of [['tl', 'payment_accountant'], ['ktt', 'chief_accountant'], ['kt', 'ceo_assistant'], ['boss', 'director'], ['hr', 'hr_buyer']]) await position(n, p)
   })
 
   it('model helpers follow FLOWS', () => {
-    const r = { kind: 'payment', current_step: 5, status: 'approved', number: 7 } as Req
+    const r = { kind: 'buy_other', current_step: 2, status: 'approved', number: 7 } as Req
     expect(OfficialRequest.code(r)).toBe('YC-0007')
-    expect(OfficialRequest.flow(r)).toBe('payment')
-    expect(OfficialRequest.current_key(r)).toBe('assistant')
-    expect(OfficialRequest.key_at(r, 99)).toBe('lock')
-    expect(OfficialRequest.status_text(r)).toBe('Đã khoá hoàn tất')
-    expect(OfficialRequest.returnable_at(r, 2)).toBe(true)
-    expect(OfficialRequest.returnable_at({ kind: 'signature' } as Req, 3)).toBe(true)
-    expect(OfficialRequest.status_text({ kind: 'purchase', status: 'rejected' } as Req)).toBe('Trả về · chờ bổ sung')
-    expect(OfficialRequest.status_text({ kind: 'other', status: 'rejected' } as Req)).toBe('Bị từ chối · chờ bổ sung')
+    expect(OfficialRequest.flow(r)).toBe('buy_other')
+    expect(OfficialRequest.current_key(r)).toBe('boss')
+    expect(OfficialRequest.key_at(r, 99)).toBe('hr_pay')
+    expect(OfficialRequest.status_text(r)).toBe('Đã hoàn tất')
+    expect([0, 1, 2, 3].map(step => OfficialRequest_refusable_at(r, step))).toEqual([true, true, true, false])
+    expect(OfficialRequest.flow({ kind: 'general' } as Req)).toBe('internal')
+    expect(OfficialRequest.status_text({ kind: 'doc_sign', status: 'approved' } as Req)).toBe('Đã duyệt')
+    expect(OfficialRequest.status_text({ kind: 'advance', status: 'rejected' } as Req)).toBe('Trả về · chờ bổ sung')
   })
 
-  it('titles', async () => {
-    await t.run(async () => {
-      expect(await OfficialRequest.title(await request('staff'))).toBe('Nhu yếu phẩm · Gia hạn ChatGPT')
-      expect(await OfficialRequest.title(await request('staff', { kind: 'signature', group: null, amount: null, content: '  ' }))).toBe('Trình ký')
-      const purchase = await request('staff', { kind: 'purchase', group: null, amount: null, content: '' })
-      expect(await OfficialRequest.title(purchase)).toBe('Duyệt chủ trương')
-      const pay = await request('staff', { kind: 'payment', group: null, content: '', parent_id: purchase.uuid })
-      expect(await OfficialRequest.title(pay)).toBe(`Thanh toán ${OfficialRequest.code(purchase)}`)
-    })
-  })
-
-  it('legacy route: leader, treasurer (+ payment accountant), CEO (+ assistant), chief', async () => {
-    await t.run(async () => {
-      const r = await request('staff')
-      expect(await access.step_actor_ids(r)).toEqual([emp.leader])
-      expect(await access.step_actor_ids(r, 1)).toEqual([emp.tq, emp.tl])
-      expect(await access.step_actor_ids(r, 2)).toEqual([emp.ceo, emp.kt])
-      expect(await access.step_actor_ids(r, 3)).toEqual([emp.ktt])
-      expect(await access.via_for(r, emp.tl, 1)).toEqual(['assistant', null])
-      expect(await access.via_for(r, emp.tq, 1)).toEqual(['direct', null])
-      expect(await access.via_for(r, emp.kt, 2)).toEqual(['ceo_assistant', null])
-      expect(await access.skips_leader(r)).toBe(false)
-      expect(await access.skips_leader(await request('tq'))).toBe(true) // no team
-      expect(await access.skips_leader(await request('ceo'))).toBe(true)
-      expect(await access.skips_leader(await request('admin'))).toBe(true)
-    })
-  })
-
-  it('payment flow: the assistant has a step of its own and does not stand in for the CEO', async () => {
-    await t.run(async () => {
-      const r = await request('staff', { kind: 'payment', group: null })
-      expect(await access.step_actor_ids(r, 6)).toEqual([emp.ceo])
-      expect(await access.step_actor_ids(r, 5)).toEqual([emp.kt])
-      expect(await access.step_actor_ids(r, 7)).toEqual([emp.tq])
-      expect(await access.step_actor_ids(r, 1)).toEqual([]) // no purchase head yet
-    })
+  it('titles', () => {
+    expect(OfficialRequest.title({ kind: 'buy_device', content: 'Gia hạn ChatGPT\nchi tiết' } as Req)).toBe('Gia hạn ChatGPT')
+    expect(OfficialRequest.title({ kind: 'doc_sign', content: '  ' } as Req)).toBe('Ký văn bản')
   })
 
   it('creator is excluded; usable means working with an active login', async () => {
     await t.run(async () => {
-      const r = await request('tq')
-      expect(await access.step_actor_ids(r, 1)).toEqual([emp.tl])
-      await t.db.query('UPDATE auth_user SET is_active = false WHERE id = $1', [uid.tl])
-      expect(await access.step_actor_ids(r, 1)).toEqual([])
+      expect(await access.step_actor_ids(await request('hr'), 0)).toEqual([]) // hr_check of their own
+      const r = await request('staff')
+      expect(await access.step_actor_ids(r, 0)).toEqual([emp.hr])
+      await t.db.query('UPDATE auth_user SET is_active = false WHERE id = $1', [uid.hr])
+      expect(await access.step_actor_ids(r, 0)).toEqual([])
       await t.db.query("UPDATE people_domain_employee SET employment_status = 'paused' WHERE uuid = $1", [emp.ktt])
       expect(await access.position_holders('chief_accountant')).toEqual([])
     })
   })
 
-  it('CEO delegation today only; the delegate treasurer leaves the treasurer step', async () => {
+  it('the CEO step: the CEO, Trợ lý, and today only the delegate', async () => {
     await t.run(async () => {
       await t.db.query(`INSERT INTO approval_domain_ceodelegation (created_at, updated_at, uuid, day, revoked_at, created_by_id, delegate_id)
         VALUES (now(), now(), $1, '2026-11-19', NULL, $2, $3)`, [randomUUID(), emp.ceo, emp.tq])
-      const r = await request('staff')
-      expect(await access.step_actor_ids(r, 2)).toEqual([emp.ceo, emp.kt, emp.tq])
-      expect(await access.step_actor_ids(r, 1)).toEqual([emp.tl])
-      expect(await access.via_for(r, emp.tq, 2)).toEqual(['delegation', '2026-11-19'])
+      const r = await sign('staff')
+      expect(await access.step_actor_ids(r, 0)).toEqual([emp.ceo, emp.kt, emp.tq])
+      expect(await access.step_actor_ids(r, 1)).toEqual([emp.boss])
+      expect(await access.via_for(r, emp.ceo, 0)).toEqual(['direct', null])
+      expect(await access.via_for(r, emp.kt, 0)).toEqual(['ceo_assistant', null])
+      expect(await access.via_for(r, emp.tq, 0)).toEqual(['delegation', '2026-11-19'])
       t.rt.now = () => new Date('2026-11-20T04:30:00Z')
       expect(await access.delegation_today()).toBeNull()
-      expect(await access.step_actor_ids(r, 2)).toEqual([emp.ceo, emp.kt])
-    })
-  })
-
-  it('stand-ins replace the holders of a step, several per key, in pick order', async () => {
-    await t.run(async () => {
-      const r = await request('staff', { kind: 'payment', group: null })
-      for (const n of ['tq2', 'ngoc', 'staff']) {
-        await t.db.query(`INSERT INTO approval_domain_requeststandin (key, created_at, employee_id, request_id) VALUES ('purchase_head', clock_timestamp(), $1, $2)`, [emp[n], r.uuid])
-      }
-      expect(await access.stand_in_ids(r, 'purchase_head')).toEqual([emp.tq2, emp.ngoc, emp.staff])
-      expect(await access.step_actor_ids(r, 1)).toEqual([emp.tq2, emp.ngoc])
-      expect(await access.stand_in_ids({ ...r, _stand_ins: undefined, _adding: true }, 'purchase_head')).toEqual([])
-      expect(await access.stand_in_ids({ ...r, _stand_ins: { cashier: emp.kt } }, 'cashier')).toEqual([emp.kt])
-    })
-  })
-
-  it('purchase: leader_quote is confirmed by a creator whose Leader step is skipped', async () => {
-    await t.run(async () => {
-      const r = await request('tq', { kind: 'purchase', group: null, amount: null })
-      expect(await access.holders_for_key(r, 'leader_quote')).toEqual([emp.tq])
-      expect(await access.step_actor_ids(r, 2)).toEqual([emp.tq])
-      const s = await request('staff', { kind: 'purchase', group: null, amount: null })
-      expect(await access.step_actor_ids(s, 2)).toEqual([emp.leader])
-      expect(await access.step_actor_ids(s, 5)).toEqual([emp.tl])
+      expect(await access.step_actor_ids(r, 0)).toEqual([emp.ceo, emp.kt])
     })
   })
 
   it('can_decide, is_finance, can_manage_settings and can_delegate', async () => {
     await t.run(async () => {
-      const r = await request('staff')
+      const r = await request('staff', { kind: 'buy_material' })
       expect(await access.can_decide(await user('leader'), r)).toBe(true)
       expect(await access.can_decide(await user('staff'), r)).toBe(false)
       expect(await access.can_decide(await user('tq'), r)).toBe(false)
@@ -170,10 +117,11 @@ describe('approval_domain access', () => {
         VALUES ($1, 1, 0, 'approve', 'direct', NULL, '', now(), $2, $3, $4)`, [randomUUID(), emp.leader, uid.leader, r.uuid])
       expect((await access.decided_by(r, emp.leader))?.action).toBe('approve')
       expect(await access.can_decide(await user('leader'), r)).toBe(false)
-      expect(await access.is_finance(await user('tq'))).toBe(true)
-      expect(await access.is_finance(await user('kt'))).toBe(false)
-      expect(await access.is_finance(await user('ceo'))).toBe(true)
-      expect(await access.is_finance(await user('admin'))).toBe(true)
+      // tl: Kế toán outside BackOffice; ktt: holds Kế toán trưởng, not in BackOffice.
+      for (const [who, yes] of [['ceo', true], ['boss', true], ['acc', true], ['admin', true], ['tq', false], ['tl', false], ['ktt', false], ['kt', false], ['hr', false], ['staff', false]] as const) {
+        expect(await access.is_finance(await user(who)), who).toBe(yes)
+        if (who !== 'admin') expect(await access.can_view_report(await user(who)), who).toBe(yes)
+      }
       expect(await access.can_manage_settings(await user('admin'))).toBe(true)
       expect(await access.can_manage_settings(await user('staff'))).toBe(false)
       expect(await access.can_delegate(await user('ceo'))).toBe(true)
@@ -181,95 +129,64 @@ describe('approval_domain access', () => {
       await expect(access.archive_queryset(await user('kt'))).rejects.toMatchObject({ status: 403 })
       await t.db.query("UPDATE people_domain_employee SET employment_status = 'terminated' WHERE uuid = $1", [emp.leader])
       await expect(access.can_decide(await user('leader'), r)).rejects.toMatchObject({ status: 403, data: 'Trạng thái công việc không hợp lệ.' })
+      for (const who of ['boss', 'acc', 'admin']) {
+        await t.db.query("UPDATE people_domain_employee SET employment_status = 'terminated' WHERE uuid = $1", [emp[who]])
+        await expect(access.is_finance(await user(who)), who).rejects.toMatchObject({ status: 403 })
+      }
     })
   })
 
-  it('visible_queryset: own, led team, decided, position from its first step, buyer, stand-in', async () => {
+  it('visible_queryset: own, led team, position from its first step', async () => {
     await t.run(async () => {
-      const mine = await request('staff')
-      const moved = await request('ngoc', { furthest_step: 1 })
-      const sign = await request('tq2', { kind: 'signature', group: null, amount: null })
+      const mine = await request('staff', { kind: 'buy_material' }) // at the Leader
+      const moved = await request('ngoc') // Thiết bị starts at hr_check
+      const signing = await sign('tq2')
       const visible = async (name: string) => {
         const q = await access.visible_queryset(await user(name))
         return (await t.db.query<{ number: number }>(`SELECT r.number FROM approval_domain_officialrequest r WHERE ${q.where} ORDER BY r.sent_at DESC, r.number DESC`, q.params)).rows.map(x => x.number)
       }
       expect(await visible('staff')).toEqual([mine.number])
       expect(await visible('leader')).toEqual([moved.number, mine.number])
-      expect(await visible('tq')).toEqual([moved.number]) // treasurer step reached
-      expect(await visible('ktt')).toEqual([])
-      expect(await visible('ceo')).toEqual([sign.number, moved.number, mine.number])
-      await t.db.query(`INSERT INTO approval_domain_requeststandin (key, created_at, employee_id, request_id) VALUES ('leader', now(), $1, $2)`, [emp.ktt, sign.uuid])
-      expect(await visible('ktt')).toEqual([sign.number])
+      expect(await visible('hr')).toEqual([moved.number]) // the check of HCNS is reached
+      for (const who of ['tq', 'tl', 'ktt']) expect(await visible(who), who).toEqual([])
+      expect(await visible('kt')).toEqual([signing.number]) // Trợ lý: signing requests for the CEO
+      expect(await visible('ceo')).toEqual([signing.number, moved.number, mine.number])
     })
   })
 
-  it('summary, linked and detail JSON', async () => {
+  it('summary JSON', async () => {
     await t.run(async () => {
       const r = await request('staff')
       const s = await summary(r)
-      expect(Object.keys(s)).toEqual(['uuid', 'code', 'title', 'kind', 'kind_label', 'group', 'group_label', 'resource_type', 'quantity', 'amount',
-        'due_date', 'level', 'content', 'category_name', 'parent_code', 'step_key', 'requester', 'team_name', 'status', 'status_label',
+      expect(Object.keys(s)).toEqual(['uuid', 'code', 'title', 'kind', 'kind_label', 'amount', 'due_date', 'content', 'step_key', 'requester', 'team_name', 'status', 'status_label',
         'current_step', 'step_label', 'round', 'rejected_step', 'sent_at', 'closed_at', 'version', 'file_count', 'already_paid', 'signer'])
-      expect(s).toMatchObject({ code: 'YC-0001', kind_label: 'Đề nghị chi tiền', group_label: 'Nhu yếu phẩm', team_name: 'Alpha',
-        step_key: 'leader', step_label: 'Leader xác nhận', sent_at: '2026-11-19T04:00:00Z', file_count: 0, requester: { code: 'ST01', name: 'ST01' } })
-      expect(await linked(r)).toEqual({ uuid: r.uuid, code: 'YC-0001', title: 'Nhu yếu phẩm · Gia hạn ChatGPT', amount: 1500000, status: 'in_review', status_label: 'Đang duyệt' })
+      expect(s).toMatchObject({ code: 'YC-0001', title: 'Gia hạn ChatGPT', kind_label: 'Thiết bị', team_name: 'Alpha',
+        step_key: 'hr_check', step_label: 'HCNS kiểm tra', sent_at: '2026-11-19T04:00:00Z', file_count: 0, requester: { code: 'ST01', name: 'ST01' } })
       expect(person(null)).toBeNull()
     })
   })
 
-  it.todo('detail() needs services._skip_reason (ported by the services agent); covered by the views tests')
-
   it('positions_view lists holders, candidates and today\'s delegation', async () => {
     await t.run(async () => {
+      await position('tq', 'treasurer') // a row of a position that is gone is left alone and not shown
       const v = await positions_view(null)
-      expect(v.treasurers.map(p => p!.code)).toEqual(['TQ01'])
+      expect(Object.keys(v)).toEqual(['payment_accountant', 'chief_accountant', 'assistants', 'director', 'hr_buyer', 'ceo', 'candidates', 'accountant_candidates', 'delegation'])
       expect(v.payment_accountant?.code).toBe('TL01')
-      expect(v.general_accountant).toBeNull()
+      expect(v.chief_accountant?.code).toBe('KTT01')
+      expect(v.director?.code).toBe('SEP01')
       expect(v.ceo.map(p => p!.code)).toEqual(['CEO01'])
-      expect(v.accountant_candidates.map(p => p!.code)).toEqual(['KTT01', 'TL01'])
+      expect(v.accountant_candidates.map(p => p!.code)).toEqual(['KTBO1', 'KTT01', 'TL01'])
       expect(v.delegation).toBeNull()
-    })
-  })
-
-  it('positions_view.old_flow_open: only while a request of the old flows can still move', async () => {
-    await t.run(async () => {
-      const open = async () => (await positions_view(null)).old_flow_open
-      const set = (uuid: string, status: string) => t.db.query('UPDATE approval_domain_officialrequest SET status = $1 WHERE uuid = $2', [status, uuid])
-      // The fields each kind must have (official_request_* checks).
-      const make_ = (kind: string, status: string, parent_id: string | null = null) => {
-        const old_money = kind === 'payment_request' || kind === 'payment_approval', signed = ['doc_sign', 'proposal', 'general'].includes(kind)
-        return request('staff', { kind, status, parent_id, group: old_money ? 'need' : null, amount: signed || kind === 'signature' || kind === 'other' ? null : 1500000,
-          ...(kind === 'payment_approval' ? { due_date: null, level: null } : {}), ...(signed ? { signer: 'ceo' } : {}) } as Partial<Req>)
-      }
-      expect(await open()).toBe(false)
-      for (const kind of OfficialRequest.CREATABLE) for (const status of ['in_review', 'rejected', 'approved']) await make_(kind, status)
-      for (const kind of ['payment_request', 'payment_approval', 'signature', 'other', 'payment']) for (const status of ['approved', 'cancelled', 'refused']) await make_(kind, status)
-      for (const status of ['cancelled', 'refused']) await make_('purchase', status)
-      expect(await open()).toBe(false)
-
-      for (const kind of ['payment_request', 'payment_approval', 'signature', 'other', 'payment', 'purchase']) for (const status of ['in_review', 'rejected']) {
-        const r = await make_(kind, status)
-        expect(await open(), `${kind} ${status}`).toBe(true)
-        await set(r.uuid, 'cancelled')
-        expect(await open()).toBe(false)
-      }
-      const bought = await make_('purchase', 'approved')
-      expect(await open()).toBe(true)
-      const pay = await make_('payment', 'approved', bought.uuid)
-      expect(await open()).toBe(false)
-      for (const status of ['cancelled', 'refused']) { await set(pay.uuid, status); expect(await open(), status).toBe(true) }
     })
   })
 
   it('input serializers raise the DRF errors', () => {
     expect(() => DecideSerializer.validate({})).toThrowError()
-    expect(DecideSerializer.validate({ decision: 'approve' })).toEqual({ decision: 'approve', confirm_lock: false })
-    expect(RequestCreateSerializer.validate({ kind: 'payment', category: '', amount: '5' })).toEqual({ kind: 'payment', category: null, amount: 5 })
-    try { PositionsSerializer.validate({ treasurers: [randomUUID(), randomUUID(), randomUUID()], payment_accountant: null }); expect.unreachable() } catch (e: any) {
-      expect(e.data).toEqual({ treasurers: ['Ensure this field has no more than 2 elements.'], chief_accountant: ['Trường này là bắt buộc.'] })
+    expect(DecideSerializer.validate({ decision: 'approve' })).toEqual({ decision: 'approve' })
+    expect(RequestCreateSerializer.validate({ kind: 'buy_other', fund_uuid: '', amount: '5' })).toEqual({ kind: 'buy_other', fund_uuid: null, amount: 5 })
+    expect(() => RequestCreateSerializer.validate({ kind: 'payment', amount: '5' })).toThrowError()
+    try { PositionsSerializer.validate({ payment_accountant: null }); expect.unreachable() } catch (e: any) {
+      expect(e.data).toEqual({ chief_accountant: ['Trường này là bắt buộc.'] })
     }
   })
-
-  // detail is exercised once services.ts exists.
-  void detail
 })

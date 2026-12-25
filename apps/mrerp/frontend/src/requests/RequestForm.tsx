@@ -6,9 +6,8 @@ import { Combobox } from '../ui/combobox'
 import { Button, Notice, control, surface } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { FilePicker } from './FilePicker'
-import { PaymentForm } from './PaymentForm'
 import { RoutePanel } from './RoutePanel'
-import { KINDS, errorText, localToday, money, notifyChanged } from './format'
+import { KINDS, SIGNERS, errorText, localToday, money, notifyChanged } from './format'
 import { isMoneyKind, planRoute } from './route'
 import { Field, textarea } from './ui'
 
@@ -20,7 +19,6 @@ const GROUPS = [['money', 'Chi tiền'], ['other', 'Trình ký, đề xuất']] 
 const PAID = [['no', 'Chưa chi'], ['yes', 'Tôi đã chi, xin trả lại']] as const
 const VAT = [['yes', 'Có'], ['no', 'Không']] as const
 const REPEAT = [['no', 'Không'], ['month', 'Hằng tháng'], ['year', 'Hằng năm']] as const
-const SIGNERS: Record<ApprovalSigner, string> = { director: 'Sếp duyệt', ceo: 'CEO' }
 const input = cx(control, 'h-12! [.err_&]:border-danger!')
 
 function Section({ title, children }: { title?: string; children: ReactNode }) {
@@ -35,12 +33,8 @@ function Switch<T extends string>({ label, value, options, onChange }: { label: 
   </div>
 }
 
-/** Đề nghị thanh toán keeps its own form; every other kind shares one (ADR-0205). */
-export function RequestForm({ initial, ...props }: Props & { initial?: { kind: ApprovalKind; parent?: string } | null }) {
-  return initial?.kind === 'payment' ? <PaymentForm {...props} parent={initial.parent}/> : <NewRequestForm {...props}/>
-}
-
-function NewRequestForm({ options, onCancel, onCreated }: Props) {
+/** One form for every kind (ADR-0205). */
+export function RequestForm({ options, onCancel, onCreated }: Props) {
   const allowed = KINDS.filter(k => options.creatable ? options.creatable.includes(k.value) : k.value !== 'advance')
   const groups = GROUPS.filter(([g]) => allowed.some(k => k.group === g))
   const [kind, setKind] = useState<ApprovalKind | null>(allowed[0]?.value ?? null)

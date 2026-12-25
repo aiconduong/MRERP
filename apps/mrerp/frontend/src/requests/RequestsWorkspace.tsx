@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
-import type { ApprovalFormOptions, ApprovalKind, ApprovalRequest, ApprovalRequestDetail, Session } from '../types'
+import type { ApprovalFormOptions, ApprovalRequest, ApprovalRequestDetail, Session } from '../types'
 import { Button, Notice, PageHeader, Skeleton, StatCard, surface } from '../ui/kit'
 import { oneOf, useKept } from '../ui/kept'
 import { cx } from '../ui/tw'
@@ -27,7 +27,6 @@ export function RequestsWorkspace({ session, target }: { session: Session; targe
   const [selected, setSelected] = useState<ApprovalRequestDetail | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [draft, setDraft] = useState<{ kind: ApprovalKind; parent?: string } | null>(null)
 
   const loadOptions = useCallback(() => api.approvalOptions().then(setOptions).catch(reason => setError(errorText(reason, 'Không tải được trang Yêu cầu.'))), [])
   useEffect(() => { void loadOptions() }, [loadOptions])
@@ -63,7 +62,7 @@ export function RequestsWorkspace({ session, target }: { session: Session; targe
   function changed(next: ApprovalRequestDetail) {
     setSelected(next)
     // ADR-0208: a differing amount stays at the paying step, so it did not move on to anybody.
-    setNotice(next.mismatch?.pending ? `${next.code}: đã gửi Sếp duyệt xử bill lệch.` : selected?.mismatch?.pending && next.status === 'in_review' ? `${next.code} đã trả lại người chi kèm lý do.` : next.status === 'approved' ? `${next.code}: ${next.status_label.toLowerCase()}.` : next.status === 'refused' ? `${next.code} không được duyệt.` : next.status === 'rejected' ? `${next.code} đã trả về người tạo kèm lý do.` : next.step_key === 'buyer' && next.status === 'in_review' && next.current_step === selected?.current_step ? `${next.code}: đã cập nhật báo giá.` : next.status === 'cancelled' ? `${next.code} đã huỷ.` : `${next.code} chuyển tới ${next.step_label}${next.round > 1 ? ` (lần trình ${next.round})` : ''}. Đã báo người duyệt.`)
+    setNotice(next.mismatch?.pending ? `${next.code}: đã gửi Sếp duyệt xử bill lệch.` : selected?.mismatch?.pending && next.status === 'in_review' ? `${next.code} đã trả lại người chi kèm lý do.` : next.status === 'approved' ? `${next.code}: ${next.status_label.toLowerCase()}.` : next.status === 'refused' ? `${next.code} không được duyệt.` : next.status === 'rejected' ? `${next.code} đã trả về người tạo kèm lý do.` : next.status === 'cancelled' ? `${next.code} đã huỷ.` : `${next.code} chuyển tới ${next.step_label}${next.round > 1 ? ` (lần trình ${next.round})` : ''}. Đã báo người duyệt.`)
     void loadOptions()
     void loadRows(next.uuid)
   }
@@ -95,13 +94,13 @@ export function RequestsWorkspace({ session, target }: { session: Session; targe
   const total = list.reduce((sum, r) => sum + (r.amount ?? 0), 0)
 
   return <section className="tw grid gap-5 pb-12">
-    {header(<Button variant="primary" icon="plus" onClick={() => { setDraft(null); setView('new') }} aria-label="Tạo yêu cầu"><span className="max-sm:hidden">Tạo yêu cầu</span></Button>)}
+    {header(<Button variant="primary" icon="plus" onClick={() => setView('new')} aria-label="Tạo yêu cầu"><span className="max-sm:hidden">Tạo yêu cầu</span></Button>)}
 
     {listing && <div className="grid grid-cols-4 gap-4 max-xl:grid-cols-2 max-sm:gap-2.5">
       <StatCard icon="bell" label="Chờ tôi" tone="warning" value={options.todo_count} hint={options.todo_count ? 'Tới lượt bạn hoặc bị trả về' : 'Không còn việc chờ'}/>
       <StatCard icon="progress" label="Đang duyệt" tone="primary" loading={!rows} value={inReview} share={list.length ? inReview / list.length : 0} hint={rows ? `${list.length} yêu cầu trong danh sách` : ' '}/>
       <StatCard icon="calendar" label="Quá ngày" tone={overdue ? 'danger' : 'neutral'} loading={!rows} value={overdue} hint={overdue ? 'Đang duyệt mà đã qua ngày cần' : 'Không có yêu cầu trễ'}/>
-      <StatCard icon="coins" label="Tổng số tiền" tone="info" loading={!rows} value={short(total)} hint={options.pending_lock ? `${options.pending_lock} đề nghị đã chi chưa khoá` : 'Theo danh sách đang xem'}/>
+      <StatCard icon="coins" label="Tổng số tiền" tone="info" loading={!rows} value={short(total)} hint="Theo danh sách đang xem"/>
     </div>}
 
     <div role="tablist" aria-label="Yêu cầu" className="flex gap-1 overflow-x-auto border-b border-line">
@@ -115,7 +114,7 @@ export function RequestsWorkspace({ session, target }: { session: Session; targe
       <span className="mt-0.5"><AppIcon name="check" size={16}/></span><span className="min-w-0 flex-1">{notice}</span>
       <button type="button" className="cursor-pointer text-[13px] font-medium underline-offset-2 hover:underline" onClick={() => setNotice('')}>Đóng</button></div>}
 
-    {view === 'new' && <RequestForm key={draft?.parent ?? draft?.kind ?? 'blank'} options={options} initial={draft} onCancel={() => setView('list')} onCreated={item => { setView('list'); setMineOnly(options.sees_others); void loadOptions(); setSelected(item); setNotice(`${item.code} đã gửi. Đã báo cả luồng duyệt.`) }}/>}
+    {view === 'new' && <RequestForm options={options} onCancel={() => setView('list')} onCreated={item => { setView('list'); setMineOnly(options.sees_others); void loadOptions(); setSelected(item); setNotice(`${item.code} đã gửi. Đã báo cả luồng duyệt.`) }}/>}
     {view === 'rec' && <RecurringList/>}
     {view === 'sum' && <MonthTotals/>}
     {view === 'week' && <WeekSpending/>}
@@ -131,7 +130,6 @@ export function RequestsWorkspace({ session, target }: { session: Session; targe
               className={cx('inline-flex h-full cursor-pointer items-center rounded-md! px-3 text-[13px] font-medium transition-colors', mineOnly === v ? 'bg-surface text-ink shadow-xs ring-1 ring-line' : 'text-ink-2 hover:text-ink')}>{l}</button>)}
           </div>}
         </div>
-        {options.pending_lock > 0 && <p className="flex items-center gap-2 border-b border-danger/15 bg-danger-transparent px-5 py-2.5 text-[13px] font-medium text-danger"><AppIcon name="lock" size={16}/>{options.pending_lock} đề nghị thanh toán đã chi nhưng chưa khoá. Việc này tính là chưa xử lý cho tới khi bạn khoá.</p>}
         {dueToday.length > 0 && <p className={cx('flex items-center gap-2 border-b px-5 py-2.5 text-[13px] font-medium', dueToday.some(r => r.due_date! < new Date().toISOString().slice(0, 10)) ? 'border-danger/15 bg-danger-transparent text-danger' : 'border-warning/20 bg-warning-transparent text-warning')}><AppIcon name="calendar" size={16}/>{dueToday.length} yêu cầu cần xử lý hôm nay hoặc đã quá ngày</p>}
         <div className="min-h-0 flex-1 overflow-auto lg:max-h-[calc(100vh-330px)]">
           {rows ? <RequestLedger rows={rows} selected={selected?.uuid ?? null} onSelect={select}
@@ -140,7 +138,7 @@ export function RequestsWorkspace({ session, target }: { session: Session; targe
         </div>
       </div>
       <RequestDrawer key={`${selected?.uuid ?? 'none'}:${selected?.version ?? 0}`} item={selected} session={session} onChanged={changed}
-        onOpen={uuid => void select(uuid)} onPay={parent => { void loadOptions().then(() => { setDraft({ kind: 'payment', parent }); setView('new') }) }}
+        onOpen={uuid => void select(uuid)}
         onDeleted={code => { setSelected(null); setNotice(`${code} đã xoá.`); void loadOptions(); void loadRows() }}/>
     </div>}
   </section>

@@ -7,29 +7,20 @@ import { TEAM_HEADS_SQL, get_actor_employee } from '../people_domain/access.js'
 import { ACCOUNTANT, HR, is_backoffice, titles_of } from '../people_domain/job_titles.js'
 import { MANAGE_APPROVAL_SETTINGS } from './capabilities.js'
 import {
-  BUY_KINDS, type CeoDelegation, FLOWS, type OfficialRequest, OfficialRequest_category, OfficialRequest_current_key, OfficialRequest_flow,
+  BUY_KINDS, type CeoDelegation, FLOWS, type OfficialRequest, OfficialRequest_current_key,
   OfficialRequest_key_at, OfficialRequest_requester, type RequestDecision, SIGNERS, SIGNER_STEPS,
 } from './models.js'
 import { type When, to_micros } from './worktime.js'
 
 type User = AuthUser
 
-export const FINANCE = ['treasurer', 'payment_accountant', 'general_accountant', 'chief_accountant', 'director']
 // Step keys each position takes part in; a holder sees a request once it has reached their first such step.
 export const POSITION_KEYS: Record<string, Set<string>> = {
-  treasurer: new Set(['treasurer', 'cashier']),
-  payment_accountant: new Set(['treasurer', 'receive', 'payment_acc']),
-  ceo_assistant: new Set(['ceo', 'assistant']),
-  chief_accountant: new Set(['chief', 'lock']),
-  general_accountant: new Set(['general_acc']),
-  purchase_head: new Set(['purchase_head']),
+  ceo_assistant: new Set(['ceo']),
   director: new Set(['boss']),
   hr_buyer: new Set(['hr_check']), // paying is the keeper's (payer_ids); a payer sees what waits for them and what they paid
 }
 export const FLOW_KINDS: Record<string, string[]> = {
-  legacy: ['payment_request', 'payment_approval', 'signature', 'other'],
-  purchase: ['purchase'],
-  payment: ['payment'],
   ...Object.fromEntries(BUY_KINDS.map(kind => [kind, [kind]])),
   advance: ['advance'],
   internal: ['doc_sign', 'proposal', 'general'],
@@ -84,87 +75,24 @@ export async function delegation_today(): Promise<CeoDelegation | null> {
   return row
 }
 
-/** The Leader step is skipped for a CEO/Admin, a Leader of the team, or someone with no team (ADR-0093, ADR-0100). */
-export async function skips_leader(request: OfficialRequest): Promise<boolean> {
-  return (await is_ceo_or_admin(await OfficialRequest_requester(request))) || !request.requester_team_id
-    || (await leader_ids(request.requester_team_id)).includes(request.requester_id)
-}
-
-export async function buyer_ids(request: OfficialRequest): Promise<string[]> {
-  if (!request.category_id) return []
-  const category = await OfficialRequest_category(request)
-  if (!category?.buyer_id) return []
-  return usable_ids('e.uuid = $1', [category.buyer_id])
-}
-
-/**
- * User 27/11/2026: the person the creator picked for a step nobody else could decide (RequestStandIn).
- * User 01/12/2026: in Đề nghị thanh toán the creator may pick the people of each position (several Trợ lý or Thủ quỹ),
- * so a step key may hold more than one person.
- */
-export async function stand_in_ids(request: OfficialRequest, key: string): Promise<string[]> {
-  if (key === 'hr_pay') return [] // ADR-0203: money leaves a fund only by its payer
-  let pending = request._stand_ins
-  if (pending === undefined || pending === null) {
-    if (!request.uuid || request._adding) return []
-    const rows = (await currentDb().query<{ key: string; employee_id: string }>(
-      'SELECT key, employee_id FROM approval_domain_requeststandin WHERE request_id = $1 ORDER BY created_at, id', [request.uuid])).rows
-    const built: Record<string, string[]> = {}
-    for (const { key: k, employee_id } of rows) (built[k] ??= []).push(employee_id)
-    request._stand_ins = pending = built
-  }
-  const raw = pending[key]
-  if (!raw || (Array.isArray(raw) && !raw.length)) return []
-  const chosen = Array.isArray(raw) ? raw : [raw]
-  const usable = new Set(await usable_ids('e.uuid = ANY($1::uuid[])', [chosen]))
-  return chosen.filter(pk => usable.has(pk))
-}
-
 /**
  * ADR-0203: who pays a purchase: the keeper its fund has right now. Thiết bị is bought by the HCNS buyer, unless Sếp duyệt
  * or the CEO created it and chose the fund. Nobody while the fund is not chosen yet.
  */
 export async function payer_ids(request: OfficialRequest): Promise<string[]> {
-  if (request.kind === 'buy_device' && !(await position_holders('director')).includes(request.requester_id) && !(await ceo_chose_fund(request))) return position_holders('hr_buyer')
+  if (request.kind === 'buy_device' && (await creator_role(await OfficialRequest_requester(request))) !== 'director') return position_holders('hr_buyer')
   if (!request.fund_id) return []
   return usable_ids('e.uuid IN (SELECT keeper_id FROM rewards_domain_fund WHERE uuid = $1)', [request.fund_id])
 }
 
-/** A Thiết bị of the CEO sent before ADR 20261225-yeu-cau-ceo-va-truong-nhom went through hr_check and stays with the HCNS buyer. */
-async function ceo_chose_fund(request: OfficialRequest): Promise<boolean> {
-  if ((await OfficialRequest_requester(request)).rank !== 'ceo') return false
-  return !(await currentDb().query(
-    "SELECT 1 FROM approval_domain_requestdecision WHERE request_id = $1 AND step = $2 AND action = 'approve' LIMIT 1",
-    [request.uuid, FLOWS.buy_device.findIndex(([key]) => key === 'hr_check')])).rows.length
-}
-
 /** Everyone holding the role of a step key, before the per-request exclusions. */
 export async function holders_for_key(request: OfficialRequest, key: string): Promise<string[]> {
-  const chosen = await stand_in_ids(request, key)
-  if (chosen.length) return chosen
   if (key === 'leader') return leader_ids(request.requester_team_id)
-  if (key === 'leader_quote') {
-    // A creator whose Leader step is skipped confirms the quote for their own request: choosing, not approving.
-    return (await skips_leader(request)) ? [request.requester_id] : leader_ids(request.requester_team_id)
-  }
-  if (key === 'treasurer') return [...await position_holders('treasurer'), ...await position_holders('payment_accountant')]
-  if (key === 'ceo') return [...await ceo_ids(), ...await assistants_at_ceo(request)]
-  if (key === 'assistant') return position_holders('ceo_assistant')
-  if (key === 'chief' || key === 'lock') return position_holders('chief_accountant')
-  if (key === 'buyer') return buyer_ids(request)
-  if (key === 'purchase_head') return position_holders('purchase_head')
-  if (key === 'receive' || key === 'payment_acc') return position_holders('payment_accountant')
-  if (key === 'general_acc') return position_holders('general_accountant')
-  if (key === 'cashier') return position_holders('treasurer')
+  if (key === 'ceo') return [...await ceo_ids(), ...await position_holders('ceo_assistant')] // Trợ lý may stand in for the CEO
   if (key === 'boss') return position_holders('director')
   if (key === 'hr_check') return position_holders('hr_buyer')
   if (key === 'hr_pay') return payer_ids(request)
   return []
-}
-
-/** Trợ lý may stand in for the CEO, except in Đề nghị thanh toán where they have a step of their own (ADR-0104). */
-export async function assistants_at_ceo(request: OfficialRequest): Promise<string[]> {
-  return OfficialRequest_flow(request) === 'payment' ? [] : position_holders('ceo_assistant')
 }
 
 export async function role_holders(request: OfficialRequest, step: number): Promise<string[]> {
@@ -212,27 +140,11 @@ export async function step_holder_ids(request: OfficialRequest, step: number | n
   // ADR-0208: a paid amount that differs waits for Sếp duyệt, also on their own request, but never for whoever paid.
   if (request.mismatch_pending && step === request.current_step) return (await position_holders('director')).filter(pk => pk !== request.mismatch_by_id)
   const key = OfficialRequest_key_at(request, step)
-  const chosen = await stand_in_ids(request, key)
-  if (chosen.length) return chosen.filter(pk => pk !== request.requester_id)
-  const delegation = await delegation_today()
-  let ids: string[]
-  if (key === 'treasurer') {
-    let treasurers = await position_holders('treasurer')
-    const payment = await position_holders('payment_accountant')
-    // A treasurer holding today's CEO delegation leaves the treasurer step to the other treasurer or the payment accountant.
-    if (delegation) treasurers = treasurers.filter(pk => pk !== delegation.delegate_id)
-    ids = [...treasurers, ...payment]
-  } else if (key === 'ceo') {
-    // The CEO, any Trợ lý (outside Đề nghị thanh toán), and today's delegate.
-    ids = [...await ceo_ids(), ...await assistants_at_ceo(request)]
-    if (delegation && !ids.includes(delegation.delegate_id)) {
-      const delegate = (await usable_ids('e.uuid = $1', [delegation.delegate_id]))[0]
-      if (delegate) ids = [...ids, delegate]
-    }
-  } else {
-    ids = await holders_for_key(request, key)
+  let ids = await holders_for_key(request, key)
+  if (key === 'ceo') {
+    const delegation = await delegation_today()
+    if (delegation) ids = [...ids, ...await usable_ids('e.uuid = $1', [delegation.delegate_id])]
   }
-  if (key === 'leader_quote' && await skips_leader(request)) return ids.filter(pk => pk === request.requester_id)
   // User-confirmed 19/11/2026: someone holding two positions may decide both steps; only the creator is excluded,
   // except at hr_pay where the payer performs the purchase/transfer and uploads the bill, also for their own request,
   // and at a tạm ứng the app made itself: Sếp duyệt decides it also when it is in their name (ADR-0204).
@@ -250,7 +162,7 @@ function substitute_role(request: OfficialRequest, step: number): 'director' | '
   if (request.kind === 'advance') return null
   if (request.mismatch_pending && step === request.current_step) return 'ceo'
   const key = OfficialRequest_key_at(request, step)
-  return key === 'leader' || key === 'leader_quote' ? 'director' : key === 'boss' ? 'ceo' : null
+  return key === 'leader' ? 'director' : key === 'boss' ? 'ceo' : null
 }
 
 /** Whether every one of these people has approved leave for the whole day (one request, or a morning and an afternoon). */
@@ -290,10 +202,8 @@ export async function step_actor_ids(request: OfficialRequest, step: number | nu
 export async function via_for(request: OfficialRequest, actor_id: string, step: number): Promise<[string, string | null]> {
   if (substitute_role(request, step) && !(await step_holder_ids(request, step)).includes(actor_id)) return ['stand_in', null]
   const key = OfficialRequest_key_at(request, step)
-  if (key === 'treasurer' && (await position_holders('payment_accountant')).includes(actor_id)
-      && !(await position_holders('treasurer')).includes(actor_id)) return ['assistant', null]
-  if (key === 'ceo' && !(await ceo_ids()).includes(actor_id) && (await assistants_at_ceo(request)).includes(actor_id)) return ['ceo_assistant', null]
   if (key === 'ceo' && !(await ceo_ids()).includes(actor_id)) {
+    if ((await position_holders('ceo_assistant')).includes(actor_id)) return ['ceo_assistant', null]
     const delegation = await delegation_today()
     if (delegation && delegation.delegate_id === actor_id) return ['delegation', delegation.day]
   }
@@ -312,7 +222,7 @@ export async function can_decide(user: User, request: OfficialRequest): Promise<
   const actor = await get_actor_employee(user) as Employee
   if (request.status !== 'in_review') return false
   const curKey = OfficialRequest_current_key(request)
-  if (request.requester_id === actor.uuid && !decides_own(request, curKey) && !(curKey === 'leader_quote' && await skips_leader(request))) return false
+  if (request.requester_id === actor.uuid && !decides_own(request, curKey)) return false
   if (await decided_by(request, actor.uuid)) return false
   return (await step_actor_ids(request)).includes(actor.uuid)
 }
@@ -345,12 +255,10 @@ export async function weekly_report_ids(): Promise<string[]> {
   return ids
 }
 
-/** Lưu trữ: Thủ quỹ, Kế toán thanh toán, Kế toán tổng hợp, Kế toán trưởng, CEO and Admin (superuser). */
-export async function is_finance(user: User, actor: Employee | null = null): Promise<boolean> {
-  actor = actor ?? await get_actor_employee(user) as Employee
-  if (user.is_superuser || actor.rank === 'ceo') return true
-  const r = await currentDb().query('SELECT 1 FROM approval_domain_approvalposition WHERE employee_id = $1 AND position = ANY($2) LIMIT 1', [actor.uuid, FINANCE])
-  return r.rows.length > 0
+/** Lưu trữ and every request: Admin (superuser) and whoever sees the spending reports. */
+export async function is_finance(user: User): Promise<boolean> {
+  await get_actor_employee(user) // refuses an account or employment that is not valid, also of an Admin
+  return user.is_superuser || can_view_report(user)
 }
 
 export async function can_manage_settings(user: User): Promise<boolean> {
@@ -402,21 +310,13 @@ export async function visible_queryset(user: User): Promise<RequestQuery> {
   if (titles_of(actor).includes(ACCOUNTANT) && await is_backoffice(actor)) {
     scope.push(`r.kind IN (${BUY_KINDS.map(k => `'${k}'`).join(', ')})`)
   }
-  // The buyer of an item group sees its chủ trương from the quoting step on.
-  scope.push(`(r.kind = 'purchase' AND r.furthest_step >= 1
-               AND r.category_id IN (SELECT c.uuid FROM approval_domain_purchasecategory c WHERE c.buyer_id = $1))`)
   // ADR-0208: who sent a differing amount has no decision of their own yet, or ever, and still sees that request.
   scope.push('r.mismatch_by_id = $1')
-  // The person a creator picked for a step (RequestStandIn) sees that request.
-  scope.push('EXISTS (SELECT 1 FROM approval_domain_requeststandin s WHERE s.request_id = r.uuid AND s.employee_id = $1)')
   return { where: `(${scope.join(' OR ')})`, params: [actor.uuid] }
 }
 
 /** Company-wide, but only for the finance group (403 otherwise). */
 export async function archive_queryset(user: User): Promise<RequestQuery> {
-  const actor = await get_actor_employee(user) as Employee
-  if (!(await is_finance(user, actor))) {
-    throw permissionDenied('Chỉ Thủ quỹ, Kế toán thanh toán, Kế toán tổng hợp, Kế toán trưởng, CEO và Admin được xem Lưu trữ.')
-  }
+  if (!(await is_finance(user))) throw permissionDenied('Chỉ Sếp duyệt, CEO, Kế toán BackOffice và Admin được xem Lưu trữ.')
   return { where: 'TRUE', params: [] }
 }

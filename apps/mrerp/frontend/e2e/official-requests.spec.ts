@@ -10,27 +10,23 @@ type Role = 'staff' | 'leader' | 'finance'
 
 function detail(overrides: Record<string, unknown> = {}) {
   return {
-    uuid: 'r1', code: 'YC-0001', title: 'ChatGPT × 3', kind: 'payment_request', kind_label: 'Đề nghị chi tiền', group: 'resource', group_label: 'Tài nguyên',
-    resource_type: { uuid: 't', code: 'chatgpt', name: 'ChatGPT', is_active: true, sort: 60 }, quantity: 3, amount: 1500000, due_date: '2026-11-20', level: 'high',
+    uuid: 'r1', code: 'YC-0001', title: 'ChatGPT × 3', kind: 'buy_material', kind_label: 'Nguyên liệu', amount: 1500000, due_date: '2026-11-20',
     content: 'Gia hạn ChatGPT', requester: { uuid: 'e1', code: 'STF01', name: 'Nguyễn Minh Anh' }, team_name: 'Alpha', status: 'in_review', status_label: 'Đang duyệt',
-    current_step: 0, step_label: 'Leader xác nhận', round: 1, rejected_step: null, sent_at: '2026-11-19T03:12:00Z', closed_at: null, version: 1, file_count: 1,
+    current_step: 0, step_label: 'Leader duyệt', round: 1, rejected_step: null, sent_at: '2026-11-19T03:12:00Z', closed_at: null, version: 1, file_count: 1,
     files: [{ uuid: 'f1', name: 'bao-gia.png', size: 68, content_type: 'image/png', round: 1, download_url: '/api/v1/approvals/files/f1/download/', preview_url: '/api/v1/approvals/files/f1/preview/' }],
     decisions: [], actors: [{ uuid: 'l1', code: 'LDR01', name: 'Leader Demo' }], can_decide: false, can_resubmit: false, can_cancel: true,
-    // Fields added by ADR-0100/0104 (purchase and payment flows); the drawer reads all of them.
-    step_labels: ['Leader xác nhận', 'Thủ quỹ kiểm tra', 'CEO đồng ý', 'Kế toán trưởng duyệt cuối'], can_return: false, can_refuse: false, can_add_quote: false, can_pay: false, can_delete: false,
-    category: null, parent: null, payments: [], quotes: [], max_quotes: 3, voucher_no: '', already_paid: false, signer: null,
+    step_key: 'leader', step_labels: ['Leader duyệt', 'Sếp duyệt', 'Người giữ quỹ chuyển khoản, up bill'], can_return: false, can_refuse: false, can_delete: false, already_paid: false, signer: null,
     my_decision: null, blocked_by_other_step: false, sla_used_minutes: 10, sla_limit_minutes: 480, next_reminder_at: '2026-11-19T05:12:00Z', ...overrides,
   }
 }
 
-const ROUTE = ['Leader xác nhận', 'Thủ quỹ kiểm tra', 'CEO đồng ý', 'Kế toán trưởng duyệt cuối'].map((label, step) => ({ step, key: ['leader', 'cashier', 'ceo', 'final'][step], label, people: [], skipped: false }))
 const person = (n: number) => ({ uuid: `p${n}`, code: `DEMO${n}`, name: `Người ${n}` })
 const steps = (list: [string, string, number?, boolean?][]) => list.map(([key, label, people = 1, skipped = false], step) => ({ step, key, label, skipped, people: Array.from({ length: people }, (_, i) => person(step * 10 + i + 1)) }))
 const BUY_MATERIAL = steps([['leader', 'Leader duyệt', 3], ['boss', 'Sếp duyệt'], ['hr_pay', 'HCNS chuyển khoản, up bill']])
 const BUY_DEVICE = steps([['leader', 'Leader duyệt', 0, true], ['hr_check', 'HCNS kiểm tra'], ['boss', 'Sếp duyệt'], ['hr_pay', 'HCNS mua, up bill']])
 const BUY_OTHER = steps([['hr_pay', 'HCNS chuyển khoản, up bill']])
 const ADVANCE = steps([['boss', 'Sếp duyệt']])
-const INTERNAL = steps([['ceo', 'CEO duyệt'], ['boss', 'Sếp duyệt']])
+const INTERNAL = steps([['ceo', 'Anh Quý duyệt'], ['boss', 'Chị Hương duyệt']])
 
 async function setup(page: Page, role: Role, { request = {}, options = {}, positions = {}, decided }: { request?: Record<string, unknown>; positions?: Record<string, unknown>; options?: Record<string, unknown>; decided?: Record<string, unknown> } = {}) {
   // The fixture requests are dated 19/11/2026 and the archive opens on the current month: pin the clock to that month.
@@ -43,11 +39,10 @@ async function setup(page: Page, role: Role, { request = {}, options = {}, posit
     if (p === '/api/v1/approvals/form-options/') return route.fulfill({ json: {
       creatable: ['buy_material', 'buy_device', 'buy_other', 'doc_sign', 'proposal', 'general'],
       limits: { buy_material: 500000, buy_device: 500000, buy_admin: 500000, buy_other: 0 }, signer_options: ['ceo', 'director'],
-      resource_types: [{ uuid: 't', code: 'chatgpt', name: 'ChatGPT', is_active: true, sort: 60 }, { uuid: 'v', code: 'via', name: 'Via', is_active: true, sort: 20 }],
       route: INTERNAL,
-      routes: { buy_material: BUY_MATERIAL, buy_device: BUY_DEVICE, buy_other: BUY_OTHER, advance: ADVANCE, doc_sign: INTERNAL, proposal: INTERNAL, general: INTERNAL, purchase: ROUTE, payment: ROUTE, signature: ROUTE }, missing_by_kind: {}, missing_steps_by_kind: {}, categories: [], payable: [], pending_lock: 0, stand_in_people: [],
+      routes: { buy_material: BUY_MATERIAL, buy_device: BUY_DEVICE, buy_other: BUY_OTHER, advance: ADVANCE, doc_sign: INTERNAL, proposal: INTERNAL, general: INTERNAL }, missing_by_kind: {}, missing_steps_by_kind: {}, stand_in_people: [],
       me: { uuid: 'me', code: 'DEMO01', name: 'Demo' }, teams: [{ uuid: 't1', name: 'Alpha' }, { uuid: 't2', name: 'Beta' }], team_uuid: 't1',
-      missing: [], team_name: 'Alpha', stock_connected: false, can_view_archive: role === 'finance', can_manage_settings: false, can_delegate: false,
+      missing: [], team_name: 'Alpha', can_view_archive: role === 'finance', can_manage_settings: false, can_delegate: false,
       todo_count: role === 'leader' ? 1 : 0, sees_others: role !== 'staff', ...options } })
     if (p === '/api/v1/approvals/requests/' && req.method() === 'POST') { writes.push({ path: p, body: req.postData() }); return route.fulfill({ status: 201, json: item }) }
     if (p === '/api/v1/approvals/requests/') {
@@ -58,9 +53,9 @@ async function setup(page: Page, role: Role, { request = {}, options = {}, posit
     if (p === '/api/v1/approvals/requests/r1/decide/') {
       const body = req.headers()['content-type']?.startsWith('multipart/') ? req.postData() : req.postDataJSON(); writes.push({ path: p, body })
       if (decided) { item = { ...item, version: 2, ...decided } as typeof item; return route.fulfill({ json: item }) }
-      item = detail({ status: 'rejected', status_label: 'Bị từ chối · chờ bổ sung', rejected_step: 0, version: 2, can_cancel: false,
-        my_decision: { round: 1, step: 0, step_label: 'Leader xác nhận', action: 'reject', via: 'direct', delegation_day: null, actor: { uuid: 'me', code: 'LDR01', name: 'Leader Demo' }, note: body.note, created_at: '2026-11-19T03:20:00Z' },
-        decisions: [{ round: 1, step: 0, step_label: 'Leader xác nhận', action: 'reject', via: 'direct', delegation_day: null, actor: { uuid: 'me', code: 'LDR01', name: 'Leader Demo' }, note: body.note, created_at: '2026-11-19T03:20:00Z' }] })
+      item = detail({ status: 'rejected', status_label: 'Trả về · chờ bổ sung', rejected_step: 0, version: 2, can_cancel: false,
+        my_decision: { round: 1, step: 0, step_label: 'Leader duyệt', action: 'reject', via: 'direct', delegation_day: null, actor: { uuid: 'me', code: 'LDR01', name: 'Leader Demo' }, note: body.note, created_at: '2026-11-19T03:20:00Z' },
+        decisions: [{ round: 1, step: 0, step_label: 'Leader duyệt', action: 'reject', via: 'direct', delegation_day: null, actor: { uuid: 'me', code: 'LDR01', name: 'Leader Demo' }, note: body.note, created_at: '2026-11-19T03:20:00Z' }] })
       return route.fulfill({ json: item })
     }
     if (p === '/api/v1/approvals/requests/r1/advance/') {
@@ -72,9 +67,7 @@ async function setup(page: Page, role: Role, { request = {}, options = {}, posit
       can_cancel: false, advance_for: { uuid: 'r1', code: 'YC-0001', can_open: true } }) })
     if (p === '/api/v1/approvals/requests/r1/') return route.fulfill({ json: item })
     if (p === '/api/v1/approvals/archive/') return route.fulfill({ json: {
-      summary: { by_kind: [{ kind: 'payment_request', label: 'Đề nghị chi tiền', count: 1, amount: 1500000 }, { kind: 'payment_approval', label: 'Phê duyệt thanh toán', count: 0, amount: null }, { kind: 'signature', label: 'Trình ký', count: 0, amount: null }, { kind: 'other', label: 'Khác', count: 0, amount: null }],
-        by_group: [{ group: 'need', label: 'Nhu yếu phẩm', count: 0, amount: null }, { group: 'device', label: 'Thiết bị', count: 0, amount: null }, { group: 'resource', label: 'Tài nguyên', count: 1, amount: 1500000 }],
-        resources: [{ code: 'chatgpt', name: 'ChatGPT', quantity: 3 }], years: [2026] },
+      summary: { by_kind: [{ kind: 'buy_material', label: 'Nguyên liệu', count: 1, amount: 1500000 }, { kind: 'advance', label: 'Đề nghị tạm ứng', count: 0, amount: null }, { kind: 'doc_sign', label: 'Ký văn bản', count: 0, amount: null }], years: [2026] },
       calendar: [{ key: 19, count: 1, tone: 'open' }], results: [item], truncated: false } })
     if (p === '/api/v1/approvals/files/f1/preview/') return route.fulfill({ body: PNG, contentType: 'image/png' })
     if (p === '/api/v1/approvals/settings/positions/' && req.method() === 'PUT') {
@@ -84,10 +77,9 @@ async function setup(page: Page, role: Role, { request = {}, options = {}, posit
     }
     if (p === '/api/v1/approvals/settings/positions/') return route.fulfill({ json: {
       candidates: [person(1), person(2), person(3)], accountant_candidates: [person(1), person(2)], ceo: [person(3)],
-      treasurers: [], payment_accountant: null, chief_accountant: null, assistants: [], general_accountant: null,
-      purchase_head: null, director: null, hr_buyer: null, delegation: null, old_flow_open: false, ...positions,
+      payment_accountant: null, chief_accountant: null, assistants: [],
+      director: null, hr_buyer: null, delegation: null, ...positions,
     } })
-    if (p === '/api/v1/approvals/settings/resource-types/' || p === '/api/v1/approvals/settings/categories/') return route.fulfill({ json: [] })
     return route.fulfill({ status: 403, json: { detail: 'No fixture' } })
   })
   await page.goto('/')
@@ -122,11 +114,16 @@ test('Nhân sự: chỉ một danh sách, form đổi theo nhóm, trình ký g�
   await expect(routePanel(page).getByText('Chọn người duyệt')).toBeVisible()
   await expect(send(page)).toBeDisabled()
   await expect(page.getByText('Thiếu người duyệt, văn bản cần ký.')).toBeVisible()
-  await page.getByRole('button', { name: 'Sếp duyệt' }).click()
-  await expect(routePanel(page).getByRole('listitem')).toHaveText([/Sếp duyệt/])
-  await page.getByRole('button', { name: 'CEO', exact: true }).click()
-  await expect(routePanel(page).getByRole('listitem')).toHaveText([/CEO duyệt/])
-  await page.getByRole('button', { name: 'Sếp duyệt' }).click()
+  await page.getByRole('button', { name: 'Chị Hương', exact: true }).click()
+  await expect(routePanel(page).getByRole('listitem')).toHaveText([/Chị Hương duyệt/])
+  await page.getByRole('button', { name: 'Anh Quý', exact: true }).click()
+  await expect(routePanel(page).getByRole('listitem')).toHaveText([/Anh Quý duyệt/])
+  await page.getByRole('button', { name: 'Chị Hương', exact: true }).click()
+  if (process.env.SHOTS) for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 860 }); await page.screenshot({ path: `${process.env.SHOTS}/form-trinh-ky-${width}.png`, fullPage: true })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.setViewportSize({ width: 1280, height: 720 })
+  }
   await attach(page, 'hop-dong.png')
   await send(page).click()
   await expect(page.getByText('Chọn ngày.')).toBeVisible()
@@ -264,7 +261,7 @@ test('Form không cuộn ngang ở 1280px và 375px', async ({ page }) => {
 
 test('HCNS chi: không bill thì không Hoàn tất được, đơn đã chi ghi rõ', async ({ page }) => {
   const writes = await setup(page, 'leader', { request: {
-    kind: 'buy_material', kind_label: 'Nguyên liệu', group: null, group_label: null, resource_type: null, quantity: null, amount: 450000, level: null, already_paid: true, due_date: '2026-11-10',
+    kind: 'buy_material', kind_label: 'Nguyên liệu', amount: 450000, already_paid: true, due_date: '2026-11-10',
     step_key: 'hr_pay', step_label: 'Người giữ quỹ trả lại tiền, up bill', step_labels: ['Người giữ quỹ trả lại tiền, up bill'], can_refuse: false, fund: { uuid: 'q1', name: 'Quỹ nguyên liệu', amount: 900000, root: false } } })
   await page.getByRole('row', { name: /ChatGPT × 3/ }).click()
   const drawer = page.getByRole('complementary', { name: 'Chi tiết YC-0001' })
@@ -290,7 +287,7 @@ test('HCNS chi: không bill thì không Hoàn tất được, đơn đã chi ghi
 })
 
 const FUNDS = [{ uuid: 'q1', name: 'Quỹ nguyên liệu', amount: 350000 }, { uuid: 'q2', name: 'Quỹ trà sữa', amount: null }]
-const BUY = { group: null, group_label: null, resource_type: null, quantity: null, amount: 450000, level: null, can_refuse: false }
+const BUY = { amount: 450000, can_refuse: false }
 const openDrawer = async (page: Page) => { await page.getByRole('row', { name: /ChatGPT × 3/ }).click(); return page.getByRole('complementary', { name: 'Chi tiết YC-0001' }) }
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('aside:not(.dx-sidebar)')].every(el => el.scrollWidth <= el.clientWidth))
 const shoot = async (page: Page, name: string) => {
@@ -669,7 +666,7 @@ test('Trình ký và tạm ứng không có, không gửi người nhận, Team 
   await none()
   await page.getByRole('button', { name: 'Trình ký, đề xuất' }).click()
   await none()
-  await page.getByRole('button', { name: 'CEO', exact: true }).click()
+  await page.getByRole('button', { name: 'Anh Quý', exact: true }).click()
   await page.getByLabel('Ngày cần xử lý').fill('2030-01-10')
   await page.getByLabel('Nội dung').fill('Đổi văn phòng')
   await send(page).click()
@@ -773,29 +770,6 @@ test('Đơn cũ không có người nhận thì không hiện ba mục mới', a
   for (const text of ['Người nhận', 'Team thụ hưởng', 'VAT']) await expect(drawer.getByText(text, { exact: true })).toHaveCount(0)
 })
 
-test('Đề nghị thanh toán theo chủ trương vẫn gửi như cũ', async ({ page }) => {
-  const writes = await setup(page, 'staff', {
-    request: { kind: 'purchase', kind_label: 'Duyệt chủ trương', status: 'approved', status_label: 'Đã duyệt', can_pay: true, can_cancel: false },
-    options: { payable: [{ uuid: 'r1', code: 'YC-0001', title: 'ChatGPT × 3', amount: 1500000, status: 'approved', status_label: 'Đã duyệt' }],
-      stand_in_people: [person(1), person(2)], payment_rows: [{ row: 'chief', label: 'Kế toán trưởng', skipped: false, most: 1, people: [person(1)] }] } })
-  await page.getByRole('tab', { name: 'Yêu cầu của tôi' }).click()
-  await page.getByRole('row', { name: /ChatGPT × 3/ }).click()
-  await page.getByRole('button', { name: 'Tạo đề nghị thanh toán' }).click()
-  await expect(page.getByRole('combobox', { name: 'Theo chủ trương' })).toHaveValue('YC-0001 · ChatGPT × 3')
-  await expect(page.getByLabel(/^Số tiền/)).toHaveValue('1.500.000')
-  await page.getByLabel('Ngày cần thanh toán').fill('2030-01-10')
-  await page.getByRole('button', { name: 'Bình thường' }).click()
-  await page.getByLabel('Nội dung').fill('Thanh toán gói tháng 11')
-  await pickOption(page, page.getByRole('combobox', { name: 'Kế toán trưởng' }), /Người 2.*DEMO2/)
-  await attach(page, 'hoa-don.png')
-  await send(page).click()
-  await expect(page.getByText('YC-0001 đã gửi.')).toBeVisible()
-  const body = writes[0].body
-  expect([field(body, 'kind'), field(body, 'parent'), field(body, 'amount'), field(body, 'level')]).toEqual(['payment', 'r1', '1500000', 'low'])
-  expect(JSON.parse(field(body, 'handlers')!)).toEqual({ chief: ['p2'] })
-  expect(field(body, 'already_paid')).toBeUndefined()
-})
-
 test('Đường duyệt ghi rõ ai duyệt thay', async ({ page }) => {
   const by = (step: number, via: string, n: number) => ({ round: 1, step, step_label: '', action: 'approve', via, delegation_day: null, actor: person(n), note: '', created_at: '2026-11-19T03:20:00Z' })
   await setup(page, 'leader', { request: { ...PAY, current_step: 2, step_labels: ['Leader duyệt', 'Sếp duyệt', PAY.step_label], decisions: [by(0, 'stand_in', 1), by(1, 'direct', 2)] } })
@@ -805,14 +779,14 @@ test('Đường duyệt ghi rõ ai duyệt thay', async ({ page }) => {
   await expect(drawer.getByText(/Người 2 · duyệt thay/)).toHaveCount(0)
 })
 
-test('Leader: quyết một lần, từ chối phải có lý do', async ({ page }) => {
+test('Leader: quyết một lần, trả về phải có lý do', async ({ page }) => {
   const writes = await setup(page, 'leader')
   await page.getByRole('row', { name: /ChatGPT × 3/ }).click()
-  await page.getByRole('button', { name: 'Từ chối' }).click()
+  await page.getByRole('button', { name: 'Trả về bổ sung' }).click()
   await expect(page.getByText('Ghi lý do để người tạo biết cần bổ sung gì.')).toBeVisible()
   expect(writes).toHaveLength(0)
   await page.getByLabel('Lý do').fill('Thiếu báo giá có VAT')
-  await page.getByRole('button', { name: 'Từ chối' }).click()
+  await page.getByRole('button', { name: 'Trả về bổ sung' }).click()
   await expect(page.getByText('đã trả về người tạo kèm lý do')).toBeVisible()
   expect(writes[0].body).toMatchObject({ decision: 'reject', note: 'Thiếu báo giá có VAT', expected_version: 1 })
 })
@@ -820,7 +794,7 @@ test('Leader: quyết một lần, từ chối phải có lý do', async ({ page
 test('Kế toán: Lưu trữ theo lịch, popup chi tiết có ảnh bằng chứng', async ({ page }) => {
   await setup(page, 'finance')
   await page.getByRole('tab', { name: 'Lưu trữ' }).click()
-  await expect(page.getByRole('button', { name: /Đề nghị chi tiền\s*1/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Nguyên liệu\s*1/ })).toBeVisible()
   const archiveMonth = (month: string) => page.waitForRequest(request => {
     const url = new URL(request.url())
     return url.pathname === '/api/v1/approvals/archive/' && url.searchParams.get('month') === month
@@ -862,47 +836,36 @@ test('Cài đặt: thêm 2 Trợ lý liên tiếp không xê dịch ô', async (
   await expect(page.getByRole('button', { name: 'Bỏ Người 2' })).toBeVisible()
 })
 
-const OLD_ROWS = ['Trưởng bộ phận mua', 'Kế toán thanh toán', 'Kế toán tổng hợp', 'Kế toán trưởng']
-const KEPT_ROWS = ['Người tạo', 'Leader', 'Trợ lý', 'CEO', 'Sếp duyệt', 'HCNS mua hàng', 'Thủ quỹ']
-const settingRows = (page: Page) => page.locator('.rq-line > strong')
-async function openSettings(page: Page, positions: Record<string, unknown> = {}) {
-  const writes = await setup(page, 'leader', { options: { can_manage_settings: true }, positions })
+test('Trình ký: chọn tên nào thì đường duyệt và người duyệt thay ghi đúng tên đó', async ({ page }) => {
+  await setup(page, 'leader', { request: { kind: 'proposal', kind_label: 'Đề xuất chủ trương', amount: null, signer: 'ceo', status: 'approved', status_label: 'Đã duyệt', can_decide: false, can_return: false,
+    step_key: 'ceo', step_label: 'Anh Quý duyệt', step_labels: ['Anh Quý duyệt', 'Chị Hương duyệt'],
+    decisions: [{ round: 1, step: 0, step_label: 'Anh Quý duyệt', action: 'approve', via: 'ceo_assistant', delegation_day: null, actor: person(1), note: '', created_at: '2026-11-19T03:20:00Z' }] } })
+  await page.getByRole('tab', { name: 'Yêu cầu', exact: true }).click()
+  const drawer = await openDrawer(page)
+  await expect(drawer.getByText('Anh Quý duyệt', { exact: true })).toBeVisible()
+  await expect(drawer.getByText('Người 1 · Trợ lý duyệt thay Anh Quý')).toBeVisible()
+  await expect(drawer.getByText(/CEO|Sếp duyệt/)).toHaveCount(0)
+})
+
+const SETTING_ROWS = ['Leader', 'Trợ lý', 'Anh Quý', 'Chị Hương', 'HCNS mua hàng', 'Kế toán thanh toán', 'Kế toán trưởng']
+
+test('Cài đặt: năm dòng người duyệt, hai dòng Đổi thưởng luôn hiện, Lưu gửi đủ', async ({ page }) => {
+  const writes = await setup(page, 'leader', { options: { can_manage_settings: true }, positions: { director: person(1), chief_accountant: person(2) } })
   await page.getByRole('tab', { name: 'Cài đặt' }).click()
   await expect(page.getByRole('heading', { name: 'Người duyệt' })).toBeVisible()
-  return writes
-}
-
-test('Cài đặt: hết đơn cũ thì ẩn phần của quy trình cũ, Lưu vẫn gửi đủ', async ({ page }) => {
-  const writes = await openSettings(page, { director: person(3) })
-  await expect(settingRows(page)).toHaveText(KEPT_ROWS)
+  await expect(page.locator('.rq-line > strong')).toHaveText(SETTING_ROWS)
+  const rewards = page.getByRole('region', { name: 'Đổi thưởng' })
+  await expect(rewards.locator('.rq-line > strong')).toHaveText(SETTING_ROWS.slice(5))
   for (const name of ['Nhóm hàng và người mua', 'Loại tài nguyên']) await expect(page.getByRole('heading', { name })).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: 'Uỷ quyền hôm nay' })).toBeVisible()
-  if (process.env.SHOTS) for (const [name, width, height] of [['desktop', 1280, 800], ['dien-thoai', 390, 844]] as const) {
-    await page.setViewportSize({ width, height }); await page.screenshot({ path: `${process.env.SHOTS}/cai-dat-da-an-${name}.png`, fullPage: true })
+  // Anh Quý follows the rank CEO and is not chosen here; Chị Hương is an account.
+  await expect(page.locator('.rq-line').filter({ hasText: 'Anh Quý' })).toContainText('Người 3 · DEMO3')
+  await expect(page.getByRole('combobox', { name: 'Anh Quý' })).toHaveCount(0)
+  if (process.env.SHOTS) for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 860 }); await page.screenshot({ path: `${process.env.SHOTS}/cai-dat-${width}.png`, fullPage: true })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
+  await pickOption(page, page.getByRole('combobox', { name: 'Chị Hương' }), /Người 3/)
   await page.getByRole('button', { name: 'Lưu', exact: true }).click()
   await expect(page.getByText('Đã lưu người duyệt.')).toBeVisible()
-  expect(writes[0].body).toEqual({ treasurers: [], payment_accountant: null, chief_accountant: null, assistants: [], general_accountant: null, purchase_head: null, director: 'p3', hr_buyer: null })
-})
-
-test('Cài đặt: còn đơn cũ thì hiện đủ như trước', async ({ page }) => {
-  await openSettings(page, { old_flow_open: true })
-  await expect(settingRows(page)).toHaveText([...KEPT_ROWS.slice(0, 2), ...OLD_ROWS, ...KEPT_ROWS.slice(2), 'Kho Team từ ASSETCONTROL'])
-  for (const name of ['Nhóm hàng và người mua', 'Loại tài nguyên']) await expect(page.getByRole('heading', { name })).toBeVisible()
-})
-
-test('Cài đặt: dòng cũ đang có người vẫn hiện, Lưu giữ người đó, gỡ rồi Lưu mới ẩn', async ({ page }) => {
-  const writes = await openSettings(page, { chief_accountant: person(2) })
-  await expect(settingRows(page)).toHaveText([...KEPT_ROWS.slice(0, 2), 'Kế toán trưởng', ...KEPT_ROWS.slice(2)])
-  const save = page.getByRole('button', { name: 'Lưu', exact: true })
-  await save.click()
-  await expect.poll(() => writes.length).toBe(1)
-  expect(writes[0].body).toMatchObject({ chief_accountant: 'p2', purchase_head: null })
-  await expect(save).toBeEnabled()
-  await pickOption(page, page.getByRole('combobox', { name: 'Kế toán trưởng' }), /Chưa gán/)
-  await expect(settingRows(page).filter({ hasText: 'Kế toán trưởng' })).toBeVisible() // not saved yet
-  await save.click()
-  await expect(settingRows(page)).toHaveText(KEPT_ROWS)
-  expect(writes[1].body).toMatchObject({ chief_accountant: null })
+  expect(writes[0].body).toEqual({ payment_accountant: null, chief_accountant: 'p2', assistants: [], director: 'p3', hr_buyer: null })
 })
