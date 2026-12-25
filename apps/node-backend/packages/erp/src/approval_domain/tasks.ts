@@ -4,7 +4,7 @@
 import { currentDb, localDate, now as tz_now } from '@mrerp/core'
 import * as access from './access.js'
 import { type OfficialRequest, OfficialRequest_code, OfficialRequest_current_key, OfficialRequest_current_label, OfficialRequest_title } from './models.js'
-import { _notify } from './services.js'
+import { _notify, notify_substitutes } from './services.js'
 import { LIMIT_MINUTES, REMIND_EVERY_MINUTES, working_minutes } from './worktime.js'
 
 export const EMIT_REMINDERS = 'approval_domain.emit_reminders'
@@ -16,7 +16,8 @@ export async function emit_reminders_now(now: Date | null = null): Promise<numbe
   const items = (await currentDb().query<OfficialRequest>(
     "SELECT * FROM approval_domain_officialrequest WHERE status = 'in_review' ORDER BY sent_at DESC, number DESC")).rows
   for (const item of items) {
-    const holders = await access.step_actor_ids(item)
+    await notify_substitutes(item, at)
+    const holders = await access.step_holder_ids(item)
     const step_minutes = await working_minutes(item.step_started_at, at)
     const n = Math.floor(step_minutes / REMIND_EVERY_MINUTES)
     const code = OfficialRequest_code(item)

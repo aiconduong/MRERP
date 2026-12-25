@@ -635,6 +635,15 @@ test('Đề nghị thanh toán theo chủ trương vẫn gửi như cũ', async 
   expect(field(body, 'already_paid')).toBeUndefined()
 })
 
+test('Đường duyệt ghi rõ ai duyệt thay', async ({ page }) => {
+  const by = (step: number, via: string, n: number) => ({ round: 1, step, step_label: '', action: 'approve', via, delegation_day: null, actor: person(n), note: '', created_at: '2026-11-19T03:20:00Z' })
+  await setup(page, 'leader', { request: { ...PAY, current_step: 2, step_labels: ['Leader duyệt', 'Sếp duyệt', PAY.step_label], decisions: [by(0, 'stand_in', 1), by(1, 'direct', 2)] } })
+  await page.getByRole('tab', { name: 'Yêu cầu', exact: true }).click()
+  const drawer = await openDrawer(page)
+  await expect(drawer.getByText('Người 1 · duyệt thay', { exact: true })).toBeVisible()
+  await expect(drawer.getByText(/Người 2 · duyệt thay/)).toHaveCount(0)
+})
+
 test('Leader: quyết một lần, từ chối phải có lý do', async ({ page }) => {
   const writes = await setup(page, 'leader')
   await page.getByRole('row', { name: /ChatGPT × 3/ }).click()

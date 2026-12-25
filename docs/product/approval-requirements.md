@@ -170,3 +170,9 @@ Hạn 8 giờ làm việc, nhắc mỗi 2 giờ và thông báo ở mục 5 áp 
 - Sếp duyệt đồng ý thì quỹ bị trừ đúng số thực chi và đơn hoàn tất; trả lại thì người chi chi lại, đơn không về người tạo. Quỹ con thiếu tiền thì phải chuyển tiền vào quỹ rồi mới đồng ý được.
 - Trong lúc chờ thì không huỷ đơn, không xin tạm ứng, không chi lần hai. Sếp duyệt là người chi thì vẫn ghi lý do và hoàn tất luôn.
 - Một tệp bill đã dùng ở yêu cầu khác thì không dùng lại được, trừ khi yêu cầu kia đã huỷ hoặc không được duyệt. Chỉ bắt đúng cùng một tệp; ảnh chụp lại và bill cũ trước luật này không bắt được.
+
+## Cập nhật ADR-0209 (25/12/2026): Duyệt thay
+
+- Mọi người duyệt của một bước đều nghỉ cả ngày hôm nay (đơn nghỉ đã duyệt), hoặc đơn đã chờ ở bước đó quá 24 giờ (giờ đồng hồ, tính cả ngày nghỉ và cuối tuần), thì có người duyệt thay: Sếp duyệt thay Leader, CEO thay Sếp duyệt, kể cả khi xử bill lệch.
+- Người duyệt gốc vẫn quyết được, ai quyết trước thì xong. Người tạo không duyệt thay đơn của mình, người đã chi không duyệt thay bill lệch của mình.
+- Không áp cho Đề nghị tạm ứng và các bước khác.

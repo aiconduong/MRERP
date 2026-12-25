@@ -134,3 +134,9 @@ Tài khoản bị khoá, hoặc nhân sự tạm nghỉ hay đã nghỉ, đều 
 - Chi tiết yêu cầu trả thêm `mismatch_return_note`: nhận xét của Sếp duyệt ở lần trả lại gần nhất, là `null` sau khi người chi gửi lại, chi xong hoặc trả đơn về người tạo.
 - Số thiếu của quỹ tính đơn đang chờ xử bill lệch theo `paid_amount`.
 - Bill đã dùng ở yêu cầu khác chưa huỷ và chưa bị từ chối hẳn: `400 errors.files` "Ảnh bill này đã dùng ở yêu cầu <mã>." khi tạo đơn `already_paid`, trình lại đơn `already_paid` và ở `hr_pay`. Tệp trình lại của đơn `already_paid` có `is_bill = true`.
+
+## Cập nhật ADR-0209 (25/12/2026)
+
+- Duyệt thay ([ADR-0209](../decisions/0209-request-stand-in-approver.md)): khi mở, `actors` có thêm người duyệt thay và `can_decide` của họ là `true`; đơn vào `scope=todo` và `todo_count` của họ. Hết điều kiện thì `/decide/` trả 403.
+- Quyết định của người duyệt thay có `via = stand_in`. Không có cột hay file SQL mới.
+- Thông báo `<mã> cần bạn duyệt thay`, khoá `approval-standin:<uuid>:<round>:<step>`; khi chờ xử bill lệch thêm `:v<version>`, vì người chi có thể gửi lại số lệch nhiều lần trong cùng bước. Gửi ngay khi đơn tới bước nếu người duyệt đang nghỉ, còn lại do `approval_domain.emit_reminders` gửi.

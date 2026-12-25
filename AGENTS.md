@@ -285,3 +285,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 25/12/2026:** [ADR-0207](docs/decisions/0207-request-recipient-beneficiary-vat.md): yêu cầu mua bắt buộc có người nhận món đồ, Team thụ hưởng (hoặc Toàn công ty) và có VAT hay không; chỉ nhập VND; phân loại chi là 4 loại mua sẵn có.
 
 **Cập nhật được duyệt 25/12/2026:** [ADR-0208](docs/decisions/0208-bill-mismatch-and-duplicate.md): số thực chi khác số duyệt (cao hoặc thấp hơn) thì người chi ghi lý do và chờ Sếp duyệt đồng ý hoặc trả lại người chi, đồng ý mới trừ quỹ; một tệp bill đã dùng ở yêu cầu khác thì bị chặn.
+
+**Cập nhật được duyệt 25/12/2026:** [ADR-0209](docs/decisions/0209-request-stand-in-approver.md): người duyệt nghỉ cả ngày hoặc đơn chờ quá 24 giờ (tính cả ngày nghỉ, cuối tuần) thì Sếp duyệt duyệt thay bước Leader, CEO duyệt thay Sếp duyệt (kể cả bill lệch); không áp cho Đề nghị tạm ứng.

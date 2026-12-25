@@ -25,7 +25,7 @@ import { can_manage_funds } from '../rewards_domain/funds.js'
 import * as access from './access.js'
 import { send_whatsapp } from './channels.js'
 import {
-  ApprovalPosition, BUY_KINDS, FLOWS, type CeoDelegation, MAX_QUOTES, OfficialRequest, OfficialRequest_code, OfficialRequest_current_key,
+  ApprovalPosition, BUY_KINDS, FLOWS, type CeoDelegation, MAX_QUOTES, OfficialRequest, OfficialRequest_code, OfficialRequest_current_key, OfficialRequest_current_label,
   OfficialRequest_flow, OfficialRequest_key_at, OfficialRequest_last_step, OfficialRequest_refusable_at, OfficialRequest_requester,
   OfficialRequest_returnable_at, OfficialRequest_status_text, OfficialRequest_step_keys, OfficialRequest_step_label_at,
   OfficialRequest_title, SIGNER_STEPS, type Signer, type BuyKind, is_buy_kind, is_money_kind, is_new_flow, type PurchaseCategory, RequestDecision, type RequestFile, type RequestQuote,
@@ -171,6 +171,22 @@ export async function _notify(ids: string[], o: { title: string; body: string; r
     }))
     if (created !== null && created !== undefined) await send_whatsapp(person, `${o.title}\n${o.body}`)
   }
+}
+
+/** Tells the holders of the current step, and those who may already decide in their place (ADR-0209). */
+async function _notify_step(request: Req, o: { title: string; body: string; key: string }): Promise<void> {
+  await _notify(await access.step_holder_ids(request), { ...o, request })
+  await notify_substitutes(request)
+}
+
+/** ADR-0209: told once when they may decide. A differing amount sent again is a new wait at the same step, so its key has the version. */
+export async function notify_substitutes(request: Req, at: Date = now()): Promise<void> {
+  const ids = await access.substitute_ids(request, at)
+  if (!ids.length) return
+  await _notify(ids, {
+    title: `${OfficialRequest_code(request)} cần bạn duyệt thay`, body: `${await OfficialRequest_title(request)} · ${OfficialRequest_current_label(request)}`, request,
+    key: `approval-standin:${request.uuid}:${request.round}:${request.current_step}${request.mismatch_pending ? `:v${request.version}` : ''}`,
+  })
 }
 
 export function _due_text(request: Pick<Req, 'kind' | 'due_date'> & Partial<Pick<Req, 'already_paid'>>): string {
@@ -415,7 +431,7 @@ export async function _skip_reason(request: Req, step: number): Promise<string |
     if (request.amount <= await limit_for(request.kind, await OfficialRequest_requester(request))) return WITHIN_LIMIT
   }
   if (NEVER_SKIPPED.has(key)) return null
-  if (!(await access.step_actor_ids(request, step)).length && holders.includes(request.requester_id)) return 'Người tạo giữ vị trí của bước này.'
+  if (!(await access.step_holder_ids(request, step)).length && holders.includes(request.requester_id)) return 'Người tạo giữ vị trí của bước này.'
   return null
 }
 
@@ -486,7 +502,7 @@ export async function missing_steps(request: Req, o: { probe?: boolean } = {}): 
     if (seen.has(key) || (o.probe && key === 'buyer' && !request.category_id)) continue // the buyer depends on the item group chosen in the form
     if ((await _skip_reason(request, step)) !== null) continue
     const text = key === 'hr_pay' ? await missing_payer(request)
-      : (await access.step_actor_ids(request, step)).length ? null : MISSING[key] ?? 'Thiếu người duyệt.'
+      : (await access.step_holder_ids(request, step)).length ? null : MISSING[key] ?? 'Thiếu người duyệt.'
     if (text !== null) {
       seen.add(key)
       // The new flows have no stand-in per step, so one empty position (HCNS at hr_check and hr_pay) is said once.
@@ -864,9 +880,9 @@ export async function _after_create(request: Req, done: boolean): Promise<void> 
     request, key: `approval-new:${request.uuid}`,
   })
   if (!done) {
-    await _notify(await access.step_actor_ids(request), {
+    await _notify_step(request, {
       title: `${OfficialRequest_code(request)} chờ bạn: ${OfficialRequest_step_label_at(request, request.current_step)}`, body: title,
-      request, key: `approval-step:${request.uuid}:${request.round}:${request.current_step}`,
+      key: `approval-step:${request.uuid}:${request.round}:${request.current_step}`,
     })
     await _notify_within_limit_info(request)
   }
@@ -891,17 +907,17 @@ async function _park_mismatch(locked: Req, paid: number, reason: string, user: U
     actor: user, action: 'approval.request.mismatch', target: locked, target_type: 'OfficialRequest',
     changes: { step: locked.current_step, round: locked.round, amount: locked.amount, paid_amount: paid, reason },
   })
-  on_commit(async () => _notify(await access.step_actor_ids(locked), {
+  on_commit(async () => _notify_step(locked, {
     title: `${OfficialRequest_code(locked)} chờ bạn xử bill lệch`,
     body: `${await OfficialRequest_title(locked)} · duyệt ${vnd(Number(locked.amount))}, thực chi ${vnd(paid)}`,
-    request: locked, key: `approval-mismatch:${locked.uuid}:${locked.version}`,
+    key: `approval-mismatch:${locked.uuid}:${locked.version}`,
   }))
   return locked
 }
 
 /** Sếp duyệt sends a differing amount back to the payer, who pays again. Not a decision of the step, so the next one is not blocked. */
-async function _return_mismatch(locked: Req, note: string, user: User, actor: Employee, on_commit: (cb: () => unknown) => void): Promise<Req> {
-  const changes = { step: locked.current_step, round: locked.round, paid_amount: locked.paid_amount, note }
+async function _return_mismatch(locked: Req, note: string, via: string, user: User, actor: Employee, on_commit: (cb: () => unknown) => void): Promise<Req> {
+  const changes = { step: locked.current_step, round: locked.round, paid_amount: locked.paid_amount, note, via }
   Object.assign(locked, { mismatch_pending: false, mismatch_reason: null, mismatch_by_id: null, mismatch_return_note: note, paid_amount: null, step_started_at: nowIso() })
   locked.version += 1
   await save_request(locked)
@@ -941,6 +957,7 @@ export async function decide(o: {
         throw permissionDenied('Bạn không phải người duyệt của bước này.')
       }
       const step = locked.current_step, key = OfficialRequest_current_key(locked)
+      const [via, day] = await access.via_for(locked, actor.uuid, step) // before mismatch_pending changes below
       const needsFund = decision === 'approve' && ((locked.kind === 'buy_other' && key === 'hr_check') || (locked.kind === 'advance' && key === 'boss'))
       if (!needsFund && o.fund_uuid) {
         throw validationError({ fund_uuid: 'Bước này không chọn quỹ.' })
@@ -955,7 +972,7 @@ export async function decide(o: {
       if (decision === 'refuse' && !(locked.kind === 'purchase' && key === 'ceo') && !OfficialRequest_refusable_at(locked, step)) {
         throw validationError({ decision: 'Bước này không từ chối hẳn được.' })
       }
-      if (decision === 'reject' && locked.mismatch_pending) return _return_mismatch(locked, note, user, actor, on_commit)
+      if (decision === 'reject' && locked.mismatch_pending) return _return_mismatch(locked, note, via, user, actor, on_commit)
       const changes: Record<string, unknown> = {}
       if (decision === 'approve') {
         if (key === 'buyer' && !(await db.query('SELECT 1 FROM approval_domain_requestquote WHERE request_id = $1 LIMIT 1', [locked.uuid])).rows.length) {
@@ -1032,7 +1049,6 @@ export async function decide(o: {
           changes.source_fund_uuid = o.fund_uuid
         }
       }
-      const [via, day] = await access.via_for(locked, actor.uuid, step)
       try {
         await atomic(() => _log(locked, { step, action: decision, actor, user, note, via, day }))
       } catch (e) {
@@ -1109,9 +1125,9 @@ export async function _after_decide(request: Req, decision: string, done: boolea
       title: `${code} ${OfficialRequest_status_text(request).toLowerCase()}`, body, request, key: `approval-done:${request.uuid}`,
     })
   } else {
-    await _notify(await access.step_actor_ids(request), {
+    await _notify_step(request, {
       title: `${code} chờ bạn: ${OfficialRequest_step_label_at(request, request.current_step)}`, body: await OfficialRequest_title(request),
-      request, key: `approval-step:${request.uuid}:${request.round}:${request.current_step}`,
+      key: `approval-step:${request.uuid}:${request.round}:${request.current_step}`,
     })
     await _notify_within_limit_info(request)
   }
@@ -1231,8 +1247,8 @@ export async function resubmit(o: { user: User; request: Pick<Req, 'uuid'>; note
         actor: user, action: 'approval.request.resubmitted', target: locked, target_type: 'OfficialRequest',
         changes: { round: locked.round, step: locked.current_step, files: uploads.length },
       })
-      on_commit(async () => _notify(await access.step_actor_ids(locked), {
-        title: `${OfficialRequest_code(locked)} trình lại lần ${locked.round}`, body: py_slice(note, 200), request: locked,
+      on_commit(async () => _notify_step(locked, {
+        title: `${OfficialRequest_code(locked)} trình lại lần ${locked.round}`, body: py_slice(note, 200),
         key: `approval-step:${locked.uuid}:${locked.round}:${locked.current_step}`,
       }))
       await auto_advance(locked, user, on_commit)
