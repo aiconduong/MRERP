@@ -1,6 +1,6 @@
 # Yêu cầu chính thức (Approval) — contract dữ liệu, API và quyền
 
-Nguồn quyết định: [ADR-0093](../decisions/0093-official-request-approval.md), [ADR-0100](../decisions/0100-purchase-approval-and-payment-flow.md). Yêu cầu nghiệp vụ: [approval-requirements.md](../product/approval-requirements.md).
+Nguồn quyết định: [ADR-0093](../decisions/0093-official-request-approval.md), [ADR-0205](../decisions/0205-request-kinds-and-limits.md), [ADR 20261225-bo-quy-trinh-yeu-cau-cu](../decisions/20261225-bo-quy-trinh-yeu-cau-cu.md). Yêu cầu nghiệp vụ: [approval-requirements.md](../product/approval-requirements.md).
 
 ## 1. Sở hữu dữ liệu
 
@@ -10,16 +10,19 @@ MRERP Core (`approval_domain`) sở hữu các bảng sau:
 - `RequestFile`: metadata tệp; tệp nằm trong volume media `approvals/`;
 - `ApprovalPosition`: vị trí phê duyệt gắn với Employee;
 - `CeoDelegation`: uỷ quyền CEO theo ngày;
-- `ResourceType`: danh mục loại tài nguyên phía ERP;
-- `PurchaseCategory`: nhóm hàng của Duyệt chủ trương và người mua (ADR-0100);
-- `RequestQuote`: báo giá của một chủ trương, tệp kèm là một `RequestFile` (ADR-0100).
+- `Recurring`: khoản chi định kỳ.
+
+Các bảng `ResourceType`, `PurchaseCategory`, `RequestQuote`, `RequestStandIn` và các cột chỉ quy trình cũ dùng còn trong cơ sở dữ liệu nhưng mã không đọc, không ghi nữa.
 
 Mỗi loại yêu cầu đi theo một luồng (`approval_domain.models.FLOWS`). `current_step` là chỉ số bước trong luồng đó:
-- Trình ký, Khác và hai loại tiền cũ: `leader, treasurer, ceo, chief`;
-- `purchase`: `leader, buyer, leader_quote, purchase_head, ceo, receive`;
-- `payment`: `leader, payment_acc, general_acc, chief, ceo, cashier, lock`.
+- `buy_material`: `leader, boss, hr_pay`;
+- `buy_device`: `hr_check, boss, hr_pay`;
+- `buy_admin`: `boss, hr_pay`;
+- `buy_other`: `leader, hr_check, boss, hr_pay`;
+- `advance`: `boss`;
+- `doc_sign`, `proposal`, `general`: `ceo, boss`, chỉ chạy bước của `signer`. Nhãn là "Anh Quý duyệt" và "Chị Hương duyệt".
 
-Bước trả về được (`RETURNABLE`): mọi bước của luồng cũ; `leader` và `payment_acc` của `payment`; không bước nào của `purchase`.
+Trả về được ở mọi bước, trừ tạm ứng tự tạo. Từ chối hẳn được ở mọi bước trừ `hr_pay`.
 
 Product khác không đọc các bảng này. Nếu CRM cần biết một yêu cầu đã duyệt, CRM tham chiếu mã `YC-xxxx` qua API sau khi có contract riêng.
 
@@ -29,23 +32,20 @@ Product khác không đọc các bảng này. Nếu CRM cần biết một yêu 
 
 | Endpoint | Ghi chú |
 |---|---|
-| `GET form-options/` | Loại tài nguyên đang bật; đường duyệt dự kiến (`routes`) và vị trí còn thiếu (`missing_by_kind`) theo loại; nhóm hàng; chủ trương có thể thanh toán (`payable`); số đề nghị chờ khoá (`pending_lock`); các cờ quyền; số việc cần xử lý |
+| `GET form-options/` | Loại được tạo, đường duyệt dự kiến (`routes`) và vị trí còn thiếu (`missing_by_kind`) theo loại, hạn mức, quỹ chọn được, các cờ quyền, số việc cần xử lý |
 | `GET requests/?scope=todo\|mine\|all` | Danh sách phân trang. `todo` gồm việc người gọi duyệt được ngay và yêu cầu của người gọi đang bị từ chối |
 | `POST requests/` (multipart) | Tạo yêu cầu, trường `files` là các tệp |
 | `GET requests/{uuid}/` | Chi tiết: tệp, nhật ký, người đang giữ, các cờ `can_decide`/`can_resubmit`/`can_cancel`, `my_decision`, hạn và lần nhắc tới |
-| `POST requests/{uuid}/decide/` | `{decision: approve\|reject\|refuse, note, expected_version, quote?, voucher_no?, confirm_lock?}`. `reject` chỉ ở bước trả về được. `refuse` chỉ ở bước CEO của chủ trương. `quote` bắt buộc ở `leader_quote`, `voucher_no` ở `cashier`, `confirm_lock=true` ở `lock` |
-| `POST requests/{uuid}/quotes/` (multipart) | `{vendor, description?, price, file?, expected_version}`. Chỉ người mua của nhóm hàng, ở bước `buyer`, tối đa 3 |
-| `POST requests/{uuid}/quotes/{uuid}/delete/` | `{expected_version}`. Cùng điều kiện như thêm |
-| `GET\|POST settings/categories/`, `PATCH settings/categories/{uuid}/` | Nhóm hàng `{name, buyer_uuid, is_active}`. CEO và Admin |
+| `POST requests/{uuid}/decide/` | `{decision: approve\|reject\|refuse, note, expected_version}`, thêm trường theo bước ở các mục cập nhật bên dưới. `refuse` không dùng được ở `hr_pay` |
 | `POST requests/{uuid}/resubmit/` (multipart) | `{note, files?, expected_version}` |
 | `POST requests/{uuid}/cancel/` | `{expected_version}` |
 | `POST requests/{uuid}/delete/` | `{reason, expected_version}`. Chỉ superuser, trả `204`. Xoá hẳn yêu cầu, `RequestDecision`, `RequestFile` (cascade), tệp trong `approvals/` (sau commit) và `Notification` của yêu cầu. Còn lại audit `approval.request.deleted` |
 | `GET files/{uuid}/download/` | Tải tệp: attachment, `nosniff`, `no-store` |
 | `GET files/{uuid}/preview/` | Chỉ ảnh, hiển thị inline, `no-store` |
-| `GET archive/?year&month&day&kind&status&q` | `summary` (theo loại, nhóm, tài nguyên), `calendar`, `results` (tối đa 500) |
+| `GET archive/?year&month&day&kind&status&q` | `summary` (theo loại), `calendar`, `results` (tối đa 500) |
 | `GET archive/zip/?…` | Zip dựng ở máy chủ, tối đa 300 tệp, ghi audit |
-| `GET\|PUT settings/positions/` | Vị trí phê duyệt, danh sách ứng viên, uỷ quyền hôm nay |
-| `GET\|POST settings/resource-types/`, `PATCH settings/resource-types/{uuid}/` | Danh mục loại tài nguyên |
+| `GET\|PUT settings/positions/` | Vị trí phê duyệt (`payment_accountant`, `chief_accountant`, `assistants`, `director`, `hr_buyer`), danh sách ứng viên, uỷ quyền hôm nay |
+| `GET\|POST funds/`, `PATCH\|DELETE funds/{uuid}/`, … | Quỹ của Yêu cầu, xem [ADR 20261225-quy-rieng-cho-yeu-cau](../decisions/20261225-quy-rieng-cho-yeu-cau.md) |
 | `POST\|DELETE settings/delegation/` | Uỷ quyền và thu hồi trong ngày |
 
 Lỗi theo định dạng chung `{code, detail, correlation_id, errors?}`:
@@ -58,21 +58,19 @@ Lỗi theo định dạng chung `{code, detail, correlation_id, errors?}`:
 
 | Hành động | Được phép |
 |---|---|
-| Tạo | Bất kỳ ai có tài khoản đang hoạt động và đang thử việc hoặc chính thức, kể cả CEO và Admin. Yêu cầu của CEO/Admin bỏ bước Leader và bước CEO; không có Team thì bỏ bước Leader |
-| Quyết bước Leader | Leader (`TeamLeadership`) của Team người tạo, trừ chính người tạo |
-| Quyết bước Thủ quỹ | Một trong tối đa 2 Thủ quỹ, hoặc Kế toán thanh toán. Thủ quỹ đang nhận uỷ quyền CEO thì không quyết bước này |
-| Quyết bước CEO | Employee `rank=ceo`, Trợ lý (`ceo_assistant`, ghi `via=ceo_assistant`; không áp dụng ở Đề nghị thanh toán theo ADR-0104), hoặc người đang nhận uỷ quyền còn hiệu lực ngày hôm nay |
-| Quyết bước cuối | Kế toán trưởng |
-| Bước của Duyệt chủ trương (ADR-0100) | `buyer`: người mua của nhóm hàng. `leader_quote`: Leader của Team người tạo; nếu bước Leader bị bỏ thì chính người tạo. `purchase_head`: Trưởng bộ phận mua. `ceo`: như bước CEO. `receive`: Kế toán thanh toán |
-| Bước của Đề nghị thanh toán (ADR-0100) | Thứ tự theo ADR-0104: `leader`, `purchase_head`, `payment_acc`, `general_acc`, `chief`, `assistant`, `ceo`, `cashier`, `lock`. `purchase_head`: Trưởng bộ phận mua. `assistant`: Trợ lý. `payment_acc`: Kế toán thanh toán. `general_acc`: Kế toán tổng hợp. `chief`, `lock`: Kế toán trưởng. `cashier`: Thủ quỹ. Chỉ người tạo chủ trương đã duyệt mới tạo được, một lần, số tiền không vượt số đã duyệt |
-| Bước không bao giờ bỏ qua | `buyer`, `leader_quote`, `cashier`, `lock`. Không có ai khác người tạo thì `400 errors.route` |
+| Tạo | Bất kỳ ai có tài khoản đang hoạt động và đang thử việc hoặc chính thức, kể cả CEO và Admin. Bước nào được bỏ: xem ADR-0205 và ADR 20261225-yeu-cau-ceo-va-truong-nhom |
+| Quyết bước Leader | Leader (`TeamLeadership`) của Team người tạo, hoặc Trưởng nhóm khi Team không có Leader (ADR-0182), trừ chính người tạo |
+| Quyết bước `hr_check` | HCNS mua hàng (`hr_buyer`) |
+| Quyết bước `boss` | Người giữ vị trí `director` |
+| Quyết bước `ceo` | Employee `rank=ceo`, Trợ lý (`ceo_assistant`, ghi `via=ceo_assistant`), hoặc người đang nhận uỷ quyền còn hiệu lực ngày hôm nay |
+| Chi ở `hr_pay` | Người giữ quỹ của đơn; Thiết bị do HCNS mua hàng, trừ đơn của Sếp duyệt hoặc CEO. Bước này không bao giờ bỏ qua. Quỹ phải có `scope = requests` |
 | Luật chung | Không duyệt yêu cầu của mình (ngoại lệ: người chi ở `hr_pay` theo ADR-0205, và Sếp duyệt với tạm ứng tự tạo theo ADR-0204); một quyết định cho mỗi người, mỗi bước, mỗi lần trình (ràng buộc unique trong DB). Từ 19/11/2026, người giữ hai vị trí được duyệt cả hai bước (trường `blocked_by_other_step` luôn `false`, giữ lại để không đổi contract) |
 | Trình lại, huỷ | Chỉ người tạo |
-| Xoá yêu cầu | Chỉ Admin (superuser), bắt buộc lý do (20/11/2026). Chủ trương đã có đề nghị thanh toán thì phải xoá đề nghị thanh toán trước (400) |
-| Xem danh sách và chi tiết | Người tạo; Leader của Team người tạo; người đã từng quyết; CEO; superuser; người đang duyệt được (ví dụ người nhận uỷ quyền). Mỗi vị trí thấy yêu cầu khi `furthest_step` đã tới bước đầu tiên của vị trí đó trong luồng (`POSITION_KEYS`); người mua thấy chủ trương của nhóm hàng mình từ bước `buyer` |
-| Lưu trữ, zip, xem chi tiết và tệp toàn công ty | Thủ quỹ, Kế toán thanh toán, Kế toán tổng hợp, Kế toán trưởng, CEO, superuser |
-| Gán vị trí Kế toán thanh toán, Kế toán tổng hợp và Kế toán trưởng | Chỉ nhận Employee có `job_title="Kế toán"` (400 nếu sai) |
-| Cài đặt vị trí, loại tài nguyên | Quyền `approval_domain.manage_approval_settings` (nhóm People CEO) và superuser |
+| Xoá yêu cầu | Chỉ Admin (superuser), bắt buộc lý do (20/11/2026) |
+| Xem danh sách và chi tiết | Người tạo; Leader của Team người tạo; người đã từng quyết; CEO; superuser; người đang duyệt được (ví dụ người nhận uỷ quyền). Mỗi vị trí thấy yêu cầu khi `furthest_step` đã tới bước đầu tiên của vị trí đó trong luồng (`POSITION_KEYS`); người chi thấy đơn chờ họ và đơn họ đã chi |
+| Lưu trữ, zip, xem chi tiết và tệp toàn công ty | superuser, và người có `can_view_report`: CEO, Sếp duyệt, Kế toán BackOffice |
+| Gán vị trí Kế toán thanh toán và Kế toán trưởng (Đổi thưởng dùng) | Chỉ nhận Employee có `job_title="Kế toán"` (400 nếu sai) |
+| Cài đặt vị trí | Quyền `approval_domain.manage_approval_settings` (nhóm People CEO) và superuser |
 | Uỷ quyền | Chỉ Employee `rank=ceo` |
 
 Tài khoản bị khoá, hoặc nhân sự tạm nghỉ hay đã nghỉ, đều nhận `403` qua `get_actor_employee`.
@@ -93,7 +91,7 @@ Tài khoản bị khoá, hoặc nhân sự tạm nghỉ hay đã nghỉ, đều 
 
 - Loại tạo mới: `buy_material`, `buy_device`, `buy_admin`, `buy_other`, `advance`, `doc_sign`, `proposal`, `general`. Các bước và hạn mức theo [ADR-0205](../decisions/0205-request-kinds-and-limits.md).
 - Bảng `approval_domain_officialrequest` thêm `paid_amount bigint NULL CHECK (paid_amount > 0)`, `already_paid boolean NOT NULL DEFAULT false`, `signer varchar(16) NULL` (`ceo` hoặc `director`), cùng các ràng buộc `official_request_money_fields_v5`, `official_request_already_paid`, `official_request_signer`, `official_request_due_level_v2`; `approval_domain_requestfile` thêm `is_bill boolean NOT NULL DEFAULT false` ([erp-request-kinds.sql](../../apps/node-backend/schema/erp-request-kinds.sql)).
-- `POST /api/v1/approvals/requests/` nhận thêm `already_paid` (`true` / `false`, chỉ 4 loại mua) và `signer` (bắt buộc với `doc_sign`, `proposal`, `general`; loại khác gửi lên thì 400). `level` không bắt buộc với loại mới. `due_date` là ngày đã chi khi `already_paid`.
+- `POST /api/v1/approvals/requests/` nhận thêm `already_paid` (`true` / `false`, chỉ 4 loại mua) và `signer` (bắt buộc với `doc_sign`, `proposal`, `general`; loại khác gửi lên thì 400). `due_date` là ngày đã chi khi `already_paid`.
 - Danh sách và chi tiết yêu cầu trả thêm `already_paid`, `signer`. `step_labels` của bước `hr_pay` đổi theo `already_paid`.
 - `GET /api/v1/approvals/form-options/` trả thêm `creatable`, `limits` (đủ 4 loại mua) và `signer_options` (bỏ vị trí người đăng nhập đang giữ). `limits` của Sếp duyệt là 0 và không dùng: xem `skipped` trong `routes`.
 - `POST /api/v1/approvals/requests/<uuid>/decide/` nhận thêm multipart `files` (bill) và `paid_amount` ở bước `hr_pay`.
@@ -116,7 +114,7 @@ Tài khoản bị khoá, hoặc nhân sự tạm nghỉ hay đã nghỉ, đều 
 - Tạm ứng tự tạo: `reject` trả 400, người đứng tên huỷ trả 403.
 - Thông báo "Yêu cầu mới" không gửi cho người ở bước `hr_pay`.
 - Chi tiết yêu cầu: `fund` là `{uuid, name, amount, root}` hoặc `null`. `amount` là số dư hiện tại, `null` khi người xem không được xem quỹ đó (không thuộc nhóm xem mọi quỹ và không giữ quỹ). `root` là `true` với quỹ gốc, quỹ duy nhất được âm. `source_fund` là `{uuid, name}` hoặc `null`.
-- `GET /api/v1/rewards/funds/options/` trả `{people, teams, can_edit}`. `can_edit` là `true` khi người gọi là Sếp duyệt, người duy nhất được thay đổi quỹ. Người chỉ giữ quỹ nhận `403`.
+- `GET /api/v1/approvals/funds/options/` trả `{people, teams, can_edit}`. `can_edit` là `true` khi người gọi là Sếp duyệt, người duy nhất được thay đổi quỹ. Người chỉ giữ quỹ nhận `403`.
 - Nhãn bước `hr_pay` khi `already_paid`: `buy_device` là "HCNS trả lại tiền, up bill", loại khác là "Người giữ quỹ trả lại tiền, up bill".
 
 ## Cập nhật ADR-0207 (25/12/2026)

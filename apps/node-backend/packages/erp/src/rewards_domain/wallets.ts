@@ -243,7 +243,7 @@ export const WalletView = defineView({
       // Which money screens this person sees: payer confirms transfers; finance (accountants, HR/CEO) sees every bill.
       can_pay: positions.has('payment_accountant'),
       sees_payments: positions.size > 0 || request.user.hasPerm(GRANT_STARS_COMPANY),
-      sees_funds: manages_funds || await is_fund_keeper(me), // ADR-0169/0186: shows the Quỹ tab; funds/ checks again
+      sees_funds: manages_funds || await is_fund_keeper(me, 'rewards'), // ADR-0169/0186: shows the Quỹ tab; funds/ checks again
       manages_funds,
       wallet: { balance, held, vnd: balance * settings.vnd_per_star, monthly: settings.monthly_give, opening: settings.opening_stars, next_on: next_allowance_on(), given_this_month: used },
       // Older screens during the switch: the same one balance under the old names.

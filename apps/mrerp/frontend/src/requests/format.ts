@@ -1,6 +1,6 @@
-import type { ApprovalKind, ApprovalLevel, ApprovalRequest } from '../types'
+import type { ApprovalKind, ApprovalRequest, ApprovalSigner } from '../types'
 
-/** Kinds of the new flow (ADR-0205, ADR-0206). The form offers those in `creatable`: `advance` only to a fund keeper. */
+/** Every kind (ADR-0205, ADR-0206). The form offers those in `creatable`: `advance` only to a fund keeper. */
 export const KINDS: { value: ApprovalKind; label: string; group: 'money' | 'other'; hint: string }[] = [
   { value: 'buy_material', label: 'Nguyên liệu', group: 'money', hint: 'Domain, voice, email, BM, AI, sách' },
   { value: 'buy_device', label: 'Thiết bị', group: 'money', hint: 'Màn hình, chuột, ổ cứng, bàn phím' },
@@ -11,22 +11,8 @@ export const KINDS: { value: ApprovalKind; label: string; group: 'money' | 'othe
   { value: 'proposal', label: 'Đề xuất chủ trương', group: 'other', hint: 'Xin ý kiến trước khi làm' },
   { value: 'general', label: 'Khác', group: 'other', hint: 'Việc không có tiền đi ra' },
 ]
-/** Short names for the route line under the form. */
-export const STEP_SHORT: Record<string, string> = {
-  leader: 'Leader', treasurer: 'Thủ quỹ', ceo: 'CEO', chief: 'Kế toán trưởng', buyer: 'Bộ phận mua', leader_quote: 'Leader chọn báo giá',
-  assistant: 'Trợ lý', purchase_head: 'Trưởng bộ phận mua', receive: 'Kế toán nhận', payment_acc: 'KT thanh toán', general_acc: 'KT tổng hợp', cashier: 'Thủ quỹ chi', lock: 'KTT khoá',
-  boss: 'Sếp', hr_check: 'HCNS kiểm tra', hr_pay: 'Chi tiền',
-}
-export const GROUPS = [
-  { value: 'need', label: 'Nhu yếu phẩm' },
-  { value: 'device', label: 'Thiết bị' },
-  { value: 'resource', label: 'Tài nguyên' },
-] as const
-export const LEVELS: { value: ApprovalLevel; label: string }[] = [
-  { value: 'high', label: 'Quan trọng' },
-  { value: 'medium', label: 'Gần gấp' },
-  { value: 'low', label: 'Bình thường' },
-]
+/** The approvers of a signing request, by name (ADR 20261225-bo-quy-trinh-yeu-cau-cu). Purchases and tạm ứng say "Sếp duyệt". */
+export const SIGNERS: Record<ApprovalSigner, string> = { director: 'Chị Hương', ceo: 'Anh Quý' }
 
 export const money = (value: number | null) => value == null ? '—' : `${value.toLocaleString('vi-VN')} ₫`
 /** A fund in a list of choices; the balance only when the server tells it. */
@@ -34,7 +20,6 @@ export const fundOption = (fund: { name: string; amount: number | null }) => fun
 export const short = (value: number | null) => !value ? '—' : value >= 1e9
   ? `${(value / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tỷ`
   : `${(value / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tr`
-export const levelLabel = (value: ApprovalLevel | null) => LEVELS.find(l => l.value === value)?.label ?? ''
 
 export function dayMonth(value: string) {
   const [y, m, d] = value.slice(0, 10).split('-')
@@ -56,8 +41,7 @@ function today() {
 }
 
 /** Days left until the date payment is needed; a paid-already request shows the day it was paid and is never late. */
-export function due(item: Pick<ApprovalRequest, 'kind' | 'due_date' | 'status' | 'already_paid'>): { text: string; tone: '' | 'today' | 'over' | 'muted' } {
-  if (item.kind === 'payment_approval') return { text: 'Đã chi trước', tone: 'muted' }
+export function due(item: Pick<ApprovalRequest, 'due_date' | 'status' | 'already_paid'>): { text: string; tone: '' | 'today' | 'over' | 'muted' } {
   if (!item.due_date) return { text: '—', tone: 'muted' }
   if (item.already_paid || item.status === 'approved' || item.status === 'cancelled' || item.status === 'refused') return { text: dayMonth(item.due_date).slice(0, 5), tone: 'muted' }
   const [y, m, d] = item.due_date.split('-').map(Number)
@@ -73,7 +57,6 @@ export function statusText(item: ApprovalRequest) {
   return item.status_label
 }
 export const statusTone = (item: Pick<ApprovalRequest, 'status'>) => ({ in_review: 'wait', rejected: 'bad', approved: 'ok', cancelled: 'off', refused: 'bad' } as const)[item.status]
-export const typeLine = (item: ApprovalRequest) => `${item.kind_label}${item.group_label ? ` · ${item.group_label}` : ''}${item.category_name ? ` · ${item.category_name}` : ''}${item.parent_code ? ` · theo ${item.parent_code}` : ''}`
 
 export function errorText(reason: unknown, fallback = 'Có lỗi xảy ra.') {
   return reason instanceof Error ? reason.message : fallback

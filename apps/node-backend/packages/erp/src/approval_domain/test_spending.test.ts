@@ -80,8 +80,8 @@ describe('Tổng chi và Chi trong tuần (ADR-0211)', () => {
       await t.db.query('INSERT INTO approval_domain_approvalposition (created_at, updated_at, uuid, position, employee_id) VALUES (now(), now(), gen_random_uuid(), $1, $2)', [position, emp[who]])
     }
     const mk = async (name: string, keeper: string, amount: number, role: string) => (await t.db.query(
-      `INSERT INTO rewards_domain_fund (uuid, created_at, updated_at, name, amount, note, photo, keeper_id, status, role)
-       VALUES (gen_random_uuid(), now(), now(), $1, $2, '', 'gift', $3, 'active', $4) RETURNING uuid`, [name, amount, emp[keeper], role])).rows[0].uuid as string
+      `INSERT INTO rewards_domain_fund (uuid, created_at, updated_at, name, amount, note, photo, keeper_id, status, role, scope)
+       VALUES (gen_random_uuid(), now(), now(), $1, $2, '', 'gift', $3, 'active', $4, 'requests') RETURNING uuid`, [name, amount, emp[keeper], role])).rows[0].uuid as string
     fund = await mk('Quỹ nguyên liệu', 'keeper', 100_000 * K, 'material')
     await mk('Quỹ gốc', 'boss', 0, 'root')
     // Paid through the real steps, then moved to a month of its own.
@@ -126,7 +126,6 @@ describe('Tổng chi và Chi trong tuần (ADR-0211)', () => {
     await spent('2031-03-31T23:59:59', { paid_amount: 350 * K, amount: 300 * K, beneficiary_company: false, beneficiary_team_id: alpha })
     await spent('2031-03-10T10:00:00', { kind: 'buy_device', requester_id: emp.leader, already_paid: true, paid_amount: 4000 * K, amount: 4000 * K, beneficiary_company: false, beneficiary_team_id: null })
     await spent('2031-03-10T10:00:00', { kind: 'advance' })
-    await spent('2031-03-10T10:00:00', { kind: 'payment', level: 'low' })
     for (const status of ['in_review', 'cancelled', 'refused']) await spent('2031-03-10T10:00:00', { status })
 
     const r = (await report('boss', 'totals/?month=2031-03')).json

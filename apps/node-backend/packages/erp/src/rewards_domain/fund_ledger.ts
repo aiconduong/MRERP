@@ -4,7 +4,7 @@
 import { currentDb, defineView, drfDateTime, notFound, now, validationError } from '@mrerp/core'
 import { OfficialRequest_code } from '../approval_domain/models.js'
 import { FileNotFoundError, type StoredFile, protected_file_response } from '../config/file_storage.js'
-import { fund_viewer } from './funds.js'
+import { type FundScope, FUNDS_URL, fund_viewer } from './funds.js'
 
 export type FundEntryKind = 'opening' | 'manual' | 'late_fines' | 'request_out' | 'advance_in' | 'advance_out'
   | 'transfer_out' | 'transfer_in' | 'adjust'
@@ -85,14 +85,12 @@ interface EntryRow {
   has_evidence: boolean
 }
 
-/** GET /api/v1/rewards/funds/<uuid>/entries/?before=<id> */
-export const FundEntriesView = defineView({
+/** GET …/funds/<uuid>/entries/?before=<id> */
+export const FundEntriesView = (scope: FundScope) => defineView({
   async get(request) {
     const uuid = request.params.uuid
-    await fund_viewer(request, uuid)
+    await fund_viewer(request, uuid, scope)
     const db = currentDb()
-    const exists = (await db.query('SELECT 1 FROM rewards_domain_fund WHERE uuid = $1 AND deleted_at IS NULL', [uuid])).rows.length > 0
-    if (!exists) throw notFound()
 
     let before: number | null = null
     if (request.query.before !== undefined && request.query.before !== '') {
@@ -128,7 +126,7 @@ export const FundEntriesView = defineView({
       note: r.note,
       actor_name: r.actor_name ?? '',
       request_code: r.request_number != null ? OfficialRequest_code({ number: r.request_number }) : null,
-      evidence_url: r.has_evidence ? `/api/v1/rewards/funds/${uuid}/entries/${r.id}/evidence/` : null,
+      evidence_url: r.has_evidence ? `${FUNDS_URL[scope]}${uuid}/entries/${r.id}/evidence/` : null,
     }))
     return {
       entries,
@@ -137,11 +135,11 @@ export const FundEntriesView = defineView({
   },
 })
 
-/** GET /api/v1/rewards/funds/<uuid>/entries/<id>/evidence/: whoever reads the ledger reads its files. */
-export const FundEntryEvidenceView = defineView({
+/** GET …/funds/<uuid>/entries/<id>/evidence/: whoever reads the ledger reads its files. */
+export const FundEntryEvidenceView = (scope: FundScope) => defineView({
   async get(request) {
     const { uuid, id } = request.params
-    await fund_viewer(request, uuid)
+    await fund_viewer(request, uuid, scope)
     if (!Number.isSafeInteger(Number(id))) throw notFound()
     const row = (await currentDb().query<{ evidence_storage_key: string; evidence_content_type: string }>(
       `SELECT e.evidence_storage_key, e.evidence_content_type FROM rewards_domain_fundentry e

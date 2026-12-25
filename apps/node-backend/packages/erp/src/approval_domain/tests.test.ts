@@ -1,12 +1,6 @@
-// Port of approval_domain/tests.py (FlowTests, AuthorizationTests, ReminderTests) and test_payment_handlers.py
-// (PaymentHandlerTests), through the HTTP API like the Python suite. Both files live here because they share the
-// Base fixtures (vitest would run an imported test file's suites twice).
-//
-// The prod tests.py is partly stale against the prod services.py (ADR-0100 made payment_request/payment_approval
-// non-creatable; ADR-0110 replaced the "route" error by the stand-in picker; 19/11/2026 lets one person decide two
-// steps). Those tests use kind "other" (same legacy route) or the prod error key, each change is commented, and the
-// tests that cannot hold against prod are it.skip (see TODO-PORT.md). Python's test_working_minutes_* is ported in
-// worktime.test.ts.
+// Rules every request follows, through the HTTP API: files, one decision per round, send back, cancel, delegation,
+// who sees what, the archive, settings and reminders. Ported from approval_domain/tests.py; since the first flows are gone
+// (ADR 20261225-bo-quy-trinh-yeu-cau-cu) they run on a purchase (Leader, Sếp duyệt, the keeper of the fund) and on signing requests.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -66,6 +60,8 @@ class Base {
   emp: Record<string, string> = {}
   alpha!: string
   beta!: string
+  backoffice!: string
+  fund!: string
 
   async setUp() {
     this.media = mkdtempSync(join(tmpdir(), 'approval-media-'))
@@ -73,6 +69,7 @@ class Base {
     services._deps.notify = await loadNotify(this.t)
     this.alpha = await makeTeam(this.t.db, { code: 'ALPHA', name: 'Alpha' })
     this.beta = await makeTeam(this.t.db, { code: 'BETA', name: 'Beta' })
+    this.backoffice = await makeTeam(this.t.db, { code: 'BACKOFFICE', name: 'BackOffice' })
     // seed_demo accounts.
     await this.make('ceo', 'CEO01', { rank: 'ceo', group: 'People CEO' })
     await this.make('leader', 'LDR01', { rank: 'leader', group: 'People Leader', team: this.alpha })
@@ -80,20 +77,23 @@ class Base {
     await this.make('staff', 'STF01', { team: this.alpha })
     await this.make('other', 'OTH01', { team: this.beta })
     // tests.py Base.
-    await this.make('tq', 'TQ01')
-    await this.make('tl', 'TL01', { job_title: 'Kế toán' }) // Kế toán thanh toán
-    await this.make('ktt', 'KTT01', { job_title: 'Kế toán' }) // Kế toán trưởng
+    await this.make('tq', 'TQ01') // keeps the fund, holds no position
+    await this.make('tl', 'TL01', { job_title: 'Kế toán' }) // Kế toán thanh toán (Đổi thưởng), not in BackOffice
+    await this.make('ktt', 'KTT01', { job_title: 'Kế toán' }) // Kế toán trưởng (Đổi thưởng), not in BackOffice
+    await this.make('acc', 'KTBO1', { job_title: 'Kế toán', team: this.backoffice }) // Kế toán BackOffice
+    await this.make('boss', 'SEP01')
     await this.make('kt', 'KT01') // Trợ lý (duyệt thay CEO)
     await this.make('tq2', 'TQ02')
     await this.make('ngoc', 'NG01', { team: this.alpha })
     await this.make('admin', 'MRE0', { superuser: true })
-    for (const [n, p] of [['tq', 'treasurer'], ['tl', 'payment_accountant'], ['ktt', 'chief_accountant'], ['kt', 'ceo_assistant']]) await this.position(n, p)
-    services._deps.allow_retired = true
+    for (const [n, p] of [['tl', 'payment_accountant'], ['ktt', 'chief_accountant'], ['kt', 'ceo_assistant'], ['boss', 'director']]) await this.position(n, p)
+    this.fund = (await this.t.db.query<{ uuid: string }>(
+      `INSERT INTO rewards_domain_fund (uuid, created_at, updated_at, name, amount, note, photo, keeper_id, status, role, scope)
+       VALUES (gen_random_uuid(), now(), now(), 'Quỹ nguyên liệu', 100000000, '', 'gift', $1, 'active', 'material', 'requests') RETURNING uuid`, [this.emp.tq])).rows[0].uuid
   }
 
   tearDown() {
     services._deps.notify = null
-    services._deps.allow_retired = false
     services._set_max_file_size(null)
     rmSync(this.media, { recursive: true, force: true })
   }
@@ -113,17 +113,26 @@ class Base {
 
   today(days = 0) { return localDate(new Date(Date.now() + days * 86_400_000)) }
 
-  /** Python Base.create; kind "other" instead of the no longer creatable "payment_request" (same legacy route). */
+  /** A purchase above every limit: Leader, Sếp duyệt, then the keeper pays. `sign` makes a request for the CEO to sign. */
   async create(who = 'staff', fields: Record<string, unknown> = {}) {
     await this.as_(who)
+    const buys = !fields.kind || String(fields.kind).startsWith('buy_')
     const data: Record<string, unknown> = {
-      kind: 'other', group: 'resource', resource_type: 'chatgpt', quantity: 3, amount: 1500000,
-      due_date: this.today(2), level: 'high', content: 'Gia hạn ChatGPT', ...fields,
+      kind: 'buy_material', due_date: this.today(2), content: 'Gia hạn ChatGPT',
+      ...(buys ? { amount: 1500000, recipient: this.emp[who], beneficiary: 'company', has_vat: false } : { signer: 'ceo' }), ...fields,
     }
     const files = (data.files as Upload[] | undefined) ?? [png()]
     delete data.files
     const m = multipart(data, files)
     return this.t.client.post(`${BASE}/requests/`, m.body, m.headers)
+  }
+  sign(who = 'staff', fields: Record<string, unknown> = {}) { return this.create(who, { kind: 'doc_sign', ...fields }) }
+
+  /** The keeper pays exactly what was approved, with a bill of its own. */
+  async pay(who: string, uuid: string, paid_amount = 1500000) {
+    await this.as_(who)
+    const m = multipart({ decision: 'approve', paid_amount }, [{ ...png(), data: Buffer.concat([PNG, Buffer.from(uuid)]) }])
+    return this.t.client.post(`${BASE}/requests/${uuid}/decide/`, m.body, m.headers)
   }
 
   async decide(who: string, uuid: string, decision = 'approve', note = '', extra: Record<string, unknown> = {}) {
@@ -164,39 +173,29 @@ describe('approval_domain tests.py', () => {
       const response = await b.create()
       expect(response.status, response.text).toBe(201)
       const uuid = response.json.uuid
-      // tests.py expects "ChatGPT × 3" for the old payment_request; a kind "other" request is titled by its content.
       expect([response.json.current_step, response.json.title, response.json.code]).toEqual([0, 'Gia hạn ChatGPT', 'YC-0001'])
-      // New request reaches the whole chain (ERP bell).
+      // New request reaches the whole chain (ERP bell), but the payer only when it is their turn.
       const notified = new Set((await b.notified(uuid)).map(x => x.code))
-      for (const code of ['LDR01', 'TQ01', 'TL01', 'CEO01', 'KTT01']) expect(notified.has(code), code).toBe(true)
-      for (const [who, step] of [['leader', 1], ['tq', 2], ['ceo', 3]] as const) {
+      expect([notified.has('LDR01'), notified.has('SEP01'), notified.has('TQ01')]).toEqual([true, true, false])
+      for (const [who, step] of [['leader', 1], ['boss', 2]] as const) {
         const r = await b.decide(who, uuid)
         expect([r.status, r.json.current_step], r.text).toEqual([200, step])
       }
-      const r = await b.decide('ktt', uuid)
-      expect(r.json.status).toBe('approved')
+      expect((await b.notified(uuid, { code: 'TQ01' })).length).toBeGreaterThan(0)
+      const r = await b.pay('tq', uuid)
+      expect(r.json.status, r.text).toBe('approved')
       expect(await b.audited('approval.request.created')).toBe(true)
     })
 
-    // Stale in prod: payment_approval / payment_request are not creatable since ADR-0100 (_validate_fields -> 400 "kind").
-    it.skip('test_payment_approval_needs_only_amount_and_evidence', async () => {
-      const r = await b.create('staff', { kind: 'payment_approval', group: 'need', resource_type: null, quantity: null, amount: 350000, due_date: null, level: null, content: '' })
-      expect(r.status).toBe(201)
-      expect(r.json.due_date).toBeNull()
-      const bad = await b.create('staff', { kind: 'payment_request', group: 'need', resource_type: null, quantity: null, due_date: null, content: '' })
-      expect(bad.status).toBe(400)
-      expect(bad.json.errors).toHaveProperty('due_date')
-    })
-
     it('test_evidence_required_and_validated', async () => {
-      expect((await b.create('staff', { files: [] })).status).toBe(400)
+      expect((await b.sign('staff', { files: [] })).status).toBe(400)
       const html: Upload = { name: 'x.pdf', data: Buffer.from('<html>'), type: 'application/pdf' }
       // tests.py expects 400; since user 01/12/2026 (file_storage any_type) such a file is kept as application/octet-stream.
-      const kept = await b.create('staff', { files: [html] })
+      const kept = await b.sign('staff', { files: [html] })
       expect(kept.status).toBe(201)
       expect(kept.json.files[0].content_type).toBe('application/octet-stream')
       services._set_max_file_size(10)
-      expect((await b.create()).status).toBe(400)
+      expect((await b.sign()).status).toBe(400)
       services._set_max_file_size(null)
       expect(await b.count('approval_domain_officialrequest')).toBe(1)
     })
@@ -211,14 +210,14 @@ describe('approval_domain tests.py', () => {
     it('test_reject_resubmit_returns_to_the_rejecting_step', async () => {
       const uuid = (await b.create()).json.uuid
       await b.decide('leader', uuid)
-      expect((await b.decide('tq', uuid, 'reject', 'Báo giá chưa VAT')).json.status).toBe('rejected')
+      expect((await b.decide('boss', uuid, 'reject', 'Báo giá chưa VAT')).json.status).toBe('rejected')
       await b.as_('staff')
       const m = multipart({ note: 'Đã thay báo giá' }, [png('vat.png')])
       const r = await b.t.client.post(`${BASE}/requests/${uuid}/resubmit/`, m.body, m.headers)
       expect([r.status, r.json.round, r.json.current_step, r.json.status], r.text).toEqual([200, 2, 1, 'in_review'])
       expect(r.json.file_count).toBe(2)
-      // The treasurer decides again in the new round; the Leader is not asked again.
-      expect((await b.decide('tq', uuid)).json.current_step).toBe(2)
+      // Sếp duyệt decides again in the new round; the Leader is not asked again.
+      expect((await b.decide('boss', uuid)).json.current_step).toBe(2)
       expect((await b.decisions(uuid, "d.step = 0 AND d.action = 'approve'")).length).toBe(1)
     })
 
@@ -235,47 +234,19 @@ describe('approval_domain tests.py', () => {
       expect((await b.t.client.post(`${BASE}/requests/${uuid}/cancel/`, {})).status).toBe(409)
     })
 
-    it('test_assistant_substitutes_treasurer', async () => {
-      const uuid = (await b.create()).json.uuid
-      await b.decide('leader', uuid)
-      const r = await b.decide('tl', uuid)
-      expect(r.json.current_step).toBe(2)
-      expect((await b.decisions(uuid, 'd.step = 1'))[0].via).toBe('assistant')
-      // The treasurer can no longer decide that step.
-      expect((await b.decide('tq', uuid)).status).toBe(403)
-    })
-
-    it('test_ceo_delegation_today_only_and_no_two_steps', async () => {
+    it('test_ceo_delegation_today_only', async () => {
       await b.as_('ceo')
       expect((await b.t.client.post(`${BASE}/settings/delegation/`, { delegate_uuid: b.emp.tq })).status).toBe(200)
-      const uuid = (await b.create()).json.uuid
-      await b.decide('leader', uuid)
-      // Treasurer holds today's delegation, so the treasurer step goes to the assistant.
-      expect((await b.decide('tq', uuid)).status).toBe(403)
-      await b.decide('tl', uuid)
+      const uuid = (await b.sign()).json.uuid
       const r = await b.decide('tq', uuid)
-      expect(r.json.current_step).toBe(3)
-      const decision = (await b.decisions(uuid, 'd.step = 2'))[0]
+      expect(r.json.status, r.text).toBe('approved')
+      const decision = (await b.decisions(uuid, "d.action = 'approve'"))[0]
       expect([decision.via, decision.delegation_day]).toEqual(['delegation', b.today()])
-      // Tomorrow the delegation no longer applies.
-      const uuid2 = (await b.create()).json.uuid
-      await b.decide('leader', uuid2)
-      await b.decide('tl', uuid2)
+      // Tomorrow the delegation no longer applies, and the request is not theirs to see.
+      const uuid2 = (await b.sign()).json.uuid
       b.t.rt.now = () => new Date(Date.now() + 86_400_000)
-      expect((await b.decide('tq', uuid2)).status).toBe(403)
+      expect((await b.decide('tq', uuid2)).status).toBe(404)
       b.t.rt.now = undefined
-    })
-
-    // Stale in prod: user-confirmed 19/11/2026 (access.step_actor_ids) lets someone decide two steps, so the
-    // payment accountant who checked the treasurer step may decide the CEO step as today's delegate (200, not 403).
-    it.skip('test_nobody_approves_two_steps', async () => {
-      const uuid = (await b.create()).json.uuid
-      await b.decide('leader', uuid)
-      await b.decide('tl', uuid)
-      await b.as_('ceo')
-      await b.t.client.post(`${BASE}/settings/delegation/`, { delegate_uuid: b.emp.tl })
-      expect((await b.decide('tl', uuid)).status).toBe(403)
-      expect((await b.decide('ceo', uuid)).status).toBe(200)
     })
 
     it('test_skips_and_route_errors', async () => {
@@ -284,10 +255,7 @@ describe('approval_domain tests.py', () => {
       const no_team = await b.create('kt') // anyone may create; no Team skips the Leader step
       expect([no_team.status, no_team.json.current_step], no_team.text).toEqual([201, 1])
       const beta = await b.create('other') // Team BETA has no Leader.
-      expect(beta.status).toBe(400)
-      // tests.py expects errors["route"]; since ADR-0110 the creator is asked to pick a stand-in instead.
-      expect(beta.json.errors).toHaveProperty('stand_in')
-      expect(beta.json.errors.stand_in[0]).toContain('Leader xác nhận')
+      expect([beta.status, beta.json.current_step], beta.text).toEqual([201, 1])
     })
 
     it('ADR-0182: a Team with no Leader: its Trưởng nhóm takes the Leader step', async () => {
@@ -299,43 +267,26 @@ describe('approval_domain tests.py', () => {
       expect([done.status, done.json.current_step], done.text).toEqual([200, 1])
     })
 
-    it('test_ceo_and_admin_requests_skip_leader_and_ceo', async () => {
-      for (const who of ['ceo', 'admin']) {
-        const uuid = (await b.create(who)).json.uuid
-        expect((await b.decide('tq', uuid)).json.current_step, who).toBe(3) // step 2 (CEO) skipped
-        const skipped = new Set((await b.decisions(uuid, "d.action = 'skip'")).map(d => d.step))
-        expect(skipped).toEqual(new Set([0, 2]))
+    it('test_ceo_and_admin_requests_skip_leader', async () => {
+      for (const [who, step] of [['ceo', 2], ['admin', 1]] as const) {
+        const r = await b.create(who, who === 'ceo' ? { fund_uuid: b.fund } : {})
+        expect([r.status, r.json.current_step], r.text).toEqual([201, step])
+        expect((await b.decisions(r.json.uuid, "d.action = 'skip'")).map(d => d.step)).toEqual(who === 'ceo' ? [0, 1] : [0])
       }
     })
 
     it('test_assistant_approves_the_ceo_step_and_is_named', async () => {
-      const uuid = (await b.create()).json.uuid
-      await b.decide('leader', uuid)
-      await b.decide('tq', uuid)
+      const uuid = (await b.sign()).json.uuid
       const r = await b.decide('kt', uuid) // Trợ lý, no delegation needed
-      expect(r.json.current_step).toBe(3)
-      const d = (await b.decisions(uuid, 'd.step = 2'))[0]
+      expect(r.json.status, r.text).toBe('approved')
+      const d = (await b.decisions(uuid, "d.action = 'approve'"))[0]
       expect([d.via, d.code]).toEqual(['ceo_assistant', 'KT01'])
-      expect((await b.decide('ceo', uuid)).status).toBe(403) // the CEO step is already decided
-    })
-
-    it('test_two_treasurers_either_can_check', async () => {
-      await b.as_('ceo')
-      const body: Record<string, any> = {
-        treasurers: [b.emp.tq, b.emp.tq2], payment_accountant: b.emp.tl, chief_accountant: b.emp.ktt, assistants: [],
-      }
-      expect((await b.t.client.put(`${BASE}/settings/positions/`, body)).status).toBe(200)
-      const uuid = (await b.create()).json.uuid
-      await b.decide('leader', uuid)
-      expect((await b.decide('tq2', uuid)).json.current_step).toBe(2)
-      body.treasurers.push(b.emp.ngoc)
-      await b.as_('ceo')
-      expect((await b.t.client.put(`${BASE}/settings/positions/`, body)).status).toBe(400)
+      expect((await b.decide('ceo', uuid)).status).toBe(409) // already decided
     })
 
     it('test_accounting_positions_require_the_accountant_job_title', async () => {
       await b.as_('ceo')
-      const body: Record<string, any> = { treasurers: [b.emp.tq], payment_accountant: b.emp.ngoc, chief_accountant: b.emp.ktt, assistants: [] }
+      const body: Record<string, any> = { payment_accountant: b.emp.ngoc, chief_accountant: b.emp.ktt, assistants: [] }
       const r = await b.t.client.put(`${BASE}/settings/positions/`, body)
       expect(r.status).toBe(400)
       expect(r.json.errors).toHaveProperty('payment_accountant')
@@ -343,25 +294,52 @@ describe('approval_domain tests.py', () => {
       body.chief_accountant = b.emp.ngoc
       expect((await b.t.client.put(`${BASE}/settings/positions/`, body)).json.errors).toHaveProperty('chief_accountant')
       const candidates = new Set((await b.t.client.get(`${BASE}/settings/positions/`)).json.accountant_candidates.map((p: any) => p.code))
-      expect(candidates).toEqual(new Set(['TL01', 'KTT01']))
-    })
-
-    it('test_treasurer_creator_is_checked_by_the_assistant', async () => {
-      await b.t.db.query("UPDATE people_domain_employee SET team_id = $1 WHERE employee_code = 'TQ01'", [b.alpha])
-      const uuid = (await b.create('tq')).json.uuid
-      await b.decide('leader', uuid)
-      expect((await b.decide('tq', uuid)).status).toBe(403)
-      expect((await b.decide('tl', uuid)).status).toBe(200)
+      expect(candidates).toEqual(new Set(['TL01', 'KTT01', 'KTBO1']))
     })
 
     it('test_missing_position_blocks_sending', async () => {
-      await b.t.db.query("DELETE FROM approval_domain_approvalposition WHERE position = 'chief_accountant'")
-      const r = await b.create()
-      expect(r.status).toBe(400)
-      // tests.py reads errors["route"]; since ADR-0110 the missing step is named in errors["stand_in"].
-      expect(r.json.errors.stand_in.some((m: string) => m.includes('Kế toán trưởng'))).toBe(true)
-      await b.as_('staff')
-      expect((await b.t.client.get(`${BASE}/form-options/`)).json.missing.length).toBeGreaterThan(0)
+      await b.t.db.query("DELETE FROM approval_domain_approvalposition WHERE position IN ('director', 'ceo_assistant')")
+      const buy = await b.create()
+      expect(buy.status).toBe(400)
+      expect(buy.json.errors.route).toEqual(['Chưa chọn Sếp duyệt (dòng Chị Hương) trong Cài đặt.'])
+      const sign = await b.sign('staff', { signer: 'director' })
+      expect([sign.status, sign.json.errors.route]).toEqual([400, ['Chưa chọn Chị Hương trong Cài đặt.']])
+      await b.t.db.query("UPDATE people_domain_employee SET employment_status = 'terminated' WHERE employee_code = 'CEO01'")
+      expect((await b.sign()).json.errors.route).toEqual(['Chưa có Anh Quý hoặc Trợ lý.'])
+      expect((await b.t.client.get(`${BASE}/form-options/`)).json.missing_by_kind.buy_material).toEqual(buy.json.errors.route)
+    })
+
+    it('names the approvers of a signing request, and keeps "Sếp duyệt" on a purchase', async () => {
+      const labels = async (fields: Record<string, unknown>) => { const r = await b.create('staff', fields); expect(r.status, r.text).toBe(201); return r.json.step_label }
+      for (const kind of ['doc_sign', 'proposal', 'general']) {
+        expect(await labels({ kind, signer: 'ceo' }), kind).toBe('Anh Quý duyệt')
+        expect(await labels({ kind, signer: 'director' }), kind).toBe('Chị Hương duyệt')
+      }
+      const buy = await b.create()
+      expect((await b.decide('leader', buy.json.uuid)).json.step_label).toBe('Sếp duyệt')
+    })
+
+    it('has nothing left of the first flows: kinds, quotes, item groups, resource types', async () => {
+      for (const kind of ['purchase', 'payment', 'payment_request', 'payment_approval', 'signature', 'other']) {
+        expect((await b.create('staff', { kind, amount: 100000, signer: null })).status, kind).toBe(400)
+      }
+      const uuid = (await b.create()).json.uuid
+      await b.as_('admin')
+      for (const path of ['settings/categories/', 'settings/resource-types/', `requests/${uuid}/quotes/`]) {
+        expect((await b.t.client.get(`${BASE}/${path}`)).status, path).toBe(404)
+        expect((await b.t.client.post(`${BASE}/${path}`, { name: 'X' })).status, path).toBe(404)
+      }
+    })
+
+    it('pays from a fund of Yêu cầu only', async () => {
+      const uuid = (await b.create()).json.uuid
+      await b.decide('leader', uuid)
+      await b.decide('boss', uuid)
+      await b.t.db.query("UPDATE rewards_domain_fund SET scope = 'rewards', role = '' WHERE uuid = $1", [b.fund])
+      expect((await b.pay('tq', uuid)).status).toBe(400)
+      expect(await b.count('rewards_domain_fundentry')).toBe(0)
+      await b.t.db.query("UPDATE rewards_domain_fund SET scope = 'requests', role = 'material' WHERE uuid = $1", [b.fund])
+      expect((await b.pay('tq', uuid)).json.status).toBe('approved')
     })
 
     it('test_whatsapp_failure_never_breaks_the_flow', async () => {
@@ -385,7 +363,7 @@ describe('approval_domain tests.py', () => {
       expect((await b.t.client.get(`${BASE}/files/${file_uuid}/download/`)).status).toBe(404)
       expect((await b.t.client.get(`${BASE}/files/${file_uuid}/preview/`)).status).toBe(404)
       expect((await b.t.client.get(`${BASE}/requests/?scope=all`)).json.count).toBe(0)
-      await b.as_('tq') // not reached the treasurer step yet: list hides it
+      await b.as_('tq') // not at the paying step yet: the list hides it from the payer
       expect((await b.t.client.get(`${BASE}/requests/?scope=all`)).json.count).toBe(0)
       await b.as_('leader')
       const r = await b.t.client.get(`${BASE}/files/${file_uuid}/preview/`)
@@ -404,18 +382,36 @@ describe('approval_domain tests.py', () => {
 
     it('test_archive_only_for_finance_group', async () => {
       await b.create()
-      for (const [who, expected] of [['staff', 403], ['leader', 403], ['kt', 403], ['tq', 200], ['tl', 200], ['ktt', 200], ['ceo', 200], ['admin', 200]] as const) {
+      // tl: Kế toán outside BackOffice; ktt: holds Kế toán trưởng, not in BackOffice; tq: keeps a fund.
+      for (const [who, expected] of [['staff', 403], ['leader', 403], ['kt', 403], ['tq', 403], ['tl', 403], ['ktt', 403],
+        ['ceo', 200], ['boss', 200], ['acc', 200], ['admin', 200]] as const) {
         await b.as_(who)
         expect((await b.t.client.get(`${BASE}/archive/`)).status, who).toBe(expected)
-        const z = await b.t.client.get(`${BASE}/archive/zip/`)
-        expect(z.status, who).toBe(expected === 200 ? 200 : 403)
+        expect((await b.t.client.get(`${BASE}/archive/zip/`)).status, who).toBe(expected)
+        const o = (await b.t.client.get(`${BASE}/form-options/`)).json
+        expect(o.can_view_archive, who).toBe(expected === 200)
+      }
+      // Whoever left sees nothing, an Admin included.
+      for (const who of ['ceo', 'boss', 'acc', 'admin']) {
+        await b.t.db.query("UPDATE people_domain_employee SET employment_status = 'terminated' WHERE uuid = $1", [b.emp[who]])
+        await b.as_(who)
+        for (const path of ['archive/', 'archive/zip/']) expect((await b.t.client.get(`${BASE}/${path}`)).status, `${who} ${path}`).toBe(403)
+      }
+    })
+
+    it('opens any request and its files to whoever sees the archive, and to no accountant outside BackOffice', async () => {
+      const made = (await b.sign()).json // the creator, their Leader, Anh Quý and Trợ lý are the only ones it is for
+      for (const [who, expected] of [['acc', 200], ['boss', 200], ['admin', 200], ['tl', 404], ['ktt', 404], ['tq', 404]] as const) {
+        await b.as_(who)
+        expect((await b.t.client.get(`${BASE}/requests/${made.uuid}/`)).status, who).toBe(expected)
+        expect((await b.t.client.get(`${BASE}/files/${made.files[0].uuid}/download/`)).status, who).toBe(expected)
       }
     })
 
     // Not in tests.py: date.today() runs under TZ=Asia/Bangkok (Django sets it from TIME_ZONE), so 00:30 on 1 January
     // in Vietnam is already the new year even though it is still 31 December in UTC.
     it('test_archive_default_year_is_the_local_date', async () => {
-      await b.as_('ktt')
+      await b.as_('acc')
       b.t.rt.now = () => new Date('2026-12-31T17:30:00Z')
       try {
         const r = await b.t.client.get(`${BASE}/archive/`)
@@ -424,23 +420,19 @@ describe('approval_domain tests.py', () => {
       } finally { b.t.rt.now = undefined }
     })
 
-    // tests.py sums payment_request / payment_approval amounts, which are not creatable any more (ADR-0100); the
-    // same checks run on kinds "other" and "signature" (no amount, no resource group).
     it('test_archive_summary_counts_and_zip', async () => {
       await b.create()
-      await b.create('staff', { kind: 'signature', group: 'need', resource_type: null, quantity: null, amount: null, content: 'Trình ký hợp đồng' })
+      await b.sign('staff', { content: 'Trình ký hợp đồng' })
       const today = b.today()
       const [year, month] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))]
-      await b.as_('ktt')
+      await b.as_('acc')
       const r = await b.t.client.get(`${BASE}/archive/?year=${year}&month=${month}`)
       expect(r.status, r.text).toBe(200)
       const kinds = Object.fromEntries(r.json.summary.by_kind.map((k: any) => [k.kind, [k.count, k.amount]]))
-      expect(kinds.other).toEqual([1, null])
-      expect(kinds.signature).toEqual([1, null])
-      expect(kinds.payment_request).toEqual([0, null])
-      expect(r.json.summary.resources).toEqual([])
+      expect(kinds).toMatchObject({ buy_material: [1, 1500000], doc_sign: [1, null], advance: [0, null] })
+      expect(Object.keys(kinds)).toHaveLength(8)
       expect(r.json.calendar.reduce((s: number, c: any) => s + c.count, 0)).toBe(2)
-      const filtered = await b.t.client.get(`${BASE}/archive/?year=${year}&month=${month}&kind=signature`)
+      const filtered = await b.t.client.get(`${BASE}/archive/?year=${year}&month=${month}&kind=doc_sign`)
       expect(filtered.json.results.length).toBe(1)
       const z = await b.t.client.request('GET', `${BASE}/archive/zip/?year=${year}&month=${month}`)
       expect(z.status).toBe(200)
@@ -455,7 +447,7 @@ describe('approval_domain tests.py', () => {
       await b.create('staff', { files: [png('a.png'), png('a.png')] })
       const handle = await b.t.run(async () => {
         const { authUser, userById } = await import('@mrerp/core')
-        const user = await authUser(b.t.db, (await userById(b.t.db, b.uid.ktt))!)
+        const user = await authUser(b.t.db, (await userById(b.t.db, b.uid.acc))!)
         return services.build_zip({ user, requests: { sql: 'SELECT r.uuid FROM approval_domain_officialrequest r', params: [] } })
       })
       const names = Object.keys((await JSZip.loadAsync(handle)).files).sort()
@@ -463,27 +455,22 @@ describe('approval_domain tests.py', () => {
     })
 
     it('test_settings_ceo_and_admin_only_delegation_ceo_only', async () => {
-      const body = { treasurers: [b.emp.ngoc], payment_accountant: b.emp.tl, chief_accountant: b.emp.ktt, assistants: [b.emp.kt] }
+      const body = { payment_accountant: b.emp.tl, chief_accountant: b.emp.ktt, assistants: [b.emp.ngoc] }
       for (const [who, expected] of [['staff', 403], ['tq', 403], ['ceo', 200], ['admin', 200]] as const) {
         await b.as_(who)
         expect((await b.t.client.put(`${BASE}/settings/positions/`, body)).status, who).toBe(expected)
       }
       const holder = await b.t.db.query<{ code: string }>(`SELECT e.employee_code AS code FROM approval_domain_approvalposition p
-        JOIN people_domain_employee e ON e.uuid = p.employee_id WHERE p.position = 'treasurer'`)
+        JOIN people_domain_employee e ON e.uuid = p.employee_id WHERE p.position = 'ceo_assistant'`)
       expect(holder.rows.map(x => x.code)).toEqual(['NG01'])
       await b.as_('admin')
       expect((await b.t.client.post(`${BASE}/settings/delegation/`, { delegate_uuid: body.payment_accountant })).status).toBe(403)
-      expect((await b.t.client.post(`${BASE}/settings/resource-types/`, { name: 'MiniMax' })).status).toBe(201)
-      await b.as_('staff')
-      expect((await b.t.client.post(`${BASE}/settings/resource-types/`, { name: 'X' })).status).toBe(403)
       await b.as_('ceo')
       expect((await b.t.client.delete(`${BASE}/settings/delegation/`)).status).toBe(204)
     })
 
     it('test_todo_scope_and_delegate_can_open_the_request', async () => {
-      const uuid = (await b.create()).json.uuid
-      await b.decide('leader', uuid)
-      await b.decide('tq', uuid)
+      const uuid = (await b.sign()).json.uuid
       await b.as_('ceo')
       await b.t.client.post(`${BASE}/settings/delegation/`, { delegate_uuid: b.emp.ngoc })
       await b.as_('ngoc')
@@ -504,125 +491,5 @@ describe('approval_domain tests.py', () => {
       expect(first).toBe(1)
       expect((await b.notified(uuid, { titleContains: 'quá 8 giờ', code: 'CEO01' })).length).toBeGreaterThan(0)
     })
-  })
-})
-
-// ---------------------------------------------------------------- test_payment_handlers.py
-// PaymentHandlerTests extends tests.PurchasePaymentTests, which the deployed tests.py no longer has; its fixtures
-// are rebuilt here: a Trưởng bộ phận mua (TPM01), a Kế toán tổng hợp (KTTH01) and a spare working person (HOA01).
-describe('approval_domain test_payment_handlers.py', () => {
-  const b = new Base()
-  beforeEach(async () => {
-    await b.setUp()
-    await b.make('tpm', 'TPM01')
-    await b.make('ktth', 'KTTH01', { job_title: 'Kế toán' })
-    await b.make('hoa', 'HOA01')
-    await b.position('tpm', 'purchase_head')
-    await b.position('ktth', 'general_accountant')
-  })
-  afterEach(() => b.tearDown())
-
-  const pk = (name: string) => b.emp[name]
-
-  async function pay(who = 'staff', handlers: unknown = undefined) {
-    await b.as_(who)
-    const data: Record<string, unknown> = { kind: 'payment', amount: 1500000, due_date: b.today(1), level: 'high', content: 'Thanh toán mực in' }
-    if (handlers !== undefined) data.handlers = JSON.stringify(handlers)
-    const m = multipart(data, [png()])
-    return b.t.client.post(`${BASE}/requests/`, m.body, m.headers)
-  }
-
-  async function rows(who = 'staff') {
-    await b.as_(who)
-    const r = await b.t.client.get(`${BASE}/form-options/`)
-    expect(r.status, r.text).toBe(200)
-    return Object.fromEntries(r.json.payment_rows.map((row: any) => [row.row, row])) as Record<string, any>
-  }
-
-  const act = (who: string, uuid: string, extra: Record<string, unknown> = {}) => b.decide(who, uuid, 'approve', '', extra)
-
-  async function stand_ins(uuid?: string) {
-    return (await b.t.db.query<{ key: string; code: string }>(
-      `SELECT s.key, e.employee_code AS code FROM approval_domain_requeststandin s JOIN people_domain_employee e ON e.uuid = s.employee_id
-       WHERE ($1::uuid IS NULL OR s.request_id = $1)`, [uuid ?? null])).rows
-  }
-
-  it('test_form_shows_every_position_as_in_settings_except_leader_and_ceo', async () => {
-    const r = await rows()
-    expect(Object.keys(r)).toEqual(['purchase_head', 'payment_acc', 'general_acc', 'chief', 'assistant', 'cashier'])
-    expect(r.purchase_head.people.map((p: any) => p.code)).toEqual(['TPM01'])
-    expect(r.chief.people.map((p: any) => p.code)).toEqual(['KTT01'])
-    expect(r.cashier.people.map((p: any) => p.code)).toEqual(['TQ01'])
-    expect([r.assistant.most, r.cashier.most, r.chief.most]).toEqual([5, 2, 1])
-  })
-
-  it('test_picked_people_handle_their_positions_of_this_request_only', async () => {
-    const r = await pay('staff', { purchase_head: [pk('hoa')], cashier: [pk('tq'), pk('tq2')], chief: [pk('tl')], payment_acc: [pk('tl')] })
-    expect(r.status, r.text).toBe(201)
-    const uuid = r.json.uuid
-    const picked = (await stand_ins(uuid)).map(s => [s.key, s.code]).sort((a, c) => (a.join() < c.join() ? -1 : 1))
-    expect(picked).toEqual([['cashier', 'TQ01'], ['cashier', 'TQ02'], ['chief', 'TL01'], ['lock', 'TL01'], ['purchase_head', 'HOA01']])
-    expect((await act('leader', uuid)).status).toBe(200)
-    expect([403, 404]).toContain((await act('tpm', uuid)).status) // Trưởng bộ phận mua of Cài đặt is not on this request
-    expect((await act('hoa', uuid)).status).toBe(200)
-    expect((await act('tl', uuid)).status).toBe(200) // payment accountant: same as Cài đặt
-    expect((await act('ktth', uuid)).status).toBe(200)
-    expect((await act('tl', uuid)).status).toBe(200) // picked for Kế toán trưởng
-    expect((await act('kt', uuid)).status).toBe(200)
-    expect((await act('ceo', uuid)).status).toBe(200)
-    expect((await act('tq2', uuid, { voucher_no: 'PC-01' })).status).toBe(200) // either picked Thủ quỹ
-    let item = (await b.t.db.query('SELECT status, current_step FROM approval_domain_officialrequest WHERE uuid = $1', [uuid])).rows[0]
-    expect(item.current_step).toBe(8) // current_key == "lock"
-    expect((await act('tl', uuid, { confirm_lock: true })).status).toBe(200)
-    item = (await b.t.db.query('SELECT status FROM approval_domain_officialrequest WHERE uuid = $1', [uuid])).rows[0]
-    expect(item.status).toBe('approved')
-    // A later request with no picks follows Cài đặt again.
-    const other = await pay()
-    expect(other.status, other.text).toBe(201)
-    expect((await stand_ins(other.json.uuid)).length).toBe(0)
-  })
-
-  it('test_keeping_the_settings_people_stores_nothing', async () => {
-    const r0 = await rows()
-    const same = Object.fromEntries(Object.entries(r0).map(([row, r]) => [row, r.people.map((p: any) => p.uuid)]))
-    const r = await pay('staff', same)
-    expect(r.status, r.text).toBe(201)
-    expect((await stand_ins()).length).toBe(0)
-  })
-
-  it('test_bad_picks_are_refused', async () => {
-    const cases = [
-      { cashier: [pk('staff')] }, // the creator
-      { chief: [pk('tq'), pk('tq2')] }, // one person only
-      { cashier: [pk('tq'), pk('tq2'), pk('hoa')] }, // two Thủ quỹ at most
-      { ceo: [pk('hoa')] }, // CEO is fixed
-      { leader: [pk('hoa')] }, // the creator's Leader decides
-      { chief: ['not-a-uuid'] },
-    ]
-    for (const handlers of cases) expect((await pay('staff', handlers)).status, JSON.stringify(handlers)).toBe(400)
-    expect(await b.count('approval_domain_officialrequest')).toBe(0)
-  })
-
-  it('test_a_leader_creating_skips_the_leader_and_a_team_without_leader_picks_one', async () => {
-    const r = await pay('leader', {})
-    expect(r.status, r.text).toBe(201)
-    const step = (await b.t.db.query('SELECT current_step FROM approval_domain_officialrequest WHERE uuid = $1', [r.json.uuid])).rows[0].current_step
-    expect(step).not.toBe(0) // current_key != "leader"
-    expect(await rows('other')).toHaveProperty('leader') // Team Beta has no Leader
-    const refused = await pay('other', {})
-    expect(refused.status).toBe(400)
-    expect(refused.text).toContain('Leader')
-    const ok = await pay('other', { leader: [pk('hoa')] })
-    expect(ok.status, ok.text).toBe(201)
-    expect((await act('hoa', ok.json.uuid)).status).toBe(200)
-  })
-
-  it('test_an_empty_position_must_be_filled', async () => {
-    await b.t.db.query("DELETE FROM approval_domain_approvalposition WHERE position = 'general_accountant'")
-    expect((await rows()).general_acc.people).toEqual([])
-    const refused = await pay('staff', {})
-    expect(refused.status).toBe(400)
-    expect(refused.text).toContain('Kế toán tổng hợp')
-    expect((await pay('staff', { general_acc: [pk('hoa')] })).status).toBe(201)
   })
 })

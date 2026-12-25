@@ -1,4 +1,4 @@
-import type { Wall, AdminOverview, MatrixData, PermissionGrant, RoleMember, ApprovalArchive, ApprovalCategory, ApprovalFormOptions, ApprovalPositions, ApprovalRecurring, ApprovalRequest, ApprovalRequestDetail, ApprovalResourceType, ApprovalTotals, ApprovalWeek, AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, CareerInput, CareerLog, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedHighlights, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask, ReactionPerson } from './types'
+import type { Wall, AdminOverview, MatrixData, PermissionGrant, RoleMember, ApprovalArchive, ApprovalFormOptions, ApprovalPositions, ApprovalRecurring, ApprovalRequest, ApprovalRequestDetail, ApprovalTotals, ApprovalWeek, AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, CareerInput, CareerLog, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedHighlights, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask, ReactionPerson } from './types'
 import { fetchAllPages } from './pages'
 
 let csrfCookieName = import.meta.env.VITE_CSRF_COOKIE_NAME || 'csrftoken'
@@ -318,7 +318,7 @@ export const api = {
   /** Without a week: the last one that is over. */
   approvalWeek: (week: string) => request<ApprovalWeek>(`/api/v1/approvals/report/week/${week ? `?week=${week}` : ''}`),
   createApproval: (form: FormData) => request<ApprovalRequestDetail>('/api/v1/approvals/requests/', { method: 'POST', body: form }),
-  decideApproval: (uuid: string, decision: 'approve' | 'reject' | 'refuse', note: string, expected_version: number, extra: { quote?: string; voucher_no?: string; confirm_lock?: boolean; paid_amount?: number; mismatch_reason?: string; fund_uuid?: string | null; files?: File[] } = {}) => {
+  decideApproval: (uuid: string, decision: 'approve' | 'reject' | 'refuse', note: string, expected_version: number, extra: { paid_amount?: number; mismatch_reason?: string; fund_uuid?: string | null; files?: File[] } = {}) => {
     if (extra.files?.length || extra.paid_amount != null) {
       const form = new FormData()
       form.append('decision', decision)
@@ -332,21 +332,13 @@ export const api = {
     }
     return request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/decide/`, { method: 'POST', body: JSON.stringify({ decision, note, expected_version, ...extra }) })
   },
-  addApprovalQuote: (uuid: string, form: FormData) => request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/quotes/`, { method: 'POST', body: form }),
-  removeApprovalQuote: (uuid: string, quote: string, expected_version: number) => request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/quotes/${quote}/delete/`, { method: 'POST', body: JSON.stringify({ expected_version }) }),
-  approvalCategories: () => request<ApprovalCategory[]>('/api/v1/approvals/settings/categories/'),
-  addApprovalCategory: (body: { name: string; buyer_uuid: string | null }) => request<ApprovalCategory>('/api/v1/approvals/settings/categories/', { method: 'POST', body: JSON.stringify(body) }),
-  updateApprovalCategory: (uuid: string, body: { name?: string; buyer_uuid?: string | null; is_active?: boolean }) => request<ApprovalCategory>(`/api/v1/approvals/settings/categories/${uuid}/`, { method: 'PATCH', body: JSON.stringify(body) }),
   resubmitApproval: (uuid: string, form: FormData) => request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/resubmit/`, { method: 'POST', body: form }),
   cancelApproval: (uuid: string, expected_version: number) => request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/cancel/`, { method: 'POST', body: JSON.stringify({ expected_version }) }),
   requestAdvance: (uuid: string, expected_version: number) => request<ApprovalRequestDetail>(`/api/v1/approvals/requests/${uuid}/advance/`, { method: 'POST', body: JSON.stringify({ expected_version }) }),
   deleteApproval: (uuid: string, reason: string, expected_version: number) => request<void>(`/api/v1/approvals/requests/${uuid}/delete/`, { method: 'POST', body: JSON.stringify({ reason, expected_version }) }),
   approvalArchive: (params: URLSearchParams) => request<ApprovalArchive>(`/api/v1/approvals/archive/?${params}`),
   approvalPositions: () => request<ApprovalPositions>('/api/v1/approvals/settings/positions/'),
-  saveApprovalPositions: (body: { treasurers: string[]; payment_accountant: string | null; chief_accountant: string | null; assistants: string[]; general_accountant: string | null; purchase_head: string | null; director: string | null; hr_buyer: string | null }) => request<ApprovalPositions>('/api/v1/approvals/settings/positions/', { method: 'PUT', body: JSON.stringify(body) }),
-  approvalResourceTypes: () => request<ApprovalResourceType[]>('/api/v1/approvals/settings/resource-types/'),
-  addApprovalResourceType: (name: string) => request<ApprovalResourceType>('/api/v1/approvals/settings/resource-types/', { method: 'POST', body: JSON.stringify({ name }) }),
-  toggleApprovalResourceType: (uuid: string, is_active: boolean) => request<ApprovalResourceType>(`/api/v1/approvals/settings/resource-types/${uuid}/`, { method: 'PATCH', body: JSON.stringify({ is_active }) }),
+  saveApprovalPositions: (body: { payment_accountant: string | null; chief_accountant: string | null; assistants: string[]; director: string | null; hr_buyer: string | null }) => request<ApprovalPositions>('/api/v1/approvals/settings/positions/', { method: 'PUT', body: JSON.stringify(body) }),
   delegateApproval: (delegate_uuid: string) => request<{ delegation: ApprovalPositions['delegation'] }>('/api/v1/approvals/settings/delegation/', { method: 'POST', body: JSON.stringify({ delegate_uuid }) }),
   revokeApprovalDelegation: () => request<void>('/api/v1/approvals/settings/delegation/', { method: 'DELETE' }),
 }

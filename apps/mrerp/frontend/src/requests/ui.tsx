@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react'
 import { Badge, Skeleton } from '../ui/kit'
 import { cx } from '../ui/tw'
-import type { ApprovalLevel, ApprovalStatus } from '../types'
-import { levelLabel } from './format'
+import type { ApprovalStatus } from '../types'
 
 /**
  * Small pieces the Yêu cầu screens share (local Dreams + Tailwind branch). Tones come from the kit tokens; the field
@@ -12,11 +11,6 @@ import { levelLabel } from './format'
 const STATUS_TONE: Record<ApprovalStatus, string> = { in_review: 'primary', rejected: 'terminated', refused: 'terminated', approved: 'official', cancelled: 'neutral' }
 export function StatusBadge({ status, children }: { status: ApprovalStatus; children: ReactNode }) {
   return <Badge tone={STATUS_TONE[status] ?? 'neutral'}>{children}</Badge>
-}
-
-const LEVEL_TONE: Record<ApprovalLevel, string> = { high: 'terminated', medium: 'probation', low: 'official' }
-export function LevelBadge({ level }: { level: ApprovalLevel }) {
-  return <Badge tone={LEVEL_TONE[level]} dot={false}>{levelLabel(level)}</Badge>
 }
 
 export const dueTone = (tone: string) => tone === 'over' ? 'font-medium text-danger' : tone === 'today' ? 'font-medium text-warning' : tone === 'muted' ? 'text-ink-3' : 'text-ink-2'
@@ -29,12 +23,6 @@ export function Field({ label, hint, error, as: Tag = 'label', className, childr
     {error && <small className="text-xs text-danger">{error}</small>}
   </Tag>
 }
-
-/** A pill toggle (kind of goods, level, resource type). */
-export const pick = (on: boolean, tone?: string) => cx('inline-flex h-8 cursor-pointer items-center rounded-ctl! border px-3 text-[13px] font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50',
-  !on ? 'border-line-2 bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink'
-    : tone === 'high' ? 'border-danger bg-danger text-white' : tone === 'medium' ? 'border-warning bg-warning text-white' : tone === 'low' ? 'border-success bg-success text-white'
-      : 'border-primary bg-primary-transparent text-primary ring-1 ring-primary ring-inset')
 
 export const textarea = 'min-h-20 w-full rounded-ctl! border border-line-2! bg-surface px-3 py-2 text-sm text-ink shadow-xs outline-none! placeholder:text-ink-3 transition-[border-color,box-shadow] duration-150 focus:border-primary! focus:shadow-ring resize-y [.err_&]:border-danger!'
 
