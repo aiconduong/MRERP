@@ -231,6 +231,36 @@ describe('approval_domain access', () => {
     })
   })
 
+  it('positions_view.old_flow_open: only while a request of the old flows can still move', async () => {
+    await t.run(async () => {
+      const open = async () => (await positions_view(null)).old_flow_open
+      const set = (uuid: string, status: string) => t.db.query('UPDATE approval_domain_officialrequest SET status = $1 WHERE uuid = $2', [status, uuid])
+      // The fields each kind must have (official_request_* checks).
+      const make_ = (kind: string, status: string, parent_id: string | null = null) => {
+        const old_money = kind === 'payment_request' || kind === 'payment_approval', signed = ['doc_sign', 'proposal', 'general'].includes(kind)
+        return request('staff', { kind, status, parent_id, group: old_money ? 'need' : null, amount: signed || kind === 'signature' || kind === 'other' ? null : 1500000,
+          ...(kind === 'payment_approval' ? { due_date: null, level: null } : {}), ...(signed ? { signer: 'ceo' } : {}) } as Partial<Req>)
+      }
+      expect(await open()).toBe(false)
+      for (const kind of OfficialRequest.CREATABLE) for (const status of ['in_review', 'rejected', 'approved']) await make_(kind, status)
+      for (const kind of ['payment_request', 'payment_approval', 'signature', 'other', 'payment']) for (const status of ['approved', 'cancelled', 'refused']) await make_(kind, status)
+      for (const status of ['cancelled', 'refused']) await make_('purchase', status)
+      expect(await open()).toBe(false)
+
+      for (const kind of ['payment_request', 'payment_approval', 'signature', 'other', 'payment', 'purchase']) for (const status of ['in_review', 'rejected']) {
+        const r = await make_(kind, status)
+        expect(await open(), `${kind} ${status}`).toBe(true)
+        await set(r.uuid, 'cancelled')
+        expect(await open()).toBe(false)
+      }
+      const bought = await make_('purchase', 'approved')
+      expect(await open()).toBe(true)
+      const pay = await make_('payment', 'approved', bought.uuid)
+      expect(await open()).toBe(false)
+      for (const status of ['cancelled', 'refused']) { await set(pay.uuid, status); expect(await open(), status).toBe(true) }
+    })
+  })
+
   it('input serializers raise the DRF errors', () => {
     expect(() => DecideSerializer.validate({})).toThrowError()
     expect(DecideSerializer.validate({ decision: 'approve' })).toEqual({ decision: 'approve', confirm_lock: false })

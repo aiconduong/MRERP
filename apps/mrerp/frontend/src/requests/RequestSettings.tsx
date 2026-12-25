@@ -113,6 +113,8 @@ export function RequestSettings({ canDelegate }: { canDelegate: boolean }) {
   const ceoIds = new Set(positions.ceo.map(c => c.uuid))
   const delegateOptions = [...positions.candidates.filter(c => named.has(c.uuid)), ...positions.candidates.filter(c => !named.has(c.uuid) && !ceoIds.has(c.uuid))]
   const save = () => act(async () => adopt(await api.saveApprovalPositions({ treasurers: draft.treasurers, payment_accountant: draft.payment_accountant || null, chief_accountant: draft.chief_accountant || null, assistants: draft.assistants, general_accountant: draft.general_accountant || null, purchase_head: draft.purchase_head || null, director: draft.director || null, hr_buyer: draft.hr_buyer || null })), 'Đã lưu người duyệt.')
+  // Positions only the old flows use: a saved or just picked person keeps the row, so they can still be removed.
+  const shown = (key: 'purchase_head' | 'payment_accountant' | 'general_accountant' | 'chief_accountant') => positions.old_flow_open || !!positions[key] || !!draft[key]
   return <div className="grid gap-4">
     {message && <Notice tone="success" onClose={() => setMessage('')}>{message}</Notice>}
     {error && <Notice onClose={() => setError('')}>{error}</Notice>}
@@ -121,17 +123,17 @@ export function RequestSettings({ canDelegate }: { canDelegate: boolean }) {
         <Card title="Người duyệt" flush actions={<Button variant="primary" size="sm" icon="check" disabled={busy} onClick={save}>Lưu</Button>}>
           <Line label="Người tạo"><Fixed>Bất kỳ ai đăng nhập ERP, kể cả CEO và Admin</Fixed></Line>
           <Line label="Leader"><Fixed>Leader của Team người tạo</Fixed></Line>
-          <Line label="Trưởng bộ phận mua">{personSelect('purchase_head', 'Trưởng bộ phận mua')}</Line>
-          <Line label="Kế toán thanh toán">{accountantSelect('payment_accountant', 'Kế toán thanh toán')}</Line>
-          <Line label="Kế toán tổng hợp">{accountantSelect('general_accountant', 'Kế toán tổng hợp')}</Line>
-          <Line label="Kế toán trưởng">{accountantSelect('chief_accountant', 'Kế toán trưởng')}</Line>
+          {shown('purchase_head') && <Line label="Trưởng bộ phận mua">{personSelect('purchase_head', 'Trưởng bộ phận mua')}</Line>}
+          {shown('payment_accountant') && <Line label="Kế toán thanh toán">{accountantSelect('payment_accountant', 'Kế toán thanh toán')}</Line>}
+          {shown('general_accountant') && <Line label="Kế toán tổng hợp">{accountantSelect('general_accountant', 'Kế toán tổng hợp')}</Line>}
+          {shown('chief_accountant') && <Line label="Kế toán trưởng">{accountantSelect('chief_accountant', 'Kế toán trưởng')}</Line>}
           <Line label="Trợ lý"><MultiPick label="Thêm Trợ lý" value={draft.assistants} options={positions.candidates} onChange={v => setDraft({ ...draft, assistants: v })}/></Line>
           <Line label="CEO"><Fixed lock={false}>{positions.ceo.map(c => `${c.name} · ${c.code}`).join(', ') || 'Chưa có CEO'}</Fixed></Line>
           <Line label="Sếp duyệt">{personSelect('director', 'Sếp duyệt')}</Line>
           <Line label="HCNS mua hàng">{personSelect('hr_buyer', 'HCNS mua hàng')}</Line>
           <Line label="Thủ quỹ"><MultiPick label="Thêm Thủ quỹ" value={draft.treasurers} options={positions.candidates} max={2} onChange={v => setDraft({ ...draft, treasurers: v })}/></Line>
         </Card>
-        <Card title="Nhóm hàng và người mua" description="Nhận Duyệt chủ trương và gửi báo giá." flush>
+        {positions.old_flow_open && <><Card title="Nhóm hàng và người mua" description="Nhận Duyệt chủ trương và gửi báo giá." flush>
           {categories.map(c => <Line key={c.uuid} label={<strong className={cx('text-[13px] font-medium', c.is_active ? 'text-ink' : 'text-ink-3 line-through')}>{c.name}</strong>}>
             <span className="flex items-center gap-2">
               <Combobox aria-label={`Người mua ${c.name}`} wrapperClassName="min-w-0 flex-1" value={c.buyer?.uuid ?? 'none'} display={c.buyer ? undefined : ''} placeholder="— Chưa có người mua —" disabled={busy}
@@ -154,7 +156,7 @@ export function RequestSettings({ canDelegate }: { canDelegate: boolean }) {
             <input aria-label="Tên loại tài nguyên mới" className={cx(control, 'flex-1')} placeholder="Thêm loại, ví dụ MiniMax" value={newType} onChange={e => setNewType(e.target.value)} />
             <Button type="submit" icon="plus" disabled={busy || !newType.trim()}>Thêm</Button></form>
           <Line label="Kho Team từ ASSETCONTROL" className="border-t"><Fixed lock={false}><AppIcon name="plug" size={14}/>Chưa kết nối (OD-32)</Fixed></Line>
-        </Card>
+        </Card></>}
       </div>
       <Card title="Uỷ quyền hôm nay" description="Hiệu lực tới 23:59 cùng ngày." className="lg:sticky lg:top-4" bodyClassName="grid gap-3">
         {positions.delegation

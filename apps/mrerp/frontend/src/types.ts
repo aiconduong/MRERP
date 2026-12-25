@@ -694,7 +694,9 @@ export type ApprovalArchive = {
 export type ApprovalPositions = {
   treasurers: ApprovalPerson[]; payment_accountant: ApprovalPerson | null; chief_accountant: ApprovalPerson | null; assistants: ApprovalPerson[]
   general_accountant: ApprovalPerson | null; purchase_head: ApprovalPerson | null; director: ApprovalPerson | null; hr_buyer: ApprovalPerson | null
-  ceo: ApprovalPerson[]; candidates: ApprovalPerson[]; accountant_candidates: ApprovalPerson[]; delegation: { day: string; delegate: ApprovalPerson } | null
+  ceo: ApprovalPerson[]; candidates: ApprovalPerson[]; accountant_candidates: ApprovalPerson[]
+  /** A request of the old flows (purchase, payment, legacy) can still move, so their settings are still needed. */
+  old_flow_open: boolean; delegation: { day: string; delegate: ApprovalPerson } | null
 }
 
 // ADR-0161: Quản trị hệ thống — permission matrix (rows = rights, columns = rank / job title / extra roles).

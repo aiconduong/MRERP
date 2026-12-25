@@ -17,7 +17,7 @@ import {
   OfficialRequest_current_key, OfficialRequest_current_label, OfficialRequest_get_group_display, OfficialRequest_get_kind_display, OfficialRequest_parent,
   OfficialRequest_refusable_at, OfficialRequest_requester, OfficialRequest_requester_team, OfficialRequest_resource_type, OfficialRequest_returnable_at,
   OfficialRequest_status_text, OfficialRequest_step_label_at, OfficialRequest_step_labels, OfficialRequest_title,
-  is_new_flow, type PurchaseCategory, REPEAT_PERIODS, type RepeatPeriod, type RequestDecision as Decision, type RequestFile, RequestFile_is_image,
+  OFFICIAL_REQUEST_KIND_CHOICES, is_new_flow, type PurchaseCategory, REPEAT_PERIODS, type RepeatPeriod, type RequestDecision as Decision, type RequestFile, RequestFile_is_image,
   type RequestQuote, type ResourceType, SIGNERS, type Signer,
 } from './models.js'
 import { readable_for } from './views.js' // circular, used only inside detail()
@@ -246,6 +246,16 @@ export async function detail(item: Req, user: User) {
   return data
 }
 
+/** Whether a request of the old flows (purchase, payment, legacy) can still move: being decided, sent back, or an approved
+ *  purchase that can still get its Đề nghị thanh toán (same rule as can_pay, whoever created it). */
+async function old_flow_open(): Promise<boolean> {
+  const old = OFFICIAL_REQUEST_KIND_CHOICES.map(([kind]) => kind).filter(kind => !is_new_flow({ kind }))
+  return (await currentDb().query<{ open: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM approval_domain_officialrequest r WHERE r.kind = ANY($1::text[]) AND (r.status IN ('in_review', 'rejected')
+       OR (r.kind = 'purchase' AND r.status = 'approved' AND NOT EXISTS (
+         SELECT 1 FROM approval_domain_officialrequest p WHERE p.parent_id = r.uuid AND p.status NOT IN ('cancelled', 'refused'))))) AS open`, [old])).rows[0].open
+}
+
 export async function positions_view(_user: User | null = null) {
   const db = currentDb()
   const holders: Record<string, (Person | null)[]> = {}
@@ -266,6 +276,7 @@ export async function positions_view(_user: User | null = null) {
     ceo: (await employees_in(await access.ceo_ids())).map(person),
     candidates: candidates.map(person),
     accountant_candidates: candidates.filter(e => e.job_title === ACCOUNTANT).map(person),
+    old_flow_open: await old_flow_open(),
     delegation: delegation ? { day: delegation.day, delegate: person(delegation.delegate) } : null,
   }
 }
