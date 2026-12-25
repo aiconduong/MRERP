@@ -23,7 +23,7 @@ describe('task registry', () => {
 
   it('knows every ERP shared_task name', () => {
     expect(Object.keys(ERP_TASKS).sort()).toEqual([
-      'approval_domain.emit_reminders', 'dashboard_domain.emit_deadline_notifications', 'dashboard_domain.purge_expired_data',
+      'approval_domain.create_recurring', 'approval_domain.emit_reminders', 'approval_domain.weekly_report', 'dashboard_domain.emit_deadline_notifications', 'dashboard_domain.purge_expired_data',
       'documents_domain.purge_expired_documents', 'identity_domain.retry_locks', 'leave_domain.purge_expired_sources',
       'recruitment_domain.anonymize_expired_candidates', 'rewards_domain.sync_rankings', 'task_domain.process_recurrences',
     ])

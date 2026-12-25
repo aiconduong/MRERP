@@ -289,4 +289,9 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0202 — Vai trò của quỹ, chỉ Sếp duyệt thay đổi quỹ, quỹ con không âm](0202-fund-roles-and-director-rights.md) — Accepted 24/12/2026 (thay một phần ADR-0169 và ADR-0186; số dư chỉ đổi bằng Chuyển hoặc Điều chỉnh có chứng từ).
 - [ADR-0203 — Mỗi loại mua trừ đúng một quỹ, người giữ quỹ đó chi](0203-fund-per-request-kind.md) — Accepted 24/12/2026 (thay một phần ADR-0206; thiết bị vẫn do HCNS mua).
 - [ADR-0204 — Quỹ thiếu tiền thì tự tạo Đề nghị tạm ứng](0204-auto-advance.md) — Accepted 24/12/2026 (gửi thẳng Sếp duyệt; đơn chờ chi chạy tiếp khi tiền về quỹ).
+- [ADR-0207 — Yêu cầu mua có người nhận, Team thụ hưởng và VAT](0207-request-recipient-beneficiary-vat.md) — Accepted 25/12/2026 (bắt buộc ở 4 loại mua; chỉ nhập VND; không đổi đường duyệt, hạn mức, quỹ).
+- [ADR-0208 — Bill lệch chờ Sếp duyệt, chặn dùng lại ảnh bill](0208-bill-mismatch-and-duplicate.md) — Accepted 25/12/2026 (thay một phần ADR-0205: luật số thực chi không vượt số duyệt).
+- [ADR-0209 — Duyệt thay khi người duyệt nghỉ hoặc đơn chờ quá 24 giờ](0209-request-stand-in-approver.md) — Accepted 25/12/2026 (Sếp duyệt thay Leader, CEO thay Sếp duyệt; không áp cho tạm ứng).
+- [ADR-0210 — Khoản chi định kỳ](0210-recurring-expenses.md) — Accepted 25/12/2026 (Nguyên liệu và Khoản khác; duyệt một lần, mỗi kỳ tự tạo yêu cầu ở bước chi).
+- [ADR-0211 — Tổng chi và danh sách chi trong tuần](0211-spending-reports.md) — Accepted 25/12/2026 (chỉ đọc; Sếp duyệt, CEO, Kế toán BackOffice; Excel; báo sáng thứ Hai).
 - [ADR-0209 — Ô chọn có tìm kiếm dùng chung (Combobox)](0209-searchable-combobox.md) — Accepted 25/12/2026 (ô chọn danh sách dài dùng `src/ui/combobox.tsx` trên `@base-ui/react`, gõ tại ô, tìm không dấu; bổ sung ADR-0193).

@@ -637,7 +637,7 @@ export type ApprovalStatus = 'in_review' | 'rejected' | 'approved' | 'cancelled'
 export type ApprovalPerson = { uuid: string; code: string; name: string }
 export type ApprovalResourceType = { uuid: string; code: string; name: string; is_active: boolean; sort: number }
 export type ApprovalFile = { uuid: string; name: string; size: number; content_type: string; round: number; is_bill?: boolean; download_url: string; preview_url: string | null }
-export type ApprovalDecision = { round: number; step: number; step_label: string; action: 'approve' | 'reject' | 'skip' | 'resubmit' | 'cancel' | 'refuse'; via: 'direct' | 'assistant' | 'ceo_assistant' | 'delegation'; delegation_day: string | null; actor: ApprovalPerson | null; note: string; created_at: string }
+export type ApprovalDecision = { round: number; step: number; step_label: string; action: 'approve' | 'reject' | 'skip' | 'resubmit' | 'cancel' | 'refuse'; via: 'direct' | 'assistant' | 'ceo_assistant' | 'delegation' | 'stand_in'; delegation_day: string | null; actor: ApprovalPerson | null; note: string; created_at: string }
 export type ApprovalRequest = {
   uuid: string; code: string; title: string; kind: ApprovalKind; kind_label: string; group: ApprovalGroup | null; group_label: string | null
   resource_type: ApprovalResourceType | null; quantity: number | null; amount: number | null; due_date: string | null; level: ApprovalLevel | null
@@ -653,8 +653,16 @@ export type ApprovalRequestDetail = ApprovalRequest & {
   category: ApprovalCategory | null; parent: ApprovalLinked | null; payments: ApprovalLinked[]; quotes: ApprovalQuote[]; max_quotes: number; voucher_no: string; paid_amount?: number | null
   fund?: (ApprovalFund & { root: boolean }) | null; source_fund?: { uuid: string; name: string } | null; fund_choices?: ApprovalFund[]
   /** ADR-0204: the newest tạm ứng the app made for this purchase, and the purchase a tạm ứng was made for. */
-  advance?: { uuid: string; code: string; amount: number; status: ApprovalStatus } | null; advance_for?: { uuid: string; code: string } | null; can_request_advance?: boolean
+  advance?: { uuid: string; code: string; amount: number; status: ApprovalStatus; can_open: boolean } | null; advance_for?: { uuid: string; code: string; can_open: boolean } | null; can_request_advance?: boolean
+  /** ADR-0207: purchases only; empty on older requests. */
+  recipient?: ApprovalPerson | null; beneficiary_name?: string | null; has_vat?: boolean | null
+  /** ADR-0208: the paid amount differs from the approved one. `difference` is paid minus approved. */
+  mismatch?: { pending: boolean; reason: string; difference: number; by: ApprovalPerson | null } | null; mismatch_return_note?: string | null
+  /** ADR-0210: this request belongs to a khoản định kỳ. */
+  repeat?: ApprovalRepeat | null
 }
+export type ApprovalRepeat = 'month' | 'year'
+export type ApprovalRecurring = { uuid: string; title: string; period: ApprovalRepeat; amount: number; next_due: string; requester: ApprovalPerson; can_stop: boolean }
 export type ApprovalCategory = { uuid: string; name: string; buyer: ApprovalPerson | null; is_active: boolean }
 export type ApprovalLinked = { uuid: string; code: string; title: string; amount: number | null; status: ApprovalStatus; status_label: string }
 export type ApprovalQuote = { uuid: string; vendor: string; description: string; price: number; file: ApprovalFile | null; chosen: boolean }
@@ -665,11 +673,19 @@ export type ApprovalFormOptions = {
   create_fund_choices?: Partial<Record<ApprovalKind, ApprovalFund[]>>
   resource_types: ApprovalResourceType[]; route: ApprovalRouteStep[]; missing: string[]
   routes: Record<string, ApprovalRouteStep[]>; missing_by_kind: Record<string, string[]>; categories: ApprovalCategory[]; payable: ApprovalLinked[]; pending_lock: number
-  team_name: string | null; stock_connected: boolean; can_view_archive: boolean; can_manage_settings: boolean; can_delegate: boolean; todo_count: number; sees_others: boolean
+  me: ApprovalPerson; teams: { uuid: string; name: string }[]; team_uuid: string | null
+  team_name: string | null; stock_connected: boolean; can_view_archive: boolean; can_view_report?: boolean; can_manage_settings: boolean; can_delegate: boolean; todo_count: number; sees_others: boolean
   // 27/11: a step nobody can decide gets a picker; anyone working may be picked, never the creator
   missing_steps_by_kind: Record<string, { key: string; label: string; text: string }[]>; stand_in_people: { uuid: string; code: string; name: string }[]
   /** User 01/12/2026: Đề nghị thanh toán picks the people of each position of Cài đặt (not the Leader or CEO). */
   payment_rows?: { row: string; label: string; skipped: boolean; most: number; people: { uuid: string; code: string; name: string }[] }[]
+}
+/** ADR-0211: Tổng chi of a month and Chi trong tuần. */
+export type ApprovalSpentGroup = { key: string; label: string; count: number; total: number; prepaid: number; mismatched: number }
+export type ApprovalTotals = { month: string; count: number; total: number; by_requester: ApprovalSpentGroup[]; by_kind: ApprovalSpentGroup[]; by_beneficiary: ApprovalSpentGroup[] }
+export type ApprovalWeek = {
+  week: string; from: string; to: string; total: number
+  results: { uuid: string; date: string; code: string; kind_label: string; requester: string; team: string | null; fund: string | null; has_vat: boolean | null; amount: number }[]
 }
 export type ApprovalArchive = {
   summary: { by_kind: { kind: ApprovalKind; label: string; count: number; amount: number | null }[]; by_group: { group: ApprovalGroup; label: string; count: number; amount: number | null }[]; resources: { code: string; name: string; quantity: number }[]; years: number[] }
