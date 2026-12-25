@@ -1,10 +1,10 @@
 // Port of leave_domain/access.py: which leave requests a user sees, reviews and edits.
 import { currentDb, now } from '@mrerp/core'
 import { get_actor_employee } from '../people_domain/access.js'
-import { HR_OPERATIONS } from '../people_domain/capabilities.js'
 import { REVIEW_LEADER_LEAVE, REVIEW_TEAM_LEAVE } from './capabilities.js'
+import { type Employee } from '../people_domain/models.js'
 import { type LeaveRequest, LeaveRequest_Status } from './models.js'
-import { leader_ids_sql } from './routing.js'
+import { hr_followers_for, is_hr_follower, leader_ids_sql } from './routing.js'
 
 type UserArg = Parameters<typeof get_actor_employee>[0]
 const hasPerm = (user: UserArg, perm: string): boolean => typeof (user as any)?.hasPerm === 'function' && (user as any).hasPerm(perm)
@@ -14,8 +14,15 @@ export interface LeaveQuery { where: string; params: unknown[] }
 
 export async function visible_leave_queryset(user: UserArg): Promise<LeaveQuery> {
   const actor = await get_actor_employee(user)
+  const pool = await hr_followers_for(null)
+  if (pool.some(f => f.uuid === actor.uuid)) return { where: 'TRUE', params: [] }
   const params: unknown[] = [actor.uuid]
   const scope = ['lr.requester_id = $1', 'lr.hr_follower_id = $1']
+  // If only one listed follower is active, their own requests fall back to every other active HCNS person.
+  if (pool.length === 1 && (await hr_followers_for(pool[0].uuid)).some(f => f.uuid === actor.uuid)) {
+    params.push(pool[0].uuid)
+    scope.push(`lr.requester_id = $${params.length}`)
+  }
   const usesLeaders = hasPerm(user, REVIEW_TEAM_LEAVE) || hasPerm(user, REVIEW_LEADER_LEAVE)
   if (usesLeaders) params.push(REVIEW_TEAM_LEAVE)
   if (hasPerm(user, REVIEW_TEAM_LEAVE)) {
@@ -76,14 +83,14 @@ export async function can_review_request(user: UserArg, leave_request: LeaveLike
 const vnToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(now())
 /** Hủy đơn (18/12/2026): the sender, waiting or approved; the approver or the HR follower, approved only. From the first
  *  day of this month on, and a remote day only before it comes. `reviewer` = can_review_request when already known. */
-export async function can_cancel_request(user: UserArg, leave_request: LeaveRequest, reviewer?: boolean): Promise<boolean> {
+export async function can_cancel_request(user: UserArg, leave_request: LeaveRequest, reviewer?: boolean, followers?: Employee[]): Promise<boolean> {
   const { status, kind, start_date } = leave_request, today = vnToday()
   if (status !== LeaveRequest_Status.PENDING && status !== LeaveRequest_Status.APPROVED) return false
   if (start_date < `${today.slice(0, 7)}-01` || (kind === 'remote' && start_date <= today)) return false
   const actor = await get_actor_employee(user)
   if (leave_request.requester_id === actor.uuid) return true
   if (status !== LeaveRequest_Status.APPROVED) return false
-  if (leave_request.hr_follower_id === actor.uuid && hasPerm(user, HR_OPERATIONS)) return true
+  if (followers ? followers.some(f => f.uuid === actor.uuid) : await is_hr_follower(actor.uuid, leave_request.requester_id)) return true
   return reviewer ?? can_review_request(user, leave_request)
 }
 

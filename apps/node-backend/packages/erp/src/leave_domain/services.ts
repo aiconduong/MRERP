@@ -8,7 +8,7 @@ import { audit } from '../people_domain/services.js'
 import { can_edit_request, can_review_request } from './access.js'
 import { type AttendanceAdjustment, type LeaveRequest, LeaveRequest_Status, REQUEST_KINDS, type RequestKind, kindOf } from './models.js'
 import { fromordinal, overlaps, toordinal, workdays } from './periods.js'
-import { choose_approver, choose_hr_follower, keep_hr_follower } from './routing.js'
+import { choose_approver, choose_hr_follower, hr_followers_for, keep_hr_follower } from './routing.js'
 
 type UserArg = Parameters<typeof get_actor_employee>[0]
 const userId = (user: UserArg): number | null => ((user as any)?.id ?? null)
@@ -61,7 +61,8 @@ export async function create_leave_request(o: {
   return atomic(async () => {
     actor_employee = await lockEmployee(actor_employee.uuid)
     const approver = await choose_approver(actor, o.approver_uuid ?? null)
-    const follower = await choose_hr_follower(actor, o.hr_follower_uuid ?? null)
+    const followers = await hr_followers_for(actor_employee.uuid)
+    const follower = o.hr_follower_uuid ? await choose_hr_follower(actor, o.hr_follower_uuid) : (followers[0] ?? null)
     const candidates = await overlapCandidates(actor_employee.uuid, start_date, end_date, null, kind)
     if (clashes(kind, candidates, start_date, end_date, start_period, end_period)) throw validationError({ dates: REQUEST_KINDS[kind].clash })
     const ts = now()
@@ -78,7 +79,7 @@ export async function create_leave_request(o: {
     const { notify_many } = await dashboard()
     const text = noteText(leave_request)
     await notify_many({ recipients: [approver], kind: 'leave', title: `${text.noun} cần duyệt`, body: text.body, target_type: 'leave', target_uuid: leave_request.uuid, key_prefix: `leave-created:${leave_request.uuid}` })
-    if (follower) await notify_many({ recipients: [follower], kind: 'leave', title: `${text.noun} mới (theo dõi)`, body: `${actor_employee.display_name}: ${text.body}`, target_type: 'leave', target_uuid: leave_request.uuid, key_prefix: `leave-followed:${leave_request.uuid}` })
+    if (followers.length) await notify_many({ recipients: followers, kind: 'leave', title: `${text.noun} mới (theo dõi)`, body: `${actor_employee.display_name}: ${text.body}`, target_type: 'leave', target_uuid: leave_request.uuid, key_prefix: `leave-followed:${leave_request.uuid}` })
     return leave_request
   })
 }
@@ -129,9 +130,12 @@ export async function update_leave_request(o: {
       await notify_many({ recipients: [approver], kind: 'leave', title: `${text.noun} cần duyệt`, body: text.body, target_type: 'leave', target_uuid: updated.uuid, key_prefix: `leave-routed:${updated.uuid}:${updated.version}` })
     }
     if (follower && old_follower !== updated.hr_follower_id) {
-      const { notify_many } = await dashboard()
-      const text = noteText(updated)
-      await notify_many({ recipients: [follower], kind: 'leave', title: `${text.noun} mới (theo dõi)`, body: `${actor_employee.display_name}: ${text.body}`, target_type: 'leave', target_uuid: updated.uuid, key_prefix: `leave-followed:${updated.uuid}:${updated.version}` })
+      const already = (await currentDb().query('SELECT 1 FROM dashboard_domain_notification WHERE recipient_id = $1 AND target_uuid = $2 LIMIT 1', [follower.uuid, updated.uuid])).rows.length > 0
+      if (!already) {
+        const { notify_many } = await dashboard()
+        const text = noteText(updated)
+        await notify_many({ recipients: [follower], kind: 'leave', title: `${text.noun} mới (theo dõi)`, body: `${actor_employee.display_name}: ${text.body}`, target_type: 'leave', target_uuid: updated.uuid, key_prefix: `leave-followed:${updated.uuid}:${updated.version}` })
+      }
     }
     return updated
   })

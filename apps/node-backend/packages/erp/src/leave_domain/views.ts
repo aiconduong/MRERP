@@ -84,8 +84,10 @@ async function list(ctx: Ctx) {
   const rows = (await db.query<LeaveRequest>(
     `SELECT lr.* FROM leave_domain_leaverequest lr WHERE ${q.where} ORDER BY lr.created_at DESC LIMIT $${n + 1} OFFSET $${n + 2}`,
     [...q.params, page.limit, page.offset])).rows
+  const { hr_followers_for } = await import('./routing.js')
+  const followers = await hr_followers_for(null)
   const results = []
-  for (const lr of rows) results.push(await serialize(ctx, lr))
+  for (const lr of rows) results.push(await LeaveRequestSerializer(lr, { user: ctx.user, followers }))
   return page.body(results)
 }
 

@@ -188,6 +188,7 @@ export type LeaveRequest = {
   approver_uuid?: string | null
   approver_name?: string | null
   hr_follower_uuid?: string | null
+  hr_follower_uuids?: string[]
   hr_follower_name?: string | null
   uuid: string
   start_period: 'am' | 'pm'

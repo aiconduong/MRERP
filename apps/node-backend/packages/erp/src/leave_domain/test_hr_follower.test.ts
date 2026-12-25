@@ -1,5 +1,6 @@
 // 14/12/2026: leave requests carry an HR follower ("People HR" group) who is notified and can read the request, never review it.
 import { beforeEach, describe, expect, it } from 'vitest'
+import { makeEmployee, makeUser } from '../platform/testing.js'
 import { type Seeded, rows, seeded } from './test_support_b.js'
 
 type Name = 'staff' | 'leader' | 'hr' | 'ceo' | 'other'
@@ -95,5 +96,85 @@ describe('LeaveHrFollowerTests', () => {
     const edit = await s.t.client.patch(`/api/v1/leave/requests/${created.json.uuid}/`, { start_date: '2026-11-03', end_date: '2026-11-03', reason: 'Đổi ngày', expected_version: created.json.version })
     expect(edit.status, edit.text).toBe(200)
     expect(edit.json.hr_follower_uuid).toBe(s.employees.other)
+  })
+
+  it('all listed HR followers see, get notified once, and can cancel approved requests without reviewing; outsider cannot see; follower requester notifies only the other', async () => {
+    await secondHr()
+    await list('hr', 'other')
+    // Extra HR person not in leave_domain_hrfollower (add hr_extra by giving leader? No, leader has team; use a fresh employee with HR_OPERATIONS?
+    // Here we have 'staff', 'leader', 'ceo' who are not in HR, and 'hr' + 'other' in the list.
+    const created = await create('staff', { start_date: '2026-12-28', end_date: '2026-12-28' })
+    expect(created.status, created.text).toBe(201)
+    expect(created.json.hr_follower_uuids).toEqual([s.employees.hr, s.employees.other])
+    expect(created.json.hr_follower_name).toContain(',')
+
+    // Both HR followers and the leader receive the creation notification (once each).
+    const createdNotes = (await rows(s.t, "SELECT recipient_id FROM dashboard_domain_notification WHERE target_uuid = $1 AND title LIKE '%(theo dõi)' ORDER BY recipient_id", [created.json.uuid])).map(r => r.recipient_id)
+    expect(createdNotes.sort()).toEqual([s.employees.hr, s.employees.other].sort())
+
+    // Both HR followers see the request (even 'other' who was not default hr_follower_uuid) and neither can review it.
+    for (const who of ['hr', 'other'] as const) {
+      await actor(who)
+      const seen = await s.t.client.get(`/api/v1/leave/requests/${created.json.uuid}/`)
+      expect(seen.status, seen.text).toBe(200)
+      expect(seen.json.can_review).toBe(false)
+      expect((await s.t.client.post(`/api/v1/leave/requests/${created.json.uuid}/review/`, { decision: 'approved' })).status).toBe(403)
+    }
+    // Outsider cannot see it.
+    await actor('ceo')
+    expect((await s.t.client.get(`/api/v1/leave/requests/${created.json.uuid}/`)).status).toBe(404)
+
+    // Leader approves -> non-default follower ('other') can cancel an approved request with a reason.
+    await actor('leader')
+    const approved = await s.t.client.post(`/api/v1/leave/requests/${created.json.uuid}/review/`, { decision: 'approved' })
+    expect(approved.status, approved.text).toBe(200)
+    await actor('other')
+    const otherDetail = await s.t.client.get(`/api/v1/leave/requests/${created.json.uuid}/`)
+    expect(otherDetail.json.can_cancel).toBe(true)
+    const cancelledByOther = await s.t.client.post(`/api/v1/leave/requests/${created.json.uuid}/cancel/`, { note: 'HR hủy giúp', expected_version: approved.json.version })
+    expect(cancelledByOther.status, cancelledByOther.text).toBe(200)
+    expect(cancelledByOther.json.status).toBe('cancelled')
+
+    // Staff creates and leader approves, then staff cancels -> both HR followers receive the cancel notification once each.
+    const c2 = await create('staff', { start_date: '2026-12-29', end_date: '2026-12-29' })
+    await actor('leader')
+    const app2 = await s.t.client.post(`/api/v1/leave/requests/${c2.json.uuid}/review/`, { decision: 'approved' })
+    await actor('staff')
+    const canc2 = await s.t.client.post(`/api/v1/leave/requests/${c2.json.uuid}/cancel/`, { note: 'Không nghỉ nữa', expected_version: app2.json.version })
+    expect(canc2.status, canc2.text).toBe(200)
+    const cancelNotes = (await rows(s.t, "SELECT recipient_id FROM dashboard_domain_notification WHERE target_uuid = $1 AND title LIKE '%đã hủy'", [c2.json.uuid])).map(r => r.recipient_id)
+    expect(cancelNotes.sort()).toEqual([s.employees.hr, s.employees.leader, s.employees.other].sort())
+
+    // Follower submits a request -> only the OTHER follower receives the notification, never the sender.
+    await s.t.db.query('UPDATE people_domain_employee SET team_id = $1 WHERE uuid = $2', [s.alpha, s.employees.hr])
+    const byHr = await create('hr', { start_date: '2026-12-30', end_date: '2026-12-30' })
+    expect(byHr.status, byHr.text).toBe(201)
+    expect(byHr.json.hr_follower_uuids).toEqual([s.employees.other])
+    const byHrNotes = (await rows(s.t, "SELECT recipient_id FROM dashboard_domain_notification WHERE target_uuid = $1 AND title LIKE '%(theo dõi)'", [byHr.json.uuid])).map(r => r.recipient_id)
+    expect(byHrNotes).toEqual([s.employees.other])
+  })
+
+  it('sole listed follower submitting a request lets all fallback HR people view it while keeping other requests hidden', async () => {
+    await secondHr()
+    const u3 = await makeUser(s.t.db, { username: 'hr3.demo', groups: ['People HR'] })
+    const hr3 = await makeEmployee(s.t.db, { code: 'MRE099', userId: u3, name: 'HR Ba' })
+    await list('hr')
+    await s.t.db.query('UPDATE people_domain_employee SET team_id = $1 WHERE uuid = $2', [s.alpha, s.employees.hr])
+
+    const bySole = await create('hr', { start_date: '2026-12-30', end_date: '2026-12-30' })
+    expect(bySole.status, bySole.text).toBe(201)
+    expect(bySole.json.hr_follower_uuids.sort()).toEqual([s.employees.other, hr3].sort())
+
+    // Both fallback HR people (even the one not in hr_follower_uuid) can open the sole follower's request.
+    for (const u of [s.users.other, u3]) {
+      await s.as(u)
+      expect((await s.t.client.get(`/api/v1/leave/requests/${bySole.json.uuid}/`)).status).toBe(200)
+    }
+
+    // Fallback HR still cannot see a regular staff request (whose follower is only the sole listed person).
+    const byStaff = await create('staff', { start_date: '2026-12-31', end_date: '2026-12-31' })
+    expect(byStaff.status, byStaff.text).toBe(201)
+    await s.as(u3)
+    expect((await s.t.client.get(`/api/v1/leave/requests/${byStaff.json.uuid}/`)).status).toBe(404)
   })
 })
