@@ -164,6 +164,9 @@ export async function detail(item: Req, user: User) {
     ? (await db.query<{ uuid: string; name: string; amount: string | number; role: string; keeper_id: string | null }>(
       'SELECT uuid, name, amount, role, keeper_id FROM rewards_domain_fund WHERE uuid = $1', [item.fund_id])).rows[0] ?? null
     : null
+  const beneficiaryTeam = item.beneficiary_team_id
+    ? (await db.query<{ name: string }>('SELECT name FROM people_domain_team WHERE uuid = $1', [item.beneficiary_team_id])).rows[0]
+    : undefined
   // The money left is told only to those who see the fund in the Quỹ tab, as in fund_choices.
   const seesFund = !!fundRow && (fundRow.keeper_id === actor.uuid || await can_manage_funds(actor))
   const sourceFundRow = item.kind === 'advance' && item.status === 'approved'
@@ -209,6 +212,9 @@ export async function detail(item: Req, user: User) {
     max_quotes: MAX_QUOTES,
     voucher_no: item.voucher_no,
     paid_amount: item.paid_amount ?? null,
+    recipient: person(await employee_by_pk(item.recipient_id)),
+    beneficiary_name: item.beneficiary_company ? 'Toàn công ty' : beneficiaryTeam?.name ?? null,
+    has_vat: item.has_vat ?? null,
     fund: fundRow ? { uuid: fundRow.uuid, name: fundRow.name, amount: seesFund ? Number(fundRow.amount) : null, root: fundRow.role === 'root' } : null,
     source_fund: sourceFundRow,
     advance: advance ? { uuid: advance.uuid, code: OfficialRequest_code(advance), amount: advance.amount, status: advance.status } : null,
@@ -315,11 +321,15 @@ export const RequestCreateSerializer = {
     put(out, 'fund_uuid', blankUuidField(data, 'fund_uuid', errors, { required: false, allowNull: true }))
     put(out, 'already_paid', boolField(data, 'already_paid', errors, { required: false }))
     put(out, 'signer', choiceField(data, 'signer', errors, SIGNERS, { required: false, allowNull: true, allowBlank: true }))
+    put(out, 'recipient', blankUuidField(data, 'recipient', errors, { required: false, allowNull: true }))
+    put(out, 'beneficiary', charField(data, 'beneficiary', errors, { required: false, allowNull: true, allowBlank: true, maxLength: 40 }))
+    put(out, 'has_vat', boolField(data, 'has_vat', errors, { required: false, allowNull: true }))
     raise(errors)
     return out as {
       kind: string; category?: string | null; parent?: string | null; group?: string | null; resource_type?: string; quantity?: number | null
       amount?: number | null; due_date?: string | null; level?: string | null; content?: string; stand_in?: string | null; handlers?: string
       fund_uuid?: string | null; already_paid?: boolean; signer?: Signer | null
+      recipient?: string | null; beneficiary?: string | null; has_vat?: boolean | null
     }
   },
 }

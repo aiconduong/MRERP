@@ -111,7 +111,7 @@ const REQUEST_COLUMNS = [
   'uuid', 'number', 'kind', 'group', 'quantity', 'amount', 'due_date', 'level', 'content', 'status', 'current_step', 'furthest_step',
   'round', 'rejected_step', 'sent_at', 'step_started_at', 'rejected_at', 'paused_minutes', 'closed_at', 'version', 'requester_id',
   'requester_team_id', 'resource_type_id', 'parent_id', 'voucher_no', 'category_id', 'chosen_quote_id', 'paid_amount', 'fund_id',
-  'already_paid', 'signer', 'advance_for_id',
+  'already_paid', 'signer', 'advance_for_id', 'recipient_id', 'beneficiary_team_id', 'beneficiary_company', 'has_vat',
 ] as const
 
 async function insert_request(r: Req): Promise<void> {
@@ -146,7 +146,8 @@ export function new_request(fields: Partial<Req> & Pick<Req, 'kind' | 'requester
     content: '', status: 'in_review', current_step: 0, furthest_step: 0, round: 1, rejected_step: null, sent_at: '', step_started_at: '',
     rejected_at: null, paused_minutes: 0, closed_at: null, version: 1, requester_team_id: null, resource_type_id: null, parent_id: null,
     voucher_no: '', category_id: null, chosen_quote_id: null, paid_amount: null, fund_id: null,
-    already_paid: false, signer: null, advance_for_id: null, _adding: true, ...fields,
+    already_paid: false, signer: null, advance_for_id: null, recipient_id: null, beneficiary_team_id: null, beneficiary_company: false, has_vat: null,
+    _adding: true, ...fields,
   } as Req
 }
 
@@ -603,6 +604,32 @@ export interface CreateData {
   kind: string; category?: string | null; parent?: string | null; group?: string | null; resource_type?: string; quantity?: number | null
   amount?: number | null; due_date?: string | null; level?: string | null; content?: string; stand_in?: string | null; handlers?: unknown
   fund_uuid?: string | null; already_paid?: boolean; signer?: Signer | null
+  recipient?: string | null; beneficiary?: string | null; has_vat?: boolean | null
+}
+
+/** CreateData.beneficiary when the purchase is for the whole company, not one Team. */
+const COMPANY = 'company'
+
+/** ADR-0207: a purchase names who receives the item, who it is for and whether it has VAT; the other kinds have none of these. */
+async function _purchase_field_errors(data: CreateData): Promise<Record<string, string>> {
+  const errors: Record<string, string> = {}
+  if (!is_buy_kind(data.kind)) {
+    for (const field of ['recipient', 'beneficiary', 'has_vat'] as const) {
+      if (data[field] != null && data[field] !== '') errors[field] = 'Loại yêu cầu này không có trường này.'
+    }
+    return errors
+  }
+  if (!data.recipient) errors.recipient = 'Chọn người nhận.'
+  else if (!(await access._usable({ pks: [data.recipient] })).length) errors.recipient = 'Người nhận không còn làm việc.'
+  if (!data.beneficiary) errors.beneficiary = 'Chọn Team thụ hưởng.'
+  else if (data.beneficiary !== COMPANY) {
+    const team = py_uuid(data.beneficiary)
+    if (!team || !(await currentDb().query('SELECT 1 FROM people_domain_team WHERE uuid = $1 AND is_active', [team])).rows.length) {
+      errors.beneficiary = 'Team không còn dùng được.'
+    }
+  }
+  if (data.has_vat == null) errors.has_vat = 'Chọn có VAT hay không.'
+  return errors
 }
 
 /** ADR-0205: who may create Đồ dùng hành chính. */
@@ -646,6 +673,7 @@ export async function _validate_fields(data: CreateData, actor?: Employee): Prom
     if (!data.signer) errors.signer = 'Chọn người duyệt.'
     else if (actor && await access.holds_signer(data.signer, actor.uuid)) errors.signer = 'Không được chọn chính mình.'
   } else if (data.signer) errors.signer = 'Loại yêu cầu này không chọn người duyệt.'
+  Object.assign(errors, await _purchase_field_errors(data))
   if (!data.due_date) errors.due_date = 'Chọn ngày.'
   else if (data.already_paid) {
     if (data.due_date > localDate(now())) errors.due_date = 'Ngày đã chi không được ở tương lai.'
@@ -721,6 +749,8 @@ export async function create_request(o: { user: User; data: CreateData; uploads:
           due_date: data.due_date ?? null, level: data.level ?? null,
           content: py_strip(data.content || ''), requester_id: actor.uuid, requester: actor, requester_team_id: actor.team_id, requester_team: team,
           sent_at: stamp, step_started_at: stamp, already_paid, signer: data.signer ?? null, fund_id,
+          recipient_id: data.recipient ?? null, beneficiary_company: data.beneficiary === COMPANY,
+          beneficiary_team_id: data.beneficiary && data.beneficiary !== COMPANY ? py_uuid(data.beneficiary) : null, has_vat: data.has_vat ?? null,
         })
         let chosen: Record<string, string[]>
         if (kind === 'payment' && data.handlers !== undefined && data.handlers !== null && data.handlers !== '') {
@@ -750,6 +780,8 @@ export async function create_request(o: { user: User; data: CreateData; uploads:
             code: OfficialRequest_code(request), kind, category: category ? category.name : null,
             parent: parent ? OfficialRequest_code(parent) : null, amount: request.amount, files: uploads.length, stand_ins,
             already_paid, signer: request.signer, fund_uuid: request.fund_id,
+            recipient_uuid: request.recipient_id, beneficiary_team_uuid: request.beneficiary_team_id,
+            beneficiary_company: request.beneficiary_company, has_vat: request.has_vat,
           },
         })
         callbacks.push(() => _after_create(request, done))

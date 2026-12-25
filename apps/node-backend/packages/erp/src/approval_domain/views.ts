@@ -328,6 +328,7 @@ export const FormOptionsView = defineView({
     }
     const resource_types = (await db.query<ResourceType>('SELECT * FROM approval_domain_resourcetype WHERE is_active ORDER BY sort, name')).rows
     const categories = (await db.query<PurchaseCategory>('SELECT * FROM approval_domain_purchasecategory WHERE is_active ORDER BY sort, name')).rows
+    const teams = (await db.query<{ uuid: string; name: string }>('SELECT uuid, name FROM people_domain_team WHERE is_active ORDER BY name')).rows
     const category_data = []
     for (const c of categories) category_data.push(await category(c))
     return {
@@ -335,7 +336,7 @@ export const FormOptionsView = defineView({
       resource_types: resource_types.map(ResourceTypeSerializer),
       route: routes.general, missing: missing.general, routes, missing_by_kind: missing,
       missing_steps_by_kind: missing_steps, stand_in_people: pickable, payment_rows,
-      categories: category_data,
+      categories: category_data, teams,
       payable, pending_lock,
       team_name: team ? team.name : null, stock_connected: false,
       can_view_archive: await access.is_finance(user, actor), can_manage_settings: await access.can_manage_settings(user),

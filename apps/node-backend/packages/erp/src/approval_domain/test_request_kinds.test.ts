@@ -35,7 +35,7 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
   const due = () => day(2)
   const create = async (who: string, fields: Record<string, unknown>, files = [png()]) => {
     await as_(who)
-    return t.client.post(`${BASE}/requests/`, ...multipart({ due_date: due(), content: 'Test yêu cầu', ...fields }, files))
+    return t.client.post(`${BASE}/requests/`, ...multipart({ due_date: due(), content: 'Test yêu cầu', ...(String(fields.kind).startsWith('buy_') ? { recipient: emp[who], beneficiary: 'company', has_vat: false } : {}), ...fields }, files))
   }
   const decide = async (who: string, uuid: string, decision: string, note = '', extra: Record<string, unknown> = {}, files: { name: string; data: Buffer; type: string }[] = []) => {
     await as_(who)
@@ -250,6 +250,90 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
     expect(await list('other')).toEqual([toCeo])
     expect(await list('boss')).toEqual([toBoss])
     expect(await list('nolead_staff')).toEqual([])
+  })
+
+  it('a purchase needs its recipient, beneficiary and VAT, and keeps what was sent (ADR-0207)', async () => {
+    const buy = (extra: Record<string, unknown> = {}) => create('staff', { kind: 'buy_material', amount: 200_000, beneficiary: alpha, has_vat: 'true', recipient: emp.other, ...extra }, [])
+    const row = async (uuid: string) => (await t.db.query(
+      'SELECT recipient_id, beneficiary_team_id, beneficiary_company, has_vat FROM approval_domain_officialrequest WHERE uuid = $1', [uuid])).rows[0]
+
+    // A Team, somebody else as recipient, with VAT.
+    const team = await buy()
+    expect(team.status, team.text).toBe(201)
+    expect(team.json).toMatchObject({ recipient: { uuid: emp.other, code: 'NV03' }, beneficiary_name: 'Alpha', has_vat: true })
+    expect(await row(team.json.uuid)).toEqual({ recipient_id: emp.other, beneficiary_team_id: alpha, beneficiary_company: false, has_vat: true })
+    const audited = (await t.db.query("SELECT changes FROM people_domain_auditevent WHERE action = 'approval.request.created' AND target_uuid = $1", [team.json.uuid])).rows[0].changes
+    expect(audited).toMatchObject({ recipient_uuid: emp.other, beneficiary_team_uuid: alpha, beneficiary_company: false, has_vat: true })
+    // The whole company, the creator as recipient, "no VAT" kept as false and not as missing; already paid or not.
+    for (const [paid, files] of [['false', []], ['true', [png()]]] as const) {
+      const own = await create('staff', { kind: 'buy_device', amount: 200_000, already_paid: paid, due_date: day(0), recipient: emp.staff, beneficiary: 'company', has_vat: 'false' }, [...files])
+      expect(own.status, own.text).toBe(201)
+      expect(own.json).toMatchObject({ recipient: { uuid: emp.staff }, beneficiary_name: 'Toàn công ty', has_vat: false })
+      expect(await row(own.json.uuid)).toEqual({ recipient_id: emp.staff, beneficiary_team_id: null, beneficiary_company: true, has_vat: false })
+    }
+
+    const refused = async (extra: Record<string, unknown>, field: string, message: string) => {
+      const r = await buy(extra)
+      expect(r.status, r.text).toBe(400)
+      expect(Object.keys(r.json.errors)).toEqual([field])
+      expect(r.text).toContain(message)
+    }
+    for (const missing of [undefined, '']) {
+      await refused({ recipient: missing }, 'recipient', 'Chọn người nhận.')
+      await refused({ beneficiary: missing }, 'beneficiary', 'Chọn Team thụ hưởng.')
+      await refused({ has_vat: missing }, 'has_vat', 'Chọn có VAT hay không.')
+    }
+    await t.db.query("UPDATE people_domain_employee SET employment_status = 'terminated' WHERE uuid = $1", [emp.nolead_staff])
+    await refused({ recipient: emp.nolead_staff }, 'recipient', 'Người nhận không còn làm việc.')
+    const closed = await makeTeam(t.db, { code: 'CLOSED', name: 'Closed', active: false })
+    for (const beneficiary of [closed, 'rác', "x' OR 1=1", emp.staff]) await refused({ beneficiary }, 'beneficiary', 'Team không còn dùng được.')
+    await refused({ has_vat: 'có' }, 'has_vat', '')
+
+    // A closed Team stays readable on a request made before.
+    await t.db.query('UPDATE people_domain_team SET is_active = false WHERE uuid = $1', [alpha])
+    await as_('staff')
+    expect((await t.client.get(`${BASE}/requests/${team.json.uuid}/`)).json.beneficiary_name).toBe('Alpha')
+    expect((await t.client.get(`${BASE}/form-options/`)).json.teams).toEqual([{ uuid: bo, name: 'BackOffice' }, { uuid: noLead, name: 'NoLead' }])
+  })
+
+  it('the other kinds have no recipient, beneficiary or VAT (ADR-0207)', async () => {
+    for (const base of [{ kind: 'proposal', signer: 'ceo' }, { kind: 'advance', amount: 100_000, fund_uuid: staffFund }]) {
+      for (const [field, value] of [['recipient', emp.staff], ['beneficiary', 'company'], ['has_vat', 'false']]) {
+        const r = await create('staff', { ...base, [field]: value }, [])
+        expect(r.status, r.text).toBe(400)
+        expect(Object.keys(r.json.errors)).toEqual([field])
+        expect(r.text).toContain('Loại yêu cầu này không có trường này.')
+      }
+      const blank = await create('staff', { ...base, recipient: '', beneficiary: '', has_vat: '' }, [])
+      expect(blank.status, blank.text).toBe(201)
+      expect(blank.json).toMatchObject({ recipient: null, beneficiary_name: null, has_vat: null })
+    }
+    await as_('staff')
+    const nulls = await t.client.post(`${BASE}/requests/`, { kind: 'proposal', signer: 'ceo', due_date: due(), content: 'x', recipient: null, beneficiary: null, has_vat: null })
+    expect(nulls.status, nulls.text).toBe(201)
+  })
+
+  it('sent back and sent again, a purchase keeps its three fields; one without them still runs (ADR-0207)', async () => {
+    const r = await create('staff', { kind: 'buy_material', amount: 200_000, recipient: emp.other, beneficiary: alpha, has_vat: 'true' }, [])
+    expect((await decide('leader', r.json.uuid, 'reject', 'Sửa lại')).json.status).toBe('rejected')
+    await as_('staff')
+    const again = await t.client.post(`${BASE}/requests/${r.json.uuid}/resubmit/`, ...multipart({ note: 'Đã sửa', content: 'Mới', recipient: emp.staff, beneficiary: 'company', has_vat: 'false' }))
+    expect(again.status, again.text).toBe(200)
+    expect(again.json).toMatchObject({ status: 'in_review', recipient: { uuid: emp.other }, beneficiary_name: 'Alpha', has_vat: true })
+
+    await t.db.query('UPDATE approval_domain_officialrequest SET recipient_id = NULL, beneficiary_team_id = NULL, has_vat = NULL WHERE uuid = $1', [r.json.uuid])
+    await as_('leader')
+    const old = (await t.client.get(`${BASE}/requests/${r.json.uuid}/`)).json
+    expect(old).toMatchObject({ recipient: null, beneficiary_name: null, has_vat: null })
+    expect((await walk(old)).at(-1)).toBe('hr_pay')
+  })
+
+  it('erp-request-beneficiary.sql runs again without a change (ADR-0207)', async () => {
+    const r = await create('staff', { kind: 'buy_material', amount: 200_000 }, [])
+    const sql = readFileSync(join(process.cwd(), 'schema/erp-request-beneficiary.sql'), 'utf8')
+    for (const stmt of sql.split(/;\s*(?:\r?\n|$)/).map(x => x.trim()).filter(Boolean)) await t.db.query(stmt)
+    await as_('staff')
+    expect((await t.client.get(`${BASE}/requests/${r.json.uuid}/`)).json).toMatchObject({ beneficiary_name: 'Toàn công ty', has_vat: false })
   })
 
   it('form options: limits, signers and creatable kinds of each creator', async () => {

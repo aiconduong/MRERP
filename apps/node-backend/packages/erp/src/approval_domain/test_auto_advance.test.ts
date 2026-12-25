@@ -25,7 +25,7 @@ describe('Automatic tạm ứng (ADR-0204)', () => {
   const post = async (who: string, path: string, body: Record<string, unknown> = {}) => { await as_(who); return t.client.post(`${BASE}${path}`, body) }
   const create = async (who: string, fields: Record<string, unknown>) => {
     await as_(who)
-    return t.client.post(BASE, ...multipart({ due_date: localDate(new Date(Date.now() + 2 * 86_400_000)), content: 'Mua giấy', ...fields }))
+    return t.client.post(BASE, ...multipart({ due_date: localDate(new Date(Date.now() + 2 * 86_400_000)), content: 'Mua giấy', ...(String(fields.kind).startsWith('buy_') ? { recipient: emp[who], beneficiary: 'company', has_vat: false } : {}), ...fields }))
   }
   /** A purchase of the Leader within their limit: waits at hr_pay at once. */
   const buy = async (amount: number) => { const r = await create('leader', { kind: 'buy_material', amount }); expect(r.json, r.text).toMatchObject({ step_key: 'hr_pay' }); return r.json }

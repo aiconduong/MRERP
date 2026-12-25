@@ -281,3 +281,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 24/12/2026:** [ADR-0203](docs/decisions/0203-fund-per-request-kind.md): mỗi loại mua trừ đúng một quỹ (nguyên liệu, hành chính, thiết bị là quỹ gốc; Khoản khác HCNS chọn; Sếp duyệt tự chọn) và người giữ quỹ đó chi, riêng thiết bị HCNS mua; tạm ứng lấy từ mọi quỹ đang dùng trừ quỹ nhận.
 
 **Cập nhật được duyệt 24/12/2026:** [ADR-0204](docs/decisions/0204-auto-advance.md): đơn mua tới bước chi mà quỹ thiếu tiền thì app tự tạo Đề nghị tạm ứng đúng số thiếu, gửi thẳng Sếp duyệt (chỉ đồng ý hoặc từ chối hẳn); bị từ chối thì người chi xin lại được; quỹ gốc không bao giờ tạm ứng.
+
+**Cập nhật được duyệt 25/12/2026:** [ADR-0207](docs/decisions/0207-request-recipient-beneficiary-vat.md): yêu cầu mua bắt buộc có người nhận món đồ, Team thụ hưởng (hoặc Toàn công ty) và có VAT hay không; chỉ nhập VND; phân loại chi là 4 loại mua sẵn có.

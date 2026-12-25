@@ -170,6 +170,11 @@ export interface OfficialRequest {
   signer: Signer | null
   /** ADR-0204: set on a tạm ứng the app made itself, to the purchase whose fund is short. */
   advance_for_id: string | null
+  /** ADR-0207, BUY_KINDS only: who receives the item, and the Team (or the whole company) it is for. Null on older requests. */
+  recipient_id: string | null
+  beneficiary_team_id: string | null
+  beneficiary_company: boolean
+  has_vat: boolean | null
   // Optional preloaded relations (select_related / cached attributes).
   requester?: Employee
   requester_team?: { uuid: string; name: string } | null
