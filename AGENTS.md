@@ -296,3 +296,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 25/12/2026:** [ADR-0213](docs/decisions/0213-keep-screen-after-reload.md): tải lại trang (F5) ở nguyên màn đang đứng, giữ tab và bộ lọc ở Quản lý Task và Báo cáo; mở mới vẫn vào "Màn hình khi mở app" (thay một phần ADR-0181).
 
 **Cập nhật được duyệt 25/12/2026:** [ADR-0214](docs/decisions/0214-leave-reminder.md): khi tạo đơn mới loại Nghỉ hoặc Đến muộn, hiện hộp nhắc số ngày đã xin nghỉ (`leave + leave_pending`) và số buổi đi muộn (`late`, mốc 2 lần/tháng khớp ADR-0171) từ Bảng công tháng hiện tại; mỗi loại nhắc một lần mỗi phiên mở form, chỉ nhắc không chặn gửi.
+
+**Cập nhật được duyệt 25/12/2026:** [ADR-0215](docs/decisions/0215-report-only-named-recipients.md): Báo cáo Ads / Test chỉ Leader và người được chọn ở "Gửi cho" đọc (người cùng Team hết tự xem); màn viết mới: câu tình trạng, dải 7 ngày, form 3 bước, khối "Gửi cho bạn", người nhận hiện đã xem hay chưa.
