@@ -190,3 +190,18 @@ test('Báo cáo: lựa chọn đã lưu mà không còn hợp với người nà
   await page.reload(); await expect(page.getByRole('heading', { name: 'Bạn chưa gửi báo cáo hôm nay' })).toBeVisible()
   expect(teamCalls).toEqual([])
 })
+
+test('a tab opened before a release: the missing screen file brings the page back by itself, never a blank page', async ({ page }) => {
+  let missing = 1, loads = 0
+  await mock(page, { start: 'feed' })
+  await page.route(/\/ChatWorkspace[^/]*\.(tsx|js)(\?|$)/, route => missing-- > 0 ? route.fulfill({ status: 404 }) : route.continue())
+  page.on('load', () => { loads++ })
+  await page.goto('/'); const menu = page.getByRole('button', { name: 'Tin nhắn', exact: true }).first()
+  await menu.click()
+  await expect(page.getByRole('button', { name: 'Tin mới' })).toBeVisible(); expect(loads).toBe(2)
+  // still missing right after a reload: a button to press, no loop
+  missing = 9; await page.reload()
+  await expect(page.getByRole('alert').getByText('Chưa mở được màn này')).toBeVisible(); await page.waitForTimeout(700); expect(loads).toBe(3)
+  await expect(menu).toBeVisible()
+  missing = 0; await page.getByRole('button', { name: 'Tải lại' }).click(); await expect(page.getByRole('button', { name: 'Tin mới' })).toBeVisible()
+})
