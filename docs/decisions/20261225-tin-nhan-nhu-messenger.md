@@ -11,13 +11,16 @@
 
 ## Decision
 
-1. Bấm tên, ảnh đại diện, tên được nhắc (@) hoặc tên trong danh sách thành viên thì mở trang cá nhân. Quay lại thì về đúng cuộc trò chuyện, chữ đang gõ còn nguyên.
+1. Bấm tên, ảnh đại diện, tên được nhắc (@) hoặc tên trong danh sách thành viên thì mở trang cá nhân. Quay lại thì về đúng cuộc trò chuyện, chữ đang gõ còn nguyên. Ảnh và tên ở đầu khung chat: tin riêng mở trang cá nhân, nhóm mở Cài đặt nhóm.
 2. Trên điện thoại, bấm ảnh đại diện trong nhóm thì hiện "Xem trang cá nhân" và "Nhắn tin".
 3. Màn cảm ứng: giữ tin để thả cảm xúc và hiện hàng tùy chọn ở đáy màn hình; vuốt ngang để trả lời; chạm hai lần để thả ❤️; phím Enter xuống dòng. Không còn nút nhỏ cạnh từng tin. Máy tính giữ nguyên.
 4. Dán ảnh thẳng vào ô nhập trên máy tính; trên điện thoại bấm kẹp giấy rồi "Dán ảnh đã chép". Ảnh hiện trước, bấm Gửi mới đi. Nội dung chép có cả chữ lẫn ảnh (ô Excel) thì dán chữ. Menu của tin có "Sao chép" (chữ) và "Sao chép ảnh"; Ctrl+C, Ctrl+V dùng như bình thường.
 5. Thêm 12 hình nền vẽ riêng cho MRERP. Nền chấm bi, kẻ ô, gợn sóng, giấy không còn trong danh sách chọn nhưng nơi đang dùng vẫn hiện.
 6. Màn tải riêng mà tệp không còn (vừa đổi bản web) thì trang tự tải lại một lần; vẫn không được thì hiện nút "Tải lại", không trắng trang.
 7. Biệt danh đặt được trong mọi cuộc trò chuyện, gồm nhóm Team và Toàn công ty; bút cạnh từng tên ở danh sách thành viên.
+8. Danh sách chia theo "Cá nhân" (tin riêng), "Chưa đọc" (cả hai) và "Nhóm"; mỗi mục có số cuộc trò chuyện chưa đọc. Tìm kiếm vẫn tìm ở mọi mục.
+9. Ô nhập có nút biểu tượng cảm xúc, chèn vào chỗ con trỏ; tin chỉ có một tới ba biểu tượng hiện to, không khung.
+10. Thêm hai bộ nhãn dán vẽ riêng: Mặt meme (16) và Ếch Cốm (10). Không chép hình Wojak hay Pepe có sẵn. Gợi ý của hai bộ này chỉ hiện khi tin chỉ có đúng từ đó.
 
 ## Consequences
 

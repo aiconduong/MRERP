@@ -5,7 +5,7 @@ const K = '#1b1b1f', RED = '#E5322D', SKY = '#8FD8F7'
 const L = { fill: 'none', stroke: K, strokeWidth: 3.6, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 const W = { ...L, fill: '#fff' } as const
 /** The words are part of the drawing, like a comic. */
-const Say = ({ x = 60, y = 13, size = 15, turn = 0, fill = RED, children }: { x?: number; y?: number; size?: number; turn?: number; fill?: string; children: string }) =>
+export const Say = ({ x = 60, y = 13, size = 15, turn = 0, fill = RED, children }: { x?: number; y?: number; size?: number; turn?: number; fill?: string; children: string }) =>
   <text x={x} y={y} transform={`rotate(${turn} ${x} ${y})`} textAnchor="middle" fontSize={size} fontWeight={900} fontFamily="'Arial Rounded MT Bold','Baloo 2','Segoe UI',Arial,sans-serif" fill={fill} stroke="#fff" strokeWidth={4} strokeLinejoin="round" paintOrder="stroke">{children}</text>
 const HEAD = 'M59 24C84 20 105 36 106 59C107 82 87 94 60 94C33 94 14 82 15 59C16 38 34 26 59 24Z'
 const Pleats = () => <path d="M59 24C56 18 60 13 66 12C65 17 63 21 60 24M59 25C51 27 45 31 42 37M60 25C62 30 62 34 60 39M61 25C70 26 76 30 80 36" {...L} strokeWidth={3}/>
@@ -20,7 +20,8 @@ const Drop = ({ x, y, s = 1 }: { x: number; y: number; s?: number }) => <path d=
 const Heart = ({ x, y, s }: { x: number; y: number; s: number }) => <path d={`M${x} ${y + s}C${x - s * 1.8} ${y - s * .2} ${x - s * .8} ${y - s * 1.2} ${x} ${y - s * .35}C${x + s * .8} ${y - s * 1.2} ${x + s * 1.8} ${y - s * .2} ${x} ${y + s}Z`} fill={RED} stroke={K} strokeWidth={2.4} strokeLinejoin="round"/>
 
 /** name → what it shows, the words that bring it up while typing, how it moves, the drawing. */
-export const BUN: Record<string, { label: string; words: string[]; move: 'shake' | 'hop' | 'wag' | 'sway'; art: ReactNode }> = {
+export type Drawn = { label: string; words: string[]; move: 'shake' | 'hop' | 'wag' | 'sway'; art: ReactNode }
+export const BUN: Record<string, Drawn> = {
   haha: { label: 'Ha ha', words: ['haha', 'hehe', 'buồn cười', 'cười xỉu', 'cười chết', 'hihi', 'vui quá', 'kkk', '=))', ':))', ':d'], move: 'shake', art: <>
     <Bun turn={-9} scale={.88} front={<path d="M40 100C48 92 56 94 60 101M80 100C73 92 66 94 62 101" {...W}/>}><path d="M28 55L44 48M28 46C34 41 40 41 45 45M76 47L92 54M75 44C81 40 88 41 92 46" {...L} strokeWidth={4.4}/><path d="M34 60C46 65 76 65 88 59C90 80 78 90 61 90C44 90 34 80 34 60Z" {...L} fill="#7d1f24"/><path d="M36 61C48 66 76 66 86 60L86 67C74 71 48 71 36 68Z" fill="#fff"/><path d="M48 85C52 76 72 76 76 84C70 91 54 91 48 85Z" fill="#ff8a94"/><path d="M22 56C16 58 14 64 18 67C22 67 25 62 26 57ZM98 54C105 56 107 62 103 65C99 65 96 60 95 55Z" fill={SKY} stroke={K} strokeWidth={2}/></Bun><Say x={26} y={17} size={17} turn={-14}>HA</Say><Say x={96} y={17} size={20} turn={12}>HA</Say></> },
   huhu: { label: 'Hu hu', words: ['huhu', 'hic', 'hixhix', 'hix', 'khóc', 'buồn quá', 'tủi thân', ':((', 't.t'], move: 'shake', art: <Bun front={<path d="M42 108C38 100 43 95 50 96M78 108C82 100 77 95 70 96" {...L}/>}>
