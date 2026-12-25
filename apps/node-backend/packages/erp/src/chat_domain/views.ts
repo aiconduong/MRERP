@@ -17,7 +17,6 @@ export const PAGE = 50
 export const MAX_TEXT = 4000
 export const MAX_FILES = 5
 export const MAX_GROUP_MEMBERS = 100
-export const RECALL_MS = 15 * 60_000
 /** ADR-0196: the feelings a message can get (one per person), and how many conversations one forward reaches. */
 export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏']
 export const MAX_FORWARD = 10
@@ -159,7 +158,6 @@ async function messagesOut(rows: MessageRow[], me: string) {
     `SELECT x.message_id, x.emoji, x.employee_id, ${NAME} AS name FROM chat_domain_reaction x JOIN people_domain_employee e ON e.uuid = x.employee_id WHERE x.message_id = ANY($1::bigint[]) ORDER BY x.created_at`, [rows.map(r => r.id)])).rows : []
   const named = rows.length ? (await db().query<{ message_id: string; employee_id: string; code: string; name: string }>(
     `SELECT n.message_id, n.employee_id, e.employee_code AS code, ${NAME} AS name FROM chat_domain_mention n JOIN people_domain_employee e ON e.uuid = n.employee_id WHERE n.message_id = ANY($1::bigint[]) ORDER BY e.employee_code`, [rows.map(r => r.id)])).rows : []
-  const at = now().getTime()
   return rows.map(r => {
     const recalled = r.recalled_at !== null, mine_felt = felt.filter(f => f.message_id === r.id)
     return {
@@ -167,7 +165,7 @@ async function messagesOut(rows: MessageRow[], me: string) {
       system: r.system, sticker: recalled ? '' : r.sticker, forwarded: !recalled && r.forwarded,
       reactions: recalled ? [] : REACTIONS.map(emoji => { const who = mine_felt.filter(f => f.emoji === emoji); return { emoji, count: who.length, mine: who.some(f => f.employee_id === me), names: who.map(f => f.name) } }).filter(x => x.count),
       id: Number(r.id), sender: { code: r.sender_code, name: r.sender_name, nick: r.sender_nick ?? '' }, mine: r.sender_id === me, text: recalled ? '' : r.body, at: drfDateTime(r.created_at), edited: false, recalled,
-      can_recall: !recalled && !r.system && r.sender_id === me && at - new Date(r.created_at).getTime() < RECALL_MS,
+      can_recall: !recalled && !r.system && r.sender_id === me, // any time, like Messenger (user 25/12/2026)
       reply_to: r.reply_to_id && !recalled ? { id: Number(r.reply_to_id), name: r.reply_sender_id === me ? 'Bạn' : r.reply_name ?? '', text: r.reply_recalled ? 'Tin nhắn đã thu hồi' : r.reply_sticker ? 'Nhãn dán' : r.reply_body || 'Tệp đính kèm' } : null,
       files: recalled ? [] : files.filter(f => f.message_id === r.id).map(f => ({
         name: f.original_name, kind: f.content_type.startsWith('image/') ? 'image' as const : 'file' as const, size: Number(f.size),
@@ -353,7 +351,6 @@ async function recall(ctx: Ctx) {
   if (m.system) throw bad('Dòng báo của nhóm không thu hồi được.')
   if (m.sender_id !== me.uuid) throw permissionDenied('Chỉ người gửi thu hồi được tin của mình.')
   if (m.recalled_at === null) {
-    if (now().getTime() - new Date(m.created_at).getTime() >= RECALL_MS) throw bad('Chỉ thu hồi được trong 15 phút sau khi gửi.')
     const keys = await atomic(async () => {
       const t = now()
       await db().query("UPDATE chat_domain_message SET recalled_at = $2, body = '', sticker = '', tag_all = false WHERE id = $1", [m.id, t])
