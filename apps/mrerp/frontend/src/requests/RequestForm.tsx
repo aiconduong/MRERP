@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { api } from '../api'
-import type { ApprovalFormOptions, ApprovalKind, ApprovalRequestDetail, ApprovalSigner } from '../types'
+import type { ApprovalFormOptions, ApprovalKind, ApprovalRepeat, ApprovalRequestDetail, ApprovalSigner } from '../types'
 import { Button, Notice, Select, control, surface } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { FilePicker } from './FilePicker'
@@ -18,6 +18,7 @@ type Props = { options: ApprovalFormOptions; onCancel: () => void; onCreated: (i
 const GROUPS = [['money', 'Chi tiền'], ['other', 'Trình ký, đề xuất']] as const
 const PAID = [['no', 'Chưa chi'], ['yes', 'Tôi đã chi, xin trả lại']] as const
 const VAT = [['yes', 'Có'], ['no', 'Không']] as const
+const REPEAT = [['no', 'Không'], ['month', 'Hằng tháng'], ['year', 'Hằng năm']] as const
 const SIGNERS: Record<ApprovalSigner, string> = { director: 'Sếp duyệt', ceo: 'CEO' }
 const input = cx(control, 'h-12! [.err_&]:border-danger!')
 
@@ -51,6 +52,7 @@ function NewRequestForm({ options, onCancel, onCreated }: Props) {
   const [recipient, setRecipient] = useState(options.me.uuid)
   const [beneficiary, setBeneficiary] = useState(options.teams.some(t => t.uuid === options.team_uuid) ? options.team_uuid! : '')
   const [vat, setVat] = useState<'yes' | 'no' | null>(null)
+  const [repeat, setRepeat] = useState<'no' | ApprovalRepeat>('no')
   const [files, setFiles] = useState<File[]>([])
   const [errors, setErrors] = useState<Errors>({})
   const [busy, setBusy] = useState(false)
@@ -61,6 +63,7 @@ function NewRequestForm({ options, onCancel, onCreated }: Props) {
   const advance = kind === 'advance'
   const purchase = buy && !advance
   const spent = purchase && paid
+  const repeatable = (kind === 'buy_material' || kind === 'buy_other') && !spent
   // The fund a tạm ứng goes to, or the one this creator pays from. undefined: the app or HCNS picks it (ADR-0203).
   const funds = advance ? options.funds ?? [] : options.create_fund_choices?.[kind]
   const fund = funds?.some(f => f.uuid === chosenFund) ? chosenFund : advance && funds?.length === 1 ? funds[0].uuid : ''
@@ -104,6 +107,7 @@ function NewRequestForm({ options, onCancel, onCreated }: Props) {
       form.append('beneficiary', beneficiary)
       form.append('has_vat', String(vat === 'yes'))
     }
+    if (repeatable && repeat !== 'no') form.append('repeat', repeat)
     if (!buy && signer) form.append('signer', signer)
     form.append('due_date', dueDate)
     form.append('content', content.trim())
@@ -159,6 +163,8 @@ function NewRequestForm({ options, onCancel, onCreated }: Props) {
           </div>
           <Field as="div" label="Có hoá đơn VAT không?"><Switch label="Có hoá đơn VAT không?" value={vat} options={VAT} onChange={setVat}/></Field>
         </>}
+        {repeatable && <Field as="div" label="Lặp lại"><Switch label="Lặp lại" value={repeat} options={REPEAT} onChange={setRepeat}/>
+          {repeat !== 'no' && <Notice tone="info">Duyệt một lần. 5 ngày trước hạn mỗi kỳ, app tự tạo đơn ở bước chi.</Notice>}</Field>}
         {funds && <Field label={advance ? 'Quỹ nhận' : 'Chi từ quỹ'}><Select className="h-12! w-full!" value={fund} disabled={!funds.length} onChange={e => setChosenFund(e.target.value)}>
           <option value="">{funds.length ? 'Chọn quỹ' : 'Chưa có quỹ dùng được'}</option>{funds.map(f => <option key={f.uuid} value={f.uuid}>{fundOption(f)}</option>)}</Select></Field>}
         {kind === 'buy_other' && !funds && <p className="text-[13px] text-ink-3">HCNS sẽ chọn quỹ khi kiểm tra.</p>}

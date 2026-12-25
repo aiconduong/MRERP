@@ -17,7 +17,7 @@ import {
   OfficialRequest_current_key, OfficialRequest_current_label, OfficialRequest_get_group_display, OfficialRequest_get_kind_display, OfficialRequest_parent,
   OfficialRequest_refusable_at, OfficialRequest_requester, OfficialRequest_requester_team, OfficialRequest_resource_type, OfficialRequest_returnable_at,
   OfficialRequest_status_text, OfficialRequest_step_label_at, OfficialRequest_step_labels, OfficialRequest_title,
-  is_new_flow, type PurchaseCategory, type RequestDecision as Decision, type RequestFile, RequestFile_is_image,
+  is_new_flow, type PurchaseCategory, REPEAT_PERIODS, type RepeatPeriod, type RequestDecision as Decision, type RequestFile, RequestFile_is_image,
   type RequestQuote, type ResourceType, SIGNERS, type Signer,
 } from './models.js'
 import { readable_for } from './views.js' // circular, used only inside detail()
@@ -228,6 +228,8 @@ export async function detail(item: Req, user: User) {
       by: person(await employee_by_pk(item.mismatch_by_id)),
     } : null,
     mismatch_return_note: item.mismatch_return_note ?? null,
+    repeat: item.recurring_id
+      ? (await db.query<{ period: RepeatPeriod }>('SELECT period FROM approval_domain_recurring WHERE uuid = $1', [item.recurring_id])).rows[0]?.period ?? null : null,
     recipient: person(await employee_by_pk(item.recipient_id)),
     beneficiary_name: item.beneficiary_company ? 'Toàn công ty' : beneficiaryTeam?.name ?? null,
     has_vat: item.has_vat ?? null,
@@ -339,13 +341,14 @@ export const RequestCreateSerializer = {
     put(out, 'signer', choiceField(data, 'signer', errors, SIGNERS, { required: false, allowNull: true, allowBlank: true }))
     put(out, 'recipient', blankUuidField(data, 'recipient', errors, { required: false, allowNull: true }))
     put(out, 'beneficiary', charField(data, 'beneficiary', errors, { required: false, allowNull: true, allowBlank: true, maxLength: 40 }))
+    put(out, 'repeat', choiceField(data, 'repeat', errors, REPEAT_PERIODS, { required: false, allowNull: true, allowBlank: true }))
     put(out, 'has_vat', boolField(data, 'has_vat', errors, { required: false, allowNull: true }))
     raise(errors)
     return out as {
       kind: string; category?: string | null; parent?: string | null; group?: string | null; resource_type?: string; quantity?: number | null
       amount?: number | null; due_date?: string | null; level?: string | null; content?: string; stand_in?: string | null; handlers?: string
       fund_uuid?: string | null; already_paid?: boolean; signer?: Signer | null
-      recipient?: string | null; beneficiary?: string | null; has_vat?: boolean | null
+      recipient?: string | null; beneficiary?: string | null; has_vat?: boolean | null; repeat?: RepeatPeriod | '' | null
     }
   },
 }

@@ -140,3 +140,11 @@ Tài khoản bị khoá, hoặc nhân sự tạm nghỉ hay đã nghỉ, đều 
 - Duyệt thay ([ADR-0209](../decisions/0209-request-stand-in-approver.md)): khi mở, `actors` có thêm người duyệt thay và `can_decide` của họ là `true`; đơn vào `scope=todo` và `todo_count` của họ. Hết điều kiện thì `/decide/` trả 403.
 - Quyết định của người duyệt thay có `via = stand_in`. Không có cột hay file SQL mới.
 - Thông báo `<mã> cần bạn duyệt thay`, khoá `approval-standin:<uuid>:<round>:<step>`; khi chờ xử bill lệch thêm `:v<version>`, vì người chi có thể gửi lại số lệch nhiều lần trong cùng bước. Gửi ngay khi đơn tới bước nếu người duyệt đang nghỉ, còn lại do `approval_domain.emit_reminders` gửi.
+
+## Cập nhật ADR-0210 (25/12/2026)
+
+- Bảng `approval_domain_recurring` (`source_request_id` unique, `period`, `anchor_date`, `next_due`, `stopped_by_id`, `stopped_at`) và cột `recurring_id` ở `approval_domain_officialrequest`, unique `(recurring_id, due_date)` ([erp-request-recurring.sql](../../apps/node-backend/schema/erp-request-recurring.sql)). Yêu cầu gốc cũng có `recurring_id`.
+- `POST /api/v1/approvals/requests/` nhận thêm `repeat` (`month`, `year` hoặc rỗng), chỉ với `buy_material` và `buy_other` chưa chi; chỗ khác gửi lên thì `400 errors.repeat` "Loại này không lặp lại được.". Chi tiết yêu cầu trả thêm `repeat` (`month`, `year` hoặc `null`), kể cả khi khoản đã dừng.
+- `GET /api/v1/approvals/recurring/` trả `{results: [{uuid, title, period, amount, next_due, requester, can_stop}]}`, chỉ khoản đang chạy mà người gọi được xem. `amount` là số thực chi của kỳ gần nhất đã chi xong.
+- `POST /api/v1/approvals/recurring/<uuid>/stop/`: 204. 404 nếu không thấy khoản hoặc khoản đã dừng, 403 nếu thấy mà không được dừng, 409 nếu vừa có người dừng trước.
+- Worker `approval_domain.create_recurring` (5 phút một lần) tạo yêu cầu ở `hr_pay` trước hạn 5 ngày. Các bước trước có quyết định `skip`; `actor` là người tạo.

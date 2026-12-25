@@ -299,6 +299,19 @@ export async function can_decide(user: User, request: OfficialRequest): Promise<
   return (await step_actor_ids(request)).includes(actor.uuid)
 }
 
+/** ADR-0210: the khoản định kỳ this person sees: SQL on their first request `r` and its fund `f`, params from $1. */
+export async function recurring_scope(user: User): Promise<RequestQuery> {
+  const actor = await get_actor_employee(user) as Employee
+  if (user.is_superuser || actor.rank === 'ceo' || (await position_holders('director')).includes(actor.uuid)
+      || (titles_of(actor).includes(ACCOUNTANT) && await is_backoffice(actor))) return { where: 'TRUE', params: [] }
+  return { where: '(r.requester_id = $1 OR f.keeper_id = $1)', params: [actor.uuid] }
+}
+
+/** Who may stop a khoản định kỳ: its creator, whoever pays from its fund now, and Sếp duyệt. */
+export async function can_stop_recurring(source: OfficialRequest, actor_id: string): Promise<boolean> {
+  return source.requester_id === actor_id || (await payer_ids(source)).includes(actor_id) || (await position_holders('director')).includes(actor_id)
+}
+
 /** Lưu trữ: Thủ quỹ, Kế toán thanh toán, Kế toán tổng hợp, Kế toán trưởng, CEO and Admin (superuser). */
 export async function is_finance(user: User, actor: Employee | null = null): Promise<boolean> {
   actor = actor ?? await get_actor_employee(user) as Employee

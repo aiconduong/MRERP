@@ -28,8 +28,8 @@ import {
   ApprovalPosition, BUY_KINDS, FLOWS, type CeoDelegation, MAX_QUOTES, OfficialRequest, OfficialRequest_code, OfficialRequest_current_key, OfficialRequest_current_label,
   OfficialRequest_flow, OfficialRequest_key_at, OfficialRequest_last_step, OfficialRequest_refusable_at, OfficialRequest_requester,
   OfficialRequest_returnable_at, OfficialRequest_status_text, OfficialRequest_step_keys, OfficialRequest_step_label_at,
-  OfficialRequest_title, SIGNER_STEPS, type Signer, type BuyKind, is_buy_kind, is_money_kind, is_new_flow, type PurchaseCategory, RequestDecision, type RequestFile, type RequestQuote,
-  type ResourceType, py_slice, py_strip,
+  OfficialRequest_title, SIGNER_STEPS, type Signer, type BuyKind, is_buy_kind, is_money_kind, is_new_flow, type PurchaseCategory, type Recurring, REPEATABLE_KINDS, type RepeatPeriod, RequestDecision, type RequestFile, type RequestQuote,
+  type ResourceType, next_period, py_slice, py_strip,
 } from './models.js'
 import { working_minutes } from './worktime.js'
 
@@ -115,7 +115,7 @@ const REQUEST_COLUMNS = [
   'round', 'rejected_step', 'sent_at', 'step_started_at', 'rejected_at', 'paused_minutes', 'closed_at', 'version', 'requester_id',
   'requester_team_id', 'resource_type_id', 'parent_id', 'voucher_no', 'category_id', 'chosen_quote_id', 'paid_amount', 'fund_id',
   'already_paid', 'signer', 'advance_for_id', 'recipient_id', 'beneficiary_team_id', 'beneficiary_company', 'has_vat',
-  'mismatch_pending', 'mismatch_reason', 'mismatch_by_id', 'mismatch_return_note',
+  'mismatch_pending', 'mismatch_reason', 'mismatch_by_id', 'mismatch_return_note', 'recurring_id',
 ] as const
 
 async function insert_request(r: Req): Promise<void> {
@@ -151,7 +151,7 @@ export function new_request(fields: Partial<Req> & Pick<Req, 'kind' | 'requester
     rejected_at: null, paused_minutes: 0, closed_at: null, version: 1, requester_team_id: null, resource_type_id: null, parent_id: null,
     voucher_no: '', category_id: null, chosen_quote_id: null, paid_amount: null, fund_id: null,
     already_paid: false, signer: null, advance_for_id: null, recipient_id: null, beneficiary_team_id: null, beneficiary_company: false, has_vat: null,
-    mismatch_pending: false, mismatch_reason: null, mismatch_by_id: null, mismatch_return_note: null,
+    mismatch_pending: false, mismatch_reason: null, mismatch_by_id: null, mismatch_return_note: null, recurring_id: null,
     _adding: true, ...fields,
   } as Req
 }
@@ -350,7 +350,7 @@ export async function has_open_advance(request: Pick<Req, 'uuid'>): Promise<bool
  * The purchase reached hr_pay (saved, its row locked): when its fund is short, a tạm ứng in the keeper's name goes straight to
  * Sếp duyệt. Never through _enter: a Sếp duyệt who keeps the fund would skip their own step and approve it unseen.
  */
-export async function auto_advance(waiting: Req, user: User, on_commit: (cb: () => unknown) => void): Promise<Req | null> {
+export async function auto_advance(waiting: Req, user: User | null, on_commit: (cb: () => unknown) => void): Promise<Req | null> {
   if (!is_waiting_to_pay(waiting) || await has_open_advance(waiting)) return null
   const fund = await short_fund(waiting)
   if (!fund) return null
@@ -654,7 +654,7 @@ export interface CreateData {
   kind: string; category?: string | null; parent?: string | null; group?: string | null; resource_type?: string; quantity?: number | null
   amount?: number | null; due_date?: string | null; level?: string | null; content?: string; stand_in?: string | null; handlers?: unknown
   fund_uuid?: string | null; already_paid?: boolean; signer?: Signer | null
-  recipient?: string | null; beneficiary?: string | null; has_vat?: boolean | null
+  recipient?: string | null; beneficiary?: string | null; has_vat?: boolean | null; repeat?: RepeatPeriod | '' | null
 }
 
 /** CreateData.beneficiary when the purchase is for the whole company, not one Team. */
@@ -718,6 +718,7 @@ export async function _validate_fields(data: CreateData, actor?: Employee): Prom
   } else if (data.fund_uuid) {
     errors.fund_uuid = 'Loại yêu cầu này không chọn quỹ khi tạo.'
   }
+  if (data.repeat && (!REPEATABLE_KINDS.includes(kind) || data.already_paid)) errors.repeat = 'Loại này không lặp lại được.'
   if (data.already_paid && !is_buy_kind(kind)) errors.already_paid = 'Loại yêu cầu này không có lựa chọn đã chi.'
   if (OfficialRequest_flow({ kind }) === 'internal') {
     if (!data.signer) errors.signer = 'Chọn người duyệt.'
@@ -814,6 +815,7 @@ export async function create_request(o: { user: User; data: CreateData; uploads:
         const problems = (await missing_steps(request)).map(m => m.text)
         if (problems.length) throw validationError({ route: problems })
         await insert_request(request)
+        if (data.repeat) request.recurring_id = await _insert_recurring(request, data.repeat) // saved below
         for (const [key, ids] of Object.entries(chosen)) {
           for (const pk of ids) {
             await db.query('INSERT INTO approval_domain_requeststandin (key, created_at, employee_id, request_id) VALUES ($1, $2, $3, $4)',
@@ -832,7 +834,7 @@ export async function create_request(o: { user: User; data: CreateData; uploads:
             parent: parent ? OfficialRequest_code(parent) : null, amount: request.amount, files: uploads.length, stand_ins,
             already_paid, signer: request.signer, fund_uuid: request.fund_id,
             recipient_uuid: request.recipient_id, beneficiary_team_uuid: request.beneficiary_team_id,
-            beneficiary_company: request.beneficiary_company, has_vat: request.has_vat,
+            beneficiary_company: request.beneficiary_company, has_vat: request.has_vat, repeat: data.repeat || null,
           },
         })
         callbacks.push(() => _after_create(request, done))
@@ -1285,6 +1287,148 @@ async function _cancel(locked: Req, user: User, actor: Employee, changes: Record
     actor: user, action: 'approval.request.cancelled', target: locked, target_type: 'OfficialRequest',
     changes: { step: locked.current_step, round: locked.round, ...changes },
   })
+}
+
+// ---------------------------------------------------------------- khoản định kỳ (ADR-0210)
+export const RECURRING_DAYS_BEFORE = 5
+const RECURRING_APPROVED = 'Khoản định kỳ đã duyệt.'
+const RECURRING_FROM = `FROM approval_domain_recurring c JOIN approval_domain_officialrequest r ON r.uuid = c.source_request_id
+  LEFT JOIN rewards_domain_fund f ON f.uuid = r.fund_id WHERE c.stopped_at IS NULL AND r.status = 'approved'`
+
+async function _insert_recurring(source: Req, period: RepeatPeriod): Promise<string> {
+  const uuid = randomUUID(), anchor = String(source.due_date).slice(0, 10)
+  await currentDb().query(
+    `INSERT INTO approval_domain_recurring (created_at, updated_at, uuid, source_request_id, period, anchor_date, next_due)
+     VALUES ($1, $1, $2, $3, $4, $5, $6)`, [nowIso(), uuid, source.uuid, period, anchor, next_period(anchor, anchor, period)])
+  return uuid
+}
+
+/** What was really paid for the newest period paid so far; the first request is always one of them. */
+async function _last_paid(recurring_uuid: string): Promise<number> {
+  return Number((await currentDb().query<{ paid_amount: string | number }>(
+    `SELECT paid_amount FROM approval_domain_officialrequest WHERE recurring_id = $1 AND status = 'approved'
+      ORDER BY due_date DESC LIMIT 1`, [recurring_uuid])).rows[0].paid_amount)
+}
+
+export interface RecurringRow { uuid: string; title: string; period: RepeatPeriod; amount: number; next_due: string; requester: Employee; can_stop: boolean }
+/** Those already running that this person sees, the nearest first. */
+export async function recurring_list(user: User): Promise<RecurringRow[]> {
+  const actor = await get_actor_employee(user) as Employee
+  const scope = await access.recurring_scope(user)
+  const items = (await currentDb().query<Recurring>(`SELECT c.* ${RECURRING_FROM} AND ${scope.where} ORDER BY c.next_due, c.created_at`, scope.params)).rows
+  const out: RecurringRow[] = []
+  for (const item of items) {
+    const source = (await get_request(item.source_request_id))!
+    out.push({
+      uuid: item.uuid, title: await OfficialRequest_title(source), period: item.period, amount: await _last_paid(item.uuid), next_due: String(item.next_due).slice(0, 10),
+      requester: await OfficialRequest_requester(source), can_stop: await access.can_stop_recurring(source, actor.uuid),
+    })
+  }
+  return out
+}
+
+const lock_recurring = async (uuid: string) => (await currentDb().query<Recurring>('SELECT * FROM approval_domain_recurring WHERE uuid = $1 FOR UPDATE', [uuid])).rows[0]
+
+async function _stop(item: Recurring, source: Req, by: Employee | null, user: User | null): Promise<void> {
+  await currentDb().query('UPDATE approval_domain_recurring SET stopped_at = $2, updated_at = $2, stopped_by_id = $3 WHERE uuid = $1', [item.uuid, nowIso(), by?.uuid ?? null])
+  await audit({
+    actor: user, action: 'approval.recurring.stopped', target: source, target_type: 'OfficialRequest',
+    changes: { recurring_uuid: item.uuid, code: OfficialRequest_code(source), period: item.period, next_due: String(item.next_due).slice(0, 10), reason: by ? 'by_hand' : 'requester_left' },
+  })
+}
+
+/** No more periods are made; the requests already made stay as they are. There is no way back. */
+export async function stop_recurring(o: { user: User; uuid: string }): Promise<void> {
+  const actor = await get_actor_employee(o.user) as Employee
+  await atomic(async () => {
+    const scope = await access.recurring_scope(o.user)
+    const seen = await currentDb().query(`SELECT 1 ${RECURRING_FROM} AND ${scope.where} AND c.uuid = $${scope.params.length + 1}`, [...scope.params, o.uuid])
+    if (!seen.rows.length) throw notFound('Không tìm thấy khoản định kỳ đang chạy.')
+    const item = await lock_recurring(o.uuid)
+    if (!item || item.stopped_at) throw Conflict('Khoản này đã dừng.')
+    const source = (await get_request(item.source_request_id))!
+    if (!(await access.can_stop_recurring(source, actor.uuid))) throw permissionDenied('Chỉ người tạo, người chi hoặc Sếp duyệt được dừng khoản này.')
+    await _stop(item, source, actor, o.user)
+  })
+}
+
+const days_before = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10)
+
+/** Makes the request of the next period when it is time. Whether one was made: there may be another one due already. */
+async function _make_period(recurring_uuid: string, today: string): Promise<boolean> {
+  return with_on_commit(async on_commit => {
+    const db = currentDb()
+    const item = await lock_recurring(recurring_uuid)
+    if (!item || item.stopped_at) return false
+    const due = String(item.next_due).slice(0, 10)
+    if (days_before(due, RECURRING_DAYS_BEFORE) > today) return false
+    const source = (await get_request(item.source_request_id))!
+    const requester = await OfficialRequest_requester(source)
+    if (!access.ACTIVE.has(requester.employment_status)) {
+      await _stop(item, source, null, null)
+      on_commit(async () => _notify(await access.position_holders('director'), {
+        title: `Đã dừng khoản định kỳ ${OfficialRequest_code(source)}`, body: `${await OfficialRequest_title(source)} · ${requester.display_name} không còn làm việc.`,
+        request: source, key: `approval-recurring-stopped:${item.uuid}`,
+      }))
+      return false
+    }
+    const user = requester.identity_user_id ? { id: requester.identity_user_id } as User : null
+    if (source.fund_id) await lock_fund(source.fund_id) // before the number, as in create_request
+    const usable = (await fund_rows({ keeper: true })).some(f => f.uuid === source.fund_id)
+    const top = (await db.query<{ top: number | null }>('SELECT MAX(number) AS top FROM approval_domain_officialrequest')).rows[0].top
+    const stamp = nowIso(), last = OfficialRequest_last_step(source)
+    const made = new_request({
+      number: (top || 0) + 1, kind: source.kind, requester_id: requester.uuid, requester, requester_team_id: source.requester_team_id, content: source.content,
+      amount: await _last_paid(item.uuid), due_date: due, fund_id: source.fund_id, recipient_id: source.recipient_id, beneficiary_team_id: source.beneficiary_team_id,
+      beneficiary_company: source.beneficiary_company, has_vat: source.has_vat, recurring_id: item.uuid,
+      sent_at: stamp, step_started_at: stamp, current_step: last, furthest_step: last, // hr_pay is the last step of every purchase
+    })
+    await insert_request(made)
+    for (let step = 0; step < last; step++) await _log(made, { step, action: 'skip', actor: requester, user, note: RECURRING_APPROVED })
+    await db.query('UPDATE approval_domain_recurring SET next_due = $2, updated_at = $3 WHERE uuid = $1',
+      [item.uuid, next_period(String(item.anchor_date).slice(0, 10), due, item.period), stamp])
+    await audit({
+      actor: user, action: 'approval.request.created', target: made, target_type: 'OfficialRequest',
+      changes: { code: OfficialRequest_code(made), kind: made.kind, amount: made.amount, fund_uuid: made.fund_id, recurring_uuid: item.uuid, due_date: due },
+    })
+    on_commit(async () => {
+      const code = OfficialRequest_code(made), title = await OfficialRequest_title(made)
+      await _notify_step(made, { title: `${code} chờ bạn: ${OfficialRequest_current_label(made)}`, body: title, key: `approval-step:${made.uuid}:1:${last}` })
+      if (!(await access.step_holder_ids(made)).includes(requester.uuid)) {
+        await _notify([requester.uuid], { title: `${code} tạo cho kỳ ${dmy(due)}`, body: title, request: made, key: `approval-recurring:${made.uuid}` })
+      }
+      if (!usable) {
+        await _notify(await access.position_holders('director'), {
+          title: `${code}: quỹ không dùng được`, body: `${title} · khoản định kỳ đang chờ chi.`, request: made, key: `approval-recurring-fund:${made.uuid}`,
+        })
+      }
+    })
+    await auto_advance(made, user, on_commit)
+    return true
+  })
+}
+
+/** Every period due within 5 days, also those missed while the worker was down. One khoản that fails does not hold the others. */
+export async function make_recurring_requests(at: Date = now()): Promise<{ created: number; failed: number }> {
+  const today = localDate(at)
+  const ids = (await currentDb().query<{ uuid: string }>(
+    `SELECT c.uuid ${RECURRING_FROM} AND c.next_due - ${RECURRING_DAYS_BEFORE} <= $1::date ORDER BY c.next_due, c.created_at`, [today])).rows.map(r => r.uuid)
+  let created = 0, failed = 0
+  for (const uuid of ids) {
+    for (let attempt = 0; ;) {
+      try {
+        if (!(await _make_period(uuid, today))) break
+        created += 1
+        attempt = 0
+      } catch (e) {
+        if (isIntegrityError(e) && ++attempt < 3) continue // the number was taken meanwhile
+        failed += 1
+        console.error(JSON.stringify({ logger: 'mrerp.approvals', level: 'ERROR', message: 'Recurring request failed', recurring_uuid: uuid, error: String((e as Error)?.message ?? e) }))
+        break
+      }
+    }
+  }
+  return { created, failed }
 }
 
 /** User-confirmed 20/11/2026: the Admin (superuser) deletes a request for good: the request, its decisions,

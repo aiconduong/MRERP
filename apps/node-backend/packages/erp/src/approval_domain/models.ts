@@ -181,6 +181,8 @@ export interface OfficialRequest {
   mismatch_by_id: string | null
   /** Why Sếp duyệt sent the last differing amount back; until the payer sends again, pays, or returns the request to its creator. */
   mismatch_return_note: string | null
+  /** ADR-0210: the khoản định kỳ this request started, or was made for. */
+  recurring_id: string | null
   // Optional preloaded relations (select_related / cached attributes).
   requester?: Employee
   requester_team?: { uuid: string; name: string } | null
@@ -193,6 +195,29 @@ export interface OfficialRequest {
   _adding?: boolean
   /** Annotated file count (views: n_files). */
   n_files?: number
+}
+
+/** ADR-0210: a purchase approved once, then made again every period (approval_domain_recurring). */
+export const REPEAT_PERIODS = ['month', 'year'] as const
+export type RepeatPeriod = (typeof REPEAT_PERIODS)[number]
+export const REPEATABLE_KINDS = ['buy_material', 'buy_other']
+export interface Recurring {
+  uuid: string
+  source_request_id: string
+  period: RepeatPeriod
+  /** The due date of the first request; its day of the month is kept where the month has it. */
+  anchor_date: string
+  next_due: string
+  stopped_by_id: string | null
+  stopped_at: string | null
+}
+
+/** The first due date after `due`: whole periods from the anchor, so 31/01 -> 28/02 -> 31/03. */
+export function next_period(anchor: string, due: string, period: RepeatPeriod): string {
+  const months = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1
+  const month = months(due) + (period === 'year' ? 12 : 1), year = Math.floor(month / 12), of_year = month % 12
+  const day = Math.min(Number(anchor.slice(8, 10)), new Date(Date.UTC(year, of_year + 1, 0)).getUTCDate())
+  return `${year}-${String(of_year + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
 /** Values of OfficialRequest.signer -> the step of the internal flow each one decides. */

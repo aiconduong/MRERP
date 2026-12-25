@@ -4,10 +4,11 @@
 import { currentDb, localDate, now as tz_now } from '@mrerp/core'
 import * as access from './access.js'
 import { type OfficialRequest, OfficialRequest_code, OfficialRequest_current_key, OfficialRequest_current_label, OfficialRequest_title } from './models.js'
-import { _notify, notify_substitutes } from './services.js'
+import { _notify, make_recurring_requests, notify_substitutes } from './services.js'
 import { LIMIT_MINUTES, REMIND_EVERY_MINUTES, working_minutes } from './worktime.js'
 
 export const EMIT_REMINDERS = 'approval_domain.emit_reminders'
+export const CREATE_RECURRING = 'approval_domain.create_recurring'
 
 export async function emit_reminders_now(now: Date | null = null): Promise<number> {
   const at = now ?? tz_now()
@@ -53,5 +54,10 @@ export async function emit_reminders(): Promise<number> {
   return emit_reminders_now()
 }
 
+/** ADR-0210: the requests of khoản định kỳ, 5 days before each is due. */
+export async function create_recurring(): Promise<{ created: number; failed: number }> {
+  return make_recurring_requests()
+}
+
 /** Task name -> function, for the worker registry. */
-export const tasks: Record<string, (...args: any[]) => Promise<unknown>> = { [EMIT_REMINDERS]: emit_reminders }
+export const tasks: Record<string, (...args: any[]) => Promise<unknown>> = { [EMIT_REMINDERS]: emit_reminders, [CREATE_RECURRING]: create_recurring }

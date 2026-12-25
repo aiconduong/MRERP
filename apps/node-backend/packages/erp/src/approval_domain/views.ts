@@ -225,6 +225,20 @@ export const OfficialRequestRemove = defineView({
   },
 })
 
+/** ADR-0210: khoản định kỳ already running. */
+export const RecurringListView = defineView({
+  async get(ctx) {
+    return { results: (await services.recurring_list(user_of(ctx))).map(r => ({ ...r, requester: person(r.requester) })) }
+  },
+})
+
+export const RecurringStopView = defineView({
+  async post(ctx) {
+    await services.stop_recurring({ user: user_of(ctx), uuid: ctx.params.recurring_uuid })
+    return noContent()
+  },
+})
+
 /** DefaultRouter API root of this urlconf. */
 export const ApprovalsRoot = defineView({
   get(ctx) {

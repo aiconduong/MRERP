@@ -292,3 +292,4 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0207 — Yêu cầu mua có người nhận, Team thụ hưởng và VAT](0207-request-recipient-beneficiary-vat.md) — Accepted 25/12/2026 (bắt buộc ở 4 loại mua; chỉ nhập VND; không đổi đường duyệt, hạn mức, quỹ).
 - [ADR-0208 — Bill lệch chờ Sếp duyệt, chặn dùng lại ảnh bill](0208-bill-mismatch-and-duplicate.md) — Accepted 25/12/2026 (thay một phần ADR-0205: luật số thực chi không vượt số duyệt).
 - [ADR-0209 — Duyệt thay khi người duyệt nghỉ hoặc đơn chờ quá 24 giờ](0209-request-stand-in-approver.md) — Accepted 25/12/2026 (Sếp duyệt thay Leader, CEO thay Sếp duyệt; không áp cho tạm ứng).
+- [ADR-0210 — Khoản chi định kỳ](0210-recurring-expenses.md) — Accepted 25/12/2026 (Nguyên liệu và Khoản khác; duyệt một lần, mỗi kỳ tự tạo yêu cầu ở bước chi).

@@ -118,6 +118,8 @@ function baseBeatSchedule(): Record<string, BeatEntry> {
     'documents-retention-daily': { task: 'documents_domain.purge_expired_documents', schedule: 86400.0 },
     // ADR-0093: 2-working-hour reminders; deduplicated, so a 5-minute beat is safe.
     'approval-reminders': { task: 'approval_domain.emit_reminders', schedule: 300.0 },
+    // ADR-0210: one request per period (unique), so the same beat is safe.
+    'approval-recurring': { task: 'approval_domain.create_recurring', schedule: 300.0 },
     'attendance-source-retention-daily': { task: 'leave_domain.purge_expired_sources', schedule: 86400.0 },
   }
 }

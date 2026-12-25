@@ -178,7 +178,7 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen, onPay }: {
       <div className="relative grid gap-2">
         <div className="flex flex-wrap items-center gap-2"><small className="text-xs text-ink-3"><span className="font-mono">{item.code}</span> · {typeLine(item)}</small></div>
         <h2 className="text-lg leading-snug font-semibold text-ink [overflow-wrap:anywhere]">{item.title}</h2>
-        <div className="flex flex-wrap items-center gap-2"><StatusBadge status={item.status}>{item.status === 'in_review' ? item.step_label : item.status_label}</StatusBadge>{item.already_paid && <Badge tone="probation" dot={false}>Đã chi trước</Badge>}{item.round > 1 && <span className="text-xs text-ink-3">Lần trình {item.round}</span>}</div>
+        <div className="flex flex-wrap items-center gap-2"><StatusBadge status={item.status}>{item.status === 'in_review' ? item.step_label : item.status_label}</StatusBadge>{item.already_paid && <Badge tone="probation" dot={false}>Đã chi trước</Badge>}{item.repeat && <Badge tone="neutral" dot={false}>{item.repeat === 'year' ? 'Lặp hằng năm' : 'Lặp hằng tháng'}</Badge>}{item.round > 1 && <span className="text-xs text-ink-3">Lần trình {item.round}</span>}</div>
         {item.amount != null && <p className="mt-1 text-[26px] leading-none font-semibold tracking-tight text-ink tabular-nums">{money(item.amount)}</p>}
         {item.paid_amount != null && !pending && <p className="text-sm font-medium text-ink-2 tabular-nums">Số thực chi: <strong className="font-semibold text-ink">{money(item.paid_amount)}</strong></p>}
         {item.mismatch && !pending && <p className="text-sm text-ink-2 tabular-nums [overflow-wrap:anywhere]">Lệch {money(Math.abs(item.mismatch.difference))}: {item.mismatch.reason}</p>}

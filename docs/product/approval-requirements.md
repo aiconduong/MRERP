@@ -176,3 +176,10 @@ Hạn 8 giờ làm việc, nhắc mỗi 2 giờ và thông báo ở mục 5 áp 
 - Mọi người duyệt của một bước đều nghỉ cả ngày hôm nay (đơn nghỉ đã duyệt), hoặc đơn đã chờ ở bước đó quá 24 giờ (giờ đồng hồ, tính cả ngày nghỉ và cuối tuần), thì có người duyệt thay: Sếp duyệt thay Leader, CEO thay Sếp duyệt, kể cả khi xử bill lệch.
 - Người duyệt gốc vẫn quyết được, ai quyết trước thì xong. Người tạo không duyệt thay đơn của mình, người đã chi không duyệt thay bill lệch của mình.
 - Không áp cho Đề nghị tạm ứng và các bước khác.
+
+## Cập nhật ADR-0210 (25/12/2026): Khoản chi định kỳ
+
+- Nguyên liệu và Khoản khác chưa chi chọn được lặp lại hằng tháng hoặc hằng năm. Khoản chạy từ khi yêu cầu gốc đã chi xong.
+- 5 ngày trước hạn mỗi kỳ, app tạo yêu cầu của kỳ thẳng ở bước chi và báo người chi, người tạo. Số tiền theo số thực chi của kỳ gần nhất; giá khác thì theo luật bill lệch.
+- Người tạo, người đang giữ quỹ hoặc Sếp duyệt dừng được; dừng rồi không mở lại và không đụng yêu cầu đã tạo. Huỷ hoặc từ chối yêu cầu của một kỳ không dừng khoản.
+- Người tạo nghỉ việc thì khoản tự dừng, báo Sếp duyệt. Quỹ không dùng được thì vẫn tạo yêu cầu, báo Sếp duyệt.

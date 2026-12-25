@@ -658,7 +658,11 @@ export type ApprovalRequestDetail = ApprovalRequest & {
   recipient?: ApprovalPerson | null; beneficiary_name?: string | null; has_vat?: boolean | null
   /** ADR-0208: the paid amount differs from the approved one. `difference` is paid minus approved. */
   mismatch?: { pending: boolean; reason: string; difference: number; by: ApprovalPerson | null } | null; mismatch_return_note?: string | null
+  /** ADR-0210: this request belongs to a khoản định kỳ. */
+  repeat?: ApprovalRepeat | null
 }
+export type ApprovalRepeat = 'month' | 'year'
+export type ApprovalRecurring = { uuid: string; title: string; period: ApprovalRepeat; amount: number; next_due: string; requester: ApprovalPerson; can_stop: boolean }
 export type ApprovalCategory = { uuid: string; name: string; buyer: ApprovalPerson | null; is_active: boolean }
 export type ApprovalLinked = { uuid: string; code: string; title: string; amount: number | null; status: ApprovalStatus; status_label: string }
 export type ApprovalQuote = { uuid: string; vendor: string; description: string; price: number; file: ApprovalFile | null; chosen: boolean }

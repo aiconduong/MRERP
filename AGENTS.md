@@ -287,3 +287,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 25/12/2026:** [ADR-0208](docs/decisions/0208-bill-mismatch-and-duplicate.md): số thực chi khác số duyệt (cao hoặc thấp hơn) thì người chi ghi lý do và chờ Sếp duyệt đồng ý hoặc trả lại người chi, đồng ý mới trừ quỹ; một tệp bill đã dùng ở yêu cầu khác thì bị chặn.
 
 **Cập nhật được duyệt 25/12/2026:** [ADR-0209](docs/decisions/0209-request-stand-in-approver.md): người duyệt nghỉ cả ngày hoặc đơn chờ quá 24 giờ (tính cả ngày nghỉ, cuối tuần) thì Sếp duyệt duyệt thay bước Leader, CEO duyệt thay Sếp duyệt (kể cả bill lệch); không áp cho Đề nghị tạm ứng.
+
+**Cập nhật được duyệt 25/12/2026:** [ADR-0210](docs/decisions/0210-recurring-expenses.md): Nguyên liệu và Khoản khác chưa chi chọn được Lặp lại hằng tháng / hằng năm; duyệt một lần, 5 ngày trước hạn mỗi kỳ app tạo yêu cầu thẳng ở bước chi theo số đã chi kỳ gần nhất; người tạo, người chi hoặc Sếp duyệt dừng được.
