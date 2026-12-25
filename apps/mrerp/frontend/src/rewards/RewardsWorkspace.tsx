@@ -31,7 +31,7 @@ export function RewardsWorkspace({session}:{session:Session;reviewTarget?:number
   const me=session.employee_uuid??''
   const [panel,setPanel]=useState('')
   const [tab,setTab]=useState('gifts'),[gifts,setGifts]=useState<Gift[]>([]),[rows,setRows]=useState<Redemption[]>([]),[wallet,setWallet]=useState<Wallet>(emptyWallet)
-  const [people,setPeople]=useState<Person[]>([]),[settings,setSettings]=useState<StarSettings>({monthly_give:50,max_per_gift:5,vnd_per_star:1000,opening_stars:100}),[wallets,setWallets]=useState<WalletRow[]>([])
+  const [people,setPeople]=useState<Person[]>([]),[settings,setSettings]=useState<StarSettings>({monthly_give:50,vnd_per_star:1000,opening_stars:100}),[wallets,setWallets]=useState<WalletRow[]>([])
   const [error,setError]=useState(''),[success,setSuccess]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(rewards)
   const [form,setForm]=useState(blank),[edit,setEdit]=useState('')
   const giftTitleInput=useRef<HTMLInputElement>(null)
@@ -62,7 +62,7 @@ export function RewardsWorkspace({session}:{session:Session;reviewTarget?:number
     </div>
     {rewards&&<div className="grid grid-cols-4 gap-4 max-xl:grid-cols-2 max-sm:gap-2.5">
       <StatCard icon="star" label="Ví sao" srLabel="sao trong ví" tone="warning" loading={loading} value={one.balance.toLocaleString('vi-VN')} hint={`≈ ${vnd(one.vnd)} · tặng và đổi quà`}/>
-      <StatCard icon="sparkle" label="Cộng tháng sau" srLabel="sao được cộng tháng sau" tone="primary" loading={loading} value={`+${one.monthly.toLocaleString('vi-VN')}`} hint={`${one.next_on?`Ngày ${dayMonth(one.next_on)}`:'Đầu tháng'} · tối đa ${wallet.max_per_gift} sao mỗi lần tặng`} onClick={()=>setPanel('give')}/>
+      <StatCard icon="sparkle" label="Cộng tháng sau" srLabel="sao được cộng tháng sau" tone="primary" loading={loading} value={`+${one.monthly.toLocaleString('vi-VN')}`} hint={`${one.next_on?`Ngày ${dayMonth(one.next_on)}`:'Đầu tháng'}`} onClick={()=>setPanel('give')}/>
       <StatCard icon="lock" label="Đang giữ đổi quà" srLabel="sao đang giữ" tone="info" loading={loading} value={one.held.toLocaleString('vi-VN')} hint="Hoàn lại nếu đơn bị hủy"/>
       {wallet.sees_payments
         ?<StatCard icon="receipt" label="Chờ chuyển tiền" srLabel="bill chờ chuyển tiền" tone={toPay?'danger':'neutral'} loading={loading} value={toPay} hint="Bill nhân sự đã gửi" onClick={()=>setPanel('payments')}/>

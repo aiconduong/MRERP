@@ -1,6 +1,6 @@
 // ADR-0159: one star wallet (opening stars, monthly stars, giving moves stars), settings, and the ADR-0151 bill → paid flow.
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { makePassword } from '@mrerp/core'
@@ -78,19 +78,43 @@ describe('Star wallet (ADR-0159)', () => {
     expect((await t.client.get(`${R}/wallet/`)).json.wallet).toMatchObject({ balance: 95, given_this_month: 5 })
     expect(await balance('staff')).toBe(95)
     const note = await t.db.query("SELECT title FROM dashboard_domain_notification WHERE recipient_id = $1 AND kind = 'reward'", [emp.other.uuid])
-    expect(note.rows.length).toBe(1)
+    expect(note.rows).toEqual([{ title: 'Bạn được tặng 5 sao' }])
     await login('other.demo')
     const w1 = (await t.client.get(`${R}/wallet/`)).json
     expect(w1.wallet).toMatchObject({ balance: 105, held: 0, vnd: 105000 })
-    expect(w1.received[0]).toMatchObject({ amount: 5, sender_name: expect.any(String) })
+    // User 25/12/2026: who gave the stars never reaches the person who received them, on any endpoint.
+    expect(w1.received[0]).toMatchObject({ amount: 5, message: 'Cảm ơn' })
+    expect(w1.received[0]).not.toHaveProperty('sender')
+    expect(w1.received[0]).not.toHaveProperty('sender_name')
+    const giver = (await t.db.query('SELECT display_name FROM people_domain_employee WHERE uuid = $1', [emp.staff.uuid])).rows[0].display_name
+    for (const [path, rows] of [['stars/me/', 'ledger'], ['stars/history/', 'results']]) {
+      const answer = await t.client.get(`${R}/${path}`)
+      expect(answer.status, path).toBe(200)
+      expect(answer.json[rows].find((x: any) => x.entry_type === 'gift'), path).toMatchObject({ amount: 5, reason: 'Cảm ơn', actor_name: null })
+      expect(answer.text, path).not.toContain(giver)
+    }
+    // The gift waits until its notification is read; the list never says who gave it.
+    const waiting = await t.client.get(`${R}/waiting-gifts/`)
+    expect(waiting.json).toEqual([{ uuid: expect.any(String), amount: 5, message: 'Cảm ơn' }])
+    await login('staff.demo')
+    expect((await t.client.get(`${R}/waiting-gifts/`)).json).toEqual([])
+    await login('other.demo')
+    await t.db.query('UPDATE dashboard_domain_notification SET read_at = clock_timestamp() WHERE uuid = $1', [waiting.json[0].uuid])
+    expect((await t.client.get(`${R}/waiting-gifts/`)).json).toEqual([])
+    // Notifications sent before the change lose the name too.
+    await t.db.query("UPDATE dashboard_domain_notification SET title = 'Ai Đó tặng bạn 5 sao' WHERE target_type = 'star_gift'")
+    await t.db.query(readFileSync(new URL('../../../../schema/erp-star-gift-hide-giver.sql', import.meta.url), 'utf8'))
+    expect((await t.db.query("SELECT title FROM dashboard_domain_notification WHERE target_type = 'star_gift'")).rows).toEqual([{ title: 'Bạn được tặng 5 sao' }])
     // Ngôi sao tháng counts stars received this month, never the opening or monthly stars.
     expect((await t.client.get(`${R}/leaderboard/?period=month`)).json).toEqual([expect.objectContaining({ employee_uuid: emp.other.uuid, stars: 5 })])
   })
 
-  it('refuses self, over the per-gift cap, over my balance and people who left', async () => {
+  it('any number up to my balance; refuses self, over my balance and people who left', async () => {
     await login('staff.demo')
     expect((await t.client.post(`${R}/give/`, { recipient_uuid: emp.staff.uuid, amount: 1, request_key: randomUUID() })).status).toBe(400)
-    expect((await give('other', 6)).json.errors).toEqual({ amount: ['Mỗi lần tặng tối đa 5 sao.'] })
+    expect((await give('other', 60)).status).toBe(201) // user 25/12/2026: no more 5-star cap
+    expect((await give('other', 41)).json.errors).toEqual({ amount: ['Ví của bạn còn 40 sao.'] })
+    expect((await give('other', 1.5)).status).toBe(400)
     expect((await give('other', 0)).status).toBe(400)
     await t.db.query('UPDATE rewards_domain_starsettings SET opening_stars = 8 WHERE id = 1')
     await login('leader.demo')
@@ -188,11 +212,12 @@ describe('Star wallet (ADR-0159)', () => {
     expect(r.json).toEqual({ monthly_give: 30, max_per_gift: 3, vnd_per_star: 2000, opening_stars: 100 })
     expect((await t.client.put(`${R}/star-settings/`, { monthly_give: 30, max_per_gift: 3, vnd_per_star: 2000, opening_stars: -1 })).status).toBe(400)
     expect((await t.client.put(`${R}/star-settings/`, { monthly_give: 30, max_per_gift: 0, vnd_per_star: 2000 })).status).toBe(400)
+    expect((await t.client.put(`${R}/star-settings/`, { monthly_give: 30, vnd_per_star: 2000 })).json).toEqual({ monthly_give: 30, max_per_gift: 3, vnd_per_star: 2000, opening_stars: 100 })
     const wallets = (await t.client.get(`${R}/wallets/`)).json
     expect(wallets.find((w: any) => w.uuid === emp.staff.uuid)).toMatchObject({ balance: 100, given: 0 })
     await login('staff.demo')
     expect((await t.client.get(`${R}/star-settings/`)).json).toEqual({ monthly_give: 30, max_per_gift: 3, vnd_per_star: 2000, opening_stars: 100 })
-    expect((await give('other', 4)).status).toBe(400)
+    expect((await give('other', 4)).status).toBe(201) // the old cap (3) no longer stops a gift
   })
 
   it('give audience lists everyone working except me', async () => {

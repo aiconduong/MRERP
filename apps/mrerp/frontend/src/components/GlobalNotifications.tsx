@@ -38,13 +38,15 @@ function when(value: string) {
   return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
 }
 
-export function GlobalNotifications({ refreshKey, onNavigate }: { refreshKey: string; onNavigate: (target: Destination, uuid?: string) => void }) {
+export function GlobalNotifications({ refreshKey, onGifts, onNavigate }: { refreshKey: string; onGifts?: (unread: string) => void; onNavigate: (target: Destination, uuid?: string) => void }) {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [notifications, setNotifications] = useState<DashboardNotification[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const giftKey = notifications.filter((item) => item.target_type === 'star_gift' && !item.is_read).map((item) => item.uuid).join()
+  useEffect(() => { onGifts?.(giftKey) }, [giftKey, onGifts])
 
   async function load() {
     try {

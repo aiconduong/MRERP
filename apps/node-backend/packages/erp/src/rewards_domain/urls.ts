@@ -13,7 +13,7 @@ import {
 import {
   LeaderboardView, MyStarBalanceView, MyStarHistoryView, RecognitionViewSet, RewardAudienceView, RewardsRootView, StarGrantView,
 } from './views.js'
-import { GiveAudienceView, GiveStarsView, StarSettingsView, WalletView, WalletsAdminView } from './wallets.js'
+import { GiveAudienceView, WaitingGiftsView, GiveStarsView, StarSettingsView, WalletView, WalletsAdminView } from './wallets.js'
 
 export const PREFIX = '/api/v1/rewards/'
 
@@ -49,6 +49,7 @@ export function register(app: App): void {
   app.mount(PREFIX, RewardsRootView)
   app.mount(PREFIX + 'audience-options/', RewardAudienceView)
   app.mount(PREFIX + 'stars/grant/', StarGrantView)
+  app.mount(PREFIX + 'waiting-gifts/', WaitingGiftsView)
   app.mount(PREFIX + 'stars/me/', MyStarBalanceView)
   app.mount(PREFIX + 'stars/history/', MyStarHistoryView)
   app.mount(PREFIX + 'leaderboard/', LeaderboardView)
