@@ -84,11 +84,11 @@ export const WallView = defineView({
          WHERE employee_id = $1 AND created_at >= $2 AND entry_type IN ('grant', 'adjustment', 'gift')`,
         [person.uuid, `${today.slice(0, 4)}-01-01T00:00:00+07:00`])).rows[0].stars ?? 0))
       : null
-    // Stars colleagues gave this person this year, with who gave them and the note that came along (ADR-0197).
+    // Stars colleagues gave this person this year and the note that came along; never who gave them (user 25/12/2026).
     const star_gifts = ctx.user.hasPerm(VIEW_REWARDS)
-      ? (await db.query<{ uuid: string; from_uuid: string; from_name: string; from_code: string; amount: number; message: string; created_at: string }>(
-        `SELECT g.uuid, s.uuid AS from_uuid, COALESCE(NULLIF(s.display_name, ''), s.employee_code) AS from_name, s.employee_code AS from_code, g.amount, g.message, g.created_at
-         FROM rewards_domain_stargift g JOIN people_domain_employee s ON s.uuid = g.sender_id
+      ? (await db.query<{ uuid: string; amount: number; message: string; created_at: string }>(
+        `SELECT g.uuid, g.amount, g.message, g.created_at
+         FROM rewards_domain_stargift g
          WHERE g.recipient_id = $1 AND g.created_at >= $2 ORDER BY g.created_at DESC LIMIT 500`,
         [person.uuid, `${today.slice(0, 4)}-01-01T00:00:00+07:00`])).rows.map(g => ({ ...g, amount: Number(g.amount), created_at: new Date(g.created_at).toISOString() }))
       : null

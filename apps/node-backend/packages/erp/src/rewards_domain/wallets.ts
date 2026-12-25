@@ -1,6 +1,6 @@
 // ADR-0159 (replaces the two wallets of ADR-0151): one star wallet, one balance, like a bank account.
 // Balance = the star ledger (star_balance). Opening the wallet adds opening_stars once; every later month adds
-// monthly_give. Giving moves stars from my balance to the recipient (at most max_per_gift a time); redeeming holds
+// monthly_give. Giving moves stars from my balance to the recipient (any number up to the balance, user 25/12/2026; max_per_gift is no longer used); redeeming holds
 // stars from the same balance. HR/CEO edit the settings.
 import { randomUUID } from 'node:crypto'
 import {
@@ -146,10 +146,17 @@ type GiftRow = StarGift & { sender_name: string; recipient_name: string }
 const GIFT_SELECT = `SELECT g.*, s.display_name AS sender_name, r.display_name AS recipient_name FROM rewards_domain_stargift g
   JOIN people_domain_employee s ON s.uuid = g.sender_id JOIN people_domain_employee r ON r.uuid = g.recipient_id`
 
+/** A gift I sent. */
 const GiftSerializer = (g: GiftRow) => ({
   uuid: g.uuid, amount: g.amount, message: g.message, month: g.month, created_at: new Date(g.created_at).toISOString(),
   sender: g.sender_id, sender_name: g.sender_name, recipient: g.recipient_id, recipient_name: g.recipient_name,
 })
+
+/** A gift I received: who gave it is never sent out (user 25/12/2026). */
+const ReceivedGiftSerializer = (g: GiftRow) => {
+  const { sender: _sender, sender_name: _sender_name, ...rest } = GiftSerializer(g)
+  return rest
+}
 
 /** POST rewards/give/: move stars from my balance to a colleague. */
 export const GiveStarsView = defineView({
@@ -172,7 +179,6 @@ export const GiveStarsView = defineView({
         if (!recipient) throw notFound()
         if (!ACTIVE.includes(recipient.employment_status)) throw validationError({ recipient_uuid: 'Người nhận không còn làm việc.' })
         const settings = await star_settings()
-        if (d.amount > settings.max_per_gift) throw validationError({ amount: `Mỗi lần tặng tối đa ${settings.max_per_gift} sao.` })
         const month = current_month()
         await ensure_allowance(sender, request.user.id!, settings)
         const left = Math.max(0, await star_balance(sender))
@@ -194,7 +200,7 @@ export const GiveStarsView = defineView({
           [randomUUID(), at, month, d.amount, d.message, d.request_key, sender.uuid, recipient.uuid, ledger])).rows[0]
         await notify([recipient], {
           kind: 'reward',
-          title: `${sender.display_name || sender.employee_code} tặng bạn ${d.amount} sao`,
+          title: `Bạn được tặng ${d.amount} sao`,
           body: d.message || 'Sao đã vào ví của bạn.',
           target_type: 'star_gift',
           target_uuid: gift.uuid,
@@ -246,8 +252,22 @@ export const WalletView = defineView({
       max_per_gift: settings.max_per_gift,
       vnd_per_star: settings.vnd_per_star,
       sent: sent.map(GiftSerializer),
-      received: received.map(GiftSerializer),
+      received: received.map(ReceivedGiftSerializer),
     }
+  },
+})
+
+/**
+ * GET rewards/waiting-gifts/: gifts I have not opened yet, oldest first. A gift waits while its notification is unread, so
+ * `uuid` is that notification: reading it (dashboard/notifications/<uuid>/read/) opens the gift. Never says who gave it.
+ */
+export const WaitingGiftsView = defineView({
+  async get(request) {
+    const me = await get_actor_employee(request.user)
+    await require_capability(request.user, VIEW_REWARDS)
+    return (await currentDb().query<{ uuid: string; amount: number; message: string }>(
+      `SELECT n.uuid, g.amount, g.message FROM dashboard_domain_notification n JOIN rewards_domain_stargift g ON g.uuid = n.target_uuid
+       WHERE n.recipient_id = $1 AND n.target_type = 'star_gift' AND n.read_at IS NULL AND g.recipient_id = $1 ORDER BY g.created_at LIMIT 50`, [me.uuid])).rows
   },
 })
 
@@ -264,7 +284,7 @@ export const StarSettingsView = defineView({
     const data = ensure_mapping(request.data)
     const errors: Errors = {}
     const monthly_give = intField(data, 'monthly_give', errors, { min: 0, max: 100000 })
-    const max_per_gift = intField(data, 'max_per_gift', errors, { min: 1, max: 100000 })
+    const max_per_gift = data.max_per_gift === undefined ? undefined : intField(data, 'max_per_gift', errors, { min: 1, max: 100000 })
     const vnd_per_star = intField(data, 'vnd_per_star', errors, { min: 1, max: 100000000 })
     const opening_given = data.opening_stars !== undefined && data.opening_stars !== null
     const opening_stars = opening_given ? intField(data, 'opening_stars', errors, { min: 0, max: 100000 }) : undefined
@@ -274,7 +294,7 @@ export const StarSettingsView = defineView({
       await currentDb().query(
         `INSERT INTO rewards_domain_starsettings (id, monthly_give, max_per_gift, vnd_per_star, opening_stars, updated_at, updated_by_id) VALUES (1, $1, $2, $3, $4, $5, $6)
          ON CONFLICT (id) DO UPDATE SET monthly_give = $1, max_per_gift = $2, vnd_per_star = $3, opening_stars = $4, updated_at = $5, updated_by_id = $6`,
-        [monthly_give, max_per_gift, vnd_per_star, opening_stars ?? before.opening_stars, now(), request.user.id])
+        [monthly_give, max_per_gift ?? before.max_per_gift, vnd_per_star, opening_stars ?? before.opening_stars, now(), request.user.id])
       const after = await star_settings()
       await audit({ actor: request.user, action: 'rewards.star_settings.updated', target: { _model: 'StarSettings', pk: 1 } as any, target_type: 'StarSettings', changes: { before, after } })
       return after
