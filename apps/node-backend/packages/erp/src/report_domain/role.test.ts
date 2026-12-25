@@ -99,7 +99,7 @@ describe('report_domain role reports (ADR-0174)', () => {
     await as('gg')
     d = ok(await send({ text: 'báo cáo camp 18/12\n- 2 camp ra số', pictures: [b.uuid, a.uuid] }))
     expect([d.state, d.report.text, d.report.pictures.map((p: any) => p.uuid)]).toEqual(['sent', 'báo cáo camp 18/12\n- 2 camp ra số', [b.uuid, a.uuid]])
-    expect(d.recipients).toEqual([{ ...d.leader, fixed: true, seen_at: null }])
+    expect(d.recipients).toEqual([{ ...d.leader, fixed: false, seen_at: null }])
     // Same Team, same report: still not theirs to read. They see their own row only.
     for (const who of ['fb', 'both']) {
       await as(who)
@@ -118,7 +118,7 @@ describe('report_domain role reports (ADR-0174)', () => {
     await as('lead'); await tick(FRI, '11:00'); await feed()
     await as('gg'); expect((await mine()).recipients[0].seen_at).toBe(seen)
     // Reading one's own report is not "seen", and a report not sent has nobody who saw it.
-    await as('fb'); await feed(); expect((await mine()).recipients).toEqual([expect.objectContaining({ id: emp.lead, fixed: true, seen_at: null })])
+    await as('fb'); await feed(); expect((await mine()).recipients).toEqual([expect.objectContaining({ id: emp.lead, fixed: false, seen_at: null })])
   })
 
   it('people outside the Team, of another kind or of no kind cannot read or write it', async () => {
@@ -188,7 +188,7 @@ describe('report_domain role reports (ADR-0174)', () => {
     ok(await send({ text: 'có số', pictures: [a.uuid] })); ok(await send({ text: 'có số, bản 2', pictures: [a.uuid] }))
     expect([(await inbox('hr')).length, (await inbox('tlead')).length, (await inbox('lead')).length]).toEqual([1, 1, 0])
     expect((await inbox('hr'))[0]).toMatchObject({ kind: 'report', target_type: 'report' })
-    await as('gg'); expect((await mine()).recipients.map((x: any) => [x.username, x.fixed, x.seen_at])).toEqual([['LD01', true, null], ['STF05', false, null], ['LD02', false, null]])
+    await as('gg'); expect((await mine()).recipients.map((x: any) => [x.username, x.fixed, x.seen_at])).toEqual([['LD01', false, null], ['STF05', false, null], ['LD02', false, null]])
     await as('hr')
     expect((await feed()).rows.map((r: any) => [r.person.username, r.report?.text])).toEqual([['STF01', 'có số, bản 2']])
     await as('gg'); expect((await mine()).recipients.map((x: any) => [x.username, !!x.seen_at])).toEqual([['LD01', false], ['STF05', true], ['LD02', false]])
