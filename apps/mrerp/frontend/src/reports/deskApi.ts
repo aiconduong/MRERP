@@ -32,8 +32,10 @@ export type TeamDesk = { due_at: string; rows: TeamRow[] }
 export type RoleKind = 'ads' | 'test'
 export type RolePicture = { uuid: string; url: string }
 export type RoleSent = { text: string; pictures: RolePicture[]; sent_at: string }
-/** `text` / `pictures`: what is being written. `report`: what the Team reads. */
-export type RoleDesk = { kind: RoleKind; date: string; state: DeskState; due_at: string; sent_at: string | null; leader: DeskPerson; also: DeskPerson[]; text: string; pictures: RolePicture[]; report: RoleSent | null; history: { date: string; state: DeskState }[] }
+/** Who reads a report: only the people named at "Gửi cho". `fixed`: the Leader, always there. `seen_at`: when they opened the report as sent. */
+export type RoleRecipient = DeskPerson & { fixed: boolean; seen_at: string | null }
+/** `text` / `pictures`: what is being written. `report`: what the recipients read. */
+export type RoleDesk = { kind: RoleKind; date: string; state: DeskState; due_at: string; sent_at: string | null; leader: DeskPerson; also: DeskPerson[]; recipients?: RoleRecipient[]; text: string; pictures: RolePicture[]; report: RoleSent | null; history: { date: string; state: DeskState }[] }
 export type RoleRow = { person: DeskPerson; state: DeskState; asked: boolean; sent_at: string | null; reminded_at: string | null; report: RoleSent | null }
 export type RoleTeam = { due_at: string; rows: RoleRow[] }
 /** `kinds`: the Ads / Test reports this person writes. `team_kinds`: those their people write. `optional`: day / week / month are owed by nobody. */
