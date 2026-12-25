@@ -58,14 +58,14 @@ export const Step = ({ n, title, hint, children }: { n: number; title: string; h
   <div className="col-start-2 min-w-0">{children}</div>
 </section>
 
-/** The people a report goes to. `label`: someone who always receives it, and why. */
-export function Recipients({ to, me, people, picking, setPicking, full, onAdd, onDrop }: { to: (DeskPerson & { fixed?: boolean; label?: string })[]; me: string; people: TbPerson[]; picking: boolean; setPicking: (v: boolean) => void; full?: boolean; onAdd: (id: string) => void; onDrop: (id: string) => void }) {
+/** The people a report goes to, all of them the writer's choice. `label`: said beside a name, such as Leader. */
+export function Recipients({ to, me, people, picking, setPicking, full, onAdd, onDrop }: { to: (DeskPerson & { label?: string })[]; me: string; people: TbPerson[]; picking: boolean; setPicking: (v: boolean) => void; full?: boolean; onAdd: (id: string) => void; onDrop: (id: string) => void }) {
   return <>
     <ul className="flex flex-wrap items-center gap-2" aria-label="Người nhận">
       {to.map((x) => <li key={x.id} className="inline-flex h-9 max-w-full items-center gap-2 rounded-full border border-line bg-surface-2 py-1 pr-1.5 pl-1">
         <Avatar name={x.full_name} seed={x.username} size={26}/><span className="min-w-0 truncate text-[13px] font-medium text-ink">{x.full_name}</span>
-        {x.fixed ? <span className="mr-1.5 inline-flex items-center gap-1 text-xs text-ink-3"><AppIcon name="lock" size={12}/>{x.label ?? 'Leader'}</span>
-          : <button type="button" aria-label={`Bỏ ${x.full_name}`} onClick={() => onDrop(x.id)} className="grid size-6 cursor-pointer place-items-center rounded-full text-ink-3 hover:bg-line hover:text-danger"><AppIcon name="close" size={13}/></button>}</li>)}
+        {x.label && <span className="shrink-0 text-xs text-ink-3">{x.label}</span>}
+        <button type="button" aria-label={`Bỏ ${x.full_name}`} onClick={() => onDrop(x.id)} className="grid size-6 cursor-pointer place-items-center rounded-full text-ink-3 hover:bg-line hover:text-danger"><AppIcon name="close" size={13}/></button></li>)}
       {!full && !picking && <li><button type="button" onClick={() => setPicking(true)} className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-dashed border-line-2 px-3 text-[13px] font-medium text-ink-2 hover:border-primary hover:text-primary"><AppIcon name="plus" size={14}/>Thêm người</button></li>}
     </ul>
     {picking && <div className="mt-2 flex items-start gap-2"><div className="min-w-0 flex-1"><PersonSearch id="report-to" people={people as unknown as DocPerson[]} taken={[me, ...to.map((x) => x.id)]} onPick={(x) => { setPicking(false); onAdd(x.id) }}/></div>
