@@ -6,7 +6,7 @@ const json = (method: string, body?: unknown): RequestInit => ({ method, ...(bod
 
 export type Kind = 'bug' | 'improvement'
 export type Status = 'pending' | 'approved' | 'in_progress' | 'done' | 'rejected'
-export type Action = 'approve' | 'reject' | 'start' | 'done' | 'close' | 'reopen'
+export type Action = 'approve' | 'reject' | 'start' | 'done' | 'close' | 'reopen' | 'ask_reopen' | 'deny_reopen'
 
 export type Author = { uuid: string; name: string }
 export type Attachment = { uuid: string; name: string; size: number; url: string }
@@ -19,6 +19,8 @@ export type IssueSummary = {
   title: string
   status: Status
   closed: boolean
+  /** ADR-0216: closed, and someone's request to reopen it is waiting for a reviewer. */
+  reopen_pending: boolean
   author: Author
   comment_count: number
   vote_count: number

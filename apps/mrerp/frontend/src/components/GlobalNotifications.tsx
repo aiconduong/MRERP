@@ -102,8 +102,8 @@ export function GlobalNotifications({ refreshKey, onGifts, onNavigate }: { refre
 
   async function openNotification(notification: DashboardNotification) {
     setOpen(false)
-    // ADR-0145: Lịch and Quản lý Task open the item named in the URL (?event= / ?task=).
-    const param = notification.target_type === 'calendar' ? 'event' : notification.target_type === 'taskboard_task' || notification.target_type === 'taskboard_todo' ? 'task' : notification.target_type === 'note' ? 'note' : null
+    // ADR-0145: Lịch, Quản lý Task, Ghi chú and Góp ý (ADR-0216) open the item named in the URL (?event= / ?task= / ?note= / ?feedback=).
+    const param = notification.target_type === 'calendar' ? 'event' : notification.target_type === 'taskboard_task' || notification.target_type === 'taskboard_todo' ? 'task' : notification.target_type === 'note' ? 'note' : notification.target_type === 'feedback' ? 'feedback' : null
     if (param && notification.target_uuid) {
       const url = new URL(window.location.href)
       url.searchParams.set(param, notification.target_uuid)

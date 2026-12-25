@@ -300,3 +300,4 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR 20261225 — Tài khoản quản trị dùng được Tin nhắn](20261225-admin-dung-tin-nhan.md) — Accepted 25/12/2026.
 - [ADR 20261225 — Admin sửa giờ vào/ra ở Bảng công](20261225-admin-sua-gio-cong.md) — Accepted 25/12/2026.
 - [ADR 20261225 — Nhập Excel nhận bảng công của tháng đang chạy](20261225-nhap-excel-thang-dang-chay.md) — Accepted 25/12/2026.
+- [ADR-0216 — Góp ý đã đóng: khoá bình luận, xin mở lại](0216-feedback-closed-lock-and-reopen-request.md) — Accepted 25/12/2026 (đóng rồi thì phải xin mở lại kèm lý do, người duyệt mở hoặc từ chối; bình luận báo cả người xử lý; thay một phần ADR-0177, bổ sung ADR-0190).

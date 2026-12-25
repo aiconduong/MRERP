@@ -1,5 +1,5 @@
 // ADR-0177: Góp ý & Báo lỗi (feedback_domain) — phase 1 & 3a API, permissions, state transitions, filters, attachments.
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -234,15 +234,157 @@ describe('feedback_domain', () => {
     expect(reo.json.closed).toBe(false)
   })
 
-  it('comments work even when closed, update updated_at, and comment_count excludes actions', async () => {
+  // ADR-0216
+  const act = (id: string, action: string, reason?: string) => t.client.post(`${B}/${id}/actions/`, { action, reason })
+  const titles = async () => {
+    const rows = (await t.db.query<{ recipient_id: string; title: string; body: string }>('SELECT recipient_id, title, body FROM dashboard_domain_notification')).rows
+    const who = Object.fromEntries(Object.entries(emp).map(([k, v]) => [v, k]))
+    return rows.map(r => `${who[r.recipient_id]}: ${r.title} | ${r.body}`).sort()
+  }
+  const clear = () => t.db.query('DELETE FROM dashboard_domain_notification')
+  /** An issue of anna's, done and closed by ceo; `handler` worked on it. */
+  const closedDone = async () => {
+    await as('anna'); const issue = await create()
+    await as('ceo'); await act(issue.uuid, 'approve')
+    await as('handler'); await act(issue.uuid, 'start'); await act(issue.uuid, 'done')
+    await as('ceo'); expect((await act(issue.uuid, 'close')).status).toBe(200)
+    await clear()
+    return issue
+  }
+
+  it('a closed issue takes no comment, reply or image from anyone; old comments stay; comment_count excludes actions', async () => {
     await as('anna')
     const issue = await create()
-    await t.client.post(`${B}/${issue.uuid}/actions/`, { action: 'close' })
-    const c = await t.client.post(`${B}/${issue.uuid}/comments/`, { body: 'Bổ sung thêm thông tin' })
-    expect(c.status).toBe(200)
+    const first = await t.client.post(`${B}/${issue.uuid}/comments/`, { body: 'Bổ sung thêm thông tin' })
+    expect(first.status).toBe(200)
+    await act(issue.uuid, 'close')
+    const files = () => readdirSync(media, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).length
+    for (const k of ['anna', 'ceo']) {
+      await as(k)
+      const c = await t.client.post(`${B}/${issue.uuid}/comments/`, { body: 'Thêm nữa' })
+      expect(c.status, k).toBe(409)
+      expect(c.text).toContain('Góp ý đã đóng')
+      expect((await t.client.post(`${B}/${issue.uuid}/comments/`, { body: 'x', parent: first.json.uuid })).status).toBe(409)
+      const m = multipart({ body: '' }, [{ name: 'a.png', data: PNG_BYTES, type: 'image/png' }])
+      expect((await t.client.post(`${B}/${issue.uuid}/comments/`, m.body, m.headers)).status).toBe(409)
+    }
+    expect(files()).toBe(0)
+    await as('bob') // cannot see it: still 404, not 409
+    expect((await t.client.post(`${B}/${issue.uuid}/comments/`, { body: 'x' })).status).toBe(404)
+    await as('anna')
     const detail = await t.client.get(`${B}/${issue.uuid}/`)
     expect(detail.json.comment_count).toBe(1)
-    expect(detail.json.comments.map((x: any) => x.action)).toEqual(['close', ''])
+    expect(detail.json.comments.map((x: any) => x.action)).toEqual(['', 'close'])
+    await act(issue.uuid, 'reopen')
+    expect((await t.client.post(`${B}/${issue.uuid}/comments/`, { body: 'Mở rồi' })).status).toBe(200)
+  })
+
+  it('ask_reopen: anyone who sees a done and closed issue, once, with a reason; not reviewers, not other states', async () => {
+    const { uuid: id, number } = await closedDone()
+    const inList = async () => (await t.client.get(`${B}/?state=closed`)).json.results.find((x: any) => x.uuid === id).reopen_pending
+    await as('ceo')
+    expect((await t.client.get(`${B}/${id}/`)).json).toMatchObject({ actions: ['reopen'], reopen_pending: false })
+    expect((await act(id, 'ask_reopen', 'x')).status).toBe(403)
+    for (const k of ['anna', 'handler', 'bob']) {
+      await as(k)
+      expect((await t.client.get(`${B}/${id}/`)).json.actions, k).toEqual(['ask_reopen'])
+    }
+    expect(await inList()).toBe(false)
+    for (const reason of [undefined, '  ', 'x'.repeat(5001)]) expect((await act(id, 'ask_reopen', reason)).status).toBe(400)
+    const asked = await act(id, 'ask_reopen', 'Vẫn còn lỗi')
+    expect(asked.status, asked.text).toBe(200)
+    expect(asked.json).toMatchObject({ closed: true, status: 'done', reopen_pending: true, actions: [] })
+    expect(asked.json.comments.at(-1)).toMatchObject({ action: 'ask_reopen', body: 'Vẫn còn lỗi' })
+    expect(await inList()).toBe(true)
+    const head = `Góp ý #${number} đã đóng: có người xin mở lại | Vẫn còn lỗi`
+    expect(await titles()).toEqual([`ceo: ${head}`, `handler: ${head}`])
+    await as('anna')
+    expect((await act(id, 'ask_reopen', 'Tôi cũng xin')).status).toBe(409)
+    await as('ceo')
+    expect((await t.client.get(`${B}/${id}/`)).json.actions).toEqual(['reopen', 'deny_reopen'])
+
+    // Not closed, waiting for approval, closed by its author, rejected
+    await as('anna')
+    const p = await create()
+    expect((await act(p.uuid, 'ask_reopen', 'x')).status).toBe(409)
+    await as('bob')
+    expect((await act(p.uuid, 'ask_reopen', 'x')).status).toBe(404)
+    await as('anna')
+    expect((await act(p.uuid, 'close')).json.actions).toEqual(['reopen'])
+    expect((await act(p.uuid, 'ask_reopen', 'x')).status).toBe(409)
+    await act(p.uuid, 'reopen')
+    await as('ceo'); await act(p.uuid, 'reject', 'Trùng')
+    await as('anna')
+    expect((await t.client.get(`${B}/${p.uuid}/`)).json).toMatchObject({ actions: [], reopen_pending: false })
+    expect((await act(p.uuid, 'ask_reopen', 'x')).status).toBe(409)
+    // Done but not accepted yet
+    const d = await create()
+    await as('ceo'); await act(d.uuid, 'approve')
+    await as('handler'); await act(d.uuid, 'start'); await act(d.uuid, 'done')
+    expect((await act(d.uuid, 'ask_reopen', 'x')).status).toBe(409)
+  })
+
+  it('deny_reopen: reviewers only, only while a request waits; then it can be asked again and reopened', async () => {
+    const { uuid: id, number, title } = await closedDone()
+    await as('ceo')
+    expect((await act(id, 'deny_reopen', 'x')).status).toBe(409)
+    await as('bob'); await act(id, 'ask_reopen', 'Lần một')
+    for (const k of ['bob', 'handler', 'anna']) { await as(k); expect((await act(id, 'deny_reopen', 'x')).status, k).toBe(403) }
+    await clear()
+    await as('ceo')
+    expect((await act(id, 'deny_reopen', ' ')).status).toBe(400)
+    const denied = await act(id, 'deny_reopen', 'Đã sửa ở bản mới')
+    expect(denied.status, denied.text).toBe(200)
+    expect(denied.json).toMatchObject({ closed: true, status: 'done', reopen_pending: false, actions: ['reopen'] })
+    expect(await titles()).toEqual([`bob: Góp ý #${number} không được mở lại | Đã sửa ở bản mới`])
+    expect((await act(id, 'deny_reopen', 'nữa')).status).toBe(409)
+
+    await as('prob')
+    const long = 'dài '.repeat(1000).trim() // a notification holds 500 characters, the history keeps all
+    const again = (await act(id, 'ask_reopen', long)).json
+    expect(again.reopen_pending).toBe(true)
+    expect(again.comments.at(-1).body).toBe(long)
+    expect((await titles()).filter(x => x.includes('có người xin mở lại'))).toHaveLength(2)
+    await clear()
+    await as('ceo')
+    const open = await act(id, 'reopen')
+    expect(open.json).toMatchObject({ closed: false, status: 'approved', reopen_pending: false })
+    const head = `Góp ý #${number} đã được mở lại | ${title}`
+    expect(await titles()).toEqual([`anna: ${head}`, `bob: ${head}`, `handler: ${head}`, `prob: ${head}`])
+
+    // Closed again: the people who asked last time are not told about the next reopening.
+    await as('handler'); await act(id, 'start'); await act(id, 'done')
+    await as('ceo'); await act(id, 'close'); await clear()
+    await act(id, 'reopen')
+    expect(await titles()).toEqual([`anna: ${head}`, `handler: ${head}`])
+  })
+
+  it('a comment tells the author, commenters, people in the history and every handler once; a hidden issue never tells handlers', async () => {
+    const helper = await makeUser(t.db, { username: 'helper', groups: ['People Staff'], perms: [HANDLE_FEEDBACK] })
+    emp.helper = await makeEmployee(t.db, { code: 'HD02', userId: helper, name: 'helper' })
+    await as('anna')
+    const { uuid: id, number } = await create()
+    await clear()
+    await t.client.post(`${B}/${id}/comments/`, { body: 'Chưa duyệt' })
+    expect(await titles()).toEqual([])
+    await as('ceo'); await t.client.post(`${B}/${id}/comments/`, { body: 'Hỏi thêm' })
+    expect(await titles()).toEqual([`anna: Bình luận mới ở góp ý #${number} | Hỏi thêm`])
+
+    await act(id, 'approve')
+    await as('handler'); await act(id, 'start')
+    // No longer allowed to handle, but has worked on it.
+    await t.db.query('DELETE FROM auth_user_user_permissions WHERE user_id = $1', [uid.handler])
+    await as('bob'); const bob = (await t.client.post(`${B}/${id}/comments/`, { body: 'Tôi cũng bị' })).json
+    await clear()
+    await as('prob'); await t.client.post(`${B}/${id}/comments/`, { body: 'Bổ sung' })
+    expect(await titles()).toEqual(['anna', 'bob', 'ceo', 'handler', 'helper'].map(k => `${k}: Bình luận mới ở góp ý #${number} | Bổ sung`))
+    await clear()
+    await t.client.login(helper); await t.client.post(`${B}/${id}/comments/`, { body: 'Đang xem', parent: bob.uuid })
+    expect(await titles()).toEqual([
+      ...['anna'].map(k => `${k}: Bình luận mới ở góp ý #${number} | Đang xem`),
+      `bob: Có người trả lời bình luận của bạn ở góp ý #${number} | Đang xem`,
+      ...['ceo', 'handler', 'prob'].map(k => `${k}: Bình luận mới ở góp ý #${number} | Đang xem`),
+    ])
   })
 
   it('filters by state, kind, mine, literal q, pagination, and counts', async () => {
@@ -325,7 +467,11 @@ describe('feedback_domain', () => {
 
   it('erp-feedback.sql is idempotent and grants only review_feedback to CEO by default', async () => {
     const sql = (f: string) => readFileSync(SCHEMA + f, 'utf8')
-    const db = await pgliteDb([sql('erp.sql'), sql('erp-reference.sql'), sql('erp-role-matrix.sql'), sql('erp-feedback.sql'), sql('erp-feedback.sql')])
+    const db = await pgliteDb([sql('erp.sql'), sql('erp-reference.sql'), sql('erp-role-matrix.sql'), sql('erp-feedback.sql'), sql('erp-feedback.sql'), sql('erp-feedback-reopen-request.sql'), sql('erp-feedback-reopen-request.sql')])
+    const checks = (await db.query<{ d: string }>("SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conrelid = 'feedback_domain_comment'::regclass AND contype = 'c'")).rows
+    expect(checks).toHaveLength(1)
+    expect(checks[0].d).toContain('ask_reopen')
+    expect(checks[0].d).toContain('deny_reopen')
 
     const perms = await db.query<{ codename: string }>(
       `SELECT p.codename FROM auth_permission p JOIN django_content_type ct ON ct.id = p.content_type_id
@@ -532,7 +678,9 @@ describe('feedback_domain', () => {
     await t.client.post(`${B}/${pend.uuid}/actions/`, { action: 'reopen' })
     expect(await notifs('anna')).toHaveLength(0)
 
-    // 5. Comment -> author + prior commenters, deduplicated, excluding commenter; image-only -> 'Đã gửi ảnh'
+    // 5. Comment (issue reopened: a closed one takes none, ADR-0216) -> author + prior commenters, deduplicated, excluding commenter; image-only -> 'Đã gửi ảnh'
+    await as('ceo')
+    expect((await t.client.post(`${B}/${issue.uuid}/actions/`, { action: 'reopen' })).status).toBe(200)
     await clearNotifs()
     await as('bob')
     await t.client.post(`${B}/${issue.uuid}/comments/`, { body: 'Mình cũng gặp' })

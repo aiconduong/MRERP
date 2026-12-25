@@ -19,8 +19,12 @@ const SORTS = new Set(['new', 'votes'])
 const PUBLIC_STATUSES = ['approved', 'in_progress', 'done'] as const
 const REJECT_RETENTION_MS = 7 * 86400_000
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const ACTIONS = ['approve', 'reject', 'start', 'done', 'close', 'reopen'] as const
+const ACTIONS = ['approve', 'reject', 'start', 'done', 'close', 'reopen', 'ask_reopen', 'deny_reopen'] as const
 type Action = (typeof ACTIONS)[number]
+const REASON_LABEL: Partial<Record<Action, string>> = { reject: 'Lý do từ chối', ask_reopen: 'Lý do xin mở lại', deny_reopen: 'Lý do từ chối mở lại' }
+/** ADR-0216: someone asked to reopen and nobody answered = the newest action of issue `i` is ask_reopen. */
+const REOPEN_PENDING = `COALESCE((SELECT c.action = 'ask_reopen' FROM feedback_domain_comment c
+      WHERE c.issue_id = i.uuid AND c.action <> '' ORDER BY c.created_at DESC, c.uuid DESC LIMIT 1), FALSE) AS reopen_pending`
 
 const isPublicStatus = (status: string) => (PUBLIC_STATUSES as readonly string[]).includes(status)
 const canSee = (issue: { status: string; author_id: string }, actorId: string, canReview: boolean) =>
@@ -65,6 +69,7 @@ interface IssueRow {
   comment_count: number
   vote_count: number
   voted: boolean
+  reopen_pending: boolean
 }
 
 interface CommentRow {
@@ -97,6 +102,7 @@ const issueSummary = (r: IssueRow) => ({
   title: r.title,
   status: r.status,
   closed: r.closed_at !== null,
+  reopen_pending: r.reopen_pending,
   author: { uuid: r.author_id, name: r.author_name },
   comment_count: Number(r.comment_count),
   vote_count: Number(r.vote_count),
@@ -111,7 +117,8 @@ const issueSelect = (actorParam: string) => `
     i.closed_at, i.created_at, i.updated_at,
     (SELECT COUNT(*)::int FROM feedback_domain_comment c WHERE c.issue_id = i.uuid AND c.action = '') AS comment_count,
     (SELECT COUNT(*)::int FROM feedback_domain_vote v WHERE v.issue_id = i.uuid) AS vote_count,
-    EXISTS (SELECT 1 FROM feedback_domain_vote v WHERE v.issue_id = i.uuid AND v.employee_id = ${actorParam}) AS voted
+    EXISTS (SELECT 1 FROM feedback_domain_vote v WHERE v.issue_id = i.uuid AND v.employee_id = ${actorParam}) AS voted,
+    ${REOPEN_PENDING}
   FROM feedback_domain_issue i
   JOIN people_domain_employee e ON e.uuid = i.author_id
 `
@@ -136,21 +143,25 @@ async function sendFeedbackNotification(o: { recipientIds: string[]; actorId: st
 function canPerform(action: Action, issue: { status: string; author_id: string }, actorId: string, canReview: boolean, canHandle: boolean): boolean {
   if (action === 'approve' || action === 'reject') return canReview
   if (action === 'start' || action === 'done') return canHandle
+  if (action === 'ask_reopen') return !canReview
+  if (action === 'deny_reopen') return canReview
   const authorPending = issue.author_id === actorId && issue.status === 'pending'
   if (action === 'close') return authorPending || (canReview && issue.status === 'done')
   return authorPending || canReview
 }
 
-function stateAllows(action: Action, issue: { status: string; closed_at: string | null }): boolean {
+function stateAllows(action: Action, issue: { status: string; closed_at: string | null; reopen_pending: boolean }): boolean {
   const closed = issue.closed_at !== null
   if (action === 'approve' || action === 'reject') return issue.status === 'pending' && !closed
   if (action === 'start') return issue.status === 'approved' && !closed
   if (action === 'done') return issue.status === 'in_progress' && !closed
   if (action === 'close') return !closed && (issue.status === 'pending' || issue.status === 'done')
+  if (action === 'ask_reopen') return closed && issue.status === 'done' && !issue.reopen_pending
+  if (action === 'deny_reopen') return closed && issue.status === 'done' && issue.reopen_pending
   return closed || issue.status === 'done'
 }
 
-function allowedActions(issue: { status: string; author_id: string; closed_at: string | null }, actorId: string, canReview: boolean, canHandle: boolean): Action[] {
+function allowedActions(issue: { status: string; author_id: string; closed_at: string | null; reopen_pending: boolean }, actorId: string, canReview: boolean, canHandle: boolean): Action[] {
   return ACTIONS.filter(a => canPerform(a, issue, actorId, canReview, canHandle) && stateAllows(a, issue))
 }
 
@@ -368,16 +379,17 @@ async function issue_comment_create(ctx: Ctx) {
   const stored: string[] = []
   let attachments: ReturnType<typeof attachmentOut>[] = []
   let issueInfo!: { uuid: string; number: number; status: string; author_id: string }
-  let priorCommenters: string[] = []
+  let involved: string[] = []
   let resolvedParentId: string | null = null
   let replyTargetAuthorId: string | null = null
   try {
     await atomic(async () => {
-      const issue = (await db().query<{ uuid: string; number: number; status: string; author_id: string }>(
-        'SELECT uuid, number, status, author_id FROM feedback_domain_issue WHERE uuid = $1 FOR UPDATE',
+      const issue = (await db().query<{ uuid: string; number: number; status: string; author_id: string; closed_at: string | null }>(
+        'SELECT uuid, number, status, author_id, closed_at FROM feedback_domain_issue WHERE uuid = $1 FOR UPDATE',
         [ctx.params.issue_uuid],
       )).rows[0]
       if (!issue || !canSee(issue, actor.uuid, canReview)) throw notFound('Không tìm thấy góp ý')
+      if (issue.closed_at !== null) throw conflict('Góp ý đã đóng')
       if (rawParent !== undefined && rawParent !== null && rawParent !== '') {
         if (typeof rawParent !== 'string' || !UUID_RE.test(rawParent.trim())) {
           throw bad('Bình luận được trả lời không hợp lệ')
@@ -393,8 +405,9 @@ async function issue_comment_create(ctx: Ctx) {
         replyTargetAuthorId = target.author_id
       }
       issueInfo = issue
-      priorCommenters = (await db().query<{ author_id: string }>(
-        "SELECT DISTINCT author_id FROM feedback_domain_comment WHERE issue_id = $1 AND action = ''",
+      // ADR-0216: who commented before and who acted in "Lịch sử xử lý".
+      involved = (await db().query<{ author_id: string }>(
+        'SELECT DISTINCT author_id FROM feedback_domain_comment WHERE issue_id = $1',
         [issue.uuid],
       )).rows.map(r => r.author_id)
       await db().query(
@@ -411,7 +424,7 @@ async function issue_comment_create(ctx: Ctx) {
   }
   const reviewers = isPublicStatus(issueInfo.status) ? null : new Set(await employees_with_permission(REVIEW_FEEDBACK))
   const canReceive = (id: string) => !reviewers || id === issueInfo.author_id || reviewers.has(id)
-  const commentRecipients = reviewers ? priorCommenters.filter(id => reviewers.has(id)) : priorCommenters
+  const commentRecipients = reviewers ? involved.filter(id => reviewers.has(id)) : [...involved, ...(await employees_with_permission(HANDLE_FEEDBACK))]
   const notifBody = body ? body.slice(0, 180) : 'Đã gửi ảnh'
   const notifiedReplyAuthor = replyTargetAuthorId && replyTargetAuthorId !== actor.uuid && canReceive(replyTargetAuthorId)
     ? replyTargetAuthorId
@@ -449,21 +462,34 @@ async function issue_action(ctx: Ctx) {
   const d = ctx.data ?? {}
   const action = d.action as Action
   if (typeof action !== 'string' || !ACTIONS.includes(action)) throw bad('Hành động không hợp lệ')
-  const reason = action === 'reject' ? trimmed(d.reason, 5000, 'Lý do từ chối') : ''
+  const reasonLabel = REASON_LABEL[action]
+  const reason = reasonLabel ? trimmed(d.reason, 5000, reasonLabel) : ''
 
   const canReview = ctx.user.hasPerm(REVIEW_FEEDBACK)
   const canHandle = ctx.user.hasPerm(HANDLE_FEEDBACK)
-  let issueInfo!: { uuid: string; number: number; title: string; status: string; author_id: string; closed_at: string | null }
+  type LockedIssue = Pick<IssueRow, 'uuid' | 'number' | 'title' | 'status' | 'author_id' | 'closed_at' | 'reopen_pending'>
+  let issueInfo!: LockedIssue
+  let askers: string[] = [] // who asked to reopen since it was last closed, newest first
 
   await atomic(async () => {
-    const issue = (await db().query<{ uuid: string; number: number; title: string; status: string; author_id: string; closed_at: string | null }>(
-      'SELECT uuid, number, title, status, author_id, closed_at FROM feedback_domain_issue WHERE uuid = $1 FOR UPDATE',
+    // Lock first, then read: the pending request is read from another table, so one statement could see it as it was before the wait.
+    await db().query('SELECT 1 FROM feedback_domain_issue WHERE uuid = $1 FOR UPDATE', [ctx.params.issue_uuid])
+    const issue = (await db().query<LockedIssue>(
+      `SELECT i.uuid, i.number, i.title, i.status, i.author_id, i.closed_at, ${REOPEN_PENDING} FROM feedback_domain_issue i WHERE i.uuid = $1`,
       [ctx.params.issue_uuid],
     )).rows[0]
     if (!issue || !canSee(issue, actor.uuid, canReview)) throw notFound('Không tìm thấy góp ý')
     if (!canPerform(action, issue, actor.uuid, canReview, canHandle)) throw permissionDenied('Không có quyền thực hiện hành động này')
     if (!stateAllows(action, issue)) throw conflict('Trạng thái góp ý không hợp lệ cho hành động này')
     issueInfo = issue
+    if (action === 'reopen' || action === 'deny_reopen') {
+      askers = (await db().query<{ author_id: string }>(
+        `SELECT author_id FROM feedback_domain_comment WHERE issue_id = $1 AND action = 'ask_reopen'
+           AND created_at >= COALESCE((SELECT MAX(created_at) FROM feedback_domain_comment WHERE issue_id = $1 AND action = 'close'), '-infinity')
+         ORDER BY created_at DESC, uuid DESC`,
+        [issue.uuid],
+      )).rows.map(r => r.author_id)
+    }
 
     const t = now()
     let nextStatus = issue.status
@@ -499,17 +525,25 @@ async function issue_action(ctx: Ctx) {
     done: `Góp ý #${issueInfo.number} chờ nghiệm thu`,
     close: issueInfo.status === 'done' ? `Góp ý #${issueInfo.number} đã hoàn thành` : `Góp ý #${issueInfo.number} đã đóng`,
     reopen: isDoneReopen ? `Góp ý #${issueInfo.number} cần làm lại` : `Góp ý #${issueInfo.number} đã được mở lại`,
+    ask_reopen: `Góp ý #${issueInfo.number} đã đóng: có người xin mở lại`,
+    deny_reopen: `Góp ý #${issueInfo.number} không được mở lại`,
   }
   const recipientIds = action === 'approve' || isDoneReopen
     ? [issueInfo.author_id, ...(await employees_with_permission(HANDLE_FEEDBACK))]
     : action === 'done'
       ? [issueInfo.author_id, ...(await employees_with_permission(REVIEW_FEEDBACK))]
-      : [issueInfo.author_id]
+      : action === 'ask_reopen'
+        ? [...(await employees_with_permission(REVIEW_FEEDBACK)), ...(await employees_with_permission(HANDLE_FEEDBACK))]
+        : action === 'deny_reopen'
+          ? askers.slice(0, 1)
+          : action === 'reopen' && issueInfo.status === 'done'
+            ? [issueInfo.author_id, ...askers, ...(await employees_with_permission(HANDLE_FEEDBACK))]
+            : [issueInfo.author_id]
   await sendFeedbackNotification({
     recipientIds,
     actorId: actor.uuid,
     title: actionTitle[action],
-    body: action === 'reject' ? `${issueInfo.title} — Lý do: ${reason}` : issueInfo.title,
+    body: action === 'reject' ? `${issueInfo.title} — Lý do: ${reason}` : reason || issueInfo.title,
     issueUuid: issueInfo.uuid,
   })
 
