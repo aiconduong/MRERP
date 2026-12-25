@@ -1,17 +1,19 @@
 // ADR-0172: "Báo cáo" — everyone owes their Leader a report each day, week and month, mounted at /api/v1/reports/.
-// The writer works on a draft nobody else sees; sending takes a copy, and that copy is all its readers get: the Leader, the
-// people the writer added, and the organiser of a Check-in of Lịch that asks for it.
+// The writer works on a draft nobody else sees; sending takes a copy, and that copy is all its readers get: the people the
+// writer chose. The Leader is one of them unless taken out (ADR 20261225), and then only sees that it was sent.
 import { randomUUID } from 'node:crypto'
 import { type Ctx, type ViewDef, apiError, atomic, currentDb, defineView, drfDateTime, notFound, now } from '@mrerp/core'
-import { type Recurrence, addDaysStr, occurrenceDates } from '../calendar_domain/recurrence.js'
+import { addDaysStr } from '../calendar_domain/recurrence.js'
 import { FileNotFoundError, MAX_FILES_PER_PARENT, type StoredFile, delete_stored_file, protected_file_response, save_upload } from '../config/file_storage.js'
 import { notify } from '../dashboard_domain/services.js'
 import { ACTIVE_SQL, UUID_RE, person_target } from '../docs_domain/views.js'
 import { get_actor_employee } from '../people_domain/access.js'
 import type { Employee } from '../people_domain/models.js'
+import { checkin_due, checkin_views } from './checkin.js'
 import { BACK, Calendar, type Member, led_by, member_of, members } from './duty.js'
 import { KINDS, type ReportKind, bad, period_end, period_label, period_of, period_start, period_step, today } from './periods.js'
 import { role_duty, role_views } from './role.js'
+import { type Part, sections_of, setting_views } from './settings.js'
 import { type SentTask, snapshot, work_of } from './work.js'
 
 export const PREFIX = '/api/v1/reports/'
@@ -24,9 +26,10 @@ const db = () => currentDb()
 const NOT_FOUND = 'Không tìm thấy báo cáo'
 type Mode = 'list' | 'text'
 interface Period { kind: ReportKind; start: string }
-interface Sent { mode: Mode; text: string; issues: string; tasks: SentTask[]; next: string[]; files: string[] }
+interface Sent { parts?: Part[]; mode: Mode; text: string; issues: string; tasks: SentTask[]; next: string[]; files: string[] }
 interface Paper extends Period {
   uuid: string; owner_id: string; mode: Mode | null; body: string; issues: string; sent: Sent | null
+  parts: Record<string, string>; skip_leader: boolean; to_chosen: boolean
   first_sent_at: string | null; sent_at: string | null; due_at: string | null; reminded_at: string | null
 }
 interface FileRow { uuid: string; paper_id: string; original_name: string; storage_key: string; content_type: string; size: number; dropped: boolean }
@@ -35,7 +38,7 @@ const PAPER = 'SELECT p.*, p.period_start::text AS start FROM report_domain_pape
 const me_of = async (ctx: Ctx): Promise<Employee> => get_actor_employee(ctx.user)
 /** The system admin, whom nobody leads, gets an empty desk. */
 const self = async (e: Employee): Promise<Member> => await member_of(e.uuid)
-  ?? { uuid: e.uuid, name: e.display_name || e.employee_code, code: e.employee_code, job_title: e.job_title, status: e.employment_status, since: '9999-12-31', joined: '9999-12-31', to: null, boss_id: null, boss_name: null, boss_code: null }
+  ?? { uuid: e.uuid, name: e.display_name || e.employee_code, code: e.employee_code, job_title: e.job_title, status: e.employment_status, since: '9999-12-31', joined: '9999-12-31', team_id: null, to: null, boss_id: null, boss_name: null, boss_code: null }
 const person = (m: Pick<Member, 'uuid' | 'name' | 'code' | 'job_title'>) => ({ id: m.uuid, full_name: m.name, username: m.code, position: m.job_title })
 
 // ---------------------------------------------------------------- reading a sent report
@@ -49,49 +52,12 @@ async function can_read(me: string, p: Paper): Promise<boolean> {
   if (p.owner_id === me) return true
   if (!p.sent) return false
   if ((await db().query('SELECT 1 FROM report_domain_recipient WHERE paper_id = $1 AND employee_id = $2', [p.uuid, me])).rows.length) return true
-  return (await led_by(me)).some(m => m.uuid === p.owner_id) || (await organisers(p.owner_id, p.kind, p.start)).includes(me)
+  return !p.skip_leader && (await led_by(me)).some(m => m.uuid === p.owner_id)
 }
 async function reached(id: string, me: string): Promise<Paper> {
   const p = UUID_RE.test(id) ? (await db().query<Paper>(`${PAPER} WHERE p.uuid = $1`, [id])).rows[0] : undefined
   if (!p || !(await can_read(me, p))) throw notFound(NOT_FOUND)
   return p
-}
-
-// ---------------------------------------------------------------- check-ins of Lịch (ADR-0170)
-/** How Lịch repeats something once per period of this kind. */
-const FREQ: Record<ReportKind, Recurrence['freq']> = { day: 'daily', week: 'weekly', month: 'monthly' }
-interface CheckinRow { uuid: string; title: string; color: string; start_at: string; all_day: boolean; recurrence: Recurrence; organiser_id: string; display_name: string; employee_code: string }
-/** Check-ins this person organises or attends that have a turn in the period. */
-async function turns_of(who: string, kind: ReportKind, start: string) {
-  const end = period_end(kind, start)
-  const rows = (await db().query<CheckinRow>(`SELECT ev.uuid, ev.title, t.color, ev.start_at, ev.all_day, ev.recurrence, o.uuid AS organiser_id, o.display_name, o.employee_code
-    FROM calendar_domain_event ev JOIN calendar_domain_eventtype t ON t.uuid = ev.type_id AND t.kind = 'checkin'
-    JOIN people_domain_employee o ON o.uuid = ev.created_by_id
-    WHERE ev.recurrence->>'freq' = $2 AND left(ev.start_at, 10) COLLATE "C" <= $3 AND (o.uuid = $1 OR (${ACTIVE_SQL('o')}
-      AND EXISTS (SELECT 1 FROM calendar_domain_attendee x WHERE x.event_id = ev.uuid AND x.employee_id = $1 AND x.status <> 'declined')))
-    ORDER BY ev.created_at, ev.uuid`, [who, FREQ[kind], end])).rows
-  return rows.map(ev => ({ ev, date: occurrenceDates(ev.start_at.slice(0, 10), ev.recurrence, start, end)[0] })).filter(x => x.date)
-}
-/** Who receives this person's report because a check-in asks for it. */
-const organisers = async (who: string, kind: ReportKind, start: string) => [...new Set((await turns_of(who, kind, start)).map(x => x.ev.organiser_id).filter(id => id !== who))]
-
-async function checkins(me: string, kind: ReportKind, start: string) {
-  const due = await turns_of(me, kind, start)
-  if (!due.length) return []
-  const people = (await db().query<{ event_id: string; id: string; full_name: string; report_id: string | null }>(
-    `SELECT x.event_id, e.uuid AS id, COALESCE(NULLIF(e.display_name, ''), e.employee_code) AS full_name, p.uuid AS report_id
-     FROM calendar_domain_attendee x JOIN people_domain_employee e ON e.uuid = x.employee_id
-     LEFT JOIN report_domain_paper p ON p.owner_id = e.uuid AND p.kind = $2 AND p.period_start = $3::date AND p.sent IS NOT NULL
-     WHERE x.event_id = ANY($1::uuid[]) AND x.status <> 'declined' AND ${ACTIVE_SQL()} ORDER BY full_name, e.employee_code`, [due.map(x => x.ev.uuid), kind, start])).rows
-  return due.map(({ ev, date }) => {
-    const is_organiser = ev.organiser_id === me, all = people.filter(p => p.event_id === ev.uuid), mine = all.find(p => p.id === me)?.report_id ?? null
-    return {
-      event_id: ev.uuid, title: ev.title, color: ev.color, date, time: ev.all_day ? null : ev.start_at.slice(11, 16),
-      organiser_id: ev.organiser_id, organiser_name: ev.display_name || ev.employee_code, organiser_code: ev.employee_code,
-      is_organiser, sent: !!mine, my_report_id: mine,
-      ...(is_organiser ? { people: all.map(p => ({ id: p.id, full_name: p.full_name, report_id: p.report_id })) } : {}),
-    }
-  })
 }
 
 // ---------------------------------------------------------------- the writer's desk
@@ -114,17 +80,30 @@ async function desk(m: Member, { kind, start }: Period) {
   const papers = await papers_of(m.uuid, kind, [start, now_of(kind), ...past]), p = papers.get(start)
   const current = Object.fromEntries(await Promise.all(KINDS.map(async k => [k, period(k, now_of(k), k === kind ? papers.get(now_of(k)) : (await papers_of(m.uuid, k, [now_of(k)])).get(now_of(k)))])))
   const files = p ? await files_of([p.uuid]) : []
-  const fixed = (await organisers(m.uuid, kind, start)).filter(id => id !== m.boss_id)
-  const added = p ? (await db().query<{ id: string }>('SELECT employee_id AS id FROM report_domain_recipient WHERE paper_id = $1 ORDER BY created_at, employee_id', [p.uuid])).rows.map(r => r.id).filter(id => !fixed.includes(id) && id !== m.boss_id) : []
-  const names = await named([...fixed, ...added])
-  const mode = p?.mode ?? (await db().query<{ mode: Mode }>('SELECT mode FROM report_domain_preference WHERE employee_id = $1', [m.uuid])).rows[0]?.mode ?? 'list'
+  const to = await recipients(m, p, kind, start), names = await named(to.ids), parts = await parts_of(m, p, kind)
+  const mode = parts ? 'text' : p?.mode ?? (await db().query<{ mode: Mode }>('SELECT mode FROM report_domain_preference WHERE employee_id = $1', [m.uuid])).rows[0]?.mode ?? 'list'
   return {
     period: period(kind, start, p), current, history: past.map(s => period(kind, s, papers.get(s))),
     leader: m.boss_id ? { id: m.boss_id, full_name: m.boss_name, username: m.boss_code, position: m.to === 'ceo' ? 'CEO' : 'Leader' } : null,
-    also: [...fixed, ...added].flatMap(id => names.get(id) ?? []).map(x => fixed.includes(x.id) ? { ...x, fixed: true } : x),
+    to_leader: to.leader, also: to.ids.flatMap(id => names.get(id) ?? []), must: KINDS.filter(k => cal.duty(m, k) === 'on'),
     ...(await work_of(m, kind, start, cal)), due_date: cal.due(m, kind, start).day, next_date: cal.next(m, kind, start).day,
-    mode, text: p?.body ?? '', issues: p?.issues ?? '', files: files.filter(f => !f.dropped).map(file_out), report: p ? sent_out(p, files) : null,
+    mode, ...(parts ? { parts } : {}), text: p?.body ?? '', issues: parts ? '' : p?.issues ?? '', files: files.filter(f => !f.dropped).map(file_out), report: p ? sent_out(p, files) : null,
   }
+}
+/** Who the report goes to. Until the writer chooses for this period, the same people as last time. */
+async function recipients(m: Member, p: Paper | undefined, kind: ReportKind, start: string): Promise<{ leader: boolean; ids: string[] }> {
+  const own = p && (p.to_chosen || p.sent) ? p : undefined
+  const from = own ?? (await db().query<Paper>(`${PAPER} WHERE p.owner_id = $1 AND p.kind = $2 AND p.period_start < $3 AND p.sent IS NOT NULL ORDER BY p.period_start DESC LIMIT 1`, [m.uuid, kind, start])).rows[0]
+  if (!from) return { leader: !!m.boss_id, ids: [] }
+  const ids = (await db().query<{ id: string }>(`SELECT r.employee_id AS id FROM report_domain_recipient r JOIN people_domain_employee e ON e.uuid = r.employee_id
+    WHERE r.paper_id = $1 ${own ? '' : `AND ${ACTIVE_SQL('e')}`} ORDER BY r.created_at, r.employee_id`, [from.uuid])).rows.map(r => r.id)
+  return { leader: !!m.boss_id && !from.skip_leader, ids: ids.filter(id => id !== m.boss_id) }
+}
+/** The headings of the form with what is written so far. A report already sent keeps the headings it was sent with. */
+async function parts_of(m: Member, p: Paper | undefined, kind: ReportKind): Promise<Part[] | null> {
+  if (p?.sent && !p.sent.parts) return null
+  const titles = p?.sent?.parts?.map(x => x.title) ?? await sections_of(m, kind)
+  return titles.length ? titles.map(title => ({ title, text: p?.parts[title] ?? '' })) : null
 }
 async function named(ids: string[]) {
   const rows = ids.length ? (await db().query<Pick<Member, 'uuid' | 'name' | 'code' | 'job_title'>>(
@@ -150,23 +129,36 @@ async function mine_save(ctx: Ctx) {
   const m = await self(await me_of(ctx)), at = period_of(ctx.query), d = (ctx.data ?? {}) as Record<string, unknown>
   if (d.mode !== undefined && d.mode !== 'list' && d.mode !== 'text') throw bad('Cách báo cáo không hợp lệ')
   const body = d.text === undefined ? null : text(d.text, 'Nội dung', MAX_BODY), issues = d.issues === undefined ? null : text(d.issues, 'Vấn đề', MAX_ISSUES)
+  if (d.to_leader !== undefined && typeof d.to_leader !== 'boolean') throw bad('Người nhận không hợp lệ')
   await atomic(async () => {
     const p = await open_paper(m, at)
+    if (d.parts !== undefined) await save_parts(m, p, d.parts)
     await db().query('UPDATE report_domain_paper SET mode = COALESCE($2, mode), body = COALESCE($3, body), issues = COALESCE($4, issues), updated_at = $5 WHERE uuid = $1', [p.uuid, d.mode ?? null, body, issues, now()])
     if (d.mode) await db().query('INSERT INTO report_domain_preference (employee_id, mode) VALUES ($1, $2) ON CONFLICT (employee_id) DO UPDATE SET mode = excluded.mode', [m.uuid, d.mode])
-    if (d.also !== undefined) await save_also(m, p, d.also)
+    if (d.also !== undefined || d.to_leader !== undefined) await save_to(m, p, d.also, d.to_leader as boolean | undefined)
   })
   return desk(m, at)
 }
-/** People added by the writer. Someone already named may stay after leaving; a new name must be active. */
-async function save_also(m: Member, p: Paper, v: unknown): Promise<void> {
+async function save_parts(m: Member, p: Paper, v: unknown): Promise<void> {
+  const allowed = new Set((await parts_of(m, p, p.kind) ?? []).map(x => x.title))
+  if (!Array.isArray(v) || v.length > 20) throw bad('Nội dung không hợp lệ')
+  const next = { ...p.parts }
+  for (const x of v as Part[]) if (allowed.has(x?.title)) next[x.title] = text(x.text, x.title, MAX_ISSUES) // a heading the Leader has just removed is left out
+  await db().query('UPDATE report_domain_paper SET parts = $2::jsonb WHERE uuid = $1', [p.uuid, JSON.stringify(next)])
+}
+/** The people the writer chose. Someone already named may stay after leaving; a new name must be active. A report already
+ *  sent changes hands at once, so somebody taken out can no longer open it. */
+async function save_to(m: Member, p: Paper, also: unknown, to_leader: boolean | undefined): Promise<void> {
+  const now_to = await recipients(m, p, p.kind, p.start), leader = to_leader ?? now_to.leader, v = also ?? now_to.ids
   if (!Array.isArray(v) || v.length > MAX_ALSO) throw bad('Người nhận không hợp lệ')
-  const old = new Set((await db().query<{ id: string }>('SELECT employee_id AS id FROM report_domain_recipient WHERE paper_id = $1', [p.uuid])).rows.map(r => r.id)), keep = new Set<string>()
+  const old = new Set(now_to.ids), keep = new Set<string>()
   for (const raw of v) {
     const id = typeof raw === 'string' ? raw.toLowerCase() : raw
     keep.add(old.has(id) ? id : (await person_target(id, m.uuid)).uuid)
   }
-  keep.delete(m.boss_id!) // the Leader always receives it
+  keep.delete(m.boss_id!) // the Leader is chosen with `to_leader`
+  if (p.sent && !leader && !keep.size) throw bad('Báo cáo đã gửi cần ít nhất một người nhận')
+  await db().query('UPDATE report_domain_paper SET skip_leader = $2, to_chosen = true WHERE uuid = $1', [p.uuid, !leader])
   await db().query('DELETE FROM report_domain_recipient WHERE paper_id = $1 AND NOT (employee_id = ANY($2::uuid[]))', [p.uuid, [...keep]])
   for (const id of keep) await db().query('INSERT INTO report_domain_recipient (paper_id, employee_id, created_at) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [p.uuid, id, now()])
   if (p.sent) await tell_added(m, p)
@@ -184,16 +176,20 @@ async function tell_added(m: Member, p: Paper): Promise<void> {
 async function mine_send(ctx: Ctx) {
   const m = await self(await me_of(ctx)), at = period_of(ctx.query), { kind, start } = at
   const gone = await atomic(async () => {
-    const p = await open_paper(m, at), cal = await load_calendar([m.uuid], kind, start), { work, next } = await work_of(m, kind, start, cal)
-    const mode = p.mode ?? (await db().query<{ mode: Mode }>('SELECT mode FROM report_domain_preference WHERE employee_id = $1', [m.uuid])).rows[0]?.mode ?? 'list', free = mode === 'text'
-    const listed = free ? work.filter(t => t.created_by !== m.uuid) : work
-    if (free && !p.body.trim()) throw bad('Hãy viết nội dung báo cáo')
+    const p = await open_paper(m, at), to = await recipients(m, p, kind, start), parts = (await parts_of(m, p, kind))?.map(x => ({ title: x.title, text: x.text.trim() }))
+    if (!to.leader && !to.ids.length) throw bad('Hãy chọn người nhận báo cáo')
+    const cal = await load_calendar([m.uuid], kind, start), { work, next } = await work_of(m, kind, start, cal)
+    const mode = p.mode ?? (await db().query<{ mode: Mode }>('SELECT mode FROM report_domain_preference WHERE employee_id = $1', [m.uuid])).rows[0]?.mode ?? 'list', free = !!parts || mode === 'text'
+    const listed = parts ? [] : free ? work.filter(t => t.created_by !== m.uuid) : work
+    if (parts && !parts.some(x => x.text)) throw bad('Hãy viết nội dung báo cáo')
+    if (!parts && free && !p.body.trim()) throw bad('Hãy viết nội dung báo cáo')
     if (!free && !listed.length) throw bad('Chưa có việc nào để gửi')
     const dropped = (await db().query<FileRow>('DELETE FROM report_domain_paperfile WHERE paper_id = $1 AND dropped RETURNING *', [p.uuid])).rows
     const sent: Sent = {
-      mode, text: free ? p.body.trim() : '', issues: p.issues.trim(), tasks: snapshot(listed, m.uuid, kind, start), next: free ? [] : next.map(t => t.title),
+      ...(parts ? { parts } : {}), mode: parts ? 'text' : mode, text: !parts && free ? p.body.trim() : '', issues: parts ? '' : p.issues.trim(), tasks: snapshot(listed, m.uuid, kind, start), next: free ? [] : next.map(t => t.title),
       files: (await files_of([p.uuid])).map(f => f.uuid),
     }
+    if (!p.to_chosen) await save_to(m, p, to.ids, to.leader)
     await db().query(`UPDATE report_domain_paper SET mode = $2, sent = $3::jsonb, sent_at = $4, first_sent_at = COALESCE(first_sent_at, $4), due_at = COALESCE(due_at, $5::timestamptz), updated_at = $4 WHERE uuid = $1`,
       [p.uuid, mode, JSON.stringify(sent), now(), cal.due(m, kind, start).at])
     await tell_added(m, p)
@@ -241,17 +237,16 @@ async function team_desk(me: string, { kind, start }: Period) {
   const led = await led_by(me), known = new Set([me, ...led.map(m => m.uuid)])
   const added = (await db().query<{ id: string }>(`SELECT p.owner_id AS id FROM report_domain_paper p JOIN report_domain_recipient r ON r.paper_id = p.uuid AND r.employee_id = $1
     WHERE p.kind = $2 AND p.period_start = $3 AND p.sent IS NOT NULL`, [me, kind, start])).rows.map(r => r.id)
-  const asked = (await checkins(me, kind, start)).flatMap(c => c.people ?? []).filter(p => p.report_id).map(p => p.id)
-  const guests = await members([...new Set([...added, ...asked])].filter(id => !known.has(id))), all = [...led, ...guests]
+  const guests = await members([...new Set(added)].filter(id => !known.has(id))), all = [...led, ...guests]
   const cal = await load_calendar(all.map(m => m.uuid), kind, start), past = new Map(led.map(m => [m.uuid, cal.before(m, kind, DOTS).reverse()]))
   const papers = (await db().query<Paper>(`${PAPER} WHERE p.kind = $1 AND p.owner_id = ANY($2::uuid[]) AND p.period_start = ANY($3::date[])`, [kind, all.map(m => m.uuid), [...new Set([start, ...[...past.values()].flat()])]])).rows
   const of = new Map(papers.map(p => [`${p.owner_id}|${p.start}`, p])), files = await files_of(papers.filter(p => p.start === start && p.sent).map(p => p.uuid))
   return {
     due_at: cal.common_due(kind, start),
     rows: all.map(m => {
-      const p = of.get(`${m.uuid}|${start}`)
+      const p = of.get(`${m.uuid}|${start}`), withheld = !!p?.sent && p.skip_leader && !added.includes(m.uuid) // sent, but not to this reader
       return {
-        person: person(m), state: cal.state(m, kind, start, p), asked: cal.asked(m, kind, start), reminded_at: p?.reminded_at ? drfDateTime(p.reminded_at) : null, report: p ? sent_out(p, files.filter(f => f.paper_id === p.uuid)) : null,
+        person: person(m), owed: cal.duty(m, kind) === 'on', sent_at: p?.sent_at ? drfDateTime(p.sent_at) : null, ...(withheld ? { withheld } : {}), state: cal.state(m, kind, start, p), asked: cal.asked(m, kind, start), reminded_at: p?.reminded_at ? drfDateTime(p.reminded_at) : null, report: p && !withheld ? sent_out(p, files.filter(f => f.paper_id === p.uuid)) : null,
         history: (past.get(m.uuid) ?? []).map(s => cal.state(m, kind, s, of.get(`${m.uuid}|${s}`))), ...(past.has(m.uuid) ? {} : { guest: true }),
       }
     }),
@@ -284,18 +279,18 @@ async function remind(ctx: Ctx) {
  *  reports, has people who send them theirs, or was only added to some. */
 async function due_count(ctx: Ctx) {
   const e = await me_of(ctx), m = await self(e)
-  const reads = (await db().query(`SELECT 1 FROM report_domain_recipient r JOIN report_domain_paper p ON p.uuid = r.paper_id AND p.sent IS NOT NULL WHERE r.employee_id = $1
-    UNION ALL SELECT 1 FROM calendar_domain_event ev JOIN calendar_domain_eventtype t ON t.uuid = ev.type_id AND t.kind = 'checkin' WHERE ev.created_by_id = $1 LIMIT 1`, [m.uuid])).rows.length > 0
+  const reads = (await db().query(`SELECT 1 FROM report_domain_recipient r JOIN report_domain_paper p ON p.uuid = r.paper_id AND p.sent IS NOT NULL WHERE r.employee_id = $1 LIMIT 1`, [m.uuid])).rows.length > 0
   const leads = (await led_by(m.uuid)).length > 0
   const role = await role_duty(m.uuid)
-  if (!m.boss_id) return { ...role, count: 0, owes: false, leads, reads }
+  if (!m.boss_id) return { ...role, count: 0, owes: false, leads, reads, duties: [], checkin: { writes: false, due: false }, settings: leads }
   const cal = await load_calendar([m.uuid], 'day', today())
   let count = 0
   for (const k of KINDS) {
     const s = period_start(k, today()), { day, owed } = cal.due(m, k, s)
     if (owed && day <= today() && !(await papers_of(m.uuid, k, [s])).get(s)?.sent) count++
   }
-  return { ...role, count: count + role.count, owes: true, leads, reads }
+  const checkin = await checkin_due(m, cal)
+  return { ...role, count: count + role.count + (checkin.due ? 1 : 0), owes: true, leads, reads, duties: KINDS.filter(k => cal.duty(m, k) !== 'off'), checkin, settings: leads }
 }
 /** Where a notification or a check-in leads. */
 async function open_link(ctx: Ctx) {
@@ -314,7 +309,6 @@ async function file_download(ctx: Ctx) {
 }
 
 export const views: [string, ViewDef][] = [
-  ['', defineView({ get: async ctx => { const e = await me_of(ctx), { kind, start } = period_of(ctx.query); return { checkins: await checkins(e.uuid, kind, start) } } })],
   ['due/', defineView({ get: due_count })],
   ['mine/', defineView({ get: async ctx => desk(await self(await me_of(ctx)), period_of(ctx.query)), put: mine_save })],
   ['mine/send/', defineView({ post: mine_send })],
@@ -325,4 +319,6 @@ export const views: [string, ViewDef][] = [
   ['open/<uuid:id>/', defineView({ get: open_link })],
   ['files/<uuid:id>/', defineView({ get: file_download })],
   ...role_views,
+  ...checkin_views,
+  ...setting_views,
 ]

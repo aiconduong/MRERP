@@ -12,10 +12,7 @@ const STATE: Record<DeskState, [string, string]> = {
 }
 export const stateText = (s: DeskState) => STATE[s][0]
 /** `due`: nothing is owed yet while the deadline is on a later day. */
-/** Set by Báo cáo from the server: day / week / month are owed by nobody, so an unsent one carries no label. */
-export const optional = { on: false }
 export function Chip({ state, due }: { state: DeskState; due?: string }) {
-  if (state === 'none' && optional.on) return null
   const early = state === 'due' && !!due && due.slice(0, 10) > today()
   return <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap', early ? 'bg-surface-2 text-ink-2' : STATE[state][1])}>{early ? 'Chưa tới hạn' : STATE[state][0]}</span>
 }

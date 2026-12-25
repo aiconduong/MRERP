@@ -12,21 +12,21 @@ import { Button, EmptyState, Segmented, Skeleton, surface, toast } from '../ui/k
 import { cx } from '../ui/tw'
 import type { ReportKind } from './api'
 import { deskApi, roleApi, type DeskPerson, type DeskState, type RoleKind, type RoleRow, type SentReport, type SentTask, type TeamRow } from './deskApi'
-import { FileChips, clock, optional } from './deskParts'
+import { FileChips, clock } from './deskParts'
 import { KIND, periodLabel, startOf, step, today } from './period'
 import { Body, ROLE, Zoom } from './RoleReport'
 import { Tick } from './TaskList'
 
 type Which = RoleKind | 'desk'
 /** One report somebody writes. `asked`: they are at work, so it can be asked for. `owed`: it has a deadline too. */
-type Piece = { which: Which; asked: boolean; owed: boolean; state: DeskState; sent_at: string | null; reminded_at: string | null; role?: RoleRow; desk?: SentReport }
+type Piece = { which: Which; asked: boolean; owed: boolean; state: DeskState; sent_at: string | null; reminded_at: string | null; role?: RoleRow; desk?: SentReport; withheld?: boolean }
 type Row = { person: DeskPerson; group: RoleKind[] | null; pieces: Piece[]; extra: Piece | null; place: 'todo' | 'sent' | 'off' | 'guest' }
 type Team = { due_at: string; rows: Row[] }
 type Filter = 'all' | RoleKind | 'other'
 const NAME: Record<RoleKind, string> = { ads: 'Ads', test: 'Test' }
 const open = (p: Piece) => !p.sent_at && p.asked
-const ofDesk = (r: TeamRow): Piece => ({ which: 'desk', asked: r.asked, owed: !optional.on, state: optional.on && r.state === 'late' ? 'sent' : r.state, sent_at: r.report?.sent_at ?? null, reminded_at: r.reminded_at, desk: r.report ?? undefined })
-const ofRole = (which: RoleKind, r: RoleRow): Piece => ({ which, asked: r.asked, owed: r.state !== 'none', state: r.state, sent_at: r.sent_at, reminded_at: r.reminded_at, role: r })
+const ofDesk = (r: TeamRow): Piece => ({ which: 'desk', asked: r.asked, owed: !!r.owed, state: !r.owed && r.state === 'late' ? 'sent' : r.state, sent_at: r.sent_at ?? r.report?.sent_at ?? null, withheld: r.withheld, reminded_at: r.reminded_at, desk: r.report ?? undefined })
+const ofRole = (which: RoleKind, r: RoleRow): Piece => ({ which, asked: r.asked, owed: r.state !== 'none', state: r.state, sent_at: r.sent_at, reminded_at: r.reminded_at, role: r, withheld: r.withheld })
 
 async function readTeam(kind: ReportKind, start: string, kinds: RoleKind[]): Promise<Team> {
   const role = kind === 'day' ? kinds : []
@@ -35,14 +35,14 @@ async function readTeam(kind: ReportKind, start: string, kinds: RoleKind[]): Pro
   const people = new Map(desk.rows.map((r) => [r.person.id, r.person]))
   role.forEach((k, i) => teams[i].rows.forEach((r) => { people.set(r.person.id, r.person); written.set(r.person.id, [...(written.get(r.person.id) ?? []), ofRole(k, r)]) }))
   for (const [id, person] of people) {
-    const d = day.get(id), own = written.get(id), other = d && ofDesk(d)
+    const d = day.get(id), mine = (written.get(id) ?? []).filter((p) => p.asked || p.sent_at || p.state === 'off'), own = mine.length ? mine : undefined, other = d && ofDesk(d)
     if (!d || d.guest) { // not led by the reader: only what was sent to them
       const pieces = [...(own ?? []), ...(other ? [other] : [])].filter((p) => p.sent_at)
       if (pieces.length) rows.push({ person, group: null, pieces, extra: null, place: 'guest' })
       continue
     }
-    const pieces = own ?? [other!], place = pieces.some(open) ? 'todo' : pieces.some((p) => p.sent_at) ? 'sent' : pieces.every((p) => p.state === 'off') ? 'off' : null
-    const extra = own && other!.sent_at ? other! : null
+    const pieces = own ? other!.owed ? [...own, other!] : own : [other!], place = pieces.some(open) ? 'todo' : pieces.some((p) => p.sent_at) ? 'sent' : pieces.every((p) => p.state === 'off') ? 'off' : null
+    const extra = own && !other!.owed && other!.sent_at ? other! : null
     if (place || extra) rows.push({ person, group: own ? role.filter((k) => own.some((p) => p.which === k)) : null, pieces, extra, place: place ?? 'sent' }) // else not there yet
   }
   return { due_at: teams[0]?.due_at ?? desk.due_at, rows }
@@ -73,7 +73,7 @@ export function TeamReports({ kind, start, onMove, me, kinds, openId, onOpen, ta
   const todo = part('todo').sort((a, b) => Number(b.pieces.some((p) => p.owed)) - Number(a.pieces.some((p) => p.owed)) || a.person.full_name.localeCompare(b.person.full_name, 'vi'))
   const sent = part('sent').sort((a, b) => Number(issues(b)) - Number(issues(a)) || sentAt(b).localeCompare(sentAt(a))), off = part('off'), guests = part('guest')
   const picked = rows.find((r) => r.person.id === openId) ?? null
-  const posts = shown.flatMap((r) => [...r.pieces, ...(r.extra ? [r.extra] : [])].filter((p) => p.sent_at).map((p) => ({ r, p }))).sort((a, b) => a.p.sent_at!.localeCompare(b.p.sent_at!))
+  const posts = shown.flatMap((r) => [...r.pieces, ...(r.extra ? [r.extra] : [])].filter((p) => p.sent_at && !p.withheld).map((p) => ({ r, p }))).sort((a, b) => a.p.sent_at!.localeCompare(b.p.sent_at!))
 
   const remind = async (list: Row[]) => {
     setBusy(true)
@@ -108,7 +108,7 @@ export function TeamReports({ kind, start, onMove, me, kinds, openId, onOpen, ta
         {(!team || led.length > 0) && <div className="grid gap-3 border-b border-line p-4">
           <div className="flex items-center gap-3">
             <p className="min-w-0 flex-1 text-sm text-ink-2"><b className="text-xl font-semibold text-ink tabular-nums">{sent.length}/{sent.length + todo.length}</b> người đã gửi
-              {team && (kind === 'day' && kinds.length > 0 || !optional.on) && <span className="block text-xs text-ink-3 tabular-nums">Hạn {clock(team.due_at)}</span>}</p>
+              {team && led.some((r) => r.pieces.some((p) => p.owed)) && <span className="block text-xs text-ink-3 tabular-nums">Hạn {clock(team.due_at)}</span>}</p>
             {todo.length > 0 && <Button size="sm" icon="bell" busy={busy} onClick={() => void remind(todo)}>Nhắc {todo.length} người</Button>}
           </div>
           {groups.length > 1 && <div className="justify-self-start"><Segmented label="Vị trí" value={at} options={[['all', 'Tất cả'], ...groups.map(([g, l]) => [g, `${g === 'other' ? 'Khác' : NAME[g]} ${l.length}`] as const)]} onChange={(v) => { setFilter(v); onOpen(null) }}/></div>}
@@ -142,13 +142,13 @@ export function TeamReports({ kind, start, onMove, me, kinds, openId, onOpen, ta
 }
 
 const Sent = ({ p }: { p: Piece }) => <span className={cx('shrink-0 text-xs tabular-nums', p.state === 'late' ? 'font-medium text-warning' : 'text-ink-3')}>{p.state === 'late' && 'Gửi muộn · '}{clock(p.sent_at!)}</span>
-const Content = ({ p, kind, who, onZoom }: { p: Piece; kind: ReportKind; who: string; onZoom: (url: string) => void }) => p.desk ? <ReportBody r={p.desk} kind={kind}/> : <div className="p-4 sm:px-5"><Body report={p.role!.report!} who={who} onZoom={onZoom}/></div>
+const Content = ({ p, kind, who, onZoom }: { p: Piece; kind: ReportKind; who: string; onZoom: (url: string) => void }) => p.withheld ? <p className="p-4 text-sm text-ink-2 sm:px-5">Báo cáo này không gửi cho bạn</p> : p.desk ? <ReportBody r={p.desk} kind={kind}/> : <div className="p-4 sm:px-5"><Body report={p.role!.report!} who={who} onZoom={onZoom}/></div>
 
 const PILL = 'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap tabular-nums'
 function PersonRow({ r, day, on, onClick }: { r: Row; day: string; on: boolean; onClick: () => void }) {
   const left = r.pieces.filter(open), owed = left.some((p) => p.owed), told = left.map((p) => p.reminded_at).filter(Boolean).sort().at(-1), late = r.pieces.some((p) => p.state === 'late')
   const pill = r.place === 'off' ? ['Nghỉ', 'bg-surface-2 text-ink-3'] : r.place !== 'todo' ? [`${late ? 'Gửi muộn' : 'Đã gửi'} ${sentAt(r).slice(0, 10) === day ? clock(sentAt(r)).slice(0, 5) : clock(sentAt(r))}`, late ? 'bg-warning-transparent text-warning' : 'bg-success-transparent text-success']
-    : [left.length < r.pieces.length ? `Còn thiếu ${NAME[left[0].which as RoleKind]}` : 'Chưa gửi', !owed ? 'bg-surface-2 text-ink-2' : left.some((p) => p.state === 'missing') || day < today() ? 'bg-danger-transparent text-danger' : 'bg-warning-transparent text-warning']
+    : [left.length < r.pieces.length ? `Còn thiếu ${left[0].which === 'desk' ? 'báo cáo ngày' : NAME[left[0].which]}` : 'Chưa gửi', !owed ? 'bg-surface-2 text-ink-2' : left.some((p) => p.state === 'missing') ? 'bg-danger-transparent text-danger' : 'bg-warning-transparent text-warning']
   return <li><button type="button" aria-current={on || undefined} onClick={onClick} className={cx('flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left', on ? 'bg-primary-transparent' : 'hover:bg-surface-2')}>
     <Avatar name={r.person.full_name} seed={r.person.username} size={34}/>
     <span className="grid min-w-0 flex-1 gap-0.5">
@@ -192,7 +192,8 @@ export function ReportBody({ r, kind }: { r: SentReport; kind: ReportKind }) {
   </section>
   return <div className="space-y-5 p-4 sm:p-5">
       {r.issues && <section className="rounded-xl bg-danger-transparent px-4 py-3"><h3 className="text-[13px] font-semibold text-danger">Cần hỗ trợ</h3><p className="mt-0.5 text-sm leading-6 whitespace-pre-line text-ink">{r.issues}</p></section>}
-      {r.mode === 'text' && <p className="max-w-[72ch] text-sm leading-6 break-words whitespace-pre-line text-ink">{r.text}</p>}
+      {r.parts?.filter((x) => x.text).map((x) => <section key={x.title}><h3 className="mb-1 text-[13px] font-semibold text-ink-2">{x.title}</h3><p className="max-w-[72ch] text-sm leading-6 break-words whitespace-pre-line text-ink">{x.text}</p></section>)}
+      {r.mode === 'text' && !r.parts && <p className="max-w-[72ch] text-sm leading-6 break-words whitespace-pre-line text-ink">{r.text}</p>}
       {list('Chưa xong', left, false)}
       {list('Đã xong', done, true)}
       {r.next.length > 0 && <section><h3 className="mb-1.5 text-[13px] font-semibold text-ink-2">{KIND[kind].plan}</h3>

@@ -41,7 +41,7 @@ import { loadAvatarPhotos, refreshAvatarPhotos } from './ui/avatarPhotos'
 const DocsWorkspace = lazy(() => import('./docs/DocsWorkspace').then((m) => ({ default: m.DocsWorkspace })))
 const ClockMine = lazy(() => import('./clock/ClockMine').then((m) => ({ default: m.ClockMine })))
 const ClockReview = lazy(() => import('./clock/ClockReview').then((m) => ({ default: m.ClockReview })))
-import type { ReportGoal } from './reports/CheckinPanel'
+import type { ReportGoal } from './reports/checkinGoal'
 import { deskApi, type DeskRole } from './reports/deskApi'
 const ReportDesk = lazy(() => import('./reports/ReportDesk').then((m) => ({ default: m.ReportDesk })))
 const ChatWorkspace = lazy(() => import('./chat/ChatWorkspace').then((m) => ({ default: m.ChatWorkspace })))
@@ -221,7 +221,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
         {session.mock_identity && (session.debug_personas?.length ?? 0) > 0 && <label className="debug-role-switcher debug-role-switcher--dark"><span><i className="live-dot" />Vai trò</span><Select aria-label="Xem theo vai trò debug" className="h-7 min-w-[170px] text-[11px] font-bold" value={session.username ?? ''} disabled={switchingPersona} onChange={(event) => switchPersona(event.target.value)}>{session.debug_personas?.map((persona) => <option key={persona.username} value={persona.username}>{persona.label}</option>)}</Select></label>}
         <ViewAsControl session={session}/>
         <Toaster />
-        <GlobalNotifications key={session.employee_uuid} refreshKey={tab} onGifts={setGiftSignal} onNavigate={(target,uuid) => {if(target==='wall'){if(uuid)openWall(uuid);else openTab('feed');return}openTab(target==='clock'&&clockReviewer?'clockreview':target);if(target==='leave'&&uuid)setLeaveTarget({uuid,revision:Date.now()});if(target==='requests'&&uuid)setRequestTarget({uuid,revision:Date.now()});if(target==='documents'&&uuid)setDocTarget({uuid,revision:Date.now()});if(target==='reports'&&uuid)setReportTarget({uuid,revision:Date.now()});if(target==='feedback'&&uuid)setFeedbackTarget({uuid,revision:Date.now()})}} />
+        <GlobalNotifications key={session.employee_uuid} refreshKey={tab} onGifts={setGiftSignal} onNavigate={(target,uuid) => {if(target==='wall'){if(uuid)openWall(uuid);else openTab('feed');return}if(target==='checkin'){openTab('reports');setReportTarget({place:'checkin',revision:Date.now()});return}openTab(target==='clock'&&clockReviewer?'clockreview':target);if(target==='leave'&&uuid)setLeaveTarget({uuid,revision:Date.now()});if(target==='requests'&&uuid)setRequestTarget({uuid,revision:Date.now()});if(target==='documents'&&uuid)setDocTarget({uuid,revision:Date.now()});if(target==='reports'&&uuid)setReportTarget({uuid,revision:Date.now()});if(target==='feedback'&&uuid)setFeedbackTarget({uuid,revision:Date.now()})}} />
         <SettingsMenu theme={theme} onThemeChange={onThemeChange} effect={effect} onEffectChange={changeEffect} />
       </div>
     </header>
