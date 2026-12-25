@@ -938,7 +938,13 @@ async function auditList(ctx: Ctx) {
   return (await db().query<any>(
     `SELECT a.id, a.employee_id, to_char(a.date, 'YYYY-MM-DD') AS date, a.action, a.new_json, a.reason, a.by_name,
        to_char(a.at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI') AS at, e.display_name AS full_name
-     FROM clock_domain_audit a LEFT JOIN people_domain_employee e ON e.uuid = a.employee_id ORDER BY a.id DESC LIMIT 200`)).rows.map(r => ({ ...r, id: Number(r.id) }))
+     FROM clock_domain_audit a LEFT JOIN people_domain_employee e ON e.uuid = a.employee_id
+     WHERE $1::boolean OR a.action NOT IN ('sheet_cell', 'sheet_total', 'sheet_time') OR NOT ${byAdmin('a.by_id')} ORDER BY a.id DESC LIMIT 200`, [!!(ctx.user as any).is_superuser])).rows.map(r => {
+    const j = typeof r.new_json === 'string' ? JSON.parse(r.new_json) : r.new_json
+    // HR's own change keeps the mark it replaced, not the reason written there
+    if (r.action === 'sheet_cell' && !(ctx.user as any).is_superuser && j?.from) j.from = { mark: j.from.mark }
+    return { ...r, new_json: j, id: Number(r.id) }
+  })
 }
 
 async function verifyChain(ctx: Ctx) {
@@ -1211,7 +1217,10 @@ export function autoMark(d: SheetDayIn, o: { probation: boolean; t3: boolean; qu
   return mark
 }
 
-type SheetEdit = { employee_id: string; date: string; mark: string; note: string; source: string }
+type SheetEdit = { employee_id: string; date: string; mark: string; note: string; source: string; by_admin?: boolean }
+/** Was it the Administrator? User 25/12/2026: what the Administrator changes on Bảng công shows as such to the Administrator only
+ *  (no dot, reason, clock time or Nhật ký line for anyone else); clock_domain_audit still holds every change. */
+const byAdmin = (col: string) => `EXISTS (SELECT 1 FROM people_domain_employee x JOIN auth_user u ON u.id = x.identity_user_id WHERE x.uuid = ${col} AND u.is_superuser)`
 /** One person's Bảng công marks of a month in date order: what ERP fills in, or HR's own mark of the day when there is
  *  one. HR's mark also decides the paid leave of that day (P = 1, P/2 = 0.5, anything else = none). `left` = paid leave
  *  still there after the month. Bảng công and Lịch sử both read this, so they always agree. */
@@ -1266,16 +1275,16 @@ export interface SheetPersonIn {
   joined_on: string | null
 }
 
-export async function sheetRows(people: SheetPersonIn[], month: string, today: string) {
+export async function sheetRows(people: SheetPersonIn[], month: string, today: string, seesAdmin = false) {
   const ids = people.map(p => p.uuid)
   const statusOf = new Map(people.map(p => [p.uuid, p.status]))
   const md = await monthDays(ids, month, today, id => statusOf.get(id) ?? 'official')
   const openings = await leaveOpenings(people, month, today)
   const edits = ids.length ? (await db().query<SheetEdit>(
-    "SELECT employee_id, to_char(date, 'YYYY-MM-DD') AS date, mark, note, source FROM clock_domain_sheetcell WHERE employee_id = ANY($1) AND date BETWEEN $2 AND $3",
+    `SELECT employee_id, to_char(date, 'YYYY-MM-DD') AS date, mark, note, source, ${byAdmin('c.by_id')} AS by_admin FROM clock_domain_sheetcell c WHERE employee_id = ANY($1) AND date BETWEEN $2 AND $3`,
     [ids, md.from, md.to])).rows : []
-  const typed = ids.length ? (await db().query<{ employee_id: string; field: string; value: string }>(
-    'SELECT employee_id, field, value FROM clock_domain_sheettotal WHERE employee_id = ANY($1) AND month = $2', [ids, md.from])).rows : []
+  const typed = ids.length ? (await db().query<{ employee_id: string; field: string; value: string; by_admin: boolean }>(
+    `SELECT employee_id, field, value, ${byAdmin('c.by_id')} AS by_admin FROM clock_domain_sheettotal c WHERE employee_id = ANY($1) AND month = $2`, [ids, md.from])).rows : []
   const editsOf = new Map<string, SheetEdit[]>()
   for (const e of edits) editsOf.set(e.employee_id, [...(editsOf.get(e.employee_id) ?? []), e])
   const offs = new Map<string, Record<string, string | null>>()
@@ -1291,16 +1300,19 @@ export async function sheetRows(people: SheetPersonIn[], month: string, today: s
       if (d.off) cellOffs[d.date] = d.off
       const edited = !!(e && e.source !== 'sheet')
       if (edited ? (mark === 'm' || mark === 'mk' || mark === 'm/s') : ((d.late_minutes > 0 || d.hr_late) && (mark === 'm' || mark === 'mk' || mark === 'm/s' || mark === 'tv' || mark === 'tv/2'))) cellLates.add(d.date)
-      if (!auto && !e && !d.check_in && !d.check_out && !d.punched) continue
+      const says = e && (seesAdmin || !e.by_admin || e.source === 'sheet') ? e : null, punched = seesAdmin ? d.punched : undefined
+      if (!auto && !e && !d.check_in && !d.check_out && !punched) continue
       // ADR-0164: a company day worth 1.5 or 2 công says so; the screen multiplies the Lễ column by it
       cells[d.date] = { mark, ...(mark === 'L' && d.holiday_credit && d.holiday_credit !== 1 ? { credit: d.holiday_credit } : {}),
-        ...(e ? { ...(e.source === 'sheet' ? {} : { edited: true }), note: e.note } : {}), ...(d.punched ? { edited: true, note: e?.note || d.time_note, punched: d.punched } : {}), check_in: d.check_in, check_out: d.check_out }
+        ...(says ? { ...(says.source === 'sheet' ? {} : { edited: true }), note: says.note } : {}), ...(punched ? { edited: true, note: e?.note || d.time_note, punched } : {}), check_in: d.check_in, check_out: d.check_out }
     }
     offs.set(p.uuid, cellOffs)
     lates.set(p.uuid, cellLates)
     const mine = typed.filter(x => x.employee_id === p.uuid)
+    // totals that count but are shown like ERP's own
+    const totals_plain = seesAdmin ? [] : mine.filter(x => x.by_admin).map(x => x.field)
     const totals_edit = mine.length ? Object.fromEntries(mine.map(x => [x.field, Number(x.value)])) : undefined
-    return { id: p.uuid, code: p.code, name: p.name || p.code, title: p.title, team: p.team ?? '', block: p.block, market: p.market, status: (probation ? 'probation' : 'official') as 'probation' | 'official', joined_on: p.joined_on, cells, ...(totals_edit ? { totals_edit } : {}) }
+    return { id: p.uuid, code: p.code, name: p.name || p.code, title: p.title, team: p.team ?? '', block: p.block, market: p.market, status: (probation ? 'probation' : 'official') as 'probation' | 'official', joined_on: p.joined_on, cells, ...(totals_edit ? { totals_edit } : {}), ...(totals_plain.length ? { totals_plain } : {}) }
   })
   const [y, m] = month.split('-').map(Number)
   return {
@@ -1328,7 +1340,7 @@ async function sheet(ctx: Ctx) {
     // user 17/12/2026: from "Chấm từ mã" (MRE003) up, by ERP code like the other tabs; not grouped by Team
     .filter(p => codeRequired(p.code, cfg.required_from_code))
     .sort((x, y) => cmpCode(x.code, y.code))
-  const { cutoff, standard, days, rows } = await sheetRows(people, month, now.date)
+  const { cutoff, standard, days, rows } = await sheetRows(people, month, now.date, !!(ctx.user as any).is_superuser)
   return {
     month, today: now.date, cutoff, standard, days, rows,
     teams: [...new Set(rows.map(r => r.team).filter(Boolean))], blocks: [...new Set(rows.map(r => r.block).filter(Boolean))],
@@ -1437,7 +1449,7 @@ async function sheetLog(ctx: Ctx) {
     `SELECT a.id, to_char(a.date, 'YYYY-MM-DD') AS date, a.action, a.new_json, a.reason, a.by_name,
        to_char(a.at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI') AS at, e.display_name AS name, e.employee_code AS code
      FROM clock_domain_audit a LEFT JOIN people_domain_employee e ON e.uuid = a.employee_id
-     WHERE a.action IN ('sheet_cell', 'sheet_total', 'sheet_time') AND a.date BETWEEN $1 AND $2 ORDER BY a.id DESC LIMIT 500`, [`${month}-01`, to])).rows
+     WHERE a.action IN ('sheet_cell', 'sheet_total', 'sheet_time') AND a.date BETWEEN $1 AND $2 AND ($3::boolean OR NOT ${byAdmin('a.by_id')}) ORDER BY a.id DESC LIMIT 500`, [`${month}-01`, to, !!(ctx.user as any).is_superuser])).rows
   return rows.map(r => {
     const j = typeof r.new_json === 'string' ? JSON.parse(r.new_json) : r.new_json ?? {}
     const base = { id: Number(r.id), at: r.at, by: r.by_name, person: r.name || r.code || '', code: r.code ?? '', note: r.reason ?? '' }
