@@ -340,7 +340,7 @@ describe('chat_domain', () => {
     await as('anna'); expect(await row(g.id)).toMatchObject({ color: 'violet', wallpaper: 'dots', font: 'serif' }) // the same look for everyone
     expect((await texts(g.id)).at(-1)).toBe('đã đổi giao diện cuộc trò chuyện'); expect(await bell('anna')).toEqual([]) // written in the group, rings nobody
     expect((await set(g.id, { color: '' })).json).toMatchObject({ color: '', wallpaper: 'dots' }) // back to the app's own colour, the rest stays
-    expect((await set(d.id, { wallpaper: 'mint' })).json.wallpaper).toBe('mint')
+    expect((await set(d.id, { wallpaper: 'mint' })).json.wallpaper).toBe('mint'); for (const drawn of ['night', 'tet', 'doodle']) expect((await set(d.id, { wallpaper: drawn })).json.wallpaper).toBe(drawn)
     await as('ceo'); expect((await set(g.id, { color: 'red' })).status).toBe(404)
     // Team group: anyone in the Team (ADR-0201). Company group: nobody yet.
     await as('anna'); const teamA = (await list()).find(c => c.kind === 'team'), all = (await list()).find(c => c.kind === 'company')
@@ -529,7 +529,7 @@ describe('chat_domain', () => {
   it('ADR-0201: nicknames in a private chat and a self-made group: anyone for anyone, seen by all there, only there', async () => {
     await as('anna'); const d = await open(['STF02']), g = await open(['STF02', 'STF03'], 'Nhóm tên'), teamA = (await list()).find(c => c.kind === 'team'), all = (await list()).find(c => c.kind === 'company')
     const nick = (id: string, code: unknown, nickname: unknown) => t.client.post(`${B}/conversations/${id}/members/nickname/`, { code, nickname })
-    expect(d).toMatchObject({ can_nick: true, name: 'binh' }); expect(g.can_nick).toBe(true); expect(teamA.can_nick).toBe(false)
+    expect(d).toMatchObject({ can_nick: true, name: 'binh' }); expect(g.can_nick).toBe(true); expect(teamA.can_nick).toBe(true)
     expect((await nick(d.id, 'STF02', '  Bình   béo ')).json.find((m: any) => m.code === 'STF02')).toMatchObject({ nick: 'Bình béo', name: 'binh' })
     expect(await row(d.id)).toMatchObject({ name: 'Bình béo', peer: { name: 'binh', nick: 'Bình béo' } }); expect((await texts(d.id)).at(-1)).toBe('đã đặt biệt danh cho binh là "Bình béo"')
     expect(await bell('binh')).toEqual([]) // written in the chat, rings nobody
@@ -541,7 +541,11 @@ describe('chat_domain', () => {
     const n = (await texts(d.id)).length; await nick(d.id, 'STF02', 'Sếp'); expect((await texts(d.id)).length).toBe(n) // the same: nothing is announced
     expect((await nick(d.id, 'STF02', '')).status).toBe(200); expect((await row(d.id)).name).toBe('binh'); expect((await texts(d.id)).at(-1)).toBe('đã xóa biệt danh của binh')
     for (const [code, value, status] of [['STF02', 5, 400], ['STF02', 'x'.repeat(41), 400], ['STF03', 'x', 404], [undefined, 'x', 404]] as const) expect((await nick(d.id, code, value)).status, `${code} ${String(value).slice(0, 5)}`).toBe(status)
-    for (const c of [teamA, all]) expect((await nick(c.id, 'STF02', 'x')).status, c.kind).toBe(400)
+    for (const c of [teamA, all]) { // Team and company groups too (user 25/12/2026), also for someone who has never opened Tin nhắn
+      await t.db.query('DELETE FROM chat_domain_member WHERE conversation_id = $1 AND employee_id = $2', [c.id, emp.binh])
+      expect((await nick(c.id, 'STF02', 'Bê')).json.find((m: any) => m.code === 'STF02'), c.kind).toMatchObject({ nick: 'Bê' }); expect((await texts(c.id)).at(-1)).toBe('đã đặt biệt danh cho binh là "Bê"')
+      expect((await nick(c.id, 'NOBODY', 'x')).status).toBe(404)
+    }
     await as('ceo'); expect((await nick(d.id, 'STF02', 'x')).status).toBe(404); await as('paused'); expect((await nick(d.id, 'STF02', 'x')).status).toBe(403)
     await t.db.query("UPDATE people_domain_employee SET employment_status = 'terminated' WHERE uuid = $1", [emp.binh]); await as('anna'); expect((await nick(d.id, 'STF02', 'x')).status).toBe(400)
   })
