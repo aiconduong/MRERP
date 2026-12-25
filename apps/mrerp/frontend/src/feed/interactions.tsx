@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { FeedAudienceOptions, FeedNamed, FeedPoll } from '../types'
 import { AppIcon } from '../components/AppIcon'
-import { STICKERS } from '../chat/api'
+import { StickerPicker } from '../chat/stickers'
 import { Avatar, Button } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { LocalThumb } from './PostImages'
@@ -120,18 +120,10 @@ export function CommentBox({ people, onSend, busy, inputRef, label = 'Viết bì
       <button type="button" className={tool} title="Nhãn dán" aria-label="Nhãn dán" aria-expanded={stickers} onClick={() => setStickers((value) => !value)}><AppIcon name="sticker" size={17}/></button>
       {ready && <button type="button" className={cx(tool, 'text-primary hover:text-primary')} aria-label="Gửi" disabled={busy} onClick={() => void send()}><AppIcon name="send" size={17}/></button>}
     </div>
-    {stickers && <div role="menu" aria-label="Nhãn dán" className="absolute right-0 bottom-[calc(100%+6px)] z-30 grid max-h-64 w-[min(320px,100%)] animate-pop-in grid-cols-4 gap-1 overflow-y-auto rounded-xl border border-line bg-surface p-2 shadow-pop">
-      {STICKERS.map((item) => <button key={item.id} type="button" role="menuitem" title={item.label} aria-label={`Gửi nhãn dán ${item.label}`} className="cursor-pointer rounded-xl! transition-transform hover:scale-105" onClick={() => { setStickers(false); void onSend({ content: '', sticker: item.id }) }}><StickerView id={item.id} small/></button>)}
+    {stickers && <div role="menu" aria-label="Nhãn dán" className="absolute right-0 bottom-[calc(100%+6px)] z-30 w-[min(340px,100%)] animate-pop-in rounded-xl border border-line bg-surface p-2 shadow-pop">
+      <StickerPicker className="max-h-56" onPick={(id) => { setStickers(false); void onSend({ content: '', sticker: id }) }}/>
     </div>}
   </div>
-}
-
-export function StickerView({ id, small = false }: { id: string; small?: boolean }) {
-  const item = STICKERS.find((sticker) => sticker.id === id)
-  return <span className={cx('grid justify-items-center gap-0.5 rounded-xl', small ? 'px-1 py-1.5' : 'w-fit px-4 py-2.5')} style={{ background: `color-mix(in srgb, ${item?.tone ?? '#667085'} 13%, transparent)` }}>
-    <span aria-hidden="true" className={small ? 'text-[26px] leading-8' : 'text-[42px] leading-[50px]'}>{item?.face ?? '🙂'}</span>
-    <small className={cx('font-semibold whitespace-nowrap', small ? 'text-[10px]' : 'text-xs')} style={{ color: item?.tone }}>{item?.label ?? 'Nhãn dán'}</small>
-  </span>
 }
 
 export type PollDraft = { options: string[]; multiple: boolean; days: number }

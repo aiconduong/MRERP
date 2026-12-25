@@ -1,0 +1,11 @@
+/* Stickers move a few times when they come on screen, then rest. */
+.st-wag, .st-hop, .st-shake, .st-sway { transform-origin: 50% 98%; }
+.st-wag { animation: st-wag .6s ease-in-out 8 alternate; }
+.st-hop { animation: st-hop .62s cubic-bezier(.3, 0, .4, 1) 7; }
+.st-shake { animation: st-shake .09s linear 40 alternate; }
+.st-sway { animation: st-sway 1.3s ease-in-out 5 alternate; }
+@keyframes st-wag { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+@keyframes st-hop { 0%, 100% { transform: scale(1.02, .96); } 45% { transform: translateY(-7%) scale(.99, 1.02); } }
+@keyframes st-shake { from { transform: translateX(-1.4%); } to { transform: translateX(1.4%); } }
+@keyframes st-sway { from { transform: scale(1, .975); } to { transform: scale(1.01, 1.02); } }
+@media (prefers-reduced-motion: reduce) { .st-wag, .st-hop, .st-shake, .st-sway { animation: none; } }
