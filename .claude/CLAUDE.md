@@ -105,14 +105,7 @@ git log --oneline origin/Staging..origin/main
 
 ### Quyết định (ADR)
 
-Đổi nghiệp vụ, quyền, dữ liệu hay kiến trúc thì thêm `docs/decisions/NNNN-ten-ngan.md`, một dòng trong `docs/decisions/README.md` và một dòng cuối `AGENTS.md`.
-
-Nhiều người cùng làm nên **số ADR rất dễ trùng**. Xem số đã dùng trên mọi nhánh trước khi đặt, và xem lại ngay trước khi gộp vào `Staging`:
-
-```powershell
-git fetch origin
-git log --remotes --name-only --format= -- docs/decisions | Sort-Object -Unique | Select-Object -Last 15
-```
+Đổi nghiệp vụ, quyền, dữ liệu hay kiến trúc thì thêm đúng một file `docs/decisions/YYYYMMDD-ten-viec.md`. Không lấy số thứ tự, không thêm dòng vào `AGENTS.md` hay `docs/decisions/README.md` (AGENTS.md mục 9).
 
 ### Đổi bảng dữ liệu
 
