@@ -17,6 +17,8 @@ export function step(kind: ReportKind, start: string, by: number) {
   else d.setUTCDate(d.getUTCDate() + by * (kind === 'week' ? 7 : 1))
   return iso(d)
 }
+/** A real date, not after today, on which a period of this kind starts. */
+export const isStart = (kind: ReportKind, v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && v <= today() && startOf(kind, v) === v
 const dm = (d: Date) => `${two(d.getUTCDate())}/${two(d.getUTCMonth() + 1)}`
 export function periodLabel(kind: ReportKind, start: string) {
   const d = utc(start)
