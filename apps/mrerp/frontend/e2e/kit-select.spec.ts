@@ -58,7 +58,7 @@ test('Cấp quyền riêng hiển thị quyền theo nhóm và gửi mã quyền
   await page.goto('/e2e/fixtures/kit-select.html?view=grants')
   await page.getByRole('button', { name: 'Cấp quyền riêng' }).click()
   await page.getByPlaceholder('Tìm tên hoặc mã nhân sự…').fill('QA01')
-  await page.getByRole('button', { name: /Nhân viên QA/ }).click()
+  await page.getByRole('option', { name: /Nhân viên QA/ }).click()
 
   const trigger = page.getByLabel('Quyền', { exact: false })
   const select = page.getByRole('combobox').and(trigger)

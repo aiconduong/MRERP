@@ -1,8 +1,9 @@
 // "Chia sẻ" pieces of Tài liệu (ADR-0152), moved here unchanged so Báo cáo uses the very same ones.
 import { useState } from 'react'
+import { Combobox } from '../ui/combobox'
 import { Button, Select } from '../ui/kit'
 import { cx } from '../ui/tw'
-import { INP, LABEL, vnIncludes } from '../taskboard/shared'
+import { INP, LABEL } from '../taskboard/shared'
 import type { DocPerson, DocTeam, Permission, PersonShare, TeamShare, Visibility } from './api'
 
 export const P = (d: string, size = 16) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d}/></svg>
@@ -28,19 +29,31 @@ export const VIS_OPTIONS: { val: Visibility; icon: string; label: string; desc: 
 
 // ─── People / Team pickers used by the share dialogs ─────────────────────────────────────────────────────────────
 export function PersonSearch({ people, taken, onPick, id }: { people: DocPerson[]; taken: string[]; onPick: (p: DocPerson) => void; id: string }) {
-  const [q, setQ] = useState('')
-  const hits = q ? people.filter((p) => !taken.includes(p.id) && (vnIncludes(p.full_name, q) || vnIncludes(p.username, q))).slice(0, 8) : []
-  return <div className="relative">
-    <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3">{P(ICON.search)}</span>
-    <input id={id} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm nhân viên để chia sẻ..." className={cx(INP, 'pl-9!')}/>
-    {hits.length > 0 && <div className="absolute top-full right-0 left-0 z-10 mt-1 overflow-hidden rounded-xl border border-line bg-surface shadow-pop">
-      {hits.map((p) => <button type="button" key={p.id} onClick={() => { onPick(p); setQ('') }} className="flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left transition hover:bg-primary-transparent">
-        <Initial name={p.full_name}/>
-        <span className="min-w-0"><span className="block truncate text-sm font-medium text-ink">{p.full_name}</span><span className="block truncate text-xs text-ink-3">{[p.position, p.team_name].filter(Boolean).join(' · ')}</span></span>
-        <span className="ml-auto shrink-0 text-primary">{P(ICON.plus)}</span>
-      </button>)}
-    </div>}
-  </div>
+  const available = people.filter((p) => !taken.includes(p.id))
+  return <Combobox
+    id={id}
+    multiple
+    aria-label="Tìm nhân viên để chia sẻ"
+    placeholder="Tìm nhân viên để chia sẻ..."
+    display=""
+    emptyText="Không còn nhân viên nào"
+    className={cx(INP, 'pr-8 pl-9')}
+    value={[]}
+    groups={[{
+      label: 'Nhân viên',
+      options: available.map((p) => ({
+        value: p.id,
+        label: p.full_name,
+        hint: [p.position, p.team_name].filter(Boolean).join(' · ') || undefined,
+        keywords: `${p.username} ${p.team_name ?? ''}`,
+        icon: <Initial name={p.full_name}/>,
+      })),
+    }]}
+    onValueChange={(ids) => {
+      const picked = available.find((p) => p.id === ids[0])
+      if (picked) onPick(picked)
+    }}
+  />
 }
 export function PersonList({ shares, withPermission, onPermission, onRemove }: { shares: PersonShare[]; withPermission: boolean; onPermission?: (id: string, p: Permission) => void; onRemove: (id: string) => void }) {
   if (!shares.length) return <p className="py-2 text-xs text-ink-3">Chưa chia sẻ với nhân sự nào</p>
@@ -58,8 +71,20 @@ export function TeamShares({ teams, shares, onAdd, onRemove, id }: { teams: DocT
   return <div>
     <label className={LABEL} htmlFor={id}>Chia sẻ theo Team</label>
     <div className="mb-2 flex gap-2">
-      <Select id={id} value={pick} onChange={(e) => setPick(e.target.value)} wrapperClassName="flex-1" className={INP}>
-        <option value="">-- Chọn Team --</option>{free.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select>
+      <Combobox
+        id={id}
+        aria-label="Chia sẻ theo Team"
+        placeholder="-- Chọn Team --"
+        emptyText="Không còn Team nào"
+        wrapperClassName="flex-1"
+        className={cx(INP, 'pr-8 pl-9')}
+        value={pick}
+        groups={[{
+          label: 'Team',
+          options: free.map((t) => ({ value: t.id, label: t.name })),
+        }]}
+        onValueChange={setPick}
+      />
       <Button variant="primary" disabled={!pick} onClick={() => { onAdd(pick); setPick('') }}>Thêm</Button>
     </div>
     {shares.length ? <div className="flex flex-wrap gap-2">{shares.map((s) => <span key={s.team_id} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 py-1 pr-1 pl-3 text-xs font-medium text-ink-2">

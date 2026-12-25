@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ClipboardEvent, FormEvent } from 'react'
+import { Combobox } from '../ui/combobox'
 import { cx, field } from '../ui/tw'
 import { Badge, Button, EmptyState } from '../ui/kit'
 
@@ -41,11 +42,10 @@ const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/
 
 /** "Tặng sao": pick a person, 1..max stars (never more than my balance), a short message. */
 export function GivePanel({ wallet, people, busy, onGive }: { wallet: Wallet; people: Person[]; busy: boolean; onGive: (to: Person, amount: number, message: string) => Promise<boolean> }) {
-  const [query, setQuery] = useState(''), [to, setTo] = useState<Person | null>(null), [amount, setAmount] = useState(1), [message, setMessage] = useState('')
+  const [to, setTo] = useState<Person | null>(null), [amount, setAmount] = useState(1), [message, setMessage] = useState('')
   const search = useRef<HTMLInputElement>(null)
   const mine = walletOf(wallet)
   const top = Math.min(wallet.max_per_gift, mine.balance)
-  const found = useMemo(() => { const q = fold(query.trim()); return (q ? people.filter(p => fold(`${p.display_name} ${p.employee_code} ${p.team_name ?? ''}`).includes(q)) : people).slice(0, 8) }, [people, query])
   useEffect(() => { if (amount > top) setAmount(Math.max(1, top)) }, [top, amount])
   return <section className="grid gap-4">
     <h3>Tặng sao</h3>
@@ -55,22 +55,30 @@ export function GivePanel({ wallet, people, busy, onGive }: { wallet: Wallet; pe
     </div>
     {mine.balance < 1 ? <EmptyState icon="star" title="Ví đã hết sao" description={mine.next_on ? `Ngày ${dayMonth(mine.next_on)} được cộng ${n(mine.monthly)} sao.` : 'Sang tháng mới được cộng thêm sao.'}/> : <form className="grid gap-4" onSubmit={async (e: FormEvent) => {
       e.preventDefault(); if (!to) return
-      if (await onGive(to, amount, message.trim())) { setTo(null); setQuery(''); setMessage(''); setAmount(1); requestAnimationFrame(() => search.current?.focus()) }
+      if (await onGive(to, amount, message.trim())) { setTo(null); setMessage(''); setAmount(1); requestAnimationFrame(() => search.current?.focus()) }
     }}>
-      <div className="grid gap-1.5">
-        <span className="text-[13px] font-medium text-ink">Tặng cho</span>
-        {to ? <div className="flex items-center justify-between gap-3 rounded-ctl border border-primary/40 bg-primary-transparent px-3 py-2">
-          <span className="grid"><b className="text-sm font-semibold text-ink">{to.display_name}</b><small className="text-xs text-ink-3">{to.employee_code}{to.team_name ? ` · ${to.team_name}` : ''}</small></span>
-          <Button size="xs" variant="ghost" onClick={() => { setTo(null); requestAnimationFrame(() => search.current?.focus()) }}>Đổi người</Button>
-        </div> : <>
-          <input ref={search} data-dialog-focus className={field.input} placeholder="Tìm tên, mã nhân sự hoặc Team" value={query} onChange={e => setQuery(e.target.value)} aria-label="Tìm người nhận"/>
-          <ul className="grid max-h-60 overflow-auto rounded-ctl border border-line" role="listbox" aria-label="Người nhận">
-            {found.map(p => <li key={p.uuid}><button type="button" role="option" aria-selected="false" className="flex w-full cursor-pointer items-center justify-between gap-3 border-b border-line px-3 py-2 text-left last:border-b-0 hover:bg-surface-2" onClick={() => setTo(p)}>
-              <span className="text-sm text-ink">{p.display_name}</span><small className="text-xs text-ink-3">{p.team_name ?? p.employee_code}</small></button></li>)}
-            {!found.length && <li className="px-3 py-3 text-[13px] text-ink-3">Không tìm thấy người này.</li>}
-          </ul>
-        </>}
-      </div>
+      <label className={field.label}>
+        <span>Tặng cho</span>
+        <Combobox
+          ref={search}
+          dataDialogFocus
+          aria-label="Tìm người nhận"
+          placeholder="Tìm tên, mã nhân sự hoặc Team"
+          display={to?.display_name ?? ''}
+          className={cx(field.input, 'pr-8 pl-9')}
+          value={to?.uuid ?? ''}
+          groups={[{
+            label: 'Nhân sự',
+            options: people.map(p => ({
+              value: p.uuid,
+              label: p.display_name,
+              hint: p.team_name ?? p.employee_code,
+              keywords: `${p.employee_code} ${p.team_name ?? ''}`,
+            })),
+          }]}
+          onValueChange={id => setTo(people.find(p => p.uuid === id) ?? null)}
+        />
+      </label>
       <div className="grid gap-1.5">
         <span className="text-[13px] font-medium text-ink">Số sao <small className="font-normal text-ink-3">(tối đa {wallet.max_per_gift} sao mỗi lần)</small></span>
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Số sao">
