@@ -135,6 +135,7 @@ test('F5 rồi đăng xuất, đăng nhập lại thì vào màn đã chọn', a
 test('người khác, giá trị lạ, chưa xác nhận hồ sơ và trình duyệt chặn lưu', async ({ page }) => {
   const s = await mock(page); await page.goto('/'); await menu(page, 'Lịch')
   s.uuid = 'other'; await page.reload(); await expect(title(page)).toHaveText('Chấm công')
+  await page.waitForLoadState('networkidle') // StrictMode asks for the session twice: the late answer must still be 'other'
   s.uuid = 'me'; await page.evaluate(() => sessionStorage.setItem('erp-kept:me:screen', '{"tab":"khong-co"}')); await page.reload(); await expect(title(page)).toHaveText('Chấm công')
   await page.evaluate(() => sessionStorage.setItem('erp-kept:me:screen', 'hỏng')); await page.reload(); await expect(title(page)).toHaveText('Chấm công')
   await menu(page, 'Lịch'); s.confirmed = false; await page.reload(); await expect(title(page)).toHaveText('Hồ sơ của tôi')
