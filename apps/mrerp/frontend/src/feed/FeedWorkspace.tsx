@@ -10,7 +10,8 @@ import { tierLabel } from '../rewards/ranking-utils'
 import { LocalThumb, PostImages, Viewer, isPhoto } from './PostImages'
 import { ReactionPeople } from './ReactionPeople'
 import { reactionOf, reactions } from './reactions'
-import { CommentBox, type CommentDraft, FoldText, MentionField, type Person, PhotoWithThread, type PollDraft, PollEditor, PollView, RichText, SeenPeople, StickerView, namedIn } from './interactions'
+import { CommentBox, type CommentDraft, FoldText, MentionField, type Person, PhotoWithThread, type PollDraft, PollEditor, PollView, RichText, SeenPeople, namedIn } from './interactions'
+import { Sticker } from '../chat/stickers'
 import { cx } from '../ui/tw'
 import { Avatar as KitAvatar, Button, EmptyState, Notice, PageHeader, Segmented, Skeleton, surface } from '../ui/kit'
 import './birthday.css'
@@ -180,7 +181,7 @@ function CommentItem({ post, comment, people: colleagues, onRefresh, onOpenWall,
     <Avatar small name={comment.author_name} seed={comment.author_code}/>
     <div className="min-w-0 flex-1">
       <div className="inline-block max-w-full rounded-2xl rounded-tl-md bg-surface-2 px-3 py-1.5 ring-1 ring-line ring-inset">{onOpenWall && comment.author_code ? <button type="button" className={cx(nameLink, 'block text-[12.5px] font-semibold text-ink')} onClick={() => onOpenWall(comment.author_code)}>{comment.author_name}</button> : <b className="block text-[12.5px] font-semibold text-ink">{comment.author_name}</b>}{(comment.deleted_at || comment.content) && <p className={cx('text-[13.5px] break-words whitespace-pre-wrap', comment.deleted_at ? 'text-ink-3 italic' : 'text-ink-2')}>{comment.deleted_at ? 'Bình luận đã bị xóa.' : <RichText text={comment.content} mentions={comment.mentions} onOpenWall={onOpenWall}/>}</p>}</div>
-      {!comment.deleted_at && comment.sticker && <div className="mt-1"><StickerView id={comment.sticker}/></div>}
+      {!comment.deleted_at && comment.sticker && <div className="mt-1"><Sticker id={comment.sticker} small/></div>}
       {!comment.deleted_at && comment.photo_url && <button type="button" aria-label="Xem ảnh trong bình luận" className="mt-1 block w-fit max-w-full cursor-zoom-in overflow-hidden rounded-xl! border border-line p-0" onClick={() => setPhoto(true)}><img src={comment.photo_url} alt="Ảnh trong bình luận" loading="lazy" className="block max-h-56 max-w-full"/></button>}
       {photo && comment.photo_url && <Viewer images={[{ uuid: comment.uuid, original_name: 'Ảnh trong bình luận', content_type: 'image/jpeg', size: 0, download_url: comment.photo_url }]} start={0} onClose={() => setPhoto(false)}/>}
       {error && <p role="alert" className="mt-1 text-[12.5px] text-danger">{error}</p>}

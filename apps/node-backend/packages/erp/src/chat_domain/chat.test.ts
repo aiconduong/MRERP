@@ -169,7 +169,7 @@ describe('chat_domain', () => {
     expect((await list()).find(x => x.id === c.id).peer.working).toBe(false)
   })
 
-  it('recall: the sender only, within 15 minutes; the text and the files are gone for everyone', async () => {
+  it('recall: the sender only, however old the message; the text and the files are gone for everyone', async () => {
     await as('anna'); const c = await open(['STF02'])
     const sent = await t.client.post(`${B}/conversations/${c.id}/messages/`, ...Object.values(multipart({ text: 'nhầm' }, [{ name: 'a.png', data: PNG, type: 'image/png' }])) as [Buffer, Record<string, string>])
     expect(sent.status, sent.text).toBe(200)
@@ -186,9 +186,9 @@ describe('chat_domain', () => {
     expect((await t.db.query('SELECT body FROM chat_domain_message WHERE id = $1', [sent.json.id])).rows[0].body).toBe('')
     await as('binh'); expect((await list())[0].last.text).toBe('Tin nhắn đã thu hồi'); expect((await list())[0].unread).toBe(0)
     await as('anna'); const late = await say(c.id, 'muộn')
-    await t.db.query("UPDATE chat_domain_message SET created_at = created_at - interval '16 minutes' WHERE id = $1", [late.id])
-    expect((await t.client.post(`${B}/conversations/${c.id}/messages/${late.id}/recall/`)).status).toBe(400)
-    expect((await t.client.get(`${B}/conversations/${c.id}/messages/`)).json.messages.at(-1)).toMatchObject({ text: 'muộn', can_recall: false })
+    await t.db.query("UPDATE chat_domain_message SET created_at = created_at - interval '40 days' WHERE id = $1", [late.id])
+    expect((await t.client.post(`${B}/conversations/${c.id}/messages/${late.id}/recall/`)).json).toMatchObject({ recalled: true, text: '' })
+    expect((await t.client.get(`${B}/conversations/${c.id}/messages/`)).json.messages.at(-1)).toMatchObject({ text: '', recalled: true, can_recall: false })
   })
 
   it('files: members only, at most 5 of 10 MB, any type kept under its own name, removed after the keeping time', async () => {

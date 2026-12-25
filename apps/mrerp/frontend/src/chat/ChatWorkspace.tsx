@@ -12,7 +12,8 @@ import { PeoplePicker } from './PeoplePicker'
 import { PhotoViewer, type Photo } from './PhotoViewer'
 import { SharedItems } from './SharedItems'
 import { Face, initials, lookStyle } from './looks'
-import { TAG_ALL, MAX_FILE, MAX_FILES, MAX_FORWARD, REACTIONS, STICKERS, chatApi, shrink, watch, type ChatMember, type ChatMessage, type ChatPerson, type Conversation, type Draft, type Thread } from './api'
+import { TAG_ALL, MAX_FILE, MAX_FILES, MAX_FORWARD, REACTIONS, chatApi, shrink, watch, type ChatMember, type ChatMessage, type ChatPerson, type Conversation, type Draft, type Thread } from './api'
+import { Sticker, StickerHints, StickerPicker, stickerLabel, suggestStickers } from './stickers'
 
 type Filter = 'all' | 'unread' | 'group' | 'hidden'
 const FILTERS: [Filter, string][] = [['all', 'Tất cả'], ['unread', 'Chưa đọc'], ['group', 'Nhóm'], ['hidden', 'Đã ẩn']]
@@ -23,16 +24,14 @@ const short = (iso: string) => day(iso) === day(new Date().toISOString()) ? cloc
 const sizeText = (n: number) => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`
 const iconButton = 'grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg! border-0 bg-transparent text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink focus-visible:shadow-ring focus-visible:outline-none'
 
-const stickerOf = (id: string) => STICKERS.find(s => s.id === id)
-const gist = (m: ChatMessage) => m.sticker ? `Nhãn dán${stickerOf(m.sticker) ? ` ${stickerOf(m.sticker)!.label}` : ''}` : m.text || 'Tệp đính kèm'
+const gist = (m: ChatMessage) => m.sticker ? `Nhãn dán ${stickerLabel(m.sticker)}`.trim() : m.text || 'Tệp đính kèm'
 
-function Sticker({ id, size = 112 }: { id: string; size?: number }) {
-  const s = stickerOf(id)
-  if (!s) return <span className="rounded-2xl border border-line bg-surface px-3 py-1.5 text-[13px] text-ink-3">Nhãn dán</span>
-  return <span role="img" aria-label={`Nhãn dán ${s.label}`} className="grid place-items-center gap-1 rounded-[22%] p-1.5 text-center select-none" style={{ width: size, height: size, background: `color-mix(in srgb, ${s.tone} 13%, var(--color-surface))`, boxShadow: `inset 0 0 0 2px color-mix(in srgb, ${s.tone} 30%, transparent)` }}>
-    <span aria-hidden="true" style={{ fontSize: size * 0.42, lineHeight: 1 }}>{s.face}</span>
-    <b aria-hidden="true" className="max-w-full truncate leading-none font-bold" style={{ fontSize: Math.max(10, size * 0.115), color: `color-mix(in srgb, ${s.tone} 78%, var(--color-ink))` }}>{s.label}</b>
-  </span>
+/** One photo keeps its shape; several make a grid of squares. */
+function Photos({ files, onOpen }: { files: ChatMessage['files']; onOpen: (url: string) => void }) {
+  const photos = files.filter(f => f.kind === 'image' && !f.expired), one = photos.length === 1
+  if (!photos.length) return null
+  return <div className={one ? 'max-w-full' : cx('grid w-80 max-w-full gap-1 overflow-hidden rounded-2xl', photos.length === 2 || photos.length === 4 ? 'grid-cols-2' : 'grid-cols-3')}>{photos.map(f => <button key={f.url} type="button" aria-label={`Xem ảnh ${f.name}`} onClick={() => onOpen(f.url)}
+    className={cx('block max-w-full cursor-zoom-in overflow-hidden border-0 bg-transparent p-0 focus-visible:shadow-ring focus-visible:outline-none', one ? 'rounded-2xl!' : 'aspect-square rounded-none!')}><img src={f.url} alt={f.name} loading="lazy" className={one ? 'block h-auto max-h-80 w-auto max-w-[min(320px,100%)] min-w-16 object-cover' : 'block size-full object-cover'} /></button>)}</div>
 }
 
 /** A small box that stays beside the button that opened it, above or below, wherever there is room; it follows that
@@ -98,6 +97,7 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
   const [menu, setMenu] = useState<{ m: ChatMessage; anchor: HTMLElement } | null>(null)
   const [rowMenu, setRowMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null)
   const [stickers, setStickers] = useState<HTMLElement | null>(null)
+  const hint = suggestStickers(text), [hushed, setHushed] = useState('') // the suggestions the person closed
   const [forwarding, setForwarding] = useState<ChatMessage | null>(null)
   const [confirm, confirmDialog] = useConfirm()
   const closeMenu = useCallback(() => setMenu(null), []), closeStickers = useCallback(() => setStickers(null), []), closeRowMenu = useCallback(() => setRowMenu(null), [])
@@ -171,6 +171,7 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
     if (page) setOlder(was => ({ messages: [...page.messages, ...(was?.messages ?? [])], more: page.has_more }))
   }
   function write(value: string, caret: number) {
+    if (!suggestStickers(value).ids.length) setHushed('')
     setText(value)
     const typed = /(?:^|[\s(])@([^\n@]{0,40})$/.exec(value.slice(0, caret))
     if (!open || !typed || named.some(p => typed[1].startsWith(p.name))) { setTag(null); return }
@@ -179,6 +180,7 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
   }
   const everyone = tag && open?.can_tag_all && vnIncludes(`${TAG_ALL.name} all`, tag.query) ? [{ ...TAG_ALL, title: `Nhắc cả nhóm · ${open.members_count} người` }] : []
   const choices: ChatPerson[] = tag && open && roster?.id === open.id ? [...everyone, ...roster.people.filter(p => p.code !== session.employee_code && vnIncludes(`${p.name} ${p.code}`, tag.query)).slice(0, 6)] : []
+  const hints = open && !files.length && !stickers && !(tag && choices.length) && hint.ids.join() !== hushed ? hint.ids : []
   function name(p: ChatPerson) {
     if (!tag) return
     const next = `${text.slice(0, tag.from)}@${p.name} `, caret = next.length
@@ -201,11 +203,15 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
     await chatApi.hide(open.id, m.id).then(() => { patch(m.id, null); if (replyTo?.id === m.id) setReplyTo(null) }).catch(e => fail(e, 'Không xóa được.')); void loadList()
   }
   async function copy(m: ChatMessage) { try { await navigator.clipboard.writeText(m.text); toast('Đã sao chép') } catch { toast('Trình duyệt không cho sao chép.', 'danger') } }
+  /** From a suggestion: the picture replaces the word that called it; a longer message stays to be sent. */
+  async function sendHint(id: string) { const whole = hint.whole; if (await sendSticker(id)) { if (whole) { setText(''); setNamed([]) } else setHushed(hint.ids.join()) } input.current?.focus() }
   async function sendSticker(id: string) {
-    if (!open || sending) return
+    if (!open || sending) return false
+    let sent = false
     setStickers(null); setSending(true)
-    try { await chatApi.sticker(open.id, id, replyTo?.id ?? null); setReplyTo(null); await loadThread(open.id); void loadList() } catch (e) { fail(e, 'Không gửi được nhãn dán.') }
+    try { await chatApi.sticker(open.id, id, replyTo?.id ?? null); sent = true; setReplyTo(null); await loadThread(open.id); void loadList() } catch (e) { fail(e, 'Không gửi được nhãn dán.') }
     setSending(false)
+    return sent
   }
   const act = (run: (m: ChatMessage) => void) => () => { const m = menu?.m; setMenu(null); if (m) run(m) }
   async function mute(c: Conversation) { await chatApi.mute(c.id, !c.muted).then(() => toast(c.muted ? 'Đã bật thông báo' : 'Đã tắt thông báo')).catch(e => fail(e, 'Không đổi được thông báo.')); void loadList() }
@@ -272,13 +278,15 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
                     {m.forwarded && <span className="flex items-center gap-1 px-1 text-[11.5px] text-ink-3"><AppIcon name="share" size={11} />Đã chuyển tiếp</span>}
                     {m.recalled ? <p className="rounded-2xl border border-dashed border-line-2 px-3 py-1.5 text-[13px] text-ink-3 italic">Tin nhắn đã thu hồi</p>
                       : m.sticker ? <Sticker id={m.sticker} />
-                      : <div className={cx('max-w-full min-w-0 overflow-hidden rounded-2xl text-sm leading-relaxed [overflow-wrap:anywhere]', m.mine ? 'bg-[var(--chat-tone)] text-white' : 'border border-line bg-surface text-ink')}>
-                        {m.reply_to && <p className={cx('mx-1.5 mt-1.5 truncate rounded-xl px-2.5 py-1 text-[12.5px]', m.mine ? 'bg-white/15' : 'bg-surface-2 text-ink-2')}><b className="font-semibold">{m.reply_to.name}</b> {m.reply_to.text}</p>}
-                        {m.files.filter(f => f.kind === 'image' && !f.expired).map(f => <button key={f.url} type="button" aria-label={`Xem ảnh ${f.name}`} onClick={() => setPhoto(f.url)} className="block cursor-zoom-in border-0 bg-transparent p-0 focus-visible:shadow-ring focus-visible:outline-none"><img src={f.url} alt={f.name} loading="lazy" className="block max-h-64 w-full max-w-xs object-cover" /></button>)}
+                      : <>
+                        {/* Like Messenger: photos stand on their own, at their own shape; words and files go in the bubble under them. */}
+                        <Photos files={m.files} onOpen={setPhoto} />
+                        {(m.text || m.reply_to || m.files.some(f => f.kind === 'file' || f.expired)) && <div className={cx('max-w-full min-w-0 overflow-hidden rounded-2xl text-sm leading-relaxed [overflow-wrap:anywhere]', m.mine ? 'bg-[var(--chat-tone)] text-white' : 'border border-line bg-surface text-ink')}>
+                        {m.reply_to && <p className={cx('mx-1.5 my-1.5 truncate rounded-xl px-2.5 py-1 text-[12.5px]', m.mine ? 'bg-white/15' : 'bg-surface-2 text-ink-2')}><b className="font-semibold">{m.reply_to.name}</b> {m.reply_to.text}</p>}
                         {m.files.filter(f => f.expired).map(f => <p key={f.name} className={cx('mx-1.5 mt-1.5 flex items-center gap-2 rounded-xl px-2.5 py-2 text-[13px] opacity-70', m.mine ? 'bg-white/15' : 'bg-surface-2')}><AppIcon name="paperclip" size={15} /><span className="min-w-0 flex-1 truncate">{f.name}</span><span className="shrink-0">Hết hạn lưu</span></p>)}
                         {m.files.filter(f => f.kind === 'file' && !f.expired).map(f => <a key={f.url} href={f.url} download={f.name} className={cx('mx-1.5 mt-1.5 flex items-center gap-2 rounded-xl px-2.5 py-2 text-[13px] no-underline', m.mine ? 'bg-white/15 text-white' : 'bg-surface-2 text-ink')}><AppIcon name="paperclip" size={15} /><span className="min-w-0 flex-1 truncate font-medium">{f.name}</span><span className="shrink-0 opacity-70">{sizeText(f.size)}</span></a>)}
                         {m.text && <p className="px-3 py-1.5 whitespace-pre-wrap"><Named m={m} /></p>}
-                      </div>}
+                      </div>}</>}
                     {m.reactions.length > 0 && <span role="group" aria-label="Cảm xúc" className="-mt-1.5 flex flex-wrap gap-1 px-1.5">{m.reactions.map(x => <button key={x.emoji} type="button" aria-pressed={x.mine} title={x.names.join(', ')} aria-label={`${x.emoji} ${x.count} người: ${x.names.join(', ')}`} onClick={() => react(m, x.emoji)}
                       className={cx('inline-flex h-6 cursor-pointer items-center gap-1 rounded-full! border px-1.5 text-[12px] leading-none tabular-nums shadow-xs transition-colors', x.mine ? 'border-primary bg-primary-transparent font-semibold text-primary' : 'border-line bg-surface text-ink-2 hover:bg-surface-2')}><span aria-hidden="true">{x.emoji}</span>{x.count}</button>)}</span>}
                     <span className="px-1 text-[11px] text-ink-3 tabular-nums">{clock(m.at)}{m.edited && ' · đã sửa'}</span>
@@ -292,7 +300,8 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
           <div ref={end} />
         </div>
 
-        {closed ? <p className="border-t border-line px-4 py-3 text-center text-[13px] text-ink-3">Người này không còn làm việc.</p> : <footer className="border-t border-line px-3 py-2.5 max-md:pb-[max(10px,env(safe-area-inset-bottom))]">
+        {closed ? <p className="border-t border-line px-4 py-3 text-center text-[13px] text-ink-3">Người này không còn làm việc.</p> : <footer className="relative border-t border-line px-3 py-2.5 max-md:pb-[max(10px,env(safe-area-inset-bottom))]">
+          {hints.length > 0 && <StickerHints ids={hints} onPick={id => void sendHint(id)} onClose={() => { setHushed(hint.ids.join()); input.current?.focus() }} />}
           {replyTo && <p className="mb-2 flex items-center gap-2 rounded-lg bg-surface-2 py-1.5 pr-1 pl-3 text-[13px] text-ink-2"><span className="min-w-0 flex-1 truncate"><b className="font-semibold text-ink">{replyTo.mine ? 'Bạn' : replyTo.sender.name}</b> {gist(replyTo)}</span><button type="button" aria-label="Bỏ trả lời" className={cx(iconButton, 'size-7')} onClick={() => setReplyTo(null)}><AppIcon name="close" size={14} /></button></p>}
           {files.length > 0 && <ul className="m-0 mb-2 flex list-none flex-wrap gap-2 p-0">{files.map(f => <li key={f.url} className="flex items-center gap-2 rounded-lg border border-line bg-surface py-1 pr-1 pl-1.5 text-[13px] text-ink">
             {f.kind === 'image' ? <img src={f.url} alt="" className="size-8 rounded object-cover" /> : <AppIcon name="paperclip" size={15} />}<span className="max-w-40 truncate">{f.name}</span>
@@ -305,6 +314,7 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
             <button type="button" aria-label="Nhãn dán" title="Nhãn dán" aria-haspopup="menu" aria-expanded={!!stickers} className={iconButton} onClick={e => { const anchor = e.currentTarget; setStickers(was => was ? null : anchor) }}><AppIcon name="sticker" size={18} /></button>
             <textarea ref={input} rows={1} aria-label="Soạn tin nhắn" placeholder="Nhập tin nhắn, gõ @ để nhắc tên" aria-controls={choices.length ? 'chat-tag' : undefined} aria-activedescendant={tag && choices.length ? `chat-tag-${tag.index}` : undefined} value={text} onChange={e => write(e.target.value, e.target.selectionStart)} className={cx(INP, 'max-h-32 min-h-9 flex-1 resize-none rounded-2xl! [field-sizing:content]')}
               onKeyDown={e => {
+                if (e.key === 'Escape' && hints.length) { e.stopPropagation(); setHushed(hint.ids.join()); return }
                 if (tag && choices.length && !e.nativeEvent.isComposing) {
                   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setTag({ ...tag, index: (tag.index + (e.key === 'ArrowDown' ? 1 : choices.length - 1)) % choices.length }); return }
                   if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); name(choices[Math.min(tag.index, choices.length - 1)]); return }
@@ -336,7 +346,7 @@ export function ChatWorkspace({ session, openWith, onOpenWall }: { session: Sess
       <button type="button" role="menuitem" className={cx(menuItem, 'text-danger!')} onClick={act(hide)}><AppIcon name="trash" size={16} />Xóa ở phía tôi</button>
     </Floating>}
     {stickers && <Floating anchor={stickers} onClose={closeStickers} label="Nhãn dán" className="w-[min(352px,calc(100vw-16px))] p-2">
-      <div className="grid max-h-[min(340px,60dvh)] grid-cols-4 gap-1.5 overflow-y-auto">{STICKERS.map(s => <button key={s.id} type="button" role="menuitem" aria-label={`Gửi nhãn dán ${s.label}`} title={s.label} onClick={() => sendSticker(s.id)} className="grid cursor-pointer place-items-center rounded-xl! border-0 bg-transparent p-0.5 transition-transform hover:scale-105 focus-visible:shadow-ring focus-visible:outline-none"><Sticker id={s.id} size={76} /></button>)}</div>
+      <StickerPicker onPick={sendSticker} className="max-h-[min(312px,50dvh)]" />
     </Floating>}
     {forwarding && open && <Forward message={forwarding} from={open.id} places={list ?? []} onClose={() => setForwarding(null)} onSent={() => { setForwarding(null); void loadThread(open.id); void loadList() }} />}
     {confirmDialog}
