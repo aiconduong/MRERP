@@ -1,4 +1,4 @@
-# ADR-0214: Tài khoản quản trị dùng được Tin nhắn
+# ADR 20261225: Tài khoản quản trị dùng được Tin nhắn
 
 - Status: `Accepted`
 - Date: `2026-12-25`

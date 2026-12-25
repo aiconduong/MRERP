@@ -293,4 +293,12 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 **Cập nhật được duyệt 25/12/2026:** [ADR-0211](docs/decisions/0211-spending-reports.md): Yêu cầu có Tổng chi theo tháng (theo người, loại, Team thụ hưởng) và Chi trong tuần có tải Excel, chỉ Sếp duyệt, CEO và Kế toán BackOffice xem; sáng thứ Hai app báo CEO và Kế toán có danh sách tuần trước.
 **Cập nhật được duyệt 25/12/2026:** [ADR-0212](docs/decisions/0212-searchable-combobox.md): ô chọn danh sách dài (người, Team) dùng `src/ui/combobox.tsx` trên `@base-ui/react`, gõ tại ô và tìm không dấu qua `src/ui/search.ts`; bổ sung ADR-0193 (danh sách ngắn vẫn dùng `Dropdown`).
 
-**Cập nhật được duyệt 25/12/2026:** [ADR-0214](docs/decisions/0214-admin-uses-chat.md): tài khoản quản trị dùng được Tin nhắn như mọi người đang làm việc; vẫn không đọc tin của người khác, "xem với tư cách" vẫn bị chặn.
+**Cập nhật được duyệt 25/12/2026:** [ADR-0213](docs/decisions/0213-keep-screen-after-reload.md): tải lại trang (F5) ở nguyên màn đang đứng, giữ tab và bộ lọc ở Quản lý Task và Báo cáo; mở mới vẫn vào "Màn hình khi mở app" (thay một phần ADR-0181).
+
+**Cập nhật được duyệt 25/12/2026:** [ADR-0214](docs/decisions/0214-leave-reminder.md): khi tạo đơn mới loại Nghỉ hoặc Đến muộn, hiện hộp nhắc số ngày đã xin nghỉ (`leave + leave_pending`) và số buổi đi muộn (`late`, mốc 2 lần/tháng khớp ADR-0171) từ Bảng công tháng hiện tại; mỗi loại nhắc một lần mỗi phiên mở form, chỉ nhắc không chặn gửi.
+
+**Cập nhật được duyệt 25/12/2026:** [ADR 20261225](docs/decisions/20261225-admin-dung-tin-nhan.md): tài khoản quản trị dùng được Tin nhắn như mọi người đang làm việc; vẫn không đọc tin của người khác, "xem với tư cách" vẫn bị chặn.
+
+**Cập nhật được duyệt 25/12/2026:** [ADR 20261225](docs/decisions/20261225-admin-sua-gio-cong.md): chỉ tài khoản Admin sửa được giờ vào/ra của một ngày ở Bảng công (có lý do, có Nhật ký, "Về giờ máy" trả lại); HCNS và CEO vẫn chỉ đổi ký hiệu.
+
+**Cập nhật được duyệt 25/12/2026:** [ADR 20261225](docs/decisions/20261225-nhap-excel-thang-dang-chay.md): Nhập Excel nhận bảng công HR khi tháng chưa hết (ô "Chấm đến"); ngày từ Excel tính công, muộn, sớm theo ký hiệu HR.

@@ -5,6 +5,7 @@ Bản không khởi động được thì dev tự về bản cũ.
 Xem ở GitHub, tab **Actions**, mục **Lên dev**.
 
 - Dev luôn bị thay bằng bản `Staging` mới nhất. Bản thử đưa tay lên dev sẽ mất ở lần gộp kế tiếp.
+- Dev có worker ERP (nhắc việc, khoản định kỳ, dọn dữ liệu quá hạn 30 ngày / 6 tháng / 3 tháng), cập nhật theo mỗi lần lên.
 - Không đụng production. Dữ liệu dev giữ nguyên.
 
 ## Khi báo `DỪNG: … thay đổi bảng dữ liệu`

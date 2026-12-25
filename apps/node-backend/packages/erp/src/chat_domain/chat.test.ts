@@ -64,7 +64,7 @@ describe('chat_domain', () => {
     expect((await t.client.get(`${B}/conversations/`)).status).toBe(403)
   })
 
-  it('the Administrator login chats as itself, and still reads only what it is in (ADR-0214)', async () => {
+  it('the Administrator login chats as itself, and still reads only what it is in (ADR 20261225)', async () => {
     await as('anna'); const secret = await open(['STF03']); await say(secret.id, 'Chuyện riêng')
     expect((await t.client.get(`${B}/people/`)).json.map((p: any) => p.code)).toContain('MRE0')
     await as('admin')
@@ -493,7 +493,7 @@ describe('chat_domain', () => {
     expect((await tagged('chi')).at(-1)).toBe('anna đã nhắc cả nhóm · Toàn công ty')
     expect((await t.client.post(`${B}/conversations/${co.id}/mute/`, { muted: false })).status).toBe(200)
     for (const who of ['hr', 'ceo']) { await as(who); expect((await row(co.id)).can_tag_all).toBe(true); expect((await post(co.id)).status, who).toBe(200); expect((await tagged('chi')).at(-1)).toBe(`${who} đã nhắc cả nhóm · Toàn công ty`) }
-    expect((await tagged('admin')).length).toBe(3) // in the company group like anyone working (ADR-0214)
+    expect((await tagged('admin')).length).toBe(3) // in the company group like anyone working (ADR 20261225)
     expect(await tagged('paused')).toEqual([])
   })
 

@@ -1,7 +1,7 @@
 // ADR-0194: Tin nhắn. One "conversation" for a private chat (direct) and for groups; the same tables and endpoints.
 // Who may read is decided here on every call: a member row for direct / group, the person's current Teams for a Team
 // group, a working employment for the company group. Nobody else (CEO and Admin included) reads a conversation.
-// ADR-0214: the Administrator login chats as its own profile like anyone else; it still reads only what it is in.
+// ADR 20261225: the Administrator login chats as its own profile like anyone else; it still reads only what it is in.
 import { randomUUID } from 'node:crypto'
 import { copyFile, mkdir } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
@@ -43,7 +43,7 @@ const gone = () => notFound('Không tìm thấy cuộc trò chuyện.')
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const WORKING = "e.employment_status IN ('probation', 'official')"
 const NAME = "COALESCE(NULLIF(e.display_name, ''), e.employee_code)"
-/** People who can be written to: anyone working (the Administrator login too, ADR-0214). */
+/** People who can be written to: anyone working (the Administrator login too, ADR 20261225). */
 const REACHABLE = WORKING
 const MY_TEAMS = `SELECT t.uuid FROM people_domain_team t WHERE t.is_active AND t.uuid IN (
   SELECT team_id FROM people_domain_employee WHERE uuid = $1 UNION SELECT team_id FROM people_domain_extrateam WHERE employee_id = $1
