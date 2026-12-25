@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '../types'
 import { AppIcon } from '../components/AppIcon'
+import { Combobox } from '../ui/combobox'
 import { Button, EmptyState, SearchField, Select, Spinner, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { errorText, tb, uploadAll } from './api'
@@ -41,7 +42,7 @@ function Panel({ label, icon, on = false, className, children }: { label: string
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
-    const outside = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    const outside = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node) && !(e.target as Element | null)?.closest('[data-combobox-popup]')) setOpen(false) }
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
     document.addEventListener('pointerdown', outside); document.addEventListener('keydown', esc)
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', esc) }
@@ -209,9 +210,55 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
         <h2 className="mr-auto min-w-0 truncate text-lg font-semibold text-ink max-md:hidden">{title}</h2>
         <SearchField aria-label="Tìm task" placeholder="Tìm" value={search} onChange={(e) => setSearch(e.target.value)} wrapperClassName="w-44 max-md:w-auto max-md:min-w-0 max-md:flex-1"/>
         <Panel label="Bộ lọc" icon={FilterIcon} on={extraFilter} className="grid w-60 gap-2 max-md:inset-x-4 max-md:top-[56px] max-md:w-auto">{(close) => <>
-          <div className="grid md:hidden"><Select aria-label="Nhóm" value={groupId ?? ''} onChange={(e) => { if (e.target.value === 'new') { close(); setNewGroup('work') } else if (e.target.value) setGroupId(e.target.value); else selectScope('all') }}><option value="">Nhóm</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}<option value="new">+ Tạo nhóm</option></Select></div>
-          <Select aria-label="Người làm" value={worker} onChange={(e) => setWorker(e.target.value)}><option value="">Người làm</option>{workers.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</Select>
-          <Select aria-label="Người tạo" value={creator} onChange={(e) => setCreator(e.target.value)}><option value="">Người tạo</option>{creators.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</Select>
+          <div className="grid md:hidden">
+            <Combobox
+              aria-label="Nhóm"
+              placeholder="Nhóm"
+              value={groupId ?? 'all'}
+              display={groupId ? (groups.find((g) => g.id === groupId)?.name ?? '') : ''}
+              groups={[{
+                label: 'Nhóm',
+                options: [
+                  { value: 'all', label: 'Tất cả' },
+                  ...groups.map((g) => ({ value: g.id, label: g.name })),
+                  { value: 'new', label: '+ Tạo nhóm' },
+                ],
+              }]}
+              onValueChange={(val) => {
+                if (val === 'new') { close(); setNewGroup('work') }
+                else if (val && val !== 'all') setGroupId(val)
+                else selectScope('all')
+              }}
+            />
+          </div>
+          <Combobox
+            aria-label="Người làm"
+            placeholder="Người làm"
+            value={worker || 'all'}
+            display={worker ? (workers.find(([id]) => id === worker)?.[1] ?? '') : ''}
+            groups={[{
+              label: 'Người làm',
+              options: [
+                { value: 'all', label: 'Tất cả' },
+                ...workers.map(([id, name]) => ({ value: id, label: name || '—' })),
+              ],
+            }]}
+            onValueChange={(val) => setWorker(val === 'all' ? '' : val)}
+          />
+          <Combobox
+            aria-label="Người tạo"
+            placeholder="Người tạo"
+            value={creator || 'all'}
+            display={creator ? (creators.find(([id]) => id === creator)?.[1] ?? '') : ''}
+            groups={[{
+              label: 'Người tạo',
+              options: [
+                { value: 'all', label: 'Tất cả' },
+                ...creators.map(([id, name]) => ({ value: id, label: name })),
+              ],
+            }]}
+            onValueChange={(val) => setCreator(val === 'all' ? '' : val)}
+          />
           <Select aria-label="Ưu tiên" value={priority} onChange={(e) => setPriority(e.target.value)}><option value="">Ưu tiên</option>{PRIORITIES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select>
           {layout === 'list' && <Select aria-label="Trạng thái" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Trạng thái</option>{STATUSES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select>}
           <Select aria-label="Sắp xếp" value={sort} onChange={(e) => setSort(e.target.value)}><option value="due">Hạn gần nhất trước</option><option value="newest">Mới tạo trước</option></Select>

@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import type { StagedAttachment } from '../calendar/types'
 import { AppIcon } from '../components/AppIcon'
 import { AttachField } from '../components/AttachField'
+import { Combobox } from '../ui/combobox'
 import { Select, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { tb } from './api'
-import { Avatar, INP, LABEL_SOFT, Modal, ModalHeader, PRIORITIES, STATUSES, fieldOptions, iconText, parseSchema, useEscapeLayer, vnIncludes } from './shared'
+import { Avatar, INP, LABEL_SOFT, Modal, ModalHeader, PRIORITIES, STATUSES, fieldOptions, iconText, parseSchema } from './shared'
 import { Steps, withStep, type TodoStep } from './steps'
 import type { TbAssignee, TbField, TbGroup, TbPerson, TbTask, TbType } from './types'
 
@@ -33,9 +34,6 @@ export function CustomFieldInputs({ schema, values, onChange, title }: { schema:
   </div>
 }
 
-/** Esc closes the open list first, not the whole form. */
-function EscapeLayer({ onClose }: { onClose: () => void }) { useEscapeLayer(onClose); return null }
-
 /** Tạo / chỉnh sửa task (work.mrecom Tasks.jsx TaskModal). Status buttons only when editing. */
 export function TaskModal({ task, people, currentUserId, onSave, onClose }: {
   task?: Partial<TbTask> & { assignees?: TbAssignee[] }
@@ -55,19 +53,10 @@ export function TaskModal({ task, people, currentUserId, onSave, onClose }: {
     type_id: task?.type_id || '',
     custom_fields: (task?.custom_fields as Record<string, unknown>) || {},
   })
-  const [search, setSearch] = useState('')
   const [assignees, setAssignees] = useState<PickedAssignee[]>(task?.assignees?.map((a) => ({ user_id: a.user_id, full_name: a.full_name, username: a.username })) || [])
   const [saving, setSaving] = useState(false)
   const [staged, setStaged] = useState<StagedAttachment[]>([])
   const [files, setFiles] = useState<File[]>([])
-  const [peopleOpen, setPeopleOpen] = useState(false)
-  const peopleBox = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!peopleOpen) return
-    const away = (e: PointerEvent) => { if (!peopleBox.current?.contains(e.target as Node)) setPeopleOpen(false) }
-    document.addEventListener('pointerdown', away)
-    return () => document.removeEventListener('pointerdown', away)
-  }, [peopleOpen])
   const [steps, setSteps] = useState<TodoStep[]>([])
   const [groups, setGroups] = useState<TbGroup[]>([])
   const [types, setTypes] = useState<TbType[]>([])
@@ -87,11 +76,9 @@ export function TaskModal({ task, people, currentUserId, onSave, onClose }: {
 
   const selectedType = types.find((t) => t.id === form.type_id)
   const schema = parseSchema(selectedType?.fields_schema)
-  // The whole list opens on click; typing only narrows it (as in the calendar's event form).
-  const matches = people.filter((p) => (isEdit || p.id !== currentUserId) && !assignees.some((a) => a.user_id === p.id)
-    && (!search || [p.full_name, p.username, p.position, p.department_name].some((text) => vnIncludes(text, search))))
+  const candidates = people.filter((p) => isEdit || p.id !== currentUserId)
+  const candidateIds = new Set(candidates.map((p) => p.id))
   const set = <K extends keyof TaskForm>(key: K, value: TaskForm[K]) => setForm((f) => ({ ...f, [key]: value }))
-  const add = (p: TbPerson) => { setAssignees((prev) => [...prev, { user_id: p.id, full_name: p.full_name, username: p.username }]); setSearch('') }
   const remove = (id: string) => { if (id === currentUserId && !isEdit) return; setAssignees((prev) => prev.filter((a) => a.user_id !== id)) }
 
   async function submit(event: FormEvent) {
@@ -109,20 +96,33 @@ export function TaskModal({ task, people, currentUserId, onSave, onClose }: {
       <div className="grid flex-1 gap-4 overflow-y-auto p-5">
         <input id="tb-title" autoFocus aria-label="Tiêu đề" className={cx(INP, 'py-2.5 text-base font-medium')} value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="Tên công việc"/>
         <div><label className={LABEL_SOFT} htmlFor="tb-people">Giao cho</label>
-          <div ref={peopleBox} className="relative">
-            <input id="tb-people" role="combobox" aria-expanded={peopleOpen} autoComplete="off" className={cx(INP, 'py-2.5 pr-9')} placeholder="Chọn người" value={search}
-              onFocus={() => setPeopleOpen(true)} onClick={() => setPeopleOpen(true)} onChange={(e) => { setSearch(e.target.value); setPeopleOpen(true) }}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (search && matches[0]) add(matches[0]) } }}/>
-            <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-ink-3"><AppIcon name="selector" size={14}/></span>
-            {peopleOpen && <EscapeLayer onClose={() => setPeopleOpen(false)}/>}
-            {peopleOpen && <div role="listbox" aria-label="Giao cho" className="absolute top-full right-0 left-0 z-50 mt-1 max-h-60 overflow-y-auto overscroll-contain rounded-lg border border-line bg-surface shadow-pop">
-              {matches.length === 0 && <p className="px-3 py-2.5 text-sm text-ink-3">Không còn ai</p>}
-              {matches.map((p) => <button key={p.id} type="button" role="option" aria-selected={false} onClick={() => add(p)} className="flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-left hover:bg-surface-2">
-                <Avatar name={p.full_name} seed={p.id} size={26}/>
-                <span className="min-w-0"><span className="block truncate text-sm font-medium text-ink">{p.full_name}</span><span className="block truncate text-xs text-ink-3">{[p.position, p.department_name].filter(Boolean).join(' · ') || p.username}</span></span>
-              </button>)}
-            </div>}
-          </div>
+          <Combobox
+            id="tb-people"
+            multiple
+            aria-label="Giao cho"
+            placeholder="Chọn người"
+            display=""
+            className={cx(INP, 'py-2.5 pr-8 pl-9')}
+            value={assignees.map((a) => a.user_id)}
+            groups={[{
+              label: 'Nhân sự',
+              options: candidates.map((p) => ({
+                value: p.id,
+                label: p.full_name,
+                hint: [p.position, p.department_name].filter(Boolean).join(' · ') || p.username || undefined,
+                keywords: [p.username, p.position, p.department_name].filter(Boolean).join(' '),
+                icon: <Avatar name={p.full_name} seed={p.id} size={26}/>,
+              })),
+            }]}
+            onValueChange={(nextIds) => {
+              const keptExtra = assignees.filter((a) => !candidateIds.has(a.user_id))
+              const picked = nextIds
+                .map((id) => assignees.find((a) => a.user_id === id) ?? candidates.find((p) => p.id === id))
+                .filter((x): x is TbPerson | PickedAssignee => !!x)
+                .map((x) => 'id' in x ? { user_id: x.id, full_name: x.full_name, username: x.username } : x)
+              setAssignees([...keptExtra, ...picked])
+            }}
+          />
           {assignees.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{assignees.map((a) => <span key={a.user_id} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary-transparent pl-1 text-xs font-medium text-ink">
             <Avatar name={a.full_name || a.username} seed={a.user_id} size={22}/>{a.full_name || a.username}
             <button type="button" aria-label={`Bỏ ${a.full_name || a.username}`} onClick={() => remove(a.user_id)} className="grid size-8 cursor-pointer place-items-center text-ink-3 hover:text-danger"><AppIcon name="close" size={11}/></button>
@@ -140,9 +140,21 @@ export function TaskModal({ task, people, currentUserId, onSave, onClose }: {
           <div className="rounded-lg border border-line-2 px-3 py-1"><Steps steps={steps} edit tick={false} className="" onSave={(step) => setSteps((l) => withStep(l, step))}/></div></div>}
         <div className={cx('grid gap-3', types.length > 0 && 'grid-cols-2')}>
           <div><label className={LABEL_SOFT} htmlFor="tb-group">Nhóm</label>
-            <Select id="tb-group" wrapperClassName="w-full" className={cx(INP, 'py-2.5')} value={form.group_id} onChange={(e) => set('group_id', e.target.value)}>
-              <option value="">Không có</option>{groups.map((g) => <option key={g.id} value={g.id}>{iconText(g.icon) ? `${iconText(g.icon)} ` : ''}{g.name}</option>)}
-            </Select></div>
+            <Combobox
+              id="tb-group"
+              aria-label="Nhóm"
+              placeholder="Không có"
+              className={cx(INP, 'py-2.5 pr-8 pl-9')}
+              value={form.group_id || 'none'}
+              groups={[{
+                label: 'Nhóm',
+                options: [
+                  { value: 'none', label: 'Không có' },
+                  ...groups.map((g) => ({ value: g.id, label: iconText(g.icon) ? `${iconText(g.icon)} ${g.name}` : g.name })),
+                ],
+              }]}
+              onValueChange={(val) => set('group_id', val === 'none' || !val ? '' : val)}
+            /></div>
           {types.length > 0 && <div><label className={LABEL_SOFT} htmlFor="tb-type">Phân loại</label>
             <Select id="tb-type" wrapperClassName="w-full" className={cx(INP, 'py-2.5')} value={form.type_id} onChange={(e) => setForm((f) => ({ ...f, type_id: e.target.value, custom_fields: {} }))}>
               <option value="">Không có</option>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}

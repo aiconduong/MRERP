@@ -19,6 +19,8 @@ async function open(page: Page, width = 1366, failFile = false) {
     if (path === '/api/v1/auth/session/') return route.fulfill({ json: { authenticated: true, username: 'demo', display_name: people[0].full_name, employee_code: 'DEMO00', employee_uuid: 'p0', capabilities: [] } })
     if (path === '/api/v1/taskboard/people/') return route.fulfill({ json: people })
     if (path === '/api/v1/taskboard/groups/') return route.fulfill({ json: [{ id: 'g1', name: 'App công ty', icon: '📋', color: '#3b82f6', category: 'work', my_role: 'owner', member_count: 2, task_count: 1 }] })
+    if (path === '/api/v1/taskboard/groups/g1/') return route.fulfill({ json: { id: 'g1', name: 'App công ty', icon: '📋', color: '#3b82f6', category: 'work', my_role: 'owner', members: [{ user_id: 'p0', full_name: people[0].full_name, username: people[0].username, role: 'owner' }], types: [] } })
+    if (path === '/api/v1/taskboard/groups/g1/members/' && method === 'POST') return route.fulfill({ json: { ok: true } })
     if (path === '/api/v1/docs/' || path.startsWith('/api/v1/docs/')) return route.fulfill({ json: [{ id: 'd1', title: 'Mẫu kịch bản' }] })
     if (path === '/api/v1/taskboard/tasks/' && method === 'POST') { sent.created.push(route.request().postDataJSON()); return route.fulfill({ json: { ...tasks[0], id: 'new', attachments: [], comments: [] } }) }
     if (path === '/api/v1/taskboard/tasks/new/attachments/') { sent.uploads++; return failFile ? route.fulfill({ status: 400, json: { detail: 'Hỏng' } }) : route.fulfill({ json: { id: 'f', original_name: 'a.pdf', url: '#' } }) }
@@ -52,7 +54,7 @@ test('an old To do notification opens the task', async ({ page }) => {
 
 for (const width of [1366, 390]) test(`the form gives the task to people, with a document, a link and a file (${width}px)`, async ({ page }) => {
   const sent = await open(page, width); await page.goto('/?workspace=taskboard'); await page.getByRole('button', { name: '+ Task' }).click()
-  const form = page.getByRole('dialog'), list = form.getByRole('listbox', { name: 'Giao cho' })
+  const form = page.getByRole('dialog'), list = page.getByRole('listbox', { name: 'Giao cho' })
   await form.getByLabel('Tiêu đề').fill('Quay video'); await form.getByRole('combobox', { name: 'Giao cho' }).click(); await expect(list.getByRole('option')).toHaveCount(2)
   await list.getByRole('option', { name: /Trần Thu Bình/ }).click()
   await page.keyboard.press('Escape'); await expect(list).toHaveCount(0); await expect(form.getByLabel('Tiêu đề')).toHaveValue('Quay video')
@@ -93,4 +95,33 @@ for (const width of [360, 390, 600]) test(`the phone bar and the menu sheet (${w
   await bar.getByRole('button', { name: 'Mở menu' }).click(); await menu.getByRole('button', { name: 'Lịch', exact: true }).click(); await expect(title).toHaveText('Lịch'); await expect(menu).toBeHidden()
   await bar.getByRole('button', { name: 'Task' }).click(); await expect(title).toHaveText('Quản lý Task')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('filter combobox keeps panel open and assignee combobox searches without diacritics', async ({ page }) => {
+  await open(page); await page.goto('/?workspace=taskboard')
+  await page.getByRole('button', { name: 'Bộ lọc' }).click()
+  const panel = page.getByRole('group', { name: 'Bộ lọc' })
+  const workerInput = panel.getByRole('combobox', { name: 'Người làm' })
+  await workerInput.click()
+  await page.getByRole('listbox', { name: 'Người làm' }).getByRole('option', { name: 'Trần Thu Bình' }).click()
+  await expect(panel).toBeVisible()
+  expect(await names(page)).toEqual(['Chờ tôi duyệt', 'Giao Bình'])
+  await workerInput.pressSequentially('an')
+  await expect(workerInput).toHaveValue('an')
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('button', { name: '+ Task' }).click()
+  const form = page.getByRole('dialog')
+  await form.getByRole('combobox', { name: 'Giao cho' }).fill('binh')
+  await expect(page.getByRole('listbox', { name: 'Giao cho' }).getByRole('option', { name: /Trần Thu Bình/ })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await form.getByRole('button', { name: 'Hủy' }).click()
+
+  await page.getByRole('button', { name: /App công ty/ }).click()
+  await page.getByRole('button', { name: 'Nhóm này' }).click()
+  await page.getByRole('button', { name: 'Thành viên' }).click()
+  const addInput = page.getByRole('dialog').getByRole('combobox', { name: 'Thêm thành viên' })
+  await addInput.click()
+  await page.getByRole('listbox', { name: 'Thêm thành viên' }).getByRole('option', { name: /Trần Thu Bình/ }).click()
+  await expect(addInput).toBeFocused()
 })

@@ -10,6 +10,7 @@ export type ComboOption = { value: string; label: string; hint?: string; keyword
 export type ComboGroup = { label: string; options: ComboOption[] }
 
 type CommonProps = {
+  id?: string
   groups: ComboGroup[]
   'aria-label': string
   display?: string
@@ -24,6 +25,15 @@ export type ComboboxProps = CommonProps & (
   | { multiple?: false; value: string; onValueChange: (value: string) => void }
   | { multiple: true; value: string[]; onValueChange: (value: string[]) => void }
 )
+
+function typedOnClosed(prev: string, next: string): string {
+  if (!prev) return next
+  let p = 0
+  while (p < prev.length && p < next.length && prev[p] === next[p]) p++
+  let s = 0
+  while (s < prev.length - p && s < next.length - p && prev[prev.length - 1 - s] === next[next.length - 1 - s]) s++
+  return next.slice(p, next.length - s)
+}
 
 function EscapeLayer({ onClose, nativeDialog }: { onClose: () => void; nativeDialog: boolean }) {
   useEscapeLayer(onClose)
@@ -40,6 +50,7 @@ function EscapeLayer({ onClose, nativeDialog }: { onClose: () => void; nativeDia
 
 export function Combobox(props: ComboboxProps) {
   const {
+    id,
     groups,
     'aria-label': ariaLabel,
     display,
@@ -135,7 +146,7 @@ export function Combobox(props: ComboboxProps) {
       onOpenChange={handleOpenChange}
       inputValue={open ? query : closedText}
       onInputValueChange={(next, details) => {
-        if (open && details.reason === 'input-change') setQuery(next)
+        if (details.reason === 'input-change') setQuery(open ? next : typedOnClosed(closedText, next))
       }}
       value={multiple ? props.value : (props.value || null)}
       onValueChange={(next, details) => {
@@ -157,6 +168,7 @@ export function Combobox(props: ComboboxProps) {
           <AppIcon name="search" size={15} />
         </span>
         <BaseCombobox.Input
+          id={id}
           ref={inputRef}
           aria-label={ariaLabel}
           placeholder={open ? activePlaceholder : (placeholder ?? 'Tìm…')}
@@ -178,7 +190,7 @@ export function Combobox(props: ComboboxProps) {
       </div>
       <BaseCombobox.Portal container={dialog ?? undefined}>
         <BaseCombobox.Positioner sideOffset={4} align="start" className="tw z-[200]">
-          <BaseCombobox.Popup className="flex max-h-[min(340px,var(--available-height))] min-w-[max(280px,var(--anchor-width))] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-[10px] border border-line bg-surface text-ink shadow-card">
+          <BaseCombobox.Popup data-combobox-popup="" className="flex max-h-[min(340px,var(--available-height))] min-w-[max(280px,var(--anchor-width))] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-[10px] border border-line bg-surface text-ink shadow-card">
             <BaseCombobox.List
               ref={listRef}
               aria-label={ariaLabel}
