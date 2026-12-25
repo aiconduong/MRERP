@@ -1,4 +1,4 @@
-# ADR-NNNN: Tên quyết định
+# ADR YYYYMMDD: Tên quyết định
 
 - Status: `Proposed`
 - Date: `YYYY-MM-DD`

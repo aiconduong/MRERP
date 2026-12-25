@@ -23,7 +23,7 @@ Thư mục này lưu các quyết định kiến trúc có ảnh hưởng đáng
 
 ## Quy tắc
 
-1. Sao chép [ADR-TEMPLATE.md](ADR-TEMPLATE.md) thành `NNNN-ten-ngan-gon.md`.
+1. Sao chép [ADR-TEMPLATE.md](ADR-TEMPLATE.md) thành `YYYYMMDD-ten-viec.md`. Không lấy số thứ tự nữa; ADR đã có số giữ nguyên.
 2. Không đánh dấu `Accepted` nếu chưa có xác nhận rõ ràng.
 3. ADR phải phân biệt facts, constraints, options và decision.
 4. Mục **Chưa quyết định** không được lén đặt vào phần Decision.
@@ -47,6 +47,8 @@ Mới được hiện thực nếu các cổng khác đã đạt
 Một xác nhận trong chat chỉ được dùng khi thực sự xuất hiện trong task hiện tại hoặc được lưu lại bằng ADR/source-of-truth update. Không tạo ADR hồi tố để hợp thức hóa một lựa chọn đã tự triển khai.
 
 ## Danh sách ADR
+
+Danh sách này đóng ở các ADR có số. ADR mới không thêm dòng vào đây: xem các file có tên bắt đầu bằng ngày trong thư mục này. Tóm tắt từng quyết định cũ: [tom-tat-den-20261224.md](tom-tat-den-20261224.md).
 
 - [ADR-0001: Repository governance baseline](0001-repository-governance-baseline.md) — `Accepted`.
 - [ADR-0002: Task authorization baseline cho Phase 1](0002-task-authorization-baseline.md) — `Accepted`; chỉ chốt policy Task trong vertical slice đầu tiên.
