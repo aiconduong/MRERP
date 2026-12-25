@@ -1,5 +1,5 @@
 /* Xem chi tiết sự kiện, as work.mrecom EventDetail.jsx: time, attendees + RSVP, content, attachments; respond; edit/delete. */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppIcon } from '../components/AppIcon'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Badge, Button, buttonClass, toast } from '../ui/kit'
@@ -17,6 +17,7 @@ const STATUS: Record<string, { l: string; tone: string }> = {
   declined: { l: 'Từ chối', tone: 'terminated' },
   pending: { l: 'Chưa trả lời', tone: 'neutral' },
 }
+const ANSWER: Record<RsvpStatus, string> = { accepted: 'Tham gia', pending: 'Chưa chắc', declined: 'Từ chối' }
 
 function Row({ icon, app, top, children }: { icon?: CalIconName; app?: 'paperclip' | 'bell'; top?: boolean; children: ReactNode }) {
   return <div className={cx('flex gap-3', top ? 'items-start' : 'items-center')}>
@@ -40,18 +41,25 @@ export function EventDetail({ eventId, day = null, onReport, onClose, onEdit, on
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const shown = useRef<string | null>(null) // the event on screen now; null once closed
 
   useEffect(() => {
     let live = true
+    shown.current = eventId
     setEv(null); setErr('')
     calendarApi.event(eventId).then(row => { if (live) setEv(row) }).catch(reason => { if (live) setErr(reason instanceof Error ? reason.message : 'Không mở được sự kiện') })
-    return () => { live = false }
+    return () => { live = false; shown.current = null }
   }, [eventId])
 
   const respond = async (status: RsvpStatus) => {
     if (!ev) return
     setBusy(true)
-    try { const updated = await calendarApi.respond(ev.id, status); setEv(updated); onChanged() }
+    try {
+      await calendarApi.respond(ev.id, status)
+      onChanged(); toast(`Đã trả lời: ${ANSWER[status]}`)
+      // Closed while sending, and maybe another event opened since: leave that one alone.
+      if (shown.current === eventId) onClose()
+    }
     catch (reason) { toast(reason instanceof Error ? reason.message : 'Không gửi được phản hồi', 'danger') }
     setBusy(false)
   }
@@ -66,9 +74,9 @@ export function EventDetail({ eventId, day = null, onReport, onClose, onEdit, on
   const turn = ev && turnOf(ev, day)
   const report = ev?.type_kind === 'checkin' ? checkinKind(ev.recurrence?.freq) : null
   const reminder = REMINDER_OPTIONS.find(o => o.v === Number(ev?.reminder_minutes))?.l
-  const rsvp = (status: RsvpStatus, label: string, icon: ReactNode, activeClass: string) =>
+  const rsvp = (status: RsvpStatus, icon: ReactNode, activeClass: string) =>
     <button type="button" disabled={busy} aria-pressed={ev?.my_status === status} onClick={() => void respond(status)}
-      className={cx(buttonClass('secondary', 'sm'), ev?.my_status === status && activeClass)}>{icon}{label}</button>
+      className={cx(buttonClass('secondary', 'sm'), ev?.my_status === status && activeClass)}>{icon}{ANSWER[status]}</button>
 
   return <Overlay onClose={onClose} busy={confirmDelete} z="z-[65]" label={ev?.title || 'Sự kiện'} className="max-h-[92vh] max-w-lg">
     {!ev ? <div className="p-10 text-center text-sm text-ink-3">{err || 'Đang tải…'}{err && <div className="mt-3"><Button size="sm" onClick={onClose}>Đóng</Button></div>}</div> : <>
@@ -76,7 +84,7 @@ export function EventDetail({ eventId, day = null, onReport, onClose, onEdit, on
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
             {ev.type_name && <span className="mb-1.5 inline-flex h-[22px] items-center rounded-full px-2 text-xs font-medium text-white" style={{ background: color }}>{ev.type_name}</span>}
-            <h3 className="text-lg leading-snug font-semibold [overflow-wrap:anywhere] text-ink">{ev.title}</h3>
+            <h3 className="max-h-[25dvh] overflow-y-auto text-lg leading-snug font-semibold [overflow-wrap:anywhere] text-ink">{ev.title}</h3>
           </div>
           <div className="flex shrink-0 gap-1">
             {ev.can_edit ? <>
@@ -127,9 +135,9 @@ export function EventDetail({ eventId, day = null, onReport, onClose, onEdit, on
 
       {!ev.is_owner && ev.my_status && <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-line bg-surface-2 px-5 py-3">
         <span className="mr-1 text-xs text-ink-3">Bạn tham dự?</span>
-        {rsvp('accepted', 'Tham gia', <AppIcon name="check" size={13}/>, 'border-success! bg-success! text-white!')}
-        {rsvp('pending', 'Chưa chắc', <CalIcon name="question" size={13}/>, 'border-ink! bg-ink! text-white!')}
-        {rsvp('declined', 'Từ chối', <AppIcon name="close" size={13}/>, 'border-danger! bg-danger! text-white!')}
+        {rsvp('accepted', <AppIcon name="check" size={13}/>, 'border-success! bg-success! text-white!')}
+        {rsvp('pending', <CalIcon name="question" size={13}/>, 'border-ink! bg-ink! text-white!')}
+        {rsvp('declined', <AppIcon name="close" size={13}/>, 'border-danger! bg-danger! text-white!')}
       </div>}
     </>}
     {confirmDelete && <ConfirmDialog title="Xoá sự kiện?" message="Xoá sự kiện này? Người tham dự sẽ nhận thông báo huỷ." confirmLabel="Xoá sự kiện" busy={deleting} onConfirm={() => void remove()} onCancel={() => setConfirmDelete(false)}/>}
