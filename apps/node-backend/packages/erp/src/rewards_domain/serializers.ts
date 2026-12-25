@@ -76,18 +76,21 @@ export const RecognitionCreateSerializer = {
 // ---------------------------------------------------------------- StarEntrySerializer
 
 /** StarLedgerEntry joined with employee.display_name (employee_name) and actor.employee_profile.display_name (actor_name). */
-export type StarEntryRow = StarLedgerEntry & { employee_name: string; actor_name: string | null }
+export type StarEntryRow = StarLedgerEntry & { employee_name: string; actor_name: string | null; gift_message: string | null }
 
-export const STAR_ENTRY_SELECT = `SELECT s.*, e.display_name AS employee_name, ae.display_name AS actor_name
+export const STAR_ENTRY_SELECT = `SELECT s.*, e.display_name AS employee_name, ae.display_name AS actor_name, g.message AS gift_message
   FROM rewards_domain_starledgerentry s
   JOIN people_domain_employee e ON e.uuid = s.employee_id
-  LEFT JOIN people_domain_employee ae ON ae.identity_user_id = s.actor_id`
+  LEFT JOIN people_domain_employee ae ON ae.identity_user_id = s.actor_id
+  LEFT JOIN rewards_domain_stargift g ON g.ledger_id = s.uuid`
 
 export async function star_entry_row(uuid: string): Promise<StarEntryRow> {
   return (await currentDb().query<StarEntryRow>(`${STAR_ENTRY_SELECT} WHERE s.uuid = $1`, [uuid])).rows[0]
 }
 
 export function StarEntrySerializer(row: StarEntryRow): Record<string, unknown> {
+  // Stars from a colleague: the stored reason and actor name the giver, so neither leaves the server (user 25/12/2026).
+  const gift = row.entry_type === 'gift'
   return {
     uuid: row.uuid,
     employee: row.employee_id,
@@ -95,8 +98,8 @@ export function StarEntrySerializer(row: StarEntryRow): Record<string, unknown> 
     amount: row.amount,
     entry_type: row.entry_type,
     entry_type_label: choice_display(StarLedgerEntry_EntryType, row.entry_type),
-    reason: row.reason,
-    actor_name: row.actor_name ?? null,
+    reason: gift ? row.gift_message || 'Được tặng sao' : row.reason,
+    actor_name: gift ? null : row.actor_name ?? null,
     created_at: drfDateTime(row.created_at),
   }
 }
