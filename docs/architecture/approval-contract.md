@@ -118,3 +118,18 @@ Tài khoản bị khoá, hoặc nhân sự tạm nghỉ hay đã nghỉ, đều 
 - Chi tiết yêu cầu: `fund` là `{uuid, name, amount, root}` hoặc `null`. `amount` là số dư hiện tại, `null` khi người xem không được xem quỹ đó (không thuộc nhóm xem mọi quỹ và không giữ quỹ). `root` là `true` với quỹ gốc, quỹ duy nhất được âm. `source_fund` là `{uuid, name}` hoặc `null`.
 - `GET /api/v1/rewards/funds/options/` trả `{people, teams, can_edit}`. `can_edit` là `true` khi người gọi là Sếp duyệt, người duy nhất được thay đổi quỹ. Người chỉ giữ quỹ nhận `403`.
 - Nhãn bước `hr_pay` khi `already_paid`: `buy_device` là "HCNS trả lại tiền, up bill", loại khác là "Người giữ quỹ trả lại tiền, up bill".
+
+## Cập nhật ADR-0207 (25/12/2026)
+
+- Bảng `approval_domain_officialrequest` thêm `recipient_id`, `beneficiary_team_id`, `beneficiary_company`, `has_vat` ([erp-request-beneficiary.sql](../../apps/node-backend/schema/erp-request-beneficiary.sql)). Đơn cũ để trống.
+- `POST /api/v1/approvals/requests/`: 4 loại mua bắt buộc `recipient` (uuid nhân sự đang làm việc), `beneficiary` (uuid Team đang hoạt động hoặc `company`) và `has_vat` (`true` / `false`). Loại khác gửi lên thì 400. `null` và chuỗi rỗng là không gửi.
+- Chi tiết yêu cầu trả thêm `recipient` (`{uuid, code, name}` hoặc `null`), `beneficiary_name` (tên Team, `Toàn công ty` hoặc `null`) và `has_vat`. `form-options/` trả thêm `teams` (`{uuid, name}`).
+
+## Cập nhật ADR-0208 (25/12/2026)
+
+- Bảng `approval_domain_officialrequest` thêm `mismatch_pending`, `mismatch_reason`, `mismatch_by_id`; `approval_domain_requestfile` thêm `bill_sha256` ([erp-request-mismatch.sql](../../apps/node-backend/schema/erp-request-mismatch.sql)).
+- `/decide/` ở `hr_pay` nhận thêm `mismatch_reason` (tối đa 500 ký tự): bắt buộc khi `paid_amount` khác `amount`, gửi khi hai số bằng nhau thì 400. Số lệch được nhận thì đơn vẫn `in_review` ở `hr_pay`, `version` tăng 1, chưa có quyết định và chưa ghi sổ quỹ. Người chi giữ vị trí Sếp duyệt thì hoàn tất luôn.
+- Khi `mismatch.pending`: `actors` là Sếp duyệt, `step_label` là "Chờ Sếp duyệt xử bill lệch". Sếp duyệt gửi `approve` (ghi sổ và hoàn tất) hoặc `reject` kèm `note` (trả lại người chi, đơn vẫn ở `hr_pay`); `refuse`, `paid_amount`, `mismatch_reason` hoặc tệp thì 400. Người chi gửi lại, huỷ đơn hoặc xin tạm ứng thì 409.
+- Chi tiết yêu cầu trả thêm `mismatch`: `{pending, reason, difference, by}` hoặc `null`; `difference` là `paid_amount - amount`. Vẫn còn sau khi đồng ý, là `null` sau khi trả lại.
+- Số thiếu của quỹ tính đơn đang chờ xử bill lệch theo `paid_amount`.
+- Bill đã dùng ở yêu cầu khác chưa huỷ và chưa bị từ chối hẳn: `400 errors.files` "Ảnh bill này đã dùng ở yêu cầu <mã>." khi tạo đơn `already_paid`, trình lại đơn `already_paid` và ở `hr_pay`. Tệp trình lại của đơn `already_paid` có `is_bill = true`.

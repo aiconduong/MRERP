@@ -3,7 +3,7 @@
 // often as it likes. Celery shared_task "approval_domain.emit_reminders"; the worker registry uses `tasks`.
 import { currentDb, localDate, now as tz_now } from '@mrerp/core'
 import * as access from './access.js'
-import { type OfficialRequest, OfficialRequest_code, OfficialRequest_step_label_at, OfficialRequest_title } from './models.js'
+import { type OfficialRequest, OfficialRequest_code, OfficialRequest_current_key, OfficialRequest_current_label, OfficialRequest_title } from './models.js'
 import { _notify } from './services.js'
 import { LIMIT_MINUTES, REMIND_EVERY_MINUTES, working_minutes } from './worktime.js'
 
@@ -20,11 +20,13 @@ export async function emit_reminders_now(now: Date | null = null): Promise<numbe
     const step_minutes = await working_minutes(item.step_started_at, at)
     const n = Math.floor(step_minutes / REMIND_EVERY_MINUTES)
     const code = OfficialRequest_code(item)
-    const label = OfficialRequest_step_label_at(item, item.current_step)
+    const label = OfficialRequest_current_label(item)
     if (n >= 1 && holders.length) {
+      // hr_pay may pass to Sếp duyệt and back within one round (ADR-0208): each stretch reminds on its own.
+      const stretch = OfficialRequest_current_key(item) === 'hr_pay' ? `v${item.version}:` : ''
       await _notify(holders, {
         title: `Nhắc duyệt ${code}`, body: `${await OfficialRequest_title(item)} · chờ ${label}`,
-        request: item, key: `approval-remind:${item.uuid}:${item.round}:${item.current_step}:${n}`,
+        request: item, key: `approval-remind:${item.uuid}:${item.round}:${item.current_step}:${stretch}${n}`,
       })
       sent += 1
     }

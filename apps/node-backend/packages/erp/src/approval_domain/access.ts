@@ -189,6 +189,8 @@ export const decides_own = (request: OfficialRequest, key: string): boolean => k
 /** Who may decide the given step of this request right now. */
 export async function step_actor_ids(request: OfficialRequest, step: number | null = null): Promise<string[]> {
   step = step === null || step === undefined ? request.current_step : step
+  // ADR-0208: a paid amount that differs waits for Sếp duyệt, also on their own request, but never for whoever paid.
+  if (request.mismatch_pending && step === request.current_step) return (await position_holders('director')).filter(pk => pk !== request.mismatch_by_id)
   const key = OfficialRequest_key_at(request, step)
   const chosen = await stand_in_ids(request, key)
   if (chosen.length) return chosen.filter(pk => pk !== request.requester_id)
@@ -311,6 +313,8 @@ export async function visible_queryset(user: User): Promise<RequestQuery> {
   // The buyer of an item group sees its chủ trương from the quoting step on.
   scope.push(`(r.kind = 'purchase' AND r.furthest_step >= 1
                AND r.category_id IN (SELECT c.uuid FROM approval_domain_purchasecategory c WHERE c.buyer_id = $1))`)
+  // ADR-0208: who sent a differing amount has no decision of their own yet, or ever, and still sees that request.
+  scope.push('r.mismatch_by_id = $1')
   // The person a creator picked for a step (RequestStandIn) sees that request.
   scope.push('EXISTS (SELECT 1 FROM approval_domain_requeststandin s WHERE s.request_id = r.uuid AND s.employee_id = $1)')
   return { where: `(${scope.join(' OR ')})`, params: [actor.uuid] }

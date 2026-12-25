@@ -6,7 +6,7 @@
 //   awaited after it commits (the services are always called outside any other transaction).
 // - An OfficialRequest built in memory (R(...)) carries `_adding: true` until it is inserted, like _state.adding.
 // - Timestamps written here are ISO strings of now() (millisecond precision; Python keeps microseconds).
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { realpathSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
@@ -80,6 +80,9 @@ const py_bool = (v: unknown) => !(v === null || v === undefined || v === false |
 /** f"{n:,}" */
 const thousands = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 
+/** 1.234.567 ₫ */
+const vnd = (n: number) => `${thousands(n).replace(/,/g, '.')} ₫`
+
 /** Postgres IntegrityError (class 23). */
 const isIntegrityError = (e: unknown): boolean => typeof (e as any)?.code === 'string' && (e as any).code.startsWith('23')
 
@@ -112,6 +115,7 @@ const REQUEST_COLUMNS = [
   'round', 'rejected_step', 'sent_at', 'step_started_at', 'rejected_at', 'paused_minutes', 'closed_at', 'version', 'requester_id',
   'requester_team_id', 'resource_type_id', 'parent_id', 'voucher_no', 'category_id', 'chosen_quote_id', 'paid_amount', 'fund_id',
   'already_paid', 'signer', 'advance_for_id', 'recipient_id', 'beneficiary_team_id', 'beneficiary_company', 'has_vat',
+  'mismatch_pending', 'mismatch_reason', 'mismatch_by_id',
 ] as const
 
 async function insert_request(r: Req): Promise<void> {
@@ -147,6 +151,7 @@ export function new_request(fields: Partial<Req> & Pick<Req, 'kind' | 'requester
     rejected_at: null, paused_minutes: 0, closed_at: null, version: 1, requester_team_id: null, resource_type_id: null, parent_id: null,
     voucher_no: '', category_id: null, chosen_quote_id: null, paid_amount: null, fund_id: null,
     already_paid: false, signer: null, advance_for_id: null, recipient_id: null, beneficiary_team_id: null, beneficiary_company: false, has_vat: null,
+    mismatch_pending: false, mismatch_reason: null, mismatch_by_id: null,
     _adding: true, ...fields,
   } as Req
 }
@@ -267,9 +272,10 @@ export async function fund_choices(viewer: Employee, o: { root: boolean } | { ex
 }
 
 const FUND_UNUSABLE = { fund_uuid: 'Quỹ không dùng được. Chọn quỹ khác.' }
-async function lock_fund(fund_uuid: string): Promise<{ uuid: string; keeper_id: string | null } | null> {
-  const row = (await currentDb().query<{ uuid: string; keeper_id: string | null; status: string; deleted_at: string | null }>(
-    'SELECT uuid, keeper_id, status, deleted_at FROM rewards_domain_fund WHERE uuid = $1 FOR UPDATE', [fund_uuid])).rows[0]
+type LockedFund = { uuid: string; keeper_id: string | null; amount: string | number; role: string }
+async function lock_fund(fund_uuid: string): Promise<LockedFund | null> {
+  const row = (await currentDb().query<LockedFund & { status: string; deleted_at: string | null }>(
+    'SELECT uuid, keeper_id, amount, role, status, deleted_at FROM rewards_domain_fund WHERE uuid = $1 FOR UPDATE', [fund_uuid])).rows[0]
   return row && row.deleted_at === null && row.status === 'active' ? row : null
 }
 
@@ -297,6 +303,10 @@ const WAITING_TO_PAY = `r.status = 'in_review' AND (${BUY_KINDS.map(kind =>
 const is_waiting_to_pay = (r: Req) => is_buy_kind(r.kind) && r.status === 'in_review' && OfficialRequest_current_key(r) === 'hr_pay'
 const OPEN_ADVANCE = "r.kind = 'advance' AND r.status IN ('in_review', 'rejected')"
 
+/** What this purchase takes from its fund: the approved amount, or the paid one that waits for Sếp duyệt (ADR-0208). */
+const to_pay = (r: Req) => Number(r.mismatch_pending ? r.paid_amount : r.amount)
+const TO_PAY = 'CASE WHEN r.mismatch_pending THEN r.paid_amount ELSE r.amount END'
+
 interface ShortFund { uuid: string; name: string; keeper_id: string; missing: number }
 /**
  * What the fund of this purchase lacks, at most the amount of the purchase, or null. Everything waiting to be paid from the
@@ -310,9 +320,9 @@ export async function short_fund(request: Req, lock = true): Promise<ShortFund |
     `SELECT uuid, name, amount, keeper_id, role, status, deleted_at FROM rewards_domain_fund WHERE uuid = $1${lock ? ' FOR UPDATE' : ''}`, [request.fund_id])).rows[0]
   if (!fund?.keeper_id || fund.role === 'root' || fund.status !== 'active' || fund.deleted_at !== null) return null
   const sum = (await db.query<{ waiting: string | number; coming: string | number }>(
-    `SELECT coalesce(sum(r.amount) FILTER (WHERE ${WAITING_TO_PAY}), 0) AS waiting, coalesce(sum(r.amount) FILTER (WHERE ${OPEN_ADVANCE}), 0) AS coming
+    `SELECT coalesce(sum(${TO_PAY}) FILTER (WHERE ${WAITING_TO_PAY}), 0) AS waiting, coalesce(sum(r.amount) FILTER (WHERE ${OPEN_ADVANCE}), 0) AS coming
        FROM approval_domain_officialrequest r WHERE r.fund_id = $1`, [fund.uuid])).rows[0]
-  const missing = Math.min(Number(request.amount), Number(sum.waiting) - Number(fund.amount) - Number(sum.coming))
+  const missing = Math.min(to_pay(request), Number(sum.waiting) - Number(fund.amount) - Number(sum.coming))
   return missing > 0 ? { uuid: fund.uuid, name: fund.name, keeper_id: fund.keeper_id, missing } : null
 }
 
@@ -369,6 +379,7 @@ export async function request_advance(o: { user: User; request: Pick<Req, 'uuid'
   await with_on_commit(async on_commit => {
     const locked = await _locked(o.request, o.expected_version)
     if (!is_waiting_to_pay(locked)) throw Conflict('Yêu cầu không ở bước chi.')
+    if (locked.mismatch_pending) throw Conflict(MISMATCH_PENDING)
     if (!(await access.step_actor_ids(locked)).includes(actor.uuid)) throw permissionDenied('Chỉ người chi của đơn này được xin tạm ứng.')
     if (await has_open_advance(locked)) throw Conflict('Đơn này đã có đề nghị tạm ứng đang chờ duyệt.')
     if (!await auto_advance(locked, o.user, on_commit)) throw validationError('Quỹ không còn thiếu.')
@@ -572,20 +583,40 @@ export async function _payment_handlers(raw: unknown, request: Req, actor: Emplo
 }
 
 // ---------------------------------------------------------------- files
+const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex')
+
+/**
+ * ADR-0208: a bill already used on another request that is not cancelled or refused is not taken again. Two people sending the
+ * same file wait for each other on its hash. Call it after the fund is locked and before a request number is taken or a file
+ * is stored: every path has that order (no deadlock), and a refused bill leaves nothing behind.
+ */
+async function _claim_bills(uploads: UploadedFile[], own: string | null): Promise<void> {
+  const hashes = [...new Set(uploads.map(u => sha256(u.data)))].sort()
+  if (!hashes.length) return
+  const db = currentDb()
+  for (const hash of hashes) await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [hash])
+  const used = (await db.query<{ number: number }>(
+    `SELECT r.number FROM approval_domain_requestfile f JOIN approval_domain_officialrequest r ON r.uuid = f.request_id
+      WHERE f.bill_sha256 = ANY($1::text[]) AND ($2::uuid IS NULL OR r.uuid <> $2) AND r.status NOT IN ('cancelled', 'refused')
+      ORDER BY r.number LIMIT 1`, [hashes, own])).rows[0]
+  if (used) throw validationError({ files: `Ảnh bill này đã dùng ở yêu cầu ${OfficialRequest_code(used)}.` })
+}
+
 /** Writes files and rows; `stored` collects keys so the caller can delete them if the transaction fails. */
 export async function _store_files(request: Req, uploads: UploadedFile[], actor: Employee, stored: string[], is_bill = false): Promise<void> {
   for (const upload of uploads) {
     const meta = await save_upload(upload, 'approvals', { max_file_size: MAX_FILE_SIZE, any_type: true })
     stored.push(meta.storage_key)
-    await insert_file(request, actor, meta, is_bill)
+    await insert_file(request, actor, meta, is_bill ? sha256(upload.data) : null)
   }
 }
 
-async function insert_file(request: Req, actor: Employee, meta: { original_name: string; storage_key: string; content_type: string; size: number }, is_bill = false): Promise<RequestFile> {
+async function insert_file(request: Req, actor: Employee, meta: { original_name: string; storage_key: string; content_type: string; size: number }, bill_sha256: string | null = null): Promise<RequestFile> {
   const stamp = nowIso()
   const row: RequestFile = {
     created_at: stamp, updated_at: stamp, uuid: randomUUID(), round: request.round, original_name: meta.original_name,
-    storage_key: meta.storage_key, content_type: meta.content_type, size: meta.size, request_id: request.uuid, uploaded_by_id: actor.uuid, is_bill,
+    storage_key: meta.storage_key, content_type: meta.content_type, size: meta.size, request_id: request.uuid, uploaded_by_id: actor.uuid,
+    is_bill: bill_sha256 !== null, bill_sha256,
   }
   const cols = Object.keys(row)
   await currentDb().query(
@@ -739,6 +770,7 @@ export async function create_request(o: { user: User; data: CreateData; uploads:
           fund_id = rule.from === 'creator' ? await pick_fund(data.fund_uuid, rule.root) : await role_fund_id(kind, actor)
           if (fund_id && rule.from === 'role') await lock_fund(fund_id)
         }
+        if (already_paid) await _claim_bills(uploads, null)
         const stamp = nowIso()
         const top = (await db.query<{ top: number | null }>('SELECT MAX(number) AS top FROM approval_domain_officialrequest')).rows[0].top
         const team = actor.team_id ? (await db.query<{ uuid: string; name: string }>('SELECT * FROM people_domain_team WHERE uuid = $1', [actor.team_id])).rows[0] ?? null : null
@@ -845,19 +877,54 @@ export async function _locked(request: Pick<Req, 'uuid'>, expected_version: numb
   return locked
 }
 
-/** approve / reject (send back to the creator) / refuse (close permanently). */
+const MISMATCH_PENDING = 'Đơn đang chờ Sếp duyệt xử bill lệch.'
+
+/** ADR-0208: the payer paid another amount than the approved one. The request stays at hr_pay, with no decision and no ledger entry yet. */
+async function _park_mismatch(locked: Req, paid: number, reason: string, user: User, actor: Employee, on_commit: (cb: () => unknown) => void): Promise<Req> {
+  Object.assign(locked, { mismatch_pending: true, mismatch_reason: reason, mismatch_by_id: actor.uuid, paid_amount: paid, step_started_at: nowIso() })
+  locked.version += 1
+  await save_request(locked)
+  await audit({
+    actor: user, action: 'approval.request.mismatch', target: locked, target_type: 'OfficialRequest',
+    changes: { step: locked.current_step, round: locked.round, amount: locked.amount, paid_amount: paid, reason },
+  })
+  on_commit(async () => _notify(await access.step_actor_ids(locked), {
+    title: `${OfficialRequest_code(locked)} chờ bạn xử bill lệch`,
+    body: `${await OfficialRequest_title(locked)} · duyệt ${vnd(Number(locked.amount))}, thực chi ${vnd(paid)}`,
+    request: locked, key: `approval-mismatch:${locked.uuid}:${locked.version}`,
+  }))
+  return locked
+}
+
+/** Sếp duyệt sends a differing amount back to the payer, who pays again. Not a decision of the step, so the next one is not blocked. */
+async function _return_mismatch(locked: Req, note: string, user: User, actor: Employee, on_commit: (cb: () => unknown) => void): Promise<Req> {
+  const changes = { step: locked.current_step, round: locked.round, paid_amount: locked.paid_amount, note }
+  Object.assign(locked, { mismatch_pending: false, mismatch_reason: null, mismatch_by_id: null, paid_amount: null, step_started_at: nowIso() })
+  locked.version += 1
+  await save_request(locked)
+  await audit({ actor: user, action: 'approval.request.mismatch_returned', target: locked, target_type: 'OfficialRequest', changes })
+  on_commit(async () => _notify(await access.step_actor_ids(locked), {
+    title: `${OfficialRequest_code(locked)} bị trả lại bill lệch`, body: `${actor.display_name}: ${py_slice(note, 200)}`,
+    request: locked, key: `approval-mismatch-returned:${locked.uuid}:${locked.version}`,
+  }))
+  return locked
+}
+
+/** approve / reject (send back to the creator) / refuse (close permanently). While a differing amount waits for Sếp duyệt
+ * (ADR-0208), approve pays it and reject sends it back to the payer. */
 export async function decide(o: {
-  user: User; request: Pick<Req, 'uuid'>; decision: string; note?: string | null; expected_version?: number | null; quote?: string | null
-  voucher_no?: string | null; confirm_lock?: boolean; paid_amount?: number | null; uploads?: UploadedFile[]; fund_uuid?: string | null
+  user: User; request: Pick<Req, 'uuid'> & Partial<Pick<Req, 'mismatch_pending'>>; decision: string; note?: string | null; expected_version?: number | null; quote?: string | null
+  voucher_no?: string | null; confirm_lock?: boolean; paid_amount?: number | null; mismatch_reason?: string | null; uploads?: UploadedFile[]; fund_uuid?: string | null
 }): Promise<Req> {
   const { user, request, decision } = o
   const actor = await get_actor_employee(user) as Employee
   const note = py_strip(o.note || '')
   const voucher_no = py_slice(py_strip(o.voucher_no || ''), 60)
+  const reason = py_strip(o.mismatch_reason || '')
   const uploads = o.uploads ?? []
   if (!['approve', 'reject', 'refuse'].includes(decision)) throw validationError({ decision: 'Chọn Đồng ý hoặc Từ chối.' })
   if ((decision === 'reject' || decision === 'refuse') && !note) {
-    throw validationError({ note: decision === 'reject' ? 'Ghi lý do để người tạo biết cần bổ sung gì.' : 'Ghi lý do không duyệt.' })
+    throw validationError({ note: request.mismatch_pending ? 'Ghi lý do để người chi biết cần sửa gì.' : decision === 'reject' ? 'Ghi lý do để người tạo biết cần bổ sung gì.' : 'Ghi lý do không duyệt.' })
   }
   const stored: string[] = []
   try {
@@ -866,7 +933,10 @@ export async function decide(o: {
       const locked = await _locked(request, o.expected_version)
       if (locked.status !== 'in_review') throw Conflict('Yêu cầu không còn ở bước chờ duyệt.')
       if (await access.decided_by(locked, actor.uuid)) throw Conflict('Bạn đã quyết ở bước này trong lần trình này.')
-      if (!(await access.can_decide(user, locked))) throw permissionDenied('Bạn không phải người duyệt của bước này.')
+      if (!(await access.can_decide(user, locked))) {
+        if (locked.mismatch_pending && (await access.payer_ids(locked)).includes(actor.uuid)) throw Conflict(MISMATCH_PENDING)
+        throw permissionDenied('Bạn không phải người duyệt của bước này.')
+      }
       const step = locked.current_step, key = OfficialRequest_current_key(locked)
       const needsFund = decision === 'approve' && ((locked.kind === 'buy_other' && key === 'hr_check') || (locked.kind === 'advance' && key === 'boss'))
       if (!needsFund && o.fund_uuid) {
@@ -875,11 +945,14 @@ export async function decide(o: {
       if ((uploads.length > 0 || o.paid_amount != null) && key !== 'hr_pay') {
         throw validationError({ paid_amount: 'Chỉ bước chi mới nhập số thực chi và bill.' })
       }
+      if (reason && key !== 'hr_pay') throw validationError({ mismatch_reason: 'Chỉ bước chi mới ghi lý do lệch số.' })
+      if (locked.mismatch_pending && (uploads.length > 0 || o.paid_amount != null || reason)) throw validationError({ paid_amount: MISMATCH_PENDING })
       if (decision === 'reject' && locked.advance_for_id) throw validationError({ decision: 'Tạm ứng tự tạo không trả về được. Chọn Đồng ý hoặc Từ chối hẳn.' })
       if (decision === 'reject' && !OfficialRequest_returnable_at(locked, step)) throw validationError({ decision: 'Bước này không trả về được.' })
       if (decision === 'refuse' && !(locked.kind === 'purchase' && key === 'ceo') && !OfficialRequest_refusable_at(locked, step)) {
         throw validationError({ decision: 'Bước này không từ chối hẳn được.' })
       }
+      if (decision === 'reject' && locked.mismatch_pending) return _return_mismatch(locked, note, user, actor, on_commit)
       const changes: Record<string, unknown> = {}
       if (decision === 'approve') {
         if (key === 'buyer' && !(await db.query('SELECT 1 FROM approval_domain_requestquote WHERE request_id = $1 LIMIT 1', [locked.uuid])).rows.length) {
@@ -909,18 +982,38 @@ export async function decide(o: {
         }
         if (key === 'hr_pay') {
           if (!locked.fund_id) throw validationError('Đơn chưa có quỹ chi.')
-          _check_uploads(uploads, { required: true })
-          const paid = o.paid_amount
+          const settles = locked.mismatch_pending // Sếp duyệt accepts what the payer already sent
+          const paid = settles ? Number(locked.paid_amount) : o.paid_amount
+          if (!settles) _check_uploads(uploads, { required: true })
           if (paid == null || !Number.isInteger(paid) || paid < 1) throw validationError({ paid_amount: 'Nhập số thực chi.' })
-          if (locked.amount != null && paid > Number(locked.amount)) {
-            throw validationError({ paid_amount: 'Số thực chi vượt số đã duyệt. Tạo yêu cầu mới cho phần vượt.' })
+          const differs = paid !== Number(locked.amount)
+          let waits = false
+          if (!settles) {
+            if (differs && !reason) throw validationError({ mismatch_reason: 'Ghi lý do lệch số.' })
+            if (!differs && reason) throw validationError({ mismatch_reason: 'Số thực chi bằng số đã duyệt, không cần lý do.' })
+            if (differs) {
+              const directors = await access.position_holders('director')
+              if (!directors.length) throw validationError(MISSING.boss)
+              waits = !directors.includes(actor.uuid)
+            }
           }
           // Who may pay was checked by can_decide: HCNS pays Thiết bị from a fund they do not keep.
-          if (!await lock_fund(locked.fund_id)) throw validationError('Quỹ của đơn không còn dùng được. Báo Sếp duyệt.')
-          await _store_files(locked, uploads, actor, stored, true)
-          locked.paid_amount = paid
+          const fund = await lock_fund(locked.fund_id)
+          if (!fund) throw validationError('Quỹ của đơn không còn dùng được. Báo Sếp duyệt.')
+          if (settles) {
+            const missing = paid - Number(fund.amount)
+            if (fund.role !== 'root' && missing > 0) throw validationError(`Quỹ còn thiếu ${vnd(missing)}. Chuyển tiền vào quỹ rồi đồng ý lại.`)
+            locked.mismatch_pending = false
+          } else {
+            await _claim_bills(uploads, locked.uuid)
+            await _store_files(locked, uploads, actor, stored, true)
+            if (waits) return _park_mismatch(locked, paid, reason, user, actor, on_commit)
+            if (differs) Object.assign(locked, { mismatch_reason: reason, mismatch_by_id: actor.uuid })
+            locked.paid_amount = paid
+          }
           changes.paid_amount = paid
           changes.fund_uuid = locked.fund_id
+          if (differs) Object.assign(changes, { mismatch: true, mismatch_reason: locked.mismatch_reason })
         }
         if (locked.kind === 'advance' && key === 'boss') {
           if (!o.fund_uuid) throw validationError({ fund_uuid: 'Chọn quỹ.' })
@@ -953,7 +1046,7 @@ export async function decide(o: {
           done = await _enter(locked, user)
         }
         if (key === 'hr_pay' || (locked.kind === 'advance' && key === 'boss')) {
-          await _record_fund_impact(locked, actor.uuid, o.fund_uuid ?? null)
+          await _record_fund_impact(locked, locked.mismatch_by_id ?? actor.uuid, o.fund_uuid ?? null)
         }
       } else if (decision === 'refuse') {
         locked.status = 'refused'
@@ -984,7 +1077,7 @@ export async function decide(o: {
 /** A tạm ứng the app made was decided: the payer of the waiting purchase is told, on that purchase. Nobody once it is paid. */
 async function _after_advance(advance: Req, decision: string, actor: Employee): Promise<void> {
   const waiting = await get_request(advance.advance_for_id!)
-  if (!waiting || !is_waiting_to_pay(waiting)) return
+  if (!waiting || !is_waiting_to_pay(waiting) || waiting.mismatch_pending) return // pending: it waits for Sếp duyệt, who just decided this one
   const code = OfficialRequest_code(waiting), title = await OfficialRequest_title(waiting)
   await _notify(await access.step_actor_ids(waiting), decision === 'approve'
     ? { title: `${code} đã đủ tiền, chi tiếp`, body: title, request: waiting, key: `approval-funded:${advance.uuid}` }
@@ -1122,7 +1215,11 @@ export async function resubmit(o: { user: User; request: Pick<Req, 'uuid'>; note
       locked.rejected_at = null
       locked.step_started_at = stamp
       await _log(locked, { step: locked.current_step, action: 'resubmit', actor, user, note })
-      await _store_files(locked, uploads, actor, stored)
+      if (locked.already_paid) {
+        if (locked.fund_id) await lock_fund(locked.fund_id) // before the bills, as everywhere else
+        await _claim_bills(uploads, locked.uuid)
+      }
+      await _store_files(locked, uploads, actor, stored, locked.already_paid)
       locked.version += 1
       await save_request(locked)
       await audit({
@@ -1150,6 +1247,7 @@ export async function cancel(o: { user: User; request: Pick<Req, 'uuid'>; expect
     if (locked.requester_id !== actor.uuid) throw permissionDenied('Chỉ người tạo được huỷ yêu cầu.')
     if (locked.advance_for_id) throw permissionDenied('Tạm ứng tự tạo không tự huỷ được. Sếp duyệt quyết, hoặc nó tự đóng cùng đơn chờ chi.')
     if (locked.status !== 'in_review' && locked.status !== 'rejected') throw Conflict('Yêu cầu đã kết thúc.')
+    if (locked.mismatch_pending) throw Conflict(MISMATCH_PENDING)
     await _cancel(locked, user, actor)
     await close_advance(locked, user, actor)
     return locked

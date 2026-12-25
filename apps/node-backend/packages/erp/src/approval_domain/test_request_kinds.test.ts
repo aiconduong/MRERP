@@ -1,17 +1,20 @@
 // ADR-0205 / ADR-0206 / ADR-0203: request kinds, routes and limits by creator, already paid, the chosen signer, hr_pay and funds.
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { localDate } from '@mrerp/core'
 import { type TestApp, erpTestApp, makeEmployee, makeLeader, makeTeam, makeUser } from '../platform/testing.js'
 import * as services from './services.js'
+import { emit_reminders_now } from './tasks.js'
 import { register } from './urls.js'
 
 const BASE = '/api/v1/approvals'
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)])
 const TEA = '7ea00000-0000-4000-8000-000000000001' // Quỹ trà sữa, seeded by the schema
-const png = (name = 'bill.png') => ({ name, data: PNG, type: 'image/png' })
+/** Every call is another file: the same bill is refused on a second request (ADR-0208). */
+let bills = 0
+const png = (name = 'bill.png') => ({ name, data: Buffer.concat([PNG, Buffer.from(String(++bills))]), type: 'image/png' })
 
 function multipart(fields: Record<string, unknown>, files: { name: string; data: Buffer; type: string }[] = []) {
   const b = 'BoUnDaRyNewKinds', parts: Buffer[] = []
@@ -394,9 +397,9 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
     const v = r.json.version
     expect((await decide('keeper_m', r.json.uuid, 'approve', '', { paid_amount: 500_000 })).status).toBe(400) // missing bill
     expect((await decide('keeper_m', r.json.uuid, 'approve', '', {}, [png()])).status).toBe(400) // missing paid_amount
-    expect((await decide('keeper_m', r.json.uuid, 'approve', '', { paid_amount: 500_001 }, [png()])).status).toBe(400) // exceeds approved
-    expect((await decide('keeper_m', r.json.uuid, 'approve', '', { paid_amount: 450_000, expected_version: v }, [png()])).status).toBe(200)
-    expect((await decide('keeper_m', r.json.uuid, 'approve', '', { paid_amount: 450_000, expected_version: v }, [png()])).status).toBe(409)
+    expect((await decide('keeper_m', r.json.uuid, 'approve', '', { paid_amount: 500_001 }, [png()])).status).toBe(400) // another amount, no reason
+    expect((await decide('keeper_m', r.json.uuid, 'approve', '', { paid_amount: 500_000, expected_version: v }, [png()])).status).toBe(200)
+    expect((await decide('keeper_m', r.json.uuid, 'approve', '', { paid_amount: 500_000, expected_version: v }, [png()])).status).toBe(409)
   })
 
   it('supports return (reject) + resubmit at every step, and refuse with required reason except hr_pay', async () => {
@@ -517,12 +520,12 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
       }
       expect(item.actors.map((a: any) => a.uuid), label).toEqual([emp[payer]])
       for (const not of ['keeper_m', 'keeper_o', 'hr_buyer', 'boss', 'other', 'ceo'].filter(x => x !== payer)) {
-        expect([403, 404], `${label} by ${not}`).toContain((await pay(not, item.uuid, 90_000)).status)
+        expect([403, 404], `${label} by ${not}`).toContain((await pay(not, item.uuid, 100_000)).status)
       }
       const before = Object.fromEntries(await Promise.all(Object.values(all).map(async f => [f, await bal(f)])))
-      const done = await pay(payer, item.uuid, 90_000)
+      const done = await pay(payer, item.uuid, 100_000)
       expect(done.json.status, `${label}: ${done.text}`).toBe('approved')
-      for (const f of Object.values(all)) expect(await bal(f) - before[f], `${label} ${f === paidFrom}`).toBe(f === paidFrom ? -90_000 : 0)
+      for (const f of Object.values(all)) expect(await bal(f) - before[f], `${label} ${f === paidFrom}`).toBe(f === paidFrom ? -100_000 : 0)
     }
   }, 60_000)
 
@@ -600,7 +603,7 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
   })
 
   it('pays only from the fund of the request: never another, never below 0, once', async () => {
-    const r = await create('leader', { kind: 'buy_material', amount: 500_000, content: 'Mua domain' })
+    const r = await create('leader', { kind: 'buy_material', amount: 450_000, content: 'Mua domain' })
     const id = r.json.uuid
     expect((await get('keeper_m', id)).json.fund_choices).toBeUndefined()
     expect((await pay('keeper_m', id, 450_000, { fund_uuid: matFund })).status, 'fund_uuid is not taken here').toBe(400)
@@ -740,5 +743,166 @@ describe('Request kinds and limits (ADR-0205 / ADR-0206)', () => {
     }
     const afterCount = Number((await t.db.query<{ n: number }>('SELECT count(*)::int AS n FROM rewards_domain_fundentry')).rows[0].n)
     expect(afterCount).toBe(beforeCount)
+  })
+
+  // ---------------------------------------------------------------- ADR-0208: a paid amount that differs, and a bill used twice
+  const PENDING = 'Đơn đang chờ Sếp duyệt xử bill lệch.'
+  const LABEL = 'Chờ Sếp duyệt xử bill lệch'
+  const post = async (who: string, uuid: string, path: string, fields: Record<string, unknown> = {}, files: ReturnType<typeof png>[] = []) => {
+    await as_(who); return t.client.post(`${BASE}/requests/${uuid}/${path}/`, ...multipart(fields, files))
+  }
+  const titles = async (who: string, uuid: string) => (await t.db.query(
+    'SELECT title, body FROM dashboard_domain_notification WHERE target_uuid = $1 AND recipient_id = $2 ORDER BY created_at', [uuid, emp[who]])).rows as any[]
+  const todo = async (who: string) => { await as_(who); return (await t.client.get(`${BASE}/requests/?scope=todo`)).json.results.map((x: any) => x.uuid) }
+  const audits = async (uuid: string, action: string) => (await t.db.query(
+    'SELECT changes FROM people_domain_auditevent WHERE action = $1 AND target_uuid = $2', [`approval.request.${action}`, uuid])).rows.map((x: any) => x.changes)
+  const waiting = async (amount = 500_000, who = 'leader') => (await create(who, { kind: 'buy_material', amount, ...chosenFund(who, 'buy_material') }, [])).json
+
+  it.each([[520_000, 20_000], [450_000, -50_000]])('a paid amount of %i instead of 500000 waits for Sếp duyệt, who accepts it', async (paid, difference) => {
+    const { uuid: id, version } = await waiting(), before = await bal(matFund)
+    const bare = await pay('keeper_m', id, paid)
+    expect(bare.status).toBe(400); expect(bare.json.errors).toEqual({ mismatch_reason: ['Ghi lý do lệch số.'] })
+    expect((await decide('keeper_m', id, 'approve', '', { paid_amount: paid, mismatch_reason: 'Giá đổi' })).status, 'the bill').toBe(400)
+    expect((await pay('keeper_m', id, paid, { mismatch_reason: 'x'.repeat(501) })).status).toBe(400)
+    expect((await pay('keeper_m', id, 500_000, { mismatch_reason: 'Giá đổi' })).json.errors, 'not when equal').toHaveProperty('mismatch_reason')
+
+    const sent = await pay('keeper_m', id, paid, { mismatch_reason: ' Giá đổi ' })
+    expect(sent.status, sent.text).toBe(200)
+    expect(sent.json).toMatchObject({
+      status: 'in_review', step_key: 'hr_pay', step_label: LABEL, version: version + 1, paid_amount: paid, can_decide: false, my_decision: null,
+      mismatch: { pending: true, reason: 'Giá đổi', difference, by: { uuid: emp.keeper_m } }, blocked_by_other_step: false,
+    })
+    expect(sent.json.step_labels.at(-1)).toBe(LABEL)
+    expect(sent.json.actors.map((a: any) => a.uuid)).toEqual([emp.boss])
+    expect(await audits(id, 'mismatch')).toEqual([expect.objectContaining({ amount: 500_000, paid_amount: paid, reason: 'Giá đổi' })])
+    expect([await bal(matFund), await entries(matFund)]).toEqual([before, []])
+
+    // Only Sếp duyệt has it to do. The payer still sees it, and pays nothing twice.
+    expect([await todo('boss'), await todo('keeper_m')]).toEqual([[id], []])
+    expect((await titles('boss', id)).at(-1).title).toContain('chờ bạn xử bill lệch')
+    expect((await get('keeper_m', id)).json).toMatchObject({ can_decide: false, can_return: false })
+    const twice = await pay('keeper_m', id, 500_000); expect(twice.status).toBe(409); expect(twice.json.detail).toBe(PENDING)
+    for (const [who, status] of [['leader', 403], ['ceo', 403], ['hr_buyer', 404], ['other', 404]] as const) expect((await decide(who, id, 'approve')).status, who).toBe(status)
+    // The creator cannot cancel it now.
+    expect((await get('leader', id)).json.can_cancel).toBe(false)
+    const cancel = await post('leader', id, 'cancel'); expect(cancel.status).toBe(409); expect(cancel.json.detail).toBe(PENDING)
+
+    const seen = (await get('boss', id)).json
+    expect(seen).toMatchObject({ can_decide: true, can_return: true, can_refuse: false, my_decision: null })
+    expect((await decide('boss', id, 'refuse', 'Không')).status).toBe(400)
+    expect((await decide('boss', id, 'approve', '', { paid_amount: 500_000 })).status).toBe(400)
+    expect((await decide('boss', id, 'approve', '', {}, [png()])).status).toBe(400)
+    const done = await decide('boss', id, 'approve')
+    expect(done.status, done.text).toBe(200)
+    expect(done.json).toMatchObject({ status: 'approved', paid_amount: paid, step_label: 'Người giữ quỹ chuyển khoản, up bill', mismatch: { pending: false, reason: 'Giá đổi', difference, by: { uuid: emp.keeper_m } } })
+    expect(done.json.decisions.at(-1)).toMatchObject({ action: 'approve', actor: { uuid: emp.boss } })
+    expect(await bal(matFund)).toBe(before - paid)
+    expect((await t.db.query('SELECT delta::int AS delta, actor_id FROM rewards_domain_fundentry WHERE request_id = $1', [id])).rows).toEqual([{ delta: -paid, actor_id: emp.keeper_m }])
+    expect((await decide('boss', id, 'approve')).status).toBe(409)
+    expect(await entries(matFund)).toHaveLength(1)
+    expect((await get('keeper_m', id)).status, 'what they paid').toBe(200)
+  })
+
+  it('Sếp duyệt sends a differing amount back to the payer, more than once', async () => {
+    const { uuid: id } = await waiting(), bill = png()
+    for (const paid of [600_000, 550_000]) {
+      const sent = await decide('keeper_m', id, 'approve', '', { paid_amount: paid, mismatch_reason: `Chi ${paid}` }, [bill]) // the same bill again on the same request
+      expect(sent.status, sent.text).toBe(200)
+      expect((await decide('boss', id, 'reject')).status, 'a note').toBe(400)
+      const back = await decide('boss', id, 'reject', 'Sai số')
+      expect(back.json, back.text).toMatchObject({ status: 'in_review', step_key: 'hr_pay', round: 1, paid_amount: null, mismatch: null, step_label: 'Người giữ quỹ chuyển khoản, up bill', can_decide: false })
+      expect(back.json.actors.map((a: any) => a.uuid)).toEqual([emp.keeper_m])
+      expect(await todo('keeper_m')).toEqual([id])
+    }
+    expect((await titles('keeper_m', id)).filter(n => n.title.includes('bị trả lại bill lệch') && n.body.includes('Sai số'))).toHaveLength(2)
+    expect(await audits(id, 'mismatch_returned')).toHaveLength(2)
+    expect(await titles('leader', id), 'not the creator').toEqual([])
+    expect(await entries(matFund)).toEqual([])
+    await pay('keeper_m', id, 510_000, { mismatch_reason: 'Phí chuyển' })
+    expect((await decide('boss', id, 'approve')).json).toMatchObject({ status: 'approved', paid_amount: 510_000 })
+    expect((await entries(matFund)).map(e => Number(e.delta))).toEqual([-510_000])
+
+    // After a return the right amount goes through at once.
+    const { uuid: next } = await waiting()
+    await pay('keeper_m', next, 510_000, { mismatch_reason: 'Nhầm' }); await decide('boss', next, 'reject', 'Sai số')
+    expect((await pay('keeper_m', next, 500_000)).json).toMatchObject({ status: 'approved', mismatch: null })
+  })
+
+  it('a differing amount when Sếp duyệt created it, paid it, or is not set', async () => {
+    const own = await waiting(500_000, 'boss')
+    expect((await pay('keeper_o', own.uuid, 510_000, { mismatch_reason: 'Phí' })).json.mismatch.pending).toBe(true)
+    expect(await todo('boss')).toEqual([own.uuid])
+    expect((await decide('boss', own.uuid, 'approve')).json.status).toBe('approved')
+
+    // Sếp duyệt keeps the fund: the reason is still asked, then it is done.
+    await t.db.query('UPDATE rewards_domain_fund SET keeper_id = $2 WHERE uuid = $1', [matFund, emp.boss])
+    const { uuid: kept } = await waiting()
+    expect((await pay('boss', kept, 510_000)).json.errors).toHaveProperty('mismatch_reason')
+    expect((await pay('boss', kept, 510_000, { mismatch_reason: 'Phí' })).json).toMatchObject({ status: 'approved', mismatch: { pending: false, difference: 10_000, by: { uuid: emp.boss } } })
+    expect((await audits(kept, 'approved_step')).at(-1)).toMatchObject({ mismatch: true, paid_amount: 510_000 })
+
+    await t.db.query('UPDATE rewards_domain_fund SET keeper_id = $2 WHERE uuid = $1', [matFund, emp.keeper_m])
+    await t.db.query("DELETE FROM approval_domain_approvalposition WHERE position = 'director'")
+    const { uuid: nobody } = await waiting()
+    const refused = await pay('keeper_m', nobody, 510_000, { mismatch_reason: 'Phí' })
+    expect(refused.status).toBe(400); expect(refused.json.detail).toBe('Chưa chọn Sếp duyệt trong Cài đặt.')
+    expect((await pay('keeper_m', nobody, 500_000)).json.status).toBe('approved')
+  })
+
+  it('reminds Sếp duyệt of every differing amount that waits, under its own label', async () => {
+    const { uuid: id } = await waiting()
+    const remind = async () => {
+      await t.db.query("UPDATE approval_domain_officialrequest SET step_started_at = now() - interval '14 days' WHERE uuid = $1", [id])
+      await t.run(() => emit_reminders_now())
+      return (await titles('boss', id)).filter(n => n.title.startsWith('Nhắc duyệt') && n.body.includes(LABEL)).length
+    }
+    await pay('keeper_m', id, 510_000, { mismatch_reason: 'Phí' })
+    expect(await remind()).toBe(1); expect(await remind(), 'same stretch').toBe(1)
+    await decide('boss', id, 'reject', 'Sai số'); await pay('keeper_m', id, 520_000, { mismatch_reason: 'Phí' })
+    expect(await remind()).toBe(2)
+  })
+
+  it('refuses a bill already used on another request, at creation, at resubmit and at hr_pay', async () => {
+    const files = async () => Number((await t.db.query('SELECT count(*)::int AS n FROM approval_domain_requestfile')).rows[0].n)
+    const onDisk = () => readdirSync(media, { recursive: true, withFileTypes: true }).filter(x => x.isFile()).length
+    const paid = (who: string, bill: ReturnType<typeof png>) => create(who, { kind: 'buy_material', amount: 100_000, already_paid: 'true', due_date: day(0) }, [bill])
+    const bill = png(), first = (await paid('staff', bill)).json
+    const TEXT = `Ảnh bill này đã dùng ở yêu cầu ${first.code}.`
+    const target = await waiting(100_000), mine = (await paid('staff', png())).json
+    await decide('leader', mine.uuid, 'reject', 'Thiếu bill')
+    const before = [await files(), onDisk()]
+    const blocked = async () => {
+      for (const [where, r] of [
+        ['create', await paid('leader', { ...bill, name: 'khac.png' })],
+        ['hr_pay', await decide('keeper_m', target.uuid, 'approve', '', { paid_amount: 100_000 }, [png(), bill])],
+        ['hr_pay, differing', await decide('keeper_m', target.uuid, 'approve', '', { paid_amount: 90_000, mismatch_reason: 'Giảm giá' }, [bill])],
+        ['resubmit', await post('staff', mine.uuid, 'resubmit', { note: 'Bổ sung' }, [bill])],
+      ] as const) {
+        expect(r.status, `${where}: ${r.text}`).toBe(400); expect(r.json.errors, where).toEqual({ files: [TEXT] })
+      }
+      expect([await files(), onDisk()], 'nothing left behind').toEqual(before)
+    }
+    await blocked()
+    // Sent back: still held, and its own request may send it again, as a bill.
+    await decide('leader', first.uuid, 'reject', 'Mờ'); await blocked()
+    const again = await post('staff', first.uuid, 'resubmit', { note: 'Gửi lại' }, [bill])
+    expect(again.json.files.map((f: any) => f.is_bill), again.text).toEqual([true, true])
+    // A file that is no bill is not compared.
+    expect((await create('staff', { kind: 'proposal', signer: 'ceo' }, [bill])).status).toBe(201)
+
+    // Cancelled or refused: the bill is free again, and then held by the next one.
+    expect((await post('staff', first.uuid, 'cancel')).json.status).toBe('cancelled')
+    const second = await paid('staff', bill); expect(second.status, second.text).toBe(201)
+    expect((await decide('leader', second.json.uuid, 'refuse', 'Không')).json.status).toBe('refused')
+    expect((await decide('keeper_m', target.uuid, 'approve', '', { paid_amount: 100_000 }, [bill])).json.status).toBe('approved')
+    expect((await paid('staff', bill)).json.errors).toEqual({ files: [`Ảnh bill này đã dùng ở yêu cầu ${target.code}.`] })
+  })
+
+  it('erp-request-mismatch.sql runs again without a change (ADR-0208)', async () => {
+    const { uuid: id } = await waiting()
+    await pay('keeper_m', id, 510_000, { mismatch_reason: 'Phí' })
+    const sql = readFileSync(join(process.cwd(), 'schema/erp-request-mismatch.sql'), 'utf8')
+    for (const stmt of sql.split(/;\s*(?:\r?\n|$)/).map(x => x.trim()).filter(Boolean)) await t.db.query(stmt)
+    expect((await get('boss', id)).json.mismatch).toMatchObject({ pending: true, reason: 'Phí' })
   })
 })

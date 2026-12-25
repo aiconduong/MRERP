@@ -11,9 +11,10 @@ import { register } from './urls.js'
 const BASE = '/api/v1/approvals/requests/'
 const K = 1000
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)])
+let bills = 0 // every bill is another file: the same one is refused on a second request (ADR-0208)
 function multipart(fields: Record<string, unknown>, file = false) {
   const b = 'BoUnDaRyAdvance', parts = Object.entries(fields).map(([k, v]) => Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`))
-  if (file) parts.push(Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="files"; filename="bill.png"\r\nContent-Type: image/png\r\n\r\n`), PNG, Buffer.from('\r\n'))
+  if (file) parts.push(Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="files"; filename="bill.png"\r\nContent-Type: image/png\r\n\r\n`), PNG, Buffer.from(`${++bills}\r\n`))
   return [Buffer.concat([...parts, Buffer.from(`--${b}--\r\n`)]), { 'content-type': `multipart/form-data; boundary=${b}` }] as const
 }
 
@@ -172,6 +173,26 @@ describe('Automatic tạm ứng (ADR-0204)', () => {
     expect((await post('keeper', again)).status, 'already paid').toBe(409)
     const early = (await create('staff', { kind: 'buy_material', amount: 400 * K })).json
     expect((await post('leader', `${early.uuid}/advance/`)).status, 'not at hr_pay').toBe(409)
+  })
+
+  it('counts a differing amount by what was paid, and makes no tạm ứng while it waits for Sếp duyệt (ADR-0208)', async () => {
+    await setMoney(500 * K)
+    const r = await buy(300 * K)
+    await as_('keeper')
+    const sent = await t.client.post(`${BASE}${r.uuid}/decide/`, ...multipart({ decision: 'approve', paid_amount: 450 * K, mismatch_reason: 'Giá tăng' }, true))
+    expect(sent.json, sent.text).toMatchObject({ mismatch: { pending: true }, can_request_advance: false })
+    expect(await advances()).toEqual([])
+    await buy(100 * K); expect(await amounts()).toEqual([[50 * K, 'in_review']]) // 450 + 100 waiting, 500 there
+
+    // Short for the paid amount: no tạm ứng by the payer nor by the app; it goes on once money was moved in.
+    await setMoney(400 * K)
+    const ask = await post('keeper', `${r.uuid}/advance/`); expect(ask.status).toBe(409); expect(ask.json.detail).toBe('Đơn đang chờ Sếp duyệt xử bill lệch.')
+    const short = await decide('boss', r.uuid, 'approve')
+    expect(short.status).toBe(400); expect(short.json.detail).toBe('Quỹ còn thiếu 50.000 ₫. Chuyển tiền vào quỹ rồi đồng ý lại.')
+    expect((await get('boss', r.uuid)).json).toMatchObject({ mismatch: { pending: true }, can_decide: true, my_decision: null })
+    expect(await amounts()).toHaveLength(1); expect(await money()).toBe(400 * K)
+    await setMoney(450 * K)
+    expect((await decide('boss', r.uuid, 'approve')).json.status).toBe('approved'); expect(await money()).toBe(0)
   })
 
   it('is never sent back nor cancelled by hand; one asked for by hand keeps its rules', async () => {

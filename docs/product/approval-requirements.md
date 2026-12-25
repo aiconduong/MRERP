@@ -158,3 +158,15 @@ Hạn 8 giờ làm việc, nhắc mỗi 2 giờ và thông báo ở mục 5 áp 
 - Chưa có quỹ dùng được cho một loại thì không tạo được loại đó.
 - Đơn tới bước chi mà quỹ thiếu tiền thì app tự tạo Đề nghị tạm ứng đúng số thiếu, gửi thẳng Sếp duyệt. Sếp duyệt đồng ý thì tiền vào quỹ và người chi được báo để chi tiếp; từ chối thì đơn vẫn chờ và người chi xin lại được.
 - Đơn chờ bị trả về, huỷ hoặc xoá thì tạm ứng tự tạo đóng theo. Quỹ gốc được âm nên không cần tạm ứng.
+
+## Cập nhật ADR-0207 (25/12/2026): Người nhận, Team thụ hưởng và VAT
+
+- Bốn loại mua bắt buộc có người nhận món đồ (được là chính người tạo), Team thụ hưởng hoặc Toàn công ty, và có VAT hay không. Loại khác không có ba mục này.
+- Trả về rồi trình lại thì ba mục giữ nguyên. Chỉ nhập VND.
+
+## Cập nhật ADR-0208 (25/12/2026): Bill lệch và bill trùng
+
+- Số thực chi khác số duyệt, cao hơn hoặc thấp hơn, thì người chi ghi lý do và đơn chờ Sếp duyệt. Luật này thay luật "số thực chi không vượt số duyệt".
+- Sếp duyệt đồng ý thì quỹ bị trừ đúng số thực chi và đơn hoàn tất; trả lại thì người chi chi lại, đơn không về người tạo. Quỹ con thiếu tiền thì phải chuyển tiền vào quỹ rồi mới đồng ý được.
+- Trong lúc chờ thì không huỷ đơn, không xin tạm ứng, không chi lần hai. Sếp duyệt là người chi thì vẫn ghi lý do và hoàn tất luôn.
+- Một tệp bill đã dùng ở yêu cầu khác thì không dùng lại được, trừ khi yêu cầu kia đã huỷ hoặc không được duyệt. Chỉ bắt đúng cùng một tệp; ảnh chụp lại và bill cũ trước luật này không bắt được.

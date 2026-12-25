@@ -175,6 +175,10 @@ export interface OfficialRequest {
   beneficiary_team_id: string | null
   beneficiary_company: boolean
   has_vat: boolean | null
+  /** ADR-0208: the payer paid another amount than the approved one. While pending, the request stays at hr_pay and Sếp duyệt decides. */
+  mismatch_pending: boolean
+  mismatch_reason: string | null
+  mismatch_by_id: string | null
   // Optional preloaded relations (select_related / cached attributes).
   requester?: Employee
   requester_team?: { uuid: string; name: string } | null
@@ -249,6 +253,10 @@ export function OfficialRequest_key_at(r: Pick<OfficialRequest, 'kind'>, step: n
 export function OfficialRequest_step_label_at(r: Labelled, step: number): string {
   if (r.already_paid && OfficialRequest_key_at(r, step) === 'hr_pay') return pay_back_label(r.kind)
   return FLOWS[OfficialRequest_flow(r)][Math.min(step, OfficialRequest_last_step(r))][1]
+}
+/** What the request waits for now: its step, or Sếp duyệt when the paid amount differs (ADR-0208). */
+export function OfficialRequest_current_label(r: Labelled & Pick<OfficialRequest, 'current_step' | 'mismatch_pending'>): string {
+  return r.mismatch_pending ? 'Chờ Sếp duyệt xử bill lệch' : OfficialRequest_step_label_at(r, r.current_step)
 }
 export function OfficialRequest_current_key(r: Pick<OfficialRequest, 'kind' | 'current_step'>): string {
   return OfficialRequest_key_at(r, r.current_step)
@@ -384,6 +392,8 @@ export interface RequestFile {
   request_id: string
   uploaded_by_id: string
   is_bill?: boolean
+  /** Of the content of a bill; null on other files and on bills from before ADR-0208. */
+  bill_sha256?: string | null
 }
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 export const RequestFile_is_image = (f: Pick<RequestFile, 'content_type'>) => IMAGE_TYPES.has(f.content_type)

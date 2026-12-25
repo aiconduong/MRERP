@@ -147,7 +147,7 @@ export const OfficialRequestDecide = defineView({
     const v = DecideSerializer.validate(data_without(ctx, 'files'))
     const updated = await services.decide({
       user, request: item, decision: v.decision, note: v.note ?? '', expected_version: v.expected_version ?? null, quote: v.quote ?? null,
-      voucher_no: v.voucher_no ?? '', confirm_lock: v.confirm_lock ?? false, paid_amount: v.paid_amount ?? null, fund_uuid: v.fund_uuid ?? null, uploads: _files(ctx),
+      voucher_no: v.voucher_no ?? '', confirm_lock: v.confirm_lock ?? false, paid_amount: v.paid_amount ?? null, mismatch_reason: v.mismatch_reason ?? '', fund_uuid: v.fund_uuid ?? null, uploads: _files(ctx),
     })
     return detail(updated, user)
   },
