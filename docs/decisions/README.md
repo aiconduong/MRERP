@@ -289,3 +289,4 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0202 — Vai trò của quỹ, chỉ Sếp duyệt thay đổi quỹ, quỹ con không âm](0202-fund-roles-and-director-rights.md) — Accepted 24/12/2026 (thay một phần ADR-0169 và ADR-0186; số dư chỉ đổi bằng Chuyển hoặc Điều chỉnh có chứng từ).
 - [ADR-0203 — Mỗi loại mua trừ đúng một quỹ, người giữ quỹ đó chi](0203-fund-per-request-kind.md) — Accepted 24/12/2026 (thay một phần ADR-0206; thiết bị vẫn do HCNS mua).
 - [ADR-0204 — Quỹ thiếu tiền thì tự tạo Đề nghị tạm ứng](0204-auto-advance.md) — Accepted 24/12/2026 (gửi thẳng Sếp duyệt; đơn chờ chi chạy tiếp khi tiền về quỹ).
+- [ADR-0207 — Ô chọn có tìm kiếm dùng chung (Combobox)](0207-searchable-combobox.md) — Accepted 25/12/2026 (ô chọn danh sách dài dùng `src/ui/combobox.tsx` trên `@base-ui/react`, gõ tại ô, tìm không dấu; bổ sung ADR-0193).
