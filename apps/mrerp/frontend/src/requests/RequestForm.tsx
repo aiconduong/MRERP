@@ -2,12 +2,13 @@ import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { api } from '../api'
 import type { ApprovalFormOptions, ApprovalKind, ApprovalRepeat, ApprovalRequestDetail, ApprovalSigner } from '../types'
-import { Button, Notice, Select, control, surface } from '../ui/kit'
+import { Combobox } from '../ui/combobox'
+import { Button, Notice, control, surface } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { FilePicker } from './FilePicker'
 import { PaymentForm } from './PaymentForm'
 import { RoutePanel } from './RoutePanel'
-import { KINDS, errorText, fundOption, localToday, notifyChanged } from './format'
+import { KINDS, errorText, localToday, money, notifyChanged } from './format'
 import { isMoneyKind, planRoute } from './route'
 import { Field, textarea } from './ui'
 
@@ -156,17 +157,22 @@ function NewRequestForm({ options, onCancel, onCreated }: Props) {
         </div>
         {purchase && <>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Người nhận"><Select className="h-12! w-full!" value={recipient} onChange={e => setRecipient(e.target.value)}>
-              <option value={options.me.uuid}>Bạn ({options.me.name})</option>{options.stand_in_people.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}</Select></Field>
-            <Field label="Team thụ hưởng"><Select className="h-12! w-full!" value={beneficiary} onChange={e => setBeneficiary(e.target.value)}>
-              <option value="">Chọn Team</option>{options.teams.map(t => <option key={t.uuid} value={t.uuid}>{t.name}</option>)}<option value="company">Toàn công ty</option></Select></Field>
+            <Field label="Người nhận"><Combobox aria-label="Người nhận" wrapperClassName="w-full" className="h-12!" value={recipient}
+              groups={[{ label: 'Nhân sự', options: [{ value: options.me.uuid, label: `Bạn (${options.me.name})`, hint: options.me.code, keywords: `${options.me.name} ${options.me.code}` },
+                ...options.stand_in_people.map(p => ({ value: p.uuid, label: p.name, hint: p.code, keywords: p.code }))] }]}
+              onValueChange={v => v && setRecipient(v)}/></Field>
+            <Field label="Team thụ hưởng"><Combobox aria-label="Team thụ hưởng" wrapperClassName="w-full" className="h-12!" value={beneficiary} placeholder="Chọn Team"
+              groups={[{ label: 'Team', options: [...options.teams.map(t => ({ value: t.uuid, label: t.name })), { value: 'company', label: 'Toàn công ty' }] }]}
+              onValueChange={v => v && setBeneficiary(v)}/></Field>
           </div>
           <Field as="div" label="Có hoá đơn VAT không?"><Switch label="Có hoá đơn VAT không?" value={vat} options={VAT} onChange={setVat}/></Field>
         </>}
         {repeatable && <Field as="div" label="Lặp lại"><Switch label="Lặp lại" value={repeat} options={REPEAT} onChange={setRepeat}/>
           {repeat !== 'no' && <Notice tone="info">Duyệt một lần. 5 ngày trước hạn mỗi kỳ, app tự tạo đơn ở bước chi.</Notice>}</Field>}
-        {funds && <Field label={advance ? 'Quỹ nhận' : 'Chi từ quỹ'}><Select className="h-12! w-full!" value={fund} disabled={!funds.length} onChange={e => setChosenFund(e.target.value)}>
-          <option value="">{funds.length ? 'Chọn quỹ' : 'Chưa có quỹ dùng được'}</option>{funds.map(f => <option key={f.uuid} value={f.uuid}>{fundOption(f)}</option>)}</Select></Field>}
+        {funds && <Field label={advance ? 'Quỹ nhận' : 'Chi từ quỹ'}><Combobox aria-label={advance ? 'Quỹ nhận' : 'Chi từ quỹ'} wrapperClassName="w-full" className="h-12!" value={fund} disabled={!funds.length}
+          placeholder={funds.length ? 'Chọn quỹ' : 'Chưa có quỹ dùng được'}
+          groups={[{ label: 'Quỹ', options: funds.map(f => ({ value: f.uuid, label: f.name, hint: f.amount == null ? undefined : `còn ${money(f.amount)}` })) }]}
+          onValueChange={setChosenFund}/></Field>}
         {kind === 'buy_other' && !funds && <p className="text-[13px] text-ink-3">HCNS sẽ chọn quỹ khi kiểm tra.</p>}
         <Field label="Nội dung" error={errors.content}><textarea rows={3} className={textarea} value={content}
           placeholder={advance ? 'Cần thêm tiền để làm gì' : buy ? 'Cần gì, dùng cho việc gì' : 'Cần trình gì, vì sao'} onChange={e => setContent(e.target.value)}/></Field>

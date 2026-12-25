@@ -77,6 +77,12 @@ async function setup(page: Page, role: Role, { request = {}, options = {}, decid
         resources: [{ code: 'chatgpt', name: 'ChatGPT', quantity: 3 }], years: [2026] },
       calendar: [{ key: 19, count: 1, tone: 'open' }], results: [item], truncated: false } })
     if (p === '/api/v1/approvals/files/f1/preview/') return route.fulfill({ body: PNG, contentType: 'image/png' })
+    if (p === '/api/v1/approvals/settings/positions/') return route.fulfill({ json: {
+      candidates: [person(1), person(2), person(3)], accountant_candidates: [person(1), person(2)], ceo: [person(3)],
+      treasurers: [], payment_accountant: null, chief_accountant: null, assistants: [], general_accountant: null,
+      purchase_head: null, director: null, hr_buyer: null, delegation: null,
+    } })
+    if (p === '/api/v1/approvals/settings/resource-types/' || p === '/api/v1/approvals/settings/categories/') return route.fulfill({ json: [] })
     return route.fulfill({ status: 403, json: { detail: 'No fixture' } })
   })
   await page.goto('/')
@@ -289,15 +295,15 @@ const shoot = async (page: Page, name: string) => {
 }
 
 /** Opens the fund list at both widths: these choices, the empty one selected, whole on the screen, as wide as the form. */
-const checkFundList = async (page: Page, trigger: Locator, options: string[], name: string) => {
+const checkFundList = async (page: Page, trigger: Locator, options: (string | RegExp)[], name: string) => {
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 900 })
-    await expect(trigger).toHaveText('Chọn quỹ')
+    await expect(trigger).toHaveValue('')
+    await expect(trigger).toHaveAttribute('placeholder', 'Chọn quỹ')
     const box = (await trigger.boundingBox())!, field = (await trigger.locator('xpath=ancestor::label').boundingBox())!
     expect(Math.abs(box.width - field.width), `${name} ${width}: width of the field`).toBeLessThanOrEqual(1)
     await trigger.click()
     await expect(page.getByRole('option')).toHaveText(options)
-    await expect(page.getByRole('option', { name: 'Chọn quỹ', exact: true })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('listbox')).toBeInViewport({ ratio: 1 })
     expect(await fits(page), `${name} ${width}: list open`).toBeTruthy()
     fs.mkdirSync(root, { recursive: true })
@@ -314,7 +320,7 @@ test('Tạo yêu cầu: chọn quỹ chỉ khi máy chủ cho chọn', async ({ 
   await expect(page.getByText('HCNS sẽ chọn quỹ khi kiểm tra.')).toHaveCount(0)
   await page.getByRole('button', { name: /^Khoản khác/ }).click()
   const fund = page.getByLabel('Chi từ quỹ')
-  await checkFundList(page, fund, ['Chọn quỹ', 'Quỹ nguyên liệu · còn 350.000 ₫', 'Quỹ trà sữa'], 'official-requests-form-fund')
+  await checkFundList(page, fund, [/Quỹ nguyên liệu.*còn 350\.000 ₫/, 'Quỹ trà sữa'], 'official-requests-form-fund')
   await page.getByLabel('Số tiền (₫)').fill('300000')
   await vat(page)
   await expect(page.getByText('Thiếu quỹ.')).toBeVisible()
@@ -352,7 +358,7 @@ test('Người giữ quỹ tạo tạm ứng: chọn quỹ nhận, không có Đ
   await expect(page.locator('.rq-drop')).toHaveCount(0)
   await expect(routePanel(page).getByRole('listitem')).toHaveText([/Sếp duyệt/])
   await expect(page.getByText('Thiếu số tiền, quỹ.')).toBeVisible()
-  await pickOption(page, page.getByLabel('Quỹ nhận'), 'Quỹ nguyên liệu · còn 350.000 ₫')
+  await pickOption(page, page.getByLabel('Quỹ nhận'), /Quỹ nguyên liệu.*còn 350\.000 ₫/)
   await page.getByLabel('Số tiền (₫)').fill('500000')
   await page.getByLabel('Ngày cần', { exact: true }).fill('2030-01-10')
   await page.getByLabel('Nội dung').fill('Bổ sung quỹ tuần này')
@@ -391,7 +397,7 @@ test('Duyệt tạm ứng tự tạo: chọn quỹ cấp, không có nút trả 
   const drawer = await openDrawer(page)
   await expect(drawer.getByRole('button', { name: 'Trả về bổ sung' })).toHaveCount(0)
   await expect(drawer.getByRole('button', { name: 'Huỷ yêu cầu' })).toHaveCount(0)
-  await checkFundList(page, drawer.getByLabel('Lấy từ quỹ'), ['Chọn quỹ', 'Quỹ trà sữa'], 'official-requests-advance-drawer')
+  await checkFundList(page, drawer.getByLabel('Lấy từ quỹ'), ['Quỹ trà sữa'], 'official-requests-advance-drawer')
   await expect(drawer.getByRole('button', { name: 'Duyệt', exact: true })).toBeDisabled()
   await shoot(page, 'official-requests-advance-drawer')
   await pickOption(page, drawer.getByLabel('Lấy từ quỹ'), 'Quỹ trà sữa')
@@ -464,8 +470,8 @@ test('Đơn mua: bắt buộc người nhận, Team thụ hưởng, VAT và gử
   const writes = await setup(page, 'staff', { options: { stand_in_people: [person(1), person(2)] } })
   await openForm(page)
   const to = page.getByLabel('Người nhận'), team = page.getByLabel('Team thụ hưởng')
-  await expect(to).toHaveText('Bạn (Demo)')
-  await expect(team).toHaveText('Alpha')
+  await expect(to).toHaveValue('Bạn (Demo)')
+  await expect(team).toHaveValue('Alpha')
   await page.getByLabel('Số tiền (₫)').fill('450000')
   await page.getByLabel('Ngày cần', { exact: true }).fill('2030-01-10')
   await page.getByLabel('Nội dung').fill('Hai màn hình thay màn hỏng')
@@ -473,7 +479,7 @@ test('Đơn mua: bắt buộc người nhận, Team thụ hưởng, VAT và gử
   await expect(send(page)).toBeDisabled()
   await vat(page, 'Có')
   await expect(send(page)).toBeEnabled()
-  await pickOption(page, to, 'Người 2 · DEMO2')
+  await pickOption(page, to, /Người 2.*DEMO2/)
   await pickOption(page, team, 'Toàn công ty')
   await vat(page, 'Không')
   await shoot(page, 'official-requests-form-purchase')
@@ -486,7 +492,8 @@ test('Đơn mua: bắt buộc người nhận, Team thụ hưởng, VAT và gử
 test('Đơn mua: Team của mình không còn dùng thì phải chọn Team', async ({ page }) => {
   const writes = await setup(page, 'staff', { options: { team_uuid: 't9' } })
   await openForm(page)
-  await expect(page.getByLabel('Team thụ hưởng')).toHaveText('Chọn Team')
+  await expect(page.getByLabel('Team thụ hưởng')).toHaveValue('')
+  await expect(page.getByLabel('Team thụ hưởng')).toHaveAttribute('placeholder', 'Chọn Team')
   await expect(page.getByText('Thiếu số tiền, Team thụ hưởng, VAT.')).toBeVisible()
   await page.getByLabel('Số tiền (₫)').fill('450000')
   await vat(page, 'Có')
@@ -766,12 +773,12 @@ test('Đề nghị thanh toán theo chủ trương vẫn gửi như cũ', async 
   await page.getByRole('tab', { name: 'Yêu cầu của tôi' }).click()
   await page.getByRole('row', { name: /ChatGPT × 3/ }).click()
   await page.getByRole('button', { name: 'Tạo đề nghị thanh toán' }).click()
-  await expect(page.getByRole('combobox', { name: 'Theo chủ trương' })).toHaveText('YC-0001 · ChatGPT × 3 · 1.500.000 ₫')
+  await expect(page.getByRole('combobox', { name: 'Theo chủ trương' })).toHaveValue('YC-0001 · ChatGPT × 3')
   await expect(page.getByLabel(/^Số tiền/)).toHaveValue('1.500.000')
   await page.getByLabel('Ngày cần thanh toán').fill('2030-01-10')
   await page.getByRole('button', { name: 'Bình thường' }).click()
   await page.getByLabel('Nội dung').fill('Thanh toán gói tháng 11')
-  await pickOption(page, page.getByRole('combobox', { name: 'Kế toán trưởng' }), 'Người 2 · DEMO2')
+  await pickOption(page, page.getByRole('combobox', { name: 'Kế toán trưởng' }), /Người 2.*DEMO2/)
   await attach(page, 'hoa-don.png')
   await send(page).click()
   await expect(page.getByText('YC-0001 đã gửi.')).toBeVisible()
@@ -828,4 +835,21 @@ test('Kế toán: Lưu trữ theo lịch, popup chi tiết có ảnh bằng ch�
   await page.setViewportSize({ width: 390, height: 844 })
   await page.screenshot({ path: path.join(root, 'official-requests-archive-mobile.png'), fullPage: true })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
+})
+
+test('Cài đặt: thêm 2 Trợ lý liên tiếp không xê dịch ô', async ({ page }) => {
+  await setup(page, 'leader', { options: { can_manage_settings: true } })
+  await page.getByRole('tab', { name: 'Cài đặt' }).click()
+  const assistant = page.getByRole('combobox', { name: 'Thêm Trợ lý' })
+  await assistant.click()
+  const list = page.getByRole('listbox', { name: 'Thêm Trợ lý' })
+  await expect(list).toBeVisible()
+  const before = (await assistant.boundingBox())!
+  await list.getByRole('option', { name: /Người 1/ }).click()
+  await expect(list).toBeVisible()
+  await list.getByRole('option', { name: /Người 2/ }).click()
+  const after = (await assistant.boundingBox())!
+  expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(2)
+  await expect(page.getByRole('button', { name: 'Bỏ Người 1' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Bỏ Người 2' })).toBeVisible()
 })

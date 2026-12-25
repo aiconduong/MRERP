@@ -294,4 +294,4 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR-0209 — Duyệt thay khi người duyệt nghỉ hoặc đơn chờ quá 24 giờ](0209-request-stand-in-approver.md) — Accepted 25/12/2026 (Sếp duyệt thay Leader, CEO thay Sếp duyệt; không áp cho tạm ứng).
 - [ADR-0210 — Khoản chi định kỳ](0210-recurring-expenses.md) — Accepted 25/12/2026 (Nguyên liệu và Khoản khác; duyệt một lần, mỗi kỳ tự tạo yêu cầu ở bước chi).
 - [ADR-0211 — Tổng chi và danh sách chi trong tuần](0211-spending-reports.md) — Accepted 25/12/2026 (chỉ đọc; Sếp duyệt, CEO, Kế toán BackOffice; Excel; báo sáng thứ Hai).
-- [ADR-0209 — Ô chọn có tìm kiếm dùng chung (Combobox)](0209-searchable-combobox.md) — Accepted 25/12/2026 (ô chọn danh sách dài dùng `src/ui/combobox.tsx` trên `@base-ui/react`, gõ tại ô, tìm không dấu; bổ sung ADR-0193).
+- [ADR-0212 — Ô chọn có tìm kiếm dùng chung (Combobox)](0212-searchable-combobox.md) — Accepted 25/12/2026 (ô chọn danh sách dài dùng `src/ui/combobox.tsx` trên `@base-ui/react`, gõ tại ô, tìm không dấu; bổ sung ADR-0193).

@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
 import type { ApprovalRequestDetail, Session } from '../types'
-import { Badge, Button, EmptyState, Notice, Select, control, toast } from '../ui/kit'
+import { Combobox } from '../ui/combobox'
+import { Badge, Button, EmptyState, Notice, control, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { ApprovalChain } from './ApprovalChain'
 import { FilePicker } from './FilePicker'
-import { KINDS, clock, due, errorText, fundOption, levelLabel, money, notifyChanged, typeLine } from './format'
+import { KINDS, clock, due, errorText, levelLabel, money, notifyChanged, typeLine } from './format'
 import { Field, PanelSection, StatusBadge, dueTone, textarea } from './ui'
 
 const LOCK_CHECKS = ['Hoá đơn khớp số tiền đã chi', 'Phiếu chi đã có chữ ký', 'Đã hạch toán']
@@ -256,8 +257,10 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen, onPay }: {
         {item.fund && <p className="text-sm text-ink-2 tabular-nums">Chi từ: <strong className="font-semibold text-ink">{item.fund.name}</strong>{item.fund.amount != null && <> · còn {money(item.fund.amount)}</>}</p>}
         <Field as="div" label={item.already_paid ? 'Bill trả lại tiền' : 'Bill chuyển khoản'}><FilePicker files={billFiles} onChange={setBillFiles} compact /></Field>
       </>}
-      {fundChoices && <Field label={item.kind === 'advance' ? 'Lấy từ quỹ' : 'Chi từ quỹ'}><Select className="w-full!" value={fundUuid} disabled={!fundChoices.length} onChange={e => setFundUuid(e.target.value)}>
-        <option value="">{fundChoices.length ? 'Chọn quỹ' : 'Chưa có quỹ dùng được'}</option>{fundChoices.map(f => <option key={f.uuid} value={f.uuid}>{fundOption(f)}</option>)}</Select></Field>}
+      {fundChoices && <Field label={item.kind === 'advance' ? 'Lấy từ quỹ' : 'Chi từ quỹ'}><Combobox aria-label={item.kind === 'advance' ? 'Lấy từ quỹ' : 'Chi từ quỹ'} wrapperClassName="w-full" value={fundUuid} disabled={!fundChoices.length}
+        placeholder={fundChoices.length ? 'Chọn quỹ' : 'Chưa có quỹ dùng được'}
+        groups={[{ label: 'Quỹ', options: fundChoices.map(f => ({ value: f.uuid, label: f.name, hint: f.amount == null ? undefined : `còn ${money(f.amount)}` })) }]}
+        onValueChange={setFundUuid}/></Field>}
       {item.step_key !== 'hr_pay' && (item.can_return || item.can_refuse || !['buyer', 'leader_quote', 'cashier', 'lock', 'receive'].includes(item.step_key)) &&
         <Field label={item.can_return || item.can_refuse ? 'Lý do / nhận xét' : 'Nhận xét'} hint={item.can_return && item.can_refuse ? 'bắt buộc khi trả về hoặc từ chối' : item.can_return ? (item.kind === 'payment' ? 'bắt buộc khi yêu cầu bổ sung' : 'bắt buộc khi từ chối') : item.can_refuse ? (isNewFlow ? 'bắt buộc khi từ chối' : 'bắt buộc khi không duyệt') : 'tuỳ chọn'}
           error={needNote && (item.can_refuse && !item.can_return ? (isNewFlow ? 'Ghi lý do từ chối.' : 'Ghi lý do không duyệt.') : 'Ghi lý do để người tạo biết cần bổ sung gì.')}>
