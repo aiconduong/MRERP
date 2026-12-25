@@ -31,6 +31,8 @@ export type SheetRow = {
   status: 'probation' | 'official'; joined_on?: string | null; cells: Record<string, SheetCell>
   /** HR / CEO / admin typed a number over a total column (17/12/2026); the rest still comes from the day marks. */
   totals_edit?: Partial<Record<TotalKey, number>>
+  /** of those, the ones shown like ERP's own number */
+  totals_plain?: string[]
 }
 type Credit = { official?: number; probation?: number; t3?: number; leave?: number; holiday?: number; late?: number; early?: number; off?: number; np?: number; off_np?: number }
 /** One catalogue for every mark: label for the picker, what it adds to the totals, and how it looks. */

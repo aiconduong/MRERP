@@ -1,5 +1,5 @@
 import { RequiredPasswordChange } from './components/RequiredPasswordChange'
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import './App.css'
 import { api } from './api'
 import { Login } from './components/Login'
@@ -18,6 +18,7 @@ import { CalendarWorkspace } from './calendar/CalendarWorkspace'
 import { TaskBoardWorkspace } from './taskboard/TaskBoardWorkspace'
 import { AppIcon } from './components/AppIcon'
 import { chatApi } from './chat/api'
+import type { ChatPlace } from './chat/ChatWorkspace'
 import { GlobalNotifications } from './components/GlobalNotifications'
 import { ViewAsBanner, ViewAsControl } from './components/ViewAsControl'
 import { Select } from './ui/kit'
@@ -35,21 +36,22 @@ import { RequestsWorkspace } from './requests/RequestsWorkspace'
 import './crm/crm.css'
 import { CRMApp } from './crm/CRMApp'
 import type { Session } from './types'
+import { screen } from './ui/screen'
 import { dropKept, readKept, writeKept } from './ui/kept'
 import { loadAvatarPhotos, refreshAvatarPhotos } from './ui/avatarPhotos'
 // ADR-0146: Ghi chú carries the Tiptap editor, so it loads only when opened.
-const DocsWorkspace = lazy(() => import('./docs/DocsWorkspace').then((m) => ({ default: m.DocsWorkspace })))
-const ClockMine = lazy(() => import('./clock/ClockMine').then((m) => ({ default: m.ClockMine })))
-const ClockReview = lazy(() => import('./clock/ClockReview').then((m) => ({ default: m.ClockReview })))
+const DocsWorkspace = screen(() => import('./docs/DocsWorkspace').then((m) => m.DocsWorkspace))
+const ClockMine = screen(() => import('./clock/ClockMine').then((m) => m.ClockMine))
+const ClockReview = screen(() => import('./clock/ClockReview').then((m) => m.ClockReview))
 import type { ReportGoal } from './reports/CheckinPanel'
 import { deskApi, type DeskRole } from './reports/deskApi'
-const ReportDesk = lazy(() => import('./reports/ReportDesk').then((m) => ({ default: m.ReportDesk })))
-const ChatWorkspace = lazy(() => import('./chat/ChatWorkspace').then((m) => ({ default: m.ChatWorkspace })))
-const NotesWorkspace = lazy(() => import('./notes/NotesWorkspace').then((m) => ({ default: m.NotesWorkspace })))
-const FeedbackWorkspace = lazy(() => import('./feedback/FeedbackWorkspace').then((m) => ({ default: m.FeedbackWorkspace })))
-const PayrollWorkspace = lazy(() => import('./payroll/PayrollWorkspace').then((m) => ({ default: m.PayrollWorkspace })))
-const MyGiftInbox = lazy(() => import('./rewards/GiftInbox').then((m) => ({ default: m.MyGiftInbox })))
-const MyPayslip = lazy(() => import('./payroll/MyPayslip').then((m) => ({ default: m.MyPayslip })))
+const ReportDesk = screen(() => import('./reports/ReportDesk').then((m) => m.ReportDesk))
+const ChatWorkspace = screen(() => import('./chat/ChatWorkspace').then((m) => m.ChatWorkspace))
+const NotesWorkspace = screen(() => import('./notes/NotesWorkspace').then((m) => m.NotesWorkspace))
+const FeedbackWorkspace = screen(() => import('./feedback/FeedbackWorkspace').then((m) => m.FeedbackWorkspace))
+const PayrollWorkspace = screen(() => import('./payroll/PayrollWorkspace').then((m) => m.PayrollWorkspace))
+const MyGiftInbox = screen(() => import('./rewards/GiftInbox').then((m) => m.MyGiftInbox), true)
+const MyPayslip = screen(() => import('./payroll/MyPayslip').then((m) => m.MyPayslip))
 
 // 'tasks' and 'performance' are only names in links: openTab turns them into 'taskboard' and 'rewards'.
 const TABS = ['feed', 'people', 'leave', 'progress', 'profile', 'admin', 'settings', 'recruitment', 'documents', 'rewards', 'requests', 'calendar', 'taskboard', 'notes', 'reports', 'clock', 'clockreview', 'payroll', 'mypay', 'feedback', 'chat', 'wall'] as const
@@ -80,7 +82,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
   const [leaveNew, setLeaveNew] = useState<{ at: number; kind: 'leave' | 'late' }>({ at: 0, kind: 'leave' }) // "Xin nghỉ" / "Xin đến muộn" from Chấm công → open the form
   const [requestTarget, setRequestTarget] = useState<{uuid:string;revision:number}|null>(null)
   // ADR-0195: a person's wall, opened from a name anywhere; "Nhắn tin" there opens the private conversation.
-  const [wall, setWall] = useState<{ who: string; greet: string; at: number; from: Tab; stars?: boolean } | null>(() => tab === 'wall' && kept ? { who: kept.who, greet: '', at: 0, from: kept.from } : null)
+  const [wall, setWall] = useState<{ who: string; greet: string; at: number; from: Tab; stars?: boolean; chat?: ChatPlace } | null>(() => tab === 'wall' && kept ? { who: kept.who, greet: '', at: 0, from: kept.from } : null)
   useEffect(() => {
     if (isCRM) return
     writeKept(me, 'screen', { tab, who: tab === 'wall' ? wall?.who : undefined, from: tab === 'wall' ? wall?.from : undefined })
@@ -88,7 +90,8 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
   }, [tab, wall, me, isCRM])
   const [giftSignal, setGiftSignal] = useState('') // unread star gifts, told by the bell
   const [chatWith, setChatWith] = useState<{ code: string; at: number } | null>(null)
-  const openWall = (who: string, greet = '', stars = false) => { setWall(was => ({ who, greet, stars, at: Date.now(), from: tab === 'wall' ? was?.from ?? 'feed' : tab })); setTab('wall'); setNavOpen(false); window.scrollTo({ top: 0 }) }
+  const [chatBack, setChatBack] = useState<ChatPlace | null>(null)
+  const openWall = (who: string, greet = '', stars = false, chat?: ChatPlace) => { setWall(was => ({ who, greet, stars, chat: tab === 'wall' ? was?.chat : chat, at: Date.now(), from: tab === 'wall' ? was?.from ?? 'feed' : tab })); setTab('wall'); setNavOpen(false); window.scrollTo({ top: 0 }) }
   const [feedbackTarget, setFeedbackTarget] = useState<{uuid:string;revision:number}|null>(null)
   const [docTarget, setDocTarget] = useState<{uuid:string;revision:number}|null>(null)
   const [reportTarget, setReportTarget] = useState<(ReportGoal&{revision:number})|null>(null)
@@ -98,7 +101,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
   // ADR-0154: HR/CEO review phone clock-ins; Leaders see their Teams' "Hôm nay" (the server re-checks both).
   const clockReviewer = session.rank === 'ceo' || !!session.capabilities?.includes('people_domain.view_hr_detail')
   const clockViewer = clockReviewer || !!session.capabilities?.includes('leave_domain.view_team_actual_attendance')
-  const openTab = (next: typeof tab) => { if (next === 'tasks') { setTab('taskboard'); return } if (next === 'performance') { setReviewTarget(Date.now()); setTab('rewards') } else { if (next === 'rewards') setReviewTarget(0); setTab(next) } }
+  const openTab = (next: typeof tab) => { setChatBack(null); if (next === 'tasks') { setTab('taskboard'); return } if (next === 'performance') { setReviewTarget(Date.now()); setTab('rewards') } else { if (next === 'rewards') setReviewTarget(0); setTab(next) } }
 
   async function switchPersona(username: string) {
     if (!username || username === session.username) return
@@ -238,7 +241,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
     <main className={`workspace dx-main dx-main--bar ${narrow ? 'dx-main--rail' : ''}`} inert={switchingPersona}>
       {personaError && <div className="alert alert--error persona-error">{personaError}</div>}
       {tab !== 'settings' && tab !== 'chat' && <PushPrompt push={push}/>}
-      {tab === 'wall' && wall ? <WallWorkspace key={`${wall.who}:${wall.at}`} session={session} onGiveStars={rewards ? () => openTab('rewards') : undefined} who={wall.who} greet={wall.greet} start={wall.stars ? 'stars' : ''} onOpenWall={openWall} onBack={() => openTab(wall.from === 'wall' ? 'feed' : wall.from)} onMessage={(code) => { setChatWith({ code, at: Date.now() }); openTab('chat') }} onEditProfile={() => openTab('profile')} /> : tab === 'chat' ? <ChatWorkspace session={session} openWith={chatWith} onOpenWall={openWall} /> : tab === 'feed' ? <FeedWorkspace session={session} onOpenWall={openWall} /> : tab === 'progress' ? <ProjectProgress /> : tab === 'calendar' ? <CalendarWorkspace session={session} onReport={(goal) => { openTab('reports'); setReportTarget({ ...goal, revision: Date.now() }) }} /> : tab === 'taskboard' ? <TaskBoardWorkspace session={session} /> : tab === 'reports' ? <Suspense fallback={null}><ReportDesk session={session} role={role} target={reportTarget} onSent={countDue} onBoard={() => openTab('taskboard')}/></Suspense> : tab === 'notes' ? <Suspense fallback={null}><NotesWorkspace session={session} /></Suspense> : tab === 'feedback' ? <Suspense fallback={null}><FeedbackWorkspace session={session} target={feedbackTarget} onTargetUsed={() => setFeedbackTarget(null)} /></Suspense> : tab === 'clock' ? <Suspense fallback={null}><ClockMine onLeave={kind => { openTab('leave'); setLeaveNew({ at: Date.now(), kind }) }} /></Suspense> : tab === 'mypay' ? <Suspense fallback={null}><MyPayslip /></Suspense> : tab === 'clockreview' ? <Suspense fallback={null}><ClockReview canReview={clockReviewer} /></Suspense> : tab === 'payroll' ? <Suspense fallback={null}><PayrollWorkspace /></Suspense> : tab === 'leave' ? <LeaveWorkspace session={session} target={leaveTarget} newAt={leaveNew.at} newKind={leaveNew.kind} /> : tab === 'profile' ? <ProfileWorkspace session={session} onStartScreen={(start_screen) => onSwitchSession({ ...session, start_screen })} onProfileUpdated={(employee) => onSwitchSession({ ...session, display_name: employee.display_name, profile_confirmed: session.profile_confirmed || !!employee.profile_confirmed_at })} /> : tab === 'settings' ? <SettingsWorkspace push={push} /> : tab === 'recruitment' ? <RecruitmentWorkspace session={session} /> : tab === 'documents' ? <Suspense fallback={null}><DocsWorkspace session={session} target={docTarget} /></Suspense> : tab === 'rewards' ? <RewardsWorkspace key={reviewTarget} session={session} reviewTarget={reviewTarget} /> : tab === 'requests' ? <RequestsWorkspace session={session} target={requestTarget} /> : tab === 'admin' ? <AdminWorkspace session={session} /> : <PeopleWorkspace session={session} onOpenWall={openWall} />}
+      {tab === 'wall' && wall ? <WallWorkspace key={`${wall.who}:${wall.at}`} session={session} onGiveStars={rewards ? () => openTab('rewards') : undefined} who={wall.who} greet={wall.greet} start={wall.stars ? 'stars' : ''} onOpenWall={openWall} onBack={() => { openTab(wall.from === 'wall' ? 'feed' : wall.from); if (wall.from === 'chat' && wall.chat) { setChatWith(null); setChatBack(wall.chat) } }} onMessage={(code) => { setChatWith({ code, at: Date.now() }); openTab('chat') }} onEditProfile={() => openTab('profile')} /> : tab === 'chat' ? <Suspense fallback={null}><ChatWorkspace session={session} openWith={chatWith} back={chatBack} onOpenWall={(who, from) => openWall(who, '', false, from)} /></Suspense> : tab === 'feed' ? <FeedWorkspace session={session} onOpenWall={openWall} /> : tab === 'progress' ? <ProjectProgress /> : tab === 'calendar' ? <CalendarWorkspace session={session} onReport={(goal) => { openTab('reports'); setReportTarget({ ...goal, revision: Date.now() }) }} /> : tab === 'taskboard' ? <TaskBoardWorkspace session={session} /> : tab === 'reports' ? <Suspense fallback={null}><ReportDesk session={session} role={role} target={reportTarget} onSent={countDue} onBoard={() => openTab('taskboard')}/></Suspense> : tab === 'notes' ? <Suspense fallback={null}><NotesWorkspace session={session} /></Suspense> : tab === 'feedback' ? <Suspense fallback={null}><FeedbackWorkspace session={session} target={feedbackTarget} onTargetUsed={() => setFeedbackTarget(null)} /></Suspense> : tab === 'clock' ? <Suspense fallback={null}><ClockMine onLeave={kind => { openTab('leave'); setLeaveNew({ at: Date.now(), kind }) }} /></Suspense> : tab === 'mypay' ? <Suspense fallback={null}><MyPayslip /></Suspense> : tab === 'clockreview' ? <Suspense fallback={null}><ClockReview canReview={clockReviewer} /></Suspense> : tab === 'payroll' ? <Suspense fallback={null}><PayrollWorkspace /></Suspense> : tab === 'leave' ? <LeaveWorkspace session={session} target={leaveTarget} newAt={leaveNew.at} newKind={leaveNew.kind} /> : tab === 'profile' ? <ProfileWorkspace session={session} onStartScreen={(start_screen) => onSwitchSession({ ...session, start_screen })} onProfileUpdated={(employee) => onSwitchSession({ ...session, display_name: employee.display_name, profile_confirmed: session.profile_confirmed || !!employee.profile_confirmed_at })} /> : tab === 'settings' ? <SettingsWorkspace push={push} /> : tab === 'recruitment' ? <RecruitmentWorkspace session={session} /> : tab === 'documents' ? <Suspense fallback={null}><DocsWorkspace session={session} target={docTarget} /></Suspense> : tab === 'rewards' ? <RewardsWorkspace key={reviewTarget} session={session} reviewTarget={reviewTarget} /> : tab === 'requests' ? <RequestsWorkspace session={session} target={requestTarget} /> : tab === 'admin' ? <AdminWorkspace session={session} /> : <PeopleWorkspace session={session} onOpenWall={openWall} />}
     </main>
   </div>
 }

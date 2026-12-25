@@ -23,7 +23,7 @@ export const MAX_FORWARD = 10
 const STICKER = /^[a-z0-9-]{1,40}$/
 /** ADR-0199: the looks a conversation can take ('' is the app's own), and the largest group picture. */
 export const COLORS = ['', 'blue', 'violet', 'pink', 'red', 'orange', 'green', 'slate']
-export const WALLPAPERS = ['', 'dots', 'grid', 'waves', 'sunrise', 'mint', 'lilac', 'paper']
+export const WALLPAPERS = ['', 'dots', 'grid', 'waves', 'sunrise', 'mint', 'lilac', 'paper', 'night', 'sea', 'hills', 'blossom', 'city', 'space', 'snow', 'tet', 'party', 'love', 'paws', 'doodle']
 export const FONTS = ['', 'serif', 'wide', 'mono']
 export const MAX_LOGO = 2 * 1024 * 1024
 /** People one message can name with @. */
@@ -130,7 +130,7 @@ async function listFor(me: string, only?: string) {
      ORDER BY c.last_message_id DESC, c.created_at DESC`, [me, teams, only ?? null])).rows
   return rows.map(r => ({
     // ADR-0201. edit: name, picture. style: colour, wallpaper, font. invite: bring people in. manage: take people out, managers, disband.
-    role: r.kind === 'group' ? r.role : 'member', can_manage: r.kind === 'group' && r.role === 'owner', can_edit: may_edit(r), can_style: r.kind !== 'company', can_invite: r.kind === 'group', can_nick: may_nick(r), can_leave: r.kind === 'group', can_tag_all: r.kind !== 'direct',
+    role: r.kind === 'group' ? r.role : 'member', can_manage: r.kind === 'group' && r.role === 'owner', can_edit: may_edit(r), can_style: r.kind !== 'company', can_invite: r.kind === 'group', can_nick: true, can_leave: r.kind === 'group', can_tag_all: r.kind !== 'direct',
     logo: r.logo_key ? `${PREFIX}conversations/${r.uuid}/logo/?v=${r.logo_key.slice(-12, -4)}` : '', color: r.color, wallpaper: r.wallpaper, font: r.font,
     id: r.uuid, kind: r.kind,
     name: r.kind === 'direct' ? r.peer_nick || (r.peer_name ?? '') : r.name || (r.team_name ?? ''), team_name: r.kind === 'team' ? r.team_name ?? '' : '',
@@ -143,7 +143,6 @@ async function listFor(me: string, only?: string) {
 /** Name and picture: anyone in a self-made or a Team group (its name in Tin nhắn only; the Team in the ERP keeps its own). */
 const may_edit = (c: { kind: Kind4 }) => c.kind === 'group' || c.kind === 'team'
 /** Nicknames: a private chat and a self-made group, by anyone in it, for anyone in it. */
-const may_nick = (c: { kind: Kind4 }) => c.kind === 'direct' || c.kind === 'group'
 
 async function conversations(ctx: Ctx) { const me = await actorOf(ctx); return listFor(me.uuid) }
 
@@ -553,16 +552,18 @@ async function leave(ctx: Ctx) {
 /** ADR-0201: a nickname inside one conversation, set by anyone in it for anyone in it; everyone there sees it. '' takes it away. */
 async function nickname(ctx: Ctx) {
   const me = await actorOf(ctx), c = await accessOf(ctx.params.conversation, me.uuid), raw = ctx.data?.nickname
-  if (!may_nick(c)) throw bad('Chỉ tin riêng và nhóm tự lập đặt được biệt danh.')
   if (typeof raw !== 'string') throw bad('Thiếu biệt danh.')
   const nick = raw.trim().replace(/\s+/g, ' ')
   if (Array.from(nick).length > 40) throw bad('Biệt danh tối đa 40 ký tự.')
   const who = (await db().query<{ uuid: string; name: string; nickname: string }>(
-    `SELECT e.uuid, ${NAME} AS name, m.nickname FROM chat_domain_member m JOIN people_domain_employee e ON e.uuid = m.employee_id WHERE m.conversation_id = $1 AND e.employee_code = $2`, [c.uuid, String(ctx.data?.code ?? '')])).rows[0]
+    `SELECT e.uuid, ${NAME} AS name, COALESCE(m.nickname, '') AS nickname FROM chat_domain_conversation c JOIN people_domain_employee e ON ${READERS} AND (c.kind IN ('direct', 'group') OR ${REACHABLE})
+     LEFT JOIN chat_domain_member m ON m.conversation_id = c.uuid AND m.employee_id = e.uuid WHERE c.uuid = $1 AND e.employee_code = $2`, [c.uuid, String(ctx.data?.code ?? '')])).rows[0]
   if (!who) throw notFound('Người này không ở trong cuộc trò chuyện.')
   await writable(c, me.uuid)
   if (who.nickname !== nick) {
-    await db().query('UPDATE chat_domain_member SET nickname = $3 WHERE conversation_id = $1 AND employee_id = $2', [c.uuid, who.uuid, nick])
+    // In a Team or company group someone who has never opened Tin nhắn has no row yet; as in follow_erp, they start from "everything read".
+    await db().query(`INSERT INTO chat_domain_member (conversation_id, employee_id, last_read_id, joined_at, nickname) VALUES ($1, $2, $4, $5, $3)
+      ON CONFLICT (conversation_id, employee_id) DO UPDATE SET nickname = EXCLUDED.nickname`, [c.uuid, who.uuid, nick, c.last_message_id, now()])
     const mine = who.uuid === me.uuid
     await note(c, me, nick ? (mine ? `đã đặt biệt danh của mình là "${nick}"` : `đã đặt biệt danh cho ${who.name} là "${nick}"`) : mine ? 'đã xóa biệt danh của mình' : `đã xóa biệt danh của ${who.name}`, true)
   }
