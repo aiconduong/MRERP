@@ -39,10 +39,17 @@ const ICON_BUTTON = 'relative grid size-9 shrink-0 cursor-pointer place-items-ce
 /** An icon button with a small panel under it: closed by a click outside or Esc. */
 function Panel({ label, icon, on = false, className, children }: { label: string; icon: ReactNode; on?: boolean; className?: string; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
-    const outside = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node) && !(e.target as Element | null)?.closest('[data-combobox-popup]')) setOpen(false) }
+    // The lists of Combobox and Select are drawn outside the panel but belong to it.
+    // While a Select is open the page takes no pointer, so a press on the panel arrives as one on <html>: its place decides.
+    const outside = (e: PointerEvent) => {
+      const target = e.target as Element, area = target === document.documentElement ? panel.current?.getBoundingClientRect() : undefined
+      if (box.current?.contains(target) || target.closest?.('[data-combobox-popup], [data-select-popup]')) return
+      if (area && e.clientX >= area.left && e.clientX <= area.right && e.clientY >= area.top && e.clientY <= area.bottom) return
+      setOpen(false)
+    }
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
     document.addEventListener('pointerdown', outside); document.addEventListener('keydown', esc)
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', esc) }
@@ -51,7 +58,7 @@ function Panel({ label, icon, on = false, className, children }: { label: string
     <button type="button" aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)} className={cx(ICON_BUTTON, open && 'bg-surface-2 text-ink')}>
       {icon}{on && <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-primary ring-2 ring-surface"/>}
     </button>
-    {open && <div role="group" aria-label={label} className={cx('absolute top-11 right-0 z-20 rounded-lg border border-line bg-surface p-3 shadow-card', className)}>{children(() => setOpen(false))}</div>}
+    {open && <div ref={panel} role="group" aria-label={label} className={cx('absolute top-11 right-0 z-20 rounded-lg border border-line bg-surface p-3 shadow-card', className)}>{children(() => setOpen(false))}</div>}
   </div>
 }
 const FilterIcon = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
