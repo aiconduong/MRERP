@@ -81,6 +81,12 @@ async function open(page: Page, o: { working?: boolean } = {}) {
   return { sent, convs, receive: (index: number, text: string, tags?: string[]) => { convs[index].msgs.push({ id: ++n, from: 'DEMO002', text, tags }); convs[index].stamp = ++clock } }
 }
 
+/** Opens a conversation from its tab: private ones under Cá nhân, the rest under Nhóm. */
+async function go(page: Page, name: string, tap = false) {
+  const press = (l: ReturnType<Page['locator']>) => tap ? l.tap() : l.click(), side = page.getByRole('complementary', { name: 'Cuộc trò chuyện' })
+  await press(side.getByRole('button', { name: name.startsWith('Demo') ? /^Cá nhân/ : /^Nhóm/ })); await press(side.getByRole('button', { name: new RegExp(`^(?!Tùy chọn).*${name}`) }))
+}
+
 test('the newest conversation opens, its unread clears, a sent message and its answer appear', async ({ page }) => {
   const server = await open(page), log = page.getByRole('log'), filters = page.getByRole('group', { name: 'Lọc cuộc trò chuyện' })
   await expect(page.locator('header b')).toHaveText('Demo Hai')
@@ -100,7 +106,7 @@ test('the newest conversation opens, its unread clears, a sent message and its a
 
 test('reply, recall, a file, group members and a new group', async ({ page }) => {
   const server = await open(page), log = page.getByRole('log'), box = page.getByLabel('Soạn tin nhắn')
-  await page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ }).click()
+  await go(page, 'Team Demo')
   await expect(page.locator('header small')).toHaveText('3 thành viên')
   await log.getByRole('button', { name: 'Trả lời' }).first().click()
   await box.fill('Em tới ngay'); await box.press('Enter')
@@ -135,7 +141,7 @@ test('reply, recall, a file, group members and a new group', async ({ page }) =>
 test('feelings, a sticker, forward and delete on my side', async ({ page }) => {
   const server = await open(page), log = page.getByRole('log'), menu = page.getByRole('menu', { name: 'Tùy chọn tin nhắn' })
   const options = (text: string) => log.locator('div.group', { hasText: text }).getByRole('button', { name: 'Tùy chọn tin nhắn' })
-  await page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ }).click()
+  await go(page, 'Team Demo')
   // a feeling: one press gives it, the chip under the message takes it back
   await options('Họp 14h nhé').click()
   await expect(menu.getByRole('menuitem', { name: 'Thu hồi với mọi người' })).toHaveCount(0) // not my message
@@ -146,7 +152,7 @@ test('feelings, a sticker, forward and delete on my side', async ({ page }) => {
   await chip.click(); await expect(chip).toHaveCount(0)
   // the menu closes with Escape and by pressing elsewhere
   await options('Ok anh').click(); await page.keyboard.press('Escape'); await expect(menu).toHaveCount(0)
-  await options('Ok anh').click(); await page.locator('header b').click(); await expect(menu).toHaveCount(0)
+  await options('Ok anh').click(); await page.locator('header small').click(); await expect(menu).toHaveCount(0)
   // a scroll that is still settling when the menu opens (the list moving to a message) does not close it
   await options('Ok anh').click(); await log.evaluate(e => e.dispatchEvent(new Event('scroll'))); await page.waitForTimeout(150)
   await expect(menu).toBeVisible(); await page.keyboard.press('Escape')
@@ -159,7 +165,7 @@ test('feelings, a sticker, forward and delete on my side', async ({ page }) => {
   await expect(page.getByRole('menu', { name: 'Nhãn dán' }).getByRole('menuitem')).toHaveCount(24)
   await page.getByRole('menuitem', { name: 'Gửi nhãn dán Cảm ơn' }).click()
   await expect(log.getByRole('img', { name: 'Nhãn dán Cảm ơn' })).toBeVisible(); await expect(log.getByText('Cảm ơn', { exact: true })).toHaveCount(0) // no words under it
-  await expect(page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ })).toContainText('Bạn: Nhãn dán')
+  await expect(page.locator('[data-chat-list]').getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ })).toContainText('Bạn: Nhãn dán')
   // forward to another conversation
   await options('Họp 14h nhé').click(); await menu.getByRole('menuitem', { name: 'Chuyển tiếp' }).click()
   const dialog = page.getByRole('dialog')
@@ -168,7 +174,7 @@ test('feelings, a sticker, forward and delete on my side', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Chuyển tiếp' }).click()
   await expect(page.getByText('Đã chuyển tiếp tới 1 cuộc trò chuyện')).toBeVisible()
   expect(server.sent.at(-1)).toEqual({ url: expect.stringMatching(/messages\/1\/forward\/$/), type: '{"to":["22222222-2222-4222-8222-222222222222"]}' })
-  await page.locator('[data-chat-list]').getByRole('button', { name: /^(?!Tùy chọn).*Demo Hai/ }).click()
+  await go(page, 'Demo Hai')
   await expect(log.getByText('Đã chuyển tiếp', { exact: true })).toBeVisible(); await expect(log.getByText('Họp 14h nhé')).toBeVisible()
   // delete on my side: asked first, then gone here
   await options('Mai em đi làm chứ?').click(); await menu.getByRole('menuitem', { name: 'Xóa ở phía tôi' }).click()
@@ -217,7 +223,7 @@ test('group settings: name, picture, looks, people, clear, disband', async ({ pa
 })
 
 test('ADR-0201: a Team group is named and coloured by anyone in it, and keeps the Team name as the way back', async ({ page }) => {
-  await open(page); await page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ }).click()
+  await open(page); await go(page, 'Team Demo')
   await page.getByRole('button', { name: 'Cài đặt cuộc trò chuyện' }).click(); const d = page.getByRole('dialog')
   await d.getByLabel('Tên nhóm').fill('Nhà mình'); await d.getByRole('button', { name: 'Lưu' }).click(); await expect(page.locator('header b')).toHaveText('Nhà mình')
   await d.getByLabel('Tên nhóm').fill(''); await expect(d.getByLabel('Tên nhóm')).toHaveAttribute('placeholder', 'Team Demo'); await expect(d.getByRole('button', { name: 'Lưu' })).toBeEnabled()
@@ -228,7 +234,8 @@ test('ADR-0201: a Team group is named and coloured by anyone in it, and keeps th
 for (const width of [1440, 390]) test(`ADR-0201: the list at ${width}: long lines end in "…", and "⋯" mutes, hides, deletes`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 })
   const server = await open(page), list = page.getByRole('complementary', { name: 'Cuộc trò chuyện' }), row = list.getByRole('listitem').filter({ hasText: 'Team Demo' }), more = row.getByRole('button', { name: 'Tùy chọn với Team Demo' })
-  await expect(list.getByRole('listitem')).toHaveCount(2) // the first read is done: what comes next is news
+  const groups = list.getByRole('button', { name: /^Nhóm/ }); await groups.click()
+  await expect(list.getByRole('listitem')).toHaveCount(1) // the first read is done: what comes next is news
   server.receive(0, 'nếu nhận được thông báo trên phone của mình thì nhắn lại cho anh biết với nhé, tin này rất dài')
   const line = row.getByText(/nếu nhận được/); await expect(line).toBeVisible({ timeout: 8000 })
   expect(await line.evaluate(e => e.scrollWidth > e.clientWidth && getComputedStyle(e).textOverflow === 'ellipsis')).toBe(true)
@@ -237,7 +244,7 @@ for (const width of [1440, 390]) test(`ADR-0201: the list at ${width}: long line
   await more.click(); await page.getByRole('menuitem', { name: 'Tắt thông báo' }).click(); await expect.poll(() => server.convs[0].muted).toBe(true)
   await more.click(); await page.getByRole('menuitem', { name: 'Ẩn cuộc trò chuyện' }).click(); await expect(row).toHaveCount(0)
   await list.getByRole('button', { name: 'Đã ẩn' }).click(); await expect(row).toHaveCount(1); await more.click(); await page.getByRole('menuitem', { name: 'Bỏ ẩn' }).click()
-  await expect(list.getByRole('button', { name: 'Đã ẩn' })).toHaveCount(0); await expect(row).toHaveCount(1) // nothing hidden: back to everything
+  await expect(list.getByRole('button', { name: 'Đã ẩn' })).toHaveCount(0); await groups.click(); await expect(row).toHaveCount(1) // nothing hidden: back to the private ones
   await more.click(); await page.getByRole('menuitem', { name: 'Ẩn cuộc trò chuyện' }).click(); await expect(row).toHaveCount(0)
   server.receive(0, 'có tin mới'); await expect(row).toHaveCount(1, { timeout: 8000 }) // someone writes: it comes back
   await more.click(); await page.getByRole('menuitem', { name: 'Xóa cuộc trò chuyện' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Hủy' }).click(); await expect(row).toHaveCount(1)
@@ -282,7 +289,7 @@ test('ADR-0201: the face stands beside the last bubble of a run, level with it',
 
 test('naming someone with @: pick from the list, sent with their code, and mine stands out', async ({ page }) => {
   const server = await open(page), box = page.getByLabel('Soạn tin nhắn'), list = page.getByRole('listbox', { name: 'Nhắc tên' }), log = page.getByRole('log')
-  await page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ }).click()
+  await go(page, 'Team Demo')
   await box.pressSequentially('Nhờ @'); await expect(list.getByRole('option')).toHaveCount(3) // the whole group first; not myself
   await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await expect(list.getByRole('option', { name: 'Demo Ba' })).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('Escape'); await expect(list).toHaveCount(0); await expect(box).toHaveValue('Nhờ @')
@@ -293,13 +300,14 @@ test('naming someone with @: pick from the list, sent with their code, and mine 
   expect(server.convs[0].msgs.at(-1)!.tags).toEqual(['DEMO002'])
   server.receive(1, 'gấp nhé @Demo Một', ['DEMO001'])
   const row = page.getByRole('complementary', { name: 'Cuộc trò chuyện' }).getByRole('button', { name: /^Demo Hai/ })
-  await expect(row.getByLabel('Có người nhắc đến bạn')).toBeVisible({ timeout: 8000 })
+  await expect(page.getByRole('button', { name: 'Cá nhân 1' })).toBeVisible({ timeout: 8000 }); await page.getByRole('button', { name: 'Cá nhân 1' }).click() // told on the tab
+  await expect(row.getByLabel('Có người nhắc đến bạn')).toBeVisible()
   await row.click(); await expect(log.locator('b[data-me]')).toHaveText('@Demo Một'); await expect(row.getByLabel('Có người nhắc đến bạn')).toHaveCount(0)
 })
 
 test('naming everyone: "Tất cả" first in a group, "@all" typed means the same, never in a private chat', async ({ page }) => {
   const server = await open(page), box = page.getByLabel('Soạn tin nhắn'), list = page.getByRole('listbox', { name: 'Nhắc tên' }), log = page.getByRole('log')
-  await page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ }).click()
+  await go(page, 'Team Demo')
   await box.pressSequentially('@'); await expect(list.getByRole('option').first()).toContainText('Tất cả'); await expect(list.getByRole('option').first()).toContainText('Nhắc cả nhóm · 3 người')
   await box.pressSequentially('all'); await expect(list.getByRole('option')).toHaveCount(1); await page.keyboard.press('Enter')
   await expect(box).toHaveValue('@Tất cả '); await box.pressSequentially('họp 14h'); await box.press('Enter')
@@ -308,14 +316,14 @@ test('naming everyone: "Tất cả" first in a group, "@all" typed means the sam
   await expect(log.locator('b', { hasText: '@Tất cả' })).toHaveCount(2); expect(server.convs[0].msgs.at(-1)).toMatchObject({ text: 'nhớ nhé @Tất cả. gửi a@all.vn', tags: ['*'] })
   await box.pressSequentially('@tất cả ơi'); await box.press('Enter') // typed by hand, any case (user 24/12/2026)
   await expect(log.locator('b', { hasText: '@Tất cả' })).toHaveCount(3); expect(server.convs[0].msgs.at(-1)).toMatchObject({ text: '@Tất cả ơi', tags: ['*'] })
-  await page.getByRole('complementary', { name: 'Cuộc trò chuyện' }).getByRole('button', { name: /^Demo Hai/ }).click()
+  await go(page, 'Demo Hai')
   await box.pressSequentially('@'); await expect(list.getByRole('option').first()).toBeVisible(); await expect(list.getByText('Tất cả')).toHaveCount(0)
   await box.pressSequentially('all x'); await box.press('Enter'); await expect.poll(() => server.convs[1].msgs.at(-1)).toMatchObject({ text: '@all x' }); expect(server.convs[1].msgs.at(-1)!.tags ?? []).toEqual([])
 })
 
 test('a photo opens on the whole screen: step, zoom, feel, reply', async ({ page }) => {
   await open(page); const log = page.getByRole('log'), view = page.getByRole('dialog', { name: 'Xem ảnh' }), img = view.locator('img')
-  await page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ }).click()
+  await go(page, 'Team Demo')
   await page.locator('footer input[type=file]').setInputFiles(['mot.png', 'hai.png'].map(name => ({ name, mimeType: 'image/png', buffer: PIXEL })))
   await page.getByRole('button', { name: 'Gửi' }).click()
   await log.getByRole('button', { name: 'Xem ảnh mot.png' }).click()
@@ -346,7 +354,7 @@ test.describe('phone', () => {
   test('the list first, one conversation at a time, nothing wider than the screen', async ({ page }) => {
     await open(page)
     await expect(page.getByRole('log')).toHaveCount(0)
-    await page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ }).click()
+    await go(page, 'Team Demo')
     await expect(page.getByRole('log').getByText('Ok anh')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
     // an open conversation owns the screen: the shell's bars are gone and the composer sits at the bottom
@@ -363,7 +371,7 @@ test.describe('phone', () => {
     await page.keyboard.press('Escape')
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
     await page.getByRole('button', { name: 'Quay lại' }).click()
-    await expect(page.getByRole('button', { name: /^(?!Tùy chọn).*Demo Hai/ })).toBeVisible()
+    await expect(page.locator('[data-chat-list]').getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ })).toBeVisible()
   })
 })
 
@@ -385,10 +393,11 @@ test('an account that may not use Tin nhắn is told why, and the screen stops a
 
 test('typing a feeling offers stickers; picking one sends it, ignoring them sends the words', async ({ page }) => {
   await open(page)
-  await page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ }).click()
+  await go(page, 'Team Demo')
   const log = page.getByRole('log'), box = page.getByPlaceholder(/Nhập tin nhắn/), tips = page.getByRole('group', { name: 'Gợi ý nhãn dán' })
   await box.pressSequentially('hahaha'); await expect(tips.getByRole('button', { name: 'Gửi nhãn dán Ha ha' })).toBeVisible()
-  await box.press('Enter'); await expect(log.getByText('hahaha')).toBeVisible(); await expect(tips).toHaveCount(0) // not picked: just the words
+  await box.fill('hề'); await expect(tips.getByRole('button', { name: 'Gửi nhãn dán Chú hề' })).toBeVisible(); await box.fill('nhìn như hề'); await expect(tips).toHaveCount(0) // a meme waits for its word alone
+  await box.fill('hahaha'); await box.press('Enter'); await expect(log.getByText('hahaha')).toBeVisible(); await expect(tips).toHaveCount(0) // not picked: just the words
   for (const words of ['Huhu', ':(((', 'cam on', 'OK!']) { await box.fill(words); await expect(tips).toBeVisible() }
   for (const words of ['nhà hàng', 'báo cáo tuần', 'hoki']) { await box.fill(words); await expect(tips).toHaveCount(0) }
   await box.fill('huhu'); await tips.getByRole('button', { name: 'Gửi nhãn dán Hu hu' }).click()
@@ -402,7 +411,7 @@ test('a name, a face or an @name in the conversation opens that person’s page;
   await open(page); const asked: string[] = []
   await page.route('**/api/v1/feed/**', route => route.fulfill({ json: { count: 0, next: null, previous: null, results: [] } }))
   await page.route('**/api/v1/feed/walls/**', route => { asked.push(new URL(route.request().url()).pathname); return route.fulfill({ json: { person: { uuid: 'p2', employee_code: 'DEMO002', display_name: 'Demo Hai', job_title: 'Leader', team_name: 'Demo', stars: 0, working: true, birthday: null }, is_me: false, can_write: true, can_message: true, counts: { wall: 0, own: 0, notes: 0, wishes: 0 }, star_gifts: [], teammates: [], results: [], next: null } }) })
-  await page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ }).click()
+  await go(page, 'Team Demo')
   const log = page.getByRole('log'), box = page.getByPlaceholder(/Nhập tin nhắn/), back = page.getByRole('button', { name: 'Quay lại' })
   await box.fill('đang gõ dở'); await log.getByRole('button', { name: 'Demo Hai', exact: true }).first().click()
   await expect(page.locator('header[aria-label="Trang của Demo Hai"]')).toBeVisible(); expect(asked[0]).toContain('/feed/walls/DEMO002/')
@@ -414,7 +423,7 @@ test('a name, a face or an @name in the conversation opens that person’s page;
 
 test('phone: a face in a group offers the page or a private message', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 }); await open(page)
-  await page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ }).click()
+  await go(page, 'Team Demo')
   const face = page.getByRole('log').getByRole('button', { name: 'Trang cá nhân của Demo Hai' }).first(), menu = page.getByRole('menu', { name: 'Demo Hai' })
   await face.click(); await expect(menu.getByRole('menuitem')).toHaveText(['Xem trang cá nhân', 'Nhắn tin'])
   const box = (await menu.boundingBox())!; expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(390)
@@ -424,7 +433,7 @@ test('phone: a face in a group offers the page or a private message', async ({ p
 
 test('a copied photo is pasted into the box, shown first, then sent; copied words stay words', async ({ page }) => {
   const server = await open(page)
-  await page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ }).click()
+  await go(page, 'Team Demo')
   const box = page.getByLabel('Soạn tin nhắn'), paste = (words: string) => box.evaluate((el, [b64, words]) => {
     const data = new DataTransfer(); data.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'image.png', { type: 'image/png' })); if (words) data.setData('text/plain', words)
     return el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
@@ -439,7 +448,7 @@ test.describe('fingers', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, permissions: ['clipboard-read', 'clipboard-write'] })
   test('hold for feelings and actions, swipe to answer, two taps for a heart, paste a photo', async ({ page }) => {
     const server = await open(page); const cdp = await page.context().newCDPSession(page)
-    await page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ }).tap()
+    await go(page, 'Team Demo', true)
     const log = page.getByRole('log'), menu = page.getByRole('menu', { name: 'Tùy chọn tin nhắn' })
     const middle = async (words: string) => { const b = (await log.getByText(words, { exact: true }).boundingBox())!; return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) } }
     const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', p?: { x: number; y: number }) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [p] : [] })
@@ -465,7 +474,7 @@ test.describe('fingers', () => {
 })
 
 test('a drawn wallpaper is chosen in the settings and stands behind the messages', async ({ page }) => {
-  await open(page); await page.getByRole('button', { name: /^(?!Tùy chọn).*Demo Hai/ }).first().click()
+  await open(page); await go(page, 'Demo Hai')
   await page.getByRole('button', { name: 'Cài đặt cuộc trò chuyện' }).click(); const d = page.getByRole('dialog'); await d.getByRole('tab', { name: 'Giao diện' }).click()
   for (const name of ['Đêm sao', 'Biển', 'Tết', 'Nét vẽ', 'Trơn', 'Bạc hà']) await expect(d.getByRole('radio', { name, exact: true })).toBeVisible()
   await d.getByRole('radio', { name: 'Đêm sao' }).click(); await d.getByRole('button', { name: 'Lưu' }).click()
@@ -476,7 +485,7 @@ test('a drawn wallpaper is chosen in the settings and stands behind the messages
 test('Ctrl+C and Ctrl+V work as anywhere else: words of a message, and a photo copied from the menu', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']); await open(page)
   const photo = await page.screenshot(); await page.route('**/api/v1/chat/attachments/**', route => route.fulfill({ contentType: 'image/png', body: photo }))
-  await page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ }).click()
+  await go(page, 'Team Demo')
   const log = page.getByRole('log'), box = page.getByLabel('Soạn tin nhắn'), menu = page.getByRole('menu', { name: 'Tùy chọn tin nhắn' })
   await log.getByText('Họp 14h nhé', { exact: true }).click({ clickCount: 3 }); await page.keyboard.press('Control+c')
   await box.click(); await page.keyboard.press('Control+v'); await expect(box).toHaveValue(/Họp 14h nhé/)
@@ -488,8 +497,59 @@ test('Ctrl+C and Ctrl+V work as anywhere else: words of a message, and a photo c
 })
 
 test('a nickname can be given in a Team group too', async ({ page }) => {
-  await open(page); await page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ }).click()
+  await open(page); await go(page, 'Team Demo')
   await page.getByRole('button', { name: 'Cài đặt cuộc trò chuyện' }).click(); const d = page.getByRole('dialog'); await d.getByRole('tab', { name: /Thành viên/ }).click()
   await d.getByRole('button', { name: 'Đặt biệt danh cho Demo Hai' }).click(); await d.getByLabel('Biệt danh của Demo Hai').fill('Hai Béo'); await d.getByRole('button', { name: 'Lưu' }).click()
   await expect(d.getByText('Hai Béo')).toBeVisible(); await expect(page.getByRole('log').getByText('Bạn đã đặt biệt danh cho Demo Hai là "Hai Béo"')).toBeAttached()
+})
+
+test('the answer and feeling buttons stand right beside the message, also when its photo is a big one', async ({ page }) => {
+  await open(page); await page.setViewportSize({ width: 1500, height: 900 }); await go(page, 'Team Demo'); const log = page.getByRole('log')
+  await page.locator('footer input[type=file]').setInputFiles({ name: 'to.png', mimeType: 'image/png', buffer: PIXEL }); await page.getByLabel('Soạn tin nhắn').fill('vé tặng'); await page.getByRole('button', { name: 'Gửi', exact: true }).click()
+  const row = log.locator('div.group').last(), photo = row.getByRole('button', { name: 'Xem ảnh to.png' }); await expect(photo).toBeVisible(); await row.hover()
+  await expect.poll(async () => (await photo.boundingBox())!.width).toBeGreaterThan(300)
+  const pic = (await photo.boundingBox())!, first = (await row.getByRole('button', { name: 'Trả lời' }).boundingBox())!, last = (await row.getByRole('button', { name: 'Tùy chọn tin nhắn' }).boundingBox())!
+  expect(pic.x - Math.max(first.x + first.width, last.x + last.width)).toBeLessThan(16)
+})
+
+test.describe('touching faces on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  test('beside a message (also a little off), on top of the conversation, in the list of members', async ({ page }) => {
+    await open(page); const wall = page.locator('header[aria-label="Trang của Demo Hai"]'), list = page.locator('[data-chat-list]')
+    await page.route('**/api/v1/feed/**', route => route.fulfill({ json: { count: 0, next: null, previous: null, results: [] } }))
+    await page.route('**/api/v1/feed/walls/**', route => route.fulfill({ json: { person: { uuid: 'p2', employee_code: 'DEMO002', display_name: 'Demo Hai', job_title: 'Leader', team_name: 'Demo', stars: 0, working: true, birthday: null }, is_me: false, can_write: true, can_message: true, counts: { wall: 0, own: 0, notes: 0, wishes: 0 }, star_gifts: [], teammates: [], results: [], next: null } }))
+    await go(page, 'Demo Hai', true)
+    await page.getByRole('button', { name: 'Ảnh đại diện của Demo Hai' }).tap(); await expect(wall).toBeVisible()
+const back = page.getByRole('button', { name: 'Quay lại' }); await back.tap(); await back.tap() // the conversation, then the list
+    await go(page, 'Team Demo', true)
+    const face = (await page.getByRole('log').getByRole('button', { name: 'Trang cá nhân của Demo Hai' }).first().boundingBox())!, menu = page.getByRole('menu', { name: 'Demo Hai' })
+    await page.touchscreen.tap(face.x + face.width / 2, face.y - 5); await expect(menu.getByRole('menuitem')).toHaveText(['Xem trang cá nhân', 'Nhắn tin']) // a finger is never exact
+    await menu.getByRole('menuitem', { name: 'Xem trang cá nhân' }).tap(); await expect(wall).toBeVisible(); await back.tap()
+    await page.getByRole('button', { name: 'Ảnh nhóm' }).tap(); const d = page.getByRole('dialog'); await d.getByRole('tab', { name: /Thành viên/ }).tap()
+    await d.getByRole('button', { name: 'Ảnh đại diện của Demo Hai' }).tap(); await expect(wall).toBeVisible()
+  })
+})
+
+test('private messages and groups are apart, each tab with its unread; what is opened is in sight', async ({ page }) => {
+  const server = await open(page), side = page.getByRole('complementary', { name: 'Cuộc trò chuyện' }), tabs = side.getByRole('group', { name: 'Lọc cuộc trò chuyện' }).getByRole('button'), rows = side.locator('[data-chat-list] li')
+  await expect(page.locator('header b')).toHaveText('Demo Hai') // the newest private one, though a group is newer
+  await expect(rows).toHaveCount(1); await expect(rows).toContainText('Demo Hai'); await expect(tabs).toHaveText(['Cá nhân', 'Chưa đọc1', 'Nhóm1'])
+  await tabs.nth(2).click(); await expect(rows).toHaveCount(1); await expect(rows).toContainText('Team Demo')
+  await tabs.nth(1).click(); await expect(rows).toHaveCount(1); await tabs.nth(0).click(); await expect(rows).toContainText('Demo Hai')
+  await side.getByPlaceholder('Tìm người hoặc nhóm').fill('demo'); await expect(rows).toHaveCount(2) // a search looks everywhere
+  await rows.filter({ hasText: 'Team Demo' }).getByRole('button').first().click(); await side.getByPlaceholder('Tìm người hoặc nhóm').fill('')
+  await expect(tabs.nth(2)).toHaveAttribute('aria-pressed', 'true'); await expect(rows).toContainText('Team Demo'); expect(server.convs).toHaveLength(2)
+})
+
+test('faces go into the message where the writing is; faces alone are shown big; the meme packs send', async ({ page }) => {
+  await open(page); await go(page, 'Team Demo'); const log = page.getByRole('log'), box = page.getByLabel('Soạn tin nhắn'), menu = page.getByRole('menu', { name: 'Biểu tượng cảm xúc' })
+  await box.fill('chào nhé'); await box.evaluate((e: HTMLTextAreaElement) => e.setSelectionRange(4, 4)); await page.getByRole('button', { name: 'Biểu tượng cảm xúc' }).click()
+  await menu.getByRole('menuitem', { name: 'Chèn 😂' }).click(); await menu.getByRole('menuitem', { name: 'Chèn 😍' }).click(); await expect(box).toHaveValue('chào😂😍 nhé') // it stays open for more
+  await menu.getByRole('menuitemradio', { name: 'Đồ ăn' }).click(); await menu.getByRole('menuitem', { name: 'Chèn 🍜' }).click(); await expect(box).toHaveValue('chào😂😍🍜 nhé')
+  await page.keyboard.press('Escape'); await expect(menu).toHaveCount(0); await box.press('Enter'); await expect(log.getByText('chào😂😍🍜 nhé')).toHaveCSS('font-size', '14px')
+  await page.getByRole('button', { name: 'Biểu tượng cảm xúc' }).click(); await expect(menu.getByRole('menuitem').first()).toHaveAccessibleName('Chèn 🍜') // the last used first
+  await menu.getByRole('menuitem', { name: 'Chèn 😍' }).click(); await box.press('Enter'); await expect(log.getByText('😍', { exact: true })).toHaveCSS('font-size', '44px')
+  await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Nhãn dán', exact: true }).click(); const packs = page.getByRole('menu', { name: 'Nhãn dán' })
+  for (const [name, count] of [['Mặt meme', 16], ['Ếch Cốm', 10]] as const) { await packs.getByRole('menuitemradio', { name }).click(); await expect(packs.getByRole('menuitem')).toHaveCount(count) }
+  await packs.getByRole('menuitem', { name: 'Gửi nhãn dán Ếch uống trà' }).click(); await expect(log.getByRole('img', { name: 'Nhãn dán Ếch uống trà' })).toBeVisible()
 })
