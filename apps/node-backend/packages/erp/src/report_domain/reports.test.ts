@@ -294,44 +294,6 @@ describe('report_domain (ADR-0172)', () => {
     })
   })
 
-  describe('check-ins of Lịch', () => {
-    const START = '2026-11-30' // a Monday
-    const checkin = async (by: string, freq: string, who: string[], patch: object = {}) => {
-      await as(by)
-      const type_id = (await t.client.get('/api/v1/calendar/types/')).json.find((x: any) => x.kind === 'checkin').id
-      const r = await t.client.post('/api/v1/calendar/events/', { title: `Check-in ${freq}`, type_id, start_at: `${START}T09:00`, end_at: `${START}T09:30`, recurrence: { freq }, attendee_ids: who.map(k => emp[k]), ...patch })
-      expect(r.status, JSON.stringify(r.json)).toBe(200)
-      return r.json.id as string
-    }
-    const turns = async (kind: string, date: string) => ok(await t.client.get(`${B}${q(kind, date)}`)).checkins
-
-    it('each repeat asks its attendees for the report of that period; the organiser reads what was sent', async () => {
-      const id = await checkin('binh', 'weekly', ['anna', 'chi']); await as('anna')
-      expect(await turns('week', FRI)).toEqual([{ event_id: id, title: 'Check-in weekly', color: '#0891B2', date: MON, time: '09:00', organiser_id: emp.binh, organiser_name: 'binh', organiser_code: 'STF02', is_organiser: false, sent: false, my_report_id: null }])
-      expect(await turns('day', MON)).toEqual([]); expect(await turns('week', '2026-11-25')).toEqual([])
-      expect((await mine('week')).also).toMatchObject([{ id: emp.binh, fixed: true }]) // the organiser always receives it
-      await task('A'); await save({ issues: 'x' }, 'week'); await as('binh'); expect((await turns('week', FRI))[0].people).toEqual([{ id: emp.anna, full_name: 'anna', report_id: null }, { id: emp.chi, full_name: 'chi', report_id: null }])
-      await as('anna'); ok(await send('week')); expect(await turns('week', FRI)).toMatchObject([{ sent: true }])
-      await as('binh'); const pid = (await turns('week', FRI))[0].people[0].report_id; expect(ok(await t.client.get(`${B}open/${pid}/`))).toMatchObject({ mine: false, person_id: emp.anna })
-      expect(await row('anna', 'week')).toMatchObject({ guest: true, report: { issues: 'x' } }); expect(await row('anna', 'day')).toBeUndefined()
-      await as('chi'); expect((await t.client.get(`${B}open/${pid}/`)).status).toBe(404)
-    })
-    it('other people do not see it; someone who declined owes nothing', async () => {
-      const id = await checkin('binh', 'monthly', ['anna', 'chi'], { start_at: '2026-12-01T10:00', end_at: '2026-12-01T11:00' })
-      for (const who of ['hr', 'ceo', 'admin']) { await as(who); expect(await turns('month', FRI), who).toEqual([]) }
-      await as('chi'); await t.client.post(`/api/v1/calendar/events/${id}/respond/`, { status: 'declined' }); expect(await turns('month', FRI)).toEqual([]); expect((await mine('month')).also).toEqual([])
-      await as('binh'); expect((await turns('month', FRI))[0].people.map((p: any) => p.id)).toEqual([emp.anna])
-    })
-    it('stops at its last day, when deleted, and when the organiser or an attendee leaves', async () => {
-      const ended = await checkin('binh', 'weekly', ['anna', 'chi'], { recurrence: { freq: 'weekly', until: '2026-12-07' } }); await as('anna')
-      expect(await turns('week', '2026-12-07')).toHaveLength(1); expect(await turns('week', MON)).toEqual([])
-      const state = (who: string, s: string) => t.db.query('UPDATE people_domain_employee SET employment_status = $2 WHERE uuid = $1', [emp[who], s])
-      await state('chi', 'terminated'); await as('binh'); expect((await turns('week', '2026-12-07'))[0].people.map((p: any) => p.id)).toEqual([emp.anna])
-      await state('binh', 'terminated'); await as('anna'); expect(await turns('week', '2026-12-07')).toEqual([])
-      await state('binh', 'official'); await as('binh'); await t.client.delete(`/api/v1/calendar/events/${ended}/`); await as('anna'); expect(await turns('week', '2026-12-07')).toEqual([])
-    })
-  })
-
   it('a report written on the old screen becomes a draft of its writer, sent to nobody; running the file again adds nothing', async () => {
     await t.db.query(`INSERT INTO report_domain_report (uuid, owner_id, kind, period_start, tasks, plan, issues, visibility) VALUES ($1, $2, 'day', $3, $4::jsonb, $5::jsonb, 'Thiếu ảnh', 'shared')`,
       [randomUUID(), emp.anna, FRI, JSON.stringify([{ text: 'Xong mẫu', done: true }, { text: 'Gọi khách', done: false }]), JSON.stringify([{ text: 'Thử mẫu' }])])
@@ -342,7 +304,7 @@ describe('report_domain (ADR-0172)', () => {
   })
 
   it('is closed to visitors and to people who left', async () => {
-    for (const p of ['mine/', 'team/', '']) expect([401, 403]).toContain((await t.client.get(`${B}${p}${q('day', FRI)}`)).status)
-    await as('left'); for (const p of ['mine/', 'team/', '']) expect([401, 403]).toContain((await t.client.get(`${B}${p}${q('day', FRI)}`)).status)
+    for (const p of ['mine/', 'team/', 'checkin/', 'checkin/team/', 'settings/']) expect([401, 403]).toContain((await t.client.get(`${B}${p}${q('day', FRI)}`)).status)
+    await as('left'); for (const p of ['mine/', 'team/', 'checkin/', 'checkin/team/', 'settings/']) expect([401, 403]).toContain((await t.client.get(`${B}${p}${q('day', FRI)}`)).status)
   })
 })
