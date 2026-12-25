@@ -16,7 +16,7 @@ type Errors = Partial<Record<'due_date' | 'content', string>>
 type Props = { options: ApprovalFormOptions; onCancel: () => void; onCreated: (item: ApprovalRequestDetail) => void }
 
 const GROUPS = [['money', 'Chi tiền'], ['other', 'Trình ký, đề xuất']] as const
-const PAID = [['no', 'Chưa chi'], ['yes', 'Tôi đã chi, xin trả lại']] as const
+const PAID = [['no', 'Chưa chi'], ['yes', 'Đã chi']] as const
 const VAT = [['yes', 'Có'], ['no', 'Không']] as const
 const REPEAT = [['no', 'Không'], ['month', 'Hằng tháng'], ['year', 'Hằng năm']] as const
 const input = cx(control, 'h-12! [.err_&]:border-danger!')
