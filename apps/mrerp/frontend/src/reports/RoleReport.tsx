@@ -109,9 +109,8 @@ export function RoleReport({ kind, me, writes, leads, onSent, tabs }: { kind: Ro
     timer.current = window.setTimeout(() => { void roleApi.save(kind, date, text).then((d) => setDesk((x) => x && x.date === d.date ? { ...x, text: d.text } : x)).catch(() => {}) }, 800)
     return () => window.clearTimeout(timer.current)
   }, [text, ready, sent, kind, date])
-  // Only the people named at "Gửi cho" read the report (user 25/12/2026); the Leader is always one of them.
-  const to: RoleRecipient[] = desk ? desk.recipients ?? [{ ...desk.leader, fixed: true, seen_at: null }, ...desk.also.map((x) => ({ ...x, fixed: false, seen_at: null }))] : []
-  const chosen = to.filter((x) => !x.fixed)
+  // Only the people named at "Gửi cho" read the report. The Leader is there to begin with and can be taken out like anyone else.
+  const lead = desk?.leader.id, to: (RoleRecipient & { label?: string })[] = (desk?.recipients ?? []).map((x) => x.id === lead ? { ...x, label: x.position } : x)
   const submit = async () => {
     if (!can || busy || adding) return
     setBusy(true)
@@ -129,8 +128,8 @@ export function RoleReport({ kind, me, writes, leads, onSent, tabs }: { kind: Ro
     try { setTeam(await roleApi.remind(kind, date, rows.map((r) => r.person.id))); toast(`Đã nhắc ${rows.length} người`) } catch (e) { toast(errorText(e, 'Chưa nhắc được'), 'danger') }
   }
   useEffect(() => { if (picking && !people.length) tb.people().then(setPeople).catch(() => {}) }, [picking, people.length])
-  const setAlso = async (ids: string[]) => {
-    try { const d = await roleApi.also(kind, ids); setDesk((x) => x && { ...x, also: d.also, recipients: d.recipients }) } catch (e) { toast(errorText(e, 'Chưa lưu được người nhận'), 'danger') }
+  const setTo = async (ids: string[]) => {
+    try { const d = await roleApi.also(kind, ids.filter((x) => x !== lead), ids.includes(lead ?? '')); setDesk((x) => x && { ...x, also: d.also, recipients: d.recipients }) } catch (e) { toast(errorText(e, 'Chưa lưu được người nhận'), 'danger') }
   }
 
   const states = new Map((desk?.history ?? []).map((h) => [h.date, h.state] as const))
@@ -182,13 +181,13 @@ export function RoleReport({ kind, me, writes, leads, onSent, tabs }: { kind: Ro
           <textarea id="role-text" aria-label="Nội dung" rows={4} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} className={cx(INP, '[field-sizing:content] min-h-24 resize-y leading-6')}/>
         </Step>
         <Step n={3} title="Gửi cho ai" hint="Chỉ những người này đọc được">
-          <Recipients to={to} me={me} people={people} picking={picking} setPicking={setPicking} full={chosen.length >= 10}
-            onAdd={(id) => void setAlso([...chosen.map((y) => y.id), id])} onDrop={(id) => void setAlso(chosen.filter((y) => y.id !== id).map((y) => y.id))}/>
+          <Recipients to={to} me={me} people={people} picking={picking} setPicking={setPicking} full={to.length >= 11}
+            onAdd={(id) => void setTo([...to.map((y) => y.id), id])} onDrop={(id) => void setTo(to.filter((y) => y.id !== id).map((y) => y.id))}/>
         </Step>
       </div>
       <footer className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2.5 border-t border-line bg-surface-2 px-4 py-3 sm:px-5">
         {editing && <Button variant="ghost" onClick={() => void load()}>Hủy</Button>}
-        <Button variant="primary" icon="send" type="submit" busy={busy} disabled={adding || !can} title="Ctrl + Enter" className="max-sm:flex-1">{editing ? 'Gửi lại' : date < now ? 'Gửi bù' : 'Gửi'} cho {to.length} người</Button>
+        <Button variant="primary" icon="send" type="submit" busy={busy} disabled={adding || !can || !to.length} title="Ctrl + Enter" className="max-sm:flex-1">{!to.length ? 'Chưa chọn người nhận' : `${editing ? 'Gửi lại' : date < now ? 'Gửi bù' : 'Gửi'} cho ${to.length} người`}</Button>
       </footer>
     </form>}
 

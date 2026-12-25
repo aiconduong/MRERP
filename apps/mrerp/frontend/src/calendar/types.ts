@@ -1,6 +1,6 @@
 /* Lịch (ADR-0145, copy of work.mrecom.vn): JSON shapes of /api/v1/calendar/. Field names are work.mrecom's; ids are uuid strings. */
 
-/** kind 'checkin': always repeats by day, week or month, and each turn asks for that report (Báo cáo). */
+/** kind 'checkin': always repeats by day, week or month, and leads to Check-in in Báo cáo. */
 export type CalendarType = { id: string; name: string; color: string; kind?: 'checkin' | null }
 
 export type CalendarPerson = { id: string; full_name: string; avatar: string | null; position?: string | null; department_name?: string | null }
