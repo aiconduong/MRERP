@@ -123,7 +123,7 @@ export function AttendanceSheet({ data, canEdit, onEdit, onEditTotal, title, ful
                     const shown = (k === 'late' || k === 'early' || k === 'np') ? (t[k] || '–') : num(t[k])
                     const tone = k === 'total' ? 'bg-primary/5 font-semibold text-ink' : (k === 'late' || k === 'early') && t[k] ? 'text-amber-700' : (k === 'off' || k === 'np' || k === 'off_np') && t[k] ? 'text-red-700' : 'text-ink-2'
                     if (k === 'total' || !canEdit || !onEditTotal) return <td key={k} className={cx(cell, bg, tone)}>{shown}</td>
-                    const edited = r.totals_edit?.[k] != null, auto = edited ? autoTotals(r, data.days, data.cutoff, data.today)[k] : 0
+                    const typed = r.totals_edit?.[k] != null, edited = typed && !r.totals_plain?.includes(k), auto = edited ? autoTotals(r, data.days, data.cutoff, data.today)[k] : 0
                     const save = () => {
                       if (!typing) return
                       const v = parseNum(typing.text)
@@ -138,7 +138,7 @@ export function AttendanceSheet({ data, canEdit, onEdit, onEditTotal, title, ful
                               onChange={e => setTyping({ ...typing, text: e.target.value })} onBlur={() => setTyping(null)}
                               onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setTyping(null) }}
                               className="h-9 w-full rounded-none! border-0! bg-primary/10 px-1 text-center text-[12.5px] tabular-nums text-ink outline-2! outline-primary! not-italic" />
-                          : <button type="button" onClick={() => setTyping({ row: r.id, key: k, text: edited ? String(r.totals_edit![k]).replace('.', ',') : '' })}
+                          : <button type="button" onClick={() => setTyping({ row: r.id, key: k, text: typed ? String(r.totals_edit![k]).replace('.', ',') : '' })}
                               title={edited ? `Đã sửa tay · ERP tính ${(k === 'late' || k === 'early' || k === 'np') ? auto : num(auto)} · Xoá trắng rồi Enter để về số ERP` : 'Bấm để sửa số'}
                               className="h-9 w-full cursor-text rounded-none! border-0 bg-transparent p-0 text-[12.5px] hover:bg-primary/5">{shown}</button>}
                         {edited && <span className="pointer-events-none absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />}

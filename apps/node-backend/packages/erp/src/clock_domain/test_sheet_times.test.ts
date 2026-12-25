@@ -71,6 +71,38 @@ describe('Admin sửa giờ vào/ra', () => {
       ['08:00 – thiếu', null], ['09:00 – 17:40', '08:00 – thiếu'], ['08:00 – 17:40', '09:00 – 17:40'], ['08:47 – 17:40', '08:00 – 17:40']])
   })
 
+  it('only the Administrator sees that the Administrator changed something', async () => {
+    const sheet = async () => (await t.client.get(`${B}/sheet/?month=2026-11`)).json.rows.find((r: any) => r.code === 'MRE020')
+    const log = async () => (await t.client.get(`${B}/sheet/log/?month=2026-11`)).json
+    const total = (field: string, value: number) => t.client.put(`${B}/sheet/total/`, { employee: emp.anna, month: '2026-11', field, value, auto: 0 })
+    await as('hr')
+    expect((await t.client.put(`${B}/sheet/cell/`, { employee: emp.anna, date: '2026-11-05', mark: 'x', note: 'HR xác nhận' })).status).toBe(200)
+    expect((await total('off', 1)).status).toBe(200)
+    await as('admin')
+    expect((await put({ times: good })).status).toBe(200)
+    expect((await put({ date: '2026-11-06', times: { in: '', out: '' } })).status).toBe(200)
+    expect((await t.client.put(`${B}/sheet/cell/`, { employee: emp.anna, date: '2026-11-04', mark: 'P', note: 'Admin cho phép' })).status).toBe(200)
+    expect((await total('leave', 2)).status).toBe(200)
+    expect((await sheet()).cells).toMatchObject({ [D]: { edited: true, punched: { in: '08:47' } }, '2026-11-04': { edited: true, note: 'Admin cho phép' } })
+    expect(await sheet()).not.toHaveProperty('totals_plain')
+    expect(await log()).toHaveLength(6)
+    for (const k of ['ceo', 'hr', 'lead', 'anna']) {
+      await as(k)
+      const row = await sheet()
+      expect(row.cells[D], k).toEqual({ mark: 'x', check_in: '08:00', check_out: '17:40' }) // the new times, nothing else
+      expect(row.cells['2026-11-04'], k).toEqual({ mark: 'P', check_in: null, check_out: null })
+      expect(row.cells['2026-11-06'], k).toBeUndefined()
+      expect(row.cells['2026-11-05'], k).toMatchObject({ edited: true, note: 'HR xác nhận' }) // HR's own change still shows
+      expect(row, k).toMatchObject({ totals_edit: { off: 1, leave: 2 }, totals_plain: ['leave'] })
+    }
+    await as('hr')
+    expect((await log()).map((x: any) => x.by)).toEqual(['hr', 'hr'])
+    await t.client.put(`${B}/sheet/cell/`, { employee: emp.anna, date: '2026-11-04', mark: 'x', note: 'HR sửa lại' })
+    expect(JSON.stringify((await t.client.get(`${B}/audit/`)).json)).not.toMatch(/sheet_time|Admin cho phép/)
+    // nothing is lost: the system's own record still holds every change
+    expect((await t.db.query("SELECT 1 FROM clock_domain_audit WHERE action LIKE 'sheet%'")).rows).toHaveLength(7)
+  })
+
   it('a day without any punch can be filled in', async () => {
     await as('admin')
     expect((await put({ date: '2026-11-04', times: { in: '07:58', out: '17:31' } })).status).toBe(200)
