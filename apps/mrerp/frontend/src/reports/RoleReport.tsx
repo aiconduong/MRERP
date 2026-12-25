@@ -3,8 +3,6 @@
 // Owed every working day by the end of the shift; a day on approved leave owes nothing.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppIcon } from '../components/AppIcon'
-import type { DocPerson } from '../docs/api'
-import { PersonSearch } from '../docs/sharing'
 import { errorText, tb } from '../taskboard/api'
 import { Avatar, INP } from '../taskboard/shared'
 import type { TbPerson } from '../taskboard/types'
@@ -12,8 +10,9 @@ import { useKept } from '../ui/kept'
 import { Button, EmptyState, Skeleton, surface, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { roleApi, type DeskState, type RoleDesk, type RoleKind, type RolePicture, type RoleRecipient, type RoleRow, type RoleSent, type RoleTeam } from './deskApi'
-import { DOT, clock, stateText } from './deskParts'
-import { isStart, periodLabel, step, today } from './period'
+import { clock } from './deskParts'
+import { PeriodStrip, Recipients, StatusLine, Step, type IconName } from './formParts'
+import { isStart, periodLabel, today } from './period'
 
 export const ROLE: Record<RoleKind, { title: string }> = { ads: { title: 'Báo cáo Ads' }, test: { title: 'Báo cáo Test' } }
 const MAX_SIDE = 1600, MAX_PICTURES = 6
@@ -59,39 +58,6 @@ export function Zoom({ url, onClose }: { url: string; onClose: () => void }) {
       <img src={url} alt="" className="max-h-full max-w-full rounded-lg bg-white"/>
       <button type="button" aria-label="Đóng ảnh" className="absolute top-4 right-4 grid size-10 cursor-pointer place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"><AppIcon name="close" size={18}/></button></div>
 }
-
-type IconName = Parameters<typeof AppIcon>[0]['name']
-const WEEKDAY = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
-const dayOf = (d: string) => new Date(`${d}T00:00:00Z`)
-/** Monday to Sunday of the week holding `date`. */
-function weekOf(date: string) {
-  const d = dayOf(date), back = (d.getUTCDay() + 6) % 7
-  return Array.from({ length: 7 }, (_, i) => new Date(d.getTime() + (i - back) * 86400000).toISOString().slice(0, 10))
-}
-const TONE: Record<DeskState, string> = { due: 'bg-warning-transparent text-warning', missing: 'bg-danger-transparent text-danger', sent: 'bg-success-transparent text-success', late: 'bg-warning-transparent text-warning', off: 'bg-surface-2 text-ink-3', none: 'bg-surface-2 text-ink-3' }
-
-/** The week at a glance: one dot per day, the day being read is ringed. Replaces the day arrows and the list of earlier days. */
-function WeekStrip({ date, states, onMove }: { date: string; states: Map<string, DeskState>; onMove: (d: string) => void }) {
-  const now = today(), days = weekOf(date), go = 'grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-35'
-  return <nav aria-label="Chọn ngày" className="flex items-center gap-1">
-    <button type="button" aria-label="Tuần trước" className={go} onClick={() => onMove(step('day', days[0], -1))}><AppIcon name="chevronLeft" size={16}/></button>
-    <ul className="flex flex-1 items-stretch justify-between gap-1 sm:gap-1.5">
-      {days.map((d) => { const state = d === now && !states.has(d) ? undefined : states.get(d), on = d === date, later = d > now
-        return <li key={d} className="flex-1"><button type="button" disabled={later} aria-current={on ? 'date' : undefined} aria-label={`${periodLabel('day', d)}${state ? `, ${stateText(state)}` : ''}`} onClick={() => onMove(d)}
-          className={cx('grid w-full cursor-pointer justify-items-center gap-0.5 rounded-lg border px-1 py-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-40', on ? 'border-primary bg-primary-transparent' : 'border-transparent hover:bg-surface-2')}>
-          <span className={cx('text-[11px] font-medium', on ? 'text-primary' : 'text-ink-3')}>{d === now ? 'Nay' : WEEKDAY[dayOf(d).getUTCDay()]}</span>
-          <span className="text-sm font-semibold text-ink tabular-nums">{+d.slice(8)}</span>
-          <span aria-hidden="true" className={cx('size-1.5 rounded-full', state ? DOT[state] : 'bg-transparent')}/></button></li> })}
-    </ul>
-    <button type="button" aria-label="Tuần sau" className={go} disabled={days[6] >= now} onClick={() => onMove(step('day', days[6], 1) > now ? now : step('day', days[6], 1))}><AppIcon name="chevronRight" size={16}/></button>
-  </nav>
-}
-
-const Step = ({ n, title, hint, children }: { n: number; title: string; hint?: ReactNode; children: ReactNode }) => <section className="grid grid-cols-[28px_minmax(0,1fr)] gap-x-3 gap-y-2">
-  <span aria-hidden="true" className="grid size-7 place-items-center rounded-full bg-primary-transparent text-[13px] font-semibold text-primary tabular-nums">{n}</span>
-  <h3 className="flex min-h-7 flex-wrap items-center justify-between gap-x-3 text-sm font-semibold text-ink">{title}{hint && <span className="text-xs font-normal text-ink-3 tabular-nums">{hint}</span>}</h3>
-  <div className="col-start-2 min-w-0">{children}</div>
-</section>
 
 /** `writes`: this person owes the report. `leads`: reads the Team's and may remind. `tabs`: the report switcher of the page. */
 export function RoleReport({ kind, me, writes, leads, onSent, tabs }: { kind: RoleKind; me: string; writes: boolean; leads: boolean; onSent: () => void; tabs?: ReactNode }) {
@@ -169,7 +135,7 @@ export function RoleReport({ kind, me, writes, leads, onSent, tabs }: { kind: Ro
 
   const states = new Map((desk?.history ?? []).map((h) => [h.date, h.state] as const))
   if (ready) states.set(date, ready.state)
-  const strip = <WeekStrip date={date} states={states} onMove={setDate}/>
+  const strip = <PeriodStrip kind="day" start={date} states={states} onMove={setDate}/>
   const bar = tabs && <div className="flex flex-wrap items-center gap-x-3 gap-y-2">{tabs}</div>
   if (failed) return <div className="grid gap-4">{bar}<div className={surface}><EmptyState icon="feed" title={failed} action={<Button onClick={() => void load()}>Tải lại</Button>}/></div></div>
 
@@ -189,11 +155,7 @@ export function RoleReport({ kind, me, writes, leads, onSent, tabs }: { kind: Ro
     {bar}
     <section className={cx(surface, 'grid gap-3 p-4')} aria-label="Tình hình báo cáo">
       {writes && !ready ? <div className="flex items-center gap-3" role="status" aria-label="Đang tải"><Skeleton className="size-11 rounded-full"/><div className="grid flex-1 gap-2"><Skeleton className="h-5 w-64 max-w-full"/><Skeleton className="h-4 w-40"/></div></div>
-        : head ? <div className="flex items-center gap-3">
-          <span aria-hidden="true" className={cx('grid size-11 shrink-0 place-items-center rounded-full', TONE[head[2]])}><AppIcon name={head[0]} size={20}/></span>
-          <div className="grid min-w-0 flex-1 gap-0.5"><h2 className="text-[17px] leading-6 font-semibold text-balance text-ink">{head[1]}</h2></div>
-          {sent && !editing && date === now && <Button size="sm" icon="edit" onClick={edit}>Sửa</Button>}
-        </div>
+        : head ? <StatusLine icon={head[0]} text={head[1]} state={head[2]}>{sent && !editing && date === now && <Button size="sm" icon="edit" onClick={edit}>Sửa</Button>}</StatusLine>
         : <div className="flex items-center gap-3"><span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-primary-transparent text-primary"><AppIcon name="feed" size={20}/></span>
           <div className="grid min-w-0 gap-0.5"><h2 className="text-[17px] leading-6 font-semibold text-ink">{name} gửi cho bạn</h2><p className="text-[13px] text-ink-2 tabular-nums">{team ? `${inbox.length} báo cáo ${on}` : 'Đang tải…'}</p></div></div>}
       <div className="border-t border-line pt-3">{strip}</div>
@@ -220,14 +182,8 @@ export function RoleReport({ kind, me, writes, leads, onSent, tabs }: { kind: Ro
           <textarea id="role-text" aria-label="Nội dung" rows={4} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} className={cx(INP, '[field-sizing:content] min-h-24 resize-y leading-6')}/>
         </Step>
         <Step n={3} title="Gửi cho ai" hint="Chỉ những người này đọc được">
-          <ul className="flex flex-wrap items-center gap-2" aria-label="Người nhận">
-            {to.map((x) => <li key={x.id} className="inline-flex h-9 max-w-full items-center gap-2 rounded-full border border-line bg-surface-2 py-1 pr-1.5 pl-1">
-              <Avatar name={x.full_name} seed={x.username} size={26}/><span className="min-w-0 truncate text-[13px] font-medium text-ink">{x.full_name}</span>
-              {x.fixed ? <span className="mr-1.5 inline-flex items-center gap-1 text-xs text-ink-3"><AppIcon name="lock" size={12}/>Leader</span>
-                : <button type="button" aria-label={`Bỏ ${x.full_name}`} onClick={() => void setAlso(chosen.filter((y) => y.id !== x.id).map((y) => y.id))} className="grid size-6 cursor-pointer place-items-center rounded-full text-ink-3 hover:bg-line hover:text-danger"><AppIcon name="close" size={13}/></button>}</li>)}
-            {chosen.length < 10 && !picking && <li><button type="button" onClick={() => setPicking(true)} className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-dashed border-line-2 px-3 text-[13px] font-medium text-ink-2 hover:border-primary hover:text-primary"><AppIcon name="plus" size={14}/>Thêm người</button></li>}
-          </ul>
-          {picking && <div className="mt-2 flex items-start gap-2"><div className="min-w-0 flex-1"><PersonSearch id="role-also" people={people as unknown as DocPerson[]} taken={[me, ...to.map((x) => x.id)]} onPick={(x) => { setPicking(false); void setAlso([...chosen.map((y) => y.id), x.id]) }}/></div><Button variant="ghost" onClick={() => setPicking(false)}>Xong</Button></div>}
+          <Recipients to={to} me={me} people={people} picking={picking} setPicking={setPicking} full={chosen.length >= 10}
+            onAdd={(id) => void setAlso([...chosen.map((y) => y.id), id])} onDrop={(id) => void setAlso(chosen.filter((y) => y.id !== id).map((y) => y.id))}/>
         </Step>
       </div>
       <footer className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2.5 border-t border-line bg-surface-2 px-4 py-3 sm:px-5">

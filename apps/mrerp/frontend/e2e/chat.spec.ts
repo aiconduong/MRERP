@@ -153,8 +153,12 @@ test('feelings, a sticker, forward and delete on my side', async ({ page }) => {
   // a sticker goes at once, alone
   await page.getByRole('button', { name: 'Nhãn dán', exact: true }).click()
   await expect(page.getByRole('menu', { name: 'Nhãn dán' }).getByRole('menuitem')).toHaveCount(24)
+  await page.getByRole('menuitem', { name: 'Gửi nhãn dán Yêu quá' }).click()
+  await expect(log.getByRole('img', { name: 'Nhãn dán Yêu quá' })).toBeVisible()
+  await page.getByRole('button', { name: 'Nhãn dán', exact: true }).click(); await page.getByRole('menuitemradio', { name: 'Biểu tượng' }).click()
+  await expect(page.getByRole('menu', { name: 'Nhãn dán' }).getByRole('menuitem')).toHaveCount(24)
   await page.getByRole('menuitem', { name: 'Gửi nhãn dán Cảm ơn' }).click()
-  await expect(log.getByRole('img', { name: 'Nhãn dán Cảm ơn' })).toBeVisible()
+  await expect(log.getByRole('img', { name: 'Nhãn dán Cảm ơn' })).toBeVisible(); await expect(log.getByText('Cảm ơn', { exact: true })).toHaveCount(0) // no words under it
   await expect(page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ })).toContainText('Bạn: Nhãn dán')
   // forward to another conversation
   await options('Họp 14h nhé').click(); await menu.getByRole('menuitem', { name: 'Chuyển tiếp' }).click()
@@ -377,4 +381,19 @@ test('an account that may not use Tin nhắn is told why, and the screen stops a
   const before = asked
   await page.waitForTimeout(4000) // longer than one round of asking
   expect(asked).toBe(before)
+})
+
+test('typing a feeling offers stickers; picking one sends it, ignoring them sends the words', async ({ page }) => {
+  await open(page)
+  await page.getByRole('button', { name: /^(?!Tùy chọn).*Team Demo/ }).click()
+  const log = page.getByRole('log'), box = page.getByPlaceholder(/Nhập tin nhắn/), tips = page.getByRole('group', { name: 'Gợi ý nhãn dán' })
+  await box.pressSequentially('hahaha'); await expect(tips.getByRole('button', { name: 'Gửi nhãn dán Ha ha' })).toBeVisible()
+  await box.press('Enter'); await expect(log.getByText('hahaha')).toBeVisible(); await expect(tips).toHaveCount(0) // not picked: just the words
+  for (const words of ['Huhu', ':(((', 'cam on', 'OK!']) { await box.fill(words); await expect(tips).toBeVisible() }
+  for (const words of ['nhà hàng', 'báo cáo tuần', 'hoki']) { await box.fill(words); await expect(tips).toHaveCount(0) }
+  await box.fill('huhu'); await tips.getByRole('button', { name: 'Gửi nhãn dán Hu hu' }).click()
+  await expect(log.getByRole('img', { name: 'Nhãn dán Hu hu' })).toBeVisible(); await expect(box).toHaveValue('')
+  await box.fill('em đang buồn quá'); await tips.getByRole('button', { name: 'Gửi nhãn dán Hu hu' }).click()
+  await expect(log.getByRole('img', { name: 'Nhãn dán Hu hu' })).toHaveCount(2); await expect(box).toHaveValue('em đang buồn quá'); await expect(tips).toHaveCount(0)
+  await box.fill('haha'); await tips.getByRole('button', { name: 'Ẩn gợi ý' }).click(); await expect(tips).toHaveCount(0); await expect(box).toHaveValue('haha')
 })
