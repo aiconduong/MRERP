@@ -13,7 +13,7 @@ export interface Member {
   since: string
   /** First day at work, whether or not reports counted by then. */
   joined: string
-  to: 'team' | 'ceo' | null; boss_id: string | null; boss_name: string | null; boss_code: string | null
+  team_id: string | null; to: 'team' | 'ceo' | null; boss_id: string | null; boss_name: string | null; boss_code: string | null
 }
 const NAME = (a: string) => `COALESCE(NULLIF(${a}.display_name, ''), ${a}.employee_code)`
 const MEMBERS = `SELECT m.*, ${NAME('b')} AS boss_name, b.employee_code AS boss_code FROM (
@@ -43,22 +43,38 @@ export const led_by = async (boss: string): Promise<Member[]> => (await currentD
 export type DeskState = 'due' | 'missing' | 'sent' | 'late' | 'off' | 'none'
 export interface PaperDates { first_sent_at: string | Date | null; due_at: string | Date | null }
 /** `boss_id` is null for who owes nothing. */
-export type Who = Pick<Member, 'uuid' | 'status' | 'since' | 'boss_id'>
+export type Who = Pick<Member, 'uuid' | 'status' | 'since' | 'boss_id' | 'to' | 'team_id'>
+/** What a Leader may ask of somebody. `role`: the Ads / Test report their position writes. */
+export type Duty = 'checkin' | ReportKind | 'role'
+export const DUTIES: Duty[] = ['checkin', 'day', 'week', 'month', 'role']
+/** Whose settings a person follows: their Team's, or those the CEO makes for the people who answer to the CEO. */
+export const scope_of = (p: Pick<Member, 'to' | 'team_id'>) => p.to === 'ceo' ? 'ceo' : p.team_id ?? ''
 interface Leave { employee_id: string; start_date: string; end_date: string; start_period: string; end_period: string }
 /** How far back the working days before today are looked for (a Tết break included). */
 export const BACK: Record<ReportKind, number> = { day: 60, week: 70, month: 220 }
 
 export class Calendar {
   /** `asks`: whether day / week / month reports are owed at all (ADR-0174 made them optional). */
-  private constructor(private days: ClosedDays, private leaves: Leave[], private shift_end: string, private asks: boolean) {}
+  private constructor(private days: ClosedDays, private leaves: Leave[], private shift_end: string, private asks: boolean, private set: Map<string, { is_on: boolean; since: string }>, private chosen: Set<string>) {}
   static async load(people: string[], from: string, to: string): Promise<Calendar> {
     const db = currentDb()
     const leaves = (await db.query<Leave>(`SELECT requester_id AS employee_id, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date, start_period, end_period
       FROM leave_domain_leaverequest WHERE requester_id = ANY($1::uuid[]) AND status = 'approved' AND kind = 'leave' AND start_date <= $3 AND end_date >= $2`, [people, from, to])).rows
     const office = (await db.query<{ work_end: string }>('SELECT work_end FROM clock_domain_office WHERE id = 1')).rows[0]
     const asks = (await db.query<{ owed: boolean }>('SELECT owed FROM report_domain_setting WHERE id = 1')).rows[0]?.owed ?? true
-    return new Calendar(await load_closed_days(from, to), leaves, office?.work_end?.slice(0, 5) || '17:30', asks)
+    const set = (await db.query<{ employee_id: string; duty: Duty; is_on: boolean; since: string }>("SELECT employee_id, duty, is_on, to_char(since, 'YYYY-MM-DD') AS since FROM report_domain_duty WHERE employee_id = ANY($1::uuid[])", [people])).rows
+    const chosen = (await db.query<{ scope: string; kind: string }>('SELECT scope, kind FROM report_domain_rule WHERE chosen')).rows
+    return new Calendar(await load_closed_days(from, to), leaves, office?.work_end?.slice(0, 5) || '17:30', asks, new Map(set.map(r => [`${r.employee_id}|${r.duty}`, r])), new Set(chosen.map(r => `${r.scope}|${r.kind}`)))
   }
+  /** 'on': must be sent. 'off': not asked of this person. 'free': nobody chose yet, so it may be sent and is owed by nobody. */
+  duty(p: Pick<Member, 'uuid' | 'to' | 'team_id'>, duty: Duty): 'on' | 'off' | 'free' {
+    const row = this.set.get(`${p.uuid}|${duty}`)
+    if (row) return row.is_on ? 'on' : 'off'
+    if (duty === 'role') return 'on'
+    if (duty === 'checkin' || this.chosen.has(`${scope_of(p)}|${duty}`)) return 'off'
+    return this.asks ? 'on' : 'free'
+  }
+  private asked_since = (p: Who, duty: Duty) => this.set.get(`${p.uuid}|${duty}`)?.since ?? ''
   /** Nobody expects this person at work: Sunday, holiday or a company day. */
   closed(p: Who, date: string): boolean {
     return weekday(date) === 0 || this.days.holidays.has(date) || companyEffect(this.days.company, date, weekday(date), p.status, p.uuid) !== null
@@ -76,22 +92,23 @@ export class Calendar {
   }
   private at = (date: string) => `${date}T${this.shift_end}:00+07:00`
   /** `day`: where the work of the period falls due. `owed`: false when the person works no day of it or was not there yet. */
-  due(p: Who, kind: ReportKind, start: string, always = false): { day: string; at: string; owed: boolean; away: boolean } {
+  due(p: Who, kind: ReportKind, start: string, duty: Duty = kind): { day: string; at: string; owed: boolean; away: boolean } {
     const worked = this.last_day(kind, start, d => this.off(p, d)), day = worked ?? this.last_day(kind, start, d => this.closed(p, d)) ?? period_end(kind, start)
-    return { day, at: this.at(day), owed: (always || this.asks) && !!p.boss_id && !!worked && worked >= p.since, away: !worked }
+    return { day, at: this.at(day), owed: this.duty(p, duty) === 'on' && !!p.boss_id && !!worked && worked >= p.since && worked >= this.asked_since(p, duty), away: !worked }
   }
   /** ADR-0175: the Leader may ask for this report, owed or not: the person works in the period. The running period may be
    *  asked for before reports begin to count; earlier ones may not. */
-  asked(p: Who & Pick<Member, 'joined'>, kind: ReportKind, start: string): boolean {
+  asked(p: Who & Pick<Member, 'joined'>, kind: ReportKind, start: string, duty: Duty = kind): boolean {
+    if (this.duty(p, duty) === 'off') return false
     const worked = this.last_day(kind, start, d => this.off(p, d))
     return !!p.boss_id && !!worked && worked >= (start >= period_start(kind, today()) ? p.joined : p.since)
   }
   /** The deadline of everyone who is at work to the end. */
   common_due = (kind: ReportKind, start: string) => this.at(this.last_day(kind, start, this.days.closed) ?? period_end(kind, start))
-  /** `always`: a report the setting does not switch off (Báo cáo Ads / Test). */
-  state(p: Who, kind: ReportKind, start: string, paper?: PaperDates, always = false): DeskState {
+  /** `duty`: what is owed, when it is not the day / week / month report itself. */
+  state(p: Who, kind: ReportKind, start: string, paper?: PaperDates, duty: Duty = kind): DeskState {
     if (paper?.first_sent_at) return new Date(paper.first_sent_at) > new Date(paper.due_at!) ? 'late' : 'sent'
-    const { at, owed, away } = this.due(p, kind, start, always)
+    const { at, owed, away } = this.due(p, kind, start, duty)
     return !owed ? away ? 'off' : 'none' : now() > new Date(at) ? 'missing' : 'due'
   }
   /** Earlier periods this person was expected in, newest first. Days the company is closed are left out, leave is kept. */
