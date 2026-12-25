@@ -6,6 +6,8 @@ import { LocalThumb, isPhoto } from './PostImages'
 import { type OpenWall, PostCard, PostSkeleton } from './FeedWorkspace'
 import { cx } from '../ui/tw'
 import { Avatar, Button, EmptyState, Notice, Skeleton, avatarTone, surface } from '../ui/kit'
+import { GiftEffect } from '../rewards/GiftEffect'
+import { GiftArt, giftOf, starGifts } from '../rewards/star-gifts'
 import './birthday.css'
 import './wall.css'
 
@@ -19,12 +21,13 @@ const day = (iso: string) => { const d = new Date(iso); return `${String(d.getDa
 const reactionsOf = (post: FeedPost) => Object.values(post.reaction_summary.counts).reduce((sum, value) => sum + value, 0)
 const round = 'grid size-9 shrink-0 cursor-pointer place-items-center rounded-full! text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink'
 
-export function WallWorkspace({ session, who, greet = '', onOpenWall, onBack, onMessage, onEditProfile, onGiveStars }: { session: Session; who: string; greet?: string; onOpenWall: OpenWall; onBack: () => void; onMessage: (code: string) => void; onEditProfile: () => void; onGiveStars?: () => void }) {
+export function WallWorkspace({ session, who, greet = '', start = '', onOpenWall, onBack, onMessage, onEditProfile, onGiveStars }: { session: Session; who: string; greet?: string; start?: Show; onOpenWall: OpenWall; onBack: () => void; onMessage: (code: string) => void; onEditProfile: () => void; onGiveStars?: () => void }) {
   const [wall, setWall] = useState<Wall | null>(null)
   const [posts, setPosts] = useState<FeedPost[]>([])
   const [next, setNext] = useState<number | null>(null)
-  const [show, setShow] = useState<Show>('')
+  const [show, setShow] = useState<Show>(start)
   const [flash, setFlash] = useState('')
+  const [replay, setReplay] = useState<{ amount: number; message: string } | null>(null)
   const [options, setOptions] = useState<FeedAudienceOptions>({ employees: [], teams: [] })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -89,7 +92,6 @@ export function WallWorkspace({ session, who, greet = '', onOpenWall, onBack, on
   const notes = posts.filter((post) => post.wall_owner && post.author !== p.uuid)
   const gifts = wall.star_gifts ?? [], year = now.getFullYear(), granted = (p.stars ?? 0) - gifts.reduce((sum, g) => sum + g.amount, 0)
   const months = Array.from({ length: 12 }, (_, m) => gifts.filter((g) => new Date(g.created_at).getMonth() === m).reduce((sum, g) => sum + g.amount, 0)), peak = Math.max(1, ...months)
-  const givers = Object.values(gifts.reduce<Record<string, { uuid: string; name: string; code: string; total: number }>>((all, g) => { (all[g.from_uuid] ??= { uuid: g.from_uuid, name: g.from_name, code: g.from_code, total: 0 }).total += g.amount; return all }, {})).sort((a, b) => b.total - a.total).slice(0, 3)
   const photos = posts.flatMap((post) => post.attachments.filter(isPhoto).map((file): { post: FeedPost; file: FeedAttachment } => ({ post, file })))
   const tabs = [['', 'Dòng thời gian', 'feed', null], ['notes', 'Lưu bút', 'note', wall.counts.notes], ...(p.stars === null ? [] : [['stars', 'Sao', 'star', p.stars] as const]), ['photos', 'Ảnh', 'zoom', next ? null : photos.length]] as const
   const stat = (count: number, label: string, to: Show) => <button type="button" onClick={() => setShow(to)} className="group cursor-pointer rounded-sm! text-left text-sm text-ink-3"><b className="font-bold text-ink tabular-nums">{count.toLocaleString('vi-VN')}</b> <span className="group-hover:underline">{label}</span></button>
@@ -186,13 +188,15 @@ export function WallWorkspace({ session, who, greet = '', onOpenWall, onBack, on
             <div className="grid grid-cols-[auto_minmax(0,1fr)] items-end gap-x-6 gap-y-4 border-b border-line px-5 py-5 max-[520px]:grid-cols-1 max-[520px]:px-4">
               <div><p className="flex items-baseline gap-2"><b className="text-[40px] leading-none font-bold tracking-[-0.03em] text-ink tabular-nums">{(p.stars ?? 0).toLocaleString('vi-VN')}</b><span className="text-[14px] text-ink-3">sao trong năm {year}</span></p>
                 {granted > 0 && <p className="mt-2 text-[13px] text-ink-3">Trong đó {granted.toLocaleString('vi-VN')} sao do quản lý cấp</p>}
-                {givers.length > 0 && <p className="mt-3 flex items-center gap-2 text-[13px] text-ink-3"><span className="flex -space-x-1">{givers.map((g) => <span key={g.uuid} className="rounded-full ring-2 ring-surface"><Avatar name={initials(g.name)} seed={g.code} size={26}/></span>)}</span>Tặng nhiều nhất: {givers[0].name.split(' ').at(-1)}{givers.length > 1 && ` và ${givers.length - 1} người nữa`}</p>}
                 {onGiveStars && !wall.is_me && p.working && <Button size="sm" icon="star" className="mt-3 rounded-full! px-3.5 font-semibold" onClick={onGiveStars}>Tặng sao cho {first}</Button>}</div>
               <div className="wl-bars" role="img" aria-label={`Sao đồng nghiệp tặng theo tháng trong năm ${year}`}>{months.map((value, m) => <span key={m} className={cx(m === now.getMonth() && 'is-now')} title={`Tháng ${m + 1}: ${value} sao`}><i style={{ height: `${Math.max(value ? 8 : 0, Math.round(value / peak * 100))}%` }}/><small>{m + 1}</small></span>)}</div>
             </div>
+            {gifts.length > 0 && <ul aria-label="Tủ quà" className="grid grid-cols-5 border-b border-line px-3 py-4">{[...starGifts].reverse().map((kind) => { const count = gifts.filter((g) => giftOf(g.amount) === kind).length
+              return <li key={kind.kind} className={cx('grid justify-items-center gap-1 text-center', !count && 'opacity-35 grayscale')}><GiftArt kind={kind.kind} size={50}/><span className="text-xs text-ink-2">{kind.name}</span><b className="text-[15px] leading-none font-bold text-ink tabular-nums">{count}</b></li> })}</ul>}
+            {replay && <GiftEffect amount={replay.amount} title={giftOf(replay.amount).name} note={replay.message} onDone={() => setReplay(null)}/>}
             <ul>{gifts.map((g) => <li key={g.uuid} className="flex gap-3 border-b border-line px-5 py-3.5 last:border-b-0 max-[520px]:px-4">
-              <button type="button" className="shrink-0 cursor-pointer self-start rounded-full!" aria-label={`Mở trang của ${g.from_name}`} onClick={() => onOpenWall(g.from_uuid)}><Avatar name={initials(g.from_name)} seed={g.from_code} size={40}/></button>
-              <div className="min-w-0 flex-1"><p className="text-[14.5px] leading-snug text-ink"><button type="button" className="cursor-pointer rounded-sm! font-semibold hover:underline" onClick={() => onOpenWall(g.from_uuid)}>{g.from_name}</button> <span className="text-ink-3">tặng · {day(g.created_at)}</span></p>
+              <button type="button" className="gift-pick shrink-0 cursor-pointer self-start rounded-xl!" aria-label={`Xem lại ${giftOf(g.amount).name}`} onClick={() => setReplay(g)}><GiftArt kind={giftOf(g.amount).kind} size={44}/></button>
+              <div className="min-w-0 flex-1"><p className="text-[14.5px] leading-snug text-ink"><b className="font-semibold">{giftOf(g.amount).name}</b> <span className="text-[13px] text-ink-3">· {day(g.created_at)}</span></p>
                 {g.message && <p className="mt-0.5 text-[15px] leading-relaxed whitespace-pre-line text-ink">{g.message}</p>}</div>
               <span className="wl-star inline-flex h-7 shrink-0 items-center gap-1 self-start rounded-full px-2.5 text-[13px] font-bold tabular-nums"><AppIcon name="star" size={14}/>+{g.amount}</span>
             </li>)}</ul>
