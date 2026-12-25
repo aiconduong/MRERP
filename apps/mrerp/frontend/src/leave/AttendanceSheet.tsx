@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { request } from '../api'
 import { cx } from '../ui/tw'
+import { Combobox } from '../ui/combobox'
 import { Button, Notice, SearchField, Select, Skeleton, control, toast } from '../ui/kit'
 
 import { MARKS, autoTotals, markLabel, sheetTotals, type SheetDay, type SheetRow, type TotalKey, type Totals } from './sheetTotals'
@@ -59,9 +60,21 @@ export function AttendanceSheet({ data, canEdit, onEdit, onEditTotal, title, ful
         </div>
         {lead}
         {data.scope === 'all' && <>
-          {data.teams.length > 1 && <Select aria-label="Team" value={team} onChange={e => setTeam(e.target.value)} className="w-40">
-            <option value="">Tất cả Team</option>{data.teams.map(t => <option key={t}>{t}</option>)}
-          </Select>}
+          {data.teams.length > 1 && <Combobox
+            aria-label="Team"
+            placeholder="Tất cả Team"
+            display={team ? (team === 'all' ? 'Tất cả Team' : team) : ''}
+            wrapperClassName="w-40"
+            value={team || 'all'}
+            groups={[{
+              label: 'Team',
+              options: [
+                { value: 'all', label: 'Tất cả Team' },
+                ...data.teams.filter(t => t !== 'all').map(t => ({ value: t, label: t })),
+              ],
+            }]}
+            onValueChange={val => setTeam(val === 'all' || !val ? '' : val)}
+          />}
           <Select aria-label="Khối" value={block} onChange={e => setBlock(e.target.value)} className="w-36">
             <option value="">Tất cả khối</option>{data.blocks.map(b => <option key={b}>{b}</option>)}
           </Select>

@@ -38,6 +38,8 @@ describe('ERP beat (config/settings.py, winter-20261204)', () => {
       ['phase-3-retention-daily', 'recruitment_domain.anonymize_expired_candidates', minutes(1440)],
       ['documents-retention-daily', 'documents_domain.purge_expired_documents', minutes(1440)],
       ['approval-reminders', 'approval_domain.emit_reminders', minutes(5)],
+      ['approval-recurring', 'approval_domain.create_recurring', minutes(5)],
+      ['approval-weekly-report', 'approval_domain.weekly_report', minutes(5)],
       ['attendance-source-retention-daily', 'leave_domain.purge_expired_sources', minutes(1440)],
     ])
   })

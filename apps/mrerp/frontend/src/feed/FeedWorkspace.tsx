@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Combobox, type ComboGroup } from '../ui/combobox'
 import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -54,59 +55,79 @@ function audienceLabel(value: AudienceValue, options: FeedAudienceOptions) {
 /* class strings shared inside this screen */
 export const chip = 'relative inline-flex h-8 max-w-[280px] min-w-0 cursor-pointer items-center gap-1.5 rounded-full! border border-line-2 bg-surface px-3 text-[13px] font-medium whitespace-nowrap text-ink-2 shadow-xs transition-colors hover:border-ink-3 hover:text-ink aria-expanded:border-primary aria-expanded:text-ink max-[520px]:max-w-full'
 export const textArea = 'w-full resize-y rounded-xl! border border-line-2! bg-surface px-3.5 py-2.5 text-[14.5px] leading-relaxed text-ink shadow-xs outline-none! placeholder:text-ink-3 focus:border-primary! focus:shadow-ring'
-const pillInput = 'h-9 min-w-0 flex-1 rounded-full! border border-transparent! bg-surface-2 px-3.5 text-[13.5px] text-ink outline-none! ring-1 ring-line ring-inset placeholder:text-ink-3 focus:border-primary! focus:bg-surface focus:shadow-ring'
 const railHead = 'mb-2 flex items-center gap-2 text-[14px] font-semibold text-ink'
 
-// User 04/12/2026: the recipient picker is a grouped list like a dropdown — "Team tôi" (my Team and its people) and
-// "Toàn công ty" (everyone, other Teams; other people appear when searching). Server rules are unchanged.
 type Allowed = { company: boolean; employees: Set<string>; teams: Set<string> }
-function AudiencePicker({ options, value, onChange, allowed, meUuid }: { options: FeedAudienceOptions; value: AudienceValue; onChange: (value: AudienceValue) => void; allowed?: Allowed; meUuid?: string }) {
-  const [query, setQuery] = useState('')
-  const term = query.trim().toLocaleLowerCase('vi')
+function AudiencePicker({ options, value, onChange, allowed, meUuid, onOpenChange, wrapperClassName }: { options: FeedAudienceOptions; value: AudienceValue; onChange: (value: AudienceValue) => void; allowed?: Allowed; meUuid?: string; onOpenChange?: (open: boolean) => void; wrapperClassName?: string }) {
   const myTeam = options.employees.find((item) => item.uuid === meUuid)?.team_uuid ?? null
   const teamOk = (uuid: string) => !allowed || allowed.teams.has(uuid)
   const personOk = (uuid: string) => uuid !== meUuid && (!allowed || allowed.employees.has(uuid))
-  const match = (text: string) => !term || text.toLocaleLowerCase('vi').includes(term)
   const companyOk = !allowed || allowed.company
   const team = myTeam && teamOk(myTeam) ? options.teams.find((item) => item.uuid === myTeam) : undefined
-  const teammates = options.employees.filter((item) => myTeam && item.team_uuid === myTeam && personOk(item.uuid) && match(`${item.display_name} ${item.employee_code}`))
-  const otherTeams = options.teams.filter((item) => item.uuid !== myTeam && teamOk(item.uuid) && match(item.name))
-  // User 09/12/2026: anyone can be picked one by one, not only after typing a name — "Cá nhân" lists everyone else.
-  const others = options.employees.filter((item) => item.team_uuid !== myTeam && personOk(item.uuid) && match(`${item.display_name} ${item.employee_code} ${item.team_name ?? ''}`))
+  const teammates = options.employees.filter((item) => myTeam && item.team_uuid === myTeam && personOk(item.uuid))
+  const otherTeams = options.teams.filter((item) => item.uuid !== myTeam && teamOk(item.uuid))
+  const others = options.employees.filter((item) => item.team_uuid !== myTeam && personOk(item.uuid))
     .sort((a, b) => (a.team_name ?? '~').localeCompare(b.team_name ?? '~', 'vi') || a.display_name.localeCompare(b.display_name, 'vi'))
-  const toggle = (list: string[], uuid: string) => list.includes(uuid) ? list.filter((item) => item !== uuid) : [...list, uuid]
-  const pickTeam = (uuid: string) => onChange({ company: false, employees: value.employees, teams: toggle(value.teams, uuid) })
-  const pickPerson = (uuid: string) => onChange({ company: false, teams: value.teams, employees: toggle(value.employees, uuid) })
   const icon = (name: 'people' | 'building', on: boolean) => <span className={cx('grid size-[30px] shrink-0 place-items-center rounded-full', on ? 'bg-primary text-white' : 'bg-surface-2 text-ink-2 ring-1 ring-line ring-inset')}><AppIcon name={name} size={15}/></span>
-  const row = (key: string, selected: boolean, onPick: () => void, lead: ReactNode, label: string, hint?: string | null) =>
-    <button key={key} type="button" role="option" aria-selected={selected} onClick={onPick}
-      className={cx('flex min-h-[42px] w-full cursor-pointer items-center gap-2.5 rounded-lg! px-2 py-1.5 text-left text-[13.5px] text-ink transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none!', selected ? 'bg-primary-transparent font-semibold hover:bg-primary-transparent' : 'font-medium')}>
-      {lead}<span className="grid min-w-0"><span className="truncate">{label}</span>{hint && <small className="truncate text-[11.5px] font-normal text-ink-3">{hint}</small>}</span>{selected && <span className="ml-auto text-primary"><AppIcon name="check" size={16}/></span>}
-    </button>
-  const people = (item: FeedAudienceOptions['employees'][number], hint?: string | null) => row(item.uuid, value.employees.includes(item.uuid), () => pickPerson(item.uuid), <Avatar small name={item.display_name} seed={item.employee_code}/>, item.display_name, hint)
-  const empty = !team && !teammates.length && !otherTeams.length && !others.length && !(companyOk && match('Tất cả nhân viên toàn công ty'))
-  const head = 'mx-2 mt-2.5 mb-1 text-[11px] font-semibold tracking-[0.08em] text-ink-3 uppercase'
-  const tip = 'mx-2 mt-1.5 mb-1 text-xs text-ink-3'
-  return <div className="grid">
-    <label className="relative m-2 block">
-      <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3"><AppIcon name="search" size={15}/></span>
-      <input aria-label="Tìm người nhận" placeholder="Tìm Team hoặc người" value={query} onChange={(event) => setQuery(event.target.value)} className={cx(pillInput, 'w-full pl-9')}/>
-    </label>
-    <div className="max-h-[340px] overflow-auto overscroll-contain px-1.5 pb-1.5" role="listbox" aria-label="Người nhận" aria-multiselectable="true">
-      {(team || teammates.length > 0) && <div role="group" aria-label="Team tôi"><p className={head}>Team tôi</p>
-        {team && match(team.name) && row(team.uuid, value.teams.includes(team.uuid), () => pickTeam(team.uuid), icon('people', value.teams.includes(team.uuid)), `Cả Team ${team.name}`)}
-        {teammates.map((item) => people(item))}
-      </div>}
-      <div role="group" aria-label="Toàn công ty"><p className={head}>Toàn công ty</p>
-        {companyOk && match('Tất cả nhân viên toàn công ty') && row('company', value.company, () => onChange({ company: !value.company, employees: [], teams: [] }), icon('building', value.company), 'Tất cả nhân viên')}
-        {otherTeams.map((item) => row(item.uuid, value.teams.includes(item.uuid), () => pickTeam(item.uuid), icon('people', value.teams.includes(item.uuid)), `Team ${item.name}`))}
-      </div>
-      {others.length > 0 && <div role="group" aria-label="Cá nhân"><p className={head}>Cá nhân</p>
-        {others.map((item) => people(item, item.team_name ?? 'Chưa vào Team'))}
-      </div>}
-      {empty && <p className={tip}>Không tìm thấy “{query.trim()}”.</p>}
-    </div>
-  </div>
+  const groups: ComboGroup[] = []
+  if (team || teammates.length > 0) {
+    groups.push({
+      label: 'Team tôi',
+      options: [
+        ...(team ? [{ value: `team:${team.uuid}`, label: `Cả Team ${team.name}`, icon: icon('people', value.teams.includes(team.uuid)) }] : []),
+        ...teammates.map((item) => ({
+          value: `person:${item.uuid}`,
+          label: item.display_name,
+          keywords: `${item.employee_code} ${item.team_name ?? team?.name ?? ''}`,
+          icon: <Avatar small name={item.display_name} seed={item.employee_code}/>,
+        })),
+      ],
+    })
+  }
+  const companyOptions = [
+    ...(companyOk ? [{ value: 'company', label: 'Tất cả nhân viên', keywords: 'toàn công ty', icon: icon('building', value.company) }] : []),
+    ...otherTeams.map((item) => ({ value: `team:${item.uuid}`, label: `Team ${item.name}`, icon: icon('people', value.teams.includes(item.uuid)) })),
+  ]
+  if (companyOptions.length > 0) groups.push({ label: 'Toàn công ty', options: companyOptions })
+  if (others.length > 0) {
+    groups.push({
+      label: 'Cá nhân',
+      options: others.map((item) => ({
+        value: `person:${item.uuid}`,
+        label: item.display_name,
+        hint: item.team_name ?? 'Chưa vào Team',
+        keywords: item.employee_code,
+        icon: <Avatar small name={item.display_name} seed={item.employee_code}/>,
+      })),
+    })
+  }
+  const selected = [
+    ...(value.company ? ['company'] : []),
+    ...value.teams.map((id) => `team:${id}`),
+    ...value.employees.map((id) => `person:${id}`),
+  ]
+  return <Combobox
+    multiple
+    groups={groups}
+    value={selected}
+    display={audienceLabel(value, options)}
+    aria-label="Người nhận"
+    placeholder="Tìm Team hoặc người"
+    wrapperClassName={wrapperClassName}
+    onOpenChange={onOpenChange}
+    onValueChange={(next) => {
+      if (next.includes('company') && !value.company) {
+        onChange({ company: true, employees: [], teams: [] })
+        return
+      }
+      const rest = next.filter((item) => item !== 'company')
+      onChange({
+        company: false,
+        teams: rest.filter((item) => item.startsWith('team:')).map((item) => item.slice(5)),
+        employees: rest.filter((item) => item.startsWith('person:')).map((item) => item.slice(7)),
+      })
+    }}
+  />
 }
 
 const act = 'inline-flex h-8 cursor-pointer items-center gap-1 rounded-full! pr-2.5 pl-1 text-[13px] font-semibold text-ink-3 transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none! focus-visible:shadow-ring aria-expanded:text-ink'
@@ -291,7 +312,7 @@ export function PostCard({ post, options, me, meUuid, onRefresh, onReload = onRe
     {sharing && <div className="fd-share mt-1.5 mb-2.5 ml-[52px] grid animate-pop-in gap-2.5 rounded-xl border border-line bg-surface-2 p-3 max-[520px]:ml-0">
       <div className="flex items-center justify-between"><b className="text-[13px] font-semibold text-ink">Chia sẻ trong phạm vi bài gốc</b><Button size="xs" variant="ghost" onClick={() => setSharing(false)}>Đóng</Button></div>
       <textarea aria-label="Lời dẫn khi chia sẻ" value={shareText} onChange={(event) => setShareText(event.target.value)} placeholder="Thêm lời dẫn (không bắt buộc)" className={cx(textArea, 'min-h-[60px] text-[13.5px]')}/>
-      <div className="rounded-xl border border-line bg-surface"><AudiencePicker options={options} meUuid={meUuid} value={shareAudience} allowed={allowed} onChange={setShareAudience}/></div>
+      <AudiencePicker options={options} meUuid={meUuid} value={shareAudience} allowed={allowed} onChange={setShareAudience}/>
       <div className="flex justify-end"><Button variant="primary" size="sm" disabled={busy || (!shareAudience.company && !shareAudience.employees.length && !shareAudience.teams.length)} onClick={submitShare}>Chia sẻ</Button></div>
     </div>}
     {open && <div className="-mx-4 mt-1 grid gap-2 border-t border-line py-2.5 pr-4 pl-[68px] max-[520px]:-mx-3.5 max-[520px]:px-3.5">
@@ -389,7 +410,6 @@ export function FeedWorkspace({ session, onOpenWall }: { session: Session; onOpe
   const [ranking, setRanking] = useState<LeaderboardRow[] | null>(null)
   const [sales, setSales] = useState<TopSeller[] | 'loading' | null>(null)
   const [audience, setAudience] = useState<AudienceValue>({ company: true, employees: [], teams: [] })
-  const [picking, setPicking] = useState(false)
   const [writing, setWriting] = useState(false)
   const [content, setContent] = useState('')
   const [official, setOfficial] = useState(false)
@@ -417,7 +437,6 @@ export function FeedWorkspace({ session, onOpenWall }: { session: Session; onOpe
   const [publishing, setPublishing] = useState(false)
   const [error, setError] = useState('')
   const fileInput = useRef<HTMLInputElement>(null)
-  const pickerRef = useRef<HTMLDivElement>(null)
   const composerText = useRef<HTMLTextAreaElement>(null)
   const capabilities = session.capabilities ?? []
   const canPost = capabilities.includes('feed_domain.add_post')
@@ -465,20 +484,13 @@ export function FeedWorkspace({ session, onOpenWall }: { session: Session; onOpe
     loadTopSales(viewer).then(setSales).catch(() => setSales(null))
   }, [canSeeRanking, feedShown, viewer])
 
-  useEffect(() => {
-    if (!picking) return
-    const close = (event: MouseEvent) => { if (!pickerRef.current?.contains(event.target as Node)) setPicking(false) }
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setPicking(false) }
-    document.addEventListener('mousedown', close); document.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', onKey) }
-  }, [picking])
   function startWriting(text = '') {
     setWriting(true)
     if (text) setContent(text)
     window.setTimeout(() => { composerText.current?.focus(); composerText.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }, 0)
   }
   function resetComposer() {
-    setContent(''); setFiles([]); setOfficial(false); setWriting(false); setPicking(false); setPoll(null); setPicked([])
+    setContent(''); setFiles([]); setOfficial(false); setWriting(false); setPoll(null); setPicked([])
     setAudience({ company: true, employees: [], teams: [] })
     if (fileInput.current) fileInput.current.value = ''
   }
@@ -528,10 +540,14 @@ export function FeedWorkspace({ session, onOpenWall }: { session: Session; onOpe
           <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
             <label className={chip}><AppIcon name="paperclip" size={15}/>Ảnh / tệp<input ref={fileInput} type="file" multiple className="pointer-events-none absolute size-px opacity-0" accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.txt,.csv,.docx,.xlsx,.pptx,.zip" onChange={(event) => { setFiles(Array.from(event.target.files ?? []).slice(0, 5)); setWriting(true) }}/></label>
             <button type="button" className={chip} aria-pressed={!!poll} onClick={() => { setPoll((value) => value ? null : { options: ['', ''], multiple: false, days: 3 }); setWriting(true) }}><AppIcon name="chart" size={15}/>Bình chọn</button>
-            <div className="relative min-w-0 max-[520px]:static" ref={pickerRef}>
-              <button type="button" className={chip} aria-haspopup="listbox" aria-expanded={picking} onClick={() => { setPicking((value) => !value); setWriting(true) }}><AppIcon name={audience.company ? 'building' : 'people'} size={15}/><span className="truncate">{audienceLabel(audience, options)}</span><span className="text-ink-3"><AppIcon name="selector" size={14}/></span></button>
-              {picking && <div className="absolute top-[calc(100%+6px)] left-0 z-20 w-80 animate-pop-in rounded-xl border border-line bg-surface shadow-pop max-[520px]:right-3 max-[520px]:left-3 max-[520px]:w-auto"><AudiencePicker options={options} meUuid={session.employee_uuid} value={audience} onChange={(value) => { setAudience(value); if (!value.company) setOfficial(false) }}/></div>}
-            </div>
+            <AudiencePicker
+              options={options}
+              meUuid={session.employee_uuid}
+              value={audience}
+              wrapperClassName="w-[280px] max-[520px]:w-full"
+              onOpenChange={(open) => { if (open) setWriting(true) }}
+              onChange={(value) => { setAudience(value); if (!value.company) setOfficial(false) }}
+            />
             {canOfficial && audience.company && <label className="inline-flex cursor-pointer items-center gap-1.5 text-[13px] font-medium text-ink-2"><input type="checkbox" className="size-[15px] accent-primary" checked={official} onChange={(event) => setOfficial(event.target.checked)}/>Thông báo chính thức</label>}
             <span className="ml-auto inline-flex items-center gap-1.5 max-[520px]:w-full max-[520px]:justify-end">
               {writing && <Button variant="ghost" size="sm" onClick={resetComposer}>Hủy</Button>}

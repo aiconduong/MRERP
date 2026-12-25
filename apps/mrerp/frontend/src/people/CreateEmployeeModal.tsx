@@ -5,6 +5,7 @@ import { api, request } from '../api'
 import type { Employee, Team } from '../types'
 import { AppIcon } from '../components/AppIcon'
 import { alert, btn, cx, field } from '../ui/tw'
+import { Combobox } from '../ui/combobox'
 import { Select } from '../ui/kit'
 
 export function CreateEmployeeModal({ onClose, onCreated, teams = [] }: { onClose: () => void; onCreated: (employee: Employee) => Promise<void>; teams?: Team[] }) {
@@ -44,7 +45,22 @@ export function CreateEmployeeModal({ onClose, onCreated, teams = [] }: { onClos
       <p className="text-sm text-ink-2">Không tạo tài khoản. Mã đã dùng không cấp lại cho người khác.</p>
       <label className={L}>Mã nhân sự<input className={I} placeholder="VD: MRE020" value={archived.employee_code} onChange={(event) => setArchived({ ...archived, employee_code: event.target.value })} required /></label>
       <label className={L}>Họ tên<input className={I} value={archived.display_name} onChange={(event) => setArchived({ ...archived, display_name: event.target.value })} required /></label>
-      <label className={L}>Team<Select className={field.select} value={archived.team} onChange={(event) => setArchived({ ...archived, team: event.target.value })} required><option value="">Chọn Team</option>{teams.map((team) => <option key={team.uuid} value={team.uuid}>{team.name}</option>)}</Select></label>
+      <label className={L}>Team<Combobox
+        aria-label="Team"
+        placeholder="Chọn Team"
+        display={archived.team ? (teams.find((t) => t.uuid === archived.team)?.name ?? '') : ''}
+        required
+        className={cx(field.select, 'pr-8 pl-9')}
+        value={archived.team || 'none'}
+        groups={[{
+          label: 'Team',
+          options: [
+            { value: 'none', label: 'Chọn Team' },
+            ...teams.map((team) => ({ value: team.uuid, label: team.name, keywords: team.code })),
+          ],
+        }]}
+        onValueChange={(val) => setArchived({ ...archived, team: val === 'none' || !val ? '' : val })}
+      /></label>
       <label className={L}>Chức danh<input className={I} placeholder="VD: Ads Google" value={archived.job_title} onChange={(event) => setArchived({ ...archived, job_title: event.target.value })} /></label>
       <label className={L}>Ngày nghỉ<input className={I} type="date" value={archived.left_on} onChange={(event) => setArchived({ ...archived, left_on: event.target.value })} required /></label>
       <label className={L}>Trạng thái<input className={I} value="Nghỉ việc · không tài khoản" disabled /></label>

@@ -14,12 +14,13 @@ import { can_manage_funds } from '../rewards_domain/funds.js'
 import * as access from './access.js'
 import {
   ApprovalPosition, MAX_QUOTES, OfficialRequest, type OfficialRequest as Req, OfficialRequest_category, OfficialRequest_code,
-  OfficialRequest_current_key, OfficialRequest_get_group_display, OfficialRequest_get_kind_display, OfficialRequest_parent,
+  OfficialRequest_current_key, OfficialRequest_current_label, OfficialRequest_get_group_display, OfficialRequest_get_kind_display, OfficialRequest_parent,
   OfficialRequest_refusable_at, OfficialRequest_requester, OfficialRequest_requester_team, OfficialRequest_resource_type, OfficialRequest_returnable_at,
   OfficialRequest_status_text, OfficialRequest_step_label_at, OfficialRequest_step_labels, OfficialRequest_title,
-  is_new_flow, type PurchaseCategory, type RequestDecision as Decision, type RequestFile, RequestFile_is_image,
+  is_new_flow, type PurchaseCategory, REPEAT_PERIODS, type RepeatPeriod, type RequestDecision as Decision, type RequestFile, RequestFile_is_image,
   type RequestQuote, type ResourceType, SIGNERS, type Signer,
 } from './models.js'
+import { readable_for } from './views.js' // circular, used only inside detail()
 import { LIMIT_MINUTES, REMIND_EVERY_MINUTES, type When, add_working_minutes, iso_utc, working_minutes } from './worktime.js'
 
 type User = AuthUser
@@ -101,7 +102,7 @@ export async function summary(item: Req, file_count: number | null = null) {
     step_key: OfficialRequest_current_key(item),
     requester: person(requester), team_name: team ? team.name : null,
     status: item.status, status_label: OfficialRequest_status_text(item), current_step: item.current_step,
-    step_label: OfficialRequest_step_label_at(item, item.current_step), round: item.round, rejected_step: item.rejected_step,
+    step_label: OfficialRequest_current_label(item), round: item.round, rejected_step: item.rejected_step,
     sent_at: iso_utc(item.sent_at), closed_at: iso_utc(item.closed_at), version: item.version,
     file_count: count, already_paid: !!item.already_paid, signer: item.signer ?? null,
   }
@@ -122,7 +123,7 @@ export async function detail(item: Req, user: User) {
   const open_ = item.status === 'in_review'
   const actor_ids = open_ ? await access.step_actor_ids(item) : []
   const mine = open_ ? await access.decided_by(item, actor.uuid) : null
-  const blocked = !!(open_ && !actor_ids.includes(actor.uuid) && actor.uuid !== item.requester_id
+  const blocked = !!(open_ && !item.mismatch_pending && !actor_ids.includes(actor.uuid) && actor.uuid !== item.requester_id
     && (await access.role_holders(item, item.current_step)).includes(actor.uuid)
     && decisions.some(d => d.actor_id === actor.uuid && d.action === 'approve' && d.step !== item.current_step))
   let next_at: string | null = null
@@ -132,6 +133,7 @@ export async function detail(item: Req, user: User) {
   }
   const { _skip_reason, fund_choices, has_open_advance, short_fund } = await import('./services.js')
   const labels = OfficialRequest_step_labels(item)
+  if (item.mismatch_pending) labels[item.current_step] = OfficialRequest_current_label(item)
   // Later steps of an open request that will be skipped (e.g. a CEO's own request skips the CEO step), with the reason.
   const skips: (string | null)[] = []
   for (let step = 0; step < labels.length; step++) {
@@ -164,6 +166,9 @@ export async function detail(item: Req, user: User) {
     ? (await db.query<{ uuid: string; name: string; amount: string | number; role: string; keeper_id: string | null }>(
       'SELECT uuid, name, amount, role, keeper_id FROM rewards_domain_fund WHERE uuid = $1', [item.fund_id])).rows[0] ?? null
     : null
+  const beneficiaryTeam = item.beneficiary_team_id
+    ? (await db.query<{ name: string }>('SELECT name FROM people_domain_team WHERE uuid = $1', [item.beneficiary_team_id])).rows[0]
+    : undefined
   // The money left is told only to those who see the fund in the Quỹ tab, as in fund_choices.
   const seesFund = !!fundRow && (fundRow.keeper_id === actor.uuid || await can_manage_funds(actor))
   const sourceFundRow = item.kind === 'advance' && item.status === 'approved'
@@ -177,6 +182,15 @@ export async function detail(item: Req, user: User) {
   const advanceFor = item.advance_for_id
     ? (await db.query<Req>('SELECT * FROM approval_domain_officialrequest WHERE uuid = $1', [item.advance_for_id])).rows[0]
     : undefined
+  // Whether the reader may open the linked request: the same rule as opening it.
+  const linkedIds = [advance, advanceFor].flatMap(r => (r ? [r.uuid] : []))
+  const openable = new Set<string>()
+  if (linkedIds.length) {
+    const q = await readable_for(user)
+    const rows = (await db.query<{ uuid: string }>(
+      `SELECT r.uuid FROM approval_domain_officialrequest r WHERE (${q.where}) AND r.uuid = ANY($${q.params.length + 1}::uuid[])`, [...q.params, linkedIds])).rows
+    for (const row of rows) openable.add(row.uuid)
+  }
   // ADR-0203: HCNS chooses the fund of Khoản khác, Sếp duyệt the one a tạm ứng is taken from.
   const fundChoices = can && item.kind === 'buy_other' && current_key === 'hr_check' ? await fund_choices(actor, { root: false })
     : can && item.kind === 'advance' && current_key === 'boss' ? await fund_choices(actor, { except: item.fund_id })
@@ -187,7 +201,7 @@ export async function detail(item: Req, user: User) {
     actors: (await employees_in(actor_ids)).map(person),
     can_decide: can,
     can_resubmit: item.status === 'rejected' && item.requester_id === actor.uuid,
-    can_cancel: (item.status === 'in_review' || item.status === 'rejected') && item.requester_id === actor.uuid && !item.advance_for_id,
+    can_cancel: !item.mismatch_pending && (item.status === 'in_review' || item.status === 'rejected') && item.requester_id === actor.uuid && !item.advance_for_id,
     can_delete: !!user.is_superuser,
     can_return: !!(can && !item.advance_for_id && OfficialRequest_returnable_at(item, item.current_step)),
     can_refuse: !!(can && ((item.kind === 'purchase' && current_key === 'ceo') || (is_new_flow(item) && OfficialRequest_refusable_at(item, item.current_step)))),
@@ -209,11 +223,21 @@ export async function detail(item: Req, user: User) {
     max_quotes: MAX_QUOTES,
     voucher_no: item.voucher_no,
     paid_amount: item.paid_amount ?? null,
+    mismatch: item.mismatch_reason ? {
+      pending: item.mismatch_pending, reason: item.mismatch_reason, difference: Number(item.paid_amount) - Number(item.amount),
+      by: person(await employee_by_pk(item.mismatch_by_id)),
+    } : null,
+    mismatch_return_note: item.mismatch_return_note ?? null,
+    repeat: item.recurring_id
+      ? (await db.query<{ period: RepeatPeriod }>('SELECT period FROM approval_domain_recurring WHERE uuid = $1', [item.recurring_id])).rows[0]?.period ?? null : null,
+    recipient: person(await employee_by_pk(item.recipient_id)),
+    beneficiary_name: item.beneficiary_company ? 'Toàn công ty' : beneficiaryTeam?.name ?? null,
+    has_vat: item.has_vat ?? null,
     fund: fundRow ? { uuid: fundRow.uuid, name: fundRow.name, amount: seesFund ? Number(fundRow.amount) : null, root: fundRow.role === 'root' } : null,
     source_fund: sourceFundRow,
-    advance: advance ? { uuid: advance.uuid, code: OfficialRequest_code(advance), amount: advance.amount, status: advance.status } : null,
-    advance_for: advanceFor ? { uuid: advanceFor.uuid, code: OfficialRequest_code(advanceFor) } : null,
-    can_request_advance: can && current_key === 'hr_pay' && !(await has_open_advance(item)) && (await short_fund(item, false)) !== null,
+    advance: advance ? { uuid: advance.uuid, code: OfficialRequest_code(advance), amount: advance.amount, status: advance.status, can_open: openable.has(advance.uuid) } : null,
+    advance_for: advanceFor ? { uuid: advanceFor.uuid, code: OfficialRequest_code(advanceFor), can_open: openable.has(advanceFor.uuid) } : null,
+    can_request_advance: can && !item.mismatch_pending && current_key === 'hr_pay' && !(await has_open_advance(item)) && (await short_fund(item, false)) !== null,
     ...(fundChoices !== undefined ? { fund_choices: fundChoices } : {}),
     my_decision: mine ? await _decision(mine, item) : null,
     blocked_by_other_step: blocked,
@@ -315,11 +339,16 @@ export const RequestCreateSerializer = {
     put(out, 'fund_uuid', blankUuidField(data, 'fund_uuid', errors, { required: false, allowNull: true }))
     put(out, 'already_paid', boolField(data, 'already_paid', errors, { required: false }))
     put(out, 'signer', choiceField(data, 'signer', errors, SIGNERS, { required: false, allowNull: true, allowBlank: true }))
+    put(out, 'recipient', blankUuidField(data, 'recipient', errors, { required: false, allowNull: true }))
+    put(out, 'beneficiary', charField(data, 'beneficiary', errors, { required: false, allowNull: true, allowBlank: true, maxLength: 40 }))
+    put(out, 'repeat', choiceField(data, 'repeat', errors, REPEAT_PERIODS, { required: false, allowNull: true, allowBlank: true }))
+    put(out, 'has_vat', boolField(data, 'has_vat', errors, { required: false, allowNull: true }))
     raise(errors)
     return out as {
       kind: string; category?: string | null; parent?: string | null; group?: string | null; resource_type?: string; quantity?: number | null
       amount?: number | null; due_date?: string | null; level?: string | null; content?: string; stand_in?: string | null; handlers?: string
       fund_uuid?: string | null; already_paid?: boolean; signer?: Signer | null
+      recipient?: string | null; beneficiary?: string | null; has_vat?: boolean | null; repeat?: RepeatPeriod | '' | null
     }
   },
 }
@@ -333,10 +362,11 @@ export const DecideSerializer = {
     put(out, 'confirm_lock', boolField(data, 'confirm_lock', errors, { required: false, default: false }))
     put(out, 'note', charField(data, 'note', errors, { required: false, allowBlank: true, maxLength: 2000 }))
     put(out, 'paid_amount', intField(data, 'paid_amount', errors, { required: false, allowNull: true, min: 1, max: 10_000_000_000_000 }))
+    put(out, 'mismatch_reason', charField(data, 'mismatch_reason', errors, { required: false, allowNull: true, allowBlank: true, maxLength: 500 }))
     put(out, 'fund_uuid', blankUuidField(data, 'fund_uuid', errors, { required: false, allowNull: true }))
     put(out, 'expected_version', intField(data, 'expected_version', errors, { required: false }))
     raise(errors)
-    return out as { decision: string; quote?: string | null; voucher_no?: string; confirm_lock: boolean; note?: string; paid_amount?: number | null; fund_uuid?: string | null; expected_version?: number }
+    return out as { decision: string; quote?: string | null; voucher_no?: string; confirm_lock: boolean; note?: string; paid_amount?: number | null; mismatch_reason?: string | null; fund_uuid?: string | null; expected_version?: number }
   },
 }
 

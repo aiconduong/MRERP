@@ -2,25 +2,46 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
 import type { ApprovalCategory, ApprovalPerson, ApprovalPositions, ApprovalResourceType } from '../types'
-import { Button, Card, Notice, Select, Skeleton, control } from '../ui/kit'
+import { Combobox } from '../ui/combobox'
+import { Button, Card, Notice, Skeleton, control } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { errorText } from './format'
 import { pick } from './ui'
 
 type Draft = { treasurers: string[]; payment_accountant: string; chief_accountant: string; assistants: string[]; general_accountant: string; purchase_head: string; director: string; hr_buyer: string }
 
-const select = cx(control, 'cursor-pointer pr-8')
-
-/** People chips plus an "add" select; `max` caps the list (two treasurers). */
+/** People chips plus an "add" combobox; `max` caps the list (two treasurers). */
 export function MultiPick({ label, value, options, max, onChange }: { label: string; value: string[]; options: ApprovalPerson[]; max?: number; onChange: (next: string[]) => void }) {
   const full = max != null && value.length >= max
-  return <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-    {value.map(uuid => { const p = options.find(c => c.uuid === uuid); return <span key={uuid} className="inline-flex h-8 max-w-full items-center gap-1 rounded-full bg-primary-transparent pr-1 pl-3 text-[13px] font-medium text-primary">
-      <span className="truncate">{p ? `${p.name} · ${p.code}` : uuid}</span>
-      <button type="button" aria-label={`Bỏ ${p?.name ?? ''}`} className="grid size-6 cursor-pointer place-items-center rounded-full! hover:bg-primary/15" onClick={() => onChange(value.filter(v => v !== uuid))}><AppIcon name="close" size={12}/></button></span> })}
-    {!full && <Select aria-label={label} wrapperClassName="w-auto max-w-full" className={cx(control, 'h-8 cursor-pointer border-dashed! text-[13px]! text-ink-2')} value="" onChange={e => e.target.value && onChange([...value, e.target.value])}>
-      <option value="">+ {label}</option>{options.filter(c => !value.includes(c.uuid)).map(c => <option key={c.uuid} value={c.uuid}>{c.name} · {c.code}</option>)}</Select>}
-    {full && <small className="text-xs text-ink-3">Tối đa {max} người</small>}
+  return <div className="grid min-w-0 gap-1.5">
+    <Combobox
+      multiple
+      aria-label={label}
+      placeholder={full ? `Tối đa ${max} người` : `+ ${label}`}
+      display=""
+      disabled={full}
+      wrapperClassName="w-full"
+      className="h-8! border-dashed! text-[13px]!"
+      value={[]}
+      groups={[{
+        label: 'Nhân sự',
+        options: options.filter(c => !value.includes(c.uuid)).map(c => ({
+          value: c.uuid,
+          label: c.name,
+          hint: c.code,
+          keywords: c.code,
+        })),
+      }]}
+      onValueChange={picked => {
+        const id = picked[0]
+        if (id && (!max || value.length < max)) onChange([...value, id])
+      }}
+    />
+    {value.length > 0 && <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      {value.map(uuid => { const p = options.find(c => c.uuid === uuid); return <span key={uuid} className="inline-flex h-8 max-w-full items-center gap-1 rounded-full bg-primary-transparent pr-1 pl-3 text-[13px] font-medium text-primary">
+        <span className="truncate">{p ? `${p.name} · ${p.code}` : uuid}</span>
+        <button type="button" aria-label={`Bỏ ${p?.name ?? ''}`} className="grid size-6 cursor-pointer place-items-center rounded-full! hover:bg-primary/15" onClick={() => onChange(value.filter(v => v !== uuid))}><AppIcon name="close" size={12}/></button></span> })}
+    </div>}
   </div>
 }
 
@@ -64,10 +85,30 @@ export function RequestSettings({ canDelegate }: { canDelegate: boolean }) {
   }
   if (!positions) return error ? <Notice>{error}</Notice> : <div role="status" className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]"><span className="sr-only">Đang tải…</span><Skeleton className="h-[460px] rounded-card"/><Skeleton className="h-[260px] rounded-card"/></div>
 
-  const personSelect = (key: 'purchase_head' | 'director' | 'hr_buyer') => <Select wrapperClassName="w-full" className={select} value={draft[key]} onChange={e => setDraft({ ...draft, [key]: e.target.value })}>
-    <option value="">— Chưa gán —</option>{positions.candidates.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}</Select>
-  const accountantSelect = (key: 'payment_accountant' | 'chief_accountant' | 'general_accountant') => <Select wrapperClassName="w-full" className={select} value={draft[key]} onChange={e => setDraft({ ...draft, [key]: e.target.value })}>
-    <option value="">— Chưa gán —</option>{positions.accountant_candidates.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}</Select>
+  const personSelect = (key: 'purchase_head' | 'director' | 'hr_buyer', label: string) => <Combobox
+    aria-label={label}
+    wrapperClassName="w-full"
+    value={draft[key] || 'none'}
+    display={draft[key] ? undefined : ''}
+    placeholder="— Chưa gán —"
+    groups={[
+      { label: 'Lựa chọn', options: [{ value: 'none', label: '— Chưa gán —' }] },
+      { label: 'Nhân sự', options: positions.candidates.map(p => ({ value: p.uuid, label: p.name, hint: p.code, keywords: p.code })) },
+    ]}
+    onValueChange={v => setDraft({ ...draft, [key]: v === 'none' ? '' : v })}
+  />
+  const accountantSelect = (key: 'payment_accountant' | 'chief_accountant' | 'general_accountant', label: string) => <Combobox
+    aria-label={label}
+    wrapperClassName="w-full"
+    value={draft[key] || 'none'}
+    display={draft[key] ? undefined : ''}
+    placeholder="— Chưa gán —"
+    groups={[
+      { label: 'Lựa chọn', options: [{ value: 'none', label: '— Chưa gán —' }] },
+      { label: 'Kế toán', options: positions.accountant_candidates.map(p => ({ value: p.uuid, label: p.name, hint: p.code, keywords: p.code })) },
+    ]}
+    onValueChange={v => setDraft({ ...draft, [key]: v === 'none' ? '' : v })}
+  />
   const named = new Map<string, string>([...positions.treasurers.map(p => [p.uuid, 'Thủ quỹ'] as [string, string]), ...(positions.payment_accountant ? [[positions.payment_accountant.uuid, 'Kế toán thanh toán'] as [string, string]] : []), ...(positions.chief_accountant ? [[positions.chief_accountant.uuid, 'Kế toán trưởng'] as [string, string]] : []), ...positions.assistants.map(p => [p.uuid, 'Trợ lý'] as [string, string])])
   const ceoIds = new Set(positions.ceo.map(c => c.uuid))
   const delegateOptions = [...positions.candidates.filter(c => named.has(c.uuid)), ...positions.candidates.filter(c => !named.has(c.uuid) && !ceoIds.has(c.uuid))]
@@ -80,29 +121,30 @@ export function RequestSettings({ canDelegate }: { canDelegate: boolean }) {
         <Card title="Người duyệt" flush actions={<Button variant="primary" size="sm" icon="check" disabled={busy} onClick={save}>Lưu</Button>}>
           <Line label="Người tạo"><Fixed>Bất kỳ ai đăng nhập ERP, kể cả CEO và Admin</Fixed></Line>
           <Line label="Leader"><Fixed>Leader của Team người tạo</Fixed></Line>
-          <Line label="Trưởng bộ phận mua">{personSelect('purchase_head')}</Line>
-          <Line label="Kế toán thanh toán">{accountantSelect('payment_accountant')}</Line>
-          <Line label="Kế toán tổng hợp">{accountantSelect('general_accountant')}</Line>
-          <Line label="Kế toán trưởng">{accountantSelect('chief_accountant')}</Line>
+          <Line label="Trưởng bộ phận mua">{personSelect('purchase_head', 'Trưởng bộ phận mua')}</Line>
+          <Line label="Kế toán thanh toán">{accountantSelect('payment_accountant', 'Kế toán thanh toán')}</Line>
+          <Line label="Kế toán tổng hợp">{accountantSelect('general_accountant', 'Kế toán tổng hợp')}</Line>
+          <Line label="Kế toán trưởng">{accountantSelect('chief_accountant', 'Kế toán trưởng')}</Line>
           <Line label="Trợ lý"><MultiPick label="Thêm Trợ lý" value={draft.assistants} options={positions.candidates} onChange={v => setDraft({ ...draft, assistants: v })}/></Line>
           <Line label="CEO"><Fixed lock={false}>{positions.ceo.map(c => `${c.name} · ${c.code}`).join(', ') || 'Chưa có CEO'}</Fixed></Line>
-          <Line label="Sếp duyệt">{personSelect('director')}</Line>
-          <Line label="HCNS mua hàng">{personSelect('hr_buyer')}</Line>
+          <Line label="Sếp duyệt">{personSelect('director', 'Sếp duyệt')}</Line>
+          <Line label="HCNS mua hàng">{personSelect('hr_buyer', 'HCNS mua hàng')}</Line>
           <Line label="Thủ quỹ"><MultiPick label="Thêm Thủ quỹ" value={draft.treasurers} options={positions.candidates} max={2} onChange={v => setDraft({ ...draft, treasurers: v })}/></Line>
         </Card>
         <Card title="Nhóm hàng và người mua" description="Nhận Duyệt chủ trương và gửi báo giá." flush>
           {categories.map(c => <Line key={c.uuid} label={<strong className={cx('text-[13px] font-medium', c.is_active ? 'text-ink' : 'text-ink-3 line-through')}>{c.name}</strong>}>
             <span className="flex items-center gap-2">
-              <Select aria-label={`Người mua ${c.name}`} wrapperClassName="min-w-0 flex-1" className={select} value={c.buyer?.uuid ?? ''} disabled={busy}
-                onChange={e => act(async () => { const next = await api.updateApprovalCategory(c.uuid, { buyer_uuid: e.target.value || null }); setCategories(categories.map(x => x.uuid === c.uuid ? next : x)) }, `Đã đổi người mua ${c.name}.`)}>
-                <option value="">— Chưa có người mua —</option>{positions.candidates.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}</Select>
+              <Combobox aria-label={`Người mua ${c.name}`} wrapperClassName="min-w-0 flex-1" value={c.buyer?.uuid ?? 'none'} display={c.buyer ? undefined : ''} placeholder="— Chưa có người mua —" disabled={busy}
+                groups={[{ label: 'Lựa chọn', options: [{ value: 'none', label: '— Chưa có người mua —' }] }, { label: 'Nhân sự', options: positions.candidates.map(p => ({ value: p.uuid, label: p.name, hint: p.code, keywords: p.code })) }]}
+                onValueChange={v => { const nextBuyer = v === 'none' ? null : v || null; void act(async () => { const next = await api.updateApprovalCategory(c.uuid, { buyer_uuid: nextBuyer }); setCategories(categories.map(x => x.uuid === c.uuid ? next : x)) }, `Đã đổi người mua ${c.name}.`) }}/>
               <Button size="md" disabled={busy}
                 onClick={() => act(async () => { const next = await api.updateApprovalCategory(c.uuid, { is_active: !c.is_active }); setCategories(categories.map(x => x.uuid === c.uuid ? next : x)) }, `${c.is_active ? 'Tắt' : 'Bật'} ${c.name}.`)}>{c.is_active ? 'Tắt' : 'Bật'}</Button>
             </span></Line>)}
           <form className="grid items-center gap-2 bg-surface-2/60 px-5 py-3 sm:grid-cols-[200px_minmax(0,1fr)]" onSubmit={e => { e.preventDefault(); if (!newCategory.trim()) return; void act(async () => { const created = await api.addApprovalCategory({ name: newCategory.trim(), buyer_uuid: newBuyer || null }); setCategories([...categories, created]); setNewCategory(''); setNewBuyer('') }, 'Đã thêm nhóm hàng.') }}>
             <input aria-label="Tên nhóm hàng mới" className={control} placeholder="Thêm nhóm, ví dụ Vật tư" value={newCategory} onChange={e => setNewCategory(e.target.value)} />
-            <span className="flex items-center gap-2"><Select aria-label="Người mua của nhóm mới" wrapperClassName="min-w-0 flex-1" className={select} value={newBuyer} onChange={e => setNewBuyer(e.target.value)}>
-              <option value="">— Người mua —</option>{positions.candidates.map(p => <option key={p.uuid} value={p.uuid}>{p.name} · {p.code}</option>)}</Select>
+            <span className="flex items-center gap-2"><Combobox aria-label="Người mua của nhóm mới" wrapperClassName="min-w-0 flex-1" value={newBuyer || 'none'} display={newBuyer ? undefined : ''} placeholder="— Người mua —"
+              groups={[{ label: 'Lựa chọn', options: [{ value: 'none', label: '— Người mua —' }] }, { label: 'Nhân sự', options: positions.candidates.map(p => ({ value: p.uuid, label: p.name, hint: p.code, keywords: p.code })) }]}
+              onValueChange={v => setNewBuyer(v === 'none' ? '' : v)}/>
               <Button type="submit" icon="plus" disabled={busy || !newCategory.trim()}>Thêm</Button></span></form>
         </Card>
         <Card title="Loại tài nguyên" flush>
@@ -119,8 +161,9 @@ export function RequestSettings({ canDelegate }: { canDelegate: boolean }) {
           ? <><p className="flex items-start gap-2 rounded-ctl border border-success/20 bg-success-transparent px-3 py-2.5 text-[13px] text-success"><span className="mt-0.5"><AppIcon name="check" size={16}/></span><span><strong className="font-semibold">{positions.delegation.delegate.name}</strong> duyệt thay CEO tới 23:59 hôm nay.</span></p>
             {canDelegate && <Button className="justify-self-start" disabled={busy} onClick={() => act(async () => { await api.revokeApprovalDelegation(); adopt({ ...positions, delegation: null }) }, 'Đã thu hồi uỷ quyền.')}>Thu hồi</Button>}</>
           : canDelegate ? <>
-            <label className="grid gap-1.5"><span className="text-[13px] font-medium text-ink">Người nhận</span><Select wrapperClassName="w-full" className={select} value={delegate} onChange={e => setDelegate(e.target.value)}><option value="">— Chọn người —</option>
-              {delegateOptions.map(c => <option key={c.uuid} value={c.uuid}>{c.name} · {named.get(c.uuid) ?? c.code}</option>)}</Select></label>
+            <label className="grid gap-1.5"><span className="text-[13px] font-medium text-ink">Người nhận</span><Combobox aria-label="Người nhận" wrapperClassName="w-full" value={delegate} placeholder="— Chọn người —"
+              groups={[{ label: 'Nhân sự', options: delegateOptions.map(c => ({ value: c.uuid, label: c.name, hint: named.get(c.uuid) ?? c.code, keywords: c.code })) }]}
+              onValueChange={setDelegate}/></label>
             <Button variant="primary" disabled={busy || !delegate} onClick={() => act(async () => { const r = await api.delegateApproval(delegate); adopt({ ...positions, delegation: r.delegation }) }, 'Đã uỷ quyền tới 23:59.')}>Uỷ quyền tới 23:59</Button></>
           : <p className="rounded-ctl bg-surface-2 px-3 py-2.5 text-[13px] text-ink-2">Hôm nay CEO chưa uỷ quyền. Chỉ CEO uỷ quyền được.</p>}
         <p className="text-xs leading-relaxed text-ink-3">Trợ lý duyệt thay bước CEO, trừ Đề nghị thanh toán. Uỷ quyền chỉ trong hôm nay.</p>

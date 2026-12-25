@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppIcon } from '../components/AppIcon'
+import { Combobox } from '../ui/combobox'
 import { toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { errorText, tb, uploadAll } from './api'
@@ -50,7 +51,6 @@ export function TaskDetail({ taskId, people, currentUserId, currentUserName, isA
   const [commenting, setCommenting] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [editMode, setEditMode] = useState(false)
-  const [assigneeSearch, setAssigneeSearch] = useState('')
   const [rejectNote, setRejectNote] = useState('')
   const [showReject, setShowReject] = useState(false)
   const [approving, setApproving] = useState(false)
@@ -161,7 +161,7 @@ export function TaskDetail({ taskId, people, currentUserId, currentUserName, isA
   }
   async function addAssignee(person: TbPerson) {
     if (!task) return
-    try { apply(await tb.addAssignee(task.id, person.id)); setAssigneeSearch('') } catch (reason) { toast(errorText(reason, 'Lỗi thêm thành viên'), 'danger') }
+    try { apply(await tb.addAssignee(task.id, person.id)) } catch (reason) { toast(errorText(reason, 'Lỗi thêm thành viên'), 'danger') }
   }
   async function removeAssignee(userId: string) {
     if (!task || !await confirm('Gỡ thành viên này?', { danger: true, confirmLabel: 'Gỡ' })) return
@@ -203,7 +203,7 @@ export function TaskDetail({ taskId, people, currentUserId, currentUserName, isA
   const schema = parseSchema(task.type_fields_schema)
   const custom = (task.custom_fields || {}) as Record<string, unknown>
   const shownFields = schema.filter((field) => { const v = custom[field.key]; return v !== undefined && v !== null && v !== '' && !(field.type === 'checkbox' && !v) })
-  const matches = people.filter((p) => assigneeSearch && (vnIncludes(p.full_name, assigneeSearch) || vnIncludes(p.username, assigneeSearch))).filter((p) => !task.assignees?.some((a) => a.user_id === p.id)).slice(0, 7)
+  const availableAssignees = people.filter((p) => !task.assignees?.some((a) => a.user_id === p.id))
   const iconBtn = 'grid size-8 cursor-pointer place-items-center rounded-lg text-ink-3 transition'
 
   return <>
@@ -281,19 +281,34 @@ export function TaskDetail({ taskId, people, currentUserId, currentUserName, isA
         </Section>}
 
         <Section title={`Người thực hiện (${task.assignees?.length || 0})`}>
-          <div className="mb-3 grid gap-2">{task.assignees?.map((a) => <div key={a.user_id} className="group flex items-center gap-2.5">
+          {canManage && <Combobox
+            multiple
+            aria-label="Thêm thành viên"
+            placeholder="+ Thêm thành viên..."
+            display=""
+            wrapperClassName="mb-3"
+            className={cx(INP, 'border-dashed! py-1.5 pr-8 pl-9')}
+            value={[]}
+            groups={[{
+              label: 'Nhân sự',
+              options: availableAssignees.map((p) => ({
+                value: p.id,
+                label: p.full_name,
+                hint: p.position || p.department_name || p.username || undefined,
+                keywords: [p.username, p.position, p.department_name].filter(Boolean).join(' '),
+                icon: <Avatar name={p.full_name} seed={p.id} size={24}/>,
+              })),
+            }]}
+            onValueChange={(ids) => {
+              const picked = availableAssignees.find((p) => p.id === ids[0])
+              if (picked) void addAssignee(picked)
+            }}
+          />}
+          <div className="grid gap-2">{task.assignees?.map((a) => <div key={a.user_id} className="group flex items-center gap-2.5">
             <Avatar name={a.full_name || a.username} seed={a.user_id} size={24}/>
             <div className="min-w-0 flex-1"><p className="text-sm font-medium text-ink">{a.full_name || a.username}</p>{a.position && <p className="text-xs text-ink-3">{a.position}</p>}</div>
             {canManage && a.user_id !== task.created_by && <button type="button" aria-label={`Gỡ ${a.full_name || a.username}`} onClick={() => removeAssignee(a.user_id)} className="cursor-pointer p-1 text-ink-3 opacity-0 transition group-hover:opacity-100 hover:text-danger focus-visible:opacity-100">✕</button>}
           </div>)}</div>
-          {canManage && <div className="relative">
-            <input aria-label="Thêm thành viên" placeholder="+ Thêm thành viên..." value={assigneeSearch} onChange={(e) => setAssigneeSearch(e.target.value)} className={cx(INP, 'border-dashed! py-1.5')}/>
-            {matches.length > 0 && <div className="absolute top-full right-0 left-0 z-20 mt-1 max-h-40 overflow-y-auto rounded-lg border border-line bg-surface shadow-pop">
-              {matches.map((p) => <button key={p.id} type="button" onClick={() => void addAssignee(p)} className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left hover:bg-surface-2">
-                <Avatar name={p.full_name} seed={p.id} size={24}/><span><span className="block text-sm font-medium text-ink">{p.full_name}</span><span className="block text-xs text-ink-3">{p.position || p.department_name}</span></span>
-              </button>)}
-            </div>}
-          </div>}
         </Section>
 
         <Section title={`Tài liệu đính kèm (${task.attachments?.length || 0})`} action={<button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-primary disabled:opacity-60">{uploading ? <span className="size-3 animate-spin rounded-full border-2 border-primary border-t-transparent"/> : '+'} Đính kèm</button>}>
