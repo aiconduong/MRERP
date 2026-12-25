@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { Combobox } from '../ui/combobox'
 import { Button, EmptyState, Notice, PageHeader, SearchField, Select, Skeleton, StatCard, surface, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { PayrollEditModal } from './PayrollEditModal'
@@ -349,11 +350,22 @@ export function PayrollWorkspace() {
               <option value="">Mọi thị trường</option>
               {markets.map((m) => <option key={m} value={m}>{m}</option>)}
             </Select>
-            <Select aria-label="Team" value={effectiveTeam} onChange={(e) => setTeam(e.target.value)}>
-              <option value="">Mọi Team</option>
-              {teams.map((t) => <option key={t} value={t}>{t}</option>)}
-              {hasNoTeam && <option value={NO_TEAM}>Chưa có Team</option>}
-            </Select>
+            <Combobox
+              aria-label="Team"
+              placeholder="Mọi Team"
+              display={effectiveTeam === NO_TEAM ? 'Chưa có Team' : effectiveTeam}
+              wrapperClassName="w-44 max-sm:w-full"
+              value={effectiveTeam || 'all'}
+              groups={[{
+                label: 'Team',
+                options: [
+                  { value: 'all', label: 'Mọi Team' },
+                  ...teams.map((t) => ({ value: t, label: t })),
+                  ...(hasNoTeam ? [{ value: NO_TEAM, label: 'Chưa có Team' }] : []),
+                ],
+              }]}
+              onValueChange={(val) => setTeam(val === 'all' || !val ? '' : val)}
+            />
             <SearchField
               aria-label="Tìm mã hoặc tên"
               placeholder="Tìm mã hoặc tên…"

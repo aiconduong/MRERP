@@ -1,8 +1,9 @@
 /* Tạo / sửa sự kiện, as work.mrecom EventModal.jsx. */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '../types'
 import { AppIcon } from '../components/AppIcon'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { Combobox } from '../ui/combobox'
 import { Button, control, toast } from '../ui/kit'
 import { Dropdown } from '../ui/select'
 import { cx } from '../ui/tw'
@@ -71,14 +72,11 @@ export function EventModal({ event, initial, types, session, onSaved, onDeleted,
   })
   const [attendees, setAttendees] = useState<Picked[]>(() => (event?.attendees ?? []).map(a => ({ id: a.user_id, full_name: a.full_name, avatar: a.avatar })))
   const [people, setPeople] = useState<CalendarPerson[]>(peopleCache || [])
-  const [q, setQ] = useState('')
   const [staged, setStaged] = useState<StagedAttachment[]>([])
   const [files, setFiles] = useState<File[]>([])
   const [existing, setExisting] = useState<EventAttachment[]>(event?.attachments ?? [])
   const [removedIds, setRemovedIds] = useState<string[]>([])
-  const [docQ, setDocQ] = useState('')
   const [allDocs, setAllDocs] = useState<{ uuid: string; title: string }[] | null>(null)
-  const [showDocs, setShowDocs] = useState(false)
   const [linkUrl, setLinkUrl] = useState('')
   const [showLink, setShowLink] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -97,32 +95,9 @@ export function EventModal({ event, initial, types, session, onSaved, onDeleted,
     if (peopleCache) return
     calendarApi.people().then(rows => { peopleCache = Array.isArray(rows) ? rows : []; setPeople(peopleCache) }).catch(() => {})
   }, [])
-  // Documents from Tài liệu: loaded once when the picker opens, filtered by title on the client.
-  useEffect(() => {
-    if (!showDocs || allDocs) return
-    calendarApi.documents().then(setAllDocs).catch(() => setAllDocs([]))
-  }, [showDocs, allDocs])
-  const docs = useMemo(() => {
-    const t = docQ.trim().toLowerCase()
-    return (allDocs ?? []).filter(d => !t || (d.title || '').toLowerCase().includes(t)).slice(0, 8)
-  }, [allDocs, docQ])
 
-
-  // Both pickers open their whole list on click; typing only narrows it.
-  const [peopleOpen, setPeopleOpen] = useState(false)
-  const peopleBox = useRef<HTMLDivElement>(null)
-  const peopleInput = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    if (!peopleOpen) return
-    const away = (e: PointerEvent) => { if (!peopleBox.current?.contains(e.target as Node)) setPeopleOpen(false) }
-    document.addEventListener('pointerdown', away)
-    return () => document.removeEventListener('pointerdown', away)
-  }, [peopleOpen])
-  const suggestions = useMemo(() => {
-    const t = q.trim().toLowerCase()
-    return people.filter(p => p.id !== me && p.id !== event?.created_by && !attendees.some(a => a.id === p.id) &&
-      (!t || `${p.full_name} ${p.position || ''} ${p.department_name || ''}`.toLowerCase().includes(t)))
-  }, [q, people, attendees, me, event?.created_by])
+  const attendeeCandidates = people.filter(p => p.id !== me && p.id !== event?.created_by)
+  const attendeeCandidateIds = new Set(attendeeCandidates.map(p => p.id))
 
   const addLink = () => {
     const u = linkUrl.trim()
@@ -181,7 +156,7 @@ export function EventModal({ event, initial, types, session, onSaved, onDeleted,
   const organiserName = isEdit ? event?.creator_name : session.display_name
   const organiserSeed = isEdit ? event?.created_by : me
 
-  return <Overlay onClose={onClose} busy={saving || confirmDelete} label={isEdit ? 'Sửa sự kiện' : 'Tạo sự kiện'} className="max-h-[94vh] max-w-lg">
+  return <Overlay top onClose={onClose} busy={saving || confirmDelete} label={isEdit ? 'Sửa sự kiện' : 'Tạo sự kiện'} className="max-h-[calc(100dvh-48px)] max-sm:max-h-[calc(100dvh-24px)] max-w-lg">
     <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-2.5">
       <h3 className="text-[16px] font-semibold text-ink">{isEdit ? 'Sửa sự kiện' : 'Tạo sự kiện'}</h3>
       <Button variant="ghost" size="sm" square icon="close" aria-label="Đóng" onClick={onClose}/>
@@ -250,22 +225,33 @@ export function EventModal({ event, initial, types, session, onSaved, onDeleted,
       {/* Attendees */}
       <Row icon="users">
         <div className="min-w-0 flex-1">
-          <div className="relative" ref={peopleBox} onKeyDown={e => { if (e.key === 'Escape' && peopleOpen) { e.stopPropagation(); setPeopleOpen(false) } }}>
-            <label className="relative block">
-              <input ref={peopleInput} className={cx(control, 'pr-9')} placeholder="Chọn người tham dự (bấm để xem danh sách, gõ để lọc)" aria-label="Thêm người tham dự" role="combobox" aria-expanded={peopleOpen}
-                value={q} onFocus={() => setPeopleOpen(true)} onClick={() => setPeopleOpen(true)} onChange={e => { setQ(e.target.value); setPeopleOpen(true) }}/>
-              <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-ink-3"><AppIcon name="selector" size={14}/></span>
-            </label>
-            {peopleOpen && <div role="listbox" aria-label="Người tham dự" className="absolute top-full right-0 left-0 z-20 mt-1 max-h-72 overflow-auto overscroll-contain rounded-xl border border-line bg-surface shadow-pop">
-              {suggestions.length === 0 && <p className="m-0 px-3 py-2.5 text-sm text-ink-3">{people.length ? 'Không còn ai phù hợp' : 'Đang tải danh sách…'}</p>}
-              {suggestions.map(p => <button key={p.id} type="button" role="option" aria-selected={false} onClick={() => { setAttendees(a => [...a, { id: p.id, full_name: p.full_name, avatar: p.avatar }]); setQ(''); peopleInput.current?.focus() }}
-                className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left hover:bg-surface-2">
-                <PersonAvatar name={p.full_name} seed={p.id} avatar={p.avatar} size={26}/>
-                <span className="min-w-0"><span className="block truncate text-sm text-ink">{p.full_name}</span>
-                  <span className="block truncate text-xs text-ink-3">{[p.position, p.department_name].filter(Boolean).join(' · ')}</span></span>
-              </button>)}
-            </div>}
-          </div>
+          <Combobox
+            multiple
+            aria-label="Thêm người tham dự"
+            placeholder="Chọn người tham dự"
+            display=""
+            emptyText={people.length ? 'Không còn ai phù hợp' : 'Đang tải danh sách…'}
+            value={attendees.map(a => a.id)}
+            groups={[{
+              label: 'Nhân sự',
+              options: attendeeCandidates.map(p => ({
+                value: p.id,
+                label: p.full_name,
+                hint: [p.position, p.department_name].filter(Boolean).join(' · ') || undefined,
+                keywords: [p.position, p.department_name].filter(Boolean).join(' '),
+                icon: <PersonAvatar name={p.full_name} seed={p.id} avatar={p.avatar} size={26}/>,
+              })),
+            }]}
+            onValueChange={(nextIds) => {
+              const keptExtra = attendees.filter(a => !attendeeCandidateIds.has(a.id))
+              const picked = nextIds
+                .filter(id => attendeeCandidateIds.has(id))
+                .map(id => attendees.find(a => a.id === id) ?? attendeeCandidates.find(p => p.id === id))
+                .filter((x): x is CalendarPerson | Picked => !!x)
+                .map(x => ({ id: x.id, full_name: x.full_name, avatar: x.avatar }))
+              setAttendees([...keptExtra, ...picked])
+            }}
+          />
           <div className="mt-2 flex flex-wrap gap-1.5">
             <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-line bg-surface-2 pr-2 pl-1 text-xs text-ink">
               <PersonAvatar name={organiserName} seed={organiserSeed} size={20}/> {organiser}
@@ -298,28 +284,43 @@ export function EventModal({ event, initial, types, session, onSaved, onDeleted,
       {/* Attachments */}
       <Row app="paperclip">
         <div className="grid min-w-0 flex-1 gap-2">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" icon="upload" onClick={() => fileRef.current?.click()}>Tải tệp lên</Button>
-            <Button size="sm" icon="documents" aria-expanded={showDocs} onClick={() => { setShowDocs(v => !v); setShowLink(false) }}>Từ Tài liệu</Button>
-            <Button size="sm" aria-expanded={showLink} onClick={() => { setShowLink(v => !v); setShowDocs(false) }}><CalIcon name="link" size={15}/>Thêm link</Button>
+            <Combobox
+              multiple
+              aria-label="Từ Tài liệu"
+              placeholder="Từ Tài liệu…"
+              display=""
+              wrapperClassName="w-[220px] max-[520px]:w-full"
+              className="h-8 text-[13px]"
+              value={[]}
+              emptyText={allDocs === null ? 'Đang tải…' : 'Không có tài liệu phù hợp'}
+              onOpenChange={(open) => {
+                if (open && allDocs === null) {
+                  calendarApi.documents().then(setAllDocs).catch(() => setAllDocs([]))
+                }
+              }}
+              groups={[{
+                label: 'Tài liệu',
+                options: (allDocs ?? [])
+                  .filter(d => !staged.some(s => s.kind === 'doc' && s.document_id === d.uuid) && !existing.some(x => x.document_id === d.uuid))
+                  .map(d => ({
+                    value: d.uuid,
+                    label: d.title || '(Không tiêu đề)',
+                    icon: <span className="text-primary"><CalIcon name="file" size={14}/></span>,
+                  })),
+              }]}
+              onValueChange={(ids) => {
+                const picked = allDocs?.find(d => d.uuid === ids[0])
+                if (picked) setStaged(s => [...s, { kind: 'doc', document_id: picked.uuid, title: picked.title }])
+              }}
+            />
+            <Button size="sm" aria-expanded={showLink} onClick={() => setShowLink(v => !v)}><CalIcon name="link" size={15}/>Thêm link</Button>
             <input ref={fileRef} type="file" multiple className="hidden" onChange={e => { pickFiles(e.target.files); e.target.value = '' }}/>
           </div>
-
-          {showDocs && <div className="grid gap-1.5 rounded-xl border border-line p-2">
-            <label className="relative block">
-              <input autoFocus className={cx(control, 'h-8 pr-8 text-[13px]')} placeholder="Tìm tài liệu theo tiêu đề…" aria-label="Tìm tài liệu" value={docQ} onChange={e => setDocQ(e.target.value)}/>
-              <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-ink-3"><AppIcon name="search" size={13}/></span>
-            </label>
-            <div className="max-h-40 overflow-y-auto">
-              {allDocs === null ? <p className="px-2 py-1.5 text-xs text-ink-3">Đang tải…</p>
-                : docs.length === 0 ? <p className="px-2 py-1.5 text-xs text-ink-3">Không có tài liệu phù hợp</p>
-                : docs.map(d => <button key={d.uuid} type="button" className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-[13px] text-ink hover:bg-surface-2"
-                  onClick={() => { if (!staged.some(s => s.kind === 'doc' && s.document_id === d.uuid) && !existing.some(x => x.document_id === d.uuid)) setStaged(s => [...s, { kind: 'doc', document_id: d.uuid, title: d.title }]); setShowDocs(false) }}>
-                  <span className="text-primary"><CalIcon name="file" size={14}/></span><span className="truncate">{d.title || '(Không tiêu đề)'}</span>
-                </button>)}
-            </div>
+          {(existing.some(a => a.kind === 'doc') || staged.some(a => a.kind === 'doc')) && (
             <p className="px-1 text-[11px] text-ink-3">Người tham dự cần có quyền xem tài liệu (chia sẻ ở trang Tài liệu).</p>
-          </div>}
+          )}
           {showLink && <div className="flex gap-2">
             <input autoFocus className={cx(control, 'h-8 text-[13px]')} placeholder="https://…" aria-label="Link đính kèm" value={linkUrl} onChange={e => setLinkUrl(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addLink() } }}/>
             <Button size="sm" variant="primary" onClick={addLink}>Thêm</Button>

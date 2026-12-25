@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../api'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { Modal, ModalHeader, useDebounced } from '../taskboard/shared'
+import { Modal, ModalHeader } from '../taskboard/shared'
 import type { Employee, MatrixData, PermissionGrant } from '../types'
-import { Badge, Button, EmptyState, Notice, SearchField, Segmented, Select, Skeleton, control, surface, td, th, toast } from '../ui/kit'
+import { Combobox } from '../ui/combobox'
+import { Badge, Button, EmptyState, Notice, SearchField, Segmented, Skeleton, control, surface, td, th, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 
 const STATUS_BADGE: Record<PermissionGrant['status'], { label: string; tone: string }> = {
@@ -153,9 +154,7 @@ export function PermissionGrants({ canEdit, ownId }: { canEdit: boolean; ownId: 
 
 function CreateGrantModal({ ownId, onClose, onCreated }: { ownId: string; onClose: () => void; onCreated: () => void }) {
   const [matrix, setMatrix] = useState<MatrixData | null>(null)
-  const [empQuery, setEmpQuery] = useState('')
-  const debouncedEmp = useDebounced(empQuery, 250)
-  const [empResults, setEmpResults] = useState<Employee[]>([])
+  const [employees, setEmployees] = useState<Employee[]>([])
   const [selectedEmp, setSelectedEmp] = useState<Employee | null>(null)
   const [code, setCode] = useState('')
   const [expiresOn, setExpiresOn] = useState('')
@@ -165,15 +164,10 @@ function CreateGrantModal({ ownId, onClose, onCreated }: { ownId: string; onClos
 
   useEffect(() => {
     api.adminMatrix().then(setMatrix).catch((r) => setError(r instanceof Error ? r.message : 'Không tải được danh mục quyền.'))
-  }, [])
-
-  useEffect(() => {
-    const q = debouncedEmp.trim()
-    if (selectedEmp || q.length < 1) { setEmpResults([]); return }
-    api.allEmployees(q)
-      .then((rows) => setEmpResults(rows.filter((e) => ['probation', 'official'].includes(e.employment_status ?? '') && e.uuid !== ownId).slice(0, 8)))
-      .catch(() => setEmpResults([]))
-  }, [debouncedEmp, selectedEmp, ownId])
+    api.allEmployees()
+      .then((rows) => setEmployees(rows.filter((e) => ['probation', 'official'].includes(e.employment_status ?? '') && e.uuid !== ownId)))
+      .catch(() => setEmployees([]))
+  }, [ownId])
 
   const selectedRow = useMemo(() => (matrix?.rows ?? []).find((r) => r.code === code) ?? null, [matrix, code])
 
@@ -200,49 +194,45 @@ function CreateGrantModal({ ownId, onClose, onCreated }: { ownId: string; onClos
       <form onSubmit={submit} className="grid min-h-0 gap-4 overflow-y-auto p-5">
         {error && <Notice tone="danger">{error}</Notice>}
 
-        <div className="grid gap-1.5 text-xs font-medium text-ink-2">
+        <label className="grid gap-1.5 text-xs font-medium text-ink-2">
           <span>Nhân sự</span>
-          {selectedEmp ? (
-            <div className="flex items-center justify-between gap-2 rounded-ctl border border-line-2 bg-surface-2 px-3 py-2 text-sm text-ink">
-              <span><strong>{selectedEmp.display_name}</strong> <small className="text-ink-3">({selectedEmp.employee_code}{selectedEmp.team_name ? ` · ${selectedEmp.team_name}` : ''})</small></span>
-              <Button size="xs" variant="secondary" disabled={submitting} onClick={() => { setSelectedEmp(null); setEmpQuery('') }}>Đổi</Button>
-            </div>
-          ) : (
-            <div className="grid gap-1.5">
-              <SearchField placeholder="Tìm tên hoặc mã nhân sự…" value={empQuery} onChange={(e) => setEmpQuery(e.target.value)} disabled={submitting} autoFocus/>
-              {empResults.length > 0 && (
-                <ul className="max-h-44 overflow-auto rounded-ctl border border-line bg-surface p-1 shadow-xs">
-                  {empResults.map((e) => (
-                    <li key={e.uuid}>
-                      <button
-                        type="button"
-                        onClick={() => { setSelectedEmp(e); setEmpResults([]) }}
-                        className="flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs hover:bg-surface-2"
-                      >
-                        <strong className="font-medium text-ink">{e.display_name}</strong>
-                        <span className="text-ink-3">{e.employee_code}{e.team_name ? ` · ${e.team_name}` : ''}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-        </div>
+          <Combobox
+            aria-label="Nhân sự"
+            placeholder="Tìm tên hoặc mã nhân sự…"
+            display={selectedEmp?.display_name ?? ''}
+            disabled={submitting}
+            value={selectedEmp?.uuid ?? ''}
+            groups={[{
+              label: 'Nhân sự',
+              options: employees.map((e) => ({
+                value: e.uuid,
+                label: e.display_name,
+                hint: [e.employee_code, e.team_name].filter(Boolean).join(' · ') || undefined,
+                keywords: `${e.employee_code} ${e.team_name ?? ''}`,
+              })),
+            }]}
+            onValueChange={(id) => setSelectedEmp(employees.find((e) => e.uuid === id) ?? null)}
+          />
+        </label>
 
         <label className="grid gap-1.5 text-xs font-medium text-ink-2">
           <span>Quyền</span>
-          <Select value={code} onChange={(e) => setCode(e.target.value)} disabled={submitting || !matrix}>
-            <option value="">Chọn quyền…</option>
-            {(matrix?.modules ?? []).map((mod) => {
-              const items = (matrix?.rows ?? []).filter((r) => r.module === mod)
-              return items.length ? (
-                <optgroup key={mod} label={mod}>
-                  {items.map((r) => <option key={r.code} value={r.code}>{r.sensitive ? '⚠ ' : ''}{r.label}</option>)}
-                </optgroup>
-              ) : null
-            })}
-          </Select>
+          <Combobox
+            aria-label="Quyền"
+            placeholder="Chọn quyền…"
+            display={selectedRow ? `${selectedRow.sensitive ? '⚠ ' : ''}${selectedRow.label}` : ''}
+            disabled={submitting || !matrix}
+            value={code}
+            groups={(matrix?.modules ?? []).map((mod) => ({
+              label: mod,
+              options: (matrix?.rows ?? []).filter((r) => r.module === mod).map((r) => ({
+                value: r.code,
+                label: `${r.sensitive ? '⚠ ' : ''}${r.label}`,
+                keywords: r.code,
+              })),
+            })).filter((g) => g.options.length > 0)}
+            onValueChange={setCode}
+          />
           {selectedRow && <small className="text-xs font-normal text-ink-3">{selectedRow.hint}</small>}
           {selectedRow?.sensitive && <Notice tone="warning">Quyền nhạy cảm: kiểm tra kỹ trước khi cấp.{selectedRow.also ? ` Kèm theo: ${selectedRow.also}.` : ''}</Notice>}
         </label>

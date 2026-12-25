@@ -167,9 +167,9 @@ export function useEscapeLayer(onClose: () => void) {
   }, [])
 }
 
-export function Modal({ children, onClose, className, z = 'z-[80]' }: { children: ReactNode; onClose: () => void; className?: string; z?: string }) {
+export function Modal({ children, onClose, className, z = 'z-[80]', top = false }: { children: ReactNode; onClose: () => void; className?: string; z?: string; top?: boolean }) {
   useEscapeLayer(onClose)
-  return <div className={cx('tw fixed inset-0 flex items-center justify-center bg-black/50 p-4', z)} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+  return <div className={cx('tw fixed inset-0 flex justify-center bg-black/50 p-4', top ? 'items-start pt-8 max-sm:pt-2' : 'items-center', z)} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
     <div role="dialog" aria-modal="true" className={cx('flex max-h-[90vh] w-full animate-pop-in flex-col rounded-xl bg-surface shadow-pop', className)}>{children}</div>
   </div>
 }

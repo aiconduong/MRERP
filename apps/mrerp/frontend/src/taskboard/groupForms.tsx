@@ -1,9 +1,10 @@
 // Nhóm tác vụ dialogs (work.mrecom TaskGroups.jsx): create/edit group, members, types with custom fields.
 import { useState, type FormEvent } from 'react'
+import { Combobox } from '../ui/combobox'
 import { Button, Select, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { errorText, tb, type TypePayload } from './api'
-import { Avatar, EmojiIcon, INP, LABEL_SOFT, Modal, ModalHeader, PRESET_COLORS, PRESET_ICONS, fieldOptions, parseSchema, useConfirm, vnIncludes } from './shared'
+import { Avatar, EmojiIcon, INP, LABEL_SOFT, Modal, ModalHeader, PRESET_COLORS, PRESET_ICONS, fieldOptions, parseSchema, useConfirm } from './shared'
 import type { TbField, TbGroup, TbMember, TbPerson, TbType } from './types'
 
 function ColorPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -73,11 +74,10 @@ export function MembersModal({ group, people, canManage, onClose, onUpdated }: {
   group: TbGroup; people: TbPerson[]; canManage: boolean; onClose: () => void; onUpdated: () => void
 }) {
   const [members, setMembers] = useState<TbMember[]>(group.members || [])
-  const [search, setSearch] = useState('')
   const [adding, setAdding] = useState(false)
   const [confirm, dialog] = useConfirm()
   const taken = new Set(members.map((m) => m.user_id))
-  const available = people.filter((p) => !taken.has(p.id) && (vnIncludes(p.full_name, search) || vnIncludes(p.username, search)))
+  const available = people.filter((p) => !taken.has(p.id))
   const run = async (work: () => Promise<unknown>, done: () => void) => {
     try { await work(); done(); onUpdated() } catch (reason) { toast(errorText(reason), 'danger') }
   }
@@ -97,9 +97,35 @@ export function MembersModal({ group, people, canManage, onClose, onUpdated }: {
     const role = m.role === 'owner' ? 'member' : 'owner'
     return run(() => tb.setMemberRole(group.id, m.user_id, role), () => setMembers((list) => list.map((x) => x.user_id === m.user_id ? { ...x, role } : x)))
   }
-  return <Modal onClose={onClose} className="max-w-lg">
+  return <Modal top onClose={onClose} className="max-w-lg">
     <ModalHeader title="Thành viên nhóm" subtitle={`${group.name} · ${members.length} thành viên`} onClose={onClose}/>
     <div className="grid min-h-0 gap-4 overflow-y-auto p-5">
+      {canManage && <div className="grid gap-1.5">
+        <p className={LABEL_SOFT}>Thêm thành viên</p>
+        <Combobox
+          multiple
+          aria-label="Thêm thành viên"
+          placeholder="Tìm kiếm nhân viên..."
+          display=""
+          className={cx(INP, 'pr-8 pl-9')}
+          value={[]}
+          groups={[{
+            label: 'Nhân sự',
+            options: available.map((p) => ({
+              value: p.id,
+              label: p.full_name,
+              hint: p.department_name || p.username || undefined,
+              keywords: [p.username, p.department_name].filter(Boolean).join(' '),
+              icon: <Avatar name={p.full_name} seed={p.id} size={26}/>,
+            })),
+          }]}
+          onValueChange={(ids) => {
+            if (adding) return
+            const picked = available.find((p) => p.id === ids[0])
+            if (picked) void add(picked)
+          }}
+        />
+      </div>}
       <div className="grid gap-1.5">
         <p className={LABEL_SOFT}>Thành viên hiện tại</p>
         {members.map((m) => <div key={m.user_id} className="flex items-center gap-2.5 rounded-lg border border-line px-3 py-2">
@@ -112,18 +138,6 @@ export function MembersModal({ group, people, canManage, onClose, onUpdated }: {
           </>}
         </div>)}
       </div>
-      {canManage && <div className="grid gap-1.5">
-        <p className={LABEL_SOFT}>Thêm thành viên</p>
-        <input className={INP} placeholder="Tìm kiếm nhân viên..." value={search} onChange={(e) => setSearch(e.target.value)}/>
-        <div className="grid max-h-56 gap-0.5 overflow-y-auto">
-          {available.slice(0, 20).map((p) => <button key={p.id} type="button" disabled={adding} onClick={() => add(p)} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-surface-2 disabled:opacity-50">
-            <Avatar name={p.full_name} seed={p.id} size={26}/>
-            <span className="min-w-0 flex-1"><span className="block truncate text-sm text-ink">{p.full_name}</span><span className="block truncate text-xs text-ink-3">{p.department_name || p.username}</span></span>
-            <span className="text-xs font-semibold text-primary">+ Thêm</span>
-          </button>)}
-          {available.length === 0 && <p className="py-3 text-center text-sm text-ink-3">Không có nhân viên nào để thêm</p>}
-        </div>
-      </div>}
     </div>
     {dialog}
   </Modal>

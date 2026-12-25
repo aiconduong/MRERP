@@ -11,7 +11,8 @@ import { OrgChart } from './OrgChart'
 import { byRank, initials, inTeam, marketsOf, matches, placesOf, teamMarkets, titleOf } from './presentation'
 import { AppIcon } from '../components/AppIcon'
 import { cx } from '../ui/tw'
-import { Avatar, AvatarStack, Badge, Button, EmptyState, Notice, PageHeader, SearchField, Segmented, Select, Skeleton, SortHeader, surface, td, th, toast, type Sort } from '../ui/kit'
+import { Combobox } from '../ui/combobox'
+import { Avatar, AvatarStack, Badge, Button, EmptyState, Notice, PageHeader, SearchField, Segmented, Skeleton, SortHeader, surface, td, th, toast, type Sort } from '../ui/kit'
 
 type View = 'directory' | 'chart'
 type Status = 'all' | 'official' | 'probation' | 'away' | 'fresh'
@@ -181,7 +182,21 @@ export function PeopleWorkspace({ session, onOpenWall }: { session: Session; /**
       {view === 'directory' && <div className="border-b border-line"><FilterTabs label="Lọc theo trạng thái" options={statusTabs} value={status} loading={loading} onPick={setStatus}/></div>}
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
         <SearchField ref={searchInput} wrapperClassName="w-72 max-sm:w-full" aria-label="Tìm nhân sự" placeholder="Tìm theo tên, mã hoặc vị trí" shortcut="/" value={search} onChange={(event) => setSearch(event.target.value)}/>
-        {teams.length > 1 && <Select aria-label="Lọc theo Team" value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)} className="w-44"><option value="">Tất cả Team</option>{teams.map((team) => <option key={team.uuid} value={team.uuid}>{team.name} ({inTeamCount(team.uuid)})</option>)}</Select>}
+        {teams.length > 1 && <Combobox
+          aria-label="Lọc theo Team"
+          placeholder="Tất cả Team"
+          display={teamFilter ? (() => { const t = teams.find((item) => item.uuid === teamFilter); return t ? `${t.name} (${inTeamCount(t.uuid)})` : '' })() : ''}
+          className="w-44"
+          value={teamFilter || 'all'}
+          groups={[{
+            label: 'Team',
+            options: [
+              { value: 'all', label: 'Tất cả Team' },
+              ...teams.map((team) => ({ value: team.uuid, label: `${team.name} (${inTeamCount(team.uuid)})`, keywords: team.code })),
+            ],
+          }]}
+          onValueChange={(val) => setTeamFilter(val === 'all' || !val ? '' : val)}
+        />}
         {view === 'directory' && <div className="min-w-0 max-sm:w-full"><FilterChips label="Lọc theo vị trí" options={jobChips} value={job} none="all" loading={loading} onPick={setJob}/></div>}
         {filtered && <Button variant="ghost" size="sm" icon="close" onClick={clearFilters}>Xóa lọc</Button>}
       </div>

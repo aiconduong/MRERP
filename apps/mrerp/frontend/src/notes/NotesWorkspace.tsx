@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { Session } from '../types'
+import { Combobox } from '../ui/combobox'
 import { Button, Select, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { errorText } from '../taskboard/api'
@@ -95,9 +96,7 @@ function ShareModal({ title, noteId, shares, people, readOnly = false, onAdd, on
   title: string; noteId?: string; shares: NoteShare[]; people: NotePerson[]; readOnly?: boolean
   onAdd: (p: NotePerson) => void; onRemove: (userId: string) => void; onPermission: (userId: string, p: Permission) => void; onClose: () => void
 }) {
-  const [search, setSearch] = useState('')
   const [copied, setCopied] = useState(false)
-  const suggestions = search && !readOnly ? people.filter((e) => vnIncludes(e.full_name, search) && !shares.some((s) => s.shared_with === e.user_id)).slice(0, 6) : []
   const link = noteId ? noteLink(noteId) : ''
   const copy = () => { void navigator.clipboard?.writeText(link); setCopied(true); window.setTimeout(() => setCopied(false), 2000) }
   return <Modal onClose={onClose} z="z-[90]" className="max-h-[80vh] max-w-md">
@@ -116,17 +115,32 @@ function ShareModal({ title, noteId, shares, people, readOnly = false, onAdd, on
       </div>}
       {!readOnly && <div>
         <label className={LABEL} htmlFor="note-share-search">Chia sẻ với nhân viên</label>
-        <div className="relative">
-          <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3">{P(ICON.search)}</span>
-          <input id="note-share-search" autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm theo tên..." className={cx(INP, 'pl-9!')}/>
-          {suggestions.length > 0 && <div className="absolute top-full right-0 left-0 z-10 mt-1 overflow-hidden rounded-xl border border-line bg-surface shadow-pop">
-            {suggestions.map((emp) => <button type="button" key={emp.user_id} onClick={() => { onAdd(emp); setSearch('') }} className="flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left transition hover:bg-primary-transparent">
-              <Initial name={emp.full_name}/>
-              <span className="min-w-0"><span className="block truncate text-sm font-medium text-ink">{emp.full_name}</span>{emp.position && <span className="block truncate text-xs text-ink-3">{emp.position}</span>}</span>
-              <span className="ml-auto shrink-0 text-primary">{P(ICON.plus)}</span>
-            </button>)}
-          </div>}
-        </div>
+        <Combobox
+          id="note-share-search"
+          multiple
+          aria-label="Chia sẻ với nhân viên"
+          placeholder="Tìm theo tên..."
+          display=""
+          emptyText="Không còn nhân viên nào"
+          className={cx(INP, 'pr-8 pl-9')}
+          value={[]}
+          groups={[{
+            label: 'Nhân viên',
+            options: people
+              .filter((e) => !shares.some((s) => s.shared_with === e.user_id))
+              .map((emp) => ({
+                value: emp.user_id,
+                label: emp.full_name,
+                hint: emp.position || undefined,
+                keywords: emp.username || undefined,
+                icon: <Initial name={emp.full_name}/>,
+              })),
+          }]}
+          onValueChange={(ids) => {
+            const picked = people.find((e) => e.user_id === ids[0])
+            if (picked) onAdd(picked)
+          }}
+        />
       </div>}
       {shares.length > 0 ? <div>
         <span className={LABEL}>{readOnly ? 'Ghi chú dùng chung với' : 'Đã chia sẻ'} · {shares.length} người</span>

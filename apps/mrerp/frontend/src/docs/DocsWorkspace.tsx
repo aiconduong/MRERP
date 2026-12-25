@@ -5,10 +5,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { EditorContent, Node, mergeAttributes, useEditor, type Editor } from '@tiptap/react'
 import type { Session } from '../types'
+import { Combobox } from '../ui/combobox'
 import { Button, Select, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { errorText } from '../taskboard/api'
-import { INP, LABEL, Modal, ModalHeader, Pagination, useConfirm, vnIncludes } from '../taskboard/shared'
+import { INP, LABEL, Modal, ModalHeader, Pagination, useConfirm } from '../taskboard/shared'
 import { EDITOR_STYLES, NoteToolbar, buildExtensions } from '../notes/editor'
 import { ICON, Initial, P, PersonList, PersonSearch, TeamShares, VisibilityPick } from './sharing'
 import { docsApi, type Doc, type DocCategory, type DocFolder, type DocPerson, type DocTeam, type DocType, type Permission, type Visibility } from './api'
@@ -274,10 +275,9 @@ function BulkShareModal({ count, people, teams, onSubmit, onClose }: { count: nu
   const [users, setUsers] = useState<Set<string>>(new Set())
   const [teamIds, setTeamIds] = useState<Set<string>>(new Set())
   const [permission, setPermission] = useState<Permission>('view')
-  const [q, setQ] = useState('')
   const toggle = (set: Set<string>, id: string) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); return n }
-  const shown = people.filter((p) => !q || vnIncludes(p.full_name, q) || vnIncludes(p.username, q)).slice(0, 60)
-  return <Modal onClose={onClose} z="z-[100]" className="max-h-[90vh] max-w-md">
+  const pickedUsers = people.filter((p) => users.has(p.id))
+  return <Modal top onClose={onClose} z="z-[100]" className="max-h-[90vh] max-w-md">
     <ModalHeader title={`Chia sẻ ${count} tài liệu`} subtitle="Thêm người / Team được xem hoặc sửa" onClose={onClose}/>
     <div className="flex-1 space-y-4 overflow-y-auto p-5">
       <div><span className={LABEL}>Quyền</span><div className="inline-flex rounded-lg border border-line p-0.5">{([['view', '👁️ Xem'], ['edit', '✏️ Sửa']] as const).map(([v, l]) =>
@@ -286,11 +286,28 @@ function BulkShareModal({ count, people, teams, onSubmit, onClose }: { count: nu
       <div><span className={LABEL}>Team</span><div className="flex flex-wrap gap-1.5">{teams.map((t) => <button type="button" key={t.id} onClick={() => setTeamIds((s) => toggle(s, t.id))}
         className={cx('cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition', teamIds.has(t.id) ? 'border-primary bg-primary-transparent text-primary' : 'border-line text-ink-2 hover:border-line-2')}>{t.name}</button>)}</div></div>
       <div><label className={LABEL} htmlFor="bulk-share-q">Nhân viên</label>
-        <input id="bulk-share-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên nhân viên..." className={INP}/>
-        <div className="mt-2 max-h-56 space-y-0.5 overflow-y-auto">{shown.map((p) => <label key={p.id} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-surface-2">
-          <input type="checkbox" checked={users.has(p.id)} onChange={() => setUsers((s) => toggle(s, p.id))} className="size-4 cursor-pointer accent-[var(--color-primary)]"/>
-          <span className="min-w-0 flex-1 truncate text-sm text-ink">{p.full_name}</span><span className="shrink-0 text-xs text-ink-3">{p.team_name}</span>
-        </label>)}</div></div>
+        <Combobox
+          id="bulk-share-q"
+          multiple
+          aria-label="Nhân viên"
+          placeholder="Tìm tên nhân viên..."
+          display=""
+          className={cx(INP, 'pr-8 pl-9')}
+          value={[...users]}
+          groups={[{
+            label: 'Nhân viên',
+            options: people.map((p) => ({
+              value: p.id,
+              label: p.full_name,
+              hint: p.team_name || undefined,
+              keywords: `${p.username} ${p.team_name ?? ''}`,
+            })),
+          }]}
+          onValueChange={(ids) => setUsers(new Set(ids))}
+        />
+        {pickedUsers.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{pickedUsers.map((p) => <button key={p.id} type="button" aria-label={`Bỏ ${p.full_name}`} onClick={() => setUsers((s) => toggle(s, p.id))}
+          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-primary bg-primary-transparent pr-1.5 pl-2.5 text-xs font-medium text-primary">{p.full_name}{P(ICON.close, 12)}</button>)}</div>}
+      </div>
     </div>
     <div className="flex gap-3 border-t border-line px-5 py-4"><Button className="flex-1" onClick={onClose}>Huỷ</Button>
       <Button className="flex-1" variant="primary" disabled={!users.size && !teamIds.size} onClick={() => onSubmit({ user_ids: [...users], team_ids: [...teamIds], permission })}>Chia sẻ</Button></div>

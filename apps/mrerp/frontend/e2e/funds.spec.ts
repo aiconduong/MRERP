@@ -60,12 +60,12 @@ test('Sếp duyệt: đủ nút, nhãn vai trò, chuyển tiền gửi đúng d�
   await page.getByRole('button', { name: 'Chuyển tiền' }).click()
   const dialog = page.getByRole('dialog', { name: 'Chuyển tiền' }), from = dialog.getByRole('combobox', { name: /Từ quỹ/ }), to = dialog.getByRole('combobox', { name: /Sang quỹ/ })
   await from.click()
-  await expect(page.getByRole('option')).toHaveText(['Chọn quỹ', 'Quỹ gốc · còn -1.200.000đ', 'Quỹ nguyên liệu · còn 350.000đ', 'Quỹ hành chính · còn 2.400.000đ', 'Quỹ trà sữa · còn 860.000đ'])  // not the paused one
+  await expect(page.getByRole('option')).toHaveText([/Quỹ gốc.*còn -1\.200\.000đ/, /Quỹ nguyên liệu.*còn 350\.000đ/, /Quỹ hành chính.*còn 2\.400\.000đ/, /Quỹ trà sữa.*còn 860\.000đ/])  // not the paused one
   const go = dialog.getByRole('button', { name: 'Chuyển', exact: true })
-  await page.getByRole('option', { name: 'Quỹ hành chính · còn 2.400.000đ', exact: true }).click()
+  await page.getByRole('option', { name: /Quỹ hành chính.*còn 2\.400\.000đ/ }).click()
   await to.click()
   await expect(page.getByRole('option', { name: /Quỹ hành chính/ })).toHaveCount(0)
-  await page.getByRole('option', { name: 'Quỹ nguyên liệu · còn 350.000đ', exact: true }).click()
+  await page.getByRole('option', { name: /Quỹ nguyên liệu.*còn 350\.000đ/ }).click()
   await dialog.getByLabel('Số tiền').fill('500000')
   await expect(go).toBeDisabled()
   await dialog.getByLabel('Ghi chú').fill('Phân bổ tuần này')

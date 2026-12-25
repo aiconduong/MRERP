@@ -5,7 +5,8 @@ import type { Employee, Team, TeamLeader } from '../types'
 import { AppIcon } from '../components/AppIcon'
 import { byRank, initials, matches, rankLabels } from './presentation'
 import { alert, badge, btn, card, cx, field } from '../ui/tw'
-import { Avatar, AvatarStack, EmptyState, Select } from '../ui/kit'
+import { Combobox } from '../ui/combobox'
+import { Avatar, AvatarStack, EmptyState } from '../ui/kit'
 
 // User 03/12/2026 (ADR-0129, phương án C): Sơ đồ tổ chức is a tree, CEO → Team → people, and replaces the "Team" tab.
 // Every person opens their profile (view/edit as the server allows); HR/CEO manage each Team from its node. The data is
@@ -137,7 +138,22 @@ export function TeamEditor({ team, memberCount, leaders, candidates, onLeadersCh
     <div className="grid gap-1.5">
       <span className="text-[13px] font-medium text-ink">Leader</span>
       <span className="flex flex-wrap gap-1.5">{leaders.length === 0 ? <em className="text-[13px] text-ink-3">Chưa có Leader</em> : leaders.map((link) => <span key={link.uuid} className="inline-flex items-center gap-1 rounded bg-primary-transparent py-0.5 pr-1 pl-2 text-xs font-medium text-primary">{link.leader_name || link.leader_code}<button className="grid size-4 cursor-pointer place-items-center rounded-full! hover:bg-primary/15" aria-label={`Gỡ ${link.leader_name || link.leader_code}`} disabled={busy !== ''} onClick={() => run(`remove-${link.leader}`, async () => { await api.removeLeader(team.uuid, link.leader); await onLeadersChanged() })}><AppIcon name="close" size={12}/></button></span>)}</span>
-      <span className="flex flex-wrap gap-2"><Select wrapperClassName="min-w-40 flex-1" className={cx(field.select, 'h-8 text-[13px]')} aria-label={`Chọn Leader cho ${team.name}`} value={leader} onChange={(event) => setLeader(event.target.value)}><option value="">Chọn nhân sự cấp Leader</option>{candidates.map((item) => <option key={item.uuid} value={item.uuid}>{item.display_name || item.employee_code}</option>)}</Select><button className={btn.sm} disabled={busy !== '' || !leader} onClick={() => run('add', async () => { await api.addLeader(team.uuid, leader); setLeader(''); await onLeadersChanged() })}>Gán Leader</button></span>
+      <span className="flex flex-wrap gap-2"><Combobox
+        wrapperClassName="min-w-40 flex-1"
+        className={cx(field.select, 'h-8 pr-8 pl-9 text-[13px]')}
+        aria-label={`Chọn Leader cho ${team.name}`}
+        placeholder="Chọn nhân sự cấp Leader"
+        display={leader ? (() => { const item = candidates.find((c) => c.uuid === leader); return item ? (item.display_name || item.employee_code) : '' })() : ''}
+        value={leader || 'none'}
+        groups={[{
+          label: 'Nhân sự',
+          options: [
+            { value: 'none', label: 'Chọn nhân sự cấp Leader' },
+            ...candidates.map((item) => ({ value: item.uuid, label: item.display_name || item.employee_code, keywords: `${item.employee_code} ${item.team_name ?? ''}` })),
+          ],
+        }]}
+        onValueChange={(val) => setLeader(val === 'none' || !val ? '' : val)}
+      /><button className={btn.sm} disabled={busy !== '' || !leader} onClick={() => run('add', async () => { await api.addLeader(team.uuid, leader); setLeader(''); await onLeadersChanged() })}>Gán Leader</button></span>
     </div>
     <div className="flex items-center justify-between gap-2">
       <button className={cx(btn.link, 'text-danger!')} disabled={busy !== '' || !archivable} title={archivable ? undefined : 'Chuyển hết nhân sự và gỡ Leader trước'} onClick={() => { if (window.confirm(`Lưu trữ Team ${team.name}? Team sẽ không còn trong danh sách hoạt động.`)) void run('archive', async () => { await api.archiveTeam(team.uuid); onClose(); await onTeamChanged() }) }}><AppIcon name="archive" size={15}/>Lưu trữ Team</button>

@@ -118,3 +118,42 @@ Tài khoản bị khoá, hoặc nhân sự tạm nghỉ hay đã nghỉ, đều 
 - Chi tiết yêu cầu: `fund` là `{uuid, name, amount, root}` hoặc `null`. `amount` là số dư hiện tại, `null` khi người xem không được xem quỹ đó (không thuộc nhóm xem mọi quỹ và không giữ quỹ). `root` là `true` với quỹ gốc, quỹ duy nhất được âm. `source_fund` là `{uuid, name}` hoặc `null`.
 - `GET /api/v1/rewards/funds/options/` trả `{people, teams, can_edit}`. `can_edit` là `true` khi người gọi là Sếp duyệt, người duy nhất được thay đổi quỹ. Người chỉ giữ quỹ nhận `403`.
 - Nhãn bước `hr_pay` khi `already_paid`: `buy_device` là "HCNS trả lại tiền, up bill", loại khác là "Người giữ quỹ trả lại tiền, up bill".
+
+## Cập nhật ADR-0207 (25/12/2026)
+
+- Bảng `approval_domain_officialrequest` thêm `recipient_id`, `beneficiary_team_id`, `beneficiary_company`, `has_vat` ([erp-request-beneficiary.sql](../../apps/node-backend/schema/erp-request-beneficiary.sql)). Đơn cũ để trống.
+- `POST /api/v1/approvals/requests/`: 4 loại mua bắt buộc `recipient` (uuid nhân sự đang làm việc), `beneficiary` (uuid Team đang hoạt động hoặc `company`) và `has_vat` (`true` / `false`). Loại khác gửi lên thì 400. `null` và chuỗi rỗng là không gửi.
+- Chi tiết yêu cầu trả thêm `recipient` (`{uuid, code, name}` hoặc `null`), `beneficiary_name` (tên Team, `Toàn công ty` hoặc `null`) và `has_vat`. `form-options/` trả thêm `teams` (`{uuid, name}`), `me` (`{uuid, code, name}` của người đăng nhập) và `team_uuid` (Team của họ hoặc `null`).
+
+## Cập nhật ADR-0208 (25/12/2026)
+
+- Bảng `approval_domain_officialrequest` thêm `mismatch_pending`, `mismatch_reason`, `mismatch_by_id`, `mismatch_return_note`; `approval_domain_requestfile` thêm `bill_sha256` ([erp-request-mismatch.sql](../../apps/node-backend/schema/erp-request-mismatch.sql)).
+- `/decide/` ở `hr_pay` nhận thêm `mismatch_reason` (tối đa 500 ký tự): bắt buộc khi `paid_amount` khác `amount`, gửi khi hai số bằng nhau thì 400. Số lệch được nhận thì đơn vẫn `in_review` ở `hr_pay`, `version` tăng 1, chưa có quyết định và chưa ghi sổ quỹ. Người chi giữ vị trí Sếp duyệt thì hoàn tất luôn.
+- Khi `mismatch.pending`: `actors` là Sếp duyệt, `step_label` là "Chờ Sếp duyệt xử bill lệch". Sếp duyệt gửi `approve` (ghi sổ và hoàn tất) hoặc `reject` kèm `note` (trả lại người chi, đơn vẫn ở `hr_pay`); `refuse`, `paid_amount`, `mismatch_reason` hoặc tệp thì 400. Người chi gửi lại, huỷ đơn hoặc xin tạm ứng thì 409.
+- Chi tiết yêu cầu trả thêm `mismatch`: `{pending, reason, difference, by}` hoặc `null`; `difference` là `paid_amount - amount`. Vẫn còn sau khi đồng ý, là `null` sau khi trả lại.
+- Chi tiết yêu cầu trả thêm `mismatch_return_note`: nhận xét của Sếp duyệt ở lần trả lại gần nhất, là `null` sau khi người chi gửi lại, chi xong hoặc trả đơn về người tạo.
+- Số thiếu của quỹ tính đơn đang chờ xử bill lệch theo `paid_amount`.
+- Bill đã dùng ở yêu cầu khác chưa huỷ và chưa bị từ chối hẳn: `400 errors.files` "Ảnh bill này đã dùng ở yêu cầu <mã>." khi tạo đơn `already_paid`, trình lại đơn `already_paid` và ở `hr_pay`. Tệp trình lại của đơn `already_paid` có `is_bill = true`.
+
+## Cập nhật ADR-0209 (25/12/2026)
+
+- Duyệt thay ([ADR-0209](../decisions/0209-request-stand-in-approver.md)): khi mở, `actors` có thêm người duyệt thay và `can_decide` của họ là `true`; đơn vào `scope=todo` và `todo_count` của họ. Hết điều kiện thì `/decide/` trả 403.
+- Quyết định của người duyệt thay có `via = stand_in`. Không có cột hay file SQL mới.
+- Thông báo `<mã> cần bạn duyệt thay`, khoá `approval-standin:<uuid>:<round>:<step>`; khi chờ xử bill lệch thêm `:v<version>`, vì người chi có thể gửi lại số lệch nhiều lần trong cùng bước. Gửi ngay khi đơn tới bước nếu người duyệt đang nghỉ, còn lại do `approval_domain.emit_reminders` gửi.
+
+## Cập nhật ADR-0210 (25/12/2026)
+
+- Bảng `approval_domain_recurring` (`source_request_id` unique, `period`, `anchor_date`, `next_due`, `stopped_by_id`, `stopped_at`) và cột `recurring_id` ở `approval_domain_officialrequest`, unique `(recurring_id, due_date)` ([erp-request-recurring.sql](../../apps/node-backend/schema/erp-request-recurring.sql)). Yêu cầu gốc cũng có `recurring_id`.
+- `POST /api/v1/approvals/requests/` nhận thêm `repeat` (`month`, `year` hoặc rỗng), chỉ với `buy_material` và `buy_other` chưa chi; chỗ khác gửi lên thì `400 errors.repeat` "Loại này không lặp lại được.". Chi tiết yêu cầu trả thêm `repeat` (`month`, `year` hoặc `null`), kể cả khi khoản đã dừng.
+- `GET /api/v1/approvals/recurring/` trả `{results: [{uuid, title, period, amount, next_due, requester, can_stop}]}`, chỉ khoản đang chạy mà người gọi được xem. `amount` là số thực chi của kỳ gần nhất đã chi xong.
+- `POST /api/v1/approvals/recurring/<uuid>/stop/`: 204. 404 nếu không thấy khoản hoặc khoản đã dừng, 403 nếu thấy mà không được dừng, 409 nếu vừa có người dừng trước.
+- Worker `approval_domain.create_recurring` (5 phút một lần) tạo yêu cầu ở `hr_pay` trước hạn 5 ngày. Các bước trước có quyết định `skip`; `actor` là người tạo.
+
+## Cập nhật ADR-0211 (25/12/2026)
+
+- Ba đường dưới đây chỉ cho Sếp duyệt, CEO và Kế toán BackOffice, người khác `403`. `form-options` trả thêm `can_view_report`. Chỉ tính 4 loại mua `approved`; số đã chi là `COALESCE(paid_amount, amount)`, ngày chi là `closed_at` theo +07:00.
+- `GET /api/v1/approvals/report/totals/?month=YYYY-MM` (mặc định tháng này) trả `{month, count, total, by_requester, by_kind, by_beneficiary}`; mỗi nhóm là `[{key, label, count, total, prepaid, mismatched}]`, `total` giảm dần. `key` của Team thụ hưởng là uuid Team, `company` hoặc `none`.
+- `GET /api/v1/approvals/report/week/?week=YYYY-Www` (tuần ISO, mặc định tuần trước) trả `{week, from, to, total, results: [{uuid, date, code, kind_label, requester, team, fund, has_vat, amount}]}`.
+- `GET /api/v1/approvals/report/week.xlsx?week=YYYY-Www` trả cùng danh sách dạng Excel, thêm dòng tổng.
+- Tháng hoặc tuần không có thật: `400`.
+- Worker `approval_domain.weekly_report` (5 phút một lần) gửi thông báo khoá `approval-weekly:<năm>-<tuần>:<người nhận>`, `target_uuid` rỗng.

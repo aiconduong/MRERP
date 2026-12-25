@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { request } from '../api'
 import { AppIcon } from '../components/AppIcon'
+import { Combobox } from '../ui/combobox'
 import { Button, Notice, Select, toast } from '../ui/kit'
 import { cx, field } from '../ui/tw'
 import { RewardDialog } from './RewardDialog'
@@ -44,7 +45,20 @@ function MoveDialog({ title, action, ready, url, body, done, onClose, onDone, ch
 export function TransferDialog({ funds, onClose, onDone }: { funds: MoveFund[]; onClose: () => void; onDone: () => void }) {
   const [from, setFrom] = useState(''), [to, setTo] = useState(''), [amount, setAmount] = useState(''), [note, setNote] = useState('')
   const picker = (label: string, value: string, other: string, set: (uuid: string) => void) => <label className={field.label}><span>{label}<Must/></span>
-    <Select wrapperClassName="w-full" className={choice} required value={value} onChange={e => set(e.target.value)}><option value="">Chọn quỹ</option>{funds.filter(f => f.uuid !== other).map(f => <option key={f.uuid} value={f.uuid}>{f.name} · còn {vnd(f.amount)}</option>)}</Select></label>
+    <Combobox
+      required
+      aria-label={label}
+      placeholder="Chọn quỹ"
+      display={value ? (funds.find(f => f.uuid === value)?.name ?? '') : ''}
+      wrapperClassName="w-full"
+      className={cx(choice, 'pr-8 pl-9')}
+      value={value}
+      groups={[{
+        label: 'Quỹ',
+        options: funds.filter(f => f.uuid !== other).map(f => ({ value: f.uuid, label: f.name, hint: `còn ${vnd(f.amount)}` })),
+      }]}
+      onValueChange={set}
+    /></label>
   return <MoveDialog title="Chuyển tiền" action="Chuyển" ready={!!from && !!to && Number(amount) > 0 && !!note.trim()} url="/api/v1/rewards/funds/transfer/" done="Đã chuyển tiền"
     body={() => JSON.stringify({ from_uuid: from, to_uuid: to, amount: Number(amount), note: note.trim() })} onClose={onClose} onDone={onDone}>
     {picker('Từ quỹ', from, to, setFrom)}
