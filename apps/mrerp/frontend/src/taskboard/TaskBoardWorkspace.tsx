@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '../types'
 import { AppIcon } from '../components/AppIcon'
 import { Combobox } from '../ui/combobox'
+import { isText, oneOf, useKept } from '../ui/kept'
 import { Button, EmptyState, SearchField, Select, Spinner, toast } from '../ui/kit'
 import { cx } from '../ui/tw'
 import { errorText, tb, uploadAll } from './api'
@@ -64,20 +65,24 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
   const [groups, setGroups] = useState<TbGroup[]>([])
   const [people, setPeople] = useState<TbPerson[]>([])
   const [loading, setLoading] = useState(true)
-  const [layout, setLayout] = useState<Layout>(() => window.innerWidth >= 768 ? 'kanban' : 'list')
-  const [scope, setScope] = useState<Scope>('all')
-  const [groupId, setGroupId] = useState<string | null>(null)
+  // ADR-0213: F5 keeps the view and the filters (not the page number).
+  const [layout, setLayout] = useKept<Layout>(me, 'task.layout', () => window.innerWidth >= 768 ? 'kanban' : 'list', oneOf('kanban', 'list'))
+  const [scope, setScope] = useKept<Scope>(me, 'task.scope', () => 'all', oneOf('all', 'mine', 'given', 'review'))
+  const [groupId, setGroupId] = useKept<string | null>(me, 'task.group', () => null, isText)
   const [group, setGroup] = useState<TbGroup | null>(null)
-  const [typeFilter, setTypeFilter] = useState('')
-  const [status, setStatus] = useState('')
-  const [priority, setPriority] = useState('')
-  const [search, setSearch] = useState('')
-  const [due, setDue] = useState<Due>('')
-  const [worker, setWorker] = useState('')
-  const [creator, setCreator] = useState('')
-  const [sort, setSort] = useState('due')
+  const [typeFilter, setTypeFilter] = useKept(me, 'task.type', () => '', isText)
+  const [status, setStatus] = useKept(me, 'task.status', () => '', oneOf(...STATUSES.map((x) => x.key)))
+  const [priority, setPriority] = useKept(me, 'task.priority', () => '', oneOf(...PRIORITIES.map((x) => x.key)))
+  const [search, setSearch] = useKept(me, 'task.search', () => '', isText)
+  const [due, setDue] = useKept<Due>(me, 'task.due', () => '', oneOf(...DUES.map(([key]) => key)))
+  const [worker, setWorker] = useKept(me, 'task.worker', () => '', isText)
+  const [creator, setCreator] = useKept(me, 'task.creator', () => '', isText)
+  const [sort, setSort] = useKept(me, 'task.sort', () => 'due', oneOf('due', 'newest'))
   const [page, setPage] = useState(1)
-  const [perPage, setPerPage] = useState(20)
+  const [perPage, setPerPage] = useKept(me, 'task.perPage', () => 20, oneOf(10, 20, 50, 100))
+  const shownGroup = useRef(groupId)
+  // Values from before F5, until the data shows they still exist.
+  const restoredGroup = useRef(groupId), restored = useRef(true)
   const [creating, setCreating] = useState(false)
   const [newGroup, setNewGroup] = useState<'personal' | 'work' | null>(null)
   const [groupModal, setGroupModal] = useState<GroupModal>(null)
@@ -92,14 +97,20 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
   const loadGroup = useCallback(async (id: string) => {
     try {
       const [detail, list] = await Promise.all([tb.group(id), tb.groupTasks(id, {})])
-      setGroup(detail); setGroupTasks(list)
-    } catch (e) { fail(e, 'Không thể tải dữ liệu nhóm') }
+      setGroup(detail); setGroupTasks(list); restoredGroup.current = null
+    } catch (e) {
+      // The group kept from before F5 is gone or closed to this person: back to all tasks.
+      if (restoredGroup.current === id) { restoredGroup.current = null; if (shownGroup.current === id) setGroupId(null) } else fail(e, 'Không thể tải dữ liệu nhóm')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => { void loadTasks(); loadGroups(); tb.people().then(setPeople).catch(() => {}) }, [loadTasks, loadGroups])
   useEffect(() => {
-    setGroup(null); setGroupTasks([]); setTypeFilter('')
+    setGroup(null); setGroupTasks([])
+    if (shownGroup.current !== groupId) { shownGroup.current = groupId; setTypeFilter('') }
     if (groupId) void loadGroup(groupId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupId, loadGroup])
   // Notification link (?task=<uuid>) opens that task, also while the page is already open.
   useEffect(() => {
@@ -127,6 +138,14 @@ export function TaskBoardWorkspace({ session }: { session: Session }) {
   const paged = filtered.slice((page - 1) * perPage, page * perPage)
   const workers = [...new Map(source.flatMap((t) => (t.assignees ?? []).map((a) => [a.user_id, a.full_name] as const))).entries()]
   const creators = [...new Map(source.map((t) => [t.created_by, t.creator_name || t.creator_username || '—'])).entries()]
+  // Once after opening: a person or type kept from before F5 that no task has any more would leave an empty board.
+  useEffect(() => {
+    if (!restored.current || loading || (groupId && !group)) return
+    restored.current = false
+    if (worker && !workers.some(([id]) => id === worker)) setWorker('')
+    if (creator && !creators.some(([id]) => id === creator)) setCreator('')
+    if (typeFilter && !group?.types?.some((x) => x.id === typeFilter)) setTypeFilter('')
+  })
   const role = group?.my_role ?? null
   const canManage = admin || role === 'owner'
   const canApprove = admin || role === 'owner' || role === 'admin'

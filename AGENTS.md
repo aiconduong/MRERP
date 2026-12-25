@@ -292,3 +292,5 @@ Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-ng
 
 **Cập nhật được duyệt 25/12/2026:** [ADR-0211](docs/decisions/0211-spending-reports.md): Yêu cầu có Tổng chi theo tháng (theo người, loại, Team thụ hưởng) và Chi trong tuần có tải Excel, chỉ Sếp duyệt, CEO và Kế toán BackOffice xem; sáng thứ Hai app báo CEO và Kế toán có danh sách tuần trước.
 **Cập nhật được duyệt 25/12/2026:** [ADR-0212](docs/decisions/0212-searchable-combobox.md): ô chọn danh sách dài (người, Team) dùng `src/ui/combobox.tsx` trên `@base-ui/react`, gõ tại ô và tìm không dấu qua `src/ui/search.ts`; bổ sung ADR-0193 (danh sách ngắn vẫn dùng `Dropdown`).
+
+**Cập nhật được duyệt 25/12/2026:** [ADR-0213](docs/decisions/0213-keep-screen-after-reload.md): tải lại trang (F5) ở nguyên màn đang đứng, giữ tab và bộ lọc ở Quản lý Task và Báo cáo; mở mới vẫn vào "Màn hình khi mở app" (thay một phần ADR-0181).
