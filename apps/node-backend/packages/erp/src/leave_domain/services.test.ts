@@ -68,7 +68,7 @@ describe('leave services', () => {
     expect([row.scheduled_workdays, row.approved_leave_days, row.projected_workdays]).toEqual([27, 0.5, 26.5])
     const data = await t.run(() => LeaveRequestSerializer(reviewed, { user: staff }))
     expect(Object.keys(data)).toEqual(['uuid', 'requester_code', 'requester_name', 'team_name', 'start_date', 'end_date', 'start_period', 'end_period',
-      'reason', 'status', 'status_label', 'reviewer_name', 'approver_uuid', 'approver_name', 'hr_follower_uuid', 'hr_follower_name', 'kind', 'late_minutes', 'review_note', 'reviewed_at', 'version', 'can_review',
+      'reason', 'status', 'status_label', 'reviewer_name', 'approver_uuid', 'approver_name', 'hr_follower_uuid', 'hr_follower_uuids', 'hr_follower_name', 'kind', 'late_minutes', 'review_note', 'reviewed_at', 'version', 'can_review',
       'can_edit', 'can_cancel', 'cancelled_by_name', 'cancelled_at', 'cancel_note', 'created_at', 'updated_at'])
     expect(data).toMatchObject({ requester_code: 'STF01', team_name: 'Team 1', status_label: 'Đã duyệt', reviewer_name: 'LDR01', can_review: false, can_edit: false })
     expect(data.reviewed_at).toBe('2026-10-01T10:00:00+07:00')
