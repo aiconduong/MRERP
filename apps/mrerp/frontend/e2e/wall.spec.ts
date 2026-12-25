@@ -80,7 +80,7 @@ test('bấm tên mở trang cá nhân, Nhắn tin mở cuộc trò chuyện riê
   await expect(page.getByPlaceholder('Nhập tin nhắn')).toBeVisible()
   expect(server.opened).toEqual([['DEMO002']])
   // From the conversation, the name leads back to the wall.
-  await page.getByTitle('Xem trang cá nhân').click()
+  await page.locator('header').getByRole('button', { name: /^Ảnh đại diện của/ }).click()
   await expect(page.getByRole('heading', { name: 'Demo Hai', level: 1 })).toBeVisible()
 })
 
