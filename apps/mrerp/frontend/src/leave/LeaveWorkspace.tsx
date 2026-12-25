@@ -4,8 +4,10 @@
 // "Nghỉ & Công" laid out like the Phê duyệt page of work.mrecom.vn (approved 14/12/2026): one primary action opening a
 // dialog, status pills with counts, filters for reviewers, a table on desktop and cards on phones, approve in one click,
 // reject with a required reason. Same API as before; the server still decides who may review or edit.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, request } from '../api'
+import { clockApi } from '../clock/api'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import type { LeaveRequest, Session } from '../types'
 import { UnifiedAttendance } from './UnifiedAttendance'
 import { ActualAttendance } from './ActualAttendance'
@@ -251,9 +253,28 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
 
   // "Xin nghỉ" / "Xin đến muộn" pressed on Chấm công: open the form once the approvers are known
   const [newDone, setNewDone] = useState(0)
+  const [reminded, setReminded] = useState<Partial<Record<'leave' | 'late', boolean>>>({})
+  const [reminder, setReminder] = useState<{ kind: 'leave' | 'late'; count: number | null } | null>(null)
+  const reminderReq = useRef(0)
+  function triggerReminder(k: Kind) {
+    if (k !== 'leave' && k !== 'late') return
+    const id = ++reminderReq.current
+    setReminder({ kind: k, count: null })
+    clockApi.month(dayNow().slice(0, 7))
+      .then(data => {
+        if (id !== reminderReq.current) return
+        const count = k === 'leave' ? data.summary.leave + data.summary.leave_pending : data.summary.late
+        setReminder(cur => cur && cur.kind === k ? { kind: k, count } : cur)
+      })
+      .catch(() => { if (id === reminderReq.current) setReminder(null) })
+  }
   useEffect(() => { if (newAt && newAt !== newDone && approvers) { setNewDone(newAt); openNew(newKind) } }, [newAt, newDone, approvers]) // eslint-disable-line react-hooks/exhaustive-deps
-  function openNew(start: Kind = 'leave') { const day = dayNow(); setType(start); setArrive(String(KINDS[start].preset ?? '')); setEditing(null); setTimeError(''); setKind(KINDS[start].usual ?? ''); setNote(''); setForm({ ...empty, start_date: day, end_date: day }); setApprover(approvers?.default_approver_uuid ?? ''); setHr(approvers?.default_hr_follower_uuid ?? '') }
-  function openEdit(l: LeaveRequest) { setType(kindOf(l)); setArrive(String(l.late_minutes ?? '')); setEditing(l); setTimeError(''); { const [k, n] = splitReason(l.reason, KINDS[kindOf(l)].reasons); setKind(k); setNote(n) } setForm({ start_date: l.start_date, end_date: l.end_date, start_period: l.start_period, end_period: l.end_period, reason: l.reason }); setApprover((approvers?.approvers.some(a => a.uuid === l.approver_uuid) ? l.approver_uuid : approvers?.default_approver_uuid) ?? ''); setHr((approvers?.hr_followers?.some(a => a.uuid === l.hr_follower_uuid) ? l.hr_follower_uuid : approvers?.default_hr_follower_uuid) ?? '') }
+  function openNew(start: Kind = 'leave') {
+    const day = dayNow(); setType(start); setArrive(String(KINDS[start].preset ?? '')); setEditing(null); setTimeError(''); setKind(KINDS[start].usual ?? ''); setNote(''); setForm({ ...empty, start_date: day, end_date: day }); setApprover(approvers?.default_approver_uuid ?? ''); setHr(approvers?.default_hr_follower_uuid ?? '')
+    if (start === 'leave' || start === 'late') { setReminded({ [start]: true }); triggerReminder(start) }
+    else { reminderReq.current++; setReminded({}); setReminder(null) }
+  }
+  function openEdit(l: LeaveRequest) { reminderReq.current++; setReminder(null); setReminded({}); setType(kindOf(l)); setArrive(String(l.late_minutes ?? '')); setEditing(l); setTimeError(''); { const [k, n] = splitReason(l.reason, KINDS[kindOf(l)].reasons); setKind(k); setNote(n) } setForm({ start_date: l.start_date, end_date: l.end_date, start_period: l.start_period, end_period: l.end_period, reason: l.reason }); setApprover((approvers?.approvers.some(a => a.uuid === l.approver_uuid) ? l.approver_uuid : approvers?.default_approver_uuid) ?? ''); setHr((approvers?.hr_followers?.some(a => a.uuid === l.hr_follower_uuid) ? l.hr_follower_uuid : approvers?.default_hr_follower_uuid) ?? '') }
   async function send(event: React.FormEvent) {
     event.preventDefault()
     if (!form) return
@@ -424,11 +445,11 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
         </div> })()}
     </RewardDialog>}
 
-    {form && <RewardDialog size="sm" title={editing ? `Sửa đơn ${KINDS[type].title.toLowerCase()}` : KINDS[type].title} busy={busy} onClose={() => { setForm(null); setEditing(null) }}>
+    {form && <RewardDialog size="sm" title={editing ? `Sửa đơn ${KINDS[type].title.toLowerCase()}` : KINDS[type].title} busy={busy} onClose={() => { reminderReq.current++; setReminder(null); setForm(null); setEditing(null) }}>
       <form className="grid grid-cols-[minmax(0,1fr)] gap-4" onSubmit={send}>
         {!editing && <div className="[&>div]:flex [&>div]:w-full [&>div]:gap-1"><PressedTabs label="Loại đơn">
           {(Object.keys(KINDS) as Kind[]).filter(v => v !== 'remote' || openDays.length > 0).map(v => <button key={v} type="button" aria-pressed={type === v} disabled={busy}
-            onClick={() => { setType(v); setArrive(String(KINDS[v].preset ?? '')); setKind(KINDS[v].usual ?? ''); setNote(''); setTimeError(''); if (v === 'remote') setForm(f => f && { ...f, start_date: openDays[0].date, end_date: openDays[0].date, ...span(openDays[0].period) }); else if (type === 'remote') setForm(f => f && { ...f, start_date: dayNow(), end_date: dayNow(), ...span() }) }} className={cx('inline-flex h-full flex-1 cursor-pointer items-center justify-center rounded-md! px-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 max-sm:flex-auto max-sm:px-0.5! max-sm:text-xs', type === v ? KINDS[v].on : KINDS[v].idle)}>{KINDS[v].tab}</button>)}
+            onClick={() => { setType(v); setArrive(String(KINDS[v].preset ?? '')); setKind(KINDS[v].usual ?? ''); setNote(''); setTimeError(''); if (v === 'remote') setForm(f => f && { ...f, start_date: openDays[0].date, end_date: openDays[0].date, ...span(openDays[0].period) }); else if (type === 'remote') setForm(f => f && { ...f, start_date: dayNow(), end_date: dayNow(), ...span() }); if ((v === 'leave' || v === 'late') && !reminded[v]) { setReminded(r => ({ ...r, [v]: true })); triggerReminder(v) } }} className={cx('inline-flex h-full flex-1 cursor-pointer items-center justify-center rounded-md! px-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 max-sm:flex-auto max-sm:px-0.5! max-sm:text-xs', type === v ? KINDS[v].on : KINDS[v].idle)}>{KINDS[v].tab}</button>)}
         </PressedTabs></div>}
         <div className="grid grid-cols-2 gap-3">
           {type === 'remote' ? <><label className={fieldLabel}>Ngày<Select className={cx(input, 'cursor-pointer')} disabled={busy} value={form.start_date} onChange={e => { const v = e.target.value; setForm(f => f && { ...f, start_date: v, end_date: v, ...span(openDays.find(g => g.date === v)?.period) }) }}>
@@ -494,6 +515,22 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
         {approvers && !approvers.approvers.length && <p className="text-xs text-ink-3">Liên hệ HR để cấu hình người duyệt.</p>}
         <div className="sticky bottom-0 z-[1] -mx-6 -mb-6 flex justify-end gap-2 border-t border-line bg-surface px-6 py-4 max-sm:-mx-4 max-sm:-mb-4 max-sm:px-4 max-sm:py-3 max-sm:[&>button]:h-11 max-sm:[&>button:last-child]:flex-1"><Button disabled={busy} onClick={() => { setForm(null); setEditing(null) }}>Hủy</Button><Button type="submit" variant="primary" busy={busy} disabled={(type !== 'remote' && !approver) || (!!approvers?.hr_followers?.length && !hr)}>{editing ? 'Lưu' : type === 'remote' ? 'Xác nhận' : 'Gửi đơn'}</Button></div>
       </form>
+      {reminder && !editing && (() => {
+        const nText = reminder.count == null ? '…' : num(reminder.count)
+        const overLate = reminder.kind === 'late' && reminder.count != null && reminder.count > 2
+        return <ConfirmDialog
+          portal={false}
+          tone="primary"
+          icon="calendar"
+          title={KINDS[reminder.kind].title}
+          confirmLabel="Tiếp tục"
+          message={reminder.kind === 'leave'
+            ? <>{'Bạn đã xin nghỉ '}<strong className="font-semibold text-ink">{nText} ngày</strong>{' trong tháng này. Bạn vẫn muốn tiếp tục?'}</>
+            : <>{'Bạn đã đi muộn '}<strong className={cx('font-semibold', overLate ? 'text-danger' : 'text-ink')}>{nText} buổi</strong>{' trong tháng này. Theo quy định chỉ được đi muộn tối đa 2 lần 1 tháng, bạn vẫn muốn tiếp tục?'}</>}
+          onConfirm={() => { reminderReq.current++; setReminder(null) }}
+          onCancel={() => { reminderReq.current++; setReminder(null); setForm(null); setEditing(null) }}
+        />
+      })()}
     </RewardDialog>}
 
     {granting && grants && <RewardDialog size="sm" title="Cho làm remote" busy={busy} onClose={() => setGranting(false)}>
