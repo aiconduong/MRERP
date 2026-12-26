@@ -23,7 +23,7 @@
 | crm-worker | `tsx services/workers/src/main.ts crm-worker`, `WORKER_CONCURRENCY=1` như prod |
 | crm-beat | `... crm-beat` |
 | webcake-webhook-worker, webcake-history-worker, google-sync-worker, report-warmer | `... <tên container>` |
-| worker, beat (ERP) | `... erp-worker`, `... erp-beat` (prod đang tắt, vẫn tắt) |
+| worker, beat (ERP) | `... erp-worker`, `... erp-beat` (prod bật từ 26/12/2026; đổi image `backend` thì đổi cả `worker`, `beat`) |
 | facebook-reader, google-ads-reader | `tsx services/<reader>/src/server.ts`, user 65532, chỉ đọc, `/tmp` là tmpfs |
 
 Đã kiểm 07/12/2026: `docker compose config` với đúng bộ file compose và `deploy.env` của prod ghép được. Lệnh này chỉ in ra, không chạy gì.
