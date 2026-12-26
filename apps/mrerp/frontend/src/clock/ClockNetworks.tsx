@@ -30,14 +30,15 @@ function Row({ n, onRename, onRemove }: { n: ClockNetwork; onRename: (label: str
   const save = async () => { if (label.trim() !== n.label) await onRename(label.trim()); setEdit(false) }
   return (
     <li className={ROW}>
-      <span className="size-2 rounded-full bg-emerald-500" />
+      <span className={cx('size-2 rounded-full', n.hidden ? 'bg-amber-500' : 'bg-emerald-500')} title={n.hidden ? 'Mạng ẩn — chỉ Admin thấy' : undefined} />
       <div className="min-w-0 flex-1">
         {edit ? (
           <input autoFocus value={label} onChange={e => setLabel(e.target.value)} onBlur={save} aria-label="Tên mạng" placeholder="Tên mạng"
             onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { setLabel(n.label); setEdit(false) } }} className={cx(INP, 'py-1')} />
         ) : (
-          <button type="button" onClick={() => setEdit(true)} className="block max-w-full cursor-text truncate border-0 bg-transparent p-0 text-left text-sm font-medium text-ink">
-            {n.label || <span className="font-normal text-ink-3">Chưa đặt tên</span>}
+          <button type="button" onClick={() => setEdit(true)} className="flex max-w-full items-center gap-1.5 cursor-text border-0 bg-transparent p-0 text-left text-sm font-medium text-ink">
+            <span className="truncate">{n.label || <span className="font-normal text-ink-3">Chưa đặt tên</span>}</span>
+            {n.hidden && <span className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold text-amber-700 bg-amber-50">Ẩn</span>}
           </button>
         )}
         <div className="text-[13px] text-ink-2 tabular-nums">{show(n.entry)}</div>
@@ -55,14 +56,14 @@ function Row({ n, onRename, onRemove }: { n: ClockNetwork; onRename: (label: str
 
 export function ClockNetworks() {
   const [data, setData] = useState<NetworksData | null>(null)
-  const [label, setLabel] = useState(''), [entry, setEntry] = useState(''), [busy, setBusy] = useState(false)
+  const [label, setLabel] = useState(''), [entry, setEntry] = useState(''), [hidden, setHidden] = useState(false), [busy, setBusy] = useState(false)
   const [confirm, confirmUi] = useConfirm()
   const load = useCallback(() => clockApi.networks(7).then(setData).catch(e => toast(errorText(e, 'Không tải được'), 'danger')), [])
   useEffect(() => { load() }, [load])
 
-  const add = async (body: { entry?: string; current?: boolean; label?: string }) => {
+  const add = async (body: { entry?: string; current?: boolean; label?: string; hidden?: boolean }) => {
     setBusy(true)
-    try { const r = await clockApi.addNetwork(body); toast(`Đã thêm ${show(r.entry)}`); setLabel(''); setEntry(''); await load() }
+    try { const r = await clockApi.addNetwork(body); toast(`Đã thêm ${show(r.entry)}${r.hidden ? ' (ẩn)' : ''}`); setLabel(''); setEntry(''); setHidden(false); await load() }
     catch (e) { toast(errorText(e, 'Không thêm được'), 'danger') }
     setBusy(false)
   }
@@ -93,9 +94,12 @@ export function ClockNetworks() {
               {data.networks.map(n => <Row key={n.id} n={n} onRename={l => rename(n, l)} onRemove={() => remove(n)} />)}
             </ul>
           ) : <p className="m-0 px-3 py-4 text-sm text-ink-3">Chưa có mạng nào, chưa ai chấm công được.</p>}
-          <form className="flex flex-wrap gap-2 border-t border-line bg-surface-2/60 p-2.5" onSubmit={e => { e.preventDefault(); if (entry.trim()) add({ entry: entry.trim(), label: label.trim() }) }}>
+          <form className="flex flex-wrap items-center gap-2 border-t border-line bg-surface-2/60 p-2.5" onSubmit={e => { e.preventDefault(); if (entry.trim()) add({ entry: entry.trim(), label: label.trim(), hidden: data.can_hide && hidden }) }}>
             <input value={label} onChange={e => setLabel(e.target.value)} placeholder="Tên" aria-label="Tên mạng" className={cx(INP, 'min-w-0 flex-1 basis-40')} />
             <input value={entry} onChange={e => setEntry(e.target.value)} placeholder="IP (vd: 123.16.156.54)" aria-label="IP" inputMode="decimal" className={cx(INP, 'min-w-0 flex-1 basis-40 tabular-nums')} />
+            {data.can_hide && <label className="flex shrink-0 cursor-pointer select-none items-center gap-1.5 text-xs text-ink-2" title="Mạng vẫn cho chấm công nhưng chỉ Admin thấy ở đây">
+              <input type="checkbox" checked={hidden} onChange={e => setHidden(e.target.checked)} className="size-3.5 cursor-pointer accent-amber-500" />Ẩn
+            </label>}
             <Button type="submit" variant="primary" icon="plus" disabled={!entry.trim()} busy={busy}>Thêm</Button>
           </form>
         </div>
