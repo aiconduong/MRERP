@@ -3,6 +3,7 @@ import { request } from '../api'
 import { Avatar } from '../ui/kit'
 import { initials } from '../chat/looks'
 import { HonorEffect } from './HonorEffect'
+import { giftSound } from './giftSound'
 import { BIG, GiftPic, giftOf } from './star-gifts'
 import './gift-effect.css'
 
@@ -15,7 +16,7 @@ const STAY = 5200, LANES = 3
  * User 26/12/2026: gifts show on every screen like a TikTok live room. Each gift slides in as a lane at the bottom left; the same
  * giver and receiver again within the lane's time counts up a combo. A big gift also honours the person for everyone.
  */
-export function GiftStream({ items, perStar = 1000 }: { items: StreamItem[]; perStar?: number }) {
+export function GiftStream({ items }: { items: StreamItem[] }) {
   const [lanes, setLanes] = useState<Lane[]>([]), [honours, setHonours] = useState<StreamItem[]>([]), [left, setLeft] = useState(20)
   const seen = useRef(new Set<string>()), queue = useRef<StreamItem[]>([])
   useLayoutEffect(() => { // the lanes stand over the page, not over the menu
@@ -36,9 +37,10 @@ export function GiftStream({ items, perStar = 1000 }: { items: StreamItem[]; per
       let next = list.filter(l => !l.out || l.until + 450 > now).map(l => !l.out && l.until < now ? { ...l, out: true } : l)
       while (queue.current.length) {
         const x = queue.current[0], same = next.find(l => !l.out && l.kind === 'gift' && x.kind === 'gift' && l.from_name === x.from_name && l.to_code === x.to_code)
-        if (same) { queue.current.shift(); next = next.map(l => l === same ? { ...l, amount: l.amount + x.amount, combo: l.combo + 1, until: now + STAY } : l); continue }
+        if (same) { queue.current.shift(); giftSound.combo(same.combo + 1); next = next.map(l => l === same ? { ...l, amount: l.amount + x.amount, combo: l.combo + 1, until: now + STAY } : l); continue }
         if (next.filter(l => !l.out).length >= LANES) break
-        queue.current.shift(); next = [...next, { ...x, combo: 1, until: now + STAY }]
+        queue.current.shift(); if (!(x.kind === 'gift' && x.amount >= BIG)) giftSound.lane() // a big gift sounds with its honour scene
+        next = [...next, { ...x, combo: 1, until: now + STAY }]
       }
       return next.length || list.length ? next : list
     }), 350)
@@ -55,7 +57,7 @@ export function GiftStream({ items, perStar = 1000 }: { items: StreamItem[]; per
           {l.kind === 'gift' && <span className="gift-lane-pic"><GiftPic gift={gift} size={58}/>{l.combo > 1 && <i key={l.combo} className="gift-lane-combo">x{l.combo}</i>}</span>}
         </div> })}
     </div>}
-    {honour && <HonorEffect key={honour.uuid} crowd name={honour.to_name} code={honour.to_code} amount={honour.amount} perStar={perStar} from={honour.from_name} reason={honour.reason} note={honour.note} onDone={() => setHonours(list => list.slice(1))}/>}
+    {honour && <HonorEffect key={honour.uuid} crowd name={honour.to_name} code={honour.to_code} amount={honour.amount} from={honour.from_name} reason={honour.reason} note={honour.note} onDone={() => setHonours(list => list.slice(1))}/>}
   </>
 }
 

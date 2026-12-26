@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { giftSoundOn, setGiftSound } from '../rewards/giftSound'
 import { AppIcon } from './AppIcon'
 import type { Effect } from './effect'
 import { popover, SwitchTrack, switchInput } from '../settings/ui'
@@ -33,7 +34,8 @@ function Group({ name, children, className }: { name: string; children: ReactNod
 export function SettingsMenu({ effect, onEffectChange }: { theme?: unknown; onThemeChange?: unknown; effect?: Effect; onEffectChange?: (effect: Effect) => void }) {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
-  const look = useAppearance(), sound = useSoundOn()
+  const look = useAppearance(), notify = useSoundOn()
+  const [sound, setSound] = useState(giftSoundOn)
   useEffect(() => {
     function dismiss(event: MouseEvent) { if (!wrapperRef.current?.contains(event.target as Node)) setOpen(false) }
     function escape(event: KeyboardEvent) { if (event.key === 'Escape') setOpen(false) }
@@ -75,14 +77,15 @@ export function SettingsMenu({ effect, onEffectChange }: { theme?: unknown; onTh
               <span aria-hidden="true" className="inline-block size-4 flex-none rounded-full ring-1 ring-black/10" style={{ background: `linear-gradient(135deg, ${a} 50%, ${b} 50%)` }}/>{c.label}
             </button> })}
         </Group>
-        <div className="grid gap-0.5 border-t border-line pt-2">
-          <label className={toggleRow}>
-            <span className={toggleIcon}><AppIcon name="bell" size={16}/></span>
-            <span className="grid! min-w-0 gap-0!"><strong className="text-sm! font-medium! text-ink">Âm thanh thông báo</strong><small className="text-xs! text-ink-3!">{sound ? 'Đang bật' : 'Đang tắt'}</small></span>
-            <input className={switchInput} type="checkbox" checked={sound} onChange={(event) => setSoundOn(event.target.checked)}/><SwitchTrack/>
-          </label>
-          {onEffectChange && <>{season('winter', 'snow', 'Hiệu ứng mùa đông')}{season('spring', 'blossom', 'Hiệu ứng mùa xuân')}</>}
-        </div>
+        <div className="grid gap-0.5 border-t border-line pt-2">{onEffectChange && <>{season('winter', 'snow', 'Hiệu ứng mùa đông')}{season('spring', 'blossom', 'Hiệu ứng mùa xuân')}</>}{/* User 26/12/2026: a sound for news and for a new message (sound/sound.ts). */}<label className={toggleRow}>
+          <span className={toggleIcon}><AppIcon name="bell" size={16}/></span>
+          <span className="grid! min-w-0 gap-0!"><strong className="text-sm! font-medium! text-ink">Âm thanh thông báo</strong><small className="text-xs! text-ink-3!">{notify ? 'Đang bật' : 'Đang tắt'}</small></span>
+          <input className={switchInput} type="checkbox" checked={notify} onChange={(event) => setSoundOn(event.target.checked)}/><SwitchTrack/>
+        </label>{/* User 26/12/2026: the sounds of giving stars can be switched off on this browser. */}<label className={toggleRow}>
+          <span className={toggleIcon}><AppIcon name="bell" size={16}/></span>
+          <span className="grid! min-w-0 gap-0!"><strong className="text-sm! font-medium! text-ink">Âm thanh quà tặng</strong><small className="text-xs! text-ink-3!">{sound ? 'Đang bật' : 'Đang tắt'}</small></span>
+          <input className={switchInput} type="checkbox" checked={sound} onChange={(event) => { setGiftSound(event.target.checked); setSound(event.target.checked) }}/><SwitchTrack/>
+        </label></div>
       </div>
     </section>}
   </div>
