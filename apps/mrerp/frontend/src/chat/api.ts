@@ -35,7 +35,7 @@ export type ChatFile = { name: string; kind: FileKind; url: string; size: number
 export type Draft = { file: File; name: string; kind: FileKind; url: string; size: number }
 /** One feeling on a message: how many gave it, whether I did, and who (for the hover text). */
 export type Reaction = { emoji: string; count: number; mine: boolean; names: string[] }
-export type ChatMessage = { id: number; sender: ChatPerson; mine: boolean; text: string; at: string; reply_to: { id: number; name: string; text: string } | null; files: ChatFile[]; edited: boolean; recalled: boolean; can_recall: boolean; sticker: string; forwarded: boolean; reactions: Reaction[]; system: boolean; mentions: { code: string; name: string; me: boolean }[]; link?: LinkCard | null; pinned?: boolean; saved?: boolean; poll?: Poll | null }
+export type ChatMessage = { /** Tin tự hủy: when it goes away. */ expires_at?: string | null; id: number; sender: ChatPerson; mine: boolean; text: string; at: string; reply_to: { id: number; name: string; text: string } | null; files: ChatFile[]; edited: boolean; recalled: boolean; can_recall: boolean; sticker: string; forwarded: boolean; reactions: Reaction[]; system: boolean; mentions: { code: string; name: string; me: boolean }[]; link?: LinkCard | null; pinned?: boolean; saved?: boolean; poll?: Poll | null }
 export type Conversation = { id: string; kind: ChatKind; name: string; peer: ChatPerson | null; members_count: number; last: { text: string; at: string; sender: string; mine: boolean } | null; unread: number; muted: boolean; stamp: string;
   /** Someone named me with @ in what I have not read. */ mentioned: boolean
   /** Out of my list until someone writes again. */ hidden: boolean
@@ -44,7 +44,8 @@ export type Conversation = { id: string; kind: ChatKind; name: string; peer: Cha
   /** Who is writing here right now (never me). */ typing?: ChatPerson[]
   /** Up to MAX_PINS, the newest first. */ pins?: Pin[]; can_pin?: boolean
   /** How many of a group are in the app right now. */ online?: number
-  /** Kept on top of my list; my own label. */ top?: boolean; label?: string }
+  /** Kept on top of my list; my own label. */ top?: boolean; label?: string
+  /** Tin tự hủy: seconds a new message lives (0 = off); whether I may change it. */ vanish?: number; can_vanish?: boolean }
 /** Names the whole group (ADR 20261224-tin-nhan-tag-tat-ca): the same "code" and words the server knows. */
 export const TAG_ALL = { code: '*', name: 'Tất cả' }
 export type Look = Pick<Conversation, 'color' | 'wallpaper' | 'font'>
@@ -116,6 +117,11 @@ export const chatApi = {
   label: (id: string, label: string) => request<unknown>(`${B}conversations/${id}/label/`, { method: 'POST', body: JSON.stringify({ label }) }),
   save: (id: string, message: number, saved: boolean) => request<ChatMessage>(`${B}conversations/${id}/messages/${message}/save/`, { method: 'POST', body: JSON.stringify({ saved }) }),
   saved: () => request<{ items: Found[] }>(`${B}saved/`),
+  vanish: (id: string, seconds: number) => request<unknown>(`${B}conversations/${id}/vanish/`, { method: 'POST', body: JSON.stringify({ seconds }) }),
+  stories: () => request<StoryPerson[]>(`${B}stories/`),
+  story: (text: string, color: string, picture: File | null) => { const form = new FormData(); form.append('text', text); form.append('color', color); if (picture) form.append('picture', picture, picture.name); return request<StoryPerson[]>(`${B}stories/`, { method: 'POST', body: form }) },
+  storySeen: (id: number) => request<unknown>(`${B}stories/${id}/seen/`, { method: 'POST', body: '{}' }),
+  storyRemove: (id: number) => request<StoryPerson[]>(`${B}stories/${id}/remove/`, { method: 'POST', body: '{}' }),
   quick: () => request<Quick[]>(`${B}quick/`),
   quickWrite: (body: { id?: number; shortcut?: string; text?: string; remove?: boolean }) => request<Quick[]>(`${B}quick/`, { method: 'POST', body: JSON.stringify(body) }),
   poll: (id: string, body: { question: string; options: string[]; multiple: boolean }) => request<ChatMessage>(`${B}conversations/${id}/polls/`, { method: 'POST', body: JSON.stringify(body) }),
@@ -158,3 +164,9 @@ export async function squareLogo(file: File): Promise<File> {
   if (!blob) throw new Error('Không đọc được ảnh này.')
   return new File([blob], 'nhom.png', { type: 'image/png' })
 }
+
+/** Story: what one person posted in the last 24 hours. `views` and `viewers` only on my own. */
+export type Story = { id: number; text: string; color: string; image: string; at: string; seen: boolean; views: number | null; viewers: string[] }
+export type StoryPerson = { code: string; name: string; mine: boolean; seen: boolean; items: Story[] }
+export const VANISH: [number, string][] = [[0, 'Tắt'], [3600, '1 giờ'], [86_400, '1 ngày'], [604_800, '7 ngày']]
+export const STORY_COLORS: [string, string][] = [['teal', '#0E9384'], ['blue', '#1570EF'], ['violet', '#7A5AF8'], ['rose', '#E31B54'], ['amber', '#DC6803'], ['slate', '#344054']]
