@@ -4,6 +4,7 @@
 import type { App } from '@mrerp/core'
 import { AvatarListView, AvatarTakeDownView, AvatarView, MyAvatarView } from './avatars.js'
 import { CRMPauseView } from './crm_pause.js'
+import { ProfileApprovalsView, ProfileReturnView } from './profile_approval.js'
 import { APIRootView, AccessViewSet, AdminMatrixViewSet, AuditViewSet, EmployeeViewSet, TeamViewSet } from './views.js'
 
 const P = '/api/v1/people/'
@@ -39,6 +40,8 @@ export function register(app: App): void {
   app.mount(`${P}employees/<pk>/career/`, EmployeeViewSet.career)
   app.mount(`${P}employees/<pk>/career/<entry>/`, EmployeeViewSet.career_entry)
   app.mount(`${P}employees/<pk>/promote/`, EmployeeViewSet.promote)
+  app.mount(`${P}profile-approvals/`, ProfileApprovalsView)
+  app.mount(`${P}profile-approvals/<pk>/return/`, ProfileReturnView)
   // router.register("teams", TeamViewSet)
   app.mount(`${P}teams/`, TeamViewSet.list)
   app.mount(`${P}teams/<pk>/`, TeamViewSet.detail)

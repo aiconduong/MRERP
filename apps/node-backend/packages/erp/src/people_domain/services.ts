@@ -145,7 +145,7 @@ export async function create_employee(fields: Partial<Employee> & { employee_cod
     created_at: at as any, updated_at: at as any, uuid: randomUUID(),
     identity_user_id: null, display_name: '', national_id: null, date_of_birth: null, joined_on: null, address: '', job_title: '', second_job_title: '',
     market: '', ads_code: '', department_id: null, team_id: null, rank: 'staff', employment_status: 'probation', version: 1, org_block: '', cv_url: '', hire_source: '',
-    phone: '', email: '', bank_name: '', bank_account: '', bank_qr_storage_key: '', bank_qr_content_type: '', profile_confirmed_at: null, ...fields,
+    phone: '', email: '', bank_name: '', bank_account: '', bank_qr_storage_key: '', bank_qr_content_type: '', profile_confirmed_at: null, profile_approved_at: null, profile_approved_by_id: null, profile_return_note: '', ...fields,
   }
   const cols = ['created_at', 'updated_at', 'uuid', 'employee_code', 'display_name', 'national_id', 'date_of_birth', 'address', 'job_title',
     'rank', 'employment_status', 'version', 'department_id', 'identity_user_id', 'team_id', 'joined_on', 'market', 'ads_code', 'cv_url', 'hire_source'] as const
