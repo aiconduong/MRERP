@@ -13,6 +13,7 @@ import { PhotoViewer, type Photo } from './PhotoViewer'
 import { SharedItems } from './SharedItems'
 import { Face, initials, lookStyle } from './looks'
 import { LABELS, TAG_ALL, MAX_FILE, MAX_FILES, MAX_FORWARD, MAX_SEND, REACTIONS, chatApi, shrink, watch, type ChatMember, type ChatMessage, type ChatPerson, type Conversation, type Draft, type Found, type Quick, type Seen, type Thread } from './api'
+import { Stories, VanishPicker, vanishText } from './fade'
 import { AwayTag, LabelTag, Media, PollCard, PollMaker, QuickManager, Reminders, SavedList, TaskFromMessage, VoiceBar, awayText, quickAsk } from './more'
 import { FindBar, LinkCard, Marked, OnlineDot, PinBar, Rich, SeenFaces, TypingRow, activeText } from './live'
 import { HoldMenu, TouchRow, isTouch, type MessageAction } from './touch'
@@ -116,7 +117,7 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
   const hint = suggestStickers(text), [hushed, setHushed] = useState('') // the suggestions the person closed
   const [forwarding, setForwarding] = useState<ChatMessage | null>(null)
   // Đợt 2: polls, reminders, ready-made answers, saved messages, a voice message being recorded, my labels.
-  const [tool, setTool] = useState<'poll' | 'remind' | 'quick' | 'saved' | null>(null)
+  const [tool, setTool] = useState<'poll' | 'remind' | 'quick' | 'saved' | 'vanish' | null>(null)
   const [adding, setAdding] = useState<HTMLElement | null>(null), closeAdding = useCallback(() => setAdding(null), [])
   const [quick, setQuick] = useState<Quick[] | null>(null), [quickAt, setQuickAt] = useState(0)
   const [voice, setVoice] = useState(false)
@@ -363,6 +364,7 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
   return <section className={cx('tw relative flex overflow-hidden bg-surface md:h-[calc(100dvh-128px)] md:min-h-[520px] md:rounded-card md:border md:border-line md:shadow-card', openId ? 'max-md:fixed max-md:inset-x-0 max-md:top-[var(--vvt,0px)] max-md:z-[60] max-md:h-[var(--vvh,100dvh)]' : 'max-md:h-[calc(100dvh-var(--dx-top)-var(--dx-bottom))]')}>
     <aside aria-label="Cuộc trò chuyện" className={cx('flex w-[340px] md:max-lg:w-[280px] shrink-0 flex-col border-r border-line max-md:w-full max-md:border-r-0', open && 'max-md:hidden')}>
       <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3"><h2 className="text-lg font-semibold text-ink max-md:sr-only">Tin nhắn</h2><span className="flex items-center gap-1 max-md:w-full max-md:justify-between"><button type="button" aria-label="Tin đã lưu" title="Tin đã lưu" className={iconButton} onClick={() => setTool('saved')}><AppIcon name="bookmark" size={18} /></button><Button size="sm" variant="primary" icon="edit" onClick={() => setCreating(true)}>Tin mới</Button></span></div>
+      {!refused && <Stories />}
       <div className="px-4"><SearchField aria-label="Tìm cuộc trò chuyện" placeholder="Tìm người, nhóm, tin nhắn" value={search} onChange={e => setSearch(e.target.value)} /></div>
       <div role="group" aria-label="Lọc cuộc trò chuyện" className="flex gap-1.5 px-4 py-3">{FILTERS.filter(([key]) => key !== 'hidden' || someHidden).map(([key, label]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}
         className={cx('inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full! border px-3 text-[13px] font-medium transition-colors', filter === key ? 'border-primary bg-primary-transparent text-primary' : 'border-line bg-surface text-ink-2 hover:bg-surface-2')}>{label}{counts[key] > 0 && <span className="tabular-nums">{counts[key]}</span>}</button>)}</div>
@@ -393,7 +395,7 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
           <button type="button" aria-label="Quay lại" className={cx(iconButton, 'md:hidden')} onClick={() => { if (window.history.state?.chat) window.history.back(); else setOpenId('') }}><AppIcon name="chevronLeft" size={18} /></button>
           {/* Like Messenger: the face and the name on top open the person's page, or the group's settings. */}
           <button type="button" aria-label={open.peer ? `Ảnh đại diện của ${open.peer.name}` : 'Ảnh nhóm'} title={open.peer ? 'Xem trang cá nhân' : 'Cài đặt nhóm'} className="relative block shrink-0 cursor-pointer rounded-full! border-0 bg-transparent p-0 focus-visible:shadow-ring focus-visible:outline-none after:absolute after:-inset-1" onClick={onTop}><Face c={open} size={36} />{open.peer?.online && <OnlineDot />}</button>
-          <span className="grid min-w-0 flex-1"><button type="button" title={open.peer ? 'Xem trang cá nhân' : 'Cài đặt nhóm'} className="min-w-0 cursor-pointer truncate rounded-sm! border-0 bg-transparent p-0 text-left hover:underline focus-visible:shadow-ring focus-visible:outline-none" onClick={onTop}><b className="text-[15px] font-semibold text-ink">{open.name}</b></button><small className="truncate text-xs text-ink-3">{open.kind === 'cloud' ? 'Chỉ mình bạn thấy' : grouped ? `${open.members_count} thành viên${open.online ? ` · ${open.online} đang hoạt động` : ''}` : [open.peer?.title, awayText(open.peer), activeText(open.peer)].filter(Boolean).join(' · ')}</small></span>
+          <span className="grid min-w-0 flex-1"><button type="button" title={open.peer ? 'Xem trang cá nhân' : 'Cài đặt nhóm'} className="min-w-0 cursor-pointer truncate rounded-sm! border-0 bg-transparent p-0 text-left hover:underline focus-visible:shadow-ring focus-visible:outline-none" onClick={onTop}><b className="text-[15px] font-semibold text-ink">{open.name}</b></button><small className="truncate text-xs text-ink-3">{[open.kind === 'cloud' ? 'Chỉ mình bạn thấy' : grouped ? `${open.members_count} thành viên${open.online ? ` · ${open.online} đang hoạt động` : ''}` : [open.peer?.title, awayText(open.peer), activeText(open.peer)].filter(Boolean).join(' · '), vanishText(open.vanish)].filter(Boolean).join(' · ')}</small></span>
           <button type="button" aria-label="Tìm trong cuộc trò chuyện" aria-pressed={findOn} title="Tìm trong cuộc trò chuyện" className={cx(iconButton, findOn && 'bg-surface-2 text-ink')} onClick={() => setFinding(f => f ? null : { q: '', hits: [], at: 0, busy: false })}><AppIcon name="search" size={18} /></button>
           <button type="button" aria-label={open.muted ? 'Bật thông báo' : 'Tắt thông báo'} aria-pressed={open.muted} title={open.muted ? 'Bật thông báo' : 'Tắt thông báo'} className={cx(iconButton, 'max-md:hidden', open.muted && 'text-warning')} onClick={() => mute(open)}><AppIcon name="bell" size={18} /></button>
           <button type="button" aria-label="Ảnh, tệp và link" title="Ảnh, tệp và link đã gửi" className={iconButton} onClick={() => setSharedOpen(true)}><AppIcon name="image" size={18} /></button>
@@ -431,7 +433,7 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
                     {m.link && !m.recalled && <LinkCard link={m.link} />}
                     {m.reactions.length > 0 && <span role="group" aria-label="Cảm xúc" className="-mt-1.5 flex flex-wrap gap-1 px-1.5">{m.reactions.map(x => <button key={x.emoji} type="button" aria-pressed={x.mine} title={x.names.join(', ')} aria-label={`${x.emoji} ${x.count} người: ${x.names.join(', ')}`} onClick={() => react(m, x.emoji)}
                       className={cx('inline-flex h-6 cursor-pointer items-center gap-1 rounded-full! border px-1.5 text-[12px] leading-none tabular-nums shadow-xs transition-colors', x.mine ? 'border-primary bg-primary-transparent font-semibold text-primary' : 'border-line bg-surface text-ink-2 hover:bg-surface-2')}><span aria-hidden="true">{x.emoji}</span>{x.count}</button>)}</span>}
-                    <span className="px-1 text-[11px] text-ink-3 tabular-nums">{m.pinned && <span title="Đã ghim" className="mr-1 inline-block align-[-2px] text-primary"><AppIcon name="pin" size={11} /></span>}{m.saved && <span title="Đã lưu" className="mr-1 inline-block align-[-2px] text-ink-3"><AppIcon name="bookmark" size={11} /></span>}{clock(m.at)}{m.edited && ' · đã sửa'}{unread === m.id && ' · Đã gửi'}</span>
+                    <span className="px-1 text-[11px] text-ink-3 tabular-nums">{m.pinned && <span title="Đã ghim" className="mr-1 inline-block align-[-2px] text-primary"><AppIcon name="pin" size={11} /></span>}{m.expires_at && <span title={`Tự hủy lúc ${new Date(m.expires_at).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}`} className="mr-1 inline-block align-[-2px] text-ink-3"><AppIcon name="clock" size={11} /></span>}{m.saved && <span title="Đã lưu" className="mr-1 inline-block align-[-2px] text-ink-3"><AppIcon name="bookmark" size={11} /></span>}{clock(m.at)}{m.edited && ' · đã sửa'}{unread === m.id && ' · Đã gửi'}</span>
                   </div>
                   <span className="mb-5 flex shrink-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 max-md:opacity-100">
                     {!m.recalled && !closed && <button type="button" aria-label="Trả lời" title="Trả lời" className={cx(iconButton, 'size-7 max-md:hidden')} onClick={() => { setReplyTo(m); input.current?.focus() }}><AppIcon name="returned" size={15} /></button>}
@@ -521,9 +523,11 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
       <button type="button" role="menuitem" className={menuItem} onClick={() => { setAdding(null); setTool('poll') }}><AppIcon name="chart" size={16} />Bình chọn</button>
       <button type="button" role="menuitem" className={menuItem} onClick={() => { setAdding(null); setTool('remind') }}><AppIcon name="clock" size={16} />Nhắc hẹn</button>
       <button type="button" role="menuitem" className={menuItem} onClick={() => { setAdding(null); setTool('quick') }}><AppIcon name="bolt" size={16} />Tin nhắn nhanh</button>
+      {open?.can_vanish && <button type="button" role="menuitem" className={menuItem} onClick={() => { setAdding(null); setTool('vanish') }}><AppIcon name="clock" size={16} />Tin tự hủy</button>}
     </Floating>}
     {tool === 'poll' && open && <PollMaker c={open} onClose={() => setTool(null)} onMade={() => { setTool(null); void loadThread(open.id); void loadList() }} />}
     {tool === 'remind' && open && <Reminders c={open} onClose={() => setTool(null)} />}
+    {tool === 'vanish' && open && <VanishPicker c={open} onClose={() => setTool(null)} onDone={() => { setTool(null); void loadThread(open.id); void loadList() }} />}
     {tool === 'quick' && <QuickManager items={quick ?? []} onChange={setQuick} onClose={() => setTool(null)} />}
     {tool === 'saved' && <SavedList list={list ?? []} onJump={f => { pick(f.conversation); setFlash(f.id); setTool(null) }} onClose={() => setTool(null)} />}
     {tasking && open && <TaskFromMessage c={open} m={tasking} onClose={() => setTasking(null)} onMade={title => {
