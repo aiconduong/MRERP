@@ -4,6 +4,7 @@ import type { DashboardNotification } from '../types'
 import { AppIcon } from './AppIcon'
 import { popover } from '../settings/ui'
 import { cx } from '../ui/tw'
+import { newcomers, play } from '../sound/sound'
 
 type Destination = 'profile' | 'feed' | 'tasks' | 'leave' | 'recruitment' | 'documents' | 'rewards' | 'performance' | 'requests' | 'calendar' | 'taskboard' | 'notes' | 'reports' | 'feedback' | 'clock' | 'chat' | 'wall' | 'checkin'
 
@@ -49,10 +50,15 @@ export function GlobalNotifications({ refreshKey, onGifts, onNavigate }: { refre
   const giftKey = notifications.filter((item) => item.target_type === 'star_gift' && !item.is_read).map((item) => item.uuid).join()
   useEffect(() => { onGifts?.(giftKey) }, [giftKey, onGifts])
 
+  // User 26/12/2026: something new and unread rings the bell. Chat rows are left to the message sound (App.tsx).
+  const fresh = useRef(newcomers<true>())
+  const ring = (rows: DashboardNotification[]) => { if (fresh.current(new Map(rows.filter((item) => !item.is_read && (item.target_type as string) !== 'chat').map((item) => [item.uuid, true as const])), (was) => !was)) play('notice') }
+
   async function load() {
     try {
       const data = await api.dashboard()
       setError('')
+      ring(data.private.notifications)
       setNotifications(data.private.notifications)
       setUnreadCount(data.private.unread_count)
     } catch (reason) {
@@ -72,6 +78,7 @@ export function GlobalNotifications({ refreshKey, onGifts, onNavigate }: { refre
       .then((data) => {
         if (cancelled) return
         setError('')
+        ring(data.private.notifications)
         setNotifications(data.private.notifications)
         setUnreadCount(data.private.unread_count)
       })

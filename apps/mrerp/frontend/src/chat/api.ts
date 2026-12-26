@@ -125,17 +125,29 @@ export const chatApi = {
   remind: (id: string, body: { text: string; at: string } | { remove: number }) => request<Reminder[]>(`${B}conversations/${id}/reminders/`, { method: 'POST', body: JSON.stringify(body) }),
   open: (codes: string[], name: string) => request<Conversation>(`${B}conversations/`, { method: 'POST', body: JSON.stringify({ member_codes: codes, name }) }),
 }
+// One held connection per open tab, however many parts of the screen listen to it.
+let line: EventSource | null = null, lineUp = false
+const ears = new Set<() => void>()
+function hear(ear: () => void): () => void {
+  ears.add(ear)
+  if (!line && 'EventSource' in window) {
+    line = new EventSource(`${B}events/`)
+    line.onopen = () => { lineUp = true }; line.onerror = () => { lineUp = false }; line.onmessage = () => ears.forEach(each => each())
+  }
+  return () => { ears.delete(ear); if (!ears.size) { line?.close(); line = null; lineUp = false } }
+}
 /** Calls `onNews` whenever something may have changed; returns the function that stops it. News comes over one held
  * connection (the server writes a line when a conversation of mine changes); the screen also asks by itself, seldom
- * while that connection is up and every few seconds while it is not. */
-export function watch(onNews: () => void): () => void {
-  let live = false, asked = 0
-  const tick = () => { if (!document.hidden) { asked = Date.now(); onNews() } }
-  const timer = window.setInterval(() => { if (Date.now() - asked >= (live ? 20000 : 3000)) tick() }, 1000)
-  const line = 'EventSource' in window ? new EventSource(`${B}events/`) : null
-  if (line) { line.onopen = () => { live = true }; line.onerror = () => { live = false }; line.onmessage = tick }
+ * while that connection is up and every few seconds while it is not (`every` ms sets one pace for both).
+ * `hidden`: news from the connection is passed on even while the tab is not shown, for the sound of a new message. */
+export function watch(onNews: () => void, opts: { hidden?: boolean; every?: number } = {}): () => void {
+  let asked = opts.every ? Date.now() : 0 // with a pace of its own, the caller has asked once already
+  const ask = () => { asked = Date.now(); onNews() }
+  const tick = () => { if (!document.hidden) ask() }
+  const timer = window.setInterval(() => { if (Date.now() - asked >= (opts.every ?? (lineUp ? 20000 : 3000))) tick() }, 1000)
+  const stop = hear(opts.hidden ? ask : tick)
   document.addEventListener('visibilitychange', tick)
-  return () => { window.clearInterval(timer); line?.close(); document.removeEventListener('visibilitychange', tick) }
+  return () => { window.clearInterval(timer); stop(); document.removeEventListener('visibilitychange', tick) }
 }
 /** A photo from a phone is several MB; the chat keeps a copy no wider than 1920 px. Anything else goes as it is. */
 export async function shrink(file: File): Promise<File> {

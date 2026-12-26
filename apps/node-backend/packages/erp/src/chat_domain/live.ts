@@ -2,7 +2,8 @@
 // writing is kept here, in memory. One API process serves the ERP; with several, both would move to a shared store.
 import { PassThrough } from 'node:stream'
 
-const MAX_LINES = 5
+/** Every open tab of the ERP holds one (26/12/2026: also outside Tin nhắn, for the sound of a new message). */
+const MAX_LINES = 10
 const BEAT_MS = 25_000
 /** A line is closed after this long; the browser opens a new one, which checks the login again. */
 const LINE_MS = 10 * 60_000
