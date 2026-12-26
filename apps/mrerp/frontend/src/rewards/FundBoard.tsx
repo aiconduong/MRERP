@@ -1,5 +1,6 @@
 // User 19/12/2026: "Quỹ" tab of Đánh giá & Đổi thưởng. HR, the Leader and the accountants of BackOffice, plus the CEO,
 // see every fund and a keeper sees theirs. ADR-0202: only Sếp duyệt changes them (can_edit from the server).
+// ADR 20261225-quy-rieng-cho-yeu-cau: the funds purchases are paid from are not here but in Yêu cầu (requests/RequestFunds.tsx).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { request } from '../api'
 import { AppIcon } from '../components/AppIcon'
@@ -15,20 +16,17 @@ import { vnd } from './StarWallets'
 
 type Period = '' | 'month' | 'quarter' | 'once'
 type Source = '' | 'company' | 'staff' | 'both'
-type Status = 'active' | 'paused' | 'closed'
+export type Status = 'active' | 'paused' | 'closed'
 type Team = { uuid: string; name: string }
-type Keeper = { uuid: string; employee_code: string; display_name: string; team_name: string | null }
-type Role = '' | 'root' | 'material' | 'admin'
+export type Keeper = { uuid: string; employee_code: string; display_name: string; team_name: string | null }
 type Options = { people: Keeper[]; teams: Team[]; can_edit?: boolean }
 /** amount = money left. budget and max_spend 0 = not set; teams empty = the whole company. */
 export type Fund = { uuid: string; name: string; amount: number; note: string; photo: string; photo_url: string | null; updated_at: string; updated_by_name: string
-  keeper: Keeper | null; budget: number; period: Period; source: Source; teams: Team[]; max_spend: number; status: Status; role: Role; can_edit: boolean }
+  keeper: Keeper | null; budget: number; period: Period; source: Source; teams: Team[]; max_spend: number; status: Status; can_edit: boolean }
 
 const PERIODS: [Period, string][] = [['month', 'Hằng tháng'], ['quarter', 'Hằng quý'], ['once', 'Một lần']]
 const SOURCES: [Source, string][] = [['company', 'Công ty cấp'], ['staff', 'Nhân sự góp'], ['both', 'Công ty cấp và nhân sự góp']]
-const STATUSES = [['active', 'Đang dùng'], ['paused', 'Tạm dừng'], ['closed', 'Đã đóng']] as const
-/** ADR-0203: the kind of purchase paid from the fund, on the card and in the form. */
-const ROLES: [Role, string, string][] = [['', 'Không gắn loại chi', 'Không gắn'], ['root', 'Quỹ gốc', 'Quỹ gốc (thiết bị)'], ['material', 'Nguyên liệu', 'Nguyên liệu'], ['admin', 'Hành chính', 'Hành chính']]
+export const STATUSES = [['active', 'Đang dùng'], ['paused', 'Tạm dừng'], ['closed', 'Đã đóng']] as const
 const labelOf = <T extends string>(rows: readonly (readonly [T, string])[], key: T) => rows.find(([k]) => k === key)?.[1] ?? ''
 
 /** Ready-made photos (public/gifts). The first one is the default template. */
@@ -47,7 +45,7 @@ const message = (e: unknown, fallback: string) => e instanceof Error ? e.message
 
 const choice = cx(field.select, 'w-full')
 
-function KeeperField({ people, value, onChange }: { people: Keeper[]; value: Keeper | null; onChange: (next: Keeper) => void }) {
+export function KeeperField({ people, value, onChange }: { people: Keeper[]; value: Keeper | null; onChange: (next: Keeper) => void }) {
   return <label className={cx(field.label, 'content-start')}>
     <span>Người giữ quỹ<Must/></span>
     <Combobox
@@ -73,7 +71,7 @@ function KeeperField({ people, value, onChange }: { people: Keeper[]; value: Kee
 
 function FundForm({ fund, options, busy, error, onSave, onClose }: { fund: Fund | null; options: Options; busy: boolean; error: string; onSave: (body: FormData) => void; onClose: () => void }) {
   const first = FUND_PHOTOS[0]
-  const [name, setName] = useState(fund ? fund.name : first.name), [role, setRole] = useState<Role>(fund?.role ?? ''), [note, setNote] = useState(fund ? fund.note : first.note)
+  const [name, setName] = useState(fund ? fund.name : first.name), [note, setNote] = useState(fund ? fund.note : first.note)
   const [photo, setPhoto] = useState(fund?.photo_url ? '' : fund?.photo || first.id), [file, setFile] = useState<File | null>(null), [bad, setBad] = useState('')
   const [keeper, setKeeper] = useState<Keeper | null>(fund?.keeper ?? null), [budget, setBudget] = useState(fund?.budget ? String(fund.budget) : ''), [maxSpend, setMaxSpend] = useState(fund?.max_spend ? String(fund.max_spend) : '')
   const [period, setPeriod] = useState<Period>(fund ? fund.period : 'month'), [source, setSource] = useState<Source>(fund ? fund.source : 'company'), [status, setStatus] = useState<Status>(fund?.status ?? 'active')
@@ -99,7 +97,7 @@ function FundForm({ fund, options, busy, error, onSave, onClose }: { fund: Fund 
   return <form className="grid gap-4" onSubmit={e => {
     e.preventDefault()
     const body = new FormData()
-    body.set('name', name.trim()); body.set('role', role); body.set('note', note.trim()); body.set('photo', photo)
+    body.set('name', name.trim()); body.set('note', note.trim()); body.set('photo', photo)
     if (file) body.set('file', file)
     body.set('keeper_uuid', keeper?.uuid ?? ''); body.set('budget', budget || '0'); body.set('max_spend', maxSpend || '0')
     body.set('period', period); body.set('source', source); body.set('status', status); body.set('team_uuids', JSON.stringify(byTeam ? teams : []))
@@ -120,7 +118,6 @@ function FundForm({ fund, options, busy, error, onSave, onClose }: { fund: Fund 
     <div className="grid grid-cols-6 gap-x-4 gap-y-4 max-md:grid-cols-2 max-sm:grid-cols-1 [&>*]:col-span-2 max-md:[&>*]:col-span-1">
       <label className={cx(field.label, 'col-span-3! max-md:col-span-1!')}><span>Tên quỹ<Must/></span><input className={field.input} data-dialog-focus required maxLength={120} value={name} onChange={e => setName(e.target.value)}/></label>
       <div className="col-span-3! max-md:col-span-1!"><KeeperField people={options.people} value={keeper} onChange={setKeeper}/></div>
-      <label className={field.label}>Dùng cho loại chi<Select wrapperClassName="w-full" className={choice} value={role} onChange={e => setRole(e.target.value as Role)}>{ROLES.map(([k,, text]) => <option key={k} value={k}>{text}</option>)}</Select></label>
       <Money label="Ngân sách mỗi kỳ" hint="Không đặt" value={budget} onChange={setBudget}/>
       <label className={field.label}>Kỳ cấp<Select wrapperClassName="w-full" className={choice} value={period} onChange={e => setPeriod(e.target.value as Period)}>{!period && <option value="">Chưa chọn</option>}{PERIODS.map(([k, text]) => <option key={k} value={k}>{text}</option>)}</Select></label>
       <label className={field.label}>Nguồn tiền<Select wrapperClassName="w-full" className={choice} value={source} onChange={e => setSource(e.target.value as Source)}>{!source && <option value="">Chưa chọn</option>}{SOURCES.map(([k, text]) => <option key={k} value={k}>{text}</option>)}</Select></label>
@@ -200,7 +197,6 @@ export function FundBoard({ manage = true }: { manage?: boolean }) {
         <div className={cx(f.status !== 'active' && 'opacity-60 grayscale')}><Photo src={photoOf(f)}/></div>
         <div className="flex flex-1 flex-col p-4">
           <div className="flex items-start justify-between gap-2"><h4 className="m-0 min-w-0 text-[15px] leading-snug font-semibold break-words text-ink">{f.name}</h4>{f.status !== 'active' && <Badge tone={f.status === 'paused' ? 'paused' : 'neutral'}>{labelOf(STATUSES, f.status)}</Badge>}</div>
-          <div className="mt-1.5">{f.role ? <Badge tone="primary" dot={false}>{ROLES.find(([k]) => k === f.role)?.[1]}</Badge> : <span className="text-xs text-ink-3">{ROLES[0][1]}</span>}</div>
           <Left fund={f}/>{fines?.fund_uuid === f.uuid && <LateFineLine now={fines} onOpen={() => setShowFines(true)}/>}<Facts fund={f}/>
           {f.note && <p className="mt-3 mb-0 line-clamp-2 text-[13px] leading-relaxed break-words whitespace-pre-wrap text-ink-2" title={f.note}>{f.note}</p>}
           <div className="mt-auto pt-4"><div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
@@ -212,7 +208,7 @@ export function FundBoard({ manage = true }: { manage?: boolean }) {
           </div></div>
         </div>
       </li>)}</ul>}
-    {!!funds?.length && <p className="mt-4 mb-0 text-[13px] text-ink-3">{funds.some(f => f.can_edit) ? 'Số dư chỉ đổi bằng Chuyển tiền hoặc Điều chỉnh. Chỉ quỹ gốc được âm.' : 'Bạn chỉ xem. Thay đổi quỹ là việc của Sếp duyệt.'}</p>}
+    {!!funds?.length && <p className="mt-4 mb-0 text-[13px] text-ink-3">{funds.some(f => f.can_edit) ? 'Số dư chỉ đổi bằng Chuyển tiền hoặc Điều chỉnh.' : 'Bạn chỉ xem. Thay đổi quỹ là việc của Sếp duyệt.'}</p>}
     {moving === 'transfer' ? <TransferDialog funds={usable} onClose={() => setMoving(null)} onDone={moved}/> : moving && <AdjustDialog fund={moving} onClose={() => setMoving(null)} onDone={moved}/>}
     {ledgerFund && <RewardDialog title={`Sổ thu chi · ${ledgerFund.name}`} onClose={() => setLedgerFund(null)}><FundLedger fundUuid={ledgerFund.uuid}/></RewardDialog>}
     {showFines && fines && <RewardDialog title={`Phạt đi muộn · ${fines.fund_name}`} onClose={() => setShowFines(false)}><LateFines first={fines}/></RewardDialog>}

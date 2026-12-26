@@ -6,7 +6,7 @@ import { Button, Notice, SearchField, Select, Skeleton, StatCard, surface } from
 import { cx } from '../ui/tw'
 import { ApprovalChain } from './ApprovalChain'
 import { RequestLedger } from './RequestLedger'
-import { clock, due, errorText, levelLabel, money, short, typeLine } from './format'
+import { clock, due, errorText, money, short } from './format'
 import { ListSkeleton } from './ui'
 
 type Mode = 'day' | 'month' | 'year'
@@ -14,12 +14,10 @@ const WD = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
 const KIND_ICON: Record<string, 'receipt' | 'coins' | 'signature' | 'more'> = {
   buy_material: 'coins', buy_device: 'receipt', buy_admin: 'receipt', buy_other: 'receipt', advance: 'coins',
   doc_sign: 'signature', proposal: 'signature', general: 'more',
-  payment_request: 'receipt', payment_approval: 'receipt', payment: 'receipt', purchase: 'coins', signature: 'signature', other: 'more',
 }
 const KIND_TONE: Record<string, string> = {
   buy_material: 'warning', buy_device: 'primary', buy_admin: 'info', buy_other: 'info', advance: 'warning',
   doc_sign: 'purple', proposal: 'purple', general: 'neutral',
-  payment_request: 'primary', payment: 'primary', payment_approval: 'info', purchase: 'warning', signature: 'purple', other: 'neutral',
 }
 const DOT: Record<string, string> = { ok: 'bg-success', open: 'bg-primary', bad: 'bg-danger' }
 
@@ -78,11 +76,7 @@ export function RequestArchive() {
   const navButton = 'grid size-9 shrink-0 cursor-pointer place-items-center rounded-ctl! border border-line-2 bg-surface text-ink-2 shadow-xs hover:bg-surface-2 hover:text-ink'
 
   return <div className="grid min-w-0 gap-4">
-    <div className="flex flex-wrap items-baseline justify-between gap-2"><p className="text-[15px] font-semibold text-ink tabular-nums">{label}</p>
-      {data && <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-3">
-        {data.summary.by_group.map(g => <span key={g.group}>{g.label}: <strong className="font-semibold text-ink-2 tabular-nums">{g.count} · {short(g.amount)}</strong></span>)}
-        {data.summary.resources.length > 0 && <span>Số lượng theo loại: <strong className="font-semibold text-ink-2">{data.summary.resources.map(r => `${r.name} ${r.quantity}`).join(', ')}</strong></span>}
-      </p>}</div>
+    <p className="text-[15px] font-semibold text-ink tabular-nums">{label}</p>
     {error && <Notice onClose={() => setError('')}><span className="flex flex-wrap items-center justify-between gap-3">{error}<Button size="xs" onClick={load}>Thử lại</Button></span></Notice>}
     <div role="group" aria-label="Theo loại yêu cầu" className="grid grid-cols-4 gap-4 max-xl:grid-cols-2 max-sm:gap-2.5">
       {data ? data.summary.by_kind.map(item => <StatCard key={item.kind} icon={KIND_ICON[item.kind] ?? 'more'} tone={KIND_TONE[item.kind] ?? 'neutral'} label={item.label} value={item.count}
@@ -150,10 +144,8 @@ function RequestDialog({ item, onClose }: { item: ApprovalRequestDetail; onClose
   const facts: [string, string][] = [
     ['Người tạo', `${item.requester.name} · ${item.requester.code}`],
     ['Gửi lúc', clock(item.sent_at)],
-    ['Loại', typeLine(item)],
-    ...(item.resource_type ? [['Tài nguyên', `${item.resource_type.name} × ${item.quantity}`] as [string, string]] : []),
-    [item.already_paid ? 'Ngày đã chi' : item.kind === 'payment_request' || item.kind === 'payment_approval' ? 'Ngày cần thanh toán' : 'Ngày cần xử lý', due(item).text],
-    ...(item.level ? [['Mức độ', levelLabel(item.level)] as [string, string]] : []),
+    ['Loại', item.kind_label],
+    [item.already_paid ? 'Ngày đã chi' : 'Ngày cần xử lý', due(item).text],
   ]
   const h3 = 'mb-2.5 text-xs font-semibold tracking-wide text-ink-3 uppercase'
   return <dialog ref={ref} className="rq-dialog m-auto h-auto max-h-[calc(100dvh-32px)] w-[min(960px,calc(100vw-32px))] max-w-none overflow-hidden rounded-2xl border border-line bg-surface p-0 text-ink shadow-pop backdrop:bg-[rgba(16,24,40,.45)] backdrop:backdrop-blur-[2px] open:flex open:flex-col"

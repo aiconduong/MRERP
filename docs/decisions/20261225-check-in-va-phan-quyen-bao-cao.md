@@ -15,7 +15,7 @@ Check-in trước đây là một loại sự kiện của Lịch và đòi ngư
 
 ## Decision
 
-1. Menu Báo cáo có ba mục: **Báo cáo**, **Check-in**, **Cài đặt**. Mục Cài đặt chỉ hiện với người có nhân sự gửi báo cáo cho mình (Leader, CEO).
+1. Menu Báo cáo có ba mục: **Báo cáo**, **Check-in**, **Cài đặt**. Mục Check-in luôn hiện với mọi người; ai chưa được chọn thì thấy "Leader chưa yêu cầu bạn Check-in" (người dùng 25/12: "Luôn hiện Check-in"). Mục Cài đặt chỉ hiện với người có nhân sự gửi báo cáo cho mình (Leader, CEO).
 2. **Check-in** là một link và một ô chữ, mỗi ngày làm việc một lần, bảng riêng `report_domain_checkin`. Chỉ người được chọn mới gửi; chỉ Leader của họ đọc. Sửa được trong ngày; ngày đã qua gửi bù được một lần. Chỉ nhận link `http(s)`. Leader nhắc được, tối đa một lần mỗi giờ.
 3. **Ai phải gửi:** Leader tích từng người (hoặc cả Team) cho Check-in, Ngày, Tuần, Tháng, Ads / Test. Leader đặt cho người của mình, CEO đặt cho các Leader; HCNS không đặt. Máy chủ từ chối người ngoài.
 4. Chưa ai chọn thì giữ như cũ: Ads / Test phải gửi, Ngày / Tuần / Tháng tùy ý, không có Check-in. Khi Leader đã tích ít nhất một lần ở một loại Ngày / Tuần / Tháng thì trong nhóm đó, ai không được tích là không phải gửi và không thấy loại đó.

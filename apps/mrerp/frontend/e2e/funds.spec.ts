@@ -4,6 +4,7 @@ import path from 'node:path'
 import { pickOption } from './helpers/dropdown'
 
 // ADR-0202 Quỹ tab with a mocked API: only Sếp duyệt (can_edit) changes funds, and a balance moves by Chuyển or Điều chỉnh.
+// The funds of Yêu cầu, with their roles, are in request-funds.spec.ts (ADR 20261225-quy-rieng-cho-yeu-cau).
 const shots = path.resolve(process.cwd(), '.impeccable/review')
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
 const keeper = { uuid: 'k1', employee_code: 'DEMO01', display_name: 'Người giữ quỹ', team_name: 'BackOffice' }
@@ -48,12 +49,10 @@ const card = (page: Page, name: string) => page.locator('.fund-card').filter({ h
 const field = (body: string, name: string) => body.match(new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)`))?.[1]
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.rewards-store > *')].every(el => el.getBoundingClientRect().right <= innerWidth - 8) && [...document.querySelectorAll('dialog[open], .fund-card')].every(el => el.scrollWidth <= el.clientWidth))
 
-test('Sếp duyệt: đủ nút, nhãn vai trò, chuyển tiền gửi đúng dữ liệu', async ({ page }) => {
+test('Sếp duyệt: đủ nút, không còn vai trò, chuyển tiền gửi đúng dữ liệu', async ({ page }) => {
   const { writes, gets } = await open(page, { edit: true, refuse: 'Quỹ không đủ số dư.' })
   await expect(card(page, 'Quỹ gốc').getByText('-1.200.000đ')).toHaveClass(/text-danger/)
-  await expect(card(page, 'Quỹ nguyên liệu').getByText('Nguyên liệu', { exact: true })).toBeVisible()
-  await expect(card(page, 'Quỹ hành chính').getByText('Hành chính', { exact: true })).toBeVisible()
-  await expect(card(page, 'Quỹ trà sữa').getByText('Không gắn loại chi')).toBeVisible()
+  await expect(page.locator('.fund-board').getByText(/Không gắn|^Nguyên liệu$|^Hành chính$/)).toHaveCount(0)
   for (const name of ['Sổ thu chi', 'Điều chỉnh', 'Sửa Quỹ nguyên liệu', 'Xóa Quỹ nguyên liệu']) await expect(card(page, 'Quỹ nguyên liệu').getByRole('button', { name })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Thêm quỹ' })).toBeVisible()
 
@@ -106,28 +105,24 @@ test('Sếp duyệt: điều chỉnh giảm bớt bắt buộc lý do và chứn
   expect(writes[0].body).toContain('name="file"; filename="doi-soat.png"')
 })
 
-test('Form quỹ: không còn ô số dư, có loại chi', async ({ page }) => {
+test('Form quỹ: không còn ô số dư và ô loại chi', async ({ page }) => {
   const { writes } = await open(page, { edit: true })
   await page.getByRole('button', { name: 'Thêm quỹ' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('Còn lại')).toHaveCount(0)
   await expect(dialog.getByText('Quỹ mới bắt đầu bằng 0.')).toBeVisible()
-  const role = dialog.getByRole('combobox', { name: 'Dùng cho loại chi' })
-  await role.click()
-  await expect(page.getByRole('option')).toHaveText(['Không gắn', 'Quỹ gốc (thiết bị)', 'Nguyên liệu', 'Hành chính'])
-  await page.keyboard.press('Escape')
+  await expect(dialog.getByText('Dùng cho loại chi')).toHaveCount(0)
   await dialog.getByLabel('Người giữ quỹ').click()
   await dialog.getByRole('option', { name: /Người giữ quỹ/ }).click()
-  await pickOption(page, role, 'Hành chính')
   await dialog.getByRole('button', { name: 'Thêm quỹ' }).click()
   await expect(page.getByText('Đã thêm quỹ')).toBeVisible()
   await card(page, 'Quỹ nguyên liệu').getByRole('button', { name: 'Sửa Quỹ nguyên liệu' }).click()
-  await expect(dialog.getByRole('combobox', { name: 'Dùng cho loại chi' })).toHaveText('Nguyên liệu')
+  await expect(dialog.getByText('Dùng cho loại chi')).toHaveCount(0)
   await expect(dialog.getByText('Còn lại')).toHaveCount(0)
   await expect(dialog.getByText('Quỹ mới bắt đầu bằng 0.')).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Lưu', exact: true }).click()
   await expect(page.getByText('Đã lưu quỹ')).toBeVisible()
-  expect(writes.map(w => [w.method, field(w.body, 'role'), field(w.body, 'amount')])).toEqual([['POST', 'admin', undefined], ['PATCH', 'material', undefined]])
+  expect(writes.map(w => [w.method, field(w.body, 'role'), field(w.body, 'amount')])).toEqual([['POST', undefined, undefined], ['PATCH', undefined, undefined]])
 })
 
 for (const manage of [true, false]) {

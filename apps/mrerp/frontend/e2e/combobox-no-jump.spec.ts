@@ -71,15 +71,11 @@ async function measureHeightsDuringOpen(page: Page, targetLabel: string) {
   expect(Math.min(...samples)).toBe(base)
 }
 
-test('mở Người duyệt và Hành chính nhân sự trong popup Xin nghỉ không làm scrollHeight đổi ở 1366px', async ({ page }) => {
+test('mở Người duyệt trong popup Xin nghỉ không làm scrollHeight đổi ở 1366px và hiện đủ tên HCNS', async ({ page }) => {
   const dialog = await setup(page, { width: 1366, height: 900 })
 
-  await measureHeightsDuringOpen(page, 'Hành chính nhân sự')
-  const hrBox = (await dialog.getByRole('combobox', { name: 'Hành chính nhân sự' }).boundingBox())!
-  const hrListBox = (await page.getByRole('listbox', { name: 'Hành chính nhân sự' }).boundingBox())!
-  expect(Math.abs(hrListBox.x - hrBox.x)).toBeLessThan(20)
-  await page.getByRole('listbox', { name: 'Hành chính nhân sự' }).getByRole('option', { name: /Nhân sự Demo 6/ }).click()
-  await expect(dialog.getByRole('combobox', { name: 'Hành chính nhân sự' })).toHaveValue('Nhân sự Demo 6')
+  await expect(dialog.getByRole('combobox', { name: 'Hành chính nhân sự' })).toHaveCount(0)
+  await expect(dialog).toContainText('Nhân sự Demo 5, Nhân sự Demo 6, Nhân sự Demo 7, Nhân sự Demo 8')
 
   await measureHeightsDuringOpen(page, 'Người duyệt')
   await page.getByRole('listbox', { name: 'Người duyệt' }).getByRole('option', { name: /Nhân sự Demo 2/ }).click()
@@ -88,10 +84,10 @@ test('mở Người duyệt và Hành chính nhân sự trong popup Xin nghỉ k
 
 test('mở và chọn được ở 375px sau khi cuộn popup mà không đổi scrollHeight', async ({ page }) => {
   const dialog = await setup(page, { width: 375, height: 667 })
-  const hrInput = dialog.getByRole('combobox', { name: 'Hành chính nhân sự' })
-  await hrInput.scrollIntoViewIfNeeded()
+  const approverInput = dialog.getByRole('combobox', { name: 'Người duyệt' })
+  await approverInput.scrollIntoViewIfNeeded()
 
-  await measureHeightsDuringOpen(page, 'Hành chính nhân sự')
-  await page.getByRole('listbox', { name: 'Hành chính nhân sự' }).getByRole('option', { name: /Nhân sự Demo 7/ }).click()
-  await expect(hrInput).toHaveValue('Nhân sự Demo 7')
+  await measureHeightsDuringOpen(page, 'Người duyệt')
+  await page.getByRole('listbox', { name: 'Người duyệt' }).getByRole('option', { name: /Nhân sự Demo 2/ }).click()
+  await expect(approverInput).toHaveValue('Nhân sự Demo 2 · Leader')
 })

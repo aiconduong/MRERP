@@ -25,7 +25,8 @@ const vnDateTime = (iso: string) =>
 
 const message = (e: unknown, fallback: string) => e instanceof Error ? e.message : fallback
 
-export function FundLedger({ fundUuid }: { fundUuid: string }) {
+/** `api`: the funds of Đổi thưởng, or those of Yêu cầu. */
+export function FundLedger({ fundUuid, api = '/api/v1/rewards/funds/' }: { fundUuid: string; api?: string }) {
   const [entries, setEntries] = useState<FundEntry[] | null>(null)
   const [next, setNext] = useState<number | null>(null)
   const [error, setError] = useState('')
@@ -35,13 +36,13 @@ export function FundLedger({ fundUuid }: { fundUuid: string }) {
     setError('')
     setEntries(null)
     try {
-      const data = await request<{ entries: FundEntry[]; next: number | null }>(`/api/v1/rewards/funds/${fundUuid}/entries/`)
+      const data = await request<{ entries: FundEntry[]; next: number | null }>(`${api}${fundUuid}/entries/`)
       setEntries(data.entries)
       setNext(data.next)
     } catch (e) {
       setError(message(e, 'Không tải được sổ thu chi.'))
     }
-  }, [fundUuid])
+  }, [fundUuid, api])
 
   useEffect(() => { void load() }, [load])
 
@@ -50,7 +51,7 @@ export function FundLedger({ fundUuid }: { fundUuid: string }) {
     setLoadingMore(true)
     setError('')
     try {
-      const data = await request<{ entries: FundEntry[]; next: number | null }>(`/api/v1/rewards/funds/${fundUuid}/entries/?before=${next}`)
+      const data = await request<{ entries: FundEntry[]; next: number | null }>(`${api}${fundUuid}/entries/?before=${next}`)
       setEntries(prev => [...(prev ?? []), ...data.entries])
       setNext(data.next)
     } catch (e) {

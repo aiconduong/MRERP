@@ -83,9 +83,11 @@ describe('Hủy đơn', () => {
     const left = (await month('anna')).summary.leave_left
     expect(await effect('anna', id)).toEqual({ effect: { refund: 1 } })
     expect((await cancel('anna', id)).status).toBe(200)
-    expect(sent).toHaveLength(2)
+    expect(sent).toHaveLength(3)
     expect(sent).toEqual(expect.arrayContaining([
-      { to: emp.lead, title: 'Đơn nghỉ đã hủy', body: 'anna: 2027-03-23 – 2027-03-23' }, { to: emp.hr, title: 'Đơn nghỉ đã hủy', body: 'anna: 2027-03-23 – 2027-03-23' }]))
+      { to: emp.lead, title: 'Đơn nghỉ đã hủy', body: 'anna: 2027-03-23 – 2027-03-23' },
+      { to: emp.hr, title: 'Đơn nghỉ đã hủy', body: 'anna: 2027-03-23 – 2027-03-23' },
+      { to: emp.hr2, title: 'Đơn nghỉ đã hủy', body: 'anna: 2027-03-23 – 2027-03-23' }]))
     expect(await mark('anna', '2027-03-23')).toBe('')
     expect((await month('anna')).summary).toMatchObject({ leave: 0, leave_left: left + 1 })
   })
@@ -121,7 +123,7 @@ describe('Hủy đơn', () => {
 
   it('the approver and the HR follower cancel an approved one with a reason; nobody else can', async () => {
     const id = await ask('anna', '2027-03-23')
-    for (const k of ['other', 'mate', 'hr2']) { await as(k); expect((await t.client.post(`${R}${id}/cancel/`, { note: 'xyz', expected_version: 2 })).status).toBe(404); expect((await t.client.get(`${R}${id}/cancel/`)).status).toBe(404) }
+    for (const k of ['other', 'mate']) { await as(k); expect((await t.client.post(`${R}${id}/cancel/`, { note: 'xyz', expected_version: 2 })).status).toBe(404); expect((await t.client.get(`${R}${id}/cancel/`)).status).toBe(404) }
     expect((await one('lead', id)).can_cancel).toBe(true)
     expect((await cancel('lead', id, '  ')).status).toBe(400)
     expect((await cancel('lead', id, 'Đơn gửi nhầm ngày')).json).toMatchObject({ status: 'cancelled', cancelled_by_name: 'lead', cancel_note: 'Đơn gửi nhầm ngày' })

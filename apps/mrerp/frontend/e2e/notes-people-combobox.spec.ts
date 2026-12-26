@@ -127,13 +127,12 @@ test('form xin đến muộn không mặc định người duyệt/HCNS không h
   await expect(approverInput).not.toHaveAttribute('placeholder', 'none')
   await page.getByRole('listbox', { name: 'Người duyệt' }).getByRole('option', { name: /Leader Một/ }).click()
 
-  const hrInput = dialog.getByRole('combobox', { name: 'Hành chính nhân sự' })
-  await hrInput.click()
-  await expect(hrInput).not.toHaveAttribute('placeholder', 'none')
-  await page.getByRole('listbox', { name: 'Hành chính nhân sự' }).getByRole('option', { name: /HCNS Hai/ }).click()
+  await expect(dialog.getByRole('combobox', { name: 'Hành chính nhân sự' })).toHaveCount(0)
+  await expect(dialog).toContainText('HCNS Một, HCNS Hai')
 
   await dialog.getByRole('group', { name: 'Lý do' }).getByRole('button').first().click()
   await dialog.getByRole('button', { name: 'Gửi đơn', exact: true }).click()
   await expect.poll(() => sentBody).not.toBeNull()
-  expect(sentBody).toMatchObject({ approver_uuid: 'app-1', hr_follower_uuid: 'hr-2' })
+  expect(sentBody).toMatchObject({ approver_uuid: 'app-1' })
+  expect(sentBody).not.toHaveProperty('hr_follower_uuid')
 })

@@ -153,7 +153,6 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
   const reviewsTeam = !!approvers?.reviews_team
   useEffect(() => { if (reviewsTeam && !holdsReview) { setView('review'); setScope('wait') } }, [reviewsTeam, holdsReview])
   const [approver, setApprover] = useState('')
-  const [hr, setHr] = useState('')
   const canDays = caps.has('leave_domain.manage_company_days')
   const [grants, setGrants] = useState<Grants | null>(null)
   const [granting, setGranting] = useState(false)
@@ -223,13 +222,14 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
   const [approverError, setApproverError] = useState('')
   const loadApprovers = useCallback(() => {
     setApproverError('')
-    api.leaveApprovers().then(a => { setApprovers(a); setApprover(a.default_approver_uuid ?? ''); setHr(a.default_hr_follower_uuid ?? '') })
+    api.leaveApprovers().then(a => { setApprovers(a); setApprover(a.default_approver_uuid ?? '') })
       .catch(e => { setApprovers(null); setApprover(''); setApproverError(e instanceof Error ? e.message : 'Không tải được người duyệt.') })
   }, [])
   useEffect(() => { loadApprovers() }, [loadApprovers])
 
-  const followed = requests.filter(r => !!session.employee_uuid && r.hr_follower_uuid === session.employee_uuid && r.requester_code !== session.employee_code)
-  const base = view === 'review' ? requests.filter(r => r.requester_code !== session.employee_code && (r.can_review || r.hr_follower_uuid !== session.employee_uuid)) : view === 'follow' ? followed : requests.filter(r => r.requester_code === session.employee_code)
+  const isFollower = (r: LeaveRequest) => !!session.employee_uuid && (r.hr_follower_uuids?.includes(session.employee_uuid) ?? r.hr_follower_uuid === session.employee_uuid)
+  const followed = requests.filter(r => isFollower(r) && r.requester_code !== session.employee_code)
+  const base = view === 'review' ? requests.filter(r => r.requester_code !== session.employee_code && (r.can_review || !isFollower(r))) : view === 'follow' ? followed : requests.filter(r => r.requester_code === session.employee_code)
   const waiting = requests.filter(r => r.can_review && r.status === 'pending').length
   const people = [...new Map(base.map(r => [r.requester_code, r.requester_name || r.requester_code])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
   const review = view === 'review' || view === 'follow'
@@ -275,9 +275,9 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
   }
   useEffect(() => { if (newAt && newAt !== newDone && approvers) { setNewDone(newAt); openNew(newKind) } }, [newAt, newDone, approvers]) // eslint-disable-line react-hooks/exhaustive-deps
   function openNew(start: Kind = 'leave') {
-    const day = dayNow(); setType(start); setArrive(String(KINDS[start].preset ?? '')); setEditing(null); setTimeError(''); setKind(KINDS[start].usual ?? ''); setNote(''); setForm({ ...empty, start_date: day, end_date: day }); setApprover(approvers?.default_approver_uuid ?? ''); setHr(approvers?.default_hr_follower_uuid ?? '')
+    const day = dayNow(); setType(start); setArrive(String(KINDS[start].preset ?? '')); setEditing(null); setTimeError(''); setKind(KINDS[start].usual ?? ''); setNote(''); setForm({ ...empty, start_date: day, end_date: day }); setApprover(approvers?.default_approver_uuid ?? '')
   }
-  function openEdit(l: LeaveRequest) { reminderReq.current++; setReminder(null); setType(kindOf(l)); setArrive(String(l.late_minutes ?? '')); setEditing(l); setTimeError(''); { const [k, n] = splitReason(l.reason, KINDS[kindOf(l)].reasons); setKind(k); setNote(n) } setForm({ start_date: l.start_date, end_date: l.end_date, start_period: l.start_period, end_period: l.end_period, reason: l.reason }); setApprover((approvers?.approvers.some(a => a.uuid === l.approver_uuid) ? l.approver_uuid : approvers?.default_approver_uuid) ?? ''); setHr((approvers?.hr_followers?.some(a => a.uuid === l.hr_follower_uuid) ? l.hr_follower_uuid : approvers?.default_hr_follower_uuid) ?? '') }
+  function openEdit(l: LeaveRequest) { reminderReq.current++; setReminder(null); setType(kindOf(l)); setArrive(String(l.late_minutes ?? '')); setEditing(l); setTimeError(''); { const [k, n] = splitReason(l.reason, KINDS[kindOf(l)].reasons); setKind(k); setNote(n) } setForm({ start_date: l.start_date, end_date: l.end_date, start_period: l.start_period, end_period: l.end_period, reason: l.reason }); setApprover((approvers?.approvers.some(a => a.uuid === l.approver_uuid) ? l.approver_uuid : approvers?.default_approver_uuid) ?? '') }
   async function submitPayload(payload: LeavePayload) {
     if (sending.current) return
     sending.current = true
@@ -301,7 +301,7 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
     const reason = kind === 'Khác' ? note.trim() : note.trim() ? `${kind}: ${note.trim()}` : kind
     if (!reason) { setTimeError('Ghi lý do.'); return }
     const payload = k.today ? { ...form, start_date: dayNow(), end_date: dayNow(), start_period: 'am' as const, end_period: 'pm' as const, reason, kind: type, late_minutes: Number(arrive) } : timed ? { ...form, end_date: form.start_date, start_period: k.period!, end_period: k.period!, reason, kind: type, late_minutes: Number(arrive) } : type === 'remote' ? { ...form, end_date: form.start_date, reason, kind: type } : { ...form, reason }
-    const fullPayload: LeavePayload = { ...payload, approver_uuid: approver, hr_follower_uuid: hr }
+    const fullPayload: LeavePayload = { ...payload, approver_uuid: approver }
     if (!editing && (type === 'leave' || type === 'late')) {
       triggerReminder(type, fullPayload)
       return
@@ -454,6 +454,7 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
           <div className="flex items-start justify-between gap-3"><span className="flex items-center gap-2.5"><Avatar name={initials(l.requester_name || l.requester_code)} seed={l.requester_code} size={34} /><span className="grid"><b className="font-medium text-ink">{l.requester_name || l.requester_code}</b><small className="text-xs text-ink-3">{l.team_name ?? l.requester_code}</small></span></span><Badge tone={tone(l.status)}>{l.status_label}</Badge></div>
           <p className="text-sm text-ink-2 tabular-nums"><b className="text-ink">{d}</b> · {p}{isTime(l) ? '' : ` · ${num(length(l))} ngày`}</p>
           <div className="text-sm">{reasonCell(l)}</div>
+          {l.hr_follower_name && <p className="text-xs text-ink-3">HR: {l.hr_follower_name}</p>}
           {actions(l, l.can_review)}
         </div> })()}
     </RewardDialog>}
@@ -506,27 +507,10 @@ export function LeaveWorkspace({ session, target, newAt = 0, newKind = 'leave' }
           }]}
           onValueChange={setApprover}
         /></label>}
-        <label className={fieldLabel}>Hành chính nhân sự<Combobox
-          aria-label="Hành chính nhân sự"
-          required
-          placeholder={approvers ? 'Chưa có người hành chính nhân sự' : approverError ? 'Không tải được danh sách' : 'Đang tải…'}
-          emptyText={approvers ? 'Chưa có người hành chính nhân sự' : approverError ? 'Không tải được danh sách' : 'Đang tải…'}
-          display={hr ? (() => { const a = approvers?.hr_followers?.find(x => x.uuid === hr); return a ? (a.display_name || a.employee_code) : '' })() : ''}
-          disabled={busy || !approvers?.hr_followers?.length}
-          value={hr}
-          groups={[{
-            label: 'Hành chính nhân sự',
-            options: approvers?.hr_followers?.map(a => ({
-              value: a.uuid,
-              label: a.display_name || a.employee_code,
-              keywords: a.employee_code,
-            })) ?? [],
-          }]}
-          onValueChange={setHr}
-        /></label>
+        <div className={fieldLabel}><span>Hành chính nhân sự</span><p className="rounded-ctl border border-line bg-surface-2 px-3 py-2 text-sm font-normal text-ink">{approvers?.hr_followers?.length ? approvers.hr_followers.map(a => a.display_name || a.employee_code).join(', ') : approvers ? 'Chưa có người hành chính nhân sự' : approverError ? 'Không tải được danh sách' : 'Đang tải…'}</p></div>
         {approverError && <p role="alert" className="flex flex-wrap items-center gap-2 text-[13px] text-danger">{approverError}<Button size="xs" onClick={loadApprovers}>Thử lại</Button></p>}
         {approvers && !approvers.approvers.length && <p className="text-xs text-ink-3">Liên hệ HR để cấu hình người duyệt.</p>}
-        <div className="sticky bottom-0 z-[1] -mx-6 -mb-6 flex justify-end gap-2 border-t border-line bg-surface px-6 py-4 max-sm:-mx-4 max-sm:-mb-4 max-sm:px-4 max-sm:py-3 max-sm:[&>button]:h-11 max-sm:[&>button:last-child]:flex-1"><Button disabled={busy} onClick={() => { setForm(null); setEditing(null) }}>Hủy</Button><Button type="submit" variant="primary" busy={busy} disabled={(type !== 'remote' && !approver) || (!!approvers?.hr_followers?.length && !hr)}>{editing ? 'Lưu' : type === 'remote' ? 'Xác nhận' : 'Gửi đơn'}</Button></div>
+        <div className="sticky bottom-0 z-[1] -mx-6 -mb-6 flex justify-end gap-2 border-t border-line bg-surface px-6 py-4 max-sm:-mx-4 max-sm:-mb-4 max-sm:px-4 max-sm:py-3 max-sm:[&>button]:h-11 max-sm:[&>button:last-child]:flex-1"><Button disabled={busy} onClick={() => { setForm(null); setEditing(null) }}>Hủy</Button><Button type="submit" variant="primary" busy={busy} disabled={type !== 'remote' && !approver}>{editing ? 'Lưu' : type === 'remote' ? 'Xác nhận' : 'Gửi đơn'}</Button></div>
       </form>
       {reminder && !editing && (() => {
         const nText = reminder.count == null ? '…' : num(reminder.count)

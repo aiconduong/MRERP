@@ -6,6 +6,7 @@ import type { Employee } from '../people_domain/models.js'
 import { audit } from '../people_domain/services.js'
 import { can_cancel_request } from './access.js'
 import { type LeaveRequest, LeaveRequest_Status, kindOf } from './models.js'
+import { hr_followers_for } from './routing.js'
 
 const dashboard = async (): Promise<any> => import('../dashboard_domain/services.js' as string)
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
@@ -35,9 +36,11 @@ export async function cancel_leave_request(ctx: Ctx, lr: LeaveRequest): Promise<
     // the day the Leader opened stays open: it can be confirmed again, or taken back by the Leader
     if (locked.kind === 'remote') await db.query('UPDATE leave_domain_remotegrant SET request_id = NULL WHERE request_id = $1', [locked.uuid])
     await audit({ actor: ctx.user, action: 'leave.request.cancelled', target: { ...updated, __class__: 'LeaveRequest' }, changes: { from: locked.status, to: 'cancelled', own, note: note ? 'provided' : 'empty' } })
-    // a waiting request the sender takes back needs nobody; otherwise the other side is told
-    const to = own ? (locked.status === LeaveRequest_Status.APPROVED ? [locked.assigned_approver_id, locked.hr_follower_id] : []) : [locked.requester_id]
-    const recipients = (await db.query<Employee>("SELECT * FROM people_domain_employee WHERE uuid = ANY($1) AND employment_status IN ('official', 'probation')", [to.filter(Boolean)])).rows
+    // a waiting request the sender takes back needs nobody; otherwise the other side is told (never the canceller)
+    const followerIds = own && locked.status === LeaveRequest_Status.APPROVED ? (await hr_followers_for(locked.requester_id)).map(f => f.uuid) : []
+    const to = own ? (locked.status === LeaveRequest_Status.APPROVED ? [locked.assigned_approver_id, ...followerIds] : []) : [locked.requester_id]
+    const ids = [...new Set(to.filter((id): id is string => !!id && id !== me.uuid))]
+    const recipients = ids.length ? (await db.query<Employee>("SELECT * FROM people_domain_employee WHERE uuid = ANY($1) AND employment_status IN ('official', 'probation')", [ids])).rows : []
     const { notify_many } = await dashboard()
     if (recipients.length) await notify_many({ recipients, kind: 'leave', title: `${kindOf(updated).reviewed} đã hủy`, body: `${me.display_name || me.employee_code}: ${own ? span(updated) : note}`,
       target_type: 'leave', target_uuid: updated.uuid, key_prefix: `leave-cancelled:${updated.uuid}` })

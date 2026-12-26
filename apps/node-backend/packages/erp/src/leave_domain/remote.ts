@@ -8,7 +8,7 @@ import type { Employee } from '../people_domain/models.js'
 import { audit } from '../people_domain/services.js'
 import { withPk } from './actual_attendance.js'
 import { type LeaveRequest, REQUEST_KINDS } from './models.js'
-import { choose_hr_follower } from './routing.js'
+import { choose_hr_follower, hr_followers_for } from './routing.js'
 
 type UserArg = Parameters<typeof get_actor_employee>[0]
 /** How far ahead a day can be opened. */
@@ -114,7 +114,8 @@ export async function confirm_remote(o: { actor: UserArg; date: string; part: Re
     if (g.period !== 'all' && o.part !== g.period) throw validationError({ start_period: `Ngày này chỉ mở ${halfName(g.period)}.` })
     if (o.date < vnDate(now())) throw validationError({ start_date: 'Ngày này đã qua.' })
     const by = (await db().query<Employee>('SELECT * FROM people_domain_employee WHERE uuid = $1', [g.granted_by_id])).rows[0]
-    const follower = await choose_hr_follower(o.actor, o.hr_follower_uuid ?? null)
+    const followers = await hr_followers_for(me.uuid)
+    const follower = o.hr_follower_uuid ? await choose_hr_follower(o.actor, o.hr_follower_uuid) : (followers[0] ?? null)
     const ts = now()
     const made = (await db().query<LeaveRequest>(
       `INSERT INTO leave_domain_leaverequest (created_at, updated_at, uuid, start_date, end_date, reason, status, review_note, reviewed_at,
@@ -124,10 +125,10 @@ export async function confirm_remote(o: { actor: UserArg; date: string; part: Re
     await db().query('UPDATE leave_domain_remotegrant SET request_id = $2 WHERE uuid = $1', [g.uuid, made.uuid])
     await audit({ actor: o.actor, action: 'leave.request.created', target: { ...made, __class__: 'LeaveRequest' },
       changes: { kind: 'remote', start_date: o.date, part: o.part, status: 'approved', approver_uuid: by.uuid, hr_follower_uuid: follower?.uuid ?? null } })
-    if (follower) {
-      const { notify } = await dashboard()
-      await notify({ recipient: follower, kind: 'leave', title: `${REQUEST_KINDS.remote.noun} mới (theo dõi)`, body: `${me.display_name || me.employee_code}: ${dayText(o.date, o.part)}`,
-        target_type: 'leave', target_uuid: made.uuid, deduplication_key: `leave-followed:${made.uuid}` })
+    if (followers.length) {
+      const { notify_many } = await dashboard()
+      await notify_many({ recipients: followers, kind: 'leave', title: `${REQUEST_KINDS.remote.noun} mới (theo dõi)`, body: `${me.display_name || me.employee_code}: ${dayText(o.date, o.part)}`,
+        target_type: 'leave', target_uuid: made.uuid, key_prefix: `leave-followed:${made.uuid}` })
     }
     return made
   })

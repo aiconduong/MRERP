@@ -84,21 +84,30 @@ export async function approval_options(user: UserArg): Promise<['team' | 'captai
 }
 
 /**
- * Active HCNS staff (hr_operations permission, ADR-0161) other than the requester, ordered by employee_code, uuid.
- * leave_domain_hrfollower names who appears in the box and in which order (22/12/2026); with nobody of that list
- * available, every HCNS person is offered, so a request never loses its follower.
+ * Active HCNS staff (hr_operations permission, ADR-0161) other than `excludeUuid`, ordered by position, employee_code, uuid.
+ * leave_domain_hrfollower names who follows requests; with nobody of that list available, every HCNS person is used.
  */
-export async function hr_follower_options(user: UserArg): Promise<Employee[]> {
-  const employee = await get_actor_employee(user)
+export async function hr_followers_for(excludeUuid: string | null = null): Promise<Employee[]> {
   const r = await currentDb().query<Employee & { follower_position: number | null }>(
     `SELECT c.*, f.position AS follower_position FROM people_domain_employee c JOIN auth_user u ON u.id = c.identity_user_id
        LEFT JOIN leave_domain_hrfollower f ON f.employee_id = c.uuid
-     WHERE c.employment_status IN ('official', 'probation') AND u.is_active AND NOT u.is_superuser AND c.uuid <> $1
-       AND ${explicit_permission_sql('u.id', '$2')}
-     ORDER BY f.position NULLS LAST, c.employee_code, c.uuid`, [employee.uuid, HR_OPERATIONS])
+     WHERE c.employment_status IN ('official', 'probation') AND u.is_active AND NOT u.is_superuser
+       ${excludeUuid ? 'AND c.uuid <> $2' : ''}
+       AND ${explicit_permission_sql('u.id', '$1')}
+     ORDER BY f.position NULLS LAST, c.employee_code, c.uuid`, excludeUuid ? [HR_OPERATIONS, excludeUuid] : [HR_OPERATIONS])
   const people = r.rows.map(({ follower_position, ...person }) => ({ person: person as Employee, listed: follower_position !== null }))
   const listed = people.filter(p => p.listed)
   return (listed.length ? listed : people).map(p => p.person)
+}
+
+/** Whether `employeeUuid` is a follower (of `requesterId`'s request when given, or in the active follower list). */
+export async function is_hr_follower(employeeUuid: string, requesterId: string | null = null): Promise<boolean> {
+  return (await hr_followers_for(requesterId)).some(item => item.uuid === employeeUuid)
+}
+
+export async function hr_follower_options(user: UserArg): Promise<Employee[]> {
+  const employee = await get_actor_employee(user)
+  return hr_followers_for(employee.uuid)
 }
 
 /** The follower of an edited request: the new choice, else the stored one while still offered, else the default. */

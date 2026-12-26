@@ -42,10 +42,10 @@ export function ApprovalChain({ item }: { item: ApprovalRequestDetail }) {
       if (step < from) return
       const log = logs.find(d => d.step === step && d.action !== 'resubmit')
       if (log) {
-        const how = log.via === 'assistant' ? ' · duyệt thay Thủ quỹ' : log.via === 'ceo_assistant' ? ' · Trợ lý duyệt thay CEO' : log.via === 'delegation' ? ' · theo uỷ quyền CEO' : log.via === 'stand_in' ? ' · duyệt thay' : ''
+        const how = log.via === 'ceo_assistant' ? ' · Trợ lý duyệt thay Anh Quý' : log.via === 'delegation' ? ' · theo uỷ quyền của Anh Quý' : log.via === 'stand_in' ? ' · duyệt thay' : ''
         if (log.action === 'skip') rows.push({ step, label, state: 'skip', who: log.note || 'Bỏ qua' })
         else rows.push({ step, label, state: log.action === 'approve' ? 'done' : 'bad', when: clock(log.created_at), note: log.note || undefined,
-          who: `${log.action === 'approve' ? '' : `${log.action === 'reject' && item.kind === 'payment' ? 'Yêu cầu bổ sung' : ACTION[log.action]} · `}${log.actor?.name ?? ''}${how}` })
+          who: `${log.action === 'approve' ? '' : `${ACTION[log.action]} · `}${log.actor?.name ?? ''}${how}` })
         return
       }
       if (!current || !open || step < item.current_step) return

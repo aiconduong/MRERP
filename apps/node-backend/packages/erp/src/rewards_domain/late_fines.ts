@@ -52,7 +52,7 @@ export async function post_due_late_fines(today: string = vnParts(new Date()).da
 
 export const LateFinesView = defineView({
   async get(request) {
-    await fund_manager(request)
+    await fund_manager(request, 'rewards')
     const today = vnParts(new Date()).date, month = String(request.query.month ?? today.slice(0, 7))
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month < LATE_FINE_START || month > today.slice(0, 7)) throw validationError({ month: 'Tháng không hợp lệ.' })
     await post_due_late_fines(today)

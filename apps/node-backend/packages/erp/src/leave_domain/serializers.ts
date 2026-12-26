@@ -8,6 +8,8 @@ import { PyDecimal } from '../../../core/src/extra/erp-leave-a-pydecimal.js'
 import { can_cancel_request, can_edit_request, can_review_request } from './access.js'
 import { LEAVE_STATUS_LABELS, type LeaveRequest, LeaveRequest_Status, REQUEST_KINDS, type RequestKind } from './models.js'
 import { toordinal } from './periods.js'
+import { hr_followers_for } from './routing.js'
+import type { Employee } from '../people_domain/models.js'
 import type { AttendanceRow } from './services.js'
 
 type UserArg = Parameters<typeof can_review_request>[0]
@@ -15,19 +17,21 @@ type UserArg = Parameters<typeof can_review_request>[0]
 const raise = (errors: Errors) => { if (Object.keys(errors).length) throw validationError(errors) }
 
 /** LeaveRequestSerializer(leave_request, context={"request": request}).data */
-export async function LeaveRequestSerializer(leave_request: LeaveRequest, context: { user?: UserArg | null } = {}) {
+export async function LeaveRequestSerializer(leave_request: LeaveRequest, context: { user?: UserArg | null; followers?: Employee[] } = {}) {
   const db = currentDb()
-  const rel = (await db.query<{ requester_code: string; requester_name: string; team_name: string | null; reviewer_name: string | null; approver_name: string | null; hr_follower_name: string | null; cancelled_by_name: string | null }>(
+  const rel = (await db.query<{ requester_code: string; requester_name: string; team_name: string | null; reviewer_name: string | null; approver_name: string | null; cancelled_by_name: string | null }>(
     `SELECT rq.employee_code AS requester_code, rq.display_name AS requester_name, t.name AS team_name,
-            rv.display_name AS reviewer_name, ap.display_name AS approver_name, hf.display_name AS hr_follower_name, cb.display_name AS cancelled_by_name
+            rv.display_name AS reviewer_name, ap.display_name AS approver_name, cb.display_name AS cancelled_by_name
      FROM people_domain_employee rq
      LEFT JOIN people_domain_team t ON t.uuid = $2
      LEFT JOIN people_domain_employee rv ON $3::integer IS NOT NULL AND rv.identity_user_id = $3::integer
      LEFT JOIN people_domain_employee ap ON ap.uuid = $4
-     LEFT JOIN people_domain_employee hf ON hf.uuid = $5
-     LEFT JOIN people_domain_employee cb ON cb.uuid = $6
+     LEFT JOIN people_domain_employee cb ON cb.uuid = $5
      WHERE rq.uuid = $1`,
-    [leave_request.requester_id, leave_request.requester_team_id, leave_request.reviewer_id, leave_request.assigned_approver_id, leave_request.hr_follower_id ?? null, leave_request.cancelled_by_id ?? null])).rows[0]
+    [leave_request.requester_id, leave_request.requester_team_id, leave_request.reviewer_id, leave_request.assigned_approver_id, leave_request.cancelled_by_id ?? null])).rows[0]
+  const pool = context.followers ?? await hr_followers_for(null)
+  let followers = pool.filter(f => f.uuid !== leave_request.requester_id)
+  if (!followers.length && pool.length) followers = await hr_followers_for(leave_request.requester_id)
   const user = context.user ?? null
   const reviewer = !!(user && await can_review_request(user, leave_request)), can_review = reviewer && leave_request.status === LeaveRequest_Status.PENDING
   const can_edit = !!(user && await can_edit_request(user, leave_request))
@@ -47,7 +51,8 @@ export async function LeaveRequestSerializer(leave_request: LeaveRequest, contex
     approver_uuid: leave_request.assigned_approver_id ? String(leave_request.assigned_approver_id) : null,
     approver_name: leave_request.assigned_approver_id ? (rel.approver_name ?? null) : null,
     hr_follower_uuid: leave_request.hr_follower_id ? String(leave_request.hr_follower_id) : null,
-    hr_follower_name: leave_request.hr_follower_id ? (rel.hr_follower_name ?? null) : null,
+    hr_follower_uuids: followers.map(f => String(f.uuid)),
+    hr_follower_name: followers.length ? followers.map(f => f.display_name).join(', ') : null,
     kind: leave_request.kind ?? 'leave',
     late_minutes: leave_request.late_minutes ?? null,
     review_note: leave_request.review_note,
@@ -55,7 +60,7 @@ export async function LeaveRequestSerializer(leave_request: LeaveRequest, contex
     version: leave_request.version,
     can_review,
     can_edit,
-    can_cancel: !!(user && await can_cancel_request(user, leave_request, reviewer)),
+    can_cancel: !!(user && await can_cancel_request(user, leave_request, reviewer, followers)),
     cancelled_by_name: rel.cancelled_by_name ?? null,
     cancelled_at: drfDateTime(leave_request.cancelled_at ?? null),
     cancel_note: leave_request.cancel_note ?? '',

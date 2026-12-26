@@ -12,6 +12,7 @@ import { vnd } from './StarWallets'
 type MoveFund = { uuid: string; name: string; amount: number }
 
 const NOTE_MAX = 300
+const REWARDS = '/api/v1/rewards/funds/'
 const FILE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf']
 const choice = cx(field.select, 'w-full')
 const digits = (text: string) => text.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 12)
@@ -41,8 +42,8 @@ function MoveDialog({ title, action, ready, url, body, done, onClose, onDone, ch
   </RewardDialog>
 }
 
-/** `funds`: the ones in use. */
-export function TransferDialog({ funds, onClose, onDone }: { funds: MoveFund[]; onClose: () => void; onDone: () => void }) {
+/** `funds`: the ones in use. `api`: the funds of Đổi thưởng, or those of Yêu cầu. */
+export function TransferDialog({ funds, api = REWARDS, onClose, onDone }: { funds: MoveFund[]; api?: string; onClose: () => void; onDone: () => void }) {
   const [from, setFrom] = useState(''), [to, setTo] = useState(''), [amount, setAmount] = useState(''), [note, setNote] = useState('')
   const picker = (label: string, value: string, other: string, set: (uuid: string) => void) => <label className={field.label}><span>{label}<Must/></span>
     <Combobox
@@ -59,7 +60,7 @@ export function TransferDialog({ funds, onClose, onDone }: { funds: MoveFund[]; 
       }]}
       onValueChange={set}
     /></label>
-  return <MoveDialog title="Chuyển tiền" action="Chuyển" ready={!!from && !!to && Number(amount) > 0 && !!note.trim()} url="/api/v1/rewards/funds/transfer/" done="Đã chuyển tiền"
+  return <MoveDialog title="Chuyển tiền" action="Chuyển" ready={!!from && !!to && Number(amount) > 0 && !!note.trim()} url={`${api}transfer/`} done="Đã chuyển tiền"
     body={() => JSON.stringify({ from_uuid: from, to_uuid: to, amount: Number(amount), note: note.trim() })} onClose={onClose} onDone={onDone}>
     {picker('Từ quỹ', from, to, setFrom)}
     {picker('Sang quỹ', to, from, setTo)}
@@ -68,7 +69,7 @@ export function TransferDialog({ funds, onClose, onDone }: { funds: MoveFund[]; 
   </MoveDialog>
 }
 
-export function AdjustDialog({ fund, onClose, onDone }: { fund: MoveFund; onClose: () => void; onDone: () => void }) {
+export function AdjustDialog({ fund, api = REWARDS, onClose, onDone }: { fund: MoveFund; api?: string; onClose: () => void; onDone: () => void }) {
   const [way, setWay] = useState<'up' | 'down'>('up'), [amount, setAmount] = useState(''), [note, setNote] = useState(''), [file, setFile] = useState<File | null>(null), [bad, setBad] = useState('')
   const attach = (f?: File) => {
     if (!f) return
@@ -76,7 +77,7 @@ export function AdjustDialog({ fund, onClose, onDone }: { fund: MoveFund; onClos
     if (f.size > 5 * 1024 * 1024) return setBad('Chứng từ tối đa 5 MB.')
     setFile(f); setBad('')
   }
-  return <MoveDialog title={`Điều chỉnh · ${fund.name}`} action="Lưu điều chỉnh" ready={Number(amount) > 0 && !!note.trim() && !!file} url={`/api/v1/rewards/funds/${fund.uuid}/adjust/`} done="Đã điều chỉnh quỹ"
+  return <MoveDialog title={`Điều chỉnh · ${fund.name}`} action="Lưu điều chỉnh" ready={Number(amount) > 0 && !!note.trim() && !!file} url={`${api}${fund.uuid}/adjust/`} done="Đã điều chỉnh quỹ"
     body={() => { const form = new FormData(); form.set('delta', `${way === 'down' ? '-' : ''}${amount}`); form.set('note', note.trim()); form.set('file', file!); return form }} onClose={onClose} onDone={onDone}>
     <p className="m-0 text-[13px] text-ink-3 tabular-nums">Đang còn {vnd(fund.amount)}</p>
     <div className="grid gap-4 sm:grid-cols-2">

@@ -31,7 +31,7 @@ Tên product chuẩn trong tài liệu là **MRERP Core**, **MRECRM**, **ASSETCO
 
 ## Yêu cầu chính thức
 
-**OfficialRequest (Yêu cầu chính thức):** đề nghị chi tiền, phê duyệt thanh toán, trình ký hoặc yêu cầu khác, đi qua Leader → Thủ quỹ → CEO → Kế toán trưởng; thuộc `approval_domain`. **Lần trình:** mỗi lần gửi hoặc gửi lại sau khi bị từ chối. **Vị trí phê duyệt:** Thủ quỹ, Trợ lý (Kế toán thanh toán), Kế toán trưởng, Kế toán do CEO hoặc Admin gán. Không phải role Kế toán của CRM, cũng không phải chức danh. **Uỷ quyền CEO:** CEO cho một người duyệt bước CEO trong một ngày.
+**OfficialRequest (Yêu cầu chính thức):** yêu cầu mua, tạm ứng, trình ký hoặc đề xuất; mỗi loại có đường duyệt riêng; thuộc `approval_domain`. **Người giữ quỹ:** người đang giữ quỹ của đơn, là người chi và up bill (riêng Thiết bị do HCNS mua hàng chi, trừ đơn của Sếp duyệt hoặc CEO). **Lần trình:** mỗi lần gửi hoặc gửi lại sau khi bị trả về. **Vị trí phê duyệt:** Trợ lý, Sếp duyệt, HCNS mua hàng, cùng Kế toán thanh toán và Kế toán trưởng của Đổi thưởng, do CEO hoặc Admin gán. Không phải role Kế toán của CRM, cũng không phải chức danh. **Uỷ quyền CEO:** CEO cho một người duyệt bước CEO trong một ngày.
 
 ## Đánh giá nhân sự
 

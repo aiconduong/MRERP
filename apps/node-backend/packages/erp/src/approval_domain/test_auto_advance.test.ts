@@ -62,8 +62,8 @@ describe('Automatic tạm ứng (ADR-0204)', () => {
       await t.db.query('INSERT INTO approval_domain_approvalposition (created_at, updated_at, uuid, position, employee_id) VALUES (now(), now(), gen_random_uuid(), $1, $2)', [position, emp[who]])
     }
     const mk = async (name: string, keeper: string, amount: number, role: string) => (await t.db.query(
-      `INSERT INTO rewards_domain_fund (uuid, created_at, updated_at, name, amount, note, photo, keeper_id, status, role)
-       VALUES (gen_random_uuid(), now(), now(), $1, $2, '', 'gift', $3, 'active', $4) RETURNING uuid`, [name, amount, emp[keeper], role])).rows[0].uuid as string
+      `INSERT INTO rewards_domain_fund (uuid, created_at, updated_at, name, amount, note, photo, keeper_id, status, role, scope)
+       VALUES (gen_random_uuid(), now(), now(), $1, $2, '', 'gift', $3, 'active', $4, 'requests') RETURNING uuid`, [name, amount, emp[keeper], role])).rows[0].uuid as string
     fund = await mk('Quỹ nguyên liệu', 'keeper', 100 * K, 'material')
     bank = await mk('Quỹ gốc', 'boss', 0, 'root')
   })
@@ -81,6 +81,21 @@ describe('Automatic tạm ứng (ADR-0204)', () => {
     expect(seen).toMatchObject({ code, can_decide: true, can_return: false, can_refuse: true, advance: null, advance_for: { uuid: r.uuid, code: r.code, can_open: true }, can_request_advance: false })
     expect((await told('boss', a.uuid)).some(n => n.title.includes('chờ bạn: Sếp duyệt'))).toBe(true)
     expect((await t.db.query("SELECT changes FROM people_domain_auditevent WHERE action = 'approval.request.created' AND target_uuid = $1", [a.uuid])).rows[0].changes).toMatchObject({ advance_for: r.code, amount: 200 * K })
+  })
+
+  it('never takes from a fund of Đổi thưởng, not even for a purchase that points to one (ADR 20261225-quy-rieng-cho-yeu-cau)', async () => {
+    const gift = (await t.db.query(`INSERT INTO rewards_domain_fund (uuid, created_at, updated_at, name, amount, note, photo, keeper_id, status)
+      VALUES (gen_random_uuid(), now(), now(), 'Quỹ sự kiện', 9000000, '', 'gift', $1, 'active') RETURNING uuid`, [emp.keeper2])).rows[0].uuid as string
+    const old = await buy(80 * K); await buy(300 * K); const [a] = await advances()
+    expect((await get('boss', a.uuid)).json.fund_choices.map((f: any) => f.uuid)).toEqual([bank])
+    expect((await decide('boss', a.uuid, 'approve', { fund_uuid: gift })).status).toBe(400)
+    expect((await create('keeper2', { kind: 'advance', amount: 100 * K, fund_uuid: gift })).status, 'nor into one').toBe(400)
+    expect((await create('boss', { kind: 'buy_other', amount: 100 * K, fund_uuid: gift })).status, 'nor chosen for a purchase').toBe(400)
+    expect([await money(gift), await money()]).toEqual([9000 * K, 100 * K])
+
+    await t.db.query('UPDATE approval_domain_officialrequest SET fund_id = $2 WHERE uuid = $1', [old.uuid, gift])
+    expect((await pay('keeper2', old.uuid, 80 * K)).status).toBe(400)
+    expect([await money(gift), await money()]).toEqual([9000 * K, 100 * K])
   })
 
   it('says whether the reader may open the linked request, as opening it does', async () => {
