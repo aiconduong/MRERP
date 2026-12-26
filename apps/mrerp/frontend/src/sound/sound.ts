@@ -28,6 +28,8 @@ if (typeof window !== 'undefined') {
   window.addEventListener('keydown', wake)
 }
 
+/** User 26/12/2026: half as loud again as the first version. */
+const LOUDER = 1.5
 /** One note: `from` Hz gliding to `to`, starting `at` seconds from now, fading out over `long` seconds. */
 function note(ctx: AudioContext, kind: OscillatorType, from: number, to: number, at: number, long: number, loud: number) {
   const start = ctx.currentTime + at, tone = ctx.createOscillator(), level = ctx.createGain()
@@ -35,7 +37,7 @@ function note(ctx: AudioContext, kind: OscillatorType, from: number, to: number,
   tone.frequency.setValueAtTime(from, start)
   if (to !== from) tone.frequency.exponentialRampToValueAtTime(to, start + long * 0.6)
   level.gain.setValueAtTime(0.0001, start)
-  level.gain.exponentialRampToValueAtTime(loud, start + 0.012)
+  level.gain.exponentialRampToValueAtTime(loud * LOUDER, start + 0.012)
   level.gain.exponentialRampToValueAtTime(0.0001, start + long)
   tone.connect(level).connect(ctx.destination)
   tone.start(start); tone.stop(start + long + 0.02)
