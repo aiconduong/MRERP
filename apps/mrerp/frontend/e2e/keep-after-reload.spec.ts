@@ -146,7 +146,7 @@ test('người khác, giá trị lạ, chưa xác nhận hồ sơ và trình duy
   await page.reload(); await expect(title(page)).toHaveText('Chấm công')
 })
 
-for (const [key, name] of [['admin', 'Quản trị'], ['payroll', 'Bảng lương'], ['clockreview', 'Quản lý chấm công'], ['recruitment', 'Tuyển dụng'], ['rewards', 'Đánh giá & Đổi thưởng']]) test(`F5 ở màn không còn quyền (${name}) không trắng trang`, async ({ page }) => {
+for (const [key, name] of [['admin', 'Quản trị'], ['payroll', 'Bảng lương'], ['clockreview', 'Quản lý chấm công'], ['recruitment', 'Tuyển dụng'], ['rewards', 'Sao và đổi thưởng']]) test(`F5 ở màn không còn quyền (${name}) không trắng trang`, async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message))
   await mock(page); await page.goto('/'); await expect(title(page)).toHaveText('Chấm công')
   await page.evaluate(k => sessionStorage.setItem('erp-kept:me:screen', JSON.stringify({ tab: k })), key)

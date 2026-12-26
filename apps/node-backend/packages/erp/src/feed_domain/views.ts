@@ -6,6 +6,7 @@ import { get_actor_employee } from '../people_domain/access.js'
 import { title_sql } from '../people_domain/job_titles.js'
 import { employee_profile } from '../people_domain/models.js'
 import { VIEW_REWARDS } from '../rewards_domain/capabilities.js'
+import { FROM_NAME_SQL } from '../rewards_domain/wallets.js'
 import { require_capability } from '../people_domain/views.js'
 import { type PostQuery, count_posts, select_posts, visible_posts } from './access.js'
 import { COMMENT, CREATE_POST, REACT, SHARE, VIEW_FEED } from './capabilities.js'
@@ -84,11 +85,11 @@ export const WallView = defineView({
          WHERE employee_id = $1 AND created_at >= $2 AND entry_type IN ('grant', 'adjustment', 'gift')`,
         [person.uuid, `${today.slice(0, 4)}-01-01T00:00:00+07:00`])).rows[0].stars ?? 0))
       : null
-    // Stars colleagues gave this person this year and the note that came along; never who gave them (user 25/12/2026).
+    // Stars colleagues gave this person this year, the note that came along and the name the giver chose to show (user 26/12/2026).
     const star_gifts = ctx.user.hasPerm(VIEW_REWARDS)
-      ? (await db.query<{ uuid: string; amount: number; message: string; created_at: string }>(
-        `SELECT g.uuid, g.amount, g.message, g.created_at
-         FROM rewards_domain_stargift g
+      ? (await db.query<{ uuid: string; amount: number; message: string; created_at: string; from_name: string; reason: string }>(
+        `SELECT g.uuid, g.amount, g.message, g.created_at, ${FROM_NAME_SQL} AS from_name, g.reason
+         FROM rewards_domain_stargift g JOIN people_domain_employee s ON s.uuid = g.sender_id
          WHERE g.recipient_id = $1 AND g.created_at >= $2 ORDER BY g.created_at DESC LIMIT 500`,
         [person.uuid, `${today.slice(0, 4)}-01-01T00:00:00+07:00`])).rows.map(g => ({ ...g, amount: Number(g.amount), created_at: new Date(g.created_at).toISOString() }))
       : null

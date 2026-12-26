@@ -13,6 +13,7 @@ import {
 import {
   LeaderboardView, MyStarBalanceView, MyStarHistoryView, RecognitionViewSet, RewardAudienceView, RewardsRootView, StarGrantView,
 } from './views.js'
+import { GiftStreamView, StarGiftKindDetailView, StarGiftKindPictureView, StarGiftKindsView, WishView } from './star_show.js'
 import { GiveAudienceView, WaitingGiftsView, GiveStarsView, StarSettingsView, WalletView, WalletsAdminView } from './wallets.js'
 
 export const PREFIX = '/api/v1/rewards/'
@@ -29,6 +30,12 @@ export function register(app: App): void {
   // ADR-0151: two star wallets.
   app.mount(PREFIX + 'give/', GiveStarsView)
   app.mount(PREFIX + 'give-audience/', GiveAudienceView)
+  // User 26/12/2026: gifts the company makes, the gift stream every screen shows, the gift a person saves stars for.
+  app.mount(PREFIX + 'gift-kinds/', StarGiftKindsView)
+  app.mount(PREFIX + 'gift-kinds/<uuid:uuid>/', StarGiftKindDetailView)
+  app.mount(PREFIX + 'gift-kinds/<uuid:uuid>/picture/', StarGiftKindPictureView)
+  app.mount(PREFIX + 'stream/', GiftStreamView)
+  app.mount(PREFIX + 'wish/', WishView)
   app.mount(PREFIX + 'wallet/', WalletView)
   app.mount(PREFIX + 'wallets/', WalletsAdminView)
   app.mount(PREFIX + 'star-settings/', StarSettingsView)
