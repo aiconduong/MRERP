@@ -376,7 +376,7 @@ test('Người giữ quỹ tạo tạm ứng: chọn quỹ nhận, không có Đ
 
 test('HCNS kiểm tra Khoản khác: phải chọn quỹ mới Đồng ý được', async ({ page }) => {
   const writes = await setup(page, 'leader', { request: { ...BUY, kind: 'buy_other', kind_label: 'Khoản khác', step_key: 'hr_check', step_label: 'HCNS kiểm tra', can_refuse: true, fund_choices: FUNDS } })
-  const drawer = await openDrawer(page), ok = drawer.getByRole('button', { name: 'Duyệt', exact: true })
+  const drawer = await openDrawer(page), ok = drawer.getByRole('button', { name: /^(Duyệt|Đồng ý)$/ })
   await expect(ok).toBeDisabled()
   await expect(drawer.getByRole('button', { name: 'Trả về bổ sung' })).toBeEnabled()
   await expect(drawer.getByRole('button', { name: 'Từ chối' })).toBeEnabled()
@@ -868,4 +868,28 @@ test('Cài đặt: năm dòng người duyệt, hai dòng Đổi thưởng luôn
   await page.getByRole('button', { name: 'Lưu', exact: true }).click()
   await expect(page.getByText('Đã lưu người duyệt.')).toBeVisible()
   expect(writes[0].body).toEqual({ payment_accountant: null, chief_accountant: 'p2', assistants: [], director: 'p3', hr_buyer: null })
+})
+
+// TASK-CT-028: the header and the buttons stay put, the two columns end together, skipped steps are not counted.
+test('Khung chi tiết: nút Duyệt không phải cuộn, hai cột bằng đáy, đếm bước bỏ qua', async ({ page }) => {
+  await setup(page, 'leader', { request: { step_labels: ['HCNS kiểm tra', 'Sếp duyệt', 'HCNS mua, up bill'], step_skips: [null, 'Trong hạn mức.', null], current_step: 0 } })
+  await page.setViewportSize({ width: 1440, height: 720 })
+  const drawer = await openDrawer(page)
+  await expect(drawer.getByText('Bước 1/2')).toBeVisible()
+  await expect(drawer.getByText('Bỏ qua Sếp duyệt · Trong hạn mức.')).toBeVisible()
+  await expect(drawer.getByRole('list').getByText('2', { exact: true })).toBeVisible()
+  const approve = drawer.getByRole('button', { name: /^(Duyệt|Đồng ý)$/ })
+  await approve.scrollIntoViewIfNeeded()
+  await drawer.getByRole('heading', { level: 2 }).scrollIntoViewIfNeeded()
+  await drawer.evaluate(el => el.querySelector('header + div')!.scrollTo(0, 10000))
+  await expect(approve).toBeInViewport({ ratio: 1 })
+  await expect(drawer.getByRole('heading', { level: 2 })).toBeInViewport({ ratio: 1 })
+  const panel = (await drawer.boundingBox())!, card = (await drawer.locator('xpath=..').boundingBox())!
+  expect(Math.abs(panel.y + panel.height - (card.y + card.height))).toBeLessThanOrEqual(2)
+  expect(panel.width).toBeGreaterThan(420)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  expect(await page.getByRole('table').evaluate(el => el.scrollWidth <= el.parentElement!.clientWidth)).toBeTruthy()
+  await drawer.getByRole('button', { name: 'Trả về bổ sung' }).click()
+  await expect(drawer.getByRole('textbox', { name: /Lý do/ })).toBeFocused()
+  await shoot(page, 'request-detail')
 })

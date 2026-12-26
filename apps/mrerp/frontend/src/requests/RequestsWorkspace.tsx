@@ -121,8 +121,8 @@ export function RequestsWorkspace({ session, target }: { session: Session; targe
     {view === 'funds' && options.can_view_funds && <RequestFunds all={!!options.sees_all_funds}/>}
     {view === 'arc' && <RequestArchive/>}
     {view === 'set' && <RequestSettings canDelegate={options.can_delegate}/>}
-    {listing && <div className={cx(surface, 'grid min-h-[520px] min-w-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_420px]')}>
-      <div className="flex min-w-0 flex-col">
+    {listing && <div className={cx(surface, 'grid min-h-[520px] min-w-0 overflow-hidden lg:h-[calc(100vh-236px)] lg:grid-cols-[minmax(0,1fr)_clamp(400px,40%,560px)] lg:grid-rows-[minmax(0,1fr)]')}>
+      <div className="flex min-h-0 min-w-0 flex-col">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
           <strong className="text-sm font-semibold text-ink tabular-nums">{rows ? `${rows.length} yêu cầu` : 'Đang tải…'}</strong>
           {view === 'list' && options.sees_others && <div role="group" aria-label="Lọc" className="inline-flex h-8 items-center gap-0.5 rounded-ctl border border-line bg-surface-2 p-0.5">
@@ -131,7 +131,7 @@ export function RequestsWorkspace({ session, target }: { session: Session; targe
           </div>}
         </div>
         {dueToday.length > 0 && <p className={cx('flex items-center gap-2 border-b px-5 py-2.5 text-[13px] font-medium', dueToday.some(r => r.due_date! < new Date().toISOString().slice(0, 10)) ? 'border-danger/15 bg-danger-transparent text-danger' : 'border-warning/20 bg-warning-transparent text-warning')}><AppIcon name="calendar" size={16}/>{dueToday.length} yêu cầu cần xử lý hôm nay hoặc đã quá ngày</p>}
-        <div className="min-h-0 flex-1 overflow-auto lg:max-h-[calc(100vh-330px)]">
+        <div className="min-h-0 flex-1 overflow-auto">
           {rows ? <RequestLedger rows={rows} selected={selected?.uuid ?? null} onSelect={select}
             empty={view === 'todo' ? { title: 'Không có việc chờ bạn', text: '' } : { title: 'Chưa có yêu cầu', text: 'Bấm "Tạo yêu cầu" để gửi yêu cầu đầu tiên.' }}/>
             : <ListSkeleton/>}
