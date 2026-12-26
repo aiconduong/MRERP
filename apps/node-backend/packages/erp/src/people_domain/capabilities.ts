@@ -29,3 +29,5 @@ export const ASSIGN_SENSITIVE_ROLE = 'people_domain.assign_sensitive_role'
 export const REVIEW_FEEDBACK = 'people_domain.review_feedback'
 export const HANDLE_FEEDBACK = 'people_domain.handle_feedback'
 export const MANAGE_PAYROLL = 'people_domain.manage_payroll'
+// User 26/12/2026: every right in the Tin nhắn groups one is in (CEO, HCNS, Admin, and whoever is granted it).
+export const MANAGE_JOINED_CHATS = 'people_domain.manage_joined_chats'

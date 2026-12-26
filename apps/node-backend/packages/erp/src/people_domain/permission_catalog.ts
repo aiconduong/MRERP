@@ -1,6 +1,6 @@
 // ADR-0161: rows of the permission matrix. Only these permissions are shown and can be toggled; every permission the
 // old People groups granted on prod (16/12/2026) has a row. Labels are what people read, codes are what the server checks.
-import { ASSIGN_SENSITIVE_ROLE, HANDLE_FEEDBACK, HR_OPERATIONS, MANAGE_ACCESS, MANAGE_PAYROLL, REVIEW_FEEDBACK, VIEW_ADMIN_PANEL } from './capabilities.js'
+import { ASSIGN_SENSITIVE_ROLE, HANDLE_FEEDBACK, HR_OPERATIONS, MANAGE_ACCESS, MANAGE_JOINED_CHATS, MANAGE_PAYROLL, REVIEW_FEEDBACK, VIEW_ADMIN_PANEL } from './capabilities.js'
 
 export interface CatalogEntry {
   module: string
@@ -14,7 +14,7 @@ export interface CatalogEntry {
 }
 
 export const MODULE_ORDER = [
-  'Nhân sự', 'Tài khoản', 'Nghỉ & Công', 'Lương', 'Yêu cầu', 'Đổi thưởng & Sao', 'Đánh giá', 'Tuyển dụng', 'Bảng tin', 'Tài liệu',
+  'Nhân sự', 'Tài khoản', 'Nghỉ & Công', 'Lương', 'Yêu cầu', 'Đổi thưởng & Sao', 'Đánh giá', 'Tuyển dụng', 'Bảng tin', 'Tin nhắn', 'Tài liệu',
   'Việc (cũ)', 'Góp ý', 'Cá nhân', 'Quản trị',
 ]
 
@@ -82,6 +82,8 @@ export const PERMISSION_CATALOG: CatalogEntry[] = [
   row('Tuyển dụng', 'recruitment_domain.view_company_recruitment', 'Xem tuyển dụng toàn công ty', 'CV và quy trình mọi Team.', S),
   row('Tuyển dụng', 'recruitment_domain.manage_candidates', 'Quản lý ứng viên', 'Chuyển bước, ghi chú ứng viên.', N),
   row('Tuyển dụng', 'recruitment_domain.convert_candidate', 'Nhận ứng viên vào làm', 'Tạo hồ sơ nhân sự từ ứng viên.', S),
+  // Tin nhắn
+  row('Tin nhắn', MANAGE_JOINED_CHATS, 'Toàn quyền trong nhóm đang tham gia', 'Đổi tên, ảnh, giao diện nhóm Toàn công ty; quản lý nhóm tự lập mình đang ở. Không đọc được nhóm mình không ở.', S),
   // Bảng tin
   row('Bảng tin', 'feed_domain.view_post', 'Xem bài', 'Đọc Bảng tin.', N),
   row('Bảng tin', 'feed_domain.add_post', 'Đăng bài', 'Đăng bài lên Bảng tin.', N),
