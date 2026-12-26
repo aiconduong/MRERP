@@ -54,7 +54,7 @@ export function HoldMenu({ row, mine, felt, actions, onFeel, onClose }: { row: D
       {felt && <div role="group" aria-label="Thả cảm xúc" style={{ top: Math.min(Math.max(12, row.top - 58), innerHeight - 170) }} className={cx('absolute flex animate-pop-in gap-0.5 rounded-full border border-line bg-surface px-2 py-1.5 shadow-pop', mine ? 'right-3' : 'left-3')}>
         {REACTIONS.map(emoji => <button key={emoji} type="button" role="menuitemcheckbox" aria-checked={felt.includes(emoji)} aria-label={`Thả ${emoji}`} onClick={() => onFeel(emoji)} className={cx('grid size-11 cursor-pointer place-items-center rounded-full! border-0 p-0 text-[28px] leading-none active:scale-125', felt.includes(emoji) ? 'bg-primary-transparent' : 'bg-transparent')}>{emoji}</button>)}</div>}
       <div className="absolute inset-x-0 bottom-0 flex justify-around border-t border-line bg-surface px-1 pt-2 pb-[max(8px,env(safe-area-inset-bottom))]">
-        {actions.map(a => <button key={a.label} type="button" role="menuitem" aria-label={a.label} onClick={a.run} className={cx('grid min-w-14 flex-1 cursor-pointer justify-items-center gap-1 rounded-lg! border-0 bg-transparent px-0.5 py-1.5 text-[11.5px] font-medium whitespace-nowrap active:bg-surface-2', a.danger ? 'text-danger' : 'text-ink')}>{a.icon}{a.short}</button>)}</div>
+        {actions.map(a => <button key={a.label} type="button" role="menuitem" aria-label={a.label} onClick={a.run} className={cx('grid min-w-12 flex-1 cursor-pointer justify-items-center gap-1 rounded-lg! border-0 bg-transparent px-0.5 py-1.5 text-[11.5px] font-medium whitespace-nowrap active:bg-surface-2', a.danger ? 'text-danger' : 'text-ink')}>{a.icon}{a.short}</button>)}</div>
     </div>
   </div>
 }

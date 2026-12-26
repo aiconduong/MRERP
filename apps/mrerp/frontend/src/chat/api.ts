@@ -4,7 +4,16 @@
 import { request } from '../api'
 
 /** `nick`: what this person is called in this conversation (ADR-0201); '' when they go by their name. */
-export type ChatPerson = { code: string; name: string; nick?: string; title?: string; working?: boolean }
+export type ChatPerson = { code: string; name: string; nick?: string; title?: string; working?: boolean
+  /** In the app right now; `last_seen` is when they last were. */ online?: boolean; last_seen?: string | null }
+/** What a link in a message leads to, read once by the server. */
+export type LinkCard = { url: string; title: string; site: string; image: string; description: string }
+/** A message kept on top of the conversation for everyone in it. */
+export type Pin = { id: number; name: string; text: string }
+/** How far someone else has read: the last message they saw. */
+export type Seen = { code: string; name: string; upto: number }
+/** A message found by its words. */
+export type Found = { conversation: string; id: number; name: string; text: string; at: string }
 /** Something sent before: a photo, a file or a link. */
 export type SharedKind = 'media' | 'file' | 'link'
 export type SharedItem = { message: number; at: string; sender: string; url: string; name: string; size: number }
@@ -15,20 +24,24 @@ export type ChatFile = { name: string; kind: 'image' | 'file'; url: string; size
 export type Draft = { file: File; name: string; kind: 'image' | 'file'; url: string; size: number }
 /** One feeling on a message: how many gave it, whether I did, and who (for the hover text). */
 export type Reaction = { emoji: string; count: number; mine: boolean; names: string[] }
-export type ChatMessage = { id: number; sender: ChatPerson; mine: boolean; text: string; at: string; reply_to: { id: number; name: string; text: string } | null; files: ChatFile[]; edited: boolean; recalled: boolean; can_recall: boolean; sticker: string; forwarded: boolean; reactions: Reaction[]; system: boolean; mentions: { code: string; name: string; me: boolean }[] }
+export type ChatMessage = { id: number; sender: ChatPerson; mine: boolean; text: string; at: string; reply_to: { id: number; name: string; text: string } | null; files: ChatFile[]; edited: boolean; recalled: boolean; can_recall: boolean; sticker: string; forwarded: boolean; reactions: Reaction[]; system: boolean; mentions: { code: string; name: string; me: boolean }[]; link?: LinkCard | null; pinned?: boolean }
 export type Conversation = { id: string; kind: ChatKind; name: string; peer: ChatPerson | null; members_count: number; last: { text: string; at: string; sender: string; mine: boolean } | null; unread: number; muted: boolean; stamp: string;
   /** Someone named me with @ in what I have not read. */ mentioned: boolean
   /** Out of my list until someone writes again. */ hidden: boolean
   /** The Team's name in the ERP; the group may go by another one here. */ team_name: string
-  role: 'owner' | 'member'; can_manage: boolean; can_edit: boolean; can_invite: boolean; can_nick: boolean; can_style: boolean; can_leave: boolean; can_tag_all: boolean; logo: string; color: string; wallpaper: string; font: string }
+  role: 'owner' | 'member'; can_manage: boolean; can_edit: boolean; can_invite: boolean; can_nick: boolean; can_style: boolean; can_leave: boolean; can_tag_all: boolean; logo: string; color: string; wallpaper: string; font: string
+  /** Who is writing here right now (never me). */ typing?: ChatPerson[]
+  /** Up to MAX_PINS, the newest first. */ pins?: Pin[]; can_pin?: boolean
+  /** How many of a group are in the app right now. */ online?: number }
 /** Names the whole group (ADR 20261224-tin-nhan-tag-tat-ca): the same "code" and words the server knows. */
 export const TAG_ALL = { code: '*', name: 'Tất cả' }
 export type Look = Pick<Conversation, 'color' | 'wallpaper' | 'font'>
-export type Thread = { messages: ChatMessage[]; has_more: boolean }
+export type Thread = { messages: ChatMessage[]; has_more: boolean; seen?: Seen[] }
 
 export const MAX_FILE = 10 * 1024 * 1024
 export const MAX_FILES = 5
 export const MAX_FORWARD = 10
+export const MAX_PINS = 3
 /** ADR-0196: the six feelings, the same list the server accepts. */
 export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏']
 /** Stickers are a name on the wire; these are the emoji ones, the drawn characters are in stickers.tsx. A name this build does not know shows as "Nhãn dán". */
@@ -43,7 +56,13 @@ export const STICKERS: { id: string; face: string; label: string; tone: string }
 const B = '/api/v1/chat/'
 export const chatApi = {
   conversations: () => request<Conversation[]>(`${B}conversations/`),
-  thread: (id: string, before?: number) => request<Thread>(`${B}conversations/${id}/messages/${before ? `?before=${before}` : ''}`),
+  /** `around`: from a little before that message up to the newest, to jump to something found or pinned. */
+  thread: (id: string, before?: number, around?: number) => request<Thread>(`${B}conversations/${id}/messages/${before ? `?before=${before}` : around ? `?around=${around}` : ''}`),
+  /** "I am writing": said every few seconds while the person types. */
+  typing: (id: string) => request<unknown>(`${B}conversations/${id}/typing/`, { method: 'POST' }),
+  pin: (id: string, message: number, pinned: boolean) => request<ChatMessage>(`${B}conversations/${id}/messages/${message}/pin/`, { method: 'POST', body: JSON.stringify({ pinned }) }),
+  /** Words in the messages I can read: of one conversation, or of all of them. The newest first. */
+  find: (q: string, id?: string) => request<{ items: Found[] }>(`${B}${id ? `conversations/${id}/` : ''}find/?q=${encodeURIComponent(q)}`),
   send: (id: string, body: { text: string; reply_to: number | null; files: File[]; mentions: string[] }) => {
     if (!body.files.length) return request<ChatMessage>(`${B}conversations/${id}/messages/`, { method: 'POST', body: JSON.stringify({ text: body.text, reply_to: body.reply_to, mentions: body.mentions }) })
     const form = new FormData()
@@ -81,12 +100,17 @@ export const chatApi = {
   people: () => request<ChatPerson[]>(`${B}people/`),
   open: (codes: string[], name: string) => request<Conversation>(`${B}conversations/`, { method: 'POST', body: JSON.stringify({ member_codes: codes, name }) }),
 }
-/** Calls `onNews` whenever something may have changed; returns the function that stops it. */
+/** Calls `onNews` whenever something may have changed; returns the function that stops it. News comes over one held
+ * connection (the server writes a line when a conversation of mine changes); the screen also asks by itself, seldom
+ * while that connection is up and every few seconds while it is not. */
 export function watch(onNews: () => void): () => void {
-  const tick = () => { if (!document.hidden) onNews() }
-  const timer = window.setInterval(tick, 3000)
+  let live = false, asked = 0
+  const tick = () => { if (!document.hidden) { asked = Date.now(); onNews() } }
+  const timer = window.setInterval(() => { if (Date.now() - asked >= (live ? 20000 : 3000)) tick() }, 1000)
+  const line = 'EventSource' in window ? new EventSource(`${B}events/`) : null
+  if (line) { line.onopen = () => { live = true }; line.onerror = () => { live = false }; line.onmessage = tick }
   document.addEventListener('visibilitychange', tick)
-  return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', tick) }
+  return () => { window.clearInterval(timer); line?.close(); document.removeEventListener('visibilitychange', tick) }
 }
 /** A photo from a phone is several MB; the chat keeps a copy no wider than 1920 px. Anything else goes as it is. */
 export async function shrink(file: File): Promise<File> {

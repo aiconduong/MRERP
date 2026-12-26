@@ -536,8 +536,8 @@ test('private messages and groups are apart, each tab with its unread; what is o
   await expect(rows).toHaveCount(1); await expect(rows).toContainText('Demo Hai'); await expect(tabs).toHaveText(['Cá nhân', 'Chưa đọc1', 'Nhóm1'])
   await tabs.nth(2).click(); await expect(rows).toHaveCount(1); await expect(rows).toContainText('Team Demo')
   await tabs.nth(1).click(); await expect(rows).toHaveCount(1); await tabs.nth(0).click(); await expect(rows).toContainText('Demo Hai')
-  await side.getByPlaceholder('Tìm người hoặc nhóm').fill('demo'); await expect(rows).toHaveCount(2) // a search looks everywhere
-  await rows.filter({ hasText: 'Team Demo' }).getByRole('button').first().click(); await side.getByPlaceholder('Tìm người hoặc nhóm').fill('')
+  await side.getByPlaceholder('Tìm người, nhóm, tin nhắn').fill('demo'); await expect(rows).toHaveCount(2) // a search looks everywhere
+  await rows.filter({ hasText: 'Team Demo' }).getByRole('button').first().click(); await side.getByPlaceholder('Tìm người, nhóm, tin nhắn').fill('')
   await expect(tabs.nth(2)).toHaveAttribute('aria-pressed', 'true'); await expect(rows).toContainText('Team Demo'); expect(server.convs).toHaveLength(2)
 })
 
