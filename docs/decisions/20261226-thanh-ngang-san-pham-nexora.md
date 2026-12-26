@@ -21,7 +21,7 @@ Bộ chuyển sản phẩm là menu thả xuống và chỉ ERP có. CRM quay v�
 2. ERP ↔ CRM chuyển trong cùng tab. Trello và Tài sản mở tab mới.
 3. Quyền không đổi: Trello và Tài sản chỉ hiện khi tài khoản có quyền; CRM hiện khóa khi đang tạm dừng (ADR-0166).
 4. Thanh ẩn khi menu thu gọn; trên điện thoại nằm trong tấm menu.
-5. CRM bỏ mục "Về MRERP".
+5. CRM bỏ mục "Về MRERP" khi menu mở; khi menu thu gọn (Báo cáo chi phí, Quảng cáo) vẫn còn biểu tượng "Về MRERP".
 6. Thanh trên có ô Tìm nhanh (Ctrl K) ở mọi giao diện: tìm màn mà menu đang hiện, và ở ERP tìm thêm nhân sự theo quyền xem sẵn có.
 7. Nexora: nút sáng/tối ghi chữ, nút Tạo mới (mở màn tương ứng), thẻ tài khoản có viền, bỏ dòng đường dẫn. Nút thu menu vẫn ở mép menu.
 
