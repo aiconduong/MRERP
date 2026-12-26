@@ -1,7 +1,7 @@
 // ADR 20261226 (Trello và Tài sản đăng nhập bằng ERP). Off unless MRERP_SSO_CONFIG names a client file.
 // The browser only carries a one-time code (60 s, one client, one exact address, bound to the product's PKCE
 // challenge). The product exchanges it server to server with its own Ed25519 key, then asks again at least every
-// 5 minutes. ERP decides who the person is and whether they may enter; rights inside the product stay there.
+// 5 minutes. ERP decides who the person is, whether they may enter, and their role and Teams; the product applies them.
 import { createHash, createHmac, createPublicKey, randomBytes, timingSafeEqual, verify as verifyBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { type AuthUser, type Ctx, type Out, authUser, checkPassword, currentCache, currentDb, defineView, respond, userById } from '@mrerp/core'
@@ -138,6 +138,22 @@ async function current(employee_uuid: unknown, client: Client): Promise<{ user: 
   return sso_allowed(user, employee, client) ? { user, employee } : null
 }
 
+/** What the product needs to open the person's own account with ERP's rights (User 26/12/2026: people and rights follow ERP).
+ *  Sorted, so an unchanged person gives an unchanged answer. */
+async function profile({ user, employee }: { user: AuthUser; employee: Employee }) {
+  const teams = (await currentDb().query<{ uuid: string; code: string; name: string; lead: boolean }>(
+    `SELECT t.uuid, t.code, t.name, EXISTS (SELECT 1 FROM people_domain_teamleadership l WHERE l.team_id = t.uuid AND l.leader_id = $1) AS lead
+       FROM people_domain_team t WHERE t.is_active AND (t.uuid = $2 OR EXISTS (SELECT 1 FROM people_domain_extrateam x WHERE x.team_id = t.uuid AND x.employee_id = $1)
+         OR EXISTS (SELECT 1 FROM people_domain_teamleadership l WHERE l.team_id = t.uuid AND l.leader_id = $1))
+       ORDER BY t.uuid`, [employee.uuid, employee.team_id])).rows
+  const role = user.is_superuser ? 'admin' : employee.rank === 'ceo' ? 'ceo' : employee.rank === 'leader' ? 'leader' : 'member'
+  return {
+    employee_code: employee.employee_code, display_name: employee.display_name || employee.employee_code, role,
+    // Leading a Team counts only for the rank Leader; anyone else named there is a member of it.
+    teams: teams.map(t => ({ uuid: t.uuid, code: t.code, name: t.name, lead: t.lead && role === 'leader' })),
+  }
+}
+
 const service = (handle: (request: Ctx, client: Client) => Promise<Out>) => defineView({
   async post(request) {
     let client: Client
@@ -162,12 +178,11 @@ export const TokenView = service(async (request, client) => {
   const person = await current(issued.employee_uuid, client)
   if (!person || person.user.id !== issued.user_id) return invalid()
   return respond(200, {
-    version: 1, employee_uuid: issued.employee_uuid, display_name: person.employee.display_name || person.employee.employee_code,
-    auth_time: issued.auth_time, stamp: stamp(person.user),
+    version: 1, employee_uuid: issued.employee_uuid, auth_time: issued.auth_time, stamp: stamp(person.user), profile: await profile(person),
   })
 })
 
 export const CheckView = service(async (request, client) => {
   const person = await current((request.data as Record<string, unknown> | null)?.employee_uuid, client)
-  return respond(200, person ? { version: 1, active: true, stamp: stamp(person.user) } : { version: 1, active: false })
+  return respond(200, person ? { version: 1, active: true, stamp: stamp(person.user), profile: await profile(person) } : { version: 1, active: false })
 })

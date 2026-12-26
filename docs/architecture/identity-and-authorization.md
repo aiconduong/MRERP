@@ -66,7 +66,7 @@ Thêm test object state/ownership khi endpoint có object rule.
 
 MRERP chỉ hiển thị lối chuyển sang ASSETCONTROL khi session có product entitlement `assetcontrol` do backend cấp qua capability `people_domain.access_assetcontrol`. Đây chỉ là điều kiện hiển thị/điều hướng; ASSETCONTROL vẫn phải tự xác thực và kiểm tra quyền ở server của product đích.
 
-**Đã chốt.** Không mở cho đối tượng khác. Admin hệ thống có toàn quyền trong ASSETCONTROL, kể cả Vault, qua tài khoản quản trị riêng đã được ghép ở đó.
+**Đã chốt.** Không mở cho đối tượng khác. Admin hệ thống có toàn quyền trong ASSETCONTROL, kể cả Vault. Vai trò và Team ở ASSETCONTROL và MREKANBAN theo ERP; product đích áp và tự kiểm ở server.
 
 ## 8. IdP outage và break-glass
 

@@ -55,7 +55,7 @@ describe('single sign-on', () => {
     return { c, r, exchange: { code: r.status === 200 ? codeOf(r) : '', verifier: a.verifier, redirect_uri: URLS[client] }, state: a.body.state }
   }
 
-  it('gives a Leader a code that works once and returns only who they are', async () => {
+  it('gives a Leader a code that works once and returns only who they are and their role', async () => {
     const { r, exchange, state } = await issue('leader.demo', 'kanban')
     expect(r.status).toBe(200)
     expect(r.json.redirect.startsWith(URLS.kanban + '?')).toBe(true)
@@ -63,7 +63,7 @@ describe('single sign-on', () => {
     const first = await call(TOKEN, 'kanban', exchange)
     expect(first.statusCode).toBe(200)
     expect(first.headers['cache-control']).toBe('no-store')
-    expect(Object.keys(first.json()).sort()).toEqual(['auth_time', 'display_name', 'employee_uuid', 'stamp', 'version'])
+    expect(Object.keys(first.json()).sort()).toEqual(['auth_time', 'employee_uuid', 'profile', 'stamp', 'version'])
     expect(first.json().employee_uuid).toBe(employees['leader.demo'])
     expect((await call(TOKEN, 'kanban', exchange)).statusCode).toBe(400)
   })
@@ -143,6 +143,27 @@ describe('single sign-on', () => {
     expect((await check('leader.demo')).stamp).not.toBe(before.stamp)
     expect((await check('staff.demo')).active).toBe(false)
     expect((await call(CHECK, 'kanban', { employee_uuid: "' OR 1=1" })).json().active).toBe(false)
+  })
+
+  it('sends the role and Teams, and the next check follows a change in ERP', async () => {
+    const check = async (who: string) => (await call(CHECK, 'kanban', { employee_uuid: employees[who] })).json().profile
+    const leader = await check('leader.demo')
+    expect(leader).toMatchObject({ role: 'leader' })
+    expect(leader.teams.some((x: any) => x.code === 'ALPHA' && x.lead)).toBe(true)
+    expect(Object.keys(leader).sort()).toEqual(['display_name', 'employee_code', 'role', 'teams'])
+    expect((await check('ceo.demo')).role).toBe('ceo')
+    await grant('staff.demo', 'access_kanban')
+    const staff = await check('staff.demo')
+    expect(staff.role).toBe('member')
+    expect(staff.teams.map((x: any) => x.lead)).toEqual([false])
+    await t.db.query("UPDATE people_domain_employee SET rank = 'staff' WHERE uuid = $1", [employees['leader.demo']])
+    const lowered = await check('leader.demo')
+    expect(lowered.role).toBe('member')
+    expect(lowered.teams.some((x: any) => x.lead)).toBe(false)
+    await t.db.query("UPDATE people_domain_team SET is_active = false WHERE code = 'ALPHA'")
+    expect((await check('leader.demo')).teams.some((x: any) => x.code === 'ALPHA')).toBe(false)
+    await t.db.query('UPDATE auth_user SET is_superuser = true WHERE id = $1', [users['staff.demo']])
+    expect((await check('staff.demo')).role).toBe('admin')
   })
 
   it('service calls: refuses a foreign key, other issuer, replay, old or altered request, and a browser session alone', async () => {

@@ -60,17 +60,29 @@ Chọn phương án A.
 | Tài sản | Còn làm việc, tài khoản mở, có `people_domain.access_assetcontrol` **và** là CEO, Leader hoặc Admin hệ thống | Quyền theo Team, tài nguyên và Kho bí mật như hiện nay |
 | Trello | Còn làm việc, tài khoản mở, có `people_domain.access_kanban` | Thành viên không gian và bảng như hiện nay |
 
+**Nhân sự và quyền theo ERP** (người dùng chốt 26/12/2026). Mỗi lần đăng nhập và mỗi lần kiểm lại, ERP gửi vai trò và Team; product đích áp như sau:
+
+| Ở ERP | Trello | Tài sản |
+|---|---|---|
+| CEO, Admin hệ thống | Toàn quyền | Toàn quyền, kể cả Kho bí mật |
+| Leader | Quản lý workspace của Team mình dẫn dắt; thành viên ở Team còn lại của mình | Xem tài nguyên Team mình dẫn dắt; quyền thao tác và Kho bí mật chỉ khi CEO cấp ở Tài sản |
+| Test, hoặc người được cấp riêng quyền vào Trello | Thành viên workspace của Team mình | Không vào được |
+
+- Quyền ngoài Team cấp tay tại Trello hoặc Tài sản được giữ. Khi ERP đổi, chỉ gỡ phần ERP đã cấp.
+- Team ERP nối với workspace và Team ở Tài sản bằng danh sách có người duyệt (lệnh `erp_team`), không nối theo tên hay mã. Team chưa nối thì không cấp gì.
+- Leader bị khóa hoặc thu hồi bằng tay ở Tài sản thì ERP không tự mở lại.
+
 - Admin hệ thống là tài khoản quản trị ERP (`is_superuser`); chức danh Tech hoặc vai trò thêm không tính là Admin. **Đã chốt ngày 26/12/2026:** nhóm này vào Tài sản và có toàn quyền ở đó, kể cả xem và sửa Kho bí mật. OD-18 đóng.
 - Cấp riêng `access_assetcontrol` cho người ngoài ba nhóm trên bị từ chối ở server.
-- Toàn quyền của Admin hệ thống được cấp bằng cách ghép với một tài khoản quản trị (`is_superuser`) riêng của người đó ở Tài sản, trong danh sách ghép có người duyệt. ERP không tự nâng quyền tài khoản ở Tài sản; tài khoản dùng chung không được ghép. Mỗi lần mở Kho bí mật vẫn ghi nhật ký như hiện nay.
-- Có quyền vào Trello nhưng chưa thuộc bảng nào thì hiện hướng dẫn liên hệ người quản lý bảng, không tự thêm vào bảng.
+- Toàn quyền của CEO và Admin hệ thống được áp và gỡ theo ERP, có nhật ký. Mỗi lần mở Kho bí mật vẫn ghi nhật ký như hiện nay.
+- ERP chỉ đưa người vào workspace. Vào từng bảng vẫn do người quản lý workspace thêm.
 
 ### 3. Đăng nhập
 
 1. Product đích tạo `state` gắn với trình duyệt rồi chuyển người dùng sang ERP.
 2. ERP dùng phiên đang có hoặc hiện form đăng nhập, sau đó kiểm điều kiện ở mục 2.
 3. ERP trả về một mã dùng một lần, hết hạn sau 60 giây, chỉ gửi tới địa chỉ nhận đã khai báo chính xác.
-4. Server của product đích đổi mã với ERP qua yêu cầu có chữ ký, dùng khóa riêng cho mục đích này. ERP chỉ trả UUID nhân sự, tên hiển thị và quyền vào product.
+4. Server của product đích đổi mã với ERP qua yêu cầu có chữ ký, dùng khóa riêng cho mục đích này. ERP chỉ trả UUID nhân sự, mã nhân sự, tên hiển thị, vai trò (Admin, CEO, Leader, thành viên) và các Team đang hoạt động của người đó.
 5. Product đích tạo phiên riêng. Cookie chỉ thuộc đúng địa chỉ đó, không đặt cho toàn bộ `.mrecom.vn`.
 6. Product đích hỏi lại ERP ít nhất mỗi 5 phút khi đang dùng. Khóa tài khoản, nghỉ việc hoặc mất quyền thì phiên bị đóng.
 7. Phiên ERP trên máy tính giữ 7 ngày ([ADR-0187](0187-computer-stays-signed-in-7-days.md)). Vì vậy, mỗi lần mở phiên mới ở Tài sản, ERP chỉ cấp mã khi mật khẩu vừa được nhập trong 10 phút; quá thời gian này thì phải **nhập lại mật khẩu ERP**. Giới hạn không thao tác hiện có của Tài sản giữ nguyên, và hết giới hạn cũng mở phiên mới theo luật này.
@@ -79,7 +91,9 @@ Chọn phương án A.
 ### 4. Tài khoản cũ
 
 - Tài khoản cũ được gắn với UUID nhân sự ERP theo danh sách có người duyệt. Không tự ghép theo tên, email hoặc mã nhân sự.
-- Tài khoản chưa ghép không vào được bằng ERP. Tài khoản dùng chung không được ghép.
+- Tài khoản cũ sau khi ghép giữ nguyên dữ liệu và lịch sử. Tài khoản dùng chung không được ghép.
+- Người chưa có tài khoản được tạo tự động khi vào lần đầu, không có mật khẩu riêng. Việc này chỉ bật (`auto_create`) sau khi đã ghép xong tài khoản cũ. Nếu mã nhân sự trùng một tài khoản chưa ghép thì từ chối, không tự nhận là cùng một người.
+- Lệnh `erp_sync` chạy định kỳ: cập nhật quyền và khóa tài khoản ERP không còn cho vào sản phẩm nào. Không hỏi được ERP thì giữ nguyên; quá nửa số tài khoản mất quyền cùng lúc thì dừng để người kiểm tra.
 - Sau khi tắt đăng nhập cũ, thông tin đăng nhập cũ được xóa theo runbook có duyệt.
 
 ### 5. Khi ERP lỗi và thời gian chuyển
@@ -110,24 +124,26 @@ Không có.
 
 - **Các địa chỉ con cùng site:** `SameSite` không chặn yêu cầu giữa chúng. Mỗi product phải kiểm CSRF và `Origin` chính xác, không tin `*.mrecom.vn`.
 - **Ghép nhầm tài khoản:** duyệt danh sách trước, mỗi UUID chỉ gắn một tài khoản, có nhật ký và gỡ được.
+- **ERP cấp nhầm hoặc bị chiếm quyền:** toàn quyền ở Tài sản đi theo ERP, nên lỗi quyền Admin/CEO ở ERP mở cả Kho bí mật. Giảm bằng nhập lại mật khẩu, nhật ký mỗi lần đổi quyền và hạn chế người được cấp Admin hệ thống.
+- **Nối nhầm Team:** duyệt danh sách nối Team, xem trước bằng `erp_sync` trước khi ghi.
 - **Mất kết nối MKT Login:** giữ đường dẫn máy ở địa chỉ cũ và theo dõi trước khi tắt.
 
 ## Security and authorization impact
 
-- ERP quyết định danh tính và quyền vào product; product đích giữ quyền thao tác, phạm vi và từng bản ghi.
+- ERP quyết định danh tính, quyền vào product, vai trò và Team; product đích áp các quyền đó, kiểm từng thao tác và bản ghi ở server.
 - Mã dùng lại, hết hạn, sai địa chỉ nhận, sai `state` hoặc sai chữ ký đều bị từ chối.
 - Ghi nhật ký đăng nhập, từ chối, ghép/gỡ tài khoản và dùng đường khẩn cấp. Không ghi mã, khóa hoặc mật khẩu.
 
 ## Data and contract impact
 
-- MRERP sở hữu Employee UUID. Product đích chỉ lưu UUID và liên kết tới tài khoản của mình.
+- MRERP sở hữu Employee UUID. Product đích lưu UUID, liên kết tới tài khoản của mình và bản vai trò/Team ERP gửi gần nhất.
 - Hợp đồng gồm ba thao tác: xin mã, đổi mã, kiểm lại trạng thái; có số phiên bản.
 - Không chép database, mật khẩu hoặc nội dung Kho bí mật giữa các product.
 
 ## Rollout and rollback
 
 1. Thêm thanh sản phẩm và giao diện vào Trello, Tài sản trên bản dev; chưa đổi đăng nhập.
-2. Làm hợp đồng đăng nhập ở hai kho, mặc định tắt (`MRERP_SSO_CONFIG` ở ERP, `ZUZU_ERP_SSO_CONFIG` ở Trello và Tài sản để trống); ghép tài khoản bằng lệnh `erp_link` từ danh sách đã duyệt, trước hết với tài khoản thử.
+2. Làm hợp đồng đăng nhập ở hai kho, mặc định tắt (`MRERP_SSO_CONFIG` ở ERP, `ZUZU_ERP_SSO_CONFIG` ở Trello và Tài sản để trống); ghép tài khoản bằng lệnh `erp_link` và nối Team bằng `erp_team` từ danh sách đã duyệt, trước hết với tài khoản thử.
 3. Mở cho một nhóm nhỏ, giữ đăng nhập cũ song song.
 4. Duyệt danh sách ghép toàn bộ, bật hai địa chỉ mới và chuyển hướng trang người dùng.
 5. Thử đường khẩn cấp và quay lui, sau đó mới tắt đăng nhập cũ.
@@ -137,7 +153,9 @@ Mỗi lần lên production cần chủ sản phẩm đồng ý riêng. Quay lui
 ## Validation
 
 - Tài sản: CEO, Leader và Admin hệ thống vào được; Staff, Test, Tech không phải Admin và người được cấp quyền riêng sai quy định bị từ chối, kể cả khi gõ thẳng địa chỉ.
-- Admin hệ thống ghép với tài khoản quản trị ở Tài sản có toàn quyền, kể cả Kho bí mật; ghép với tài khoản thường thì không tự có thêm quyền.
+- CEO và Admin hệ thống có toàn quyền; hạ cấp ở ERP thì mất toàn quyền ở lần kiểm kế tiếp.
+- Đổi Team ở ERP thì đổi workspace và Team ở Tài sản; quyền cấp tay ngoài Team còn nguyên.
+- Người mới được tạo tài khoản đúng một lần; mã trùng tài khoản chưa ghép thì bị từ chối.
 - Trello: CEO, Leader, Test và người được cấp quyền vào được; người khác bị từ chối; ngoài bảng thì không đọc được bảng.
 - Khóa tài khoản, nghỉ việc và thu hồi quyền đóng phiên trong tối đa 5 phút.
 - Mã dùng lại, mã hết hạn, sai địa chỉ nhận, sai `state` và "Xem như" bị từ chối.
@@ -154,3 +172,4 @@ Mỗi lần lên production cần chủ sản phẩm đồng ý riêng. Quay lui
 - Người chấp nhận: `Chủ sản phẩm`
 - Ngày chấp nhận: `2026-12-26`
 - Bằng chứng/xác nhận: `Người đề xuất chuyển lời trong phiên làm việc ngày 26/12/2026: "sếp duyệt hết rồi, chuyển đề xuất sang đã duyệt đi"`
+- Bổ sung cùng ngày, sau lần duyệt trên: `Nhân sự và quyền theo ERP, tự tạo tài khoản, giữ dữ liệu cũ. Người đề xuất xác nhận trong phiên làm việc: "quyền hay nhân sự đều theo https://mrecom.vn/ hết", "đồng ý, giữ dữ liệu cũ và sửa code trên dev đi"`
