@@ -20,7 +20,8 @@ import { WallWorkspace } from './feed/WallWorkspace'
 import { CalendarWorkspace } from './calendar/CalendarWorkspace'
 import { TaskBoardWorkspace } from './taskboard/TaskBoardWorkspace'
 import { AppIcon } from './components/AppIcon'
-import { chatApi } from './chat/api'
+import { chatApi, watch as watchChat } from './chat/api'
+import { newcomers, play } from './sound/sound'
 import type { ChatPlace } from './chat/ChatWorkspace'
 import { GlobalNotifications } from './components/GlobalNotifications'
 import { ViewAsBanner, ViewAsControl } from './components/ViewAsControl'
@@ -139,16 +140,28 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
   // The phone's bottom bar folds away like the menu does on a computer; this phone remembers it.
   const [barHidden, setBarHidden] = useState(() => { try { return window.localStorage.getItem('erp-tabbar-hidden') === '1' } catch { return false } })
   const hideBar = (hidden: boolean) => { setBarHidden(hidden); try { window.localStorage.setItem('erp-tabbar-hidden', hidden ? '1' : '0') } catch { /* this page only */ } }
-  // Unread conversations (muted ones left out) for the bar and the menu; asked once a minute and on every change of screen.
+  // Unread conversations (muted ones left out) for the bar and the menu: asked when the server says something changed,
+  // once a minute and on every change of screen. A conversation with more unread than before plays the message sound
+  // (user 26/12/2026), unless the person is looking at Tin nhắn right now.
   const [unread, setUnread] = useState(0)
+  const tabNow = useRef(tab), askUnread = useRef<() => void>(() => undefined)
+  useEffect(() => { tabNow.current = tab; askUnread.current() }, [tab])
   useEffect(() => {
     if (isCRM) return
     let live = true
-    const load = () => { if (!document.hidden) chatApi.conversations().then(list => { if (live) setUnread(list.reduce((sum, item) => sum + (item.muted ? 0 : item.unread), 0)) }).catch(() => undefined) }
+    const more = newcomers<number>()
+    const load = () => { chatApi.conversations().then(list => {
+      if (!live) return
+      const loud = list.filter(item => !item.muted)
+      setUnread(loud.reduce((sum, item) => sum + item.unread, 0))
+      const grew = more(new Map(loud.map(item => [item.id, item.unread])), (was = 0, is) => is > was)
+      if (grew && !(tabNow.current === 'chat' && !document.hidden && document.hasFocus())) play('message')
+    }).catch(() => undefined) }
+    askUnread.current = load
     load()
-    const timer = window.setInterval(load, 60000)
-    return () => { live = false; window.clearInterval(timer) }
-  }, [tab, isCRM])
+    const stop = watchChat(load, { hidden: true, every: 60000 })
+    return () => { live = false; askUnread.current = () => undefined; stop() }
+  }, [isCRM])
   // The phone's status bar takes the colour of the page, light or dark.
   useEffect(() => { const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.setAttribute('content', getComputedStyle(document.body).backgroundColor) }, [theme])
   const sheetDrag = useRef(0)
