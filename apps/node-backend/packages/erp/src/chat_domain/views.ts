@@ -5,20 +5,23 @@
 import { randomUUID } from 'node:crypto'
 import { copyFile, mkdir } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
-import { type Ctx, type UploadedFile, type ViewDef, apiError, atomic, currentDb, defineView, drfDateTime, notFound, now, permissionDenied, rawResponse, runWith, runtime, validationError } from '@mrerp/core'
+import { type Ctx, type UploadedFile, type ViewDef, apiError, atomic, currentDb, defineView, drfDateTime, localDate, notFound, now, permissionDenied, rawResponse, runWith, runtime, validationError } from '@mrerp/core'
 import { FileNotFoundError, MAX_FILE_SIZE, type StoredFile, delete_stored_file, protected_file_response, save_upload } from '../config/file_storage.js'
 import { settings } from '../config/settings.js'
 import { Kind } from '../dashboard_domain/models.js'
 import { real_user } from '../identity_domain/view_as.js'
 import { get_actor_employee } from '../people_domain/access.js'
 import { MANAGE_JOINED_CHATS } from '../people_domain/capabilities.js'
+import { extras } from './extra.js'
 import { cards, first_link } from './link_card.js'
 import { listen, listening, ring, start_typing, stop_typing, typing_in } from './live.js'
 
 export const PREFIX = '/api/v1/chat/'
 export const PAGE = 50
 export const MAX_TEXT = 4000
-export const MAX_FILES = 5
+export const MAX_FILES = 10
+/** A short video from a phone fits; the server takes 30 MB a request at most. */
+export const MAX_CHAT_FILE = 25 * 1024 * 1024
 export const MAX_GROUP_MEMBERS = 100
 /** ADR-0196: the feelings a message can get (one per person), and how many conversations one forward reaches. */
 export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏']
@@ -44,9 +47,12 @@ export const FIND_PAGE = 50
 export const AROUND_BEFORE = 20
 export const AROUND_PAGE = 400
 
-type Kind4 = 'direct' | 'group' | 'team' | 'company'
+export type Kind4 = 'direct' | 'group' | 'team' | 'company' | 'cloud'
+export const CLOUD_NAME = 'Cloud của tôi'
+export const MAX_TOP = 5
+export const LABELS = ['', 'work', 'customer', 'family', 'friend', 'later']
 const db = () => currentDb()
-const bad = (message: string) => apiError(400, message, 'validation_error')
+export const bad = (message: string) => apiError(400, message, 'validation_error')
 const gone = () => notFound('Không tìm thấy cuộc trò chuyện.')
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const WORKING = "e.employment_status IN ('probation', 'official')"
@@ -67,7 +73,7 @@ const READERS = `(CASE c.kind WHEN 'company' THEN TRUE WHEN 'team' THEN ${IN_TEA
  *  group's name, picture and look, and a manager's acts in a self-made group. It opens no conversation they are not in. */
 const fullOf = (ctx: Ctx) => ctx.user.hasPerm(MANAGE_JOINED_CHATS)
 
-async function actorOf(ctx: Ctx) {
+export async function actorOf(ctx: Ctx) {
   const me = await get_actor_employee(ctx.user)
   const real = real_user(ctx)
   // Reading someone's messages through "xem với tư cách" would be reading them as Admin.
@@ -81,34 +87,35 @@ const here = (me: string) => db().query(
   `INSERT INTO chat_domain_presence (employee_id, seen_at) VALUES ($1, $2)
    ON CONFLICT (employee_id) DO UPDATE SET seen_at = EXCLUDED.seen_at WHERE chat_domain_presence.seen_at < EXCLUDED.seen_at - interval '20 seconds'`, [me, now()])
 /** Every open screen of the people in this conversation looks again. */
-async function tell(conversation: string | undefined): Promise<void> {
+export async function tell(conversation: string | undefined): Promise<void> {
   if (!conversation || !listening()) return
   ring((await db().query<{ employee_id: string }>('SELECT employee_id FROM chat_domain_member WHERE conversation_id = $1', [conversation])).rows.map(r => r.employee_id))
 }
 /** Work that goes on after the request has answered keeps the request's database and clock. */
 const runAgain = <T>(work: () => Promise<T>): Promise<T> => runWith(runtime(), work)
-const quietly = (work: Promise<unknown>) => work.catch(e => console.error('chat news not told', e instanceof Error ? e.message : e))
+export const quietly = (work: Promise<unknown>) => work.catch(e => console.error('chat news not told', e instanceof Error ? e.message : e))
 
-const myTeams = async (me: string) => (await db().query<{ uuid: string }>(MY_TEAMS, [me])).rows.map(r => r.uuid)
+export const myTeams = async (me: string) => (await db().query<{ uuid: string }>(MY_TEAMS, [me])).rows.map(r => r.uuid)
 
 /** Team groups and the company group follow the ERP: made when first needed, joined and left with the Team. */
 async function follow_erp(me: string, teams: string[]): Promise<void> {
   const t = now()
   await db().query(`INSERT INTO chat_domain_conversation (uuid, kind, name, created_at, updated_at) VALUES ($1, 'company', 'Toàn công ty', $2, $2) ON CONFLICT DO NOTHING`, [randomUUID(), t])
   for (const team of teams) await db().query(`INSERT INTO chat_domain_conversation (uuid, kind, team_id, created_at, updated_at) VALUES ($1, 'team', $2, $3, $3) ON CONFLICT DO NOTHING`, [randomUUID(), team, t])
+  await db().query(`INSERT INTO chat_domain_conversation (uuid, kind, name, created_by_id, created_at, updated_at) VALUES ($1, 'cloud', '', $2, $3, $3) ON CONFLICT DO NOTHING`, [randomUUID(), me, t])
   // A newcomer starts from "everything read": years of old messages are not "unread".
   await db().query(
     `INSERT INTO chat_domain_member (conversation_id, employee_id, last_read_id, joined_at)
-     SELECT c.uuid, $1, c.last_message_id, $3 FROM chat_domain_conversation c WHERE c.kind = 'company' OR (c.kind = 'team' AND c.team_id = ANY($2::uuid[]))
+     SELECT c.uuid, $1, c.last_message_id, $3 FROM chat_domain_conversation c WHERE c.kind = 'company' OR (c.kind = 'team' AND c.team_id = ANY($2::uuid[])) OR (c.kind = 'cloud' AND c.created_by_id = $1)
      ON CONFLICT DO NOTHING`, [me, teams, t])
   await db().query(
     `DELETE FROM chat_domain_member m USING chat_domain_conversation c
      WHERE c.uuid = m.conversation_id AND m.employee_id = $1 AND c.kind = 'team' AND NOT (c.team_id = ANY($2::uuid[]))`, [me, teams])
 }
 
-interface Access { uuid: string; kind: Kind4; name: string; team_id: string | null; last_message_id: string; last_read_id: string; muted: boolean; role: string; logo_key: string; logo_type: string; cleared_id: string }
+export interface Access { uuid: string; kind: Kind4; name: string; team_id: string | null; last_message_id: string; last_read_id: string; muted: boolean; role: string; logo_key: string; logo_type: string; cleared_id: string }
 /** The conversation, or 404 when this person may not read it (the same answer as "does not exist"). */
-async function accessOf(id: string, me: string): Promise<Access> {
+export async function accessOf(id: string, me: string): Promise<Access> {
   const c = (await db().query<Access & { member: boolean; in_team: boolean }>(
     `SELECT c.uuid, c.kind, c.name, c.team_id, c.logo_key, c.logo_type, c.last_message_id, COALESCE(m.last_read_id, c.last_message_id) AS last_read_id, COALESCE(m.muted, false) AS muted,
        COALESCE(m.role, 'member') AS role, COALESCE(m.cleared_id, 0) AS cleared_id, m.employee_id IS NOT NULL AS member,
@@ -123,12 +130,12 @@ async function accessOf(id: string, me: string): Promise<Access> {
 // ---------------------------------------------------------------- list
 interface ListRow {
   uuid: string; kind: Kind4; name: string; team_name: string | null; team_id: string | null; role: string; logo_key: string; color: string; wallpaper: string; font: string; mentioned: boolean; muted: boolean; hidden: boolean; unread: number; members_count: number; updated_at: string
-  peer_seen: string | null; read_mark: string; online: number
+  peer_seen: string | null; read_mark: string; online: number; pinned_at: string | null; label: string; peer_away: string | null
   peer_nick: string | null; last_nick: string | null; peer_code: string | null; peer_name: string | null; peer_title: string | null; peer_working: boolean | null
   last_id: string | null; last_body: string | null; last_at: string | null; last_recalled: boolean | null; last_sender_id: string | null; last_sender: string | null; last_files: number | null; last_image: boolean | null; last_sticker: string | null; last_hidden: boolean | null
 }
-const lastWord = (name: string) => name.trim().split(/\s+/).at(-1) ?? name
-const preview = (r: { body: string | null; recalled: boolean | null; files: number | null; image: boolean | null; sticker: string | null; hidden: boolean | null }) =>
+export const lastWord = (name: string) => name.trim().split(/\s+/).at(-1) ?? name
+export const preview = (r: { body: string | null; recalled: boolean | null; files: number | null; image: boolean | null; sticker: string | null; hidden: boolean | null }) =>
   r.recalled ? 'Tin nhắn đã thu hồi' : r.hidden ? 'Bạn đã xóa một tin nhắn' : r.sticker ? 'Nhãn dán' : r.body ? r.body : r.files ? (r.image ? 'Ảnh' : 'Tệp đính kèm') : ''
 
 async function listFor(me: string, full: boolean, only?: string) {
@@ -136,13 +143,16 @@ async function listFor(me: string, full: boolean, only?: string) {
   if (!only) await follow_erp(me, teams)
   const since = new Date(now().getTime() - ONLINE_MS)
   const rows = (await db().query<ListRow>(
-    `SELECT c.uuid, c.kind, c.name, t.name AS team_name, c.team_id, m.role, c.logo_key, c.color, c.wallpaper, c.font, m.muted, m.hidden_id >= c.last_message_id AS hidden, c.updated_at,
+    `SELECT c.uuid, c.kind, c.name, t.name AS team_name, c.team_id, m.role, c.logo_key, c.color, c.wallpaper, c.font, m.muted, m.hidden_id >= c.last_message_id AS hidden, c.updated_at, m.pinned_at, m.label,
        (SELECT COUNT(*)::int FROM chat_domain_message x WHERE x.conversation_id = c.uuid AND x.id > m.last_read_id AND x.sender_id <> $1 AND x.recalled_at IS NULL) AS unread,
        EXISTS (SELECT 1 FROM chat_domain_mention n JOIN chat_domain_message x ON x.id = n.message_id WHERE n.employee_id = $1 AND x.conversation_id = c.uuid AND x.id > m.last_read_id AND x.recalled_at IS NULL)
          OR EXISTS (SELECT 1 FROM chat_domain_message x WHERE x.conversation_id = c.uuid AND x.id > m.last_read_id AND x.tag_all AND x.sender_id <> $1 AND x.recalled_at IS NULL) AS mentioned,
        (SELECT COUNT(*)::int FROM people_domain_employee e WHERE ${REACHABLE} AND ${READERS}) AS members_count,
        (SELECT COUNT(*)::int FROM people_domain_employee e JOIN chat_domain_presence s ON s.employee_id = e.uuid WHERE ${REACHABLE} AND ${READERS} AND e.uuid <> $1 AND s.seen_at > $4) AS online,
        (SELECT COALESCE(SUM(x.last_read_id), 0) FROM chat_domain_member x WHERE x.conversation_id = c.uuid AND x.employee_id <> $1) AS read_mark, pp.seen_at AS peer_seen,
+       CASE WHEN p.uuid IS NULL THEN NULL
+         WHEN EXISTS (SELECT 1 FROM leave_domain_leaverequest q WHERE q.requester_id = p.uuid AND q.kind = 'leave' AND q.status = 'approved' AND $5::date BETWEEN q.start_date AND q.end_date) THEN 'leave'
+         WHEN EXISTS (SELECT 1 FROM leave_domain_remotegrant w WHERE w.employee_id = p.uuid AND w.date = $5::date) THEN 'remote' ELSE '' END AS peer_away,
        pm.nickname AS peer_nick, lsm.nickname AS last_nick, p.employee_code AS peer_code, COALESCE(NULLIF(p.display_name, ''), p.employee_code) AS peer_name, p.job_title AS peer_title, p.employment_status IN ('probation', 'official') AS peer_working,
        lm.id AS last_id, lm.body AS last_body, lm.created_at AS last_at, lm.recalled_at IS NOT NULL AS last_recalled, lm.sender_id AS last_sender_id,
        COALESCE(NULLIF(ls.display_name, ''), ls.employee_code) AS last_sender,
@@ -158,7 +168,7 @@ async function listFor(me: string, full: boolean, only?: string) {
      LEFT JOIN people_domain_employee ls ON ls.uuid = lm.sender_id
      LEFT JOIN chat_domain_member lsm ON lsm.conversation_id = c.uuid AND lsm.employee_id = lm.sender_id
      WHERE m.employee_id = $1 AND (c.kind <> 'team' OR c.team_id = ANY($2::uuid[])) AND ($3::uuid IS NULL OR c.uuid = $3)
-     ORDER BY c.last_message_id DESC, c.created_at DESC`, [me, teams, only ?? null, since])).rows
+     ORDER BY c.last_message_id DESC, c.created_at DESC`, [me, teams, only ?? null, since, localDate(now())])).rows
   // Pinned messages, the newest pin first: only what this person can still see.
   const pinned = rows.length ? (await db().query<{ conversation_id: string; id: string; sender_id: string; name: string; body: string; sticker: string; files: number; image: boolean }>(
     `SELECT p.conversation_id, g.id, g.sender_id, ${NAME} AS name, g.body, g.sticker,
@@ -170,15 +180,17 @@ async function listFor(me: string, full: boolean, only?: string) {
      ORDER BY p.created_at DESC, g.id DESC`, [me, rows.map(r => r.uuid)])).rows : []
   const live = (at: string | null) => !!at && new Date(at).getTime() > since.getTime()
   return rows.map(r => ({
+    top: r.pinned_at !== null, label: r.label,
     typing: typing_in(r.uuid, me), can_pin: may_pin(r, full), online: r.kind === 'direct' ? 0 : Number(r.online),
     pins: pinned.filter(x => x.conversation_id === r.uuid).map(x => ({ id: Number(x.id), name: x.sender_id === me ? 'Bạn' : x.name, text: preview({ body: x.body, recalled: false, files: x.files, image: x.image, sticker: x.sticker, hidden: false }) })),
     // ADR-0201. edit: name, picture. style: colour, wallpaper, font. invite: bring people in. manage: take people out, managers, disband.
-    role: r.kind === 'group' ? r.role : 'member', can_manage: r.kind === 'group' && (full || r.role === 'owner'), can_edit: may_edit(r, full), can_style: r.kind !== 'company' || full, can_invite: r.kind === 'group', can_nick: true, can_leave: r.kind === 'group', can_tag_all: r.kind !== 'direct',
+    role: r.kind === 'group' ? r.role : 'member', can_manage: r.kind === 'group' && (full || r.role === 'owner'), can_edit: may_edit(r, full), can_style: r.kind !== 'company' || full, can_invite: r.kind === 'group', can_nick: r.kind !== 'cloud', can_leave: r.kind === 'group', can_tag_all: r.kind !== 'direct' && r.kind !== 'cloud',
     logo: r.logo_key ? `${PREFIX}conversations/${r.uuid}/logo/?v=${r.logo_key.slice(-12, -4)}` : '', color: r.color, wallpaper: r.wallpaper, font: r.font,
     id: r.uuid, kind: r.kind,
-    name: r.kind === 'direct' ? r.peer_nick || (r.peer_name ?? '') : r.name || (r.team_name ?? ''), team_name: r.kind === 'team' ? r.team_name ?? '' : '',
-    peer: r.kind === 'direct' && r.peer_code ? { code: r.peer_code, name: r.peer_name!, nick: r.peer_nick ?? '', title: r.peer_title ?? '', working: !!r.peer_working, online: !!r.peer_working && live(r.peer_seen), last_seen: r.peer_working && r.peer_seen ? drfDateTime(r.peer_seen) : null } : null,
-    members_count: r.kind === 'direct' ? 2 : Number(r.members_count), muted: r.muted, hidden: r.hidden, unread: Number(r.unread), mentioned: r.mentioned, stamp: `${drfDateTime(r.updated_at)}/${r.read_mark}`, // also moves when someone else reads on
+    name: r.kind === 'cloud' ? CLOUD_NAME : r.kind === 'direct' ? r.peer_nick || (r.peer_name ?? '') : r.name || (r.team_name ?? ''), team_name: r.kind === 'team' ? r.team_name ?? '' : '',
+    peer: r.kind === 'direct' && r.peer_code ? { code: r.peer_code, name: r.peer_name!, nick: r.peer_nick ?? '', title: r.peer_title ?? '', working: !!r.peer_working, online: !!r.peer_working && live(r.peer_seen), last_seen: r.peer_working && r.peer_seen ? drfDateTime(r.peer_seen) : null,
+      /** Today, from the approved requests in Nghỉ phép: off, or working from home. Never the reason. */ away: r.peer_working ? r.peer_away ?? '' : '' } : null,
+    members_count: r.kind === 'cloud' ? 1 : r.kind === 'direct' ? 2 : Number(r.members_count), muted: r.muted, hidden: r.hidden, unread: Number(r.unread), mentioned: r.mentioned, stamp: `${drfDateTime(r.updated_at)}/${r.read_mark}`, // also moves when someone else reads on
     last: r.last_id ? { text: preview({ body: r.last_body, recalled: r.last_recalled, files: r.last_files, image: r.last_image, sticker: r.last_sticker, hidden: r.last_hidden }), at: drfDateTime(r.last_at!), sender: r.last_nick || lastWord(r.last_sender ?? ''), mine: r.last_sender_id === me } : null,
   }))
 }
@@ -205,10 +217,12 @@ async function messagesOut(rows: MessageRow[], me: string) {
     `SELECT g.id AS message_id, p.message_id IS NOT NULL AS pinned, l.url, l.title, l.site, l.image, l.description
      FROM chat_domain_message g LEFT JOIN chat_domain_pin p ON p.message_id = g.id LEFT JOIN chat_domain_link l ON l.message_id = g.id
      WHERE g.id = ANY($1::bigint[]) AND (p.message_id IS NOT NULL OR l.message_id IS NOT NULL)`, [rows.map(r => r.id)])).rows : []
+  const plus = await extras(rows.map(r => r.id), me)
   return rows.map(r => {
     const recalled = r.recalled_at !== null, mine_felt = felt.filter(f => f.message_id === r.id)
-    const extra = more.find(x => x.message_id === r.id)
+    const extra = more.find(x => x.message_id === r.id), poll = recalled ? undefined : plus.polls.get(r.id)
     return {
+      saved: plus.saved.has(r.id), poll: poll ? { ...poll, can_close: r.sender_id === me && !poll.closed } : null,
       pinned: !recalled && !!extra?.pinned,
       link: !recalled && extra?.url ? { url: extra.url, title: extra.title ?? '', site: extra.site ?? '', image: extra.image ?? '', description: extra.description ?? '' } : null,
       mentions: recalled ? [] : [...r.tag_all ? [{ code: TAG_ALL, name: TAG_ALL_NAME, me: r.sender_id !== me }] : [], ...named.filter(n => n.message_id === r.id).map(n => ({ code: n.code, name: n.name, me: n.employee_id === me }))],
@@ -218,7 +232,7 @@ async function messagesOut(rows: MessageRow[], me: string) {
       can_recall: !recalled && !r.system && r.sender_id === me, // any time, like Messenger (user 25/12/2026)
       reply_to: r.reply_to_id && !recalled ? { id: Number(r.reply_to_id), name: r.reply_sender_id === me ? 'Bạn' : r.reply_name ?? '', text: r.reply_recalled ? 'Tin nhắn đã thu hồi' : r.reply_sticker ? 'Nhãn dán' : r.reply_body || 'Tệp đính kèm' } : null,
       files: recalled ? [] : files.filter(f => f.message_id === r.id).map(f => ({
-        name: f.original_name, kind: f.content_type.startsWith('image/') ? 'image' as const : 'file' as const, size: Number(f.size),
+        name: f.original_name, kind: f.content_type.startsWith('image/') ? 'image' as const : f.content_type.startsWith('audio/') ? 'audio' as const : f.content_type.startsWith('video/') ? 'video' as const : 'file' as const, size: Number(f.size),
         expired: f.removed_at !== null, url: f.removed_at === null ? `${PREFIX}attachments/${f.uuid}/` : '',
       })),
     }
@@ -294,7 +308,7 @@ async function announce(c: Access, sender: { uuid: string; name: string }, text:
     [c.uuid, Kind.CHAT, `${sender.name} đã nhắc đến bạn${group ? ` · ${group}` : ''}`.slice(0, 200), short, now(), named.message, named.ids])
 }
 
-const one = async (id: string, me: string) => (await messagesOut((await db().query<MessageRow>(`${MESSAGE_SELECT} WHERE g.id = $1`, [id])).rows, me))[0]
+export const one = async (id: string, me: string) => (await messagesOut((await db().query<MessageRow>(`${MESSAGE_SELECT} WHERE g.id = $1`, [id])).rows, me))[0]
 
 /** A private chat with someone who left stays readable, but nothing more is written into it. */
 async function writable(c: Access, me: string): Promise<void> {
@@ -303,7 +317,7 @@ async function writable(c: Access, me: string): Promise<void> {
 }
 
 /** Writes one message whose files are already on the disk; if the write fails the caller removes those files. */
-async function create_message(c: Access, me: { uuid: string; display_name: string; employee_code: string }, o: { text: string; sticker?: string; reply?: string | null; forwarded?: boolean; system?: boolean; quiet?: boolean; mentions?: string[]; tag_all?: boolean; files: StoredFile[] }): Promise<string> {
+export async function create_message(c: Access, me: { uuid: string; display_name: string; employee_code: string }, o: { text: string; sticker?: string; reply?: string | null; forwarded?: boolean; system?: boolean; quiet?: boolean; mentions?: string[]; tag_all?: boolean; files: StoredFile[] }): Promise<string> {
   const id = await atomic(async () => {
     const t = now()
     // Team and company groups: everyone who may read it now gets the message as unread, even before first opening Tin nhắn.
@@ -378,13 +392,13 @@ async function send(ctx: Ctx) {
   const named = await mentioned(c, me.uuid, d.mentions, text)
   const stored: StoredFile[] = []
   try {
-    for (const f of uploads) stored.push(await save_upload(f, 'chat', { max_file_size: MAX_FILE_SIZE, any_type: true }))
+    for (const f of uploads) { const kept = await save_upload(f, 'chat', { max_file_size: MAX_CHAT_FILE, any_type: true }), media = kept.content_type === 'application/octet-stream' ? media_type(f) : null; stored.push(media ? { ...kept, content_type: media } : kept) }
     return await one(await create_message(c, me, { text, sticker, reply, mentions: named.ids, tag_all: named.all, files: stored }), me.uuid)
   } catch (e) { await forget(stored); throw e }
 }
 
 /** The message, if this person can see it: in a conversation they read, not recalled, not removed on their side. */
-async function seen(ctx: Ctx, me: string, c: Access) {
+export async function seen(ctx: Ctx, me: string, c: Access) {
   const m = (await db().query<{ id: string; sender_id: string; body: string; sticker: string; created_at: string; recalled_at: string | null; system: boolean }>(
     `SELECT g.id, g.sender_id, g.body, g.sticker, g.created_at, g.recalled_at, g.system FROM chat_domain_message g WHERE g.id = $1 AND g.conversation_id = $2 AND g.id > $4
        AND NOT EXISTS (SELECT 1 FROM chat_domain_hidden h WHERE h.message_id = g.id AND h.employee_id = $3)`, [ctx.params.message, c.uuid, me, c.cleared_id])).rows[0]
@@ -793,8 +807,36 @@ async function attachment(ctx: Ctx) {
     [ctx.params.attachment])).rows[0]
   if (!a || a.removed_at !== null) throw notFound('Không tìm thấy tệp.')
   try { await accessOf(a.conversation_id, me.uuid) } catch { throw notFound('Không tìm thấy tệp.') }
-  try { return await protected_file_response(a.storage_key, a.original_name, a.content_type) }
+  try {
+    const out = await protected_file_response(a.storage_key, a.original_name, a.content_type)
+    return /^(audio|video)\//.test(a.content_type) ? part_of(out, String(ctx.req.headers.range ?? ''), a.content_type) : out
+  }
   catch (e) { if (e instanceof FileNotFoundError) throw notFound('Không tìm thấy tệp.'); throw e }
+}
+
+/** A phone plays sound and video only from a server that can hand out a part of the file. */
+function part_of(out: Awaited<ReturnType<typeof protected_file_response>>, range: string, type: string) {
+  const whole = out.body as Buffer, m = /^bytes=(\d*)-(\d*)$/.exec(range), headers = { ...out.headers, 'accept-ranges': 'bytes' }
+  if (!m || (!m[1] && !m[2])) return rawResponse(200, whole, type, headers)
+  const from = m[1] ? Number(m[1]) : Math.max(0, whole.length - Number(m[2])), to = m[1] && m[2] ? Math.min(Number(m[2]), whole.length - 1) : whole.length - 1
+  if (from > to || from >= whole.length) return rawResponse(416, '', type, { 'content-range': `bytes */${whole.length}` })
+  return rawResponse(206, whole.subarray(from, to + 1), type, { ...headers, 'content-length': String(to - from + 1), 'content-range': `bytes ${from}-${to}/${whole.length}` })
+}
+
+/** Sound and video are told by what the file starts with, never by its name alone; anything else stays a plain download. */
+const MEDIA: [RegExp, (b: Buffer) => boolean, string][] = [
+  [/\.(webm|weba)$/i, b => b.readUInt32BE(0) === 0x1a45dfa3, 'webm'],
+  [/\.(mp4|m4a|m4v|mov)$/i, b => b.subarray(4, 8).toString('latin1') === 'ftyp', 'mp4'],
+  [/\.(ogg|oga|opus)$/i, b => b.subarray(0, 4).toString('latin1') === 'OggS', 'ogg'],
+  [/\.mp3$/i, b => b.subarray(0, 3).toString('latin1') === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0), 'mpeg'],
+  [/\.wav$/i, b => b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WAVE', 'wav'],
+]
+export function media_type(f: UploadedFile): string | null {
+  if (f.data.length < 12) return null
+  const found = MEDIA.find(([name, starts]) => name.test(f.filename) && starts(f.data))
+  if (!found) return null
+  const video = found[2] === 'wav' || found[2] === 'mpeg' || found[2] === 'ogg' ? false : /^video\//.test(f.mimetype ?? '') || /\.(m4v|mov)$/i.test(f.filename) || (!/^audio\//.test(f.mimetype ?? '') && /\.(mp4|webm)$/i.test(f.filename))
+  return `${video ? 'video' : 'audio'}/${found[2] === 'mp4' && /\.mov$/i.test(f.filename) ? 'quicktime' : found[2]}`
 }
 
 /** Files older than the retention are removed from the disk; the message keeps the file's name. Called once an hour. */
@@ -807,7 +849,7 @@ export async function purge_old_files(): Promise<number> {
 }
 
 /** After a change in a conversation, the open screens of the people in it look again. */
-const loud = (def: ViewDef): ViewDef => { const post = def.methods.post
+export const loud = (def: ViewDef): ViewDef => { const post = def.methods.post
   return post ? { ...def, methods: { ...def.methods, post: async ctx => { const out = await post(ctx); await quietly(tell(ctx.params.conversation)); return out } } } : def }
 const routes: [string, ViewDef][] = [
   ['conversations/', defineView({ get: conversations, post: open })],
