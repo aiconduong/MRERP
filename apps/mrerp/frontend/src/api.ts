@@ -1,4 +1,4 @@
-import type { Wall, AdminOverview, MatrixData, PermissionGrant, RoleMember, ApprovalArchive, ApprovalFormOptions, ApprovalPositions, ApprovalRecurring, ApprovalRequest, ApprovalRequestDetail, ApprovalTotals, ApprovalWeek, AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, CareerInput, CareerLog, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedHighlights, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask, ReactionPerson } from './types'
+import type { ProfileApproval, Wall, AdminOverview, MatrixData, PermissionGrant, RoleMember, ApprovalArchive, ApprovalFormOptions, ApprovalPositions, ApprovalRecurring, ApprovalRequest, ApprovalRequestDetail, ApprovalTotals, ApprovalWeek, AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, CareerInput, CareerLog, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedHighlights, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask, ReactionPerson } from './types'
 import { fetchAllPages } from './pages'
 
 let csrfCookieName = import.meta.env.VITE_CSRF_COOKIE_NAME || 'csrftoken'
@@ -93,6 +93,9 @@ export const api = {
     request<Employee>('/api/v1/people/employees/me/confirm/', { method: 'POST', body: JSON.stringify(payload) }),
   uploadBankQr: (file: File) => { const form = new FormData(); form.append('file', file); return request<Employee>('/api/v1/people/employees/me/bank-qr/', { method: 'POST', body: form }) },
   removeBankQr: () => request<Employee>('/api/v1/people/employees/me/bank-qr/', { method: 'DELETE' }),
+  profileApprovals: () => request<ProfileApproval[]>('/api/v1/people/profile-approvals/'),
+  approveProfiles: (uuids: string[]) => request<ProfileApproval[]>('/api/v1/people/profile-approvals/', { method: 'POST', body: JSON.stringify({ uuids }) }),
+  returnProfile: (uuid: string, note: string) => request<ProfileApproval[]>(`/api/v1/people/profile-approvals/${uuid}/return/`, { method: 'POST', body: JSON.stringify({ note }) }),
   changeOwnPassword: (current_password: string, new_password: string) =>
     request<void>('/api/v1/people/employees/me/change-password/', { method: 'POST', body: JSON.stringify({ current_password, new_password }) }),
   employees: ({ search = '', team = '', page = 1, employment_status = '' }: { search?: string; team?: string; page?: number; employment_status?: string } = {}) => {

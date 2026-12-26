@@ -19,8 +19,20 @@ export type Session = {
   must_change_password?: boolean
   /** 18/12/2026: false until the person ticks "Tôi đã kiểm tra và xác nhận đúng" once; the app opens Hồ sơ của tôi first. */
   profile_confirmed?: boolean
+  /** 26/12/2026: false until HCNS approved the profile (once per person); the app stays shut until then. */
+  profile_ready?: boolean
+  /** This person is one of the HCNS who approve profiles. */
+  approves_profiles?: boolean
   /** ADR-0181: the screen this person chose to open the app on. */
   start_screen?: string
+}
+
+export type ProfileState = 'waiting' | 'filling' | 'approved'
+/** A row of Nhân sự → Duyệt hồ sơ (HCNS only). */
+export type ProfileApproval = {
+  uuid: string; employee_code: string; display_name: string; team_name: string; state: ProfileState; missing: string[]
+  date_of_birth: string | null; phone: string; email: string; address: string; bank_name: string; bank_account: string; bank_qr_url: string | null
+  confirmed_at: string | null; approved_at: string | null; approved_by: string; return_note: string
 }
 
 export type Team = {
@@ -87,6 +99,9 @@ export type Employee = {
   bank_account?: string
   bank_qr_url?: string | null
   profile_confirmed_at?: string | null
+  /** 26/12/2026: only on one's own profile: why HCNS sent it back, and who can approve it. */
+  profile_return_note?: string
+  profile_approvers?: string[]
   version?: number
   has_account?: boolean | null
   account_active?: boolean | null

@@ -21,6 +21,7 @@ import {
 import { access_projection, set_access_bundle, visible_audit_queryset } from './admin_services.js'
 import { admin_overview, matrix_projection, role_members, roles_adopted, set_matrix_cell, set_role_member } from './matrix_services.js'
 import { create_grant, list_grants, revoke_grant } from './grant_services.js'
+import { missing_fields, missing_text } from './profile_approval.js'
 import { can_view_career, career_log, remove_career, save_career } from './career.js'
 import { set_extra_team } from './extra_teams.js'
 import { export_employee_rows, import_employee_csv } from './csv_services.js'
@@ -202,11 +203,14 @@ async function employee_me(ctx: Ctx) {
 /**
  * 18/12/2026 (người dùng duyệt mockup ho-so-cong): the person ticks "Tôi đã kiểm tra và xác nhận đúng" once. Saves the
  * fields sent with it (same rules as PATCH me/), then stamps profile_confirmed_at; a second call keeps the first stamp.
+ * 26/12/2026: only a complete profile can be confirmed; HCNS then approves it (profile_approval.ts).
  */
 async function employee_confirm_profile(ctx: Ctx) {
   let employee = await get_actor_employee(ctx.user)
   const validated = EmployeeSelfUpdateSerializer.validate(ctx.data, { partial: true })
   if (!('expected_version' in validated)) throw validationError({ expected_version: 'Trường này là bắt buộc.' })
+  const missing = missing_fields({ ...employee, ...validated } as Employee)
+  if (missing.length) throw validationError({ missing: missing_text(missing) })
   if (Object.keys(validated).some(k => k !== 'expected_version')) {
     await require_capability(ctx.user, CHANGE_OWN_PROFILE)
     employee = await update_self_profile({ actor: ctx.user, validated_data: { ...validated } })
@@ -215,7 +219,7 @@ async function employee_confirm_profile(ctx: Ctx) {
   }
   if (!employee.profile_confirmed_at) {
     employee = (await currentDb().query<Employee>(
-      'UPDATE people_domain_employee SET profile_confirmed_at = $1 WHERE uuid = $2 AND profile_confirmed_at IS NULL RETURNING *', [now(), employee.uuid])).rows[0]
+      `UPDATE people_domain_employee SET profile_confirmed_at = $1, profile_return_note = '' WHERE uuid = $2 AND profile_confirmed_at IS NULL RETURNING *`, [now(), employee.uuid])).rows[0]
       ?? (await currentDb().query<Employee>('SELECT * FROM people_domain_employee WHERE uuid = $1', [employee.uuid])).rows[0]
     await audit({ actor: ctx.user, action: 'people.employee.profile_confirmed', target: employee, changes: {} })
   }

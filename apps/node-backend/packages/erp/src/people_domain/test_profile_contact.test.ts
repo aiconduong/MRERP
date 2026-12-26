@@ -91,7 +91,10 @@ describe('Hồ sơ: liên hệ, ngân hàng, QR, xác nhận một lần', () =>
     expect((await session('staff')).profile_confirmed).toBe(false)
     await login('staff')
     expect((await t.client.post(`${ME}confirm/`, {})).status).toBe(400)
-    expect((await t.client.post(`${ME}confirm/`, { expected_version: me.version + 5 })).status).toBe(400)
+    // 26/12/2026: only a complete profile can be confirmed
+    await t.db.query(`UPDATE people_domain_employee SET date_of_birth = '1998-05-20', address = 'Hà Nội', email = 'a@example.com', bank_name = 'ACB', bank_account = '12345678', bank_qr_storage_key = 'bank-qr/x.png' WHERE uuid = $1`, [me.uuid])
+    expect((await t.client.post(`${ME}confirm/`, { expected_version: me.version })).status).toBe(400)
+    expect((await t.client.post(`${ME}confirm/`, { phone: '0912345678', expected_version: me.version + 5 })).status).toBe(400)
     const r = await t.client.post(`${ME}confirm/`, { phone: '0912345678', expected_version: me.version })
     expect(r.status).toBe(200)
     expect(r.json.phone).toBe('0912345678')

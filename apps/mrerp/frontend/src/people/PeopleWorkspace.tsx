@@ -8,13 +8,14 @@ import { CreateEmployeeModal } from './CreateEmployeeModal'
 import { EmployeeDrawer } from './EmployeeDrawer'
 import { CreateTeamForm } from './OrganizationViews'
 import { OrgChart } from './OrgChart'
+import { ProfileApprovals } from './ProfileApprovals'
 import { byRank, initials, inTeam, marketsOf, matches, placesOf, teamMarkets, titleOf } from './presentation'
 import { AppIcon } from '../components/AppIcon'
 import { cx } from '../ui/tw'
 import { Combobox } from '../ui/combobox'
 import { Avatar, AvatarStack, Badge, Button, EmptyState, Notice, PageHeader, SearchField, Segmented, Skeleton, SortHeader, surface, td, th, toast, type Sort } from '../ui/kit'
 
-type View = 'directory' | 'chart'
+type View = 'directory' | 'chart' | 'approvals'
 type Status = 'all' | 'official' | 'probation' | 'away' | 'fresh'
 type SortKey = 'name' | 'joined' | 'status'
 
@@ -38,6 +39,8 @@ export function PeopleWorkspace({ session, onOpenWall }: { session: Session; /**
   const [showCreate, setShowCreate] = useState(false)
   const [creatingTeam, setCreatingTeam] = useState(false)
   const [view, setView] = useState<View>('directory')
+  const [toApprove, setToApprove] = useState(0) // profiles waiting for HCNS
+  useEffect(() => { if (session.approves_profiles) api.profileApprovals().then(rows => setToApprove(rows.filter(row => row.state === 'waiting').length)).catch(() => undefined) }, [session.approves_profiles])
   const [search, setSearch] = useState('')
   const [teamFilter, setTeamFilter] = useState('')
   const [status, setStatus] = useState<Status>('all')
@@ -169,8 +172,8 @@ export function PeopleWorkspace({ session, onOpenWall }: { session: Session; /**
 
     <div className={cx(surface, 'min-w-0 overflow-hidden')}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Segmented label="Các chế độ xem Nhân sự" value={view} onChange={setView} options={[['directory', 'Danh bạ', 'people'], ['chart', 'Sơ đồ tổ chức', 'building']] as const}/>
+        <div className="min-w-0 max-w-full overflow-x-auto [scrollbar-width:none] [&_button]:whitespace-nowrap max-sm:[&_button]:px-2.5 max-sm:[&_[role=tab]_svg]:hidden">
+          <Segmented label="Các chế độ xem Nhân sự" value={view} onChange={setView} options={[['directory', 'Danh bạ', 'people'], ['chart', 'Sơ đồ tổ chức', 'building'], ...(session.approves_profiles ? [['approvals', toApprove ? `Duyệt hồ sơ (${toApprove})` : 'Duyệt hồ sơ', 'check'] as const] : [])]}/>
         </div>
         {view === 'directory' && canImportExport && <div className="flex items-center gap-2">
           <input ref={fileInput} className="visually-hidden" type="file" accept=".csv,text/csv" onChange={(event) => void importCsv(event.target.files?.[0])} />
@@ -180,7 +183,8 @@ export function PeopleWorkspace({ session, onOpenWall }: { session: Session; /**
       </div>
 
       {view === 'directory' && <div className="border-b border-line"><FilterTabs label="Lọc theo trạng thái" options={statusTabs} value={status} loading={loading} onPick={setStatus}/></div>}
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+      {view === 'approvals' && <ProfileApprovals onCount={setToApprove}/>}
+      {view !== 'approvals' && <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
         <SearchField ref={searchInput} wrapperClassName="w-72 max-sm:w-full" aria-label="Tìm nhân sự" placeholder="Tìm theo tên, mã hoặc vị trí" shortcut="/" value={search} onChange={(event) => setSearch(event.target.value)}/>
         {teams.length > 1 && <Combobox
           aria-label="Lọc theo Team"
@@ -199,7 +203,7 @@ export function PeopleWorkspace({ session, onOpenWall }: { session: Session; /**
         />}
         {view === 'directory' && <div className="min-w-0 max-sm:w-full"><FilterChips label="Lọc theo vị trí" options={jobChips} value={job} none="all" loading={loading} onPick={setJob}/></div>}
         {filtered && <Button variant="ghost" size="sm" icon="close" onClick={clearFilters}>Xóa lọc</Button>}
-      </div>
+      </div>}
 
       {view === 'directory' && <section aria-label="Danh bạ" aria-busy={loading} className="min-h-80 overflow-auto md:max-h-[calc(100vh-300px)]">
         <table className="w-full border-separate md:min-w-[860px] border-spacing-0">

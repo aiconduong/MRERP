@@ -7,6 +7,7 @@ import {
   ANONYMOUS, type AuthUser, type Ctx, type DjangoCache, type Middleware, type Queryable, authUser, djangoSession,
   logout, permissionDenied, registerPermissionSource, respond, userById,
 } from '@mrerp/core'
+import { open_before_approval, profile_ready } from '../people_domain/profile_approval.js'
 
 export interface ErpConfig {
   /** MRERP_ENV */
@@ -190,6 +191,9 @@ export function erpMiddleware(cfg: ErpConfig): Middleware[] {
     const allowed = new Set(['/api/v1/auth/session/', '/api/v1/auth/logout/', PASSWORD_PATH])
     if (ctx.path.startsWith('/api/') && !allowed.has(ctx.path) && await mustChangePassword(ctx.db, actor!.uuid)) {
       return respond(403, { detail: 'Cần đổi mật khẩu trước khi tiếp tục.', code: 'password_change_required' })
+    }
+    if (!open_before_approval(ctx.path, actor!.uuid) && !(await profile_ready(actor as any, ctx.user as AuthUser))) {
+      return respond(403, { detail: 'Hồ sơ của bạn cần HCNS duyệt trước khi dùng app.', code: 'profile_approval_required' })
     }
     // Polling the session endpoint does not keep idle sessions alive.
     if (ctx.path !== '/api/v1/auth/session/') touchNativeSession(ctx, now)

@@ -2,6 +2,7 @@
 // Output serializers: `XSerializer.to_representation(instance, context)` (one row) and `.many(rows, context)`;
 // context is DRF's {request}, where only request.user is read. Input serializers: `XSerializer.validate(data, opts)`
 // returns validated_data (only the fields sent when partial) or throws the DRF 400 ValidationError.
+import { approver_names } from './profile_approval.js'
 import {
   type Errors, MSG, type RequestUser, boolField, charField, choiceField, currentDb, dateField, drfDateTime, intField, uuidField,
   validationError,
@@ -44,7 +45,7 @@ async function attendanceCode(employee: Pick<Employee, 'uuid'>): Promise<string>
   return r.rows[0]?.source_code || ''
 }
 
-const DATE = (v: string | null) => v // DateField: Postgres date text is already YYYY-MM-DD
+export const DATE = (v: string | null) => v // DateField: Postgres date text is already YYYY-MM-DD
 
 // ---------------------------------------------------------------- organization
 
@@ -87,7 +88,7 @@ const LEADER_FIELDS = [...BASIC_FIELDS, 'identity_sync_state', 'employment_statu
 const CONTACT_FIELDS = ['phone', 'email', 'bank_name', 'bank_account', 'bank_qr_url', 'profile_confirmed_at']
 const HR_FIELDS = [...LEADER_FIELDS, 'joined_on', 'cv_url', 'hire_source', 'hire_source_label', 'hire_source_options', 'can_handover_account', 'account_handovers', 'attendance_code', 'username', 'national_id',
   'date_of_birth', 'address', ...CONTACT_FIELDS, 'version', 'created_at', 'updated_at']
-const SELF_FIELDS = [...LEADER_FIELDS, 'joined_on', 'username', 'date_of_birth', 'address', ...CONTACT_FIELDS, 'version', 'created_at', 'updated_at', 'must_change_password']
+const SELF_FIELDS = [...LEADER_FIELDS, 'joined_on', 'username', 'date_of_birth', 'address', ...CONTACT_FIELDS, 'version', 'created_at', 'updated_at', 'must_change_password', 'profile_return_note', 'profile_approvers']
 
 /** Contact block of the HR and self projections. The QR picture is served by employees/<uuid>/bank-qr/ (HR/CEO and self). */
 function contactOut(e: Employee, data: Row): void {
@@ -259,6 +260,8 @@ export const EmployeeSelfSerializer = {
     data.updated_at = drfDateTime(e.updated_at)
     const state = (await db.query<{ must_change_password: boolean }>('SELECT must_change_password FROM people_domain_employeeaccountstate WHERE employee_id = $1', [e.uuid])).rows[0]
     data.must_change_password = !!(state && state.must_change_password)
+    data.profile_return_note = e.profile_return_note ?? ''
+    data.profile_approvers = e.profile_approved_at ? [] : await approver_names()
     return withAttendance(data, e, context)
   },
   get many() { return many<Employee>((e, c) => this.to_representation(e, c)) },
