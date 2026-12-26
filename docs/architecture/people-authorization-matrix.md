@@ -34,7 +34,7 @@ Tài liệu này chuyên biệt hóa [Identity và phân quyền](identity-and-a
 | `people_domain.import_export_employee` | Import/export CSV không password | **Đã chốt cho HR và CEO** |
 | `people_domain.view_people_admin_panel` | Xem Admin access bundle | **Đã chốt riêng cho CEO** |
 | `people_domain.manage_people_access` | Gán permission bundle allow-list | **Đã chốt riêng cho CEO; cấm tự hạ quyền** |
-| `people_domain.access_assetcontrol` | Cấp product entitlement để hiện lối chuyển ASSETCONTROL; product đích vẫn tự kiểm tra quyền | **Đã chốt cho CEO và Leader** |
+| `people_domain.access_assetcontrol` | Cấp product entitlement để hiện lối chuyển ASSETCONTROL; product đích vẫn tự kiểm tra quyền | **Đã chốt cho CEO, Leader và Admin hệ thống** ([ADR 20261226](../decisions/20261226-trello-tai-san-chung-dang-nhap.md)) |
 
 Projection nhạy cảm dùng capability riêng `view_hr_detail`; Staff/Leader không nhận CCCD, ngày sinh hoặc địa chỉ.
 
@@ -103,7 +103,7 @@ Giữ nguyên capability và scope của CEO/HR/Leader. CEO/HR được thử l�
 
 ## 9. Tài liệu liên quan
 
-- [People stories](../product/stories/phase-1-people-foundation.md)
+- People stories
 - [People data contract](people-data-contract.md)
 - [People acceptance scenarios](../testing/phase-1-people-acceptance.md)
 - [ADR-0005](../decisions/0005-people-authorization-and-field-policy.md)

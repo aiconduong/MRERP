@@ -22,4 +22,4 @@ Không thay ADR-0034 về xác minh ERP khi công bố: backend tự thu thập 
 
 Giữ coverage/ngày và Decimal hiện hành. Lỗi giữ dữ liệu đã công bố. Không cộng nhiều snapshot; không công bố tổng CPQC thiếu nguồn. Không thay nguồn Sheet, doanh số, số đơn, tỷ giá hay bố cục bảng. Danh mục không phát sinh chỉ có ở luồng Campaign đầy đủ.
 
-Nguồn chuẩn: [contract](../architecture/facebook-campaigns-contract.md), [vận hành](../operations/campaign-cpqc.md). Migration bổ sung và backup CRM trước triển khai; rollback dừng dispatcher, giữ schema và báo cáo cũ.
+Nguồn chuẩn: [contract](../architecture/facebook-campaigns-contract.md), vận hành. Migration bổ sung và backup CRM trước triển khai; rollback dừng dispatcher, giữ schema và báo cáo cũ.

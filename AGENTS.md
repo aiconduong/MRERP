@@ -1,32 +1,22 @@
 # AGENTS.md — MRERP Platform
 
-File này chỉ giữ quy tắc chung. **Không thêm dòng cho từng quyết định vào đây**: mỗi quyết định là một file riêng trong `docs/decisions/`, xem mục 9.
+File này chỉ giữ quy tắc chung. **Không thêm dòng cho từng quyết định vào đây**: mỗi quyết định là một file riêng trong `docs/decisions/`, xem mục 8.
 
 ## 1. Phạm vi repository
 
-Repository này dành cho hệ sinh thái MRERP mới. MRERP Core và MRECRM dự kiến nằm trong cùng monorepo nhưng là các deployable có ranh giới riêng. ASSETCONTROL và repository MREKANBAN hiện tại không được sao chép vào repository này ở Phase 0.
+Repository của hệ sinh thái MRERP: MRERP Core và MRECRM cùng một monorepo nhưng là hai phần triển khai riêng, ranh giới riêng. ASSETCONTROL và repository MREKANBAN nằm ngoài repository này.
 
-Phase 0 đã hoàn tất. People/HR Foundation của Phase 1 đã được nghiệm thu; các phần mở rộng Phase 1 và Phase 2 giữ trạng thái riêng theo source of truth. Phase 3 đã được hiện thực theo ADR-0013 và đang chờ nghiệm thu. Theo yêu cầu mới nhất, mục tiêu tích hợp tiếp theo là liên kết tài nguyên ASSETCONTROL với MKTLogin qua API theo ADR-0014. Công ty chỉ dùng MKTLogin trong phạm vi này; không đưa MKT City vào dự án và không xây lại đầy đủ MKTLogin. Không mở rộng sang Payroll, máy chấm công, reward redemption/catalog chưa chốt hoặc CRM nếu chưa có yêu cầu mới.
+Trạng thái nghiệm thu từng phần nằm ở [docs/06](docs/06-ke-hoach-trien-khai.md): có mã không có nghĩa là đã nghiệm thu. Mục tiêu tích hợp đã chốt: liên kết tài nguyên ASSETCONTROL với MKTLogin qua API (ADR-0014); không đưa MKT City vào và không xây lại MKTLogin. Không mở rộng sang phạm vi mới khi người dùng chưa yêu cầu.
 
-## 2. Thứ tự bắt buộc trước khi làm việc
+## 2. Đọc gì trước khi làm
 
-1. Đọc file này.
-2. Đọc [README.md](README.md).
-3. Đọc đường đọc chính dành cho người sở hữu sản phẩm theo đúng thứ tự:
-   1. [01 — Tổng quan sản phẩm](docs/01-tong-quan-san-pham.md).
-   2. [02 — Yêu cầu sản phẩm](docs/02-yeu-cau-san-pham.md).
-   3. [03 — Thiết kế kỹ thuật](docs/03-thiet-ke-ky-thuat.md).
-   4. [04 — Tiêu chí nghiệm thu](docs/04-tieu-chi-nghiem-thu.md).
-   5. [05 — Hướng dẫn và vận hành](docs/05-huong-dan-va-van-hanh.md).
-   6. [06 — Kế hoạch triển khai](docs/06-ke-hoach-trien-khai.md).
-4. Đọc [docs/README.md](docs/README.md) và các source of truth chuyên sâu liên quan đến task.
-5. Đọc [docs/decisions/open-decisions.md](docs/decisions/open-decisions.md).
-6. Đọc các ADR đã được chấp nhận có liên quan: tìm tên module trong `docs/decisions/` (ví dụ `git grep -il "tin nhắn" docs/decisions`), và đọc phần liên quan trong [bản tóm tắt tới 24/12/2026](docs/decisions/tom-tat-den-20261224.md).
-7. Chỉ sau đó mới kiểm tra code hoặc prototype liên quan.
+Chỉ file này (và `CLAUDE.md`) là bắt buộc. Ngoài ra **chỉ đọc tài liệu của phần đang sửa**:
 
-Quy ước branch, commit, pull request và kiểm tra local nằm tại [CONTRIBUTING.md](CONTRIBUTING.md).
+1. Mở [docs/README.md](docs/README.md), tìm dòng của phần đang sửa, đọc đúng các file ở dòng đó.
+2. Cần quyết định đã duyệt: tìm theo tên phần trong `docs/decisions/` (`git grep -il "tin nhắn" docs/decisions`), đọc file liên quan, không đọc cả thư mục.
+3. File lớn thì tìm theo mục, không đọc cả file.
 
-Prototype chỉ là tài liệu tham khảo giao diện. Không được dùng prototype để suy ra backend, database, Identity, authorization, security hoặc kiến trúc production.
+Quy ước branch, commit, pull request và kiểm tra local nằm tại [CONTRIBUTING.md](CONTRIBUTING.md). Prototype chỉ là tham khảo giao diện, không dùng để suy ra backend, database, Identity, quyền, bảo mật hay kiến trúc.
 
 ## 3. Nhãn trạng thái quyết định
 
@@ -86,13 +76,9 @@ Chỉ viện dẫn “xác nhận trực tiếp mới nhất” khi xác nhận 
 - Giữ MRERP hoạt động khi integration khác tạm lỗi.
 - Trước commit, chạy `python scripts/check_docs.py` và `git diff --check`.
 
-## 8. Definition of Done chung
+## 8. Nhiều người cùng làm
 
-Source of truth cho điều kiện đạt/không đạt là [docs/04-tieu-chi-nghiem-thu.md](docs/04-tieu-chi-nghiem-thu.md). Chiến lược test kỹ thuật nằm tại [docs/testing/test-strategy.md](docs/testing/test-strategy.md). Agent phải áp dụng hai tài liệu này thay vì tạo một Definition of Done cạnh tranh trong task hoặc code.
-
-## 9. Nhiều người cùng làm
-
-Mục tiêu: hai người không cùng ghi vào một chỗ, và không ai đưa bản cũ đè lên bản mới. Lệnh và luồng đầy đủ ở [.claude/CLAUDE.md](.claude/CLAUDE.md).
+Mục tiêu: hai người không cùng ghi vào một chỗ, và không ai đưa bản cũ đè lên bản mới.
 
 **Quyết định mới (ADR)**
 
@@ -101,15 +87,4 @@ Mục tiêu: hai người không cùng ghi vào một chỗ, và không ai đưa
 - Không thêm dòng vào file này, `docs/decisions/README.md` hay bản tóm tắt. Danh sách ADR là các file trong thư mục.
 - Ngay dưới tiêu đề, ghi một câu tóm tắt đã đổi gì.
 
-**Chia việc**
-
-- Mỗi lúc một module chỉ một người hoặc một phiên sửa. Cần sửa module người khác đang làm thì nhắn trước và chờ trả lời.
-- Mỗi việc một nhánh, tách từ `main` mới nhất. Việc nhỏ gộp trong ngày; việc lớn chia thành nhiều pull request nhỏ.
-- Đầu ngày và ngay trước khi mở pull request: gộp `main` mới nhất vào nhánh của mình.
-- File nhiều người cùng sửa (`App.tsx`, `types.ts`, `testing.ts`): chỉ thêm phần của mình, không sắp xếp hay định dạng lại phần khác.
-- Khi có xung đột, giữ phần của cả hai bên. Không chọn hẳn một bên nếu chưa hiểu phần kia làm gì.
-
-**Đưa lên web thật**
-
-- Gộp vào `main` là đồng ý đưa lên: `main` xanh thì GitHub tự đưa lên web thật. Không dựng từ nhánh task hay mã trên máy cá nhân.
-- Không đổi bản bằng tay. Buộc phải làm thì ghi nhận lại ngay theo [docs/guides/len-prod.md](docs/guides/len-prod.md).
+Cách chia việc, nhánh và đưa lên web: [CLAUDE.md](CLAUDE.md). Agent không tự nạp `CLAUDE.md` thì đọc nó trước khi commit. Gộp vào `main` là tự lên web thật.

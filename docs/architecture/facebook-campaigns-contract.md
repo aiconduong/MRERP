@@ -89,7 +89,7 @@ Lịch sử thiếu attribution chỉ được khôi phục khi tên nguồn kh�
 
 `GET collections/` bổ sung `busy_elsewhere` để chặn tạo trùng đối với Ads không được xem đợt người khác. Theo bổ sung ADR-0037 ngày 26/10, CEO/Leader được xem tiến độ và pause/resume đợt trong Team scope hiện tại dù khác người tạo. Không trả actor UUID, payload hoặc secret. Trả `can_publish`/`can_cancel` theo người tạo; server giữ publish/cancel owner-only, UI không tự công bố khi `can_publish=false`.
 
-Cập nhật 03/11/2026: schedule/collection trùng bỏ qua khóa đang bận để không chiếm worker; account ready đánh thức công bố bằng tác vụ kiểm lại lịch, quyền và nguồn. Beat vẫn phục hồi. Evidence bổ sung thời gian thành công từng operation reader. Xem [QA tối ưu](../testing/selective-cpqc-optimization-20261103.md).
+Cập nhật 03/11/2026: schedule/collection trùng bỏ qua khóa đang bận để không chiếm worker; account ready đánh thức công bố bằng tác vụ kiểm lại lịch, quyền và nguồn. Beat vẫn phục hồi. Evidence bổ sung thời gian thành công từng operation reader. Xem QA tối ưu.
 
 Theo [ADR-0063](../decisions/0063-reader-call-coalescing-and-pacing.md), operation mTLS account-insights gộp metadata và trang Insights đầu, các cursor tiếp theo giữ API cũ. Pacer đo start-to-start, giữ quota/retry và state qua restart; telemetry tách pacing/HTTP/retry. Không cache quyền hoặc đổi phạm vi nguồn.
 
@@ -153,3 +153,7 @@ Theo [ADR-0080](../decisions/0080-leader-team-ad-accounts.md), đợt 1:
 Cập nhật 17/11/2026 theo [ADR-0082](../decisions/0082-keep-only-published-cpqc-snapshot-rows.md): sau khi công bố, dòng `CampaignDay` của cặp (lượt lấy, ngày) không còn coverage/overlay trỏ tới bị xoá; bản ghi lượt lấy, bản gốc trước khi sửa mã nhân sự và đợt lấy còn mở vẫn giữ. Lệnh `purge_superseded_snapshots` dọn toàn bộ, chạy lại an toàn.
 
 Cập nhật 17/11/2026 theo [ADR-0083](../decisions/0083-idle-accounts-daily-read-only.md): tài khoản nhóm `rotation` không vào lượt `daily_audit`; chỉ đọc một lần mỗi ngày ở khung xoay vòng (hôm qua + hôm nay). Có chi tiêu thì tự chuyển sang `recent_spend`.
+
+## Tổng khi thiếu nguồn
+
+Theo `packages/crm/src/domain/cpqc.ts`: còn thiếu tài khoản hoặc ngày thì CPQC đã lấy vẫn hiện, kèm cảnh báo "tạm tính" và `cost_complete=false`; không dùng để chốt %CPQC hay xếp hạng.

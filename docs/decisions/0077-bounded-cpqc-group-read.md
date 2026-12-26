@@ -23,4 +23,4 @@ Tắt flag hoặc quay lại worker image trước để dùng operation cũ; re
 
 ## Kiểm chứng
 
-Kiểm thử reader: whitelist, mTLS, quyền đầu/cuối, token revision đổi, pagination/cursor lặp, sai account/currency, lỗi không trả dữ liệu một phần, cooldown. Kiểm thử CRM: đúng số tiền, giữ validation, lỗi nhóm, tạm dừng, retry riêng, revision, scope và publication cũ. Bằng chứng triển khai và đo thật được ghi tại [QA nhóm CPQC](../testing/cpqc-group-read-20261113.md).
+Kiểm thử reader: whitelist, mTLS, quyền đầu/cuối, token revision đổi, pagination/cursor lặp, sai account/currency, lỗi không trả dữ liệu một phần, cooldown. Kiểm thử CRM: đúng số tiền, giữ validation, lỗi nhóm, tạm dừng, retry riêng, revision, scope và publication cũ. Bằng chứng triển khai và đo thật được ghi tại QA nhóm CPQC.

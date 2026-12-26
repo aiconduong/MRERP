@@ -1,6 +1,7 @@
 // Port of mock_identity/urls.py, included by config/urls.py at "api/v1/auth/".
 import type { App } from '@mrerp/core'
 import { ViewAsOptionsView, ViewAsView } from '../identity_domain/view_as.js'
+import { AuthorizeView } from '../identity_domain/sso.js'
 import type { ErpSettings } from '../config/settings.js'
 import { DebugSwitchView, GatedDebugSwitchView, LoginView, LogoutView, SessionView } from './views.js'
 
@@ -14,6 +15,7 @@ export function register(app: App, s?: Pick<ErpSettings, 'APP_ENV' | 'MOCK_IDENT
   app.mount(PREFIX + 'session/', SessionView)
   app.mount(PREFIX + 'login/', LoginView)
   app.mount(PREFIX + 'logout/', LogoutView)
+  app.mount(PREFIX + 'sso/authorize/', AuthorizeView)
   app.mount(PREFIX + 'view-as/', ViewAsView)
   app.mount(PREFIX + 'view-as/options/', ViewAsOptionsView)
   if (!s) app.mount(PREFIX + 'debug/switch/', GatedDebugSwitchView)

@@ -8,7 +8,7 @@ CRM sở hữu snapshot chi phí nguồn Facebook, tách hoàn toàn AdCost và 
 
 Một tác vụ/tài khoản, tối đa 31 ngày, giới hạn 10 phút, snapshot chỉ hoàn tất khi đủ trang. Tiền Decimal, giữ tiền tệ và múi giờ nguồn. Empty thành công có tổng 0; lỗi không có tổng. Chưa mapping Team/Employee, tỷ giá, công thức Sheet, tự cấp quyền Meta hoặc production. Token từng gửi chat không tự đưa vào cấu hình.
 
-Nguồn: [contract](../architecture/crm-contract.md), [yêu cầu](../product/crm-requirements.md), [acceptance](../testing/crm-acceptance.md), [vận hành](../operations/facebook-source-local.md).
+Nguồn: [contract](../architecture/crm-contract.md), [yêu cầu](../product/crm-requirements.md), [acceptance](../testing/crm-acceptance.md), vận hành.
 
 
 ### Bổ sung được duyệt 12/10/2026 — nhập token trong app

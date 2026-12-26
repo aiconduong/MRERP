@@ -3,7 +3,7 @@
 Gộp pull request vào `main` → **Kiểm tra** xanh → web thật tự đổi. Gộp chính là đồng ý đưa lên, không có bước duyệt nào nữa.
 Xem ở GitHub, tab **Actions**, mục **Lên web thật**. Bản mới hỏng thì web tự về bản cũ.
 
-Cách tạo release: [.claude/CLAUDE.md](../../.claude/CLAUDE.md) mục 2.
+Cách tạo release: [CLAUDE.md](../../CLAUDE.md) mục 2.
 
 ## Cái gì được đổi
 

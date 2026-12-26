@@ -303,3 +303,5 @@ Theo kế hoạch người dùng đã duyệt và ADR-0034, nguồn campaign m�
 - [ADR 20261225 — Admin sửa giờ vào/ra ở Bảng công](20261225-admin-sua-gio-cong.md) — Accepted 25/12/2026.
 - [ADR 20261225 — Nhập Excel nhận bảng công của tháng đang chạy](20261225-nhap-excel-thang-dang-chay.md) — Accepted 25/12/2026.
 - [ADR-0215 — Báo cáo Ads / Test chỉ người được chọn mới đọc](0215-report-only-named-recipients.md) — Accepted 25/12/2026 (Leader luôn nhận, người cùng Team hết tự xem; màn viết 3 bước, dải 7 ngày, "Đã xem").
+
+Biên bản kiểm thử, bàn giao và tài liệu cũ đã xóa ngày 26/12/2026; xem lại ở commit `d49a2e8`.

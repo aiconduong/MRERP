@@ -13,6 +13,7 @@ import { ProfileWorkspace } from './profile/ProfileWorkspace'
 import { startScreenOf } from './profile/startScreens'
 import { AdminWorkspace } from './admin/AdminWorkspace'
 import { ProductBar, ProductSwitcher } from './components/ProductSwitcher'
+import { SsoGate, readSsoRequest } from './components/SsoGate'
 import { QuickCreate, QuickFind, type Screen } from './components/TopTools'
 import { FeedWorkspace } from './feed/FeedWorkspace'
 import { WallWorkspace } from './feed/WallWorkspace'
@@ -197,10 +198,10 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
       <button type="button" aria-label={narrow ? 'Mở rộng menu' : 'Thu gọn menu'} title={narrow ? 'Mở rộng menu' : 'Thu gọn menu'} aria-expanded={!narrow} aria-controls="erp-sidebar" onClick={toggleRail} className="absolute top-1/2 -right-3 z-10 hidden h-12 w-6 -translate-y-1/2 cursor-pointer place-items-center rounded-full! border-2 border-surface bg-ink p-0 text-surface shadow-card hover:bg-primary md:grid"><AppIcon name={narrow ? 'chevronRight' : 'chevronLeft'} size={16}/></button>
       <div aria-hidden="true" className="grid h-5 shrink-0 touch-none place-items-center md:hidden" onTouchStart={(event) => { sheetDrag.current = event.touches[0].clientY }} onTouchEnd={(event) => { if (event.changedTouches[0].clientY - sheetDrag.current > 50) setNavOpen(false) }}><span className="h-1 w-9 rounded-full bg-line-2"/></div>
       <div className={`dx-logo flex h-14 shrink-0 items-center border-b border-border-color ${rail ? 'justify-center px-1' : 'px-3'}`}>
-        <ProductSwitcher assets={!!session.product_entitlements?.includes('assetcontrol')} kanban={!!session.product_entitlements?.includes('kanban')} onHome={() => go('feed')}/>
+        <ProductSwitcher assets={!!session.product_entitlements?.includes('assetcontrol')} kanban={!!session.product_entitlements?.includes('kanban')} links={session.product_links} onHome={() => go('feed')}/>
         <button type="button" aria-label="Đóng menu" onClick={() => setNavOpen(false)} className="ml-2 grid size-11 shrink-0 place-items-center rounded-full border-0 bg-surface-2 text-ink md:hidden"><AppIcon name="close" size={18}/></button>
       </div>
-      {!rail && <ProductBar current="erp" assets={!!session.product_entitlements?.includes('assetcontrol')} kanban={!!session.product_entitlements?.includes('kanban')} onHome={() => go('feed')}/>}
+      {!rail && <ProductBar current="erp" assets={!!session.product_entitlements?.includes('assetcontrol')} kanban={!!session.product_entitlements?.includes('kanban')} links={session.product_links} onHome={() => go('feed')}/>}
       <nav aria-label="Chức năng MRERP" className={`dx-nav flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain max-md:order-3 max-md:gap-0.5 max-md:px-3 max-md:pt-1 max-md:pb-4 ${rail ? 'p-2' : 'p-4'}`}>
         {navTitle('Làm việc')}
         {navButton('feed', 'feed', 'Bảng tin')}
@@ -263,6 +264,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
+  const [sso] = useState(() => readSsoRequest())
   // User 16/12/2026: the look (Basic / Invenza / Nexora, colour, light / dark / system) lives in theme/appearance.ts.
   const { theme } = useAppearance()
   const [loading, setLoading] = useState(true)
@@ -291,5 +293,6 @@ export default function App() {
   if (session.auth_method === 'native' && session.must_change_password) return <RequiredPasswordChange onDone={async () => setSession(await api.session())} onLogout={async () => { await api.logout(); setSession(await api.session()) }} />
   // 26/12/2026: once per person, nothing opens before HCNS approved the profile (the server refuses the rest too).
   if (session.profile_ready === false && !session.view_as) return <RequiredProfile onCheck={recheck} onLogout={async () => { await api.logout(); setSession(await api.session()) }} />
+  if (sso) return <SsoGate request={sso} />
   return <Workspace key={session.username} session={session} theme={theme} onThemeChange={setMode} onSwitchSession={setSession} onLogout={async () => { await forgetPhone(); await api.logout(); setSession({ authenticated: false, auth_method: session.auth_method, csrf_cookie_name: session.csrf_cookie_name }) }} />
 }

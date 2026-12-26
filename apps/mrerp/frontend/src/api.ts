@@ -1,4 +1,5 @@
 import type { ProfileApproval, Wall, AdminOverview, MatrixData, PermissionGrant, RoleMember, ApprovalArchive, ApprovalFormOptions, ApprovalPositions, ApprovalRecurring, ApprovalRequest, ApprovalRequestDetail, ApprovalTotals, ApprovalWeek, AccessAccount, AccountCommandResponse, AttendanceRow, AuditEvent, CandidateAttachment, DashboardData, DocumentFolder, Employee, CareerInput, CareerLog, EmployeeHistory, FeedAudienceOptions, FeedComment, FeedHighlights, FeedPost, Goal, HiringRequest, InternalDocument, JobOpening, LeaderboardRow, LeaveRequest, Page, PersonalPreferences, Phase3AudienceOptions, ReactionKind, Recognition, RecruitmentApplication, Recurrence, RewardAudienceMember, Session, StarBalance, StarLedgerEntry, TaskAttachment, Team, TeamLeader, WorkTask, ReactionPerson } from './types'
+import type { SsoRequest } from './components/SsoGate'
 import { fetchAllPages } from './pages'
 
 let csrfCookieName = import.meta.env.VITE_CSRF_COOKIE_NAME || 'csrftoken'
@@ -82,6 +83,7 @@ export const api = {
     const actor = await request<Session>('/api/v1/auth/login/', { method: 'POST', body: JSON.stringify({ username, password }) })
     try { return await api.session() } catch { return actor }
   },
+  ssoAuthorize: (sso: SsoRequest, password?: string) => request<{ redirect: string }>('/api/v1/auth/sso/authorize/', { method: 'POST', body: JSON.stringify({ ...sso, ...(password ? { password } : {}) }) }),
   logout: async () => { const result = await request<{ logout_url?: string; detail?: string } | undefined>('/api/v1/auth/logout/', { method: 'POST' }); if (result?.logout_url) window.location.assign(result.logout_url); else if (result?.detail) window.location.assign('/?login_error=logout_incomplete') },
   retryIdentity: (uuid: string) => request<AccountCommandResponse>(`/api/v1/people/employees/${uuid}/account/retry/`, { method: 'POST' }),
   switchPersona,

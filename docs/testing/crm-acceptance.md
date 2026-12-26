@@ -43,19 +43,19 @@ Trạng thái: **Đã chốt phạm vi / Đã hiện thực và kiểm chứng l
 
 ## Bằng chứng trước mở rộng
 
-Xem [báo cáo QA 07/10/2026](mrecrm-qa-20261007.md): 31 CRM backend, 214 ERP backend (gồm 7 bridge), 5 browser nghiệp vụ và 3 browser shell. Phép đo 5–10 phiên, restore và worker đã chạy riêng. File 5.000 dòng gây chờ commit tới khoảng 30 giây; chưa kết luận đủ tải production. Không tự chuyển Accepted hoặc triển khai production.
+Xem báo cáo QA 07/10/2026: 31 CRM backend, 214 ERP backend (gồm 7 bridge), 5 browser nghiệp vụ và 3 browser shell. Phép đo 5–10 phiên, restore và worker đã chạy riêng. File 5.000 dòng gây chờ commit tới khoảng 30 giây; chưa kết luận đủ tải production. Không tự chuyển Accepted hoặc triển khai production.
 
-Bằng chứng mở rộng ADR-0031: [báo cáo kiểm thử CRM 08/10/2026](crm-performance-qa-20261008.md).
+Bằng chứng mở rộng ADR-0031: báo cáo kiểm thử CRM 08/10/2026.
 
 ## Bố cục báo cáo — 09/10/2026
 
-Thay đổi UI local theo bản mẫu đã duyệt; trạng thái nghiệm thu nghiệp vụ giữ riêng. Kiểm tra bộ lọc áp dụng rõ ràng, tổng toàn kỳ qua phân trang, ba nhóm tổng hợp, điều hướng và giao diện desktop/mobile. Bằng chứng: [kiểm thử bố cục local](crm-report-layout-qa-20261009.md).
+Thay đổi UI local theo bản mẫu đã duyệt; trạng thái nghiệm thu nghiệp vụ giữ riêng. Kiểm tra bộ lọc áp dụng rõ ràng, tổng toàn kỳ qua phân trang, ba nhóm tổng hợp, điều hướng và giao diện desktop/mobile. Bằng chứng: kiểm thử bố cục local.
 
 Feedback 09/10 đã yêu cầu xóa bản Nhân sự × ngày cũ. Xác nhận mới ngày 10/10 thay thế yêu cầu này: Leader/Kế toán chọn mockup xem gộp bốn dòng/người, người dùng duyệt triển khai local. Bảng mới dùng khoảng 3/7 ngày hoặc toàn kỳ ngắn, giữ ba chế độ Nhân sự, Team, Ngày; không phục hồi bản ma trận cũ.
 
 ## Bảng Ads gộp — 10/10/2026
 
-Đã hiện thực UI local; **chờ người dùng kiểm tra/nghiệm thu**. Tổng kỳ không đổi khi chuyển khoảng ngày/phân trang; ngày 31 được hiển thị khi kỳ có 31 ngày. Null chi phí khác 0, chi phí chung riêng, tỷ lệ làm tròn hai số; màu tham chiếu ảnh không phải policy đánh giá. Không có nút ô đỏ kế tiếp hoặc chú giải ngưỡng. Quyền API hiện hành giữ nguyên. Bằng chứng: [kiểm thử bảng Ads local](crm-ads-local-qa-20261010.md).
+Đã hiện thực UI local; **chờ người dùng kiểm tra/nghiệm thu**. Tổng kỳ không đổi khi chuyển khoảng ngày/phân trang; ngày 31 được hiển thị khi kỳ có 31 ngày. Null chi phí khác 0, chi phí chung riêng, tỷ lệ làm tròn hai số; màu tham chiếu ảnh không phải policy đánh giá. Không có nút ô đỏ kế tiếp hoặc chú giải ngưỡng. Quyền API hiện hành giữ nguyên. Bằng chứng: kiểm thử bảng Ads local.
 
 
 ### Hồi quy khôi phục mockup tháng — 10/10/2026
@@ -66,7 +66,7 @@ Bản sửa co khung theo số cột đã bị người dùng từ chối; kết
 
 Theo [ADR-0032](../decisions/0032-facebook-source-local.md): CEO lấy một tài khoản/kỳ qua UI/backend/worker; reload/history; empty thành công 0, lỗi không 0; đủ trang, retry/concurrency không trùng; giữ currency/timezone; token không vào log/DB/queue/response; quyền API trực tiếp CEO/role khác/invalid employment/CSRF. QA giả không gọi Meta; luồng live empty kiểm chứng riêng khi token được cấu hình local. Chưa có số liệu thật thì ghi chưa đối chiếu chi phí phát sinh. Nghiệm thu nghiệp vụ không tự đạt nhờ test xanh.
 
-Bằng chứng hiện thực/local và gate còn thiếu: [QA Facebook 12/10/2026](facebook-source-qa-20261012.md).
+Bằng chứng hiện thực/local và gate còn thiếu: QA Facebook 12/10/2026.
 
 
 ### Bổ sung được duyệt 12/10/2026 — nhập token trong app
@@ -166,7 +166,7 @@ Kiểm thử: backend 65 tests (62 đạt, 3 SQLite skip), reader boundary 10 đ
 
 ## Company order intake — 31/10/2026
 
-Theo [ADR-0056](../decisions/0056-company-order-file-intake.md): kiểm headerless không mất dòng đầu, Draft form không phân biệt khoảng trắng/hoa thường, alias→UUID và mapping tường minh, múi giờ, field thiếu và công thức. Kiểm nhập lại, file chồng dữ liệu, đồng thời, conflict preview/version, giữ/loại nghi trùng, tiền null và tổng chưa đầy đủ. CEO/Kế toán/Leader theo scope, Ads không nguồn/PII/hàng chờ; identity hết hạn/khóa phải bị bridge từ chối. Kiểm tổng trước phân trang và không sửa nguồn Sheet/ranking. Bằng chứng tại [QA file công ty](company-order-intake-qa-20261031.md).
+Theo [ADR-0056](../decisions/0056-company-order-file-intake.md): kiểm headerless không mất dòng đầu, Draft form không phân biệt khoảng trắng/hoa thường, alias→UUID và mapping tường minh, múi giờ, field thiếu và công thức. Kiểm nhập lại, file chồng dữ liệu, đồng thời, conflict preview/version, giữ/loại nghi trùng, tiền null và tổng chưa đầy đủ. CEO/Kế toán/Leader theo scope, Ads không nguồn/PII/hàng chờ; identity hết hạn/khóa phải bị bridge từ chối. Kiểm tổng trước phân trang và không sửa nguồn Sheet/ranking. Bằng chứng tại QA file công ty.
 
 ### CPQC integrity
 Theo [ADR-0060](../decisions/0060-cpqc-report-integrity.md), kiểm bảo toàn tổng gồm khoản chưa phân bổ; Ads/employee filter không nhận bucket này; tài khoản unavailable và nhân sự lịch sử không mất chi phí; ngoài Team bị từ chối. Công bố Sheet thay fingerprint. UI và Ads giữ null tỷ lệ/hạng khi phạm vi không khớp; doanh số 0 không xếp tốt nhất theo tỷ lệ. QA trong crm_domain.test_report_integrity; dữ liệu tổng hợp giả, không dùng khách hàng thật.
@@ -185,7 +185,7 @@ Theo [ADR-0065](../decisions/0065-webcake-pull-pilot.md): kiểm thử lịch s�
 
 ## Page Webcake động — ADR-0068
 
-[Biên bản 05/11](webcake-dynamic-pages-qa-20261105.md): backend/worker đã triển khai local, 74 test PostgreSQL đạt, page mới được đăng ký bằng POST Webcake thật. Chưa đạt nghiệm thu toàn luồng doanh số vì payload form chưa có sản phẩm và tiền tệ hợp lệ; không thay kiểm chứng thật bằng QA hoặc ép accepted. Giữ các điều kiện thiếu dữ liệu, blacklist, quyền, replay, cutover và lịch sử theo ADR.
+Biên bản 05/11: backend/worker đã triển khai local, 74 test PostgreSQL đạt, page mới được đăng ký bằng POST Webcake thật. Chưa đạt nghiệm thu toàn luồng doanh số vì payload form chưa có sản phẩm và tiền tệ hợp lệ; không thay kiểm chứng thật bằng QA hoặc ép accepted. Giữ các điều kiện thiếu dữ liệu, blacklist, quyền, replay, cutover và lịch sử theo ADR.
 
 ## Reload nhân sự/ngày — 09/11/2026
 
@@ -251,7 +251,7 @@ Catalog hiện Team chưa có page/nhân sự, loại Backoffice dù đổi tên
 - Kỳ ngày và ranh giới múi giờ được kiểm tra tại API. Chỉ source thuộc lượt lịch sử đủ trang/đang nhập được vượt cutover; cờ payload giả không có hiệu lực.
 ## Bằng chứng nhập bù lịch sử Webcake
 
-[Kiểm thử và triển khai 11/11/2026](webcake-history-backfill-qa-20261111.md): backend đã triển khai, bảo toàn dữ liệu cũ; quyền đọc hiện tại chỉ trả QA, nên nhập đủ lịch sử EDU thật vẫn chưa nghiệm thu.
+Kiểm thử và triển khai 11/11/2026: backend đã triển khai, bảo toàn dữ liệu cũ; quyền đọc hiện tại chỉ trả QA, nên nhập đủ lịch sử EDU thật vẫn chưa nghiệm thu.
 
 
 ## Duyệt nhóm Ads–radio (ADR-0074)
@@ -294,4 +294,4 @@ Theo cập nhật ADR-0075: admin, CEO, Leader, Ads cùng nhận 90% doanh số 
 
 Đã chốt theo [ADR-0079](../decisions/0079-crm-history-window-review-days.md). Kiểm cửa sổ tháng hiện tại + hai tháng trước, chuyển năm/tháng 2/biên giờ Việt Nam; query URL/export/detail không vượt kỳ; CEO/Backoffice/accountant không đổi Team scope. Kiểm review ngày mới nhất trước phân trang, tổng ngày theo lọc, ngày thiếu cuối, không sửa đơn/tiền khi chỉ xem, desktop/mobile và duyệt nhóm.
 
-Bằng chứng: [kiểm thử và triển khai cửa sổ lịch sử](crm-history-window-20261114.md).
+Bằng chứng: kiểm thử và triển khai cửa sổ lịch sử.
