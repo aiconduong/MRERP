@@ -198,7 +198,15 @@ describe('Wall (ADR-0195)', () => {
     const wall = await t.client.get(`/api/v1/feed/walls/${owner.uuid}/`)
     expect(wall.json.star_gifts.map((g: any) => [g.amount, g.message])).toEqual([[5, ''], [3, 'Làm rất chắc tay']])
     expect(JSON.stringify(wall.json.star_gifts)).not.toContain(giver.uuid)
-    expect(Object.keys(wall.json.star_gifts[0]).sort()).toEqual(['amount', 'created_at', 'message', 'uuid'])
+    expect(Object.keys(wall.json.star_gifts[0]).sort()).toEqual(['amount', 'created_at', 'from_name', 'message', 'reason', 'uuid'])
+    // User 26/12/2026: gifts from before stay unnamed; a new one shows the name its giver chose, never the giver's id.
+    expect(wall.json.star_gifts.map((g: any) => g.from_name)).toEqual(['', ''])
+    await t.db.query("UPDATE rewards_domain_stargift SET show_as = 'nick', nickname = 'Fan cứng', reason = 'Cứu deadline' WHERE request_key = '00000000-0000-4000-8000-000000000001'")
+    await t.db.query("UPDATE rewards_domain_stargift SET show_as = 'name' WHERE request_key = '00000000-0000-4000-8000-000000000002'")
+    const named = (await t.client.get(`/api/v1/feed/walls/${owner.uuid}/`)).json.star_gifts
+    const real = (await t.db.query<{ display_name: string }>('SELECT display_name FROM people_domain_employee WHERE uuid = $1', [giver.uuid])).rows[0].display_name
+    expect(named.map((g: any) => g.from_name).sort()).toEqual(['Fan cứng', real].sort())
+    expect(JSON.stringify(named)).not.toContain(giver.uuid)
     // Without the rewards permission: no list and no total.
     await t.db.query(`DELETE FROM auth_group_permissions WHERE permission_id IN (SELECT id FROM auth_permission WHERE codename = 'view_rewards')`)
     await t.db.query(`DELETE FROM auth_user_user_permissions WHERE permission_id IN (SELECT id FROM auth_permission WHERE codename = 'view_rewards')`)

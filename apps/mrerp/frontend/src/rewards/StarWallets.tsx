@@ -4,7 +4,7 @@ import { Combobox } from '../ui/combobox'
 import { cx, field } from '../ui/tw'
 import { Badge, Button, EmptyState } from '../ui/kit'
 import { GiftEffect } from './GiftEffect'
-import { GiftArt, giftOf, starGifts } from './star-gifts'
+import { GiftPic, giftOf, starGifts } from './star-gifts'
 
 // ADR-0159: one star wallet (opening stars, monthly stars, giving moves stars); ADR-0151 bills paid by the payment accountant.
 export type GiftRecord = { uuid: string; amount: number; message: string; month: string; created_at: string; sender: string; sender_name: string; recipient: string; recipient_name: string }
@@ -12,6 +12,8 @@ export type OneWallet = { balance: number; held: number; vnd: number; monthly: n
 export type Wallet = {
   wallet?: OneWallet
   receive: { balance: number; held: number; vnd: number }
+  /** The gift this person saves stars for. */
+  wish?: string | null
   give: { month: string; monthly: number; used: number; remaining: number }
   vnd_per_star: number
   can_pay: boolean
@@ -42,22 +44,31 @@ const Star = ({ size = 14 }: { size?: number }) => <svg width={size} height={siz
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
 
 /** "Tặng sao": pick a person, a gift or any number of stars (never more than my balance), a short message; the gift then plays. */
-export function GivePanel({ wallet, people, busy, onGive }: { wallet: Wallet; people: Person[]; busy: boolean; onGive: (to: Person, amount: number, message: string) => Promise<boolean> }) {
-  const [to, setTo] = useState<Person | null>(null), [amount, setAmount] = useState('1'), [message, setMessage] = useState('')
-  const [sent, setSent] = useState<{ amount: number; name: string; note: string } | null>(null)
+export type ShowAs = { as: 'name' | 'nick' | 'anon'; nick: string; reason: string }
+export const REASONS = ['Hỗ trợ nhiệt tình', 'Chốt đơn lớn', 'Cứu deadline', 'Ý tưởng hay', 'Tận tâm với khách']
+const KEPT = 'mrerp-give-as', kept = (): Pick<ShowAs, 'as' | 'nick'> => { try { const v = JSON.parse(localStorage.getItem(KEPT) ?? '{}'); return { as: ['nick', 'anon'].includes(v.as) ? v.as : 'name', nick: String(v.nick ?? '').slice(0, 30) } } catch { return { as: 'name', nick: '' } } }
+export const shownName = (show: Pick<ShowAs, 'as' | 'nick'>, mine: string) => show.as === 'anon' ? 'Ẩn danh' : show.as === 'nick' ? show.nick.trim() : mine
+
+export function GivePanel({ wallet, people, busy, myName, preset, onGive }: { wallet: Wallet; people: Person[]; busy: boolean; myName: string; /** opened from a post or a wall: this person is chosen already */ preset?: string; onGive: (to: Person, amount: number, message: string, show: ShowAs) => Promise<boolean> }) {
+  const [show, setShow] = useState(kept), [reason, setReason] = useState('')
+  useEffect(() => { try { localStorage.setItem(KEPT, JSON.stringify(show)) } catch { /* private mode */ } }, [show])
+  const [picked, setTo] = useState<Person | null | undefined>(undefined), to = picked === undefined ? people.find(p => p.uuid === preset || p.employee_code === preset) ?? null : picked
+  const [amount, setAmount] = useState('1'), [message, setMessage] = useState('')
+  const [sent, setSent] = useState<{ amount: number; name: string; note: string; by: string } | null>(null)
+  const as = shownName(show, myName), named = show.as !== 'nick' || show.nick.trim().length > 0
   const search = useRef<HTMLInputElement>(null)
   const mine = walletOf(wallet)
   const top = mine.balance, stars = Number(amount) || 0
   return <section className="grid gap-4">
     <h3>Tặng sao</h3>
-    {sent && <GiftEffect amount={sent.amount} title={`Đã tặng ${giftOf(sent.amount).name} cho ${sent.name}`} note={sent.note} onDone={() => setSent(null)}/>}
+    {sent && <GiftEffect amount={sent.amount} title={`Đã tặng ${giftOf(sent.amount).name} cho ${sent.name}`} note={sent.note} by={`Hiện tên: ${sent.by}`} onDone={() => setSent(null)}/>}
     <div className="flex items-center justify-between gap-3 rounded-ctl border border-line bg-surface-2 px-3.5 py-2.5 text-[13px]">
       <span className="text-ink-2">Ví sao của bạn</span>
       <span className="font-semibold text-ink tabular-nums">còn {n(mine.balance)} sao</span>
     </div>
     {mine.balance < 1 ? <EmptyState icon="star" title="Ví đã hết sao" description={mine.next_on ? `Ngày ${dayMonth(mine.next_on)} được cộng ${n(mine.monthly)} sao.` : 'Sang tháng mới được cộng thêm sao.'}/> : <form className="grid gap-4" onSubmit={async (e: FormEvent) => {
-      e.preventDefault(); if (!to || stars < 1 || stars > top) return
-      if (await onGive(to, stars, message.trim())) { setSent({ amount: stars, name: to.display_name, note: message.trim() }); setTo(null); setMessage(''); setAmount('1'); requestAnimationFrame(() => search.current?.focus()) }
+      e.preventDefault(); if (!to || stars < 1 || stars > top || !named) return
+      if (await onGive(to, stars, message.trim(), { ...show, reason })) { setSent({ amount: stars, name: to.display_name, note: message.trim(), by: as }); setTo(null); setMessage(''); setAmount('1'); setReason(''); requestAnimationFrame(() => search.current?.focus()) }
     }}>
       <label className={field.label}>
         <span>Tặng cho</span>
@@ -83,10 +94,10 @@ export function GivePanel({ wallet, people, busy, onGive }: { wallet: Wallet; pe
       </label>
       <div className="grid gap-1.5">
         <span className="text-[13px] font-medium text-ink">Chọn quà</span>
-        <div className="grid grid-cols-5 gap-2 max-sm:gap-1.5" role="radiogroup" aria-label="Chọn quà">
-          {starGifts.map(g => <button key={g.kind} type="button" role="radio" aria-checked={stars > 0 && giftOf(stars) === g} aria-label={`${g.name}, ${g.stars} sao`} disabled={g.stars > top}
+        <div className={cx('grid gap-2 max-sm:gap-1.5', starGifts.length <= 5 ? 'grid-cols-5' : 'grid-cols-[repeat(auto-fill,minmax(86px,1fr))]')} role="radiogroup" aria-label="Chọn quà">
+          {starGifts.map(g => <button key={g.id} type="button" role="radio" aria-checked={stars > 0 && giftOf(stars) === g} aria-label={`${g.name}, ${g.stars} sao`} disabled={g.stars > top}
             className={cx('gift-pick grid cursor-pointer content-start justify-items-center gap-1 rounded-xl! border px-1 pt-3 pb-2.5 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-40', stars > 0 && giftOf(stars) === g ? 'border-warning bg-warning-transparent' : 'border-line bg-surface hover:border-line-2 hover:bg-surface-2')}
-            onClick={() => setAmount(String(g.stars))}><GiftArt kind={g.kind} size={52}/><span className="mt-1 text-[13px] leading-tight font-semibold text-ink max-sm:text-xs">{g.name}</span>
+            onClick={() => setAmount(String(g.stars))}><GiftPic gift={g} size={52}/><span className="mt-1 text-[13px] leading-tight font-semibold text-ink max-sm:text-xs">{g.name}</span>
             <span className="inline-flex items-center gap-1 text-[12.5px] text-ink-2 tabular-nums"><span className="flex text-warning"><Star size={12}/></span>{g.stars}</span></button>)}
         </div>
       </div>
@@ -94,13 +105,27 @@ export function GivePanel({ wallet, people, busy, onGive }: { wallet: Wallet; pe
         <span className="flex items-center gap-3"><input className={cx(field.input, 'w-36! shrink-0 text-[15px] font-semibold tabular-nums')} inputMode="numeric" pattern="[0-9]+" maxLength={6} required value={amount} aria-invalid={stars > top || undefined} onFocus={e => e.target.select()} onChange={e => setAmount(e.target.value.replace(/\D/g, '').replace(/^0+/, ''))}/>
           <span className={cx('text-[13px] font-normal tabular-nums', stars > top ? 'text-danger' : 'text-ink-3')} role={stars > top ? 'alert' : undefined}>{stars > top ? `Ví chỉ còn ${n(top)} sao` : stars > 0 ? `≈ ${vnd(stars * wallet.vnd_per_star)}` : ''}</span></span>
       </label>
+      <div className="grid gap-1.5">
+        <span className="text-[13px] font-medium text-ink">Vì điều gì</span>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Vì điều gì">{REASONS.map(r => <button key={r} type="button" aria-pressed={reason === r} onClick={() => setReason(reason === r ? '' : r)}
+          className={cx('h-8 cursor-pointer rounded-full! border px-3 text-[13px] font-medium transition-colors', reason === r ? 'border-warning bg-warning-transparent text-ink' : 'border-line bg-surface text-ink-2 hover:border-line-2 hover:bg-surface-2')}>{r}</button>)}</div>
+      </div>
       <label className={field.label}>Lời nhắn<textarea className={cx(field.textarea, 'min-h-16')} maxLength={500} rows={2} placeholder="Cảm ơn vì…" value={message} onChange={e => setMessage(e.target.value)}/></label>
-      <div><Button type="submit" variant="primary" icon="star" busy={busy} disabled={busy || !to || stars < 1 || stars > top}>Tặng {stars > 0 ? `${giftOf(stars).name} · ${n(stars)} sao` : 'quà'}{to ? ` cho ${to.display_name}` : ''}</Button></div>
+      <div className="grid gap-1.5">
+        <span className="text-[13px] font-medium text-ink">Mọi người thấy bạn là</span>
+        <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Mọi người thấy bạn là">
+          {([['name', 'Tên thật'], ['nick', 'Biệt danh'], ['anon', 'Ẩn danh']] as const).map(([k, label]) => <button key={k} type="button" role="radio" aria-checked={show.as === k} onClick={() => setShow({ ...show, as: k })}
+            className={cx('h-9 cursor-pointer rounded-ctl! border px-3.5 text-[13px] font-semibold transition-colors', show.as === k ? 'border-primary bg-primary text-[var(--on-primary,#fff)]' : 'border-line-2 bg-surface text-ink-2 hover:bg-surface-2')}>{label}</button>)}
+          {show.as === 'nick' && <input aria-label="Biệt danh" className={cx(field.input, 'h-9! w-48! max-sm:w-full!')} maxLength={30} required placeholder="Biệt danh của bạn" value={show.nick} onChange={e => setShow({ ...show, nick: e.target.value })}/>}
+        </div>
+        <span className="text-[13px] text-ink-3">Hiện trên màn hình mọi người: <b className="font-semibold text-ink">{as || '…'}</b> tặng {to?.display_name ?? '…'}</span>
+      </div>
+      <div><Button type="submit" variant="primary" icon="star" busy={busy} disabled={busy || !to || stars < 1 || stars > top || !named}>Tặng {stars > 0 ? `${giftOf(stars).name} · ${n(stars)} sao` : 'quà'}{to ? ` cho ${to.display_name}` : ''}</Button></div>
     </form>}
     {wallet.sent.length > 0 && <div className="grid gap-1.5">
       <h4 className="text-[13px] font-semibold text-ink-2">Đã tặng gần đây</h4>
       <ul className="overflow-hidden rounded-ctl border border-line">{wallet.sent.slice(0, 6).map(g => <li key={g.uuid} className="flex items-center justify-between gap-3 border-b border-line px-3 py-2 text-[13px] last:border-b-0">
-        <span className="flex min-w-0 items-center gap-2"><GiftArt kind={giftOf(g.amount).kind} size={26} className="shrink-0"/><span className="min-w-0 truncate text-ink">{g.recipient_name}{g.message ? <span className="text-ink-3"> · {g.message}</span> : null}</span></span><span className="shrink-0 text-ink-3 tabular-nums">{g.amount} sao · {when(g.created_at)}</span></li>)}</ul>
+        <span className="flex min-w-0 items-center gap-2"><GiftPic gift={giftOf(g.amount)} size={26} className="shrink-0"/><span className="min-w-0 truncate text-ink">{g.recipient_name}{g.message ? <span className="text-ink-3"> · {g.message}</span> : null}</span></span><span className="shrink-0 text-ink-3 tabular-nums">{g.amount} sao · {when(g.created_at)}</span></li>)}</ul>
     </div>}
   </section>
 }

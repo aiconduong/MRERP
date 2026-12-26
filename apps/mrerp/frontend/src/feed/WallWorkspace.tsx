@@ -7,7 +7,7 @@ import { type OpenWall, PostCard, PostSkeleton } from './FeedWorkspace'
 import { cx } from '../ui/tw'
 import { Avatar, Button, EmptyState, Notice, Skeleton, avatarTone, surface } from '../ui/kit'
 import { GiftEffect } from '../rewards/GiftEffect'
-import { GiftArt, giftOf, starGifts } from '../rewards/star-gifts'
+import { GiftPic, giftOf, starGifts } from '../rewards/star-gifts'
 import './birthday.css'
 import './wall.css'
 
@@ -191,12 +191,12 @@ export function WallWorkspace({ session, who, greet = '', start = '', onOpenWall
                 {onGiveStars && !wall.is_me && p.working && <Button size="sm" icon="star" className="mt-3 rounded-full! px-3.5 font-semibold" onClick={onGiveStars}>Tặng sao cho {first}</Button>}</div>
               <div className="wl-bars" role="img" aria-label={`Sao đồng nghiệp tặng theo tháng trong năm ${year}`}>{months.map((value, m) => <span key={m} className={cx(m === now.getMonth() && 'is-now')} title={`Tháng ${m + 1}: ${value} sao`}><i style={{ height: `${Math.max(value ? 8 : 0, Math.round(value / peak * 100))}%` }}/><small>{m + 1}</small></span>)}</div>
             </div>
-            {gifts.length > 0 && <ul aria-label="Tủ quà" className="grid grid-cols-5 border-b border-line px-3 py-4">{[...starGifts].reverse().map((kind) => { const count = gifts.filter((g) => giftOf(g.amount) === kind).length
-              return <li key={kind.kind} className={cx('grid justify-items-center gap-1 text-center', !count && 'opacity-35 grayscale')}><GiftArt kind={kind.kind} size={50}/><span className="text-xs text-ink-2">{kind.name}</span><b className="text-[15px] leading-none font-bold text-ink tabular-nums">{count}</b></li> })}</ul>}
+            {gifts.length > 0 && <ul aria-label="Tủ quà" className="grid grid-cols-[repeat(auto-fit,minmax(64px,1fr))] gap-y-3 border-b border-line px-3 py-4">{[...starGifts].reverse().map((kind) => { const count = gifts.filter((g) => giftOf(g.amount) === kind).length
+              return <li key={kind.id} className={cx('grid justify-items-center gap-1 text-center', !count && 'opacity-35 grayscale')}><GiftPic gift={kind} size={50}/><span className="text-xs text-ink-2">{kind.name}</span><b className="text-[15px] leading-none font-bold text-ink tabular-nums">{count}</b></li> })}</ul>}
             {replay && <GiftEffect amount={replay.amount} title={giftOf(replay.amount).name} note={replay.message} onDone={() => setReplay(null)}/>}
             <ul>{gifts.map((g) => <li key={g.uuid} className="flex gap-3 border-b border-line px-5 py-3.5 last:border-b-0 max-[520px]:px-4">
-              <button type="button" className="gift-pick shrink-0 cursor-pointer self-start rounded-xl!" aria-label={`Xem lại ${giftOf(g.amount).name}`} onClick={() => setReplay(g)}><GiftArt kind={giftOf(g.amount).kind} size={44}/></button>
-              <div className="min-w-0 flex-1"><p className="text-[14.5px] leading-snug text-ink"><b className="font-semibold">{giftOf(g.amount).name}</b> <span className="text-[13px] text-ink-3">· {day(g.created_at)}</span></p>
+              <button type="button" className="gift-pick shrink-0 cursor-pointer self-start rounded-xl!" aria-label={`Xem lại ${giftOf(g.amount).name}`} onClick={() => setReplay(g)}><GiftPic gift={giftOf(g.amount)} size={44}/></button>
+              <div className="min-w-0 flex-1"><p className="text-[14.5px] leading-snug text-ink"><b className="font-semibold">{giftOf(g.amount).name}</b> <span className="text-[13px] text-ink-3">· {g.from_name || 'Ẩn danh'}{g.reason ? ` · ${g.reason}` : ''} · {day(g.created_at)}</span></p>
                 {g.message && <p className="mt-0.5 text-[15px] leading-relaxed whitespace-pre-line text-ink">{g.message}</p>}</div>
               <span className="wl-star inline-flex h-7 shrink-0 items-center gap-1 self-start rounded-full px-2.5 text-[13px] font-bold tabular-nums"><AppIcon name="star" size={14}/>+{g.amount}</span>
             </li>)}</ul>

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { GiftArt, giftOf } from './star-gifts'
+import { giftSound } from './giftSound'
+import { BIG, GiftPic, giftOf } from './star-gifts'
 import type { GiftKind } from './star-gifts'
 import './gift-effect.css'
 
@@ -32,8 +33,8 @@ function draw(c: CanvasRenderingContext2D, b: Bit) {
  * The full-screen moment of a gift: the picture acts, particles follow, then it leaves by itself. It sits in the top layer
  * (popover), so it also covers an open dialog. A click or Escape ends it; with reduced motion the gift is only shown.
  */
-export function GiftEffect({ amount, title, note, onDone }: { amount: number; title: string; note?: string; onDone: () => void }) {
-  const gift = giftOf(amount), root = useRef<HTMLDivElement>(null), art = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null)
+export function GiftEffect({ amount, title, note, by, onDone }: { amount: number; title: string; note?: string; /** the name the giver chose to show */ by?: string; onDone: () => void }) {
+  const gift = giftOf(amount), big = amount >= BIG, root = useRef<HTMLDivElement>(null), art = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null)
   const done = useRef(onDone)
   useEffect(() => { done.current = onDone })
   useEffect(() => {
@@ -47,7 +48,7 @@ export function GiftEffect({ amount, title, note, onDone }: { amount: number; ti
     sheet.width = W * dpr; sheet.height = H * dpr; c.scale(dpr, dpr)
     let bits: Bit[] = [], frame = 0, last = performance.now(), t = 0
     const fired = new Set<string>(), once = (name: string, at: number, run: () => void) => { if (t >= at && !fired.has(name)) { fired.add(name); run() } }
-    const owed: Record<string, number> = {}, rate = (name: string, perSecond: number, dt: number, run: () => void) => { owed[name] = (owed[name] ?? 0) + perSecond * dt; while (owed[name] >= 1) { owed[name]--; if (bits.length < 260) run() } }
+    const owed: Record<string, number> = {}, rate = (name: string, perSecond: number, dt: number, run: () => void) => { owed[name] = (owed[name] ?? 0) + perSecond * dt; while (owed[name] >= 1) { owed[name]--; if (bits.length < 460) run() } }
     const add = (b: Partial<Bit> & Pick<Bit, 'x' | 'y' | 'shape' | 'color'>) => bits.push({ vx: 0, vy: 0, g: 0, drag: 0, age: 0, life: 1.5, size: 8, rot: rnd(0, 6), vr: rnd(-3, 3), ...b })
     const burst = (n: number, x: number, y: number, power: number, shapes: Bit['shape'][], colors: string[]) => { for (let i = 0; i < n; i++) { const a = rnd(0, 6.283), v = power * Math.sqrt(Math.random()); add({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - power * .35, g: 620, drag: 1.5, life: rnd(1.3, 2.4), size: rnd(5, 11), shape: pick(shapes), color: pick(colors) }) } }
 
@@ -86,9 +87,19 @@ export function GiftEffect({ amount, title, note, onDone }: { amount: number; ti
         return { x: cx + (t < start ? Math.sin(t * 70) * 2.6 * t : 0), y, s: back(clamp(t / .45)), r: 0, o: 1 }
       },
     }
+    // User 26/12/2026 ("phải thấy tưng bừng"): every gift also gets paper cannons from both corners and fireworks overhead.
+    const party = [...paper, ...gold], shell = (x: number, y: number, n: number) => { const colors = [pick(party), pick(party), '#ffffff']; for (let i = 0; i < n; i++) { const a = i / n * 6.283 + rnd(-.08, .08), v = rnd(.55, 1) * (big ? 520 : 400); add({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 210, drag: 1.9, life: rnd(.9, 1.6), size: rnd(3, 6.500), shape: 'star', color: pick(colors) }) } }
+    const cannon = (left: boolean) => { for (let i = 0; i < (big ? 70 : 44); i++) { const a = rnd(.9, 1.35), v = rnd(700, 1250); add({ x: left ? -10 : W + 10, y: H + 10, vx: Math.cos(a) * v * (left ? 1 : -1), vy: -Math.sin(a) * v, g: 880, drag: .9, life: rnd(1.8, 3), size: rnd(5, 10), shape: pick(['paper', 'paper', 'star']), color: pick(party) }) } }
+    const festive = (dt: number) => {
+      once('cannon', .2, () => { cannon(true); cannon(false) })
+      if (big) once('cannon2', 1.5, () => { cannon(true); cannon(false) })
+      if (t > .5 && t < end - .9) rate('shell', big ? 3.2 : 1.7, dt, () => { giftSound.burst(.55); shell(rnd(W * .1, W * .9), rnd(H * .08, H * .42), big ? 34 : 24) })
+    }
+    giftSound.sent(big)
     const tick = (at: number) => {
       const dt = Math.min(.1, (at - last) / 1000); last = at; t += dt
       const pose = act[kind](dt), out = clamp((end - t) / .45)
+      festive(dt)
       pic.style.transform = `translate(${pose.x - S / 2}px, ${pose.y - S / 2}px) scale(${Math.max(.001, pose.s)}) rotate(${pose.r}deg)`
       box.style.opacity = String(Math.min(clamp(t / .18), out))
       c.clearRect(0, 0, W, H)
@@ -99,10 +110,10 @@ export function GiftEffect({ amount, title, note, onDone }: { amount: number; ti
     frame = requestAnimationFrame(tick)
     return () => { cancelAnimationFrame(frame); window.removeEventListener('keydown', key, true); pic.classList.remove('is-open') }
   }, [gift.kind])
-  return <div ref={root} popover="manual" className={`gift-effect is-${gift.kind}`} data-testid="gift-effect" onClick={() => onDone()}>
-    {gift.kind === 'crown' && <i className="gift-rays" aria-hidden="true"/>}
+  return <div ref={root} popover="manual" className={`gift-effect is-${gift.kind}${big ? ' is-big' : ''}`} data-testid="gift-effect" onClick={() => onDone()}>
+    <i className="gift-rays" aria-hidden="true"/><i className="gift-flash" aria-hidden="true"/>
     <canvas ref={canvas} aria-hidden="true"/>
-    <div ref={art} className="gift-act"><GiftArt kind={gift.kind} size={240} className="size-full"/></div>
-    <div className="gift-words" role="status"><strong>{title}</strong>{note && <p>{note}</p>}<span>+{amount.toLocaleString('vi-VN')} sao</span></div>
+    <div ref={art} className="gift-act"><GiftPic gift={gift} size={240} className="size-full!"/></div>
+    <div className="gift-words" role="status"><strong>{title}</strong>{note && <p>{note}</p>}<span>{amount.toLocaleString('vi-VN')} sao</span>{by && <small>{by}</small>}</div>
   </div>
 }
