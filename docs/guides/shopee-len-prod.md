@@ -1,6 +1,6 @@
 # Bật bộ đọc Shopee trên prod (ADR-0149)
 
-Làm một lần trên VPS, trong thư mục prod (nơi có `deploy.env` và các file compose). Cần quyền admin VPS; `len-prod` không tự làm các bước này vì nó chỉ đổi `frontend`, `backend`, `crm-backend`.
+Làm một lần trên VPS, trong thư mục prod (nơi có `deploy.env` và các file compose). Cần quyền admin VPS; Tự động đưa lên ([len-prod.md](len-prod.md)) không làm các bước này và không đổi bộ đọc; xong thì chạy `ghi-nhan.sh reader <commit>`.
 
 Thứ tự: dựng lại image nền → chứng chỉ và thư mục khóa → bảng CSDL → bật container → kiểm tra → Leader nhập khóa và uỷ quyền shop.
 
@@ -11,8 +11,6 @@ Thứ tự: dựng lại image nền → chứng chỉ và thư mục khóa → 
 ```bash
 cd apps/node-backend && docker build -f deploy/Dockerfile -t mrerp-node:<tag> .
 ```
-
-Image nền `len-prod` (`mrerp-node:len-prod-nen-crm`) cũng phải dựng lại từ image này, nếu không lần `len` sau sẽ không có mã `services/shopee-reader`.
 
 ## 2. Chứng chỉ mTLS và thư mục khóa
 

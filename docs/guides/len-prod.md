@@ -1,95 +1,48 @@
-# Đưa cập nhật lên mrecom.vn
+# Tự động đưa main lên mrecom.vn
 
-Người đọc làm theo phần A. Claude Code làm theo phần B.
+Gộp pull request vào `main` → **Kiểm tra** xanh → web thật tự đổi. Gộp chính là đồng ý đưa lên, không có bước duyệt nào nữa.
+Xem ở GitHub, tab **Actions**, mục **Lên web thật**. Bản mới hỏng thì web tự về bản cũ.
 
-## A. Dành cho bạn
+Cách tạo release: [.claude/CLAUDE.md](../../.claude/CLAUDE.md) mục 2.
 
-### Cài một lần
+## Cái gì được đổi
 
-1. Mở Claude Code trong thư mục MRERP, dán câu này:
+| Nhóm | Khi nào | Dịch vụ, luôn cùng một image |
+|---|---|---|
+| `erp` | đổi `packages/erp`, `packages/core`, `services/erp-api`, `services/workers` | máy chủ, worker, beat |
+| `crm` | đổi `packages/crm`, `packages/core`, `services/crm-api`, `services/workers` | máy chủ và bảy việc chạy nền |
+| `frontend` | đổi `apps/mrerp/frontend` | giao diện |
 
-   > Đọc docs/guides/len-prod.md, phần B, rồi cài SSH cho tôi.
+Mỗi nhóm nhớ riêng commit đang chạy. Chỉ đổi tài liệu hoặc test thì web thật giữ nguyên.
 
-2. Claude đưa bạn **một dòng** bắt đầu bằng `ssh-ed25519`. Gửi dòng đó cho chủ dự án.
-   Không gửi file nào khác trong thư mục `.ssh`.
-3. Chủ dự án báo đã cấp quyền thì nói với Claude: **"Kiểm kết nối prod"**.
+## Quay lại bản trước
 
-### Mỗi lần cập nhật
+Actions → **Lên web thật** → **Run workflow** → chọn `lui`. Chỉ về được một bản, chỉ đưa mã về, không hoàn lại dữ liệu đã ghi.
+Xong phải `git revert` commit lỗi rồi đưa vào `main`, không thì lần gộp sau lỗi lại lên. Chọn `ban` để xem đang chạy commit nào.
 
-1. Nhờ Claude sửa và xem thử trên máy mình.
-2. Ưng rồi thì nói: **"Đưa lên prod"**.
-3. Thấy chữ `XONG` thì mở mrecom.vn, tải lại trang và kiểm phần vừa sửa.
+## Khi báo `DỪNG`
 
-Có lỗi thì nói ngay: **"Quay lại bản trước"**.
+Web thật chưa đổi gì, trừ khi dòng báo nói đã về bản cũ.
 
-### Phải nhờ chủ dự án
+| Báo | Làm gì |
+|---|---|
+| Thay đổi bảng dữ liệu chưa chạy | Đọc file SQL, quản trị chạy đúng lệnh được in ra (tự sao lưu trước), rồi bấm **Re-run failed jobs** |
+| Mã bộ đọc đổi | Quản trị đưa bộ đọc lên bằng tay, rồi `ghi-nhan.sh reader <commit>` |
+| Có người đổi bản bằng tay | Kiểm bản đó có trong `main` không, rồi `ghi-nhan.sh <nhóm> <commit>` |
+| Cấu hình compose đã khác | Có người sửa file compose hoặc `deploy.env` mà chưa áp. Quản trị xem lại |
+| Không về được bản cũ | Gọi quản trị ngay |
 
-- Thêm hoặc đổi bảng dữ liệu, thêm thư viện.
-- Việc chạy nền: đồng bộ đơn, đọc Facebook, Google, Shopee, tính sẵn báo cáo.
-- Lệnh báo `DỪNG: prod đang chạy mã chưa có trên GitHub`.
+Không sửa script để vượt qua phép chặn.
 
-## B. Dành cho Claude Code
+## Dành cho quản trị
 
-Nói tiếng Việt, ngắn. Đọc `AGENTS.md` trước khi sửa mã.
+Trên máy chủ, thư mục `/home/admin/prod/len-prod/` chứa các file của `ops/len-prod/`. Sửa trong repo thì phải chép tay lên, tự động không tự sửa chính nó.
 
-### Cài SSH (Windows, PowerShell)
+- `./ghi-nhan.sh <erp|crm|frontend|reader> <commit>`: ghi bản đang chạy. Cả nhóm phải cùng một image.
+- `./chay-sql.sh <file>`: sao lưu vào `sao-luu/`, chạy, ghi nhận. `--da-co` khi web thật đã có sẵn thay đổi đó.
+- `nhat-ky.log`: ai đưa gì lên, lúc nào. `xuat.log`: toàn bộ chữ in ra.
+- Không đổi bản web thật bằng tay nữa. Buộc phải làm thì ghi nhận lại ngay.
 
-1. Kiểm `git --version`, `node --version` (từ 24), `ssh -V`. Thiếu thì hướng dẫn người dùng cài.
-2. Tạo khóa riêng. Đã có file `mrerp_prod` thì dùng lại, không ghi đè:
+**Khóa.** GitHub giữ `PROD_SSH_KEY`, `PROD_SSH_HOST`, `PROD_SSH_PORT`, `PROD_SSH_KNOWN_HOSTS` trong môi trường `production`, chỉ nhánh `main` dùng được. Trong `authorized_keys`, khóa đó có `restrict,command="…/nhan-prod.sh"` nên chỉ gọi được ba lệnh `ban`, `len`, `lui`. Thu hồi: xóa dòng `github-actions-prod`.
 
-   ```powershell
-   New-Item -ItemType Directory -Force "$HOME\.ssh" | Out-Null
-   if (-not (Test-Path "$HOME\.ssh\mrerp_prod")) { cmd /c "ssh-keygen -q -t ed25519 -N """" -C mrerp-prod -f ""$HOME\.ssh\mrerp_prod""" }
-   ```
-
-3. Thêm vào cuối `~/.ssh/config` nếu chưa có `Host mrerp-prod`, giữ nguyên phần đang có, lưu UTF-8 không BOM:
-
-   ```
-   Host mrerp-prod
-     HostName 103.82.23.228
-     Port 24700
-     User admin
-     IdentityFile ~/.ssh/mrerp_prod
-     IdentitiesOnly yes
-   ```
-
-4. Thêm dòng nhận diện máy chủ vào `~/.ssh/known_hosts` nếu chưa có (UTF-8 không BOM):
-
-   ```
-   [103.82.23.228]:24700 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExMB3E4KoG24UkuVMJITIYu9Sn7cayA0GKQjgX8yQsb
-   ```
-
-5. Đưa người dùng nội dung `~/.ssh/mrerp_prod.pub` để gửi chủ dự án. Không đọc hay in file `mrerp_prod` (khóa bí mật).
-
-Khi người dùng nói "Kiểm kết nối prod": chạy `ssh -o BatchMode=yes mrerp-prod ban`. Ra `commit=…` và `khop=co` là xong.
-Báo `Host key verification failed` thì dừng và hỏi chủ dự án, không tắt phép kiểm này.
-
-Khóa này chỉ chạy được ba lệnh `ban`, `len`, `lui`, không vào được máy chủ. `Permission denied` nghĩa là chưa được cấp quyền.
-
-### Khi người dùng nói "Đưa lên prod"
-
-1. `git pull` nhánh chính (`main`) trước, gộp nếu có thay đổi mới.
-2. Chạy test của phần vừa sửa. Test hỏng thì sửa, không đưa lên.
-3. Commit đúng các file của việc này, không commit khóa, mật khẩu hay dữ liệu thật. `git push`.
-4. `node scripts/len-prod.mjs`. Lệnh tự kiểm, dựng, đổi bản và quay lui nếu bản mới hỏng.
-5. Có `XONG` mới được báo là đã lên. Báo người dùng phần nào đã đổi.
-
-Chỉ xem trước: `node scripts/len-prod.mjs --xem`. Quay lại bản trước: `node scripts/len-prod.mjs --lui`,
-rồi `git revert` commit lỗi và push, để lần sau không đưa lỗi lên lại.
-
-### Khi gặp `DỪNG`
-
-Đọc lý do và sửa đúng lý do đó. Không sửa `scripts/len-prod.mjs` hay `ops/len-prod/` để vượt qua, không `push --force`.
-Các trường hợp ở mục "Phải nhờ chủ dự án" thì dừng và báo người dùng.
-
-## C. Dành cho chủ dự án
-
-Cấp quyền: thêm một dòng vào `~/.ssh/authorized_keys` của `admin` trên VPS, thay `MRExxx` và phần khóa:
-
-```
-restrict,command="/home/admin/prod/len-prod/nhan.sh MRExxx" ssh-ed25519 AAAA… mrerp-prod
-```
-
-Thu quyền: xóa dòng đó. Ai đưa gì lên, lúc nào: `/home/admin/prod/len-prod/nhat-ky.log`.
-
-Người được cấp đổi được mã chạy trên prod, tức là chạm được dữ liệu nhân sự và CRM qua mã đó. Chỉ cấp cho người tin tưởng.
+**Test:** `node --test ops/len-prod/len-prod.test.mjs`, dùng docker giả.

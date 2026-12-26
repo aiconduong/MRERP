@@ -13,7 +13,7 @@ Ba người cùng làm trên repo này, mỗi người có thể chạy nhiều 
 1. **GitHub là bản gốc.** Mã chưa có trên GitHub thì không được đưa lên dev hay production.
 2. **Production chỉ dựng từ `main`**, dev chỉ dựng từ `Staging`. Không dựng từ mã trên máy cá nhân.
 3. **Không làm tắt bước.** Mọi thay đổi đi đúng luồng ở mục 2, kể cả sửa gấp.
-4. Đưa lên production phải có người dùng nói rõ là đồng ý, từng lần một. Đồng ý lần trước không dùng cho lần sau.
+4. **Gộp pull request vào `main` là đồng ý đưa lên web thật**: `main` xanh là tự lên, không hỏi lại. Claude chỉ gộp vào `main` khi người dùng nói rõ là đưa lên, từng lần một.
 5. Repo này **công khai**. Không commit mật khẩu, khóa, token, dữ liệu thật của nhân sự hay khách hàng, kể cả trong test, ảnh chụp và tài liệu.
 
 ## 2. Luồng làm việc
@@ -21,7 +21,7 @@ Ba người cùng làm trên repo này, mỗi người có thể chạy nhiều 
 ```text
 nhánh task ──PR (kiểm nhẹ)──► Staging ──tự động──► dev.mrecom.vn
                                  │   (test đầy đủ chạy sau khi gộp, không chặn)
-                                 └── release/… ──PR (kiểm đủ)──► main ──► mrecom.vn
+                                 └── release/… ──PR (kiểm đủ)──► main ──tự động──► mrecom.vn
 ```
 
 | Bước | Làm gì | Qua bước khi |
@@ -31,7 +31,7 @@ nhánh task ──PR (kiểm nhẹ)──► Staging ──tự động──►
 | 3. Vào `Staging` | Gộp `Staging` mới nhất vào nhánh task, mở pull request vào `Staging` | Xanh ở **Đạt vào Staging** (khoảng 1 phút), đã gộp |
 | 4. Lên dev | GitHub tự đưa ngay lên `dev.mrecom.vn` ([hướng dẫn](../docs/guides/len-dev.md)), người dùng xem thử. Có file SQL mới thì phải chạy tay trên dev trước | Người dùng nói được |
 | 5. Vào `main` | Chụp `Staging` thành nhánh `release/…`, mở pull request vào `main` | Xanh ở **Đạt để gộp**, đã gộp |
-| 6. Lên production | Đưa đúng commit của `main` lên `mrecom.vn` | Web chạy khỏe, đã kiểm phần vừa sửa |
+| 6. Lên production | **Kiểm tra** trên `main` xanh là GitHub tự đưa lên `mrecom.vn`. Có SQL thì phải chạy trước | **Lên web thật** báo `XONG`, đã kiểm phần vừa sửa |
 
 Tạo release, ai cũng làm được:
 
@@ -61,7 +61,7 @@ gh pr merge release/YYYYMMDD-ten --auto --merge
 |---|---|
 | `main` | Mã đã duyệt, nguồn duy nhất của production |
 | `Staging` | Mã đang xem thử trên dev. Viết hoa chữ S |
-| `prod` | Chỉ là dấu mốc: commit đang chạy trên web thật. Không làm việc trên nhánh này |
+| `prod` | Chỉ là dấu mốc: commit gần nhất đã lên web thật, GitHub tự dời. Không làm việc trên nhánh này |
 | `feat/…`, `fix/…`, `docs/…`, `chore/…` | Nhánh task, chữ thường, gạch ngang, không dấu |
 
 Không `git push --force` lên `main`, `Staging`, `prod`. Không xóa nhánh của người khác.
@@ -177,16 +177,12 @@ Chỉ báo "xong" khi đã chạy lệnh và thấy kết quả. Test nào hỏn
 
 ## 7. Đưa lên máy chủ
 
-> Hiện chưa có công cụ tự động cho luồng ở mục 2; người có quyền vào máy chủ làm các bước dưới. Khi có công cụ, thay mục này.
+GitHub tự đưa lên: `Staging` lên dev ([hướng dẫn](../docs/guides/len-dev.md)), `main` xanh thì lên web thật ([hướng dẫn](../docs/guides/len-prod.md)). Không đổi bản bằng tay.
 
-1. Kiểm đồng bộ theo mục 2.
-2. Xem bản đang chạy ngay trước khi đổi. Khác với bản mình đã xem lúc dựng thì dừng.
-3. Dựng từ một bản tải sạch của commit cần đưa lên. Tên image chứa mã commit.
-4. Production: sao lưu cơ sở dữ liệu nếu có SQL. Ghi lại image cũ để quay về.
-5. Thứ tự: **SQL → máy chủ → giao diện**.
-6. Chờ dịch vụ báo khỏe, mở web kiểm phần vừa sửa, xem nhật ký lỗi. Hỏng thì quay về image cũ ngay.
-7. Đổi báo cáo CRM thì xóa bộ nhớ tạm của báo cáo, nếu không màn hình vẫn hiện số cũ.
-8. Dời nhánh `prod` tới commit vừa lên và báo hai người còn lại.
+1. Có SQL mới: chạy trên web thật **trước** khi gộp vào `main`, không thì lượt đưa lên sẽ `DỪNG` cho tới khi chạy. Bản mã cũ phải vẫn chạy được sau khi thêm bảng.
+2. Gộp xong: chờ **Lên web thật** báo `XONG`, mở web kiểm phần vừa sửa.
+3. Hỏng mà không tự về bản cũ: Actions → **Lên web thật** → `lui`, rồi `git revert` commit lỗi. Không hoàn lại được dữ liệu đã ghi.
+4. Đổi bộ đọc Facebook, Google Ads, Shopee: quản trị đưa lên bằng tay rồi ghi nhận.
 
 - **Dev** có thể chứa dữ liệu chép từ production, tức là dữ liệu thật. Không đưa ra ngoài, không gửi link công khai.
 - Dev và production chạy chung một máy chủ: không chạy việc nặng, không dừng dịch vụ mình không bật.
