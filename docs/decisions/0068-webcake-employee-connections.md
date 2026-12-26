@@ -115,7 +115,7 @@ Giữ xác thực secret, ERP eligibility, blacklist, duplicate và org/page/ord
 Cấu hình Webcake riêng dùng URL VPS; khóa thử chung hiện có được giữ, quyền giới hạn bởi
 page boundary. Backend/worker đồng bộ image; worker dùng UID chủ file0600. Công bố đơn
 không đổi quyết định lịch sử, không sửa nguồn CPQC. Operator đổi file bằng version,
-backup và reason; không thêm tab. Xem [vận hành](../../ops/vps/TEST-2C4G.md) và
+backup và reason; không thêm tab. Xem vận hành và
 QA thực tế. User sau đó yêu cầu nghiệm thu tiếp
 chỉ tài khoản LINHTX hiện đang đăng nhập; chưa tuyên bố DIEPEDU đã gửi POST thật tới VPS.
 # Mở Team EDU trên VPS — xác nhận trực tiếp 10/11/2026

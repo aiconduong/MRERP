@@ -58,4 +58,4 @@ Ngưỡng timeout, retry, stale, RPO/RTO và tải mục tiêu vẫn **Chưa quy
 
 ## 7. Lệnh
 
-Lệnh chạy ở máy và kiểm tra tự động trên GitHub: [CLAUDE.md](../../CLAUDE.md) mục 5. Lệnh Django chỉ dành cho bản cũ.
+Lệnh chạy ở máy và kiểm tra tự động trên GitHub: [CLAUDE.md](../../CLAUDE.md) mục 5.

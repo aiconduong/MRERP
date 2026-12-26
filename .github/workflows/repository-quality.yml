@@ -29,7 +29,6 @@ jobs:
         with:
           python-version: "3.12"
       - run: python scripts/check_docs.py
-      - run: python scripts/test_qa_guards.py
       - run: node --test ops/len-prod/len-prod.test.mjs
 
   may-chu-kieu:

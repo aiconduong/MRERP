@@ -1,6 +1,6 @@
 # Acceptance — Leave ticket và bảng công
 
-> Lệnh `manage.py` trong file này thuộc bản Django cũ, không còn chạy. Mã hiện hành ở `apps/node-backend`.
+> Lệnh `manage.py` trong file này thuộc bản Django đã xóa ([quyết định](../decisions/20261226-bo-django.md)). Mã hiện hành ở `apps/node-backend`.
 
 ## Người duyệt — 23/10/2026
 
