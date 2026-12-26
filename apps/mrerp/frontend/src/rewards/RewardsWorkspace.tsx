@@ -3,11 +3,13 @@ import { request } from '../api'
 import type { Session } from '../types'
 import { GiftCatalog } from './GiftCatalog'
 import type { RewardGift as Gift } from './GiftCatalog'
-import { giftTemplates } from './gift-templates'
+import { giftPhotoFor, giftTemplates } from './gift-templates'
 import { RewardDialog } from './RewardDialog'
 import { FundBoard } from './FundBoard'
 import { StarHistory } from './StarHistory'
 import { CompanyLeaderboard } from './CompanyLeaderboard'
+import { StarGiftAdmin } from './StarGiftAdmin'
+import { loadStarGifts } from './star-gifts'
 import { GivePanel, PaymentsPanel, RedemptionCard, StarSettingsPanel, dayMonth, emptyWallet, vnd, walletOf } from './StarWallets'
 import type { Person, Redemption, StarSettings, Wallet, WalletRow } from './StarWallets'
 import { AppIcon } from '../components/AppIcon'
@@ -23,20 +25,20 @@ const checkbox='size-4 accent-primary'
 // ADR-0159 (16/12/2026): one star wallet (100 on opening, +50 each month; give and redeem from it); ADR-0151 and bills paid by the payment accountant
 // replace the Team allowance and the HR/CEO approve → fulfil flow. The classes rewards-store and store-heading stay for
 // theme/winter.css; reward-dialog, reward-management, store-ledger and redemption-item stay for the e2e suites.
-export function RewardsWorkspace({session}:{session:Session;reviewTarget?:number}) {
+export function RewardsWorkspace({session,giveTo}:{session:Session;reviewTarget?:number;/** "Tặng sao" pressed on a post or a wall: the form opens with this person */giveTo?:{who:string;at:number}|null}) {
   // User 02/12/2026: "Đánh giá & Đổi thưởng" also holds Đánh giá nhân sự as a tab beside Đổi thưởng and Bảng xếp hạng.
   const rewards=!!session.capabilities?.includes('rewards_domain.view_rewards')
   const catalog=!!session.capabilities?.includes('rewards_domain.manage_gift_catalog')
   const manager=!!session.capabilities?.includes('rewards_domain.grant_stars_company')
   const me=session.employee_uuid??''
-  const [panel,setPanel]=useState('')
+  const [panel,setPanel]=useState(giveTo?'give':'')
   const [tab,setTab]=useState('gifts'),[gifts,setGifts]=useState<Gift[]>([]),[rows,setRows]=useState<Redemption[]>([]),[wallet,setWallet]=useState<Wallet>(emptyWallet)
   const [people,setPeople]=useState<Person[]>([]),[settings,setSettings]=useState<StarSettings>({monthly_give:50,vnd_per_star:1000,opening_stars:100}),[wallets,setWallets]=useState<WalletRow[]>([])
   const [error,setError]=useState(''),[success,setSuccess]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(rewards)
   const [form,setForm]=useState(blank),[edit,setEdit]=useState('')
   const giftTitleInput=useRef<HTMLInputElement>(null)
   const key=useRef(crypto.randomUUID()),giveKey=useRef(crypto.randomUUID())
-  const load=useCallback(async()=>{setLoading(true);setError('');try{const [g,r,w,p,s,ws]=await Promise.all([request<Gift[]>('/api/v1/rewards/gifts/'),allRedemptions(),request<Wallet>('/api/v1/rewards/wallet/'),request<Person[]>('/api/v1/rewards/give-audience/'),request<StarSettings>('/api/v1/rewards/star-settings/'),manager?request<WalletRow[]>('/api/v1/rewards/wallets/'):Promise.resolve([])]);setGifts(g);setRows(r);setWallet(w);setPeople(p);setSettings(s);setWallets(ws)}catch(e){setError(e instanceof Error?e.message:'Không tải được phần thưởng.')}finally{setLoading(false)}},[manager])
+  const load=useCallback(async()=>{setLoading(true);setError('');try{const [g,r,w,p,s,ws]=await Promise.all([request<Gift[]>('/api/v1/rewards/gifts/'),allRedemptions(),loadStarGifts().catch(()=>undefined).then(()=>request<Wallet>('/api/v1/rewards/wallet/')),request<Person[]>('/api/v1/rewards/give-audience/'),request<StarSettings>('/api/v1/rewards/star-settings/'),manager?request<WalletRow[]>('/api/v1/rewards/wallets/'):Promise.resolve([])]);setGifts(g);setRows(r);setWallet(w);setPeople(p);setSettings(s);setWallets(ws)}catch(e){setError(e instanceof Error?e.message:'Không tải được phần thưởng.')}finally{setLoading(false)}},[manager])
   useEffect(()=>{if(rewards)void load()},[load,rewards])
   useEffect(()=>{if(panel==='manage')giftTitleInput.current?.focus()},[panel])
   async function run(action:()=>Promise<unknown>,message:string){setBusy(true);setError('');setSuccess('');try{await action();setSuccess(message);await load();return true}catch(e){setError(e instanceof Error?e.message:'Không thực hiện được thao tác.');return false}finally{setBusy(false)}}
@@ -47,18 +49,19 @@ export function RewardsWorkspace({session}:{session:Session;reviewTarget?:number
   const funds=!!wallet.sees_funds
   // User 18/12/2026: drop the Đánh giá nhân sự tab.
   const tabs=[...(rewards?[['gifts','Đổi thưởng','rewards'],['ranking','Bảng xếp hạng','chart']]:[]),...(funds?[['funds','Quỹ','coins']]:[])] as [string,string,Parameters<typeof AppIcon>[0]['name']][]
-  const panelTitles:Record<string,string>={give:'Tặng sao',balance:'Lịch sử sao',mine:'Đơn đổi quà của tôi',payments:'Chuyển tiền đổi quà',manage:'Quản lý quà',settings:'Cài đặt sao'}
+  const panelTitles:Record<string,string>={give:'Tặng sao',balance:'Lịch sử sao',mine:'Đơn đổi quà của tôi',payments:'Chuyển tiền đổi quà',manage:'Quản lý quà',settings:'Cài đặt sao',stargifts:'Quà tặng sao'}
   const mine=rows.filter(r=>r.employee===me)
   const lastBank=mine.find(r=>r.bank_account)
   const openGifts=gifts.filter(g=>g.active).length
   const myOpen=mine.filter(r=>['pending','approved','bill_submitted'].includes(r.status)).length
   const toPay=rows.filter(r=>r.status==='bill_submitted').length
   const one=walletOf(wallet)
+  const wished=gifts.find(g=>g.uuid===wallet.wish&&g.active)
   const notices=<>{error&&<Notice>{error}</Notice>}{success&&<Notice tone="success">{success}</Notice>}</>
   const menuItem='flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg! px-2.5 text-left text-[13.5px] font-medium whitespace-nowrap text-ink-2 hover:bg-surface-2 hover:text-ink'
   return <section className="tw rewards-store grid min-w-0 grid-cols-1 content-start gap-5 pb-12" aria-busy={busy||loading}>
     <div className="store-heading flex flex-col justify-end">
-      <PageHeader title="Đánh giá & Đổi thưởng" crumbs={['MRERP','Công ty']}/>
+      <PageHeader title="Sao và đổi thưởng" crumbs={['MRERP','Công ty']}/>
     </div>
     {rewards&&<div className="grid grid-cols-4 gap-4 max-xl:grid-cols-2 max-sm:gap-2.5">
       <StatCard icon="star" label="Ví sao" srLabel="sao trong ví" tone="warning" loading={loading} value={one.balance.toLocaleString('vi-VN')} hint={`≈ ${vnd(one.vnd)} · tặng và đổi quà`}/>
@@ -68,8 +71,17 @@ export function RewardsWorkspace({session}:{session:Session;reviewTarget?:number
         ?<StatCard icon="receipt" label="Chờ chuyển tiền" srLabel="bill chờ chuyển tiền" tone={toPay?'danger':'neutral'} loading={loading} value={toPay} hint="Bill nhân sự đã gửi" onClick={()=>setPanel('payments')}/>
         :<StatCard icon="requests" label="Đơn của tôi" srLabel="đơn đang xử lý" tone="neutral" loading={loading} value={myOpen} hint={`${openGifts} quà đang mở đổi`} onClick={()=>setPanel('mine')}/>}
     </div>}
+    {rewards&&!loading&&wished&&<div className={cx(surface,'flex items-center gap-4 p-3 pr-4 max-sm:flex-wrap')} data-testid="wish">
+      <img src={giftPhotoFor(wished.title,wished.category)} alt="" width={96} height={60} className="h-[60px] w-24 shrink-0 rounded-lg object-cover"/>
+      <div className="grid min-w-0 flex-1 gap-1.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3"><b className="truncate text-sm font-semibold text-ink">Mục tiêu: {wished.title}</b>
+          <span className="text-[13px] text-ink-2 tabular-nums">{Math.min(one.balance,wished.cost).toLocaleString('vi-VN')} / {wished.cost.toLocaleString('vi-VN')} sao · {one.balance>=wished.cost?'Đủ sao rồi':`còn thiếu ${(wished.cost-one.balance).toLocaleString('vi-VN')} sao`}</span></div>
+        <div className="h-2.5 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label={`Tiến độ tới ${wished.title}`} aria-valuemin={0} aria-valuemax={wished.cost} aria-valuenow={Math.min(one.balance,wished.cost)}><div className="h-full rounded-full bg-warning transition-[width] duration-700" style={{width:`${Math.min(100,one.balance/wished.cost*100)}%`}}/></div>
+      </div>
+      <Button size="sm" variant="ghost" disabled={busy} onClick={()=>void run(()=>post('wish/',{gift_uuid:null}),'Đã bỏ mục tiêu.')}>Bỏ</Button>
+    </div>}
     <div className="flex flex-wrap items-center justify-between gap-3">
-      {/* User 18/12/2026: the tabs were too faint; filled accent for the open one, clear bordered buttons for the rest. */}<nav className="inline-flex max-w-full items-center gap-2 overflow-x-auto" aria-label="Đánh giá và Đổi thưởng">{tabs.map(([id,title,icon])=><button key={id} type="button" disabled={busy} aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}
+      {/* User 18/12/2026: the tabs were too faint; filled accent for the open one, clear bordered buttons for the rest. */}<nav className="inline-flex max-w-full items-center gap-2 overflow-x-auto" aria-label="Sao và đổi thưởng">{tabs.map(([id,title,icon])=><button key={id} type="button" disabled={busy} aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}
         className={cx('inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-ctl! border px-4 text-[14px] font-semibold whitespace-nowrap shadow-xs transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 max-sm:px-3',tab===id?'border-primary bg-primary text-[var(--on-primary,#fff)]':'border-line-2 bg-surface text-ink-2 hover:border-primary hover:bg-primary-transparent hover:text-primary')}><AppIcon name={icon} size={17}/>{title}</button>)}</nav>
       {tab==='gifts'&&<div className="reward-toolbar flex flex-wrap items-center gap-2">
         <Button size="sm" variant="primary" icon="star" onClick={()=>setPanel('give')}>Tặng sao</Button>
@@ -80,6 +92,7 @@ export function RewardsWorkspace({session}:{session:Session;reviewTarget?:number
           <summary className="inline-flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-ctl border border-line-2 bg-surface px-2.5 text-[13px] font-medium text-ink shadow-xs select-none hover:bg-surface-2 group-open:bg-surface-2 [&::-webkit-details-marker]:hidden">Quản lý<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="opacity-60 transition-transform group-open:rotate-180"><path d="m6 9 6 6 6-6"/></svg></summary>
           <div className="absolute top-[calc(100%+6px)] right-0 z-30 grid min-w-[200px] animate-pop-in gap-0.5 rounded-xl border border-line bg-surface p-1.5 shadow-pop max-sm:right-auto max-sm:left-0">
             {catalog&&<button type="button" className={menuItem} onClick={()=>{setEdit('');setForm(blank);setPanel('manage')}}><AppIcon name="rewards" size={16}/>Quản lý quà</button>}
+            {catalog&&<button type="button" className={menuItem} onClick={()=>setPanel('stargifts')}><AppIcon name="sparkle" size={16}/>Quà tặng sao</button>}
             {manager&&<button type="button" className={menuItem} onClick={()=>setPanel('settings')}><AppIcon name="settings" size={16}/>Cài đặt sao</button>}
           </div>
         </details>}
@@ -90,7 +103,7 @@ export function RewardsWorkspace({session}:{session:Session;reviewTarget?:number
     {tab==='gifts'&&<>
       {error&&<Notice><span className="flex flex-wrap items-center justify-between gap-2">{error}<Button size="xs" variant="danger-soft" onClick={()=>void load()}>Tải lại</Button></span></Notice>}{success&&<Notice tone="success">{success}</Notice>}
       {loading?<div className={cx(surface,'grid gap-4 p-5')} role="status"><span className="sr-only">Đang tải phần thưởng…</span><Skeleton className="h-6 w-40"/><div className="grid grid-cols-3 gap-4 max-[1060px]:grid-cols-2">{[0,1,2].map(k=><Skeleton key={k} className="h-56 rounded-card"/>)}</div></div>:<>
-        {tab==='gifts'&&<GiftCatalog gifts={gifts} balance={one.balance} vndPerStar={wallet.vnd_per_star} manager={catalog} busy={busy}
+        {tab==='gifts'&&<GiftCatalog wish={wallet.wish??''} onWish={gift=>run(()=>post('wish/',{gift_uuid:gift.uuid}),`Đã đặt ${gift.title} làm mục tiêu.`)} gifts={gifts} balance={one.balance} vndPerStar={wallet.vnd_per_star} manager={catalog} busy={busy}
           onConfigure={template=>{setEdit('');setForm({...blank,title:template.title,category:template.category,description:template.description});setPanel('manage')}}
           onOpenGift={()=>{key.current=crypto.randomUUID()}}
           onRedeem={async gift=>{const ok=await run(async()=>{await post('redemptions/',{gift_uuid:gift.uuid,expected_cost:gift.cost,request_key:key.current});key.current=crypto.randomUUID()},'Đã giữ sao. Mua quà xong thì gửi bill ở đây.');if(ok)setPanel('mine');return ok}}/>}
@@ -98,7 +111,8 @@ export function RewardsWorkspace({session}:{session:Session;reviewTarget?:number
     </>}
     {panel&&<RewardDialog title={panelTitles[panel]} busy={busy} onClose={()=>setPanel('')}>
       {notices}
-      {panel==='give'&&<GivePanel wallet={wallet} people={people} busy={busy} onGive={(to,amount,message)=>run(async()=>{await post('give/',{recipient_uuid:to.uuid,amount,message,request_key:giveKey.current});giveKey.current=crypto.randomUUID()},`Đã tặng ${amount} sao cho ${to.display_name}.`)}/>}
+      {panel==='stargifts'&&catalog&&<StarGiftAdmin busy={busy} onAdd={body=>run(()=>request('/api/v1/rewards/gift-kinds/',{method:'POST',body}),'Đã thêm quà.')} onRemove={id=>run(()=>request(`/api/v1/rewards/gift-kinds/${id}/`,{method:'DELETE'}),'Đã xóa quà.')}/>}
+      {panel==='give'&&<GivePanel wallet={wallet} people={people} busy={busy} myName={session.display_name??''} preset={giveTo?.who} onGive={(to,amount,message,show)=>run(async()=>{await post('give/',{recipient_uuid:to.uuid,amount,message,show_as:show.as,nickname:show.as==='nick'?show.nick.trim():'',reason:show.reason,request_key:giveKey.current});giveKey.current=crypto.randomUUID()},`Đã tặng ${amount} sao cho ${to.display_name}.`)}/>}
       {panel==='balance'&&<StarHistory/>}
       {panel==='mine'&&<section className="grid gap-3"><h3>Đơn đổi quà của tôi</h3>
         <p className="text-[13px] text-ink-2">Mua quà xong, chụp bill và gửi ở đây. Kế toán chuyển {vnd(wallet.vnd_per_star)} cho mỗi sao, theo số tiền trên bill.</p>

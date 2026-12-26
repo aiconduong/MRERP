@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path
 
 BASE = 'https://pos.pages.fm/api/v1/geo'
-OUT = Path(__file__).resolve().parents[1] / 'apps/mrecrm/backend/crm_domain/geo/ph.json'
+OUT = Path(__file__).resolve().parents[1] / 'apps/node-backend/packages/crm/src/domain/geo/ph.json'
 
 
 def get(path):

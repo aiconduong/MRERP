@@ -45,4 +45,4 @@ Màn hình Tiến độ hiện đã được chuyển vào React app thật. B�
 
 Mỗi màn hình phải được nối với API contract đã duyệt, thay dữ liệu mock bằng backend thật và bổ sung kiểm thử authorization tương ứng. Không được chuyển logic quyền trong prototype thành hàng rào bảo mật production.
 
-Nguồn kiến trúc chịu trách nhiệm chính: [Kiến trúc kỹ thuật](../docs/architecture/technical-architecture.md). Điều kiện đạt/không đạt: [Tiêu chí nghiệm thu](../docs/04-tieu-chi-nghiem-thu.md).
+Nguồn kiến trúc chịu trách nhiệm chính: [Kiến trúc kỹ thuật](../docs/03-thiet-ke-ky-thuat.md). Điều kiện đạt/không đạt: [Tiêu chí nghiệm thu](../docs/04-tieu-chi-nghiem-thu.md).

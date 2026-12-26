@@ -40,7 +40,7 @@ docker exec -i mrerp-prod-crm-db-1 psql -q -U mrecrm -d mrecrm_node -v ON_ERROR_
 
 ## 4. Bật container
 
-Thêm `-f compose.shopee.yaml` (trước `compose.node.yaml`) và `--profile shopee` vào lệnh compose của prod (RUNBOOK T+0:30):
+Thêm `-f compose.shopee.yaml` (trước `compose.node.yaml`) và `--profile shopee` vào lệnh compose của prod (lấy đúng danh sách file từ nhãn `com.docker.compose.project.config_files` của container backend):
 
 ```bash
 docker compose -p mrerp-prod --env-file deploy.env <các -f prod> -f compose.shopee.yaml \

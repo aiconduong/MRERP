@@ -2,16 +2,36 @@ import { useId } from 'react'
 
 // User 25/12/2026: stars go out as gifts with an effect (TikTok style). Any number of stars can be given; the gift is the
 // biggest one that number reaches, so nothing new is stored and gifts given before get their picture too.
+import { request } from '../api'
+
 export type GiftKind = 'rose' | 'heart' | 'box' | 'crown' | 'rocket'
-export type StarGift = { stars: number; kind: GiftKind; name: string }
-export const starGifts: StarGift[] = [
-  { stars: 1, kind: 'rose', name: 'Hoa hồng' },
-  { stars: 5, kind: 'heart', name: 'Trái tim' },
-  { stars: 10, kind: 'box', name: 'Hộp quà' },
-  { stars: 20, kind: 'crown', name: 'Vương miện' },
-  { stars: 50, kind: 'rocket', name: 'Tên lửa' },
+/** `kind`: the drawn picture and how the gift moves. `picture`: a gift made by the company (user 26/12/2026) brings its own. */
+export type StarGift = { id: string; stars: number; kind: GiftKind; name: string; picture?: string }
+const drawn: StarGift[] = [
+  { id: 'rose', stars: 1, kind: 'rose', name: 'Hoa hồng' },
+  { id: 'heart', stars: 5, kind: 'heart', name: 'Trái tim' },
+  { id: 'box', stars: 10, kind: 'box', name: 'Hộp quà' },
+  { id: 'crown', stars: 20, kind: 'crown', name: 'Vương miện' },
+  { id: 'rocket', stars: 50, kind: 'rocket', name: 'Tên lửa' },
 ]
+export const MOVES: Record<GiftKind, string> = { rose: 'Cánh hoa rơi', heart: 'Tim bay lên', box: 'Mở hộp, pháo giấy', crown: 'Mưa vàng', rocket: 'Phóng lên, pháo hoa' }
+/** A live binding: the gifts the company made are added once they are loaded. Two gifts never share a number of stars. */
+export let starGifts: StarGift[] = drawn
+export function setStarGifts(made: StarGift[]) { starGifts = [...drawn.filter(d => !made.some(m => m.stars === d.stars)), ...made].sort((a, b) => a.stars - b.stars) }
+/** The gifts the company made (user 26/12/2026). A failure leaves the five drawn gifts. */
+export async function loadStarGifts() {
+  const made = await request<{ uuid: string; name: string; stars: number; kind: GiftKind; picture_url: string }[]>('/api/v1/rewards/gift-kinds/')
+  if (Array.isArray(made)) setStarGifts(made.filter(g => g && typeof g.name === 'string' && g.stars > 0 && g.kind in MOVES).map(g => ({ id: g.uuid, name: g.name, stars: g.stars, kind: g.kind, picture: g.picture_url })))
+}
+export const isDrawn = (gift: StarGift) => drawn.includes(gift)
 export const giftOf = (amount: number): StarGift => starGifts.findLast(g => amount >= g.stars) ?? starGifts[0]
+/** From 20 stars a gift is a big one: the whole company sees the person honoured. */
+export const BIG = 20
+export const vnd = (stars: number, perStar = 1000) => `${(stars * perStar).toLocaleString('vi-VN')}đ`
+
+export function GiftPic({ gift, size = 48, className }: { gift: StarGift; size?: number; className?: string }) {
+  return gift.picture ? <img src={gift.picture} alt="" width={size} height={size} draggable={false} className={className} style={{ width: size, height: size, objectFit: 'contain' }}/> : <GiftArt kind={gift.kind} size={size} className={className}/>
+}
 
 /** The gift picture: drawn, so it stays sharp from 24px in a list to 260px in the effect. */
 export function GiftArt({ kind, size = 48, className }: { kind: GiftKind; size?: number; className?: string }) {

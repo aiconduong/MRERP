@@ -10,11 +10,15 @@
 .gift-act.is-open .gift-lid { transform: translate(34px, -52px) rotate(48deg); opacity: 0; }
 .gift-act .gift-flame { transform-box: fill-box; transform-origin: 50% 0; animation: gift-flame .09s linear infinite alternate; }
 @keyframes gift-flame { from { transform: scaleY(.86); } to { transform: scaleY(1.14); } }
-.gift-rays { position: absolute; top: 40%; left: 50%; width: 170vmax; aspect-ratio: 1; translate: -50% -50%; background: repeating-conic-gradient(rgb(255 214 92 / .2) 0 9deg, transparent 9deg 20deg); mask: radial-gradient(circle, #000 4%, transparent 46%); animation: gift-rays 16s linear infinite; }
+.gift-rays { position: absolute; top: 40%; left: 50%; width: 170vmax; aspect-ratio: 1; translate: -50% -50%; background: repeating-conic-gradient(rgb(255 255 255 / .09) 0 9deg, transparent 9deg 20deg); mask: radial-gradient(circle, #000 4%, transparent 46%); animation: gift-rays 16s linear infinite; }
 @keyframes gift-rays { to { rotate: 1turn; } }
 .gift-words { position: absolute; top: 66%; left: 50%; width: min(560px, calc(100vw - 40px)); translate: -50% 0; display: grid; justify-items: center; gap: 8px; text-align: center; text-shadow: 0 2px 14px rgb(0 0 0 / .55); animation: gift-words .5s .25s cubic-bezier(.16, 1, .3, 1) backwards; }
 .gift-words strong { font-size: clamp(22px, 5vmin, 34px); font-weight: 700; line-height: 1.25; letter-spacing: -.02em; text-wrap: balance; }
 .gift-words p { margin: 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.gift-effect.is-crown .gift-rays, .gift-effect.is-big .gift-rays { background: repeating-conic-gradient(rgb(255 214 92 / .2) 0 9deg, transparent 9deg 20deg); }
+.gift-flash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 40%, #fff, rgb(255 255 255 / 0) 60%); opacity: 0; animation: gift-flash .7s .12s ease-out; pointer-events: none; }
+@keyframes gift-flash { 0% { opacity: .85; } 100% { opacity: 0; } }
+.gift-words small { font-size: 14px; opacity: .85; }
 .gift-words span { padding: 4px 14px; border-radius: 999px; background: #ffc933; color: #4a2c00; font-size: 15px; font-weight: 700; text-shadow: none; font-variant-numeric: tabular-nums; }
 @keyframes gift-words { from { opacity: 0; transform: translateY(18px); } }
 .gift-pick:not(:disabled):hover > svg, .gift-pick[aria-checked="true"] > svg { transform: translateY(-3px) scale(1.08); }
@@ -23,5 +27,47 @@
 @keyframes gift-wiggle { 0%, 62%, 100% { transform: rotate(0); } 68%, 80% { transform: rotate(-9deg); } 74%, 86% { transform: rotate(9deg); } }
 @media (prefers-reduced-motion: reduce) {
   .gift-act { top: 40%; left: 50%; translate: -50% -50%; }
-  .gift-words, .gift-rays, .gift-flame, .gift-inbox-art { animation: none !important; }
+  .gift-words, .gift-rays, .gift-flame, .gift-inbox-art, .gift-flash, .honor *, .gift-lane, .gift-lane * { animation: none !important; }
 }
+
+/* Vinh danh (HonorEffect): the person given a gift stands in the light. `is-crowd` is what everybody else sees of a big gift. */
+.honor { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; color: #fff; cursor: pointer; background: radial-gradient(circle at 50% 34%, rgb(74 52 8 / .9), rgb(10 8 20 / .97) 70%); animation: honor-in .35s ease-out; }
+.honor.is-crowd { cursor: default; pointer-events: none; background: radial-gradient(circle at 50% 36%, rgb(46 32 6 / .93), rgb(12 9 22 / .84) 55%, rgb(12 9 22 / .5) 100%); }
+.honor.is-leaving { opacity: 0; transition: opacity .45s; }
+@keyframes honor-in { from { opacity: 0; } }
+.honor > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.honor-beam { position: absolute; top: -12vh; left: 50%; width: 46vmin; height: 130vh; margin-left: -23vmin; transform-origin: 50% 0; background: linear-gradient(rgb(255 236 170 / .34), rgb(255 236 170 / 0) 78%); clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%); mix-blend-mode: screen; animation: honor-beam 3.4s ease-in-out infinite alternate; }
+.honor-beam.b { animation-delay: -1.7s; animation-direction: alternate-reverse; }
+@keyframes honor-beam { from { transform: rotate(-24deg); } to { transform: rotate(24deg); } }
+.honor-card { position: absolute; top: 50%; left: 50%; width: min(520px, calc(100vw - 32px)); translate: -50% -52%; display: grid; justify-items: center; gap: 10px; text-align: center; text-shadow: 0 2px 14px rgb(0 0 0 / .55); }
+.honor-crest { position: relative; display: grid; place-items: center; width: clamp(190px, 46vmin, 260px); aspect-ratio: 1; animation: honor-crest .75s cubic-bezier(.16, 1.2, .3, 1) backwards; }
+@keyframes honor-crest { from { opacity: 0; transform: scale(.3) rotate(-14deg); } }
+.honor-crest > svg { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 6px 18px rgb(255 190 40 / .45)); }
+.honor-crest > .honor-face { border-radius: 999px; font-size: 44px; box-shadow: 0 0 0 4px #ffd45c, 0 0 0 8px rgb(255 212 92 / .28), 0 0 60px rgb(255 200 60 / .55); }
+.honor-crest > .honor-gift { position: absolute; right: 8%; bottom: 6%; filter: drop-shadow(0 6px 10px rgb(0 0 0 / .45)); animation: honor-gift 1.6s .7s ease-in-out infinite; }
+@keyframes honor-gift { 50% { transform: translateY(-7px) rotate(6deg); } }
+.honor-ribbon { position: relative; margin-top: -6px; padding: 6px 30px; background: linear-gradient(#ffdf7e, #f0a500); color: #4a2c00; font-size: 13px; font-weight: 800; letter-spacing: .16em; text-shadow: none; clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 50%, 100% 100%, 0 100%, 12px 50%); animation: honor-up .5s .35s cubic-bezier(.16, 1, .3, 1) backwards; }
+.honor-card > strong { font-size: clamp(26px, 6.4vmin, 42px); font-weight: 800; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; background: linear-gradient(#fff, #ffe9a3 55%, #ffc933); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 10px rgb(0 0 0 / .5)); text-shadow: none; animation: honor-up .5s .5s cubic-bezier(.16, 1, .3, 1) backwards; }
+.honor-card > em { padding: 3px 12px; border: 1px solid rgb(255 212 92 / .6); border-radius: 999px; font-size: 13.500px; font-style: normal; font-weight: 600; color: #ffe9a3; animation: honor-up .5s .6s backwards; }
+.honor-card > p { margin: 0; max-width: 46ch; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; animation: honor-up .5s .7s backwards; }
+.honor-stars { display: inline-flex; align-items: baseline; gap: 8px; padding: 6px 18px; border-radius: 999px; background: #ffc933; color: #4a2c00; font-size: 19px; font-weight: 800; text-shadow: none; font-variant-numeric: tabular-nums; animation: honor-pop .6s .85s cubic-bezier(.2, 1.6, .4, 1) backwards; }
+.honor-stars small { font-size: 13.500px; font-weight: 600; opacity: .8; }
+.honor-from { font-size: 14px; opacity: .88; animation: honor-up .5s 1s backwards; }
+.honor.is-crowd .honor-card { top: 38%; scale: .82; }
+@keyframes honor-up { from { opacity: 0; transform: translateY(16px); } }
+@keyframes honor-pop { from { opacity: 0; transform: scale(.4); } }
+
+/* The gift lanes (GiftStream): who gave what to whom, sliding in from the left like a live room. */
+.gift-lanes { position: fixed; bottom: 26px; z-index: 55; display: grid; gap: 10px; width: min(340px, calc(100vw - 24px)); pointer-events: none; }
+@media (max-width: 1023px) { .gift-lanes { bottom: calc(84px + env(safe-area-inset-bottom)); } }
+.gift-lane { position: relative; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 64px 0 5px; border-radius: 999px; color: #fff; background: linear-gradient(90deg, rgb(225 29 116 / .96), rgb(255 138 36 / .92) 62%, rgb(255 190 60 / .55)); box-shadow: 0 8px 22px rgb(180 40 60 / .3); animation: gift-lane-in .55s cubic-bezier(.16, 1.2, .3, 1); }
+.gift-lane.is-redeem { background: linear-gradient(90deg, rgb(4 120 87 / .96), rgb(16 185 129 / .9) 62%, rgb(110 231 183 / .5)); box-shadow: 0 8px 22px rgb(4 120 87 / .28); }
+.gift-lane.is-out { opacity: 0; transform: translateX(-30px); transition: opacity .4s, transform .4s; }
+@keyframes gift-lane-in { from { opacity: 0; transform: translateX(-110%); } }
+.gift-lane-text { display: grid; min-width: 0; line-height: 1.25; }
+.gift-lane-text b { overflow: hidden; font-size: 13.500px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.gift-lane-text span { overflow: hidden; font-size: 12px; opacity: .92; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gift-lane-pic { position: absolute; right: 6px; bottom: 2px; filter: drop-shadow(0 4px 8px rgb(0 0 0 / .3)); animation: gift-lane-pic .7s .25s cubic-bezier(.2, 1.7, .4, 1) backwards; }
+@keyframes gift-lane-pic { from { opacity: 0; transform: scale(.2) rotate(-30deg); } }
+.gift-lane-combo { position: absolute; top: -9px; right: -34px; font-size: 26px; font-style: italic; font-weight: 900; color: #ffe14d; -webkit-text-stroke: 1px #b34700; text-shadow: 0 2px 0 #b34700; animation: gift-combo .4s cubic-bezier(.2, 2, .4, 1); }
+@keyframes gift-combo { from { transform: scale(2.2); } }

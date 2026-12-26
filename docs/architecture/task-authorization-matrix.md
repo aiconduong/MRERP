@@ -45,5 +45,5 @@ Captain giữ permission nền như Staff. HR không nhận quyền Task cao hơ
 ## Tài liệu liên quan
 
 - [Contract](dashboard-feed-task-contract.md)
-- [Task stories](../product/stories/phase-1-task-vertical-slice.md)
+- Task stories
 - [Acceptance](../testing/dashboard-feed-task-acceptance.md)

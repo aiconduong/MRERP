@@ -19,7 +19,7 @@ type Choice = { kind: 'gift'; gift: RewardGift } | { kind: 'template'; template:
 const number = (value: number) => value.toLocaleString('vi-VN')
 const Star = ({ size = 15 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>
 
-export function GiftCatalog({ gifts, balance, vndPerStar = 1000, manager, busy, onConfigure, onOpenGift, onRedeem }: {
+export function GiftCatalog({ wish = '', onWish, gifts, balance, vndPerStar = 1000, manager, busy, onConfigure, onOpenGift, onRedeem }: {
   gifts: RewardGift[]
   balance: number
   vndPerStar?: number
@@ -28,6 +28,9 @@ export function GiftCatalog({ gifts, balance, vndPerStar = 1000, manager, busy, 
   onConfigure: (template: GiftTemplate) => void
   onOpenGift: () => void
   onRedeem: (gift: RewardGift) => Promise<boolean>
+  /** The gift I save stars for (user 26/12/2026), shown with a progress bar above the list. */
+  wish?: string
+  onWish?: (gift: RewardGift) => Promise<boolean>
 }) {
   const [search, setSearch] = useState('')
   const [expanded, setExpanded] = useState(false)
@@ -93,6 +96,7 @@ export function GiftCatalog({ gifts, balance, vndPerStar = 1000, manager, busy, 
             <Button variant="primary" size="lg" className="mt-4 h-auto min-h-11 w-full whitespace-normal" busy={busy} disabled={busy || currentGift.stock < 1 || balance < currentGift.cost} onClick={async () => {
               if (await onRedeem(currentGift)) closeDetail()
             }}>{busy ? 'Đang gửi yêu cầu…' : `Xác nhận đổi ${number(currentGift.cost)} sao`}</Button>
+            {onWish && wish !== currentGift.uuid && balance < currentGift.cost && <Button icon="goal" className="mt-2 w-full" disabled={busy} onClick={() => void onWish(currentGift)}>Đặt làm mục tiêu</Button>}
           </>}
         </> : <><h3 id="gift-detail-title" ref={detailHeading} tabIndex={-1} className="pr-10 text-lg font-semibold text-ink focus:outline-none!">Quà không còn mở đổi</h3><p className="mt-1 text-[13px] text-ink-3">Chọn một quà khác trong danh mục hoặc liên hệ HR.</p></>}
       </section>}

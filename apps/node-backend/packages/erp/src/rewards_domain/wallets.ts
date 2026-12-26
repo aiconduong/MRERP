@@ -130,18 +130,34 @@ export async function finance_positions(employee: Pick<Employee, 'uuid'>): Promi
 
 const raiseIf = (errors: Errors) => { if (Object.keys(errors).length) throw validationError(errors as Record<string, unknown>) }
 
-function GiveInput(raw: unknown): { recipient_uuid: string; amount: number; message: string; request_key: string } {
+const SHOW_AS = ['name', 'nick', 'anon'] as const
+type ShowAs = typeof SHOW_AS[number]
+
+/**
+ * User 26/12/2026: the giver chooses the name everybody sees: their own (when nothing is sent), a nickname they type, or none.
+ * `reason`: a short "vì điều gì" picked on the form.
+ */
+function GiveInput(raw: unknown): { recipient_uuid: string; amount: number; message: string; request_key: string; show_as: ShowAs; nickname: string; reason: string } {
   const data = ensure_mapping(raw)
   const errors: Errors = {}
   const recipient_uuid = uuidField(data, 'recipient_uuid', errors)
   const amount = intField(data, 'amount', errors, { min: 1, max: 100000 })
   const message = charField(data, 'message', errors, { maxLength: 500, required: false, allowBlank: true })
   const request_key = uuidField(data, 'request_key', errors)
+  const show_as = (charField(data, 'show_as', errors, { maxLength: 8, required: false, allowBlank: true }) || 'name') as ShowAs
+  if (!SHOW_AS.includes(show_as)) errors.show_as = ['Cách hiện tên không hợp lệ.']
+  const nickname = py_strip(charField(data, 'nickname', errors, { maxLength: 30, required: false, allowBlank: true }) ?? '')
+  if (show_as === 'nick' && !nickname) errors.nickname = ['Hãy nhập biệt danh.']
+  const reason = py_strip(charField(data, 'reason', errors, { maxLength: 40, required: false, allowBlank: true }) ?? '')
   raiseIf(errors)
-  return { recipient_uuid: recipient_uuid!, amount: amount!, message: py_strip(message ?? ''), request_key: request_key! }
+  return { recipient_uuid: recipient_uuid!, amount: amount!, message: py_strip(message ?? ''), request_key: request_key!, show_as, nickname: show_as === 'nick' ? nickname : '', reason }
 }
 
 type GiftRow = StarGift & { sender_name: string; recipient_name: string }
+
+/** The name a gift shows for its giver; '' when the giver stays unnamed. `g` is the gift, `s` the giver. */
+export const FROM_NAME_SQL = `CASE g.show_as WHEN 'name' THEN COALESCE(NULLIF(s.display_name, ''), s.employee_code) WHEN 'nick' THEN g.nickname ELSE '' END`
+const from_name = (g: Pick<StarGift, 'show_as' | 'nickname'>, sender: string) => g.show_as === 'name' ? sender : g.show_as === 'nick' ? g.nickname : ''
 
 const GIFT_SELECT = `SELECT g.*, s.display_name AS sender_name, r.display_name AS recipient_name FROM rewards_domain_stargift g
   JOIN people_domain_employee s ON s.uuid = g.sender_id JOIN people_domain_employee r ON r.uuid = g.recipient_id`
@@ -150,12 +166,13 @@ const GIFT_SELECT = `SELECT g.*, s.display_name AS sender_name, r.display_name A
 const GiftSerializer = (g: GiftRow) => ({
   uuid: g.uuid, amount: g.amount, message: g.message, month: g.month, created_at: new Date(g.created_at).toISOString(),
   sender: g.sender_id, sender_name: g.sender_name, recipient: g.recipient_id, recipient_name: g.recipient_name,
+  show_as: g.show_as, nickname: g.nickname, reason: g.reason,
 })
 
-/** A gift I received: who gave it is never sent out (user 25/12/2026). */
+/** A gift I received: only the name the giver chose to show goes out (user 26/12/2026), never who it really was. */
 const ReceivedGiftSerializer = (g: GiftRow) => {
-  const { sender: _sender, sender_name: _sender_name, ...rest } = GiftSerializer(g)
-  return rest
+  const { sender: _sender, sender_name: _sender_name, show_as: _show_as, nickname: _nickname, ...rest } = GiftSerializer(g)
+  return { ...rest, from_name: from_name(g, g.sender_name) }
 }
 
 /** POST rewards/give/: move stars from my balance to a colleague. */
@@ -185,7 +202,8 @@ export const GiveStarsView = defineView({
         if (d.amount > left) throw validationError({ amount: `Ví của bạn còn ${left} sao.` })
         const at = now()
         const ledger = randomUUID()
-        const reason = `${sender.display_name || sender.employee_code} tặng${d.message ? `: ${d.message}` : ''}`
+        // The receiver reads this line in "Lịch sử sao": it carries the name the giver chose, not the real one.
+        const reason = `${from_name(d, sender.display_name || sender.employee_code) || 'Ẩn danh'} tặng${d.message ? `: ${d.message}` : ''}`
         await db.query(
           `INSERT INTO rewards_domain_starledgerentry (uuid, amount, entry_type, reason, idempotency_key, created_at, actor_id, employee_id, allowance_id)
            VALUES ($1, $2, 'gift_sent', $3, $4, $5, $6, $7, NULL)`,
@@ -195,9 +213,9 @@ export const GiveStarsView = defineView({
            VALUES ($1, $2, 'gift', $3, $4, $5, $6, $7, NULL)`,
           [ledger, d.amount, Array.from(reason).slice(0, 500).join(''), `give:${d.request_key}`, at, request.user.id, recipient.uuid])
         const gift = (await db.query<StarGift>(
-          `INSERT INTO rewards_domain_stargift (uuid, created_at, month, amount, message, request_key, sender_id, recipient_id, ledger_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
-          [randomUUID(), at, month, d.amount, d.message, d.request_key, sender.uuid, recipient.uuid, ledger])).rows[0]
+          `INSERT INTO rewards_domain_stargift (uuid, created_at, month, amount, message, request_key, sender_id, recipient_id, ledger_id, show_as, nickname, reason)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+          [randomUUID(), at, month, d.amount, d.message, d.request_key, sender.uuid, recipient.uuid, ledger, d.show_as, d.nickname, d.reason])).rows[0]
         await notify([recipient], {
           kind: 'reward',
           title: `Bạn được tặng ${d.amount} sao`,
@@ -206,7 +224,7 @@ export const GiveStarsView = defineView({
           target_uuid: gift.uuid,
           key_prefix: `star_gift:${gift.uuid}`,
         })
-        await audit({ actor: request.user, action: 'rewards.stars.given', target: { _model: 'StarGift', pk: gift.uuid } as any, target_type: 'StarGift', changes: { recipient_uuid: recipient.uuid, amount: d.amount } })
+        await audit({ actor: request.user, action: 'rewards.stars.given', target: { _model: 'StarGift', pk: gift.uuid } as any, target_type: 'StarGift', changes: { recipient_uuid: recipient.uuid, amount: d.amount, show_as: d.show_as } })
         return respond(201, GiftSerializer({ ...gift, sender_name: sender.display_name, recipient_name: recipient.display_name }))
       })
     } catch (exc) {
@@ -251,6 +269,8 @@ export const WalletView = defineView({
       give: { month, monthly: settings.monthly_give, used, remaining: Math.max(0, balance) },
       max_per_gift: settings.max_per_gift,
       vnd_per_star: settings.vnd_per_star,
+      // The gift I save stars for; gone when the gift is closed or deleted.
+      wish: (await db.query<{ gift_id: string }>('SELECT w.gift_id FROM rewards_domain_wish w JOIN rewards_domain_rewardgift g ON g.uuid = w.gift_id AND g.active WHERE w.employee_id = $1', [me.uuid])).rows[0]?.gift_id ?? null,
       sent: sent.map(GiftSerializer),
       received: received.map(ReceivedGiftSerializer),
     }
@@ -259,14 +279,16 @@ export const WalletView = defineView({
 
 /**
  * GET rewards/waiting-gifts/: gifts I have not opened yet, oldest first. A gift waits while its notification is unread, so
- * `uuid` is that notification: reading it (dashboard/notifications/<uuid>/read/) opens the gift. Never says who gave it.
+ * `uuid` is that notification: reading it (dashboard/notifications/<uuid>/read/) opens the gift. `from_name` is the name the
+ * giver chose to show, '' when unnamed.
  */
 export const WaitingGiftsView = defineView({
   async get(request) {
     const me = await get_actor_employee(request.user)
     await require_capability(request.user, VIEW_REWARDS)
-    return (await currentDb().query<{ uuid: string; amount: number; message: string }>(
-      `SELECT n.uuid, g.amount, g.message FROM dashboard_domain_notification n JOIN rewards_domain_stargift g ON g.uuid = n.target_uuid
+    return (await currentDb().query<{ uuid: string; amount: number; message: string; from_name: string; reason: string }>(
+      `SELECT n.uuid, g.amount, g.message, ${FROM_NAME_SQL} AS from_name, g.reason FROM dashboard_domain_notification n JOIN rewards_domain_stargift g ON g.uuid = n.target_uuid
+       JOIN people_domain_employee s ON s.uuid = g.sender_id
        WHERE n.recipient_id = $1 AND n.target_type = 'star_gift' AND n.read_at IS NULL AND g.recipient_id = $1 ORDER BY g.created_at LIMIT 50`, [me.uuid])).rows
   },
 })

@@ -24,8 +24,14 @@ Source of truth / ADR / open decision liên quan:
 
 - [ ] Đã chạy `python scripts/check_docs.py`.
 - [ ] Đã chạy `git diff --check`.
+- [ ] Đã chạy kiểm kiểu, test, dựng giao diện cho phần đã sửa (CLAUDE.md mục 5). Ghi lệnh và kết quả:
+- [ ] Đổi giao diện: có ảnh.
 - [ ] Đã bổ sung test tương xứng với rủi ro nếu có code.
 - [ ] Đã kiểm tra allowed/denied/out-of-scope/redaction nếu có endpoint nhạy cảm.
+
+## SQL
+
+Không có, hoặc tên file trong `apps/node-backend/schema` và thứ tự chạy.
 
 ## Migration và rollback
 

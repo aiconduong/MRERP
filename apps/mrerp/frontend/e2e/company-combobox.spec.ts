@@ -183,7 +183,7 @@ test('company comboboxes: docs share, fund keeper & transfer, admin grant', asyn
 
   // 2. Quỹ: chọn người giữ quỹ & chuyển quỹ
   await page.goto('/')
-  await page.getByRole('button', { name: 'Đánh giá & Đổi thưởng', exact: true }).click()
+  await page.getByRole('button', { name: 'Sao và đổi thưởng', exact: true }).click()
   await page.getByRole('button', { name: 'Quỹ', exact: true }).or(page.getByRole('tab', { name: 'Quỹ', exact: true })).first().click()
   await page.getByRole('button', { name: 'Thêm quỹ' }).click()
   const addDialog = page.getByRole('dialog', { name: 'Thêm quỹ' })

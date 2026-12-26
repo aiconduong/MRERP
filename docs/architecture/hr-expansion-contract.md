@@ -1,6 +1,6 @@
 # Contract HR mở rộng
 
-MRERP sở hữu recruitment_domain và performance_domain. [Yêu cầu](../product/hr-expansion-requirements.md) và [OpenAPI](../../apps/mrerp/backend/openapi.yaml) là contract nghiệp vụ/API.
+MRERP sở hữu recruitment_domain và performance_domain. [Yêu cầu](../product/hr-expansion-requirements.md) là contract nghiệp vụ/API.
 
 ## Quyền
 

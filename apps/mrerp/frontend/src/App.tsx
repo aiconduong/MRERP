@@ -13,6 +13,7 @@ import { ProfileWorkspace } from './profile/ProfileWorkspace'
 import { startScreenOf } from './profile/startScreens'
 import { AdminWorkspace } from './admin/AdminWorkspace'
 import { ProductBar, ProductSwitcher } from './components/ProductSwitcher'
+import { SsoGate, readSsoRequest } from './components/SsoGate'
 import { QuickCreate, QuickFind, type Screen } from './components/TopTools'
 import { FeedWorkspace } from './feed/FeedWorkspace'
 import { WallWorkspace } from './feed/WallWorkspace'
@@ -53,6 +54,7 @@ const NotesWorkspace = screen(() => import('./notes/NotesWorkspace').then((m) =>
 const FeedbackWorkspace = screen(() => import('./feedback/FeedbackWorkspace').then((m) => m.FeedbackWorkspace))
 const PayrollWorkspace = screen(() => import('./payroll/PayrollWorkspace').then((m) => m.PayrollWorkspace))
 const MyGiftInbox = screen(() => import('./rewards/GiftInbox').then((m) => m.MyGiftInbox), true)
+const MyGiftStream = screen(() => import('./rewards/GiftStream').then((m) => m.MyGiftStream), true)
 const MyPayslip = screen(() => import('./payroll/MyPayslip').then((m) => m.MyPayslip))
 
 // 'tasks' and 'performance' are only names in links: openTab turns them into 'taskboard' and 'rewards'.
@@ -90,6 +92,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
     writeKept(me, 'screen', { tab, who: tab === 'wall' ? wall?.who : undefined, from: tab === 'wall' ? wall?.from : undefined })
     return () => dropKept(me, 'screen')
   }, [tab, wall, me, isCRM])
+  const [giveTo, setGiveTo] = useState<{ who: string; at: number } | null>(null) // "Tặng sao" on a post or a wall
   const [giftSignal, setGiftSignal] = useState('') // unread star gifts, told by the bell
   const [chatWith, setChatWith] = useState<{ code: string; at: number } | null>(null)
   const [chatBack, setChatBack] = useState<ChatPlace | null>(null)
@@ -118,7 +121,8 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
     }
   }
 
-  const pageTitle = tab === 'wall' ? 'Trang cá nhân' : tab === 'chat' ? 'Tin nhắn' : tab === 'performance' ? 'Đánh giá nhân sự' : tab === 'feed' ? 'Bảng tin' : tab === 'tasks' ? 'Giao việc & Tiến độ' : tab === 'people' ? 'Nhân sự' : tab === 'leave' ? 'Nghỉ & Công' : tab === 'profile' ? 'Hồ sơ của tôi' : tab === 'admin' ? 'Quản trị' : tab === 'settings' ? 'Cài đặt cá nhân' : tab === 'recruitment' ? 'Tuyển dụng' : tab === 'documents' ? 'Tài liệu' : tab === 'rewards' ? 'Đánh giá & Đổi thưởng' : tab === 'requests' ? 'Yêu cầu' : tab === 'calendar' ? 'Lịch' : tab === 'taskboard' ? 'Quản lý Task' : tab === 'reports' ? 'Báo cáo' : tab === 'notes' ? 'Ghi chú' : tab === 'clock' ? 'Chấm công' : tab === 'clockreview' ? 'Quản lý chấm công' : tab === 'payroll' ? 'Bảng lương' : tab === 'mypay' ? 'Lương của tôi' : tab === 'feedback' ? 'Góp ý & Báo lỗi' : 'Tiến độ dự án'
+  const giveStars = (who: string) => { setGiveTo({ who, at: Date.now() }); openTab('rewards') }
+  const pageTitle = tab === 'wall' ? 'Trang cá nhân' : tab === 'chat' ? 'Tin nhắn' : tab === 'performance' ? 'Đánh giá nhân sự' : tab === 'feed' ? 'Bảng tin' : tab === 'tasks' ? 'Giao việc & Tiến độ' : tab === 'people' ? 'Nhân sự' : tab === 'leave' ? 'Nghỉ & Công' : tab === 'profile' ? 'Hồ sơ của tôi' : tab === 'admin' ? 'Quản trị' : tab === 'settings' ? 'Cài đặt cá nhân' : tab === 'recruitment' ? 'Tuyển dụng' : tab === 'documents' ? 'Tài liệu' : tab === 'rewards' ? 'Sao và đổi thưởng' : tab === 'requests' ? 'Yêu cầu' : tab === 'calendar' ? 'Lịch' : tab === 'taskboard' ? 'Quản lý Task' : tab === 'reports' ? 'Báo cáo' : tab === 'notes' ? 'Ghi chú' : tab === 'clock' ? 'Chấm công' : tab === 'clockreview' ? 'Quản lý chấm công' : tab === 'payroll' ? 'Bảng lương' : tab === 'mypay' ? 'Lương của tôi' : tab === 'feedback' ? 'Góp ý & Báo lỗi' : 'Tiến độ dự án'
   const payrollManager = session.rank === 'ceo' || !!session.capabilities?.includes('people_domain.manage_payroll')
   // These workspaces draw their own heading; the others get the page title as the bar's <h1>.
   const titled = !['wall', 'chat', 'feed', 'people', 'performance', 'rewards', 'recruitment', 'documents', 'requests', 'payroll', 'mypay'].includes(tab)
@@ -180,7 +184,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
     ['feed', 'feed', 'Bảng tin'], ['chat', 'send', 'Tin nhắn'], ['taskboard', 'kanban', 'Quản lý Task'], ['calendar', 'calendar', 'Lịch'], ['reports', 'progress', 'Báo cáo'], ['notes', 'note', 'Ghi chú'], ['requests', 'requests', 'Yêu cầu'],
     ['people', 'people', 'Nhân sự'], ['leave', 'leave', 'Nghỉ & Công'], ['clock', 'check', 'Chấm công'], ...(clockViewer ? [['clockreview', 'shield', 'Quản lý chấm công']] : []),
     ...(session.capabilities?.includes('recruitment_domain.view_scoped_recruitment') ? [['recruitment', 'recruitment', 'Tuyển dụng']] : []),
-    ['mypay', 'receipt', 'Lương của tôi'], ...(payrollManager ? [['payroll', 'coins', 'Bảng lương']] : []), ['documents', 'documents', 'Tài liệu'], ...(rewards ? [['rewards', 'rewards', 'Đánh giá & Đổi thưởng']] : []), ['feedback', 'comment', 'Góp ý & Báo lỗi'],
+    ['mypay', 'receipt', 'Lương của tôi'], ...(payrollManager ? [['payroll', 'coins', 'Bảng lương']] : []), ['documents', 'documents', 'Tài liệu'], ...(rewards ? [['rewards', 'rewards', 'Sao và đổi thưởng']] : []), ['feedback', 'comment', 'Góp ý & Báo lỗi'],
     ...(session.capabilities?.includes('people_domain.view_people_admin_panel') ? [['admin', 'admin', 'Quản trị hệ thống']] : []),
   ] as [typeof tab, Screen['icon'], string][]).map(([key, icon, label]) => ({ key, icon, label, note: 'Màn ERP', open: () => go(key) }))
   const creates = screens.filter(s => ['taskboard', 'calendar', 'requests', 'leave', 'notes', 'documents', 'rewards'].includes(s.key))
@@ -197,10 +201,10 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
       <button type="button" aria-label={narrow ? 'Mở rộng menu' : 'Thu gọn menu'} title={narrow ? 'Mở rộng menu' : 'Thu gọn menu'} aria-expanded={!narrow} aria-controls="erp-sidebar" onClick={toggleRail} className="absolute top-1/2 -right-3 z-10 hidden h-12 w-6 -translate-y-1/2 cursor-pointer place-items-center rounded-full! border-2 border-surface bg-ink p-0 text-surface shadow-card hover:bg-primary md:grid"><AppIcon name={narrow ? 'chevronRight' : 'chevronLeft'} size={16}/></button>
       <div aria-hidden="true" className="grid h-5 shrink-0 touch-none place-items-center md:hidden" onTouchStart={(event) => { sheetDrag.current = event.touches[0].clientY }} onTouchEnd={(event) => { if (event.changedTouches[0].clientY - sheetDrag.current > 50) setNavOpen(false) }}><span className="h-1 w-9 rounded-full bg-line-2"/></div>
       <div className={`dx-logo flex h-14 shrink-0 items-center border-b border-border-color ${rail ? 'justify-center px-1' : 'px-3'}`}>
-        <ProductSwitcher assets={!!session.product_entitlements?.includes('assetcontrol')} kanban={!!session.product_entitlements?.includes('kanban')} onHome={() => go('feed')}/>
+        <ProductSwitcher assets={!!session.product_entitlements?.includes('assetcontrol')} kanban={!!session.product_entitlements?.includes('kanban')} links={session.product_links} onHome={() => go('feed')}/>
         <button type="button" aria-label="Đóng menu" onClick={() => setNavOpen(false)} className="ml-2 grid size-11 shrink-0 place-items-center rounded-full border-0 bg-surface-2 text-ink md:hidden"><AppIcon name="close" size={18}/></button>
       </div>
-      {!rail && <ProductBar current="erp" assets={!!session.product_entitlements?.includes('assetcontrol')} kanban={!!session.product_entitlements?.includes('kanban')} onHome={() => go('feed')}/>}
+      {!rail && <ProductBar current="erp" assets={!!session.product_entitlements?.includes('assetcontrol')} kanban={!!session.product_entitlements?.includes('kanban')} links={session.product_links} onHome={() => go('feed')}/>}
       <nav aria-label="Chức năng MRERP" className={`dx-nav flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain max-md:order-3 max-md:gap-0.5 max-md:px-3 max-md:pt-1 max-md:pb-4 ${rail ? 'p-2' : 'p-4'}`}>
         {navTitle('Làm việc')}
         {navButton('feed', 'feed', 'Bảng tin')}
@@ -222,7 +226,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
         {payrollManager && navButton('payroll', 'coins', 'Bảng lương')}
         {navTitle('Công ty')}
         {navButton('documents', 'documents', 'Tài liệu')}
-        {rewards && navButton('rewards', 'rewards', 'Đánh giá & Đổi thưởng')}
+        {rewards && navButton('rewards', 'rewards', 'Sao và đổi thưởng')}
         {navButton('feedback', 'comment', 'Góp ý & Báo lỗi')}
         {/* ADR-0161: Quản trị hệ thống (overview, permission matrix, change log); the server checks every read and change. */}
         {session.capabilities?.includes('people_domain.view_people_admin_panel') && navButton('admin', 'admin', 'Quản trị hệ thống')}
@@ -252,17 +256,18 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
           <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => go(key)} className={`relative flex h-[60px] flex-col items-center justify-center gap-1 border-0 bg-transparent p-0 text-[11px] font-medium ${tab === key ? 'text-primary' : 'text-ink-3'}`}><AppIcon name={icon} size={22}/>{label}{key === 'chat' && unread > 0 && <span aria-hidden="true" title={`${unread} tin chưa đọc`} className="absolute top-1.5 left-[calc(50%+6px)] grid h-[18px] min-w-[18px] place-items-center rounded-full border-2 border-surface bg-danger px-1 text-[10px] font-semibold text-white tabular-nums">{unread > 99 ? '99+' : unread}</span>}</button>)}
         <button type="button" aria-label="Mở menu" aria-expanded={navOpen} aria-controls="erp-sidebar" onClick={() => setNavOpen(true)} className={`relative flex h-[60px] flex-col items-center justify-center gap-1 border-0 bg-transparent p-0 text-[11px] font-medium ${['feed', 'chat', 'clock', 'taskboard'].includes(tab) ? 'text-ink-3' : 'text-primary'}`}><AppIcon name="menu" size={22}/>Thêm{role.count > 0 && <span className="absolute top-2 left-[calc(50%+8px)] size-2 rounded-full bg-danger"/>}</button>
       </nav>}
-    {rewards && session.employee_uuid && !session.view_as && <Suspense fallback={null}><MyGiftInbox signal={giftSignal} onSeeAll={() => openWall(session.employee_uuid!, '', true)}/></Suspense>}
+    {rewards && session.employee_uuid && !session.view_as && <Suspense fallback={null}><MyGiftStream/><MyGiftInbox signal={giftSignal} me={{ name: session.display_name ?? '', code: session.employee_uuid }} onSeeAll={() => openWall(session.employee_uuid!, '', true)}/></Suspense>}
     <main className={`workspace dx-main dx-main--bar ${narrow ? 'dx-main--rail' : ''}`} inert={switchingPersona}>
       {personaError && <div className="alert alert--error persona-error">{personaError}</div>}
       {tab !== 'settings' && tab !== 'chat' && <PushPrompt push={push}/>}
-      {tab === 'wall' && wall ? <WallWorkspace key={`${wall.who}:${wall.at}`} session={session} onGiveStars={rewards ? () => openTab('rewards') : undefined} who={wall.who} greet={wall.greet} start={wall.stars ? 'stars' : ''} onOpenWall={openWall} onBack={() => { openTab(wall.from === 'wall' ? 'feed' : wall.from); if (wall.from === 'chat' && wall.chat) { setChatWith(null); setChatBack(wall.chat) } }} onMessage={(code) => { setChatWith({ code, at: Date.now() }); openTab('chat') }} onEditProfile={() => openTab('profile')} /> : tab === 'chat' ? <Suspense fallback={null}><ChatWorkspace session={session} openWith={chatWith} back={chatBack} onOpenWall={(who, from) => openWall(who, '', false, from)} /></Suspense> : tab === 'feed' ? <FeedWorkspace session={session} onOpenWall={openWall} /> : tab === 'progress' ? <ProjectProgress /> : tab === 'calendar' ? <CalendarWorkspace session={session} onReport={(goal) => { openTab('reports'); setReportTarget({ ...goal, revision: Date.now() }) }} /> : tab === 'taskboard' ? <TaskBoardWorkspace session={session} /> : tab === 'reports' ? <Suspense fallback={null}><ReportDesk session={session} role={role} target={reportTarget} onSent={countDue} onBoard={() => openTab('taskboard')}/></Suspense> : tab === 'notes' ? <Suspense fallback={null}><NotesWorkspace session={session} /></Suspense> : tab === 'feedback' ? <Suspense fallback={null}><FeedbackWorkspace session={session} target={feedbackTarget} onTargetUsed={() => setFeedbackTarget(null)} /></Suspense> : tab === 'clock' ? <Suspense fallback={null}><ClockMine onLeave={kind => { openTab('leave'); setLeaveNew({ at: Date.now(), kind }) }} /></Suspense> : tab === 'mypay' ? <Suspense fallback={null}><MyPayslip /></Suspense> : tab === 'clockreview' ? <Suspense fallback={null}><ClockReview canReview={clockReviewer} /></Suspense> : tab === 'payroll' ? <Suspense fallback={null}><PayrollWorkspace /></Suspense> : tab === 'leave' ? <LeaveWorkspace session={session} target={leaveTarget} newAt={leaveNew.at} newKind={leaveNew.kind} /> : tab === 'profile' ? <ProfileWorkspace session={session} onStartScreen={(start_screen) => onSwitchSession({ ...session, start_screen })} onProfileUpdated={(employee) => onSwitchSession({ ...session, display_name: employee.display_name, profile_confirmed: session.profile_confirmed || !!employee.profile_confirmed_at })} /> : tab === 'settings' ? <SettingsWorkspace push={push} /> : tab === 'recruitment' ? <RecruitmentWorkspace session={session} /> : tab === 'documents' ? <Suspense fallback={null}><DocsWorkspace session={session} target={docTarget} /></Suspense> : tab === 'rewards' ? <RewardsWorkspace key={reviewTarget} session={session} reviewTarget={reviewTarget} /> : tab === 'requests' ? <RequestsWorkspace session={session} target={requestTarget} /> : tab === 'admin' ? <AdminWorkspace session={session} /> : <PeopleWorkspace session={session} onOpenWall={openWall} />}
+      {tab === 'wall' && wall ? <WallWorkspace key={`${wall.who}:${wall.at}`} session={session} onGiveStars={rewards ? () => giveStars(wall.who) : undefined} who={wall.who} greet={wall.greet} start={wall.stars ? 'stars' : ''} onOpenWall={openWall} onBack={() => { openTab(wall.from === 'wall' ? 'feed' : wall.from); if (wall.from === 'chat' && wall.chat) { setChatWith(null); setChatBack(wall.chat) } }} onMessage={(code) => { setChatWith({ code, at: Date.now() }); openTab('chat') }} onEditProfile={() => openTab('profile')} /> : tab === 'chat' ? <Suspense fallback={null}><ChatWorkspace session={session} openWith={chatWith} back={chatBack} onOpenWall={(who, from) => openWall(who, '', false, from)} /></Suspense> : tab === 'feed' ? <FeedWorkspace session={session} onOpenWall={openWall} onGiveStars={rewards ? giveStars : undefined} /> : tab === 'progress' ? <ProjectProgress /> : tab === 'calendar' ? <CalendarWorkspace session={session} onReport={(goal) => { openTab('reports'); setReportTarget({ ...goal, revision: Date.now() }) }} /> : tab === 'taskboard' ? <TaskBoardWorkspace session={session} /> : tab === 'reports' ? <Suspense fallback={null}><ReportDesk session={session} role={role} target={reportTarget} onSent={countDue} onBoard={() => openTab('taskboard')}/></Suspense> : tab === 'notes' ? <Suspense fallback={null}><NotesWorkspace session={session} /></Suspense> : tab === 'feedback' ? <Suspense fallback={null}><FeedbackWorkspace session={session} target={feedbackTarget} onTargetUsed={() => setFeedbackTarget(null)} /></Suspense> : tab === 'clock' ? <Suspense fallback={null}><ClockMine onLeave={kind => { openTab('leave'); setLeaveNew({ at: Date.now(), kind }) }} /></Suspense> : tab === 'mypay' ? <Suspense fallback={null}><MyPayslip /></Suspense> : tab === 'clockreview' ? <Suspense fallback={null}><ClockReview canReview={clockReviewer} /></Suspense> : tab === 'payroll' ? <Suspense fallback={null}><PayrollWorkspace /></Suspense> : tab === 'leave' ? <LeaveWorkspace session={session} target={leaveTarget} newAt={leaveNew.at} newKind={leaveNew.kind} /> : tab === 'profile' ? <ProfileWorkspace session={session} onStartScreen={(start_screen) => onSwitchSession({ ...session, start_screen })} onProfileUpdated={(employee) => onSwitchSession({ ...session, display_name: employee.display_name, profile_confirmed: session.profile_confirmed || !!employee.profile_confirmed_at })} /> : tab === 'settings' ? <SettingsWorkspace push={push} /> : tab === 'recruitment' ? <RecruitmentWorkspace session={session} /> : tab === 'documents' ? <Suspense fallback={null}><DocsWorkspace session={session} target={docTarget} /></Suspense> : tab === 'rewards' ? <RewardsWorkspace key={`${reviewTarget}:${giveTo?.at ?? 0}`} session={session} reviewTarget={reviewTarget} giveTo={giveTo} /> : tab === 'requests' ? <RequestsWorkspace session={session} target={requestTarget} /> : tab === 'admin' ? <AdminWorkspace session={session} /> : <PeopleWorkspace session={session} onOpenWall={openWall} />}
     </main>
   </div>
 }
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
+  const [sso] = useState(() => readSsoRequest())
   // User 16/12/2026: the look (Basic / Invenza / Nexora, colour, light / dark / system) lives in theme/appearance.ts.
   const { theme } = useAppearance()
   const [loading, setLoading] = useState(true)
@@ -291,5 +296,6 @@ export default function App() {
   if (session.auth_method === 'native' && session.must_change_password) return <RequiredPasswordChange onDone={async () => setSession(await api.session())} onLogout={async () => { await api.logout(); setSession(await api.session()) }} />
   // 26/12/2026: once per person, nothing opens before HCNS approved the profile (the server refuses the rest too).
   if (session.profile_ready === false && !session.view_as) return <RequiredProfile onCheck={recheck} onLogout={async () => { await api.logout(); setSession(await api.session()) }} />
+  if (sso) return <SsoGate request={sso} />
   return <Workspace key={session.username} session={session} theme={theme} onThemeChange={setMode} onSwitchSession={setSession} onLogout={async () => { await forgetPhone(); await api.logout(); setSession({ authenticated: false, auth_method: session.auth_method, csrf_cookie_name: session.csrf_cookie_name }) }} />
 }

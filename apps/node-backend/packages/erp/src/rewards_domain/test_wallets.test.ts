@@ -82,7 +82,7 @@ describe('Star wallet (ADR-0159)', () => {
     await login('other.demo')
     const w1 = (await t.client.get(`${R}/wallet/`)).json
     expect(w1.wallet).toMatchObject({ balance: 105, held: 0, vnd: 105000 })
-    // User 25/12/2026: who gave the stars never reaches the person who received them, on any endpoint.
+    // User 26/12/2026: the receiver gets the name the giver chose to show, never the giver's id (star_show.test.ts).
     expect(w1.received[0]).toMatchObject({ amount: 5, message: 'Cảm ơn' })
     expect(w1.received[0]).not.toHaveProperty('sender')
     expect(w1.received[0]).not.toHaveProperty('sender_name')
@@ -93,9 +93,9 @@ describe('Star wallet (ADR-0159)', () => {
       expect(answer.json[rows].find((x: any) => x.entry_type === 'gift'), path).toMatchObject({ amount: 5, reason: 'Cảm ơn', actor_name: null })
       expect(answer.text, path).not.toContain(giver)
     }
-    // The gift waits until its notification is read; the list never says who gave it.
+    // The gift waits until its notification is read; the list says the name the giver chose to show.
     const waiting = await t.client.get(`${R}/waiting-gifts/`)
-    expect(waiting.json).toEqual([{ uuid: expect.any(String), amount: 5, message: 'Cảm ơn' }])
+    expect(waiting.json).toEqual([{ uuid: expect.any(String), amount: 5, message: 'Cảm ơn', from_name: giver, reason: '' }])
     await login('staff.demo')
     expect((await t.client.get(`${R}/waiting-gifts/`)).json).toEqual([])
     await login('other.demo')

@@ -83,7 +83,7 @@ Các invariant trên là **Đề xuất mục tiêu** trừ ràng buộc UUID �
 
 ## 5. API contract Phase 1
 
-Prefix đã dùng: `/api/v1`. OpenAPI version-control tại `apps/mrerp/backend/openapi.yaml` là contract máy đọc của implementation.
+Prefix đã dùng: `/api/v1`. Contract thực thi nằm trong `apps/node-backend/packages/erp/src/people_domain`.
 
 | Method/path dự thảo | Outcome | Trạng thái |
 |---|---|---|
@@ -127,13 +127,13 @@ Contract chung **Đã chốt và đã hiện thực cho slice**:
 5. Thay đổi enum/status dùng expand–migrate–contract khi đã có dữ liệu; không sửa/xóa code đang được tham chiếu trong một bước.
 6. Rollback application không được giả định rollback dữ liệu an toàn; mỗi migration phải ghi rõ trigger, dữ liệu bị ảnh hưởng và cách phục hồi.
 
-**Đã chốt cho slice:** Django migration; migration đầu đã được kiểm tra forward → reverse → forward trên database tạm. **Chưa quyết định:** policy import dữ liệu hiện hữu, retention và data cleanup.
+**Lịch sử (bản Django):** migration; migration đầu đã được kiểm tra forward → reverse → forward trên database tạm. **Chưa quyết định:** policy import dữ liệu hiện hữu, retention và data cleanup.
 
 Account provisioning không phải database transaction xuyên MRERP–IdP. ADR-0007 giữ lại mock compensation/orphan-account handling của ADR-0006 khi checkbox tạo account bật; behavior với IdP production vẫn phải được thiết kế lại khi OD-19 được giải quyết.
 
 ## 7. Tài liệu liên quan
 
-- [People stories](../product/stories/phase-1-people-foundation.md)
+- People stories
 - [People authorization matrix](people-authorization-matrix.md)
 - [Data ownership](data-ownership.md)
 - [Identity và phân quyền](identity-and-authorization.md)

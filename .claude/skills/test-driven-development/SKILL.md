@@ -1,6 +1,6 @@
 ---
 name: test-driven-development
-description: "Use before implementing new behavior or fixing a behavioral bug in MRERP Core or MRECRM that needs a regression test (Django backend, React frontend, Playwright). Viết test hồi quy trước khi sửa lỗi hoặc thêm hành vi. Excludes ordinary questions, source exploration, and documentation-only edits."
+description: "Use before implementing new behavior or fixing a behavioral bug in MRERP Core or MRECRM that needs a regression test (Node backend, React frontend, Playwright). Viết test hồi quy trước khi sửa lỗi hoặc thêm hành vi. Excludes ordinary questions, source exploration, and documentation-only edits."
 ---
 
 Cầu nối cho Claude Code, sinh bởi `python scripts/sync_skills.py --write`. Đừng sửa tay:

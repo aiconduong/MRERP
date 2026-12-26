@@ -62,11 +62,11 @@ Thêm test object state/ownership khi endpoint có object rule.
 
 ## 7. Phạm vi truy cập ASSETCONTROL
 
-**Đã chốt.** Hiện chỉ CEO và Leader được cấp quyền truy cập ASSETCONTROL. Product vẫn phải kiểm tra authorization tại server; tên cấp bậc không phải lý do để bỏ qua account/employment, action, scope, object hoặc field check.
+**Đã chốt.** Chỉ CEO, Leader và Admin hệ thống (`is_superuser`) được cấp quyền truy cập ASSETCONTROL ([ADR 20261226](../decisions/20261226-trello-tai-san-chung-dang-nhap.md)). Product vẫn phải kiểm tra authorization tại server; tên cấp bậc không phải lý do để bỏ qua account/employment, action, scope, object hoặc field check.
 
 MRERP chỉ hiển thị lối chuyển sang ASSETCONTROL khi session có product entitlement `assetcontrol` do backend cấp qua capability `people_domain.access_assetcontrol`. Đây chỉ là điều kiện hiển thị/điều hướng; ASSETCONTROL vẫn phải tự xác thực và kiểm tra quyền ở server của product đích.
 
-**Chưa quyết định.** Có mở cho đối tượng khác hay không và theo capability/policy nào (OD-18).
+**Đã chốt.** Không mở cho đối tượng khác. Admin hệ thống có toàn quyền trong ASSETCONTROL, kể cả Vault. Vai trò và Team ở ASSETCONTROL và MREKANBAN theo ERP; product đích áp và tự kiểm ở server.
 
 ## 8. IdP outage và break-glass
 
@@ -76,12 +76,12 @@ MRERP chỉ hiển thị lối chuyển sang ASSETCONTROL khi session có produc
 - ASSETCONTROL migration phải có dual-run, UUID mapping, rollback và emergency access trước khi tắt login cũ.
 - Không dùng shared static token trong production.
 
-**Chưa quyết định:**
+**Đã chốt cho ASSETCONTROL và MREKANBAN** ([ADR 20261226](../decisions/20261226-trello-tai-san-chung-dang-nhap.md)): đăng nhập bằng ERP qua mã dùng một lần; ERP lỗi thì phiên ASSETCONTROL đóng sau 5 phút, MREKANBAN dùng tiếp tối đa 30 phút; đường khẩn cấp do CEO giữ; đăng nhập cũ giữ 2 tuần sau khi mọi người vào được bằng ERP. Mặc định tắt, chưa bật trên production.
+
+**Chưa quyết định cho các product khác:**
 
 - Phiên hiện hữu sống thế nào khi IdP lỗi.
 - Grace period/fail-closed rule cho từng product.
-- Break-glass ASSETCONTROL.
-- Thời gian giữ login cũ.
 - IdP recovery/backup model.
 
 ## 9. Admin Panel và Identity Provider
@@ -149,7 +149,7 @@ Các điểm đã chốt gồm Captain có permission nền như Staff; Leader q
 
 ## Identity production ERP–CRM — 09/11/2026
 
-**Đã chốt** theo [ADR-0069](../decisions/0069-native-identity-vps-crm-access.md): native Django Identity trong deployable ERP; cùng origin ERP/CRM, phiên server-side giữ 7 ngày từ lần dùng gần nhất trên máy tính ([ADR-0187](../decisions/0187-computer-stays-signed-in-7-days.md)), còn điện thoại giữ tới khi đăng xuất ([ADR-0165](../decisions/0165-phone-stays-signed-in.md)), CSRF và throttle. Từ 18/11/2026 không còn bắt đổi mật khẩu khi đăng nhập lần đầu ([ADR-0089](../decisions/0089-no-forced-password-change.md)); nhân sự tự đổi trong Hồ sơ khi muốn. Thay yêu cầu IdP bên ngoài cho ERP–CRM; Keycloak chỉ pilot riêng. Bridge ký Ed25519, TTL30 giây, ràng buộc phương thức/đường dẫn/cookie/CSRF/body và nonce dùng một lần. Không đọc DB chéo. Tiến độ kỹ thuật xem [readiness](../operations/vps-production-readiness.md).
+**Đã chốt** theo [ADR-0069](../decisions/0069-native-identity-vps-crm-access.md): đăng nhập riêng (không dùng Identity Provider ngoài) trong deployable ERP; cùng origin ERP/CRM, phiên server-side giữ 7 ngày từ lần dùng gần nhất trên máy tính ([ADR-0187](../decisions/0187-computer-stays-signed-in-7-days.md)), còn điện thoại giữ tới khi đăng xuất ([ADR-0165](../decisions/0165-phone-stays-signed-in.md)), CSRF và throttle. Từ 18/11/2026 không còn bắt đổi mật khẩu khi đăng nhập lần đầu ([ADR-0089](../decisions/0089-no-forced-password-change.md)); nhân sự tự đổi trong Hồ sơ khi muốn. Thay yêu cầu IdP bên ngoài cho ERP–CRM; Keycloak chỉ pilot riêng. Bridge ký Ed25519, TTL30 giây, ràng buộc phương thức/đường dẫn/cookie/CSRF/body và nonce dùng một lần. Không đọc DB chéo. Tiến độ kỹ thuật xem readiness.
 
 **Đã chốt** theo [ADR-0166](../decisions/0166-pause-crm-switch.md): khi CRM tạm dừng, ERP từ chối cấp phiên CRM (403 `crm_paused`) cho mọi người trừ CEO và tài khoản Admin.
 

@@ -78,7 +78,7 @@ Tài khoản bị khoá, hoặc nhân sự tạm nghỉ hay đã nghỉ, đều 
 ## 4. Nhắc và thông báo
 
 - Thông báo ERP dùng `Notification.kind="approval"`, `target_type="approval"`, và `deduplication_key` theo yêu cầu, lần trình, bước và mốc. Mỗi lần gửi có savepoint riêng, nên khoá trùng không làm hỏng transaction ngoài.
-- Celery task `approval_domain.emit_reminders` chạy mỗi 300 giây. Cứ mỗi 120 phút làm việc kể từ đầu bước thì nhắc một lần. Báo CEO một lần khi quá 480 phút làm việc tính từ lúc gửi (trừ thời gian tạm dừng). Báo người đang giữ vào ngày cần.
+- Việc nền `approval_domain.emit_reminders` chạy mỗi 300 giây. Cứ mỗi 120 phút làm việc kể từ đầu bước thì nhắc một lần. Báo CEO một lần khi quá 480 phút làm việc tính từ lúc gửi (trừ thời gian tạm dừng). Báo người đang giữ vào ngày cần.
 - `approval_domain/channels.py` chứa hook WhatsApp, tắt khi chưa đặt `MRERP_APPROVAL_WHATSAPP` (OD-30). Lỗi ở kênh ngoài không bao giờ làm hỏng luồng.
 
 ## 5. Vận hành

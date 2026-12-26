@@ -144,6 +144,10 @@ export interface StarGift {
   sender_id: string
   recipient_id: string
   ledger_id: string
+  /** User 26/12/2026: the name everybody sees for the giver: their own, `nickname`, or none. */
+  show_as: 'name' | 'nick' | 'anon'
+  nickname: string
+  reason: string
 }
 
 /** get_FOO_display(): the label, or the raw value when it is not a known choice. */
