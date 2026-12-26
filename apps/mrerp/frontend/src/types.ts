@@ -350,7 +350,7 @@ export type Wall = {
   counts: { wall: number; own: number; notes: number; wishes: number }
   teammates: { uuid: string; employee_code: string; display_name: string; job_title: string }[]
   /** stars colleagues gave this person this year, newest first; null when the viewer may not see rewards */
-  star_gifts: { uuid: string; amount: number; message: string; created_at: string }[] | null
+  star_gifts: { uuid: string; amount: number; message: string; created_at: string; /** the name the giver chose to show; nothing when unnamed */ from_name?: string; reason?: string }[] | null
 }
 
 // User 03/12/2026 (ADR-0131): Bảng tin side column. Birthdays carry day/month only.

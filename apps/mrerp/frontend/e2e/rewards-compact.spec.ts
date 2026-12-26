@@ -21,14 +21,14 @@ async function setup(page:Page, role:'staff'|'hr'|'ceo'='staff', crmError=false)
   if(path==='/api/v1/crm/rewards-leaderboard/')return route.fulfill(crmError?{status:503,json:{detail:'CRM tạm thời không kết nối được.'}}:{json:{results:[{employee_uuid:'person-1',employee_code:'DEMO001',display_name:'Nhân sự mẫu',rank:1,sales:'15000000',ad_cost:'3500000',profit:'11500000',ratio:'23.33',complete:false,teams:[{team_uuid:'t1',team_name:'Team A',sales:'10000000',ad_cost:'2500000'},{team_uuid:'t2',team_name:'Team B',sales:'5000000',ad_cost:'1000000'}]}]}})
   return route.fulfill({status:403,json:{detail:'Ngoài phạm vi fixture.'}})
  })
- await page.goto('/');await page.getByRole('button',{name:'Đánh giá & Đổi thưởng',exact:true}).click()
+ await page.goto('/');await page.getByRole('button',{name:'Sao và đổi thưởng',exact:true}).click()
  await expect(page.getByRole('button',{name:'Xem quà Sách kỹ năng'})).toBeVisible()
  return calls
 }
 
 test('Staff: two tabs, paginated history and independent company ranking',async({page})=>{
  const calls=await setup(page)
- const nav=page.getByRole('navigation',{name:'Đánh giá và Đổi thưởng'})
+ const nav=page.getByRole('navigation',{name:'Sao và đổi thưởng'})
  await expect(nav.getByRole('button')).toHaveCount(2)
  await expect(page.getByRole('button',{name:'Thêm quà',exact:true})).toHaveCount(0)
  // Bảng tin's three-name "Top doanh số" (top=3, ADR-0135) is not the full ranking, which waits for its tab.

@@ -40,7 +40,7 @@ async function open(page: Page, { edit, manage = true, empty = false, refuse }: 
     return route.fulfill({ status: 403, json: { detail: 'No fixture' } })
   })
   await page.goto('/')
-  await page.getByRole('button', { name: 'Đánh giá & Đổi thưởng', exact: true }).click()
+  await page.getByRole('button', { name: 'Sao và đổi thưởng', exact: true }).click()
   await page.getByRole('button', { name: 'Quỹ', exact: true }).or(page.getByRole('tab', { name: 'Quỹ', exact: true })).first().click()
   await expect(page.getByRole('heading', { name: 'Quỹ', exact: true })).toBeVisible()
   return { writes, gets }

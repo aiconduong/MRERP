@@ -200,7 +200,7 @@ function CommentItem({ post, comment, people: colleagues, onRefresh, onOpenWall,
   </div>
 }
 
-export function PostCard({ post, options, me, meUuid, onRefresh, onReload = onRefresh, onOpenWall, onWall, inViewer = false }: { inViewer?: boolean; /** the whole list again, when the order or the list itself changes */ onReload?: () => Promise<void>; post: FeedPost; options: FeedAudienceOptions; me: string; meUuid?: string; onRefresh: () => Promise<void>; onOpenWall?: OpenWall; onWall?: string }) {
+export function PostCard({ post, options, me, meUuid, onRefresh, onReload = onRefresh, onOpenWall, onWall, onGiveStars, inViewer = false }: { /** user 26/12/2026: give the writer stars straight from the post */ onGiveStars?: (who: string) => void; inViewer?: boolean; /** the whole list again, when the order or the list itself changes */ onReload?: () => Promise<void>; post: FeedPost; options: FeedAudienceOptions; me: string; meUuid?: string; onRefresh: () => Promise<void>; onOpenWall?: OpenWall; onWall?: string }) {
   const [seenOpen, setSeenOpen] = useState(false)
   const [photo, setPhoto] = useState<number | null>(null)
   const [showComments, setShowComments] = useState(false)
@@ -304,6 +304,7 @@ export function PostCard({ post, options, me, meUuid, onRefresh, onReload = onRe
           <ReactionButton mine={post.reaction_summary.mine} count={totalReactions} summary={reactionSummary} disabled={busy} onPick={(kind) => run(() => api.reactPost(post.uuid, kind))}/>
           <button type="button" className={act} aria-label="Bình luận" onClick={() => { setShowComments(true); if (commentCount > 0) setAllComments(true); window.setTimeout(() => commentInput.current?.focus(), 0) }}><span className={cx(actIcon, 'hover:bg-surface-2')}><AppIcon name="comment" size={18}/></span>{commentCount > 0 && <span className="tabular-nums">{commentCount}</span>}</button>
           {!wallOwner && <button type="button" className={act} aria-label="Chia sẻ" aria-expanded={sharing} onClick={() => setSharing((value) => !value)}><span className={cx(actIcon, 'hover:bg-surface-2', sharing && 'bg-surface-2')}><AppIcon name="share" size={18}/></span></button>}
+          {onGiveStars && post.author !== meUuid && <button type="button" className={cx(act, 'hover:text-warning')} aria-label={`Tặng sao cho ${post.author_name}`} title="Tặng sao" onClick={() => onGiveStars(post.author)}><span className={cx(actIcon, 'hover:bg-warning-transparent')}><AppIcon name="star" size={18}/></span></button>}
           <button type="button" className={cx(act, post.saved && 'text-primary hover:text-primary')} aria-label={post.saved ? 'Bỏ lưu' : 'Lưu bài'} title={post.saved ? 'Bỏ lưu' : 'Lưu bài'} aria-pressed={!!post.saved} disabled={busy} onClick={() => void run(() => api.saveFeedPost(post.uuid, !post.saved))}><span className={cx(actIcon, post.saved ? 'bg-primary-transparent' : 'hover:bg-surface-2')}><AppIcon name="bookmark" size={18}/></span></button>
           {post.seen && <button type="button" className={act} aria-label={`${post.seen.count} trên ${post.seen.total} người đã xem`} onClick={() => setSeenOpen(true)}><span className={cx(actIcon, 'hover:bg-surface-2')}><AppIcon name="eye" size={18}/></span><span className="tabular-nums">{post.seen.count}/{post.seen.total}</span></button>}
           {totalReactions > 0 && <button type="button" className={cx(inViewer ? 'order-first w-full' : 'max-[620px]:order-first max-[620px]:w-full min-[621px]:ml-auto', 'inline-flex min-w-0 cursor-pointer items-center rounded-full! py-1 pr-1 pl-2.5 transition-colors hover:bg-surface-2 focus-visible:shadow-ring focus-visible:outline-none!')} aria-label={`Xem ${totalReactions} người đã thả cảm xúc`} title="Xem ai đã thả cảm xúc" onClick={() => setPeople(true)}>{top.map((item) => <i key={item.value} className="-ml-1.5 grid size-[22px] place-items-center rounded-full border-2 border-surface bg-surface-2 text-xs not-italic">{item.emoji}</i>)}{who && <span className="ml-1.5 truncate text-[13px] text-ink-3">{who}</span>}</button>}
@@ -322,7 +323,7 @@ export function PostCard({ post, options, me, meUuid, onRefresh, onReload = onRe
       <div className="flex items-center gap-2"><Avatar small name={me} seed={meUuid}/><CommentBox inputRef={commentInput} people={mentionable} busy={busy} onSend={(draft) => run(() => api.commentPost(post.uuid, draft))}/></div>
     </div>}
     {seenOpen && <SeenPeople load={() => api.feedPostSeen(post.uuid)} onRemind={() => api.remindFeedPost(post.uuid)} onClose={() => setSeenOpen(false)}/>}
-    {photo !== null && <PhotoWithThread images={photos} start={photo} onClose={() => setPhoto(null)}><PostCard inViewer post={post} options={options} me={me} meUuid={meUuid} onRefresh={onRefresh} onReload={onReload} onOpenWall={onOpenWall} onWall={onWall}/></PhotoWithThread>}
+    {photo !== null && <PhotoWithThread images={photos} start={photo} onClose={() => setPhoto(null)}><PostCard inViewer post={post} options={options} me={me} meUuid={meUuid} onRefresh={onRefresh} onReload={onReload} onOpenWall={onOpenWall} onWall={onWall} onGiveStars={onGiveStars}/></PhotoWithThread>}
     {people && <ReactionPeople load={() => api.postReactions(post.uuid)} onClose={() => setPeople(false)}/>}
     {confirming && <ConfirmDialog title="Xóa bài viết?" message="Bài viết, bình luận và tệp đính kèm sẽ bị ẩn khỏi Bảng tin của mọi người." confirmLabel="Xóa bài viết" busy={busy} onCancel={() => setConfirming(false)} onConfirm={() => void run(() => api.deleteFeedPost(post.uuid)).finally(() => setConfirming(false))}/>}
   </article>
@@ -402,7 +403,7 @@ export function PostSkeleton() {
   </div>
 }
 
-export function FeedWorkspace({ session, onOpenWall }: { session: Session; onOpenWall?: OpenWall }) {
+export function FeedWorkspace({ session, onOpenWall, onGiveStars }: { session: Session; onOpenWall?: OpenWall; onGiveStars?: (who: string) => void }) {
   const [posts, setPosts] = useState<FeedPost[]>([])
   const [next, setNext] = useState<number | null>(null)
   const [filter, setFilter] = useState<Filter>('')
@@ -561,7 +562,7 @@ export function FeedWorkspace({ session, onOpenWall }: { session: Session; onOpe
         {loading ? <div className="grid gap-3.5" role="status"><span className="sr-only">Đang tải Bảng tin…</span><PostSkeleton/><PostSkeleton/><PostSkeleton/></div>
           : posts.length === 0 ? <div className={surface}><EmptyState icon={filter === 'official' ? 'bell' : filter === 'team' ? 'people' : 'feed'} title={filter === 'official' ? 'Chưa có thông báo chính thức' : filter === 'team' ? 'Team của bạn chưa có bài' : filter === 'saved' ? 'Chưa lưu bài nào' : 'Bảng tin đang trống'} description={filter ? 'Chọn "Tất cả" để xem mọi bài.' : undefined}/></div>
           : <div className="grid min-w-0 gap-3.5">
-            {posts.map((post) => <PostCard key={post.uuid} post={post} options={options} me={me} meUuid={session.employee_uuid} onRefresh={() => refreshPost(post.uuid)} onReload={refresh} onOpenWall={onOpenWall}/>)}
+            {posts.map((post) => <PostCard key={post.uuid} post={post} options={options} me={me} meUuid={session.employee_uuid} onRefresh={() => refreshPost(post.uuid)} onReload={refresh} onOpenWall={onOpenWall} onGiveStars={onGiveStars}/>)}
             {next && <Button className="justify-self-center rounded-full! px-5" onClick={() => void loadPosts(filter, next).catch(() => setError('Không tải thêm được bài.'))}>Xem thêm bài</Button>}
           </div>}
       </div>

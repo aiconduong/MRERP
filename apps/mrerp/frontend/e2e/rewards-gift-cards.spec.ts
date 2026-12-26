@@ -8,7 +8,7 @@ test('Gift ideas are clickable, HR configures real rewards, Staff cannot redeem 
   await page.getByLabel('Tài khoản', { exact: true }).fill('hr.demo')
   await page.getByLabel('Mật khẩu', { exact: true }).fill(process.env.E2E_DEMO_PASSWORD ?? 'E2E-Rewards-Only-1234!')
   await page.getByRole('button', { name: 'Đăng nhập MRERP' }).click()
-  const workspace = () => page.getByRole('button', { name: 'Đánh giá & Đổi thưởng', exact: true }).click()
+  const workspace = () => page.getByRole('button', { name: 'Sao và đổi thưởng', exact: true }).click()
   const capture = async (name: string) => {
     await page.evaluate(() => window.scrollTo(0, 0))
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
