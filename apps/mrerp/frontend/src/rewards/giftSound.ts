@@ -57,10 +57,8 @@ export const giftSound = {
   /** The person is honoured: the opening of the scene's world, then a fanfare. Softer when it is somebody else on my screen. */
   honour: (crowd: boolean, scene = '') => play((a, t) => {
     const loud = crowd ? .7 : 1
-    if (scene === 'space') { noise(a, t, { len: .6, gain: .3 * loud, band: 200, to: 6000, q: 1.2 }); tone(a, t, 90, { to: 700, len: .55, gain: .25 * loud }); boom(a, t + .12, loud * .8) }
-    else if (scene === 'garden') C.forEach((f, i) => chime(a, t + i * .08, f * 2, loud))
-    else if (scene === 'party') { pop(a, t, loud); pop(a, t + .09, loud) }
-    else boom(a, t, loud)
+    if (scene === 'gem' || scene === 'crown') C.forEach((f, i) => chime(a, t + i * .07, f * 2, loud))
+    boom(a, t, loud)
     fanfare(a, t + .1, loud)
   }),
   /** A firework opens. Never more than one in 90 ms. */
