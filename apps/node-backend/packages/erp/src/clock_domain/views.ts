@@ -599,12 +599,14 @@ async function syncOffice(by: string) {
   await db().query(`UPDATE clock_domain_office SET ip_prefixes = COALESCE((SELECT string_agg(entry, ',' ORDER BY id) FROM clock_domain_network), ''),
     updated_by_id = $1, updated_at = now() WHERE id = 1`, [by])
 }
-async function addNetwork(me: Employee, entry: string, label: string) {
-  const r = await db().query<{ id: number }>(`INSERT INTO clock_domain_network (entry, label, added_by_id) VALUES ($1, $2, $3)
-    ON CONFLICT (entry) DO NOTHING RETURNING id`, [entry, label, me.uuid])
+// User 26/12/2026: a hidden wifi still lets people clock in (syncOffice folds every row into ip_prefixes), but only the
+// Administrator sees it in "Mạng văn phòng"; it leaves no Nhật ký line, like the Administrator's silent sheet edits.
+async function addNetwork(me: Employee, entry: string, label: string, hidden = false) {
+  const r = await db().query<{ id: number }>(`INSERT INTO clock_domain_network (entry, label, added_by_id, hidden) VALUES ($1, $2, $3, $4)
+    ON CONFLICT (entry) DO NOTHING RETURNING id`, [entry, label, me.uuid, hidden])
   if (!r.rows.length) return false
   await syncOffice(me.uuid)
-  await audit({ action: 'office_network_add', json: { added: entry, label }, by: me })
+  if (!hidden) await audit({ action: 'office_network_add', json: { added: entry, label }, by: me })
   return true
 }
 async function wifiAddCurrent(ctx: Ctx) {
@@ -615,10 +617,11 @@ async function wifiAddCurrent(ctx: Ctx) {
 async function networksList(ctx: Ctx) {
   await reviewer(ctx)
   await db().query("DELETE FROM clock_domain_netseen WHERE last_seen < now() - interval '30 days'")
-  const ip = clientIp(ctx), cfg = await office()
+  const ip = clientIp(ctx), cfg = await office(), canHide = !!(ctx.user as any).is_superuser
   const networks = (await db().query(`
-    SELECT n.id, n.entry, n.label, n.added_at, COALESCE(e.display_name, '') AS added_by
-      FROM clock_domain_network n LEFT JOIN people_domain_employee e ON e.uuid = n.added_by_id ORDER BY n.id`)).rows
+    SELECT n.id, n.entry, n.label, n.added_at, n.hidden, COALESCE(e.display_name, '') AS added_by
+      FROM clock_domain_network n LEFT JOIN people_domain_employee e ON e.uuid = n.added_by_id
+     WHERE $1::boolean OR NOT n.hidden ORDER BY n.id`, [canHide])).rows
   const days = Math.min(30, Math.max(1, Number(ctx.query.days) || 7))
   const rows = (await db().query<{ entry: string; people: string; hits: string; last_seen: string; names: string[] }>(`
     SELECT s.entry, COUNT(*) AS people, SUM(s.hits) AS hits, MAX(s.last_seen) AS last_seen,
@@ -626,10 +629,12 @@ async function networksList(ctx: Ctx) {
       FROM clock_domain_netseen s JOIN people_domain_employee e ON e.uuid = s.employee_id
      WHERE s.last_seen > now() - make_interval(days => $1) AND ${not_admin_sql('e')}
      GROUP BY s.entry ORDER BY COUNT(*) DESC, MAX(s.last_seen) DESC LIMIT 50`, [days])).rows
-  const seenList = rows.map(r => ({ entry: r.entry, people: Number(r.people), hits: Number(r.hits), last_seen: r.last_seen, names: r.names, allowed: ipAllowed(r.entry.endsWith(':') ? r.entry + '0' : r.entry, cfg.ip_prefixes).ok }))
+  // a hidden wifi must not surface anywhere HR looks, not even as observed traffic: drop its entry from "seen" for non-admins
+  const hiddenEntries = canHide ? new Set<string>() : new Set((await db().query<{ entry: string }>('SELECT entry FROM clock_domain_network WHERE hidden')).rows.map(r => r.entry))
+  const seenList = rows.filter(r => !hiddenEntries.has(r.entry)).map(r => ({ entry: r.entry, people: Number(r.people), hits: Number(r.hits), last_seen: r.last_seen, names: r.names, allowed: ipAllowed(r.entry.endsWith(':') ? r.entry + '0' : r.entry, cfg.ip_prefixes).ok }))
   const by = new Map(seenList.map(r => [r.entry, r]))
   return {
-    your_ip: ip, your_entry: ipEntryFor(ip), your_ok: ipAllowed(ip, cfg.ip_prefixes).ok, days,
+    your_ip: ip, your_entry: ipEntryFor(ip), your_ok: ipAllowed(ip, cfg.ip_prefixes).ok, days, can_hide: canHide,
     networks: networks.map((n: any) => ({ ...n, people: by.get(n.entry)?.people ?? 0, last_seen: by.get(n.entry)?.last_seen ?? null, names: by.get(n.entry)?.names ?? [] })),
     seen: seenList,
   }
@@ -638,22 +643,24 @@ async function networkAdd(ctx: Ctx) {
   const me = await reviewer(ctx), b = ctx.data ?? {}
   const entry = b.current === true ? ipEntryFor(clientIp(ctx)) : validEntry(String(b.entry ?? ''))
   if (!entry) return msg(400, 'IP không hợp lệ. Ví dụ: 123.16.156.54')
-  if (!await addNetwork(me, entry, String(b.label ?? '').trim().slice(0, 60))) return msg(409, 'IP này đã có trong danh sách')
-  return respond(201, { ok: true, entry })
+  const hidden = b.hidden === true && !!(ctx.user as any).is_superuser // only the Administrator may add a hidden wifi
+  if (!await addNetwork(me, entry, String(b.label ?? '').trim().slice(0, 60), hidden)) return msg(409, 'IP này đã có trong danh sách')
+  return respond(201, { ok: true, entry, hidden })
 }
 async function networkEdit(ctx: Ctx) {
-  const me = await reviewer(ctx), label = String(ctx.data?.label ?? '').trim().slice(0, 60)
-  const r = await db().query<{ entry: string }>('UPDATE clock_domain_network SET label = $2 WHERE id = $1 RETURNING entry', [Number(ctx.params.id), label])
+  const me = await reviewer(ctx), label = String(ctx.data?.label ?? '').trim().slice(0, 60), canHide = !!(ctx.user as any).is_superuser
+  // only the Administrator may touch a hidden row; to everyone else it is as if it does not exist
+  const r = await db().query<{ entry: string; hidden: boolean }>('UPDATE clock_domain_network SET label = $2 WHERE id = $1 AND ($3::boolean OR NOT hidden) RETURNING entry, hidden', [Number(ctx.params.id), label, canHide])
   if (!r.rows.length) throw notFound()
-  await audit({ action: 'office_network_label', json: { entry: r.rows[0].entry, label }, by: me })
+  if (!r.rows[0].hidden) await audit({ action: 'office_network_label', json: { entry: r.rows[0].entry, label }, by: me })
   return { ok: true }
 }
 async function networkDelete(ctx: Ctx) {
-  const me = await reviewer(ctx)
-  const r = await db().query<{ entry: string; label: string }>('DELETE FROM clock_domain_network WHERE id = $1 RETURNING entry, label', [Number(ctx.params.id)])
+  const me = await reviewer(ctx), canHide = !!(ctx.user as any).is_superuser
+  const r = await db().query<{ entry: string; label: string; hidden: boolean }>('DELETE FROM clock_domain_network WHERE id = $1 AND ($2::boolean OR NOT hidden) RETURNING entry, label, hidden', [Number(ctx.params.id), canHide])
   if (!r.rows.length) throw notFound()
   await syncOffice(me.uuid)
-  await audit({ action: 'office_network_remove', json: { removed: r.rows[0].entry, label: r.rows[0].label }, by: me })
+  if (!r.rows[0].hidden) await audit({ action: 'office_network_remove', json: { removed: r.rows[0].entry, label: r.rows[0].label }, by: me })
   return { ok: true }
 }
 async function configGet(ctx: Ctx) {

@@ -1037,6 +1037,37 @@ describe('clock_domain', () => {
     const acts = (await t.client.get(`${B}/audit/`)).json.map((a: any) => a.action)
     for (const a of ['office_network_add', 'office_network_label', 'office_network_remove']) expect(acts).toContain(a)
   })
+  it('mạng wifi ẩn (26/12): chỉ Admin thấy và sửa, vẫn cho chấm công, không vào Nhật ký', async () => {
+    // HR (không phải Admin) gửi cờ hidden thì bị bỏ qua: mạng thêm vào là mạng thường
+    await as('hr')
+    expect((await t.client.post(`${B}/networks/`, { entry: '112.0.0.', label: 'HR thử ẩn', hidden: true })).status).toBe(201)
+    let hr = (await t.client.get(`${B}/networks/`)).json
+    expect(hr.can_hide).toBeFalsy()
+    expect(hr.networks.find((n: any) => n.entry === '112.0.0.')).toMatchObject({ hidden: false })
+
+    // Admin thêm mạng ẩn
+    await as('admin')
+    expect((await t.client.get(`${B}/networks/`)).json.can_hide).toBe(true)
+    expect((await t.client.post(`${B}/networks/`, { entry: '114.0.0.', label: 'Wifi riêng', hidden: true })).json).toMatchObject({ hidden: true })
+    const hiddenRow = (await t.client.get(`${B}/networks/`)).json.networks.find((n: any) => n.entry === '114.0.0.')
+    expect(hiddenRow).toMatchObject({ hidden: true, label: 'Wifi riêng' })
+    // vẫn cho chấm công: ip_prefixes đã gộp mạng ẩn
+    expect((await t.client.get(`${B}/config/`)).json.ip_prefixes.split(',')).toContain('114.0.0.')
+
+    // HR không thấy mạng ẩn, không sửa / xoá được
+    await as('hr')
+    hr = (await t.client.get(`${B}/networks/`)).json
+    expect(hr.networks.find((n: any) => n.entry === '114.0.0.')).toBeUndefined()
+    expect((await t.client.put(`${B}/networks/${hiddenRow.id}/`, { label: 'X' })).status).toBe(404)
+    expect((await t.client.delete(`${B}/networks/${hiddenRow.id}/`)).status).toBe(404)
+
+    // Admin sửa / xoá được; mạng ẩn không để lại dòng Nhật ký
+    await as('admin')
+    expect((await t.client.put(`${B}/networks/${hiddenRow.id}/`, { label: 'Wifi riêng 2' })).status).toBe(200)
+    expect(JSON.stringify((await t.client.get(`${B}/audit/`)).json)).not.toMatch(/114\.0\.0\.|Wifi riêng/)
+    expect((await t.client.delete(`${B}/networks/${hiddenRow.id}/`)).status).toBe(200)
+    expect((await t.client.get(`${B}/config/`)).json.ip_prefixes.split(',')).not.toContain('114.0.0.')
+  })
   it('giải trình quên chấm (17/12): staff send a form, HR approves → the time fills the day; reject needs a reason and may be sent again', async () => {
     const today = vnParts(new Date()).date, ago = (n: number) => new Date(Date.parse(today) - n * 86400000).toISOString().slice(0, 10)
     const F = `${B}/fix/`, d = ago(2)
