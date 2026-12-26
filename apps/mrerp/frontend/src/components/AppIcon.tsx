@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-type IconName = 'chevronDown' | 'chevronUp' | 'rotate' | 'image' | 'eye' | 'bookmark' | 'smile' | 'copy' | 'sticker' | 'trend' | 'snow' | 'blossom' | 'monitor' | 'search' | 'folder' | 'edit' | 'home' | 'progress' | 'profile' | 'people' | 'leave' | 'admin' | 'feed' | 'tasks' | 'bell' | 'repeat' | 'check' | 'paperclip' | 'comment' | 'share' | 'trash' | 'plus' | 'calendar' | 'goal' | 'close' | 'lock' | 'settings' | 'sun' | 'moon' | 'logout' | 'recruitment' | 'documents' | 'rewards' | 'external' | 'requests' | 'archive' | 'upload' | 'download' | 'zoom' | 'chevronLeft' | 'chevronRight' | 'coins' | 'receipt' | 'signature' | 'more' | 'returned' | 'plug' | 'menu' | 'building' | 'chart' | 'kanban' | 'shield' | 'selector' | 'thumb' | 'pin' | 'cake' | 'sparkle' | 'star' | 'note' | 'send'
+type IconName = 'mic' | 'cloud' | 'clock' | 'bolt' | 'chevronDown' | 'chevronUp' | 'rotate' | 'image' | 'eye' | 'bookmark' | 'smile' | 'copy' | 'sticker' | 'trend' | 'snow' | 'blossom' | 'monitor' | 'search' | 'folder' | 'edit' | 'home' | 'progress' | 'profile' | 'people' | 'leave' | 'admin' | 'feed' | 'tasks' | 'bell' | 'repeat' | 'check' | 'paperclip' | 'comment' | 'share' | 'trash' | 'plus' | 'calendar' | 'goal' | 'close' | 'lock' | 'settings' | 'sun' | 'moon' | 'logout' | 'recruitment' | 'documents' | 'rewards' | 'external' | 'requests' | 'archive' | 'upload' | 'download' | 'zoom' | 'chevronLeft' | 'chevronRight' | 'coins' | 'receipt' | 'signature' | 'more' | 'returned' | 'plug' | 'menu' | 'building' | 'chart' | 'kanban' | 'shield' | 'selector' | 'thumb' | 'pin' | 'cake' | 'sparkle' | 'star' | 'note' | 'send'
 
 const paths: Record<IconName, ReactNode> = {
   image: <><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m21 16-5-5-8.5 9"/></>,
@@ -74,6 +74,10 @@ const paths: Record<IconName, ReactNode> = {
   copy: <><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></>,
   sticker: <><path d="M20 12.5V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h5.5z"/><path d="M20 12.5h-4.5a3 3 0 0 0-3 3V20"/><path d="M8.5 10h.01M13 10h.01"/></>,
   send: <><path d="M21 3 10 14"/><path d="M21 3l-7 18-4-7-7-4z"/></>,
+  mic: <><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></>,
+  cloud: <path d="M7 18a4.5 4.5 0 0 1-.6-8.96 6 6 0 0 1 11.5 1.5A3.75 3.75 0 0 1 17.25 18z"/>,
+  clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
+  bolt: <path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>,
 }
 
 export function AppIcon({ name, size = 18 }: { name: IconName; size?: number }) {

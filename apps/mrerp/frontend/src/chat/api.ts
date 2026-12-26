@@ -5,7 +5,8 @@ import { request } from '../api'
 
 /** `nick`: what this person is called in this conversation (ADR-0201); '' when they go by their name. */
 export type ChatPerson = { code: string; name: string; nick?: string; title?: string; working?: boolean
-  /** In the app right now; `last_seen` is when they last were. */ online?: boolean; last_seen?: string | null }
+  /** In the app right now; `last_seen` is when they last were. */ online?: boolean; last_seen?: string | null
+  /** Today: off on approved leave, or working from home. */ away?: '' | 'leave' | 'remote' }
 /** What a link in a message leads to, read once by the server. */
 export type LinkCard = { url: string; title: string; site: string; image: string; description: string }
 /** A message kept on top of the conversation for everyone in it. */
@@ -14,17 +15,27 @@ export type Pin = { id: number; name: string; text: string }
 export type Seen = { code: string; name: string; upto: number }
 /** A message found by its words. */
 export type Found = { conversation: string; id: number; name: string; text: string; at: string }
+/** A question with choices; everyone in the conversation sees who chose what. */
+export type Poll = { question: string; multiple: boolean; closed: boolean; voters: number; can_close: boolean; options: { text: string; count: number; mine: boolean; names: string[] }[] }
+/** A ready-made answer: typed as "/shortcut". */
+export type Quick = { id: number; shortcut: string; text: string }
+export type Reminder = { id: number; text: string; at: string; by: string; mine: boolean }
+/** Labels a person puts on their own conversations; the server knows the same keys. */
+export const LABELS: { key: string; name: string; tone: string }[] = [
+  { key: 'work', name: 'Công việc', tone: '#2E90FA' }, { key: 'customer', name: 'Khách hàng', tone: '#F79009' }, { key: 'family', name: 'Gia đình', tone: '#EE46BC' },
+  { key: 'friend', name: 'Bạn bè', tone: '#12B76A' }, { key: 'later', name: 'Trả lời sau', tone: '#7A5AF8' }]
 /** Something sent before: a photo, a file or a link. */
 export type SharedKind = 'media' | 'file' | 'link'
 export type SharedItem = { message: number; at: string; sender: string; url: string; name: string; size: number }
 export type ChatMember = ChatPerson & { role: 'owner' | 'member' }
-export type ChatKind = 'direct' | 'group' | 'team' | 'company'
-export type ChatFile = { name: string; kind: 'image' | 'file'; url: string; size: number; expired: boolean }
+export type ChatKind = 'direct' | 'group' | 'team' | 'company' | 'cloud'
+export type FileKind = 'image' | 'audio' | 'video' | 'file'
+export type ChatFile = { name: string; kind: FileKind; url: string; size: number; expired: boolean }
 /** A file picked but not sent yet. */
-export type Draft = { file: File; name: string; kind: 'image' | 'file'; url: string; size: number }
+export type Draft = { file: File; name: string; kind: FileKind; url: string; size: number }
 /** One feeling on a message: how many gave it, whether I did, and who (for the hover text). */
 export type Reaction = { emoji: string; count: number; mine: boolean; names: string[] }
-export type ChatMessage = { id: number; sender: ChatPerson; mine: boolean; text: string; at: string; reply_to: { id: number; name: string; text: string } | null; files: ChatFile[]; edited: boolean; recalled: boolean; can_recall: boolean; sticker: string; forwarded: boolean; reactions: Reaction[]; system: boolean; mentions: { code: string; name: string; me: boolean }[]; link?: LinkCard | null; pinned?: boolean }
+export type ChatMessage = { id: number; sender: ChatPerson; mine: boolean; text: string; at: string; reply_to: { id: number; name: string; text: string } | null; files: ChatFile[]; edited: boolean; recalled: boolean; can_recall: boolean; sticker: string; forwarded: boolean; reactions: Reaction[]; system: boolean; mentions: { code: string; name: string; me: boolean }[]; link?: LinkCard | null; pinned?: boolean; saved?: boolean; poll?: Poll | null }
 export type Conversation = { id: string; kind: ChatKind; name: string; peer: ChatPerson | null; members_count: number; last: { text: string; at: string; sender: string; mine: boolean } | null; unread: number; muted: boolean; stamp: string;
   /** Someone named me with @ in what I have not read. */ mentioned: boolean
   /** Out of my list until someone writes again. */ hidden: boolean
@@ -32,14 +43,17 @@ export type Conversation = { id: string; kind: ChatKind; name: string; peer: Cha
   role: 'owner' | 'member'; can_manage: boolean; can_edit: boolean; can_invite: boolean; can_nick: boolean; can_style: boolean; can_leave: boolean; can_tag_all: boolean; logo: string; color: string; wallpaper: string; font: string
   /** Who is writing here right now (never me). */ typing?: ChatPerson[]
   /** Up to MAX_PINS, the newest first. */ pins?: Pin[]; can_pin?: boolean
-  /** How many of a group are in the app right now. */ online?: number }
+  /** How many of a group are in the app right now. */ online?: number
+  /** Kept on top of my list; my own label. */ top?: boolean; label?: string }
 /** Names the whole group (ADR 20261224-tin-nhan-tag-tat-ca): the same "code" and words the server knows. */
 export const TAG_ALL = { code: '*', name: 'Tất cả' }
 export type Look = Pick<Conversation, 'color' | 'wallpaper' | 'font'>
 export type Thread = { messages: ChatMessage[]; has_more: boolean; seen?: Seen[] }
 
-export const MAX_FILE = 10 * 1024 * 1024
-export const MAX_FILES = 5
+export const MAX_FILE = 25 * 1024 * 1024
+/** One message carries at most this much, all files together. */
+export const MAX_SEND = 28 * 1024 * 1024
+export const MAX_FILES = 10
 export const MAX_FORWARD = 10
 export const MAX_PINS = 3
 /** ADR-0196: the six feelings, the same list the server accepts. */
@@ -98,6 +112,17 @@ export const chatApi = {
   /** Gone for everyone, for good. */
   disband: (id: string) => request<unknown>(`${B}conversations/${id}/disband/`, { method: 'POST' }),
   people: () => request<ChatPerson[]>(`${B}people/`),
+  top: (id: string, top: boolean) => request<unknown>(`${B}conversations/${id}/top/`, { method: 'POST', body: JSON.stringify({ top }) }),
+  label: (id: string, label: string) => request<unknown>(`${B}conversations/${id}/label/`, { method: 'POST', body: JSON.stringify({ label }) }),
+  save: (id: string, message: number, saved: boolean) => request<ChatMessage>(`${B}conversations/${id}/messages/${message}/save/`, { method: 'POST', body: JSON.stringify({ saved }) }),
+  saved: () => request<{ items: Found[] }>(`${B}saved/`),
+  quick: () => request<Quick[]>(`${B}quick/`),
+  quickWrite: (body: { id?: number; shortcut?: string; text?: string; remove?: boolean }) => request<Quick[]>(`${B}quick/`, { method: 'POST', body: JSON.stringify(body) }),
+  poll: (id: string, body: { question: string; options: string[]; multiple: boolean }) => request<ChatMessage>(`${B}conversations/${id}/polls/`, { method: 'POST', body: JSON.stringify(body) }),
+  vote: (id: string, message: number, options: number[]) => request<ChatMessage>(`${B}conversations/${id}/messages/${message}/vote/`, { method: 'POST', body: JSON.stringify({ options }) }),
+  closePoll: (id: string, message: number) => request<ChatMessage>(`${B}conversations/${id}/messages/${message}/poll/close/`, { method: 'POST' }),
+  reminders: (id: string) => request<Reminder[]>(`${B}conversations/${id}/reminders/`),
+  remind: (id: string, body: { text: string; at: string } | { remove: number }) => request<Reminder[]>(`${B}conversations/${id}/reminders/`, { method: 'POST', body: JSON.stringify(body) }),
   open: (codes: string[], name: string) => request<Conversation>(`${B}conversations/`, { method: 'POST', body: JSON.stringify({ member_codes: codes, name }) }),
 }
 /** Calls `onNews` whenever something may have changed; returns the function that stops it. News comes over one held

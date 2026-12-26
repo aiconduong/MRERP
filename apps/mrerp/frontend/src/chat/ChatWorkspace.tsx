@@ -12,7 +12,8 @@ import { PeoplePicker } from './PeoplePicker'
 import { PhotoViewer, type Photo } from './PhotoViewer'
 import { SharedItems } from './SharedItems'
 import { Face, initials, lookStyle } from './looks'
-import { TAG_ALL, MAX_FILE, MAX_FILES, MAX_FORWARD, REACTIONS, chatApi, shrink, watch, type ChatMember, type ChatMessage, type ChatPerson, type Conversation, type Draft, type Found, type Seen, type Thread } from './api'
+import { LABELS, TAG_ALL, MAX_FILE, MAX_FILES, MAX_FORWARD, MAX_SEND, REACTIONS, chatApi, shrink, watch, type ChatMember, type ChatMessage, type ChatPerson, type Conversation, type Draft, type Found, type Quick, type Seen, type Thread } from './api'
+import { AwayTag, LabelTag, Media, PollCard, PollMaker, QuickManager, Reminders, SavedList, TaskFromMessage, VoiceBar, awayText, quickAsk } from './more'
 import { FindBar, LinkCard, Marked, OnlineDot, PinBar, Rich, SeenFaces, TypingRow, activeText } from './live'
 import { HoldMenu, TouchRow, isTouch, type MessageAction } from './touch'
 import { EmojiPicker, onlyFaces } from './emoji'
@@ -27,6 +28,9 @@ const short = (iso: string) => day(iso) === day(new Date().toISOString()) ? cloc
 const sizeText = (n: number) => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`
 const iconButton = 'grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg! border-0 bg-transparent text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink focus-visible:shadow-ring focus-visible:outline-none'
 
+/** Private to one person or between two: what the "Cá nhân" tab holds. */
+const personal = (c: Conversation) => c.kind === 'direct' || c.kind === 'cloud'
+const canRecord = () => typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
 const gist = (m: ChatMessage) => m.sticker ? `Nhãn dán ${stickerLabel(m.sticker)}`.trim() : m.text || 'Tệp đính kèm'
 
 /** One photo keeps its shape; several make a grid of squares. */
@@ -111,6 +115,13 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
   const [stickers, setStickers] = useState<HTMLElement | null>(null)
   const hint = suggestStickers(text), [hushed, setHushed] = useState('') // the suggestions the person closed
   const [forwarding, setForwarding] = useState<ChatMessage | null>(null)
+  // Đợt 2: polls, reminders, ready-made answers, saved messages, a voice message being recorded, my labels.
+  const [tool, setTool] = useState<'poll' | 'remind' | 'quick' | 'saved' | null>(null)
+  const [adding, setAdding] = useState<HTMLElement | null>(null), closeAdding = useCallback(() => setAdding(null), [])
+  const [quick, setQuick] = useState<Quick[] | null>(null), [quickAt, setQuickAt] = useState(0)
+  const [voice, setVoice] = useState(false)
+  const [tasking, setTasking] = useState<ChatMessage | null>(null)
+  const [labelOn, setLabelOn] = useState('')
   // Đợt 1: finding words (in this conversation and in all of them), the message a jump lands on, who has read.
   const [finding, setFinding] = useState<{ q: string; hits: Found[]; at: number; busy: boolean } | null>(null)
   const [found, setFound] = useState<Found[]>([])
@@ -128,6 +139,7 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
   const loadList = useCallback(() => chatApi.conversations().then(setList).catch((e: Error & { status?: number }) => { if (e.status === 403) setRefused(e.message) }), [])
   const loadThread = useCallback((id: string) => chatApi.thread(id).then(t => setThread(t)).catch(() => undefined), [])
   useEffect(() => { void loadList() }, [loadList])
+  useEffect(() => { if (!refused) chatApi.quick().then(all => setQuick(Array.isArray(all) ? all : [])).catch(() => setQuick([])) }, [refused])
   useEffect(() => refused ? undefined : watch(() => { void loadList() }), [loadList, refused])
   // The list says when a conversation changed (new message, recall): only then is the open one read again.
   const stamp = open?.stamp
@@ -160,7 +172,7 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
     view?.addEventListener('resize', fit); view?.addEventListener('scroll', fit); window.addEventListener('popstate', back)
     return () => { root.classList.remove('dx-focus'); root.style.removeProperty('--vvh'); root.style.removeProperty('--vvt'); view?.removeEventListener('resize', fit); view?.removeEventListener('scroll', fit); window.removeEventListener('popstate', back) }
   }, [opened])
-  function pick(id: string) { if (id === openId) return; setMenu(null); setEmoji(null); setStickers(null); setOpenId(id); setThread(null); setOlder(null); setReplyTo(null); setText(''); setNamed([]); setTag(null); setConfiguring(false); setSharedOpen(false); setPhoto(''); setFinding(null); setSeenOf(null); dropFiles(files); seen.current = 0; setTimeout(() => input.current?.focus(), 50) }
+  function pick(id: string) { if (id === openId) return; setMenu(null); setEmoji(null); setStickers(null); setOpenId(id); setThread(null); setOlder(null); setReplyTo(null); setText(''); setNamed([]); setTag(null); setConfiguring(false); setSharedOpen(false); setPhoto(''); setFinding(null); setSeenOf(null); setVoice(false); setAdding(null); setTool(null); dropFiles(files); seen.current = 0; setTimeout(() => input.current?.focus(), 50) }
   /** Like Messenger on a phone: a face in a group asks what to do; on a computer it opens the page. */
   function onFace(p: ChatPerson, anchor: HTMLElement) {
     if (open?.kind !== 'direct' && window.matchMedia('(max-width: 767.98px)').matches) setFaceMenu(was => was?.anchor === anchor ? null : { p, anchor })
@@ -186,9 +198,10 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
   async function attach(chosen: Iterable<File> | null) {
     const next = await Promise.all([...(chosen ?? [])].map(shrink))
     if (picker.current) picker.current.value = ''
-    if (next.some(f => f.size > MAX_FILE)) { toast('Mỗi tệp tối đa 10 MB.', 'danger'); return }
+    if (next.some(f => f.size > MAX_FILE)) { toast('Mỗi tệp tối đa 25 MB.', 'danger'); return }
+    if ([...files, ...next].reduce((sum, f) => sum + f.size, 0) > MAX_SEND) { toast('Một tin gửi tối đa 28 MB.', 'danger'); return }
     if (files.length + next.length > MAX_FILES) { toast(`Mỗi tin tối đa ${MAX_FILES} tệp.`, 'danger'); return }
-    setFiles(all => [...all, ...next.map(file => ({ file, name: file.name, kind: file.type.startsWith('image/') ? 'image' as const : 'file' as const, url: URL.createObjectURL(file), size: file.size }))])
+    setFiles(all => [...all, ...next.map(file => ({ file, name: file.name, kind: file.type.startsWith('image/') ? 'image' as const : file.type.startsWith('audio/') ? 'audio' as const : file.type.startsWith('video/') ? 'video' as const : 'file' as const, url: URL.createObjectURL(file), size: file.size }))])
   }
   /** On a phone the box to write takes no picture from its own "Dán", so the clipboard is read here. */
   async function pastePhoto() {
@@ -221,7 +234,9 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
   }
   const everyone = tag && open?.can_tag_all && vnIncludes(`${TAG_ALL.name} all`, tag.query) ? [{ ...TAG_ALL, title: `Nhắc cả nhóm · ${open.members_count} người` }] : []
   const choices: ChatPerson[] = tag && open && roster?.id === open.id ? [...everyone, ...roster.people.filter(p => p.code !== session.employee_code && vnIncludes(`${p.name} ${p.code}`, tag.query)).slice(0, 6)] : []
-  const hints = open && !files.length && !stickers && !(tag && choices.length) && hint.ids.join() !== hushed ? hint.ids : []
+  const asking = quickAsk(text), offers = asking !== null && quick ? quick.filter(q => q.shortcut.startsWith(asking)).slice(0, 6) : []
+  const takeQuick = (q: Quick) => { setText(q.text); setQuickAt(0); requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(q.text.length, q.text.length) }) }
+  const hints = open && !files.length && !stickers && !(tag && choices.length) && !offers.length && hint.ids.join() !== hushed ? hint.ids : []
   function name(p: ChatPerson) {
     if (!tag) return
     const next = `${text.slice(0, tag.from)}@${p.name} `, caret = next.length
@@ -252,6 +267,15 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
   }
   async function pin(m: ChatMessage) { if (open) await chatApi.pin(open.id, m.id, !m.pinned).then(x => { patch(m.id, x); toast(x.pinned ? 'Đã ghim' : 'Đã bỏ ghim') }).catch(e => fail(e, 'Không ghim được.')); void loadList() }
   async function unpin(id: number) { if (open) await chatApi.pin(open.id, id, false).then(x => patch(id, x)).catch(e => fail(e, 'Không bỏ ghim được.')); void loadList() }
+  async function save(m: ChatMessage) { if (open) await chatApi.save(open.id, m.id, !m.saved).then(x => { patch(m.id, x); toast(x.saved ? 'Đã lưu tin' : 'Đã bỏ lưu') }).catch(e => fail(e, 'Không lưu được.')) }
+  async function vote(m: ChatMessage, options: number[]) { if (open) await chatApi.vote(open.id, m.id, options).then(x => patch(m.id, x)).catch(e => fail(e, 'Không chọn được.')) }
+  async function closePoll(m: ChatMessage) { if (open && await confirm('Khóa bình chọn này? Sau đó không ai chọn được nữa.', { confirmLabel: 'Khóa' })) await chatApi.closePoll(open.id, m.id).then(x => patch(m.id, x)).catch(e => fail(e, 'Không khóa được.')) }
+  async function sendVoice(file: File) {
+    if (!open) return
+    try { await chatApi.send(open.id, { text: '', reply_to: replyTo?.id ?? null, files: [file], mentions: [] }); setReplyTo(null); await loadThread(open.id); void loadList() } catch (e) { fail(e, 'Không gửi được tin thoại.') }
+  }
+  const onTopRow = (c: Conversation) => void chatApi.top(c.id, !c.top).then(() => { toast(c.top ? 'Đã bỏ ghim' : 'Đã ghim lên đầu'); return loadList() }).catch(e => fail(e, 'Không ghim được.'))
+  const onLabel = (c: Conversation, key: string) => void chatApi.label(c.id, c.label === key ? '' : key).then(loadList).catch(e => fail(e, 'Không gắn được nhãn.'))
   function step(by: number) { if (!finding?.hits.length) return; const at = Math.min(Math.max(0, finding.at + by), finding.hits.length - 1); setFinding({ ...finding, at }); setFlash(finding.hits[at].id) }
   /** From a suggestion: the picture replaces the word that called it; a longer message stays to be sent. */
   async function sendHint(id: string) { const whole = hint.whole; if (await sendSticker(id)) { if (whole) { setText(''); setNamed([]) } else setHushed(hint.ids.join()) } input.current?.focus() }
@@ -274,16 +298,19 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
   async function drop(c: Conversation) { if (await confirm(`Xóa cuộc trò chuyện với "${c.name}" ở phía bạn? Tin cũ mất với bạn, người khác vẫn thấy. Không khôi phục được.`, { confirmLabel: 'Xóa', danger: true })) await away(c, () => chatApi.clear(c.id, true), 'Đã xóa ở phía bạn') }
   const rowAct = (run: (c: Conversation) => void) => () => { const c = list?.find(x => x.id === rowMenu?.id); setRowMenu(null); if (c) run(c) }
 
-  const shown = useMemo(() => (list ?? []).filter(c => search.trim() ? vnIncludes(`${c.name} ${c.peer?.name ?? ''}`, search) : filter === 'hidden' ? c.hidden && !!c.last : !c.hidden && (filter === 'unread' ? c.unread > 0 : (c.kind === 'direct') === (filter === 'direct'))), [list, filter, search])
-  const waiting = (list ?? []).filter(c => c.unread > 0), direct = waiting.filter(c => c.kind === 'direct').length
+  const shown = useMemo(() => (list ?? []).filter(c => search.trim() ? vnIncludes(`${c.name} ${c.peer?.name ?? ''}`, search) : filter === 'hidden' ? c.hidden && !!c.last : !c.hidden && (labelOn ? c.label === labelOn : filter === 'unread' ? c.unread > 0 : personal(c) === (filter === 'direct')))
+    .sort((a, b) => Number(!!b.top) - Number(!!a.top)), [list, filter, search, labelOn]) // what I keep on top comes first; the rest stays newest first
+  const labels = LABELS.filter(l => (list ?? []).some(c => c.label === l.key && !c.hidden)), labelKnown = labels.some(l => l.key === labelOn)
+  useEffect(() => { if (labelOn && !labelKnown) setLabelOn('') }, [labelOn, labelKnown])
+  const waiting = (list ?? []).filter(c => c.unread > 0), direct = waiting.filter(personal).length
   const counts: Record<Filter, number> = { direct, unread: waiting.length, group: waiting.length - direct, hidden: 0 }, someHidden = (list ?? []).some(c => c.hidden && c.last), rowOf = list?.find(c => c.id === rowMenu?.id)
   useEffect(() => { if (filter === 'hidden' && !someHidden) setFilter('direct') }, [filter, someHidden])
   // Whatever was opened (from a bell, a page, a new group) is in sight in the list; a tab pressed by hand stays.
   const looked = useRef(false)
   useEffect(() => { if (!list || looked.current) return; looked.current = true; if (list.length && !list.some(c => c.kind === 'direct' && !c.hidden)) setFilter('group') }, [list]) // nobody written to yet: start with the groups
-  const openKind = open && (open.kind === 'direct' ? 'direct' : 'group')
+  const openKind = open && (personal(open) ? 'direct' : 'group')
   useEffect(() => { if (openKind) setFilter(was => was === 'direct' || was === 'group' ? openKind : was) }, [openId, openKind])
-  const grouped = open ? open.kind !== 'direct' : false
+  const grouped = open ? !personal(open) : false
   const messages = thread ? [...(older?.messages.filter(m => m.id < (thread.messages[0]?.id ?? Infinity)) ?? []), ...thread.messages] : null
   const photos: Photo[] = (messages ?? []).flatMap(m => m.files.filter(f => f.kind === 'image' && !f.expired).map(file => ({ file, message: m }))), shot = photos.findIndex(x => x.file.url === photo)
   const more = older ? older.more : !!thread?.has_more
@@ -327,25 +354,29 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
     ...!onMenu.recalled && onMenu.files.some(f => f.kind === 'image' && !f.expired) ? [{ label: 'Sao chép ảnh', short: 'Chép ảnh', icon: icon('copy'), run: act(copyPhoto) }] : [],
     ...onMenu.can_recall ? [{ label: 'Thu hồi với mọi người', short: 'Thu hồi', danger: true, icon: <span className="grid -scale-x-100">{icon('returned')}</span>, run: act(recall) }] : [],
     ...!onMenu.recalled && open?.can_pin ? [{ label: onMenu.pinned ? 'Bỏ ghim' : 'Ghim', short: onMenu.pinned ? 'Bỏ ghim' : 'Ghim', icon: icon('pin'), run: act(pin) }] : [],
+    ...!onMenu.recalled ? [{ label: onMenu.saved ? 'Bỏ lưu' : 'Lưu tin', short: onMenu.saved ? 'Bỏ lưu' : 'Lưu', icon: icon('bookmark'), run: act(save) }] : [],
+    ...!onMenu.recalled && onMenu.text && !onMenu.poll ? [{ label: 'Tạo Task', short: 'Tạo Task', icon: icon('kanban'), run: act(setTasking) }] : [],
     { label: 'Xóa ở phía tôi', short: 'Xóa', danger: true, icon: icon('trash'), run: act(hide) },
   ]
 
   if (refused) return <section className="tw grid min-h-[320px] place-items-center rounded-card border border-line bg-surface shadow-card"><EmptyState icon="lock" title="Không mở được Tin nhắn" description={refused} /></section>
   return <section className={cx('tw relative flex overflow-hidden bg-surface md:h-[calc(100dvh-128px)] md:min-h-[520px] md:rounded-card md:border md:border-line md:shadow-card', openId ? 'max-md:fixed max-md:inset-x-0 max-md:top-[var(--vvt,0px)] max-md:z-[60] max-md:h-[var(--vvh,100dvh)]' : 'max-md:h-[calc(100dvh-var(--dx-top)-var(--dx-bottom))]')}>
     <aside aria-label="Cuộc trò chuyện" className={cx('flex w-[340px] md:max-lg:w-[280px] shrink-0 flex-col border-r border-line max-md:w-full max-md:border-r-0', open && 'max-md:hidden')}>
-      <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3"><h2 className="text-lg font-semibold text-ink max-md:sr-only">Tin nhắn</h2><Button size="sm" variant="primary" icon="edit" onClick={() => setCreating(true)}>Tin mới</Button></div>
+      <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3"><h2 className="text-lg font-semibold text-ink max-md:sr-only">Tin nhắn</h2><span className="flex items-center gap-1 max-md:w-full max-md:justify-between"><button type="button" aria-label="Tin đã lưu" title="Tin đã lưu" className={iconButton} onClick={() => setTool('saved')}><AppIcon name="bookmark" size={18} /></button><Button size="sm" variant="primary" icon="edit" onClick={() => setCreating(true)}>Tin mới</Button></span></div>
       <div className="px-4"><SearchField aria-label="Tìm cuộc trò chuyện" placeholder="Tìm người, nhóm, tin nhắn" value={search} onChange={e => setSearch(e.target.value)} /></div>
       <div role="group" aria-label="Lọc cuộc trò chuyện" className="flex gap-1.5 px-4 py-3">{FILTERS.filter(([key]) => key !== 'hidden' || someHidden).map(([key, label]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}
         className={cx('inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full! border px-3 text-[13px] font-medium transition-colors', filter === key ? 'border-primary bg-primary-transparent text-primary' : 'border-line bg-surface text-ink-2 hover:bg-surface-2')}>{label}{counts[key] > 0 && <span className="tabular-nums">{counts[key]}</span>}</button>)}</div>
+      {labels.length > 0 && <div role="group" aria-label="Lọc theo nhãn" className="-mt-1 flex gap-1.5 overflow-x-auto px-4 pb-2.5">{labels.map(l => <button key={l.key} type="button" aria-pressed={labelOn === l.key} onClick={() => setLabelOn(labelOn === l.key ? '' : l.key)}
+        className={cx('inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full! border px-2.5 text-xs font-medium transition-colors', labelOn === l.key ? 'bg-surface-2 text-ink' : 'border-line bg-surface text-ink-2 hover:bg-surface-2')} style={labelOn === l.key ? { borderColor: l.tone } : undefined}><span aria-hidden="true" className="size-2 rounded-full" style={{ background: l.tone }} />{l.name}</button>)}</div>}
       <ul data-chat-list="" className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0 px-2 pb-2">
         {!list ? [0, 1, 2, 3, 4].map(i => <li key={i} className="flex items-center gap-3 px-2 py-2.5"><Skeleton className="size-10 rounded-full" /><span className="grid flex-1 gap-1.5"><Skeleton className="h-3 w-32" /><Skeleton className="h-2.5 w-44" /></span></li>)
           : !shown.length && !hits.length ? <li><EmptyState icon="comment" title={search || filter !== 'direct' ? 'Không có cuộc trò chuyện phù hợp' : 'Chưa có tin nhắn'} /></li>
           : <>{shown.map(c => <li key={c.id} className={cx('flex items-center rounded-lg pr-1 transition-colors', c.id === openId ? 'bg-primary-transparent' : 'hover:bg-surface-2')}><button type="button" aria-current={c.id === openId} onClick={() => pick(c.id)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg! border-0 bg-transparent py-2.5 pr-1 pl-2 text-left focus-visible:shadow-ring focus-visible:outline-none">
             <span className="relative flex shrink-0"><Face c={c} />{c.peer?.online && <OnlineDot />}</span>
             <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5">
-              <span className="flex items-baseline justify-between gap-2"><b className={cx('truncate text-sm text-ink', c.unread ? 'font-semibold' : 'font-medium')}>{c.name}</b>{c.last && <time className={cx('shrink-0 text-[11.5px] tabular-nums', c.unread ? 'font-medium text-primary' : 'text-ink-3')}>{short(c.last.at)}</time>}</span>
+              <span className="flex items-baseline justify-between gap-2"><span className="flex min-w-0 items-center gap-1"><b className={cx('truncate text-sm text-ink', c.unread ? 'font-semibold' : 'font-medium')}>{c.name}</b><AwayTag p={c.peer} />{c.top && <span title="Đã ghim lên đầu" aria-label="Đã ghim lên đầu" className="flex shrink-0 text-ink-3"><AppIcon name="pin" size={12} /></span>}</span>{c.last && <time className={cx('shrink-0 text-[11.5px] tabular-nums', c.unread ? 'font-medium text-primary' : 'text-ink-3')}>{short(c.last.at)}</time>}</span>
               <span className="flex items-center justify-between gap-2">{c.typing?.length ? <span className="truncate text-[13px] font-medium text-primary">{c.kind === 'direct' ? 'Đang gõ…' : `${c.typing.map(p => p.name.split(' ').at(-1)).join(', ')} đang gõ…`}</span> : <span className={cx('truncate text-[13px]', c.unread ? 'font-medium text-ink' : 'text-ink-3')}>{c.last ? `${c.last.mine ? 'Bạn: ' : c.kind !== 'direct' ? `${c.last.sender}: ` : ''}${c.last.text}` : ' '}</span>}
-                {c.mentioned && <span title="Có người nhắc đến bạn" aria-label="Có người nhắc đến bạn" className="grid size-5 shrink-0 place-items-center rounded-full bg-danger text-[11px] font-bold text-white">@</span>}{c.unread > 0 ? <span aria-label={`${c.unread} tin chưa đọc`} className={cx('grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1.5 text-[11px] font-semibold text-white tabular-nums', c.muted ? 'bg-ink-3' : 'bg-primary')}>{c.unread > 99 ? '99+' : c.unread}</span> : c.muted ? <span className="shrink-0 text-[11px] text-ink-3">Đã tắt báo</span> : null}</span>
+                <LabelTag label={c.label} />{c.mentioned && <span title="Có người nhắc đến bạn" aria-label="Có người nhắc đến bạn" className="grid size-5 shrink-0 place-items-center rounded-full bg-danger text-[11px] font-bold text-white">@</span>}{c.unread > 0 ? <span aria-label={`${c.unread} tin chưa đọc`} className={cx('grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1.5 text-[11px] font-semibold text-white tabular-nums', c.muted ? 'bg-ink-3' : 'bg-primary')}>{c.unread > 99 ? '99+' : c.unread}</span> : c.muted ? <span className="shrink-0 text-[11px] text-ink-3">Đã tắt báo</span> : null}</span>
             </span>
           </button><button type="button" aria-label={`Tùy chọn với ${c.name}`} title="Tùy chọn" aria-haspopup="menu" aria-expanded={rowMenu?.id === c.id} className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full! border-0 bg-transparent text-ink-3 transition-colors hover:bg-line hover:text-ink focus-visible:shadow-ring focus-visible:outline-none" onClick={e => setRowMenu(rowMenu?.id === c.id ? null : { id: c.id, anchor: e.currentTarget })}><AppIcon name="more" size={18} /></button></li>)}
             {hits.length > 0 && <li className="px-2 pt-3 pb-1 text-xs font-semibold text-ink-3">Tin nhắn</li>}
@@ -362,7 +393,7 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
           <button type="button" aria-label="Quay lại" className={cx(iconButton, 'md:hidden')} onClick={() => { if (window.history.state?.chat) window.history.back(); else setOpenId('') }}><AppIcon name="chevronLeft" size={18} /></button>
           {/* Like Messenger: the face and the name on top open the person's page, or the group's settings. */}
           <button type="button" aria-label={open.peer ? `Ảnh đại diện của ${open.peer.name}` : 'Ảnh nhóm'} title={open.peer ? 'Xem trang cá nhân' : 'Cài đặt nhóm'} className="relative block shrink-0 cursor-pointer rounded-full! border-0 bg-transparent p-0 focus-visible:shadow-ring focus-visible:outline-none after:absolute after:-inset-1" onClick={onTop}><Face c={open} size={36} />{open.peer?.online && <OnlineDot />}</button>
-          <span className="grid min-w-0 flex-1"><button type="button" title={open.peer ? 'Xem trang cá nhân' : 'Cài đặt nhóm'} className="min-w-0 cursor-pointer truncate rounded-sm! border-0 bg-transparent p-0 text-left hover:underline focus-visible:shadow-ring focus-visible:outline-none" onClick={onTop}><b className="text-[15px] font-semibold text-ink">{open.name}</b></button><small className="truncate text-xs text-ink-3">{grouped ? `${open.members_count} thành viên${open.online ? ` · ${open.online} đang hoạt động` : ''}` : [open.peer?.title, activeText(open.peer)].filter(Boolean).join(' · ')}</small></span>
+          <span className="grid min-w-0 flex-1"><button type="button" title={open.peer ? 'Xem trang cá nhân' : 'Cài đặt nhóm'} className="min-w-0 cursor-pointer truncate rounded-sm! border-0 bg-transparent p-0 text-left hover:underline focus-visible:shadow-ring focus-visible:outline-none" onClick={onTop}><b className="text-[15px] font-semibold text-ink">{open.name}</b></button><small className="truncate text-xs text-ink-3">{open.kind === 'cloud' ? 'Chỉ mình bạn thấy' : grouped ? `${open.members_count} thành viên${open.online ? ` · ${open.online} đang hoạt động` : ''}` : [open.peer?.title, awayText(open.peer), activeText(open.peer)].filter(Boolean).join(' · ')}</small></span>
           <button type="button" aria-label="Tìm trong cuộc trò chuyện" aria-pressed={findOn} title="Tìm trong cuộc trò chuyện" className={cx(iconButton, findOn && 'bg-surface-2 text-ink')} onClick={() => setFinding(f => f ? null : { q: '', hits: [], at: 0, busy: false })}><AppIcon name="search" size={18} /></button>
           <button type="button" aria-label={open.muted ? 'Bật thông báo' : 'Tắt thông báo'} aria-pressed={open.muted} title={open.muted ? 'Bật thông báo' : 'Tắt thông báo'} className={cx(iconButton, 'max-md:hidden', open.muted && 'text-warning')} onClick={() => mute(open)}><AppIcon name="bell" size={18} /></button>
           <button type="button" aria-label="Ảnh, tệp và link" title="Ảnh, tệp và link đã gửi" className={iconButton} onClick={() => setSharedOpen(true)}><AppIcon name="image" size={18} /></button>
@@ -385,10 +416,12 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
                     {m.forwarded && <span className="flex items-center gap-1 px-1 text-[11.5px] text-ink-3"><AppIcon name="share" size={11} />Đã chuyển tiếp</span>}
                     {m.recalled ? <p className="rounded-2xl border border-dashed border-line-2 px-3 py-1.5 text-[13px] text-ink-3 italic">Tin nhắn đã thu hồi</p>
                       : m.sticker ? <Sticker id={m.sticker} />
+                      : m.poll ? <PollCard poll={m.poll} onVote={options => void vote(m, options)} onClose={() => void closePoll(m)} />
                       : m.text && !m.reply_to && !m.files.length && onlyFaces(m.text) ? <p className="m-0 px-1 text-[44px] leading-tight">{m.text}</p>
                       : <>
                         {/* Like Messenger: photos stand on their own, at their own shape; words and files go in the bubble under them. */}
                         <Photos files={m.files} onOpen={setPhoto} />
+                        <Media files={m.files} mine={m.mine} />
                         {(m.text || m.reply_to || m.files.some(f => f.kind === 'file' || f.expired)) && <div className={cx('max-w-full min-w-0 overflow-hidden rounded-2xl text-sm leading-relaxed [overflow-wrap:anywhere]', m.mine ? 'bg-[var(--chat-tone)] text-white' : 'border border-line bg-surface text-ink')}>
                         {m.reply_to && <p className={cx('mx-1.5 my-1.5 truncate rounded-xl px-2.5 py-1 text-[12.5px]', m.mine ? 'bg-white/15' : 'bg-surface-2 text-ink-2')}><b className="font-semibold">{m.reply_to.name}</b> {m.reply_to.text}</p>}
                         {m.files.filter(f => f.expired).map(f => <p key={f.name} className={cx('mx-1.5 mt-1.5 flex items-center gap-2 rounded-xl px-2.5 py-2 text-[13px] opacity-70', m.mine ? 'bg-white/15' : 'bg-surface-2')}><AppIcon name="paperclip" size={15} /><span className="min-w-0 flex-1 truncate">{f.name}</span><span className="shrink-0">Hết hạn lưu</span></p>)}
@@ -398,7 +431,7 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
                     {m.link && !m.recalled && <LinkCard link={m.link} />}
                     {m.reactions.length > 0 && <span role="group" aria-label="Cảm xúc" className="-mt-1.5 flex flex-wrap gap-1 px-1.5">{m.reactions.map(x => <button key={x.emoji} type="button" aria-pressed={x.mine} title={x.names.join(', ')} aria-label={`${x.emoji} ${x.count} người: ${x.names.join(', ')}`} onClick={() => react(m, x.emoji)}
                       className={cx('inline-flex h-6 cursor-pointer items-center gap-1 rounded-full! border px-1.5 text-[12px] leading-none tabular-nums shadow-xs transition-colors', x.mine ? 'border-primary bg-primary-transparent font-semibold text-primary' : 'border-line bg-surface text-ink-2 hover:bg-surface-2')}><span aria-hidden="true">{x.emoji}</span>{x.count}</button>)}</span>}
-                    <span className="px-1 text-[11px] text-ink-3 tabular-nums">{m.pinned && <span title="Đã ghim" className="mr-1 inline-block align-[-2px] text-primary"><AppIcon name="pin" size={11} /></span>}{clock(m.at)}{m.edited && ' · đã sửa'}{unread === m.id && ' · Đã gửi'}</span>
+                    <span className="px-1 text-[11px] text-ink-3 tabular-nums">{m.pinned && <span title="Đã ghim" className="mr-1 inline-block align-[-2px] text-primary"><AppIcon name="pin" size={11} /></span>}{m.saved && <span title="Đã lưu" className="mr-1 inline-block align-[-2px] text-ink-3"><AppIcon name="bookmark" size={11} /></span>}{clock(m.at)}{m.edited && ' · đã sửa'}{unread === m.id && ' · Đã gửi'}</span>
                   </div>
                   <span className="mb-5 flex shrink-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 max-md:opacity-100">
                     {!m.recalled && !closed && <button type="button" aria-label="Trả lời" title="Trả lời" className={cx(iconButton, 'size-7 max-md:hidden')} onClick={() => { setReplyTo(m); input.current?.focus() }}><AppIcon name="returned" size={15} /></button>}
@@ -419,14 +452,21 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
             <button type="button" aria-label={`Bỏ ${f.name}`} className={cx(iconButton, 'size-6')} onClick={() => dropFiles([f])}><AppIcon name="close" size={13} /></button></li>)}</ul>}
           {tag && choices.length > 0 && <ul id="chat-tag" role="listbox" aria-label="Nhắc tên" className="m-0 mb-2 max-h-64 list-none overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-pop">{choices.map((p, i) => <li key={p.code} id={`chat-tag-${i}`} role="option" aria-selected={i === tag.index} onPointerDown={e => { e.preventDefault(); name(p) }} onPointerMove={() => { if (tag.index !== i) setTag({ ...tag, index: i }) }}
             className={cx('flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5', i === tag.index && 'bg-surface-2')}>{p.code === TAG_ALL.code ? <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-transparent text-primary"><AppIcon name="people" size={16} /></span> : <Avatar name={initials(p.name)} seed={p.code} size={28} />}<b className="truncate text-sm font-medium text-ink">{p.name}</b><small className="truncate text-xs text-ink-3">{p.title}</small></li>)}</ul>}
-          <div className="flex items-end gap-1.5">
+          {offers.length > 0 && <ul id="chat-quick" role="listbox" aria-label="Tin nhắn nhanh" className="m-0 mb-2 max-h-64 list-none overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-pop">{offers.map((q, i) => <li key={q.id} role="option" aria-selected={i === Math.min(quickAt, offers.length - 1)} onPointerDown={e => { e.preventDefault(); takeQuick(q) }} onPointerMove={() => { if (quickAt !== i) setQuickAt(i) }}
+            className={cx('flex cursor-pointer items-baseline gap-2.5 rounded-lg px-2.5 py-1.5', i === Math.min(quickAt, offers.length - 1) && 'bg-surface-2')}><b className="shrink-0 text-sm font-semibold text-primary">/{q.shortcut}</b><span className="truncate text-[13px] text-ink-2">{q.text}</span></li>)}</ul>}
+          {voice ? <VoiceBar onSend={sendVoice} onClose={() => setVoice(false)} /> : <div className="flex items-end gap-1.5">
             <input ref={picker} type="file" multiple className="visually-hidden" onChange={e => attach(e.target.files)} />
             <button type="button" aria-label="Đính kèm ảnh hoặc tệp" title="Đính kèm" className={iconButton} onClick={e => { if (isTouch() && 'read' in (navigator.clipboard ?? {})) setAttaching(attaching ? null : e.currentTarget); else picker.current?.click() }}><AppIcon name="paperclip" size={18} /></button>
             <button type="button" aria-label="Nhãn dán" title="Nhãn dán" aria-haspopup="menu" aria-expanded={!!stickers} className={iconButton} onClick={e => { const anchor = e.currentTarget; setStickers(was => was ? null : anchor) }}><AppIcon name="sticker" size={18} /></button>
+            <button type="button" aria-label="Thêm: bình chọn, nhắc hẹn, tin nhắn nhanh" title="Bình chọn, nhắc hẹn, tin nhắn nhanh" aria-haspopup="menu" aria-expanded={!!adding} className={iconButton} onClick={e => { const anchor = e.currentTarget; setAdding(was => was ? null : anchor) }}><AppIcon name="plus" size={18} /></button>
             <span className="relative flex min-w-0 flex-1"><textarea ref={input} rows={1} aria-label="Soạn tin nhắn" placeholder={window.matchMedia('(max-width: 767.98px)').matches ? 'Nhập tin nhắn' : 'Nhập tin nhắn, gõ @ để nhắc tên'} aria-controls={choices.length ? 'chat-tag' : undefined} aria-activedescendant={tag && choices.length ? `chat-tag-${tag.index}` : undefined} value={text} onChange={e => write(e.target.value, e.target.selectionStart)} className={cx(INP, 'max-h-32 min-h-9 flex-1 resize-none rounded-2xl! pr-10! [field-sizing:content]')}
               onPaste={e => { const got = [...e.clipboardData.files]; if (got.length && !e.clipboardData.getData('text/plain')) { e.preventDefault(); void attach(got) } }}
               onKeyDown={e => {
                 if (e.key === 'Escape' && hints.length) { e.stopPropagation(); setHushed(hint.ids.join()); return }
+                if (offers.length && !e.nativeEvent.isComposing) {
+                  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setQuickAt((Math.min(quickAt, offers.length - 1) + (e.key === 'ArrowDown' ? 1 : offers.length - 1)) % offers.length); return }
+                  if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); takeQuick(offers[Math.min(quickAt, offers.length - 1)]); return }
+                }
                 if (tag && choices.length && !e.nativeEvent.isComposing) {
                   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setTag({ ...tag, index: (tag.index + (e.key === 'ArrowDown' ? 1 : choices.length - 1)) % choices.length }); return }
                   if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); name(choices[Math.min(tag.index, choices.length - 1)]); return }
@@ -435,8 +475,9 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !isTouch()) { // a phone's Enter starts a new line, like Messenger
                   e.preventDefault(); void send() } }} />
               <button type="button" aria-label="Biểu tượng cảm xúc" title="Biểu tượng cảm xúc" aria-haspopup="menu" aria-expanded={!!emoji} className={cx(iconButton, 'absolute right-0.5 bottom-0 rounded-full!')} onClick={e => { const anchor = e.currentTarget; setEmoji(was => was ? null : anchor) }}><AppIcon name="smile" size={19} /></button></span>
-            <Button variant="primary" icon="send" square aria-label="Gửi" busy={sending} disabled={!text.trim() && !files.length} onClick={send} />
-          </div>
+            {!text.trim() && !files.length && canRecord() ? <Button variant="primary" icon="mic" square aria-label="Ghi tin thoại" title="Ghi tin thoại" onClick={() => setVoice(true)} />
+              : <Button variant="primary" icon="send" square aria-label="Gửi" busy={sending} disabled={!text.trim() && !files.length} onClick={send} />}
+          </div>}
         </footer>}
       </div>}
 
@@ -456,6 +497,9 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
       <button type="button" role="menuitem" className={menuItem} onClick={() => writeTo(faceMenu.p)}><AppIcon name="send" size={16} />Nhắn tin</button>
     </Floating>}
     {rowMenu && rowOf && <Floating anchor={rowMenu.anchor} onClose={closeRowMenu} label={`Tùy chọn với ${rowOf.name}`} className="w-56">
+      <button type="button" role="menuitem" className={menuItem} onClick={rowAct(onTopRow)}><AppIcon name="pin" size={16} />{rowOf.top ? 'Bỏ ghim' : 'Ghim lên đầu'}</button>
+      <div role="group" aria-label="Nhãn" className="flex items-center gap-1 px-2.5 py-1">{LABELS.map(l => <button key={l.key} type="button" role="menuitemradio" aria-checked={rowOf.label === l.key} aria-label={`Nhãn ${l.name}`} title={l.name} onClick={rowAct(c => onLabel(c, l.key))}
+        className="grid size-8 cursor-pointer place-items-center rounded-full! border-2 bg-transparent transition-colors hover:bg-surface-2 focus-visible:shadow-ring focus-visible:outline-none" style={{ borderColor: rowOf.label === l.key ? l.tone : 'transparent' }}><span aria-hidden="true" className="size-3.5 rounded-full" style={{ background: l.tone }} /></button>)}</div>
       <button type="button" role="menuitem" className={menuItem} onClick={rowAct(mute)}><AppIcon name="bell" size={16} />{rowOf.muted ? 'Bật thông báo' : 'Tắt thông báo'}</button>
       <button type="button" role="menuitem" className={menuItem} onClick={rowAct(conceal)}><AppIcon name="archive" size={16} />{rowOf.hidden ? 'Bỏ ẩn' : 'Ẩn cuộc trò chuyện'}</button>
       <button type="button" role="menuitem" className={cx(menuItem, 'text-danger!')} onClick={rowAct(drop)}><AppIcon name="trash" size={16} />Xóa cuộc trò chuyện</button>
@@ -473,6 +517,18 @@ export function ChatWorkspace({ session, openWith, back, onOpenWall }: { session
     {stickers && <Floating anchor={stickers} onClose={closeStickers} label="Nhãn dán" className="w-[min(352px,calc(100vw-16px))] p-2">
       <StickerPicker onPick={sendSticker} className="max-h-[min(312px,50dvh)]" />
     </Floating>}
+    {adding && <Floating anchor={adding} onClose={closeAdding} label="Thêm" className="w-56">
+      <button type="button" role="menuitem" className={menuItem} onClick={() => { setAdding(null); setTool('poll') }}><AppIcon name="chart" size={16} />Bình chọn</button>
+      <button type="button" role="menuitem" className={menuItem} onClick={() => { setAdding(null); setTool('remind') }}><AppIcon name="clock" size={16} />Nhắc hẹn</button>
+      <button type="button" role="menuitem" className={menuItem} onClick={() => { setAdding(null); setTool('quick') }}><AppIcon name="bolt" size={16} />Tin nhắn nhanh</button>
+    </Floating>}
+    {tool === 'poll' && open && <PollMaker c={open} onClose={() => setTool(null)} onMade={() => { setTool(null); void loadThread(open.id); void loadList() }} />}
+    {tool === 'remind' && open && <Reminders c={open} onClose={() => setTool(null)} />}
+    {tool === 'quick' && <QuickManager items={quick ?? []} onChange={setQuick} onClose={() => setTool(null)} />}
+    {tool === 'saved' && <SavedList list={list ?? []} onJump={f => { pick(f.conversation); setFlash(f.id); setTool(null) }} onClose={() => setTool(null)} />}
+    {tasking && open && <TaskFromMessage c={open} m={tasking} onClose={() => setTasking(null)} onMade={title => {
+      const from = tasking; setTasking(null); toast('Đã tạo Task trong Quản lý Task')
+      if (!closed) void chatApi.send(open.id, { text: `📋 Đã tạo Task: ${title}`, reply_to: from.id, files: [], mentions: [] }).then(() => { void loadThread(open.id); void loadList() }).catch(() => undefined) }} />}
     {forwarding && open && <Forward message={forwarding} from={open.id} places={list ?? []} onClose={() => setForwarding(null)} onSent={() => { setForwarding(null); void loadThread(open.id); void loadList() }} />}
     {confirmDialog}
     {creating && <NewConversation onClose={() => setCreating(false)} onOpened={async c => { setCreating(false); await loadList(); pick(c.id) }} />}
