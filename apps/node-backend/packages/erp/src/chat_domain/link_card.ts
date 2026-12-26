@@ -39,12 +39,12 @@ async function get(url: URL): Promise<Page> {
   const host = url.hostname.replace(/^\[|\]$/g, '')
   const found = isIP(host) ? [{ address: host, family: isIP(host) }] : await lookup(host, { all: true }).catch(() => [])
   if (!found.length || !found.every(a => is_public(a.address))) return null
-  const to = found[0]
+  const to = [...found].sort((a, b) => a.family - b.family) // IPv4 first: a server without an IPv6 route fails at once on the other
   return new Promise<Page>(done => {
     const ask = (url.protocol === 'https:' ? httpsRequest : httpRequest)(url, {
       method: 'GET', timeout: TIMEOUT_MS, headers: { 'user-agent': 'Mozilla/5.0 (compatible; LinkPreview/1.0)', accept: 'text/html,application/xhtml+xml', 'accept-language': 'vi,en;q=0.8' },
       // The connection goes to the address checked above, whatever the name says a moment later.
-      lookup: (_name, options, cb) => { if ((options as { all?: boolean }).all) (cb as unknown as (e: null, a: { address: string; family: number }[]) => void)(null, [to]); else cb(null, to.address, to.family) },
+      lookup: (_name, options, cb) => { if ((options as { all?: boolean }).all) (cb as unknown as (e: null, a: { address: string; family: number }[]) => void)(null, to); else cb(null, to[0].address, to[0].family) },
     }, res => {
       const status = res.statusCode ?? 0, where = res.headers.location
       if ([301, 302, 303, 307, 308].includes(status) && where) { res.destroy(); try { done({ next: new URL(where, url).href }) } catch { done(null) } return }
@@ -79,7 +79,8 @@ export function card_of(html: string, url: string): Card | null {
   if (!title) return null
   const address = new URL(url)
   let image = ''
-  try { const picture = new URL(metas.get('og:image') || metas.get('twitter:image') || '', address); if (picture.protocol === 'https:' && picture.href.length <= 600) image = picture.href } catch { /* no picture */ }
+  const shown = metas.get('og:image') || metas.get('twitter:image')
+  if (shown) try { const picture = new URL(shown, address); if (picture.protocol === 'https:' && picture.href.length <= 600) image = picture.href } catch { /* no picture */ }
   return { url, title: cut(title, 200), site: cut(metas.get('og:site_name') || address.hostname.replace(/^www\./, ''), 120), image, description: cut(metas.get('og:description') || metas.get('description') || '', 300) }
 }
 

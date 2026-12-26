@@ -37,6 +37,7 @@ So với Messenger, Zalo, WhatsApp, Tin nhắn thiếu ba nhóm: biết người
 - Phải chạy `erp-chat-live.sql` (3 bảng mới: `chat_domain_presence`, `chat_domain_pin`, `chat_domain_link`) trước khi máy chủ mới lên. Chỉ tạo bảng, bản mã cũ không đụng tới nên chạy trước an toàn.
 - "Đang gõ" và kết nối giữ mở nằm trong bộ nhớ của một tiến trình máy chủ ERP. Nếu sau này chạy nhiều tiến trình thì phải chuyển sang kho dùng chung.
 - Người đang ở CRM không hỏi danh sách Tin nhắn nên hiện là không hoạt động.
+- Máy chủ ERP ở dev không ra được internet (mạng nội bộ), nên ở dev tin có link không có thẻ; web thật ra được.
 - Trang cần đăng nhập (kể cả trang của chính ERP) chỉ cho thẻ với tiêu đề chung của trang đăng nhập, hoặc không có thẻ.
 - Tìm kiếm quét nội dung tin của các cuộc trò chuyện người đó ở, chưa có chỉ mục riêng; đủ nhanh với lượng tin hiện tại, cần xem lại khi lớn.
 - Chưa làm: tin nhắn thoại, bình chọn, nhắc hẹn, lưu tin, nút tự tắt trạng thái hoạt động.
