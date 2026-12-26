@@ -1,6 +1,6 @@
 # Tự động đưa Staging lên dev.mrecom.vn
 
-Gộp vào `Staging` → dev cập nhật ngay, khoảng 2 phút. Phần **Kiểm tra** chạy song song; hỏng thì chưa gộp được vào `main`.
+Gộp vào `Staging` → dev cập nhật ngay, khoảng 2 phút. Phần **Kiểm tra** (đủ test) chạy song song, không chặn dev; đỏ thì người gây ra sửa ngay.
 Bản không khởi động được thì dev tự về bản cũ.
 Xem ở GitHub, tab **Actions**, mục **Lên dev**.
 
