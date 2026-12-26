@@ -7,7 +7,7 @@
 - Related open decision: `Không có`
 - Supersedes: `Không có`
 - Superseded by: `Không có`
-- Status rationale: Dựa trên [số đo VPS ngày 13/11](../archive/testing/cpqc-pacing-measure-20261113.md). Người dùng duyệt Option B, gồm kiểm quyền đầu/cuối lượt thay cho đầu/cuối nhóm của ADR-0077. Chưa code, chưa triển khai. Option C chờ số đo usage.
+- Status rationale: Dựa trên số đo VPS ngày 13/11. Người dùng duyệt Option B, gồm kiểm quyền đầu/cuối lượt thay cho đầu/cuối nhóm của ADR-0077. Chưa code, chưa triển khai. Option C chờ số đo usage.
 
 ## Context
 

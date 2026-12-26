@@ -90,7 +90,7 @@ Bật lại dùng enabled=true và version mới. Không xóa inbox/đơn đã c
 thuộc phạm vi pilot/registry kết nối đã cấp; thêm file này không tự mở quyền Team hoặc
 chuyển chủ page. Mở rộng page/nhân sự ngoài phạm vi nghiệm thu cần kiểm quyền và mapping.
 
-Kết quả thực tế: [QA VPS webhook](../../docs/testing/webcake-vps-qa-20261110.md).
+Kết quả thực tế: QA VPS webhook.
 
 ## Các bước trước khi mở VPS thử
 
@@ -151,7 +151,7 @@ Xác nhận trực tiếp “Mở cho Team EDU” thay giới hạn hai page th�
 
 Màn hình `/crm/webcake` đã triển khai: chọn nhân sự → Gắn page mới → chọn API có sẵn → lấy URL/header và mã Ads (nếu dùng API Team). Trong Webcake, chọn cấu hình có cùng URL/header cho page tương ứng. Tên cấu hình trên hai hệ thống có thể khác nhau. Không tự chuyển các page đang trỏ local. Kiểm tra kết nối chỉ đọc bằng chứng đã nhận, không gửi đơn hoặc gọi URL page.
 
-VPS đã bật lại kết nối EDU hợp lệ; dữ liệu tiền và binding cũ giữ nguyên. Mốc báo cáo nhân sự mới là 10/11/2026. Backup trước đổi và hash đối chiếu được ghi trong [biên bản nghiệm thu](../../docs/testing/webcake-management-qa-20261110.md). Không rollback bằng restore database cũ đè đơn phát sinh.
+VPS đã bật lại kết nối EDU hợp lệ; dữ liệu tiền và binding cũ giữ nguyên. Mốc báo cáo nhân sự mới là 10/11/2026. Backup trước đổi và hash đối chiếu được ghi trong biên bản nghiệm thu. Không rollback bằng restore database cũ đè đơn phát sinh.
 
 Vận hành dùng wrapper `./dc` hiện hành trong release để giữ đầy đủ overlay, gồm overlay Facebook VPS từ đợt chuyển riêng. Không thay wrapper bằng danh sách sáu file cũ, không chạy `up` toàn stack khi chỉ cập nhật Webcake, không bật lại Facebook local. Bản mở rộng Team này không chứng minh VPS 2 vCPU/4 GB đủ tải 100 người hoặc đã có backup ngoài VPS.
 

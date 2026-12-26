@@ -3,7 +3,7 @@
 - Status: `Accepted`
 - Date: `2026-11-17`
 - Deciders: Người dùng chốt ngày 17/11/2026: chỉ giữ bản mới nhất (như ghi đè), xoá bản cũ ngay khi bản mới đã lên báo cáo; chấp nhận mất khả năng tra số giữa ngày.
-- Related source of truth: [Facebook campaigns contract](../architecture/facebook-campaigns-contract.md), [CRM requirements](../product/crm-requirements.md), [Deployment](../operations/deployment.md)
+- Related source of truth: [Facebook campaigns contract](../architecture/facebook-campaigns-contract.md), [CRM requirements](../product/crm-requirements.md), [Deployment](../05-huong-dan-va-van-hanh.md)
 - Related open decision: `Không có`
 - Supersedes: một phần [ADR-0036](0036-campaign-cpqc-report.md), [ADR-0037](0037-insights-only-backend-collection.md), [ADR-0067](0067-employee-day-cpqc-refresh.md): câu "giữ snapshot cũ để truy vết" đối với các dòng chi phí không còn được công bố.
 - Superseded by: `Không có`

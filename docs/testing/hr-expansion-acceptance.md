@@ -39,12 +39,12 @@ Trạng thái: Implementation / Chờ nghiệm thu sản phẩm.
 - Lưu lịch/ghi chú trong Team, stale version trả 409; terminal không sửa, timezone đúng, không tự đổi stage. Notes không vào public/projection không quản lý/audit và được xóa khi ẩn danh.
 - Demo ba vai trò Leader/HR/Staff theo docs/04 và test strategy, không dùng test xanh để tự đánh dấu Accepted.
 
-Bằng chứng tự động ngày 03/10: 152 backend tests PostgreSQL đạt; 4 Interview tests chạy lại sau sửa phạm vi notification đạt. Các luồng E2E tuyển công khai/CV/pipeline, KPI chốt–xác nhận–mở lại và lưu lịch phỏng vấn/tìm kiếm đã đạt trên DB giả riêng; hai luồng nâng cấp HR chạy lại sau sửa UI mobile đạt. Build/OpenAPI/docs/diff và migration drift đã kiểm tra. Hướng dẫn thao tác/evidence đầy đủ ở [local pilot](../archive/operations/local-pilot.md#kịch-bản-demo-hr-ngày-0610). Trạng thái vẫn chờ nghiệm thu sản phẩm.
+Bằng chứng tự động ngày 03/10: 152 backend tests PostgreSQL đạt; 4 Interview tests chạy lại sau sửa phạm vi notification đạt. Các luồng E2E tuyển công khai/CV/pipeline, KPI chốt–xác nhận–mở lại và lưu lịch phỏng vấn/tìm kiếm đã đạt trên DB giả riêng; hai luồng nâng cấp HR chạy lại sau sửa UI mobile đạt. Build/OpenAPI/docs/diff và migration drift đã kiểm tra. Hướng dẫn thao tác/evidence đầy đủ ở local pilot. Trạng thái vẫn chờ nghiệm thu sản phẩm.
 
 
 ## Hồi quy QA ngày 07/10/2026
 
-[Báo cáo kiểm thử toàn diện MRERP](../archive/testing/mrerp-qa-20261007.md) ghi 207 backend và 33 E2E đạt trên môi trường Docker QA riêng, cùng kiểm tra cạnh tranh PostgreSQL, tải 5–10 phiên, worker/Redis và restore DB/media giả. Không seed/reset database local/demo; trạng thái nghiệm thu sản phẩm giữ riêng, không tự chuyển Accepted.
+Báo cáo kiểm thử toàn diện MRERP ghi 207 backend và 33 E2E đạt trên môi trường Docker QA riêng, cùng kiểm tra cạnh tranh PostgreSQL, tải 5–10 phiên, worker/Redis và restore DB/media giả. Không seed/reset database local/demo; trạng thái nghiệm thu sản phẩm giữ riêng, không tự chuyển Accepted.
 
 ## Gia hạn tin - 17/10/2026
 
@@ -70,15 +70,15 @@ Bằng chứng: `e2e/performance-compact.spec.ts` đạt 5/5 bằng API giả (k
 
 ## Bản thử JD tĩnh — 23/10/2026
 
-Theo [ADR-0052](../decisions/0052-local-static-jd-trial.md), một JD local giữ toàn bộ text/định dạng HR và ảnh local; không phụ thuộc tải Lark. Box Họ tên/CV/consent giữ API hiện hành, kiểm đóng tin, lỗi/giữ input và không gửi CV giả vào DB. Đạt desktop/mobile, 3 unit tests làm sạch HTML và 3 E2E bằng API giả. [Bằng chứng dung lượng và tốc độ](../archive/testing/static-jd-trial-qa-20261023.md); chờ người sở hữu sản phẩm xem bản thử, chưa chuyển hàng loạt.
+Theo [ADR-0052](../decisions/0052-local-static-jd-trial.md), một JD local giữ toàn bộ text/định dạng HR và ảnh local; không phụ thuộc tải Lark. Box Họ tên/CV/consent giữ API hiện hành, kiểm đóng tin, lỗi/giữ input và không gửi CV giả vào DB. Đạt desktop/mobile, 3 unit tests làm sạch HTML và 3 E2E bằng API giả. Bằng chứng dung lượng và tốc độ; chờ người sở hữu sản phẩm xem bản thử, chưa chuyển hàng loạt.
 
 ## JD tĩnh tại link ERP — 26/10/2026
 
-Đã áp dụng tin được chọn theo [ADR-0053](../decisions/0053-static-jd-on-erp-careers.md). Giữ text/layout HR và box Họ tên/CV/consent; kiểm trạng thái qua API ở server trước trang/asset, chặn nguồn không khớp, tin đóng và API lỗi. Sáu Node tests server, năm Playwright flows bằng dữ liệu giả, TypeScript/build và kiểm desktop/mobile/đi từ danh sách đạt. Không thay dữ liệu nghiệp vụ hoặc gửi CV giả vào DB đang dùng. [Bằng chứng QA và phép đo trên đúng URL 4173](../archive/testing/static-careers-qa-20261026.md); không tự coi là nghiệm thu sản phẩm hoặc chuyển mọi JD.
+Đã áp dụng tin được chọn theo [ADR-0053](../decisions/0053-static-jd-on-erp-careers.md). Giữ text/layout HR và box Họ tên/CV/consent; kiểm trạng thái qua API ở server trước trang/asset, chặn nguồn không khớp, tin đóng và API lỗi. Sáu Node tests server, năm Playwright flows bằng dữ liệu giả, TypeScript/build và kiểm desktop/mobile/đi từ danh sách đạt. Không thay dữ liệu nghiệp vụ hoặc gửi CV giả vào DB đang dùng. Bằng chứng QA và phép đo trên đúng URL 4173; không tự coi là nghiệm thu sản phẩm hoặc chuyển mọi JD.
 
 ## Thư viện JD tĩnh — 26/10/2026
 
-ADR-0054 mở rộng thành 26 template: text toàn văn/bảng/ảnh được đối chiếu nguồn và kiểm desktop/mobile, không tải Lark. Kiểm tin mới gửi duyệt → HR duyệt → slug bất kỳ tự dùng template tương ứng, thiếu catalog bị chặn ở submit/approve, tin lưu trữ không còn public. Preview kiểm allowed, thiếu capability, thiếu quyền Documents/ngoài scope, field redaction và account khóa/nghỉ việc. Chín Node tests, chín Playwright flows và 22 backend tests liên quan đạt với dữ liệu tách biệt; không tạo tin/CV giả trên DB đang dùng. [Bằng chứng catalog và rollout](../archive/testing/static-jd-catalog-qa-20261026.md).
+ADR-0054 mở rộng thành 26 template: text toàn văn/bảng/ảnh được đối chiếu nguồn và kiểm desktop/mobile, không tải Lark. Kiểm tin mới gửi duyệt → HR duyệt → slug bất kỳ tự dùng template tương ứng, thiếu catalog bị chặn ở submit/approve, tin lưu trữ không còn public. Preview kiểm allowed, thiếu capability, thiếu quyền Documents/ngoài scope, field redaction và account khóa/nghỉ việc. Chín Node tests, chín Playwright flows và 22 backend tests liên quan đạt với dữ liệu tách biệt; không tạo tin/CV giả trên DB đang dùng. Bằng chứng catalog và rollout.
 
 ## KPI mốc tháng — 23/10/2026
 

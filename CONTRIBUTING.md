@@ -17,6 +17,8 @@ Luồng bắt buộc: nhánh task → test ở máy → `Staging` → dev.mrecom
 - `feat/<mo-ta-ngan>` cho tính năng.
 - `fix/<mo-ta-ngan>` cho sửa lỗi.
 - `chore/<mo-ta-ngan>` cho công việc repository/vận hành.
+- `ci/<mo-ta-ngan>` cho kiểm tra tự động.
+- `release/YYYYMMDD-<ten>` chụp từ `Staging` để vào `main`.
 
 Dùng chữ thường, dấu gạch ngang và không đưa tên người hoặc secret vào tên branch.
 
@@ -25,10 +27,10 @@ Dùng chữ thường, dấu gạch ngang và không đưa tên người hoặc 
 Commit message dùng dạng:
 
 ```text
-<type>: <mô tả ngắn ở thể mệnh lệnh>
+<type>(<phần>): <mô tả ngắn ở thể mệnh lệnh>
 ```
 
-Các `type` chính: `docs`, `adr`, `feat`, `fix`, `refactor`, `test`, `ci`, `chore`.
+Ví dụ `feat(erp): …`, `fix(crm): …`. Các `type` chính: `docs`, `adr`, `feat`, `fix`, `refactor`, `test`, `ci`, `chore`.
 
 Mỗi commit nên có một mục đích rõ, không trộn thay đổi không liên quan và không chứa secret/dữ liệu production.
 

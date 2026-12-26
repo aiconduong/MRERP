@@ -1,6 +1,6 @@
 # Chuẩn bị và chuyển ERP–CRM lên VPS
 
-Trạng thái nghiệm thu tại [readiness](../../docs/archive/operations/vps-production-readiness.md). Không dùng tài liệu này để tuyên bố đã deploy. Cần Linux x86-64, Docker Compose v2 hỗ trợ !reset, domain/DNS, SSH key và kho restic ngoài VPS. Mục tiêu 8 vCPU/16 GB/160 GB NVMe.
+Trạng thái nghiệm thu tại readiness. Không dùng tài liệu này để tuyên bố đã deploy. Cần Linux x86-64, Docker Compose v2 hỗ trợ !reset, domain/DNS, SSH key và kho restic ngoài VPS. Mục tiêu 8 vCPU/16 GB/160 GB NVMe.
 
 ## Chuẩn bị release
 

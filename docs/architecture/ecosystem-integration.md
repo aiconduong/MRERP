@@ -212,5 +212,5 @@ Contract endpoint/event cụ thể là **Đề xuất mục tiêu cần ADR/vers
 
 - [Data ownership](data-ownership.md)
 - [Identity và phân quyền](identity-and-authorization.md)
-- [Deployment](../operations/deployment.md)
+- [Deployment](../05-huong-dan-va-van-hanh.md)
 - [Open decisions](../decisions/open-decisions.md)

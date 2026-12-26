@@ -6,7 +6,7 @@ File này chỉ giữ quy tắc chung. **Không thêm dòng cho từng quyết �
 
 Repository của hệ sinh thái MRERP: MRERP Core và MRECRM cùng một monorepo nhưng là hai phần triển khai riêng, ranh giới riêng. ASSETCONTROL và repository MREKANBAN nằm ngoài repository này.
 
-Trạng thái nghiệm thu từng phần nằm ở [docs/06](docs/06-ke-hoach-trien-khai.md) và [roadmap](docs/product/roadmap.md): có mã không có nghĩa là đã nghiệm thu. Mục tiêu tích hợp đã chốt: liên kết tài nguyên ASSETCONTROL với MKTLogin qua API (ADR-0014); không đưa MKT City vào và không xây lại MKTLogin. Không mở rộng sang phạm vi mới khi người dùng chưa yêu cầu.
+Trạng thái nghiệm thu từng phần nằm ở [docs/06](docs/06-ke-hoach-trien-khai.md): có mã không có nghĩa là đã nghiệm thu. Mục tiêu tích hợp đã chốt: liên kết tài nguyên ASSETCONTROL với MKTLogin qua API (ADR-0014); không đưa MKT City vào và không xây lại MKTLogin. Không mở rộng sang phạm vi mới khi người dùng chưa yêu cầu.
 
 ## 2. Đọc gì trước khi làm
 
@@ -15,7 +15,6 @@ Chỉ file này (và `CLAUDE.md`) là bắt buộc. Ngoài ra **chỉ đọc tà
 1. Mở [docs/README.md](docs/README.md), tìm dòng của phần đang sửa, đọc đúng các file ở dòng đó.
 2. Cần quyết định đã duyệt: tìm theo tên phần trong `docs/decisions/` (`git grep -il "tin nhắn" docs/decisions`), đọc file liên quan, không đọc cả thư mục.
 3. File lớn thì tìm theo mục, không đọc cả file.
-4. Không đọc `docs/archive/`, trừ khi cần tra lịch sử.
 
 Quy ước branch, commit, pull request và kiểm tra local nằm tại [CONTRIBUTING.md](CONTRIBUTING.md). Prototype chỉ là tham khảo giao diện, không dùng để suy ra backend, database, Identity, quyền, bảo mật hay kiến trúc.
 

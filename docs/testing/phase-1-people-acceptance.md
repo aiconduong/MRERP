@@ -166,7 +166,7 @@ Trạng thái: `Ready` — Leader và CEO có capability, cơ cấu phẳng theo
 
 ## 8. Tài liệu liên quan
 
-- [People stories](../product/stories/phase-1-people-foundation.md)
+- People stories
 - [People authorization matrix](../architecture/people-authorization-matrix.md)
 - [People data contract](../architecture/people-data-contract.md)
-- [People readiness register](phase-1-people-readiness.md)
+- People readiness register

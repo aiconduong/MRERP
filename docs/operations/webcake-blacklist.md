@@ -1,5 +1,7 @@
 # Vận hành blacklist Webcake local
 
+> Lệnh `manage.py` trong file này thuộc bản Django cũ, không còn chạy. Mã hiện hành ở `apps/node-backend`.
+
 Theo [ADR-0066](../decisions/0066-webcake-file-blacklist.md). Trong Quản lý đơn hàng, CEO/Kế toán mở **Blacklist** để tìm, thêm/nhập số hoặc bỏ chặn. File TXT mỗi dòng một số; luôn xem trước, sửa dòng lỗi, nhập lý do rồi lưu. Conflict 409: tải lại phiên bản mới, không tự ghi đè. Không dùng Excel mở rồi lưu lại số điện thoại dạng số vì có thể mất số 0 đầu.
 
 File chuẩn `config-private/webcake/phone-blacklist.json`; các bản trước `phone-blacklist.vN.json`. Cấu trúc mẫu chỉ dùng dữ liệu giả:

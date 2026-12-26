@@ -35,4 +35,4 @@ Rollout thư viện: tag trước là `mrerp-backend:before-jd-catalog-20261026`
 
 Quay về v1 cần phục hồi registry/root từ backup cùng cả hai image trước, rồi recreate backend/frontend bằng `--no-deps --no-build`. Frontend v1 không đọc registry v2, vì vậy phục hồi data và image cùng nhau. Giữ DB/media/worker/beat hiện hành. Bản một JD trước đó có tag `before-static-careers-20261026`/`static-careers-20261026` riêng, không nhầm với rollout thư viện.
 
-[Bằng chứng một JD và phép đo trước/sau](../archive/testing/static-careers-qa-20261026.md). [Kiểm chứng thư viện](../archive/testing/static-jd-catalog-qa-20261026.md).
+Bằng chứng một JD và phép đo trước/sau. Kiểm chứng thư viện.

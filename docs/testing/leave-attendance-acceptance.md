@@ -1,5 +1,7 @@
 # Acceptance — Leave ticket và bảng công
 
+> Lệnh `manage.py` trong file này thuộc bản Django cũ, không còn chạy. Mã hiện hành ở `apps/node-backend`.
+
 ## Người duyệt — 23/10/2026
 
 [ADR-0046](../decisions/0046-link-only-documents-and-leave-approver.md): tự chọn Leader theo Team của Staff, CEO cho Leader; lưu người được chọn, chỉ gửi notification đến người đó. Chọn ngoài scope/self/không còn quyền bị chặn. Thiếu người hợp lệ hoặc lỗi tải options không cho gửi; có retry. CEO chỉ thấy/duyệt đơn Leader được giao, HR không duyệt thay. Đơn cũ null-assignee theo scope hiện tại; giữ trạng thái/lịch sử. Account/employment, field redaction và xử lý đồng thời kiểm ở server.
@@ -107,7 +109,7 @@ Trạng thái: Implementation / Chờ nghiệm thu sản phẩm.
 - Công thực tế Excel không bị trừ phép hoặc đổi khi thay lịch; công dự kiến là số lẻ và có nhãn lịch thứ Hai–thứ Bảy.
 - Migration bảo toàn đơn cũ am→pm; backup trước migrate, rollback không reverse dữ liệu mới.
 
-Bằng chứng tự động ngày 03/10: backend suite PostgreSQL và tests nửa ngày/phạm vi/lịch nghỉ đạt; E2E nhập Excel, nghỉ cả ngày và nghỉ nửa ngày thứ Bảy đạt trên DB giả riêng. Luồng nửa ngày chạy lại sau sửa control mobile đạt; Docker đã backup và migrate, không còn migration chờ. Công Excel không bị tính lại. Xem [runbook demo](../archive/operations/local-pilot.md#kịch-bản-demo-hr-ngày-0610); vẫn chờ HR/Leader nghiệm thu.
+Bằng chứng tự động ngày 03/10: backend suite PostgreSQL và tests nửa ngày/phạm vi/lịch nghỉ đạt; E2E nhập Excel, nghỉ cả ngày và nghỉ nửa ngày thứ Bảy đạt trên DB giả riêng. Luồng nửa ngày chạy lại sau sửa control mobile đạt; Docker đã backup và migrate, không còn migration chờ. Công Excel không bị tính lại. Xem runbook demo; vẫn chờ HR/Leader nghiệm thu.
 
 ## Bảng công Team theo ADR-0023
 
@@ -170,7 +172,7 @@ Bằng chứng cập nhật: frontend build 60 modules đạt; E2E thống nhấ
 
 ## Hồi quy QA ngày 07/10/2026
 
-[Báo cáo kiểm thử toàn diện MRERP](../archive/testing/mrerp-qa-20261007.md) ghi 207 backend và 33 E2E đạt trên môi trường Docker QA riêng, cùng kiểm tra cạnh tranh PostgreSQL, tải 5–10 phiên, worker/Redis và restore DB/media giả. Không seed/reset database local/demo; trạng thái nghiệm thu sản phẩm giữ riêng, không tự chuyển Accepted.
+Báo cáo kiểm thử toàn diện MRERP ghi 207 backend và 33 E2E đạt trên môi trường Docker QA riêng, cùng kiểm tra cạnh tranh PostgreSQL, tải 5–10 phiên, worker/Redis và restore DB/media giả. Không seed/reset database local/demo; trạng thái nghiệm thu sản phẩm giữ riêng, không tự chuyển Accepted.
 
 
 ## Nghiệm thu nhập tháng — ADR-0039
