@@ -34,6 +34,7 @@ export function lookStyle(l: Look): CSSProperties {
 
 export function Face({ c, size = 40 }: { c: Conversation; size?: number }) {
   if (c.kind === 'direct') return <Avatar name={initials(c.name)} seed={c.peer?.code ?? c.name} size={size} />
+  if (c.kind === 'cloud' && !c.logo) return <span className="grid shrink-0 place-items-center rounded-full bg-[#0BA5EC] text-white" style={{ width: size, height: size }}><AppIcon name="cloud" size={Math.round(size * 0.52)} /></span>
   if (c.logo) return <img src={c.logo} alt="" className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />
   return <span className={cx('grid shrink-0 place-items-center rounded-full text-white', !c.color && (c.kind === 'group' ? 'bg-[#7A5AF8]' : 'bg-primary'))} style={{ width: size, height: size, ...(c.color ? { background: COLORS.find(x => x[0] === c.color)?.[2] } : {}) }}><AppIcon name={c.kind === 'company' ? 'building' : 'people'} size={size * 0.45} /></span>
 }
