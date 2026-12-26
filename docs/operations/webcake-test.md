@@ -155,7 +155,7 @@ Endpoint nhận hiện có dùng credential tích hợp riêng và binding serve
 
 API nội bộ GET /api/v1/crm/reports/webcake-version/ trả fingerprint theo Team, nhân sự và kỳ đang xem, không trả khách hàng. Bảng đang mở kiểm tra mỗi 2 giây, dừng khi ẩn; chỉ tải báo cáo khi version đổi. Poll Facebook hiện có vẫn 30 giây. Mốc 2 giây là chu kỳ kiểm tra, chưa phải cam kết độ trễ đầu cuối.
 
-**Trạng thái triển khai:** migration 0027, receiver capture, worker và frontend đã có trên local. Công bố webhook `publish_enabled=false` cho đến khi thu và xác minh payload thật, nhất là ngày, total_price và shipping_fee. Pull hiện hành chưa tắt vì chưa nghiệm thu webhook. Không được coi Webcake báo đồng bộ thành công là bằng chứng CRM nhận đơn. Xem QA bổ sung ở docs/archive/testing/webcake-webhook-qa-20261104.md.
+**Trạng thái triển khai:** migration 0027, receiver capture, worker và frontend đã có trên local. Công bố webhook `publish_enabled=false` cho đến khi thu và xác minh payload thật, nhất là ngày, total_price và shipping_fee. Pull hiện hành chưa tắt vì chưa nghiệm thu webhook. Không được coi Webcake báo đồng bộ thành công là bằng chứng CRM nhận đơn.
 
 ## Trạng thái sau webhook thật #006 — 04/11/2026
 
