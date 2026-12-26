@@ -48,9 +48,9 @@ Dashboard không gọi trực tiếp source product trong request tải trang. K
 - Không gửi Vault content/secret sang MRERP.
 - Migration login phải dual-run, có UUID mapping, rollback và emergency access.
 
-**Đề xuất mục tiêu.** SSO qua OIDC flow riêng cho ASSETCONTROL.
+**Đã chốt.** Đăng nhập bằng ERP qua mã dùng một lần và yêu cầu ký Ed25519 giữa hai máy chủ, dùng chung cho MREKANBAN ([ADR 20261226](../decisions/20261226-trello-tai-san-chung-dang-nhap.md)). Mặc định tắt.
 
-**Chưa quyết định.** Break-glass, thời gian giữ login cũ và quan hệ deployment/tenant ZUZU–MRE.
+**Chưa quyết định.** Quan hệ deployment/tenant ZUZU–MRE.
 
 ## 5. MKTLogin integration
 

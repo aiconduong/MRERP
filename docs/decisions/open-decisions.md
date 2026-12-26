@@ -25,7 +25,6 @@ Mọi mục trong phần **Đang mở** có trạng thái **Chưa quyết địn
 | OD-15 | Reverse proxy, error tracking và monitoring product cụ thể | Deployment |
 | OD-16 | Danh sách Team, cấp bậc và capability chính thức; MRE hiện không dùng Phòng ban | Company configuration, authorization |
 | OD-17 | Quan hệ codebase ASSETCONTROL Nhà ZUZU với ASSETCONTROL MRE | Product boundary, migration, security |
-| OD-18 | Có mở quyền ASSETCONTROL cho đối tượng ngoài CEO và Leader hay không, và theo policy nào | Product boundary, authorization |
 | OD-19 | Ranh giới thao tác giữa Admin Panel MRERP và IdP: provisioning, deprovisioning, approval và audit | Identity, Admin Panel, operations |
 | OD-21 | Secret manager, config delivery, certificate automation và rotation cho production | Security, deployment, operations |
 | OD-27 | Contract ASSETCONTROL–MKTLogin: resource mapping, API authentication, permission, sync/reconciliation, failure handling và rollback | Product boundary, data ownership, integration, security, operations, testing |
@@ -53,7 +52,7 @@ OD-01, OD-02 và OD-03 cần được giải quyết trước khi migration logi
 
 ### Permission và dữ liệu nhạy cảm
 
-OD-04 đến OD-07, OD-16, OD-18 và OD-19 cần được chốt đủ cho vertical slice bị ảnh hưởng trước khi hiện thực endpoint nghiệp vụ. Không hard-code giả định vào lõi platform.
+OD-04 đến OD-07, OD-16 và OD-19 cần được chốt đủ cho vertical slice bị ảnh hưởng trước khi hiện thực endpoint nghiệp vụ. Không hard-code giả định vào lõi platform.
 
 **Đã chốt cục bộ cho Task Phase 1 qua [ADR-0002](0002-task-authorization-baseline.md):** Captain có permission nền như Staff; Leader có scope các team mình quản lý; Manager tương lai có scope phòng ban nhưng ban đầu không có user Manager; CEO có scope toàn công ty nhưng từng hành động vẫn cần capability. Các quyết định này không tự áp dụng sang CRM, HR, Rewards, Admin Panel hoặc product khác.
 
@@ -77,7 +76,7 @@ OD-22 đến OD-26 đã được giải quyết cho phạm vi People/HR Foundati
 
 ### Migration product hiện hữu
 
-OD-08 và OD-17 yêu cầu audit code, workflow, dữ liệu và deployment thực tế. Không import hoặc di chuyển dữ liệu chỉ vì codebase có sẵn. OD-18 chỉ được giải quyết bằng policy được người dùng duyệt; hiện không được mở cho đối tượng khác.
+OD-08 và OD-17 yêu cầu audit code, workflow, dữ liệu và deployment thực tế. Không import hoặc di chuyển dữ liệu chỉ vì codebase có sẵn. OD-18 đã đóng bằng [ADR 20261226](20261226-trello-tai-san-chung-dang-nhap.md).
 
 **Đã chốt qua [ADR-0014](0014-mktlogin-assetcontrol-integration-goal.md):** công ty dùng MKTLogin, MKT City không thuộc phạm vi hiện tại, không clone đầy đủ MKTLogin và đích cuối là resource ASSETCONTROL liên kết với resource thật trong MKTLogin qua API. OD-27 vẫn mở cho contract/security/permission/failure semantics trước implementation production.
 
@@ -128,7 +127,7 @@ Các ràng buộc sau là **Đã chốt**, không được biến thành open de
 - MRERP là nguồn Employee/Team và Task dài hạn.
 - CRM sở hữu Customer/Order/Product/Channel/FFM.
 - ASSETCONTROL sở hữu Resource/Grant/Vault.
-- Hiện chỉ CEO và Leader được cấp quyền truy cập ASSETCONTROL.
+- Chỉ CEO, Leader và Admin hệ thống được cấp quyền truy cập ASSETCONTROL ([ADR 20261226](20261226-trello-tai-san-chung-dang-nhap.md)).
 - Product không đọc database chéo.
 - Frontend không phải hàng rào authorization.
 - Dashboard không gọi CRM trực tiếp trong request tải trang.
@@ -220,3 +219,7 @@ Quyết định file cấu hình/quyền/nghi trùng đã được chốt tại 
 ## Chốt ERP–CRM production — 09/11/2026
 
 [ADR-0069](0069-native-identity-vps-crm-access.md) giải quyết OD-01/02/19 cho ERP–CRM bằng native Django Identity, fail-closed và account lifecycle ERP; OD-11 chốt chữ ký Ed25519 theo mục đích, TTL30 giây và nonce; OD-15 chốt Caddy. OD-09 giữ hai database sở hữu riêng hiện có. OD-21 chốt secret ngoài image/Git và rotation key ID trong gói này; nhà cung cấp kho backup/domain/VPS vẫn chưa có. Các phần ASSETCONTROL/break-glass không thay đổi. Trạng thái triển khai không đồng nghĩa đã nghiệm thu.
+
+## Đăng nhập chung Trello và Tài sản — 26/12/2026
+
+[ADR 20261226](20261226-trello-tai-san-chung-dang-nhap.md) đóng OD-18 và giải quyết OD-01, OD-02, OD-03, OD-11 trong phạm vi ASSETCONTROL và MREKANBAN. Các mục này vẫn mở cho product khác. Bật trên production cần đồng ý riêng.

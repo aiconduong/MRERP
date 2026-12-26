@@ -2,20 +2,20 @@
 
 Đưa Trello về `trello.mrecom.vn` và Tài sản về `taisan.mrecom.vn`, dùng chung thanh sản phẩm và đăng nhập bằng tài khoản ERP. Code và dữ liệu của hai phần vẫn ở kho riêng.
 
-- Status: `Proposed`
+- Status: `Accepted`
 - Date: `2026-12-26`
-- Deciders: `Chủ sản phẩm (chờ duyệt)`
+- Deciders: `Chủ sản phẩm`
 - Related source of truth: [identity-and-authorization.md](../architecture/identity-and-authorization.md), [people-authorization-matrix.md](../architecture/people-authorization-matrix.md), [ecosystem-integration.md](../architecture/ecosystem-integration.md)
 - Related open decision: `OD-01, OD-02, OD-03 và OD-11 (phần ASSETCONTROL/MREKANBAN); OD-18`
-- Supersedes: `Khi được duyệt: phần "Trello và Tài sản mở tab mới" ở mục 2 của ADR thanh ngang sản phẩm 26/12/2026`
+- Supersedes: `Phần "Trello và Tài sản mở tab mới" ở mục 2 của ADR thanh ngang sản phẩm 26/12/2026`
 - Superseded by: `Không có`
-- Status rationale: `Chủ sản phẩm đã chốt quyền của Admin hệ thống trong Tài sản (người đề xuất chuyển lời ngày 26/12/2026); bốn mục còn mở và luồng đăng nhập chưa có xác nhận`
+- Status rationale: `Chủ sản phẩm duyệt toàn bộ ngày 26/12/2026, người đề xuất chuyển lời: "sếp duyệt hết rồi". Bật trên production vẫn cần đồng ý riêng từng lần`
 
 ## Context
 
 **Đã chốt:**
 
-- Baseline hiện hành: chỉ CEO và Leader vào Tài sản (ASSETCONTROL). ADR này đề xuất thêm Admin hệ thống.
+- Trước ADR này chỉ CEO và Leader vào Tài sản (ASSETCONTROL). ADR này thêm Admin hệ thống.
 - ERP mặc định cấp quyền vào Trello (MREKANBAN) cho CEO, Leader và chức danh Test; có thể cấp thêm cho từng người theo [ADR-0178](0178-personal-permission-grants-and-tech-title.md).
 - Product đích tự kiểm quyền nghiệp vụ ở server. Không product nào đọc database của product khác.
 - Không truyền access token qua URL, không tự thiết kế backdoor.
@@ -25,8 +25,6 @@
 - ERP và CRM đã dùng chung phiên ([ADR-0069](0069-native-identity-vps-crm-access.md)). Trello và Tài sản là một ứng dụng Django, có tài khoản riêng, tên miền khác và phải đăng nhập lại.
 - Quyền ở ERP mới quyết định việc hiện liên kết. Người có tài khoản riêng vẫn mở thẳng được Trello hoặc Tài sản.
 - [Thanh ngang sản phẩm](20261226-thanh-ngang-san-pham-nexora.md) đã có ở ERP và CRM, chưa có ở Trello và Tài sản.
-
-**Chưa quyết định:** xem mục "Remaining open questions".
 
 ## Decision drivers
 
@@ -40,14 +38,14 @@
 
 | Phương án | Ưu điểm | Nhược điểm |
 |---|---|---|
-| **A. Địa chỉ con, giữ hai kho mã (đề xuất)** | Tách origin với ERP; đổi ít code; quay lại dễ | Phải làm thanh sản phẩm và giao diện ở cả hai kho |
+| **A. Địa chỉ con, giữ hai kho mã (đã chọn)** | Tách origin với ERP; đổi ít code; quay lại dễ | Phải làm thanh sản phẩm và giao diện ở cả hai kho |
 | B. `mrecom.vn/trello` và `mrecom.vn/tai-san` | Đúng một địa chỉ | Kho bí mật chung origin với ERP; dễ trùng tên cookie và đường dẫn |
 | C. Nhúng trang cũ bằng iframe | Nhanh | Phải bỏ chặn nhúng, tăng rủi ro clickjacking |
 | D. Viết lại trong MRERP | Một kho mã | Khối lượng lớn, dễ mất tính năng, trái ranh giới product |
 
 ## Decision
 
-Đề xuất phương án A, có hiệu lực khi ADR này được chấp nhận.
+Chọn phương án A.
 
 ### 1. Địa chỉ và điều hướng
 
@@ -62,7 +60,7 @@
 | Tài sản | Còn làm việc, tài khoản mở, có `people_domain.access_assetcontrol` **và** là CEO, Leader hoặc Admin hệ thống | Quyền theo Team, tài nguyên và Kho bí mật như hiện nay |
 | Trello | Còn làm việc, tài khoản mở, có `people_domain.access_kanban` | Thành viên không gian và bảng như hiện nay |
 
-- Admin hệ thống là tài khoản quản trị ERP (`is_superuser`); chức danh Tech hoặc vai trò thêm không tính là Admin. **Đã chốt ngày 26/12/2026:** nhóm này vào Tài sản và có toàn quyền ở đó, kể cả xem và sửa Kho bí mật. OD-18 đóng khi ADR được chấp nhận.
+- Admin hệ thống là tài khoản quản trị ERP (`is_superuser`); chức danh Tech hoặc vai trò thêm không tính là Admin. **Đã chốt ngày 26/12/2026:** nhóm này vào Tài sản và có toàn quyền ở đó, kể cả xem và sửa Kho bí mật. OD-18 đóng.
 - Cấp riêng `access_assetcontrol` cho người ngoài ba nhóm trên bị từ chối ở server.
 - Toàn quyền của Admin hệ thống được cấp bằng cách ghép với một tài khoản quản trị (`is_superuser`) riêng của người đó ở Tài sản, trong danh sách ghép có người duyệt. ERP không tự nâng quyền tài khoản ở Tài sản; tài khoản dùng chung không được ghép. Mỗi lần mở Kho bí mật vẫn ghi nhật ký như hiện nay.
 - Có quyền vào Trello nhưng chưa thuộc bảng nào thì hiện hướng dẫn liên hệ người quản lý bảng, không tự thêm vào bảng.
@@ -84,14 +82,16 @@
 - Tài khoản chưa ghép không vào được bằng ERP. Tài khoản dùng chung không được ghép.
 - Sau khi tắt đăng nhập cũ, thông tin đăng nhập cũ được xóa theo runbook có duyệt.
 
+### 5. Khi ERP lỗi và thời gian chuyển
+
+- ERP không trả lời thì phiên Tài sản đóng khi quá 5 phút không kiểm được; phiên Trello dùng tiếp tối đa 30 phút (OD-02).
+- Đường vào khẩn cấp của Tài sản là một tài khoản do CEO giữ, có nhật ký và được thử định kỳ (OD-03).
+- Đăng nhập cũ được giữ 2 tuần sau khi mọi người đã vào được bằng ERP, rồi mới tắt.
+- Người đang dùng Trello mà chưa có tài khoản ERP được cấp tài khoản trước khi tắt đăng nhập cũ.
+
 ## Remaining open questions
 
-| Câu hỏi | Đề xuất |
-|---|---|
-| ERP không trả lời thì phiên đang mở xử lý thế nào (OD-02)? | Tài sản đóng khi quá 5 phút không kiểm được; Trello cho dùng tiếp tối đa 30 phút |
-| Ai giữ đường vào khẩn cấp của Tài sản (OD-03)? | Một tài khoản do CEO giữ, có nhật ký, thử định kỳ |
-| Giữ đăng nhập cũ bao lâu? | 2 tuần sau khi mọi người đã vào được bằng ERP |
-| Người đang dùng Trello nhưng chưa có tài khoản ERP? | Cấp tài khoản ERP trước khi tắt đăng nhập cũ |
+Không có.
 
 ## Consequences
 
@@ -147,10 +147,10 @@ Mỗi lần lên production cần chủ sản phẩm đồng ý riêng. Quay lui
 
 ## Documentation updates
 
-Khi được chấp nhận: cập nhật mục 2, 7 và 8 của tài liệu Identity, ma trận quyền People, tài liệu tích hợp, các OD liên quan; thêm runbook ghép tài khoản, quay lui và đường khẩn cấp. Kho ASSETCONTROL cập nhật tài liệu của mình trong thay đổi riêng.
+Đã cập nhật tài liệu Identity, ma trận quyền People, tài liệu tích hợp và open decisions. Runbook ghép tài khoản, quay lui và đường khẩn cấp phải có trước khi bật trên production. Kho ASSETCONTROL cập nhật tài liệu của mình trong thay đổi riêng.
 
 ## Approval record
 
-- Người chấp nhận: `Chưa có`
-- Ngày chấp nhận: `Chưa có`
-- Bằng chứng/xác nhận: `Chờ chủ sản phẩm duyệt`
+- Người chấp nhận: `Chủ sản phẩm`
+- Ngày chấp nhận: `2026-12-26`
+- Bằng chứng/xác nhận: `Người đề xuất chuyển lời trong phiên làm việc ngày 26/12/2026: "sếp duyệt hết rồi, chuyển đề xuất sang đã duyệt đi"`
