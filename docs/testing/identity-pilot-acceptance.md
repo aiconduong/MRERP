@@ -1,6 +1,6 @@
 # Acceptance Identity pilot
 
-Trạng thái: **Đã kiểm chứng local / Chờ nghiệm thu người dùng**, theo [ADR-0030](../decisions/0030-keycloak-local-pilot.md) và [tiêu chí chung](../04-tieu-chi-nghiem-thu.md). Bằng chứng và giới hạn trong [báo cáo 08/10/2026](identity-pilot-qa-20261008.md).
+Trạng thái: **Đã kiểm chứng local / Chờ nghiệm thu người dùng**, theo [ADR-0030](../decisions/0030-keycloak-local-pilot.md) và [tiêu chí chung](../04-tieu-chi-nghiem-thu.md). Bằng chứng và giới hạn trong [báo cáo 08/10/2026](../archive/testing/identity-pilot-qa-20261008.md).
 
 - Cấp → mật khẩu tạm → đổi lần đầu → đúng Employee/capability; không tự ghép email.
 - Reset/khóa/nghỉ việc vô hiệu phiên; mở lại không hồi sinh phiên cũ. Allowed/missing capability/outside Team/account invalid/field redaction.

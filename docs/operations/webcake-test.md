@@ -153,7 +153,7 @@ Endpoint nhận hiện có dùng credential tích hợp riêng và binding serve
 
 API nội bộ GET /api/v1/crm/reports/webcake-version/ trả fingerprint theo Team, nhân sự và kỳ đang xem, không trả khách hàng. Bảng đang mở kiểm tra mỗi 2 giây, dừng khi ẩn; chỉ tải báo cáo khi version đổi. Poll Facebook hiện có vẫn 30 giây. Mốc 2 giây là chu kỳ kiểm tra, chưa phải cam kết độ trễ đầu cuối.
 
-**Trạng thái triển khai:** migration 0027, receiver capture, worker và frontend đã có trên local. Công bố webhook `publish_enabled=false` cho đến khi thu và xác minh payload thật, nhất là ngày, total_price và shipping_fee. Pull hiện hành chưa tắt vì chưa nghiệm thu webhook. Không được coi Webcake báo đồng bộ thành công là bằng chứng CRM nhận đơn. Xem QA bổ sung ở docs/testing/webcake-webhook-qa-20261104.md.
+**Trạng thái triển khai:** migration 0027, receiver capture, worker và frontend đã có trên local. Công bố webhook `publish_enabled=false` cho đến khi thu và xác minh payload thật, nhất là ngày, total_price và shipping_fee. Pull hiện hành chưa tắt vì chưa nghiệm thu webhook. Không được coi Webcake báo đồng bộ thành công là bằng chứng CRM nhận đơn. Xem QA bổ sung ở docs/archive/testing/webcake-webhook-qa-20261104.md.
 
 ## Trạng thái sau webhook thật #006 — 04/11/2026
 
@@ -171,7 +171,7 @@ Rollback: tắt dynamic_webhook_connections và quay image/config trước; khô
 
 ### Kết quả page động thực tế
 
-Xem [QA page động 05/11](../testing/webcake-dynamic-pages-qa-20261105.md). Registry đã bật; #013 nhận POST thật, đúng 350.000 VND và tự cập nhật Thống kê. Form mẫu có lựa chọn mặc định ẩn với field ID product/currency; giữ giá trị khi ẩn, mapping chung product → product và currency → currency. Khi nhân bản mẫu, cập nhật sản phẩm đúng trang; không cần đăng ký page CRM. Mẫu tùy ý thiếu hai trường chưa được coi là hỗ trợ tự động. Không lấy VND/sản phẩm của page cũ áp mặc định. Refresh bootstrap ưu tiên cấu hình registry đã xác minh cùng chủ, tránh kế thừa timezone cũ. Tunnel local đổi sang HTTP/2 để khắc phục QUIC rớt; URL quick tunnel vẫn thay khi tạo lại. Cấu hình chung Webcake đã cập nhật URL mới, không đổi khóa; pull giữ tắt. Replay kỹ thuật không thay bằng chứng nhà cung cấp giao lại.
+Xem [QA page động 05/11](../archive/testing/webcake-dynamic-pages-qa-20261105.md). Registry đã bật; #013 nhận POST thật, đúng 350.000 VND và tự cập nhật Thống kê. Form mẫu có lựa chọn mặc định ẩn với field ID product/currency; giữ giá trị khi ẩn, mapping chung product → product và currency → currency. Khi nhân bản mẫu, cập nhật sản phẩm đúng trang; không cần đăng ký page CRM. Mẫu tùy ý thiếu hai trường chưa được coi là hỗ trợ tự động. Không lấy VND/sản phẩm của page cũ áp mặc định. Refresh bootstrap ưu tiên cấu hình registry đã xác minh cùng chủ, tránh kế thừa timezone cũ. Tunnel local đổi sang HTTP/2 để khắc phục QUIC rớt; URL quick tunnel vẫn thay khi tạo lại. Cấu hình chung Webcake đã cập nhật URL mới, không đổi khóa; pull giữ tắt. Replay kỹ thuật không thay bằng chứng nhà cung cấp giao lại.
 
 ### Cập nhật thay thế: fields dùng chung
 
@@ -179,7 +179,7 @@ Theo ADR-0068 bổ sung, không thêm product/currency vào từng page. Một l
 
 Chạy migration 0033 sau backup; deploy cùng backend/worker. Bật form_mapping trong policy kết nối có audit, chỉ thêm alias sản phẩm đã xác minh. API nội bộ connections/{uuid}/mapping/ cho CEO/Kế toán, version + reason bắt buộc; không đưa vào gateway. Chỉnh alias không tự đổi đơn cũ: chọn Kiểm tra lại cho pending. Cần kiểm tra hiển thị combo, giá nguồn, tiền hàng/ship và cảnh báo; xác nhận giá không vượt blacklist hoặc thiếu sản phẩm.
 
-Không sửa receipt accepted, không điền fields cho #015 từ UI. Nút gửi lại của nguồn chỉ nghiệm thu khi có POST/receive_count mới. Rollback image/config trước, giữ migration và inbox, không reset DB. Đối chiếu [QA mapping](../testing/webcake-generic-mapping-qa-20261105.md).
+Không sửa receipt accepted, không điền fields cho #015 từ UI. Nút gửi lại của nguồn chỉ nghiệm thu khi có POST/receive_count mới. Rollback image/config trước, giữ migration và inbox, không reset DB. Đối chiếu [QA mapping](../archive/testing/webcake-generic-mapping-qa-20261105.md).
 
 
 ## Doanh số Webcake VND — cập nhật được duyệt 06/11/2026
@@ -195,7 +195,7 @@ Yêu cầu trực tiếp mới cho phép một lựa chọn combo sách rõ ti�
 
 Blacklist và quyền vẫn kiểm tra trước ghi nhận. Khi chưa biết danh tính sách, đơn khác cùng SĐT chuẩn hóa/ngày trong tổ chức được giữ nghi trùng để xét, không tự coi các nhãn combo là sản phẩm khác. Đơn có tên sách cũng kiểm tra xung đột với combo chưa định danh. Khóa customer/day bảo vệ xử lý đồng thời; gửi lại vẫn dùng định danh page/mã đơn và không tạo khoản tiền thứ hai. Không thay quyết định đơn đã accepted.
 
-Đơn chờ xử lý lại qua Review API `retry` với version và lý do, rồi worker áp dụng đầy đủ quy tắc. Kết quả kiểm thử và triển khai: [QA combo EDU](../testing/webcake-edu-combo-20261106.md).
+Đơn chờ xử lý lại qua Review API `retry` với version và lý do, rồi worker áp dụng đầy đủ quy tắc. Kết quả kiểm thử và triển khai: [QA combo EDU](../archive/testing/webcake-edu-combo-20261106.md).
 
 
 ## Lịch sử: cấp cấu hình riêng — đã được thay thế cho EDU ngày 07/11/2026
@@ -225,7 +225,7 @@ Server dùng scope Team của khóa và alias CRM đã xác lập để tìm Emp
 
 Combo sách rõ giá PHP được nhận theo profile EDU, không bắt tên từng cuốn; ship tách riêng. Doanh số Thống kê = tiền hàng × FX đã duyệt, không cộng ship, không nhân 90%/0,95. Gửi lại cùng page/mã đơn không tạo đơn hoặc tiền lần hai. Nghi trùng/blacklist vẫn giữ nguyên quy tắc.
 
-Bằng chứng thật: hai tài khoản LINHTX/DIEPEDU đã gửi POST từ page giả; bảng đang mở tự cập nhật đúng người. Phát lại kỹ thuật không tăng tổng. Xem [bằng chứng local](../testing/webcake-recovery-20261107.md) và [đo gateway](../testing/webcake-gateway-20261107.md). Chưa coi đây là bảo đảm Webcake tự giao lại khi mạng lỗi hoặc hỗ trợ mọi mẫu/page.
+Bằng chứng thật: hai tài khoản LINHTX/DIEPEDU đã gửi POST từ page giả; bảng đang mở tự cập nhật đúng người. Phát lại kỹ thuật không tăng tổng. Xem [bằng chứng local](../archive/testing/webcake-recovery-20261107.md) và [đo gateway](../archive/testing/webcake-gateway-20261107.md). Chưa coi đây là bảo đảm Webcake tự giao lại khi mạng lỗi hoặc hỗ trợ mọi mẫu/page.
 
 Giữ mọi ô doanh số nền đã tồn tại. `overlap_pending` báo trường hợp nền cũ và webhook cùng người/ngày; chưa cộng chồng hoặc ghi đè. Người dùng ngày 07/11 cho phép bắt đầu từ 0 cho phần chuyển mới; không cần chờ cung cấp nền để nghiệm thu. Vẫn phải bảo toàn ô cũ nếu tồn tại. Không đọc, sửa hoặc chạy Sheet/Apps Script để thực hiện đợt này.
 

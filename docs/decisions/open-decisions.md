@@ -49,7 +49,7 @@ Mọi mục trong phần **Đang mở** có trạng thái **Chưa quyết địn
 
 OD-01, OD-02 và OD-03 cần được giải quyết trước khi migration login thật hoặc tắt cơ chế đăng nhập cũ. Không tự thiết kế backdoor.
 
-**Xác nhận trực tiếp ngày 03/10/2026:** người dùng chọn hoàn thiện/kiểm tra local trước và tài khoản do công ty cấp riêng. Điều này chốt trải nghiệm cấp tài khoản, chưa chọn IdP hoặc contract provisioning/reset/revoke; OD-01/02/19 vẫn mở. Hướng hosting sau là dùng chung VPS ASSETCONTROL, cần kiểm kê tải và ADR topology trước triển khai; không tự đóng OD-09/12/15/21. [Runbook pilot local](../operations/local-pilot.md) chỉ hiện thực kiểm tra và backup/restore thử trên development.
+**Xác nhận trực tiếp ngày 03/10/2026:** người dùng chọn hoàn thiện/kiểm tra local trước và tài khoản do công ty cấp riêng. Điều này chốt trải nghiệm cấp tài khoản, chưa chọn IdP hoặc contract provisioning/reset/revoke; OD-01/02/19 vẫn mở. Hướng hosting sau là dùng chung VPS ASSETCONTROL, cần kiểm kê tải và ADR topology trước triển khai; không tự đóng OD-09/12/15/21. [Runbook pilot local](../archive/operations/local-pilot.md) chỉ hiện thực kiểm tra và backup/restore thử trên development.
 
 ### Permission và dữ liệu nhạy cảm
 

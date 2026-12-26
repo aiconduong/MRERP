@@ -57,7 +57,7 @@ python scripts/crm_qa.py stop
 
 `prepare` tạo credential ngẫu nhiên trong `tmp/crm-qa/.env`, migrate QA và tạo tài khoản/file giả; không tác động ERP local. Browser test tự nhập dữ liệu giả trong QA. Các mẫu trống và workbook giả nằm ở `tmp/crm-qa/`; mẫu tải trong app luôn lấy danh mục hiện hành. Không dùng workbook HR/khách thật làm fixture. Nếu cập nhật source bind trên Docker Windows, restart frontend/backend QA để tránh Vite cache cũ.
 
-Kết quả kiểm thử và giới hạn đo tải tại [báo cáo CRM](../testing/mrecrm-qa-20261007.md); nghiệm thu nghiệp vụ vẫn dành cho Leader/Kế toán.
+Kết quả kiểm thử và giới hạn đo tải tại [báo cáo CRM](../archive/testing/mrecrm-qa-20261007.md); nghiệm thu nghiệp vụ vẫn dành cho Leader/Kế toán.
 
 ## Theo dõi bán hàng và hiệu suất tháng
 
@@ -73,7 +73,7 @@ Theo [ADR-0031](../decisions/0031-crm-sales-performance.md), vào **Thống kê*
 
 Kế toán không nhập/chỉnh hiệu suất. Ads không xem chi tiết đơn/chi phí của đồng nghiệp, file nguồn hoặc PII khách dù xem tổng hợp Team. File tổng kết giữ 90 ngày, số liệu và lịch sử còn nguyên. Mẫu/dữ liệu giả ba Team chỉ tạo trong QA, không seed local/pilot.
 
-Bằng chứng kỹ thuật và file mẫu QA: [báo cáo 08/10/2026](../testing/crm-performance-qa-20261008.md). Trên local thật, tải mẫu trong tab hiệu suất để lấy danh mục mã đúng môi trường; file mang mã QA dùng riêng cổng 4197.
+Bằng chứng kỹ thuật và file mẫu QA: [báo cáo 08/10/2026](../archive/testing/crm-performance-qa-20261008.md). Trên local thật, tải mẫu trong tab hiệu suất để lấy danh mục mã đúng môi trường; file mang mã QA dùng riêng cổng 4197.
 ## Bảng Ads gộp local — 10/10/2026
 
 Vào **Thống kê → Theo dõi bán hàng**, mặc định là **Bảng Ads theo ngày**. Mở Bộ lọc, chọn Team/nhân sự từ dropdown và kỳ báo cáo rồi Áp dụng. Dùng Trước/Sau hoặc ngày bắt đầu để chuyển cửa sổ; Hiển thị chọn 3/7 ngày hoặc toàn kỳ tối đa 31 ngày. Tổng kỳ giữ nguyên. Mật độ Gọn/Thoáng và Toàn màn hình hỗ trợ đọc bảng; Escape thoát toàn màn hình. Bấm tên đánh dấu nhóm bốn dòng; nút Xem đơn riêng chỉ có khi được phép. Bấm tỷ lệ để xem phép chia ở chân bảng.

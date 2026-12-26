@@ -302,7 +302,7 @@ Trang LINHTX gửi form hoàn tất tới CRM bằng credential tích hợp, kh�
 
 ## Webcake local — blacklist file và đơn chuẩn
 
-Đã chốt theo [ADR-0066](../decisions/0066-webcake-file-blacklist.md): form LINHTX dùng giá nguồn thật, tiền hàng tách ship, không nhân hệ số 90%/0,95. Đơn gửi lại cùng mã không cộng trùng; khác mã cùng SĐT/sản phẩm/ngày cần kiểm tra xuyên trang/nhân sự. Blacklist cấu hình file, CEO/Kế toán quản lý, không hồi tố đơn đã ghi nhận. Receipt accepted dùng chung kết quả với Quản lý đơn hàng, Thống kê và Ads. Đơn thiếu giá vẫn tính số đơn, báo tổng doanh số chưa đủ. Tài liệu vận hành tại [runbook](../operations/webcake-blacklist.md); phạm vi nghiệm thu thực tế tại [QA 04/11](../testing/webcake-blacklist-qa-20261104.md).
+Đã chốt theo [ADR-0066](../decisions/0066-webcake-file-blacklist.md): form LINHTX dùng giá nguồn thật, tiền hàng tách ship, không nhân hệ số 90%/0,95. Đơn gửi lại cùng mã không cộng trùng; khác mã cùng SĐT/sản phẩm/ngày cần kiểm tra xuyên trang/nhân sự. Blacklist cấu hình file, CEO/Kế toán quản lý, không hồi tố đơn đã ghi nhận. Receipt accepted dùng chung kết quả với Quản lý đơn hàng, Thống kê và Ads. Đơn thiếu giá vẫn tính số đơn, báo tổng doanh số chưa đủ. Tài liệu vận hành tại [runbook](../operations/webcake-blacklist.md); phạm vi nghiệm thu thực tế tại [QA 04/11](../archive/testing/webcake-blacklist-qa-20261104.md).
 
 ## Lấy lại CPQC người/ngày
 
@@ -345,7 +345,7 @@ Yêu cầu trực tiếp mới cho phép một lựa chọn combo sách rõ ti�
 
 Blacklist và quyền vẫn kiểm tra trước ghi nhận. Khi chưa biết danh tính sách, đơn khác cùng SĐT chuẩn hóa/ngày trong tổ chức được giữ nghi trùng để xét, không tự coi các nhãn combo là sản phẩm khác. Đơn có tên sách cũng kiểm tra xung đột với combo chưa định danh. Khóa customer/day bảo vệ xử lý đồng thời; gửi lại vẫn dùng định danh page/mã đơn và không tạo khoản tiền thứ hai. Không thay quyết định đơn đã accepted.
 
-Đơn chờ xử lý lại qua Review API `retry` với version và lý do, rồi worker áp dụng đầy đủ quy tắc. Kết quả kiểm thử và triển khai: [QA combo EDU](../testing/webcake-edu-combo-20261106.md).
+Đơn chờ xử lý lại qua Review API `retry` với version và lý do, rồi worker áp dụng đầy đủ quy tắc. Kết quả kiểm thử và triển khai: [QA combo EDU](../archive/testing/webcake-edu-combo-20261106.md).
 
 
 ## Quản lý kết nối Webcake — duyệt 10/11/2026
@@ -428,7 +428,7 @@ Người dùng duyệt dọn dữ liệu TEST/QA ở cả local và VPS sau back
 
 Bảng gọn luôn hiển thị toàn bộ kỳ đã chọn; bỏ Hiển thị bảng và các lựa chọn cửa sổ 3/7 ngày. Coverage và phân trang chung một hàng mỏng phía dưới thanh kéo ngang; giữ cuộn dọc tự nhiên và bỏ thanh cuộn ngang tự nhiên trùng trong giao diện Chromium đã kiểm chứng. Tổng hợp MKT giữ Đồng bộ & tỷ giá để mở các thao tác đồng bộ, thu thập, tỷ giá và nhập dữ liệu theo quyền hiện có. Lịch sử nhập Excel mở từ menu trái có thể thu gọn, không chiếm hàng chân trang. Xếp hạng & hiệu suất giữ chức năng, nguồn tổng kết, mục tiêu và luồng nhập hiện hành. Đây là thay đổi trình bày; không sửa API, công thức, nguồn dữ liệu, tỷ giá nghiệp vụ hoặc phân quyền.
 
-**Trạng thái:** đã triển khai frontend VPS ngày 11/11/2026, bản mới nhất `report-max-table-v2-20261111`; bảy kiểm thử cho phần UI sửa tiếp đạt và review kết luận ship. Lượt gọn ban đầu có 19 kiểm thử bundle production với API giả lập đạt. Kiểm tra chỉ đọc trong phiên đăng nhập EDU thật sau tải lại xác nhận bố cục mới và các giá trị tổng hiển thị được giữ nguyên trước/sau; không coi đây là xác nhận độ chính xác tài chính tổng thể. API, worker và database giữ nguyên. Xem [QA và triển khai](../testing/crm-report-compact-qa-20261111.md), surface brief local trong `.impeccable/` (không đưa vào Git).
+**Trạng thái:** đã triển khai frontend VPS ngày 11/11/2026, bản mới nhất `report-max-table-v2-20261111`; bảy kiểm thử cho phần UI sửa tiếp đạt và review kết luận ship. Lượt gọn ban đầu có 19 kiểm thử bundle production với API giả lập đạt. Kiểm tra chỉ đọc trong phiên đăng nhập EDU thật sau tải lại xác nhận bố cục mới và các giá trị tổng hiển thị được giữ nguyên trước/sau; không coi đây là xác nhận độ chính xác tài chính tổng thể. API, worker và database giữ nguyên. Xem [QA và triển khai](../archive/testing/crm-report-compact-qa-20261111.md), surface brief local trong `.impeccable/` (không đưa vào Git).
 
 
 ### Đính chính tỷ lệ ngày 11/11/2026

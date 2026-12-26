@@ -18,7 +18,7 @@ Ngày chuyển nguồn không chứng minh rằng tổng cũ chưa chứa đơn 
 
 Kiểm thử kỹ thuật thêm 8 nhân sự × 3 page, gửi hai lần/page với 8 luồng nhận và 4 worker: 24 đơn, đúng 3 đơn mỗi người. Bộ hồi quy 67 tests đạt. Tất cả là dữ liệu giả QA, chưa thay thế nghiệm thu nhiều tài khoản Webcake qua Internet.
 
-Đã bật `scope=team` local ngày 07/11 sau backup và kiểm tra alias; mốc nhân sự mới là 07/11. Đơn thật từ page giả LINHTX đã qua webhook: 699 PHP tiền hàng, 80 PHP ship; bảng Thống kê ngày 07/11 hiển thị 1 đơn/282.465,9 VND. Phát lại kỹ thuật hai lần qua gateway giữ nguyên một đơn/699 PHP. Bấm ô doanh số mở đúng Quản lý đơn hàng theo nhân sự/ngày. Cập nhật bằng chứng 07/11: hai tài khoản Webcake LINHTX và DIEPEDU đã gửi POST thật từ page giả; tab Thống kê mở sẵn tự tăng đúng người, phát lại kỹ thuật không tăng trùng. Gateway QA nhận đủ 100 đơn/200 lần gửi với cấu hình đã được duyệt; chưa chứng minh Webcake tự giao lại, mọi page mới, nền lịch sử toàn EDU hoặc VPS. Chi tiết bằng chứng trong [báo cáo kiểm thử](../testing/webcake-recovery-20261107.md).
+Đã bật `scope=team` local ngày 07/11 sau backup và kiểm tra alias; mốc nhân sự mới là 07/11. Đơn thật từ page giả LINHTX đã qua webhook: 699 PHP tiền hàng, 80 PHP ship; bảng Thống kê ngày 07/11 hiển thị 1 đơn/282.465,9 VND. Phát lại kỹ thuật hai lần qua gateway giữ nguyên một đơn/699 PHP. Bấm ô doanh số mở đúng Quản lý đơn hàng theo nhân sự/ngày. Cập nhật bằng chứng 07/11: hai tài khoản Webcake LINHTX và DIEPEDU đã gửi POST thật từ page giả; tab Thống kê mở sẵn tự tăng đúng người, phát lại kỹ thuật không tăng trùng. Gateway QA nhận đủ 100 đơn/200 lần gửi với cấu hình đã được duyệt; chưa chứng minh Webcake tự giao lại, mọi page mới, nền lịch sử toàn EDU hoặc VPS. Chi tiết bằng chứng trong [báo cáo kiểm thử](../archive/testing/webcake-recovery-20261107.md).
 
 ## Bổ sung đã chốt 06/11/2026 — cấu hình Team EDU
 
@@ -64,7 +64,7 @@ Chuẩn hóa có phiên bản, giới hạn 8 KB/150 phần tử/độ sâu 5 ch
 
 Alias sản phẩm cụ thể được xác nhận dùng chung theo kết nối, không theo page. Tên chung hoặc thiếu sản phẩm giữ chờ; không coi mọi “váy” là cùng sản phẩm. CEO/Kế toán quản lý mapping bằng version/lý do; Leader chỉ xử lý đơn trong Team. Giá xác nhận thủ công cho đơn chờ cũng có version, lý do và payload hash; không bỏ qua blacklist/sản phẩm/quyền.
 
-Accepted receipt không được xử lý lại để tự đổi tiền. Bổ sung trường trước đây thiếu chỉ cho pending chưa quyết định, lưu hash trước/sau; nội dung mâu thuẫn giữ kiểm tra. Tổng vẫn tính từ ledger hiện có. Kết quả nghiệm thu và giới hạn: [QA mapping dùng chung](../testing/webcake-generic-mapping-qa-20261105.md).
+Accepted receipt không được xử lý lại để tự đổi tiền. Bổ sung trường trước đây thiếu chỉ cho pending chưa quyết định, lưu hash trước/sau; nội dung mâu thuẫn giữ kiểm tra. Tổng vẫn tính từ ledger hiện có. Kết quả nghiệm thu và giới hạn: [QA mapping dùng chung](../archive/testing/webcake-generic-mapping-qa-20261105.md).
 
 
 ## Doanh số Webcake VND — cập nhật được duyệt 06/11/2026
@@ -78,7 +78,7 @@ Yêu cầu trực tiếp mới cho phép một lựa chọn combo sách rõ ti�
 
 Blacklist và quyền vẫn kiểm tra trước ghi nhận. Khi chưa biết danh tính sách, đơn khác cùng SĐT chuẩn hóa/ngày trong tổ chức được giữ nghi trùng để xét, không tự coi các nhãn combo là sản phẩm khác. Đơn có tên sách cũng kiểm tra xung đột với combo chưa định danh. Khóa customer/day bảo vệ xử lý đồng thời; gửi lại vẫn dùng định danh page/mã đơn và không tạo khoản tiền thứ hai. Không thay quyết định đơn đã accepted.
 
-Đơn chờ xử lý lại qua Review API `retry` với version và lý do, rồi worker áp dụng đầy đủ quy tắc. Kết quả kiểm thử và triển khai: [QA combo EDU](../testing/webcake-edu-combo-20261106.md).
+Đơn chờ xử lý lại qua Review API `retry` với version và lý do, rồi worker áp dụng đầy đủ quy tắc. Kết quả kiểm thử và triển khai: [QA combo EDU](../archive/testing/webcake-edu-combo-20261106.md).
 
 
 ## Cấp cấu hình trong CRM — duyệt local 06/11/2026

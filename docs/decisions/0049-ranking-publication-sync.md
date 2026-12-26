@@ -26,4 +26,4 @@ Không giả dữ liệu Team chưa có nguồn, không sao chép doanh số EDU
 
 ## Triển khai local
 
-Đã bật ngày 23/10/2026 sau sao lưu và kiểm thử. [Vận hành](../operations/ranking-sync-local.md) và [biên bản kiểm chứng](../testing/ranking-sync-qa-20261023.md) ghi phạm vi, cách bật/tắt, backup, image và kết quả đối chiếu thật.
+Đã bật ngày 23/10/2026 sau sao lưu và kiểm thử. [Vận hành](../operations/ranking-sync-local.md) và [biên bản kiểm chứng](../archive/testing/ranking-sync-qa-20261023.md) ghi phạm vi, cách bật/tắt, backup, image và kết quả đối chiếu thật.

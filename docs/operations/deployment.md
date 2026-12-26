@@ -14,7 +14,7 @@ Tài liệu này là source of truth chịu trách nhiệm chính cho topology m
 
 ## 1. Nguyên tắc triển khai
 
-Đợt chuẩn bị ngày 07/11/2026 đã có [số đo và khuyến nghị VPS ERP/CRM](vps-sizing-20261107.md), cùng [gói candidate](../../ops/vps/README.md). Số đo này thay nhận định cũ “CRM chỉ có frontend local” ở phần khảo sát lịch sử bên dưới; chưa đóng các quyết định Identity/production.
+Đợt chuẩn bị ngày 07/11/2026 đã có [số đo và khuyến nghị VPS ERP/CRM](../archive/operations/vps-sizing-20261107.md), cùng [gói candidate](../../ops/vps/README.md). Số đo này thay nhận định cũ “CRM chỉ có frontend local” ở phần khảo sát lịch sử bên dưới; chưa đóng các quyết định Identity/production.
 
 **Đã chốt về ranh giới:**
 
@@ -144,7 +144,7 @@ Baseline repository được mô tả tại [Quản lý cấu hình và secret](
 
 ## 9. Readiness trước production
 
-**Cập nhật xác nhận 03/10/2026:** người dùng chọn hoàn thiện/kiểm tra local trước, tài khoản công ty cấp riêng và hướng dùng chung VPS ASSETCONTROL sau đó. Công cụ và quy trình local nằm tại [local pilot](local-pilot.md). Chọn trải nghiệm tài khoản riêng không chọn IdP hoặc cho phép Mock Identity production. Chọn hướng chung VPS không chứng minh đủ tải; topology cần đánh giá/ADR trước implementation production. Chưa deploy VPS trong đợt này.
+**Cập nhật xác nhận 03/10/2026:** người dùng chọn hoàn thiện/kiểm tra local trước, tài khoản công ty cấp riêng và hướng dùng chung VPS ASSETCONTROL sau đó. Công cụ và quy trình local nằm tại [local pilot](../archive/operations/local-pilot.md). Chọn trải nghiệm tài khoản riêng không chọn IdP hoặc cho phép Mock Identity production. Chọn hướng chung VPS không chứng minh đủ tải; topology cần đánh giá/ADR trước implementation production. Chưa deploy VPS trong đợt này.
 
 Trước khi mở production phải có tối thiểu:
 
@@ -251,4 +251,4 @@ Chưa cam kết migration không downtime hoặc thời lượng downtime. Hai V
 
 ## Chuẩn bị production native 09/11/2026
 
-Kế hoạch được duyệt theo [ADR-0069](../decisions/0069-native-identity-vps-crm-access.md); theo dõi [readiness](vps-production-readiness.md). Overlay compose.vps-production.yaml đặt sau candidate và các integration overlays hiện hành. Không chạy trên project local. Chưa bật ngoài Internet hoặc đổi webhook. Caddy là proxy public duy nhất, backend không publish port; chỉ bật TRUST_PROXY_HEADERS trong topology này, Caddy ghi đè X-Real-IP.
+Kế hoạch được duyệt theo [ADR-0069](../decisions/0069-native-identity-vps-crm-access.md); theo dõi [readiness](../archive/operations/vps-production-readiness.md). Overlay compose.vps-production.yaml đặt sau candidate và các integration overlays hiện hành. Không chạy trên project local. Chưa bật ngoài Internet hoặc đổi webhook. Caddy là proxy public duy nhất, backend không publish port; chỉ bật TRUST_PROXY_HEADERS trong topology này, Caddy ghi đè X-Real-IP.

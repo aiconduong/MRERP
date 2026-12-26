@@ -92,7 +92,7 @@ Leave/Attendance có backend và Playwright evidence cho Staff tạo/sửa đơn
 
 **Từ 23/12/2026:** workflow `.github/workflows/repository-quality.yml` kiểm máy chủ Node và giao diện đang chạy trên production, khi có pull request vào `main` hoặc push vào `Staging`, `main`. Pull request vào `Staging` chỉ qua cổng nhẹ `staging-gate.yml`. Các lệnh Django ở trên thuộc bản cũ, chỉ còn chạy tay bằng `django-cu.yml`. Lệnh hiện hành nằm ở [CLAUDE.md](../../CLAUDE.md).
 
-Đợt [QA toàn diện ngày 07/10/2026](mrerp-qa-20261007.md) có 207 backend và 33 E2E đạt; CI bổ sung `performance_domain` và runner reset/seed từng spec, workbook giả, guard database. Xem [hướng dẫn fixture](../../apps/mrerp/frontend/e2e/fixtures/README.md) trước khi chạy. Worker/Beat phải dừng khi reset QA; diễn tập queue/restore dùng môi trường riêng. Đây là bằng chứng local, workflow GitHub chưa chạy trong đợt này và nghiệm thu vẫn do người sở hữu sản phẩm.
+Đợt [QA toàn diện ngày 07/10/2026](../archive/testing/mrerp-qa-20261007.md) có 207 backend và 33 E2E đạt; CI bổ sung `performance_domain` và runner reset/seed từng spec, workbook giả, guard database. Xem [hướng dẫn fixture](../../apps/mrerp/frontend/e2e/fixtures/README.md) trước khi chạy. Worker/Beat phải dừng khi reset QA; diễn tập queue/restore dùng môi trường riêng. Đây là bằng chứng local, workflow GitHub chưa chạy trong đợt này và nghiệm thu vẫn do người sở hữu sản phẩm.
 
 ## 8. Tài liệu liên quan
 

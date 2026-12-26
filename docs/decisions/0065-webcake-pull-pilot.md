@@ -2,7 +2,7 @@
 
 ## MR QUÝ’s Group và trạng thái lịch sử — duyệt 12/11/2026
 
-Người dùng xác định workspace cần đọc là MR QUÝ’s Group, cho phép lấy bù EDU 01–10/11 và cấm thay đổi page thật. GET theo page được kiểm chứng trả lịch sử trong khi API tổng hợp trả rỗng. Theo trả lời trực tiếp: đơn hủy, đang hoàn, đã hoàn giữ riêng, chưa cộng. Trạng thái giao hàng hợp lệ khác 0 chỉ được xét công bố khi có run lịch sử đầy đủ; giữ nguyên enum nguồn, kiểm trùng và đối chiếu Ads–radio. Không hồi tố ledger cũ. Chi tiết phạm vi, namespace receiver legacy và bằng chứng nằm trong [contract](../architecture/crm-contract.md) và [QA](../testing/webcake-mr-quy-history-20261112.md).
+Người dùng xác định workspace cần đọc là MR QUÝ’s Group, cho phép lấy bù EDU 01–10/11 và cấm thay đổi page thật. GET theo page được kiểm chứng trả lịch sử trong khi API tổng hợp trả rỗng. Theo trả lời trực tiếp: đơn hủy, đang hoàn, đã hoàn giữ riêng, chưa cộng. Trạng thái giao hàng hợp lệ khác 0 chỉ được xét công bố khi có run lịch sử đầy đủ; giữ nguyên enum nguồn, kiểm trùng và đối chiếu Ads–radio. Không hồi tố ledger cũ. Chi tiết phạm vi, namespace receiver legacy và bằng chứng nằm trong [contract](../architecture/crm-contract.md) và [QA](../archive/testing/webcake-mr-quy-history-20261112.md).
 
 ## Nhập bù ngày trước mốc kết nối — duyệt 11/11/2026
 
@@ -22,7 +22,7 @@ Khóa chống trùng gồm source UUID và tổ chức/page/display ID, chia s�
 
 ## Bổ sung kiểm thử nhiều tài khoản — 05/11/2026
 
-Người dùng yêu cầu thử nhiều tài khoản Webcake, mỗi nhân sự một tài khoản, cùng endpoint CRM. Cho phép bổ sung chế độ cấu hình local `webhook_connections`: mỗi khóa riêng chỉ được gửi các page binding đã khai báo, không tin owner từ payload. Khi bật chế độ này, khóa legacy không còn được chấp nhận nếu không được khai báo rõ trong danh sách. Trang/khóa gán trùng bị từ chối; giữ unique tổ chức + trang + mã đơn, blacklist và nghi trùng xuyên trang. Đây là mở rộng kiểm thử local, chưa chọn kiến trúc production hoặc quyền tự cấp kết nối. Chưa bật cấu hình nhiều kết nối trên runtime khi chưa xác minh tài khoản/trang thứ hai. Xem [QA và khoảng trống](../testing/webcake-multi-account-qa-20261105.md).
+Người dùng yêu cầu thử nhiều tài khoản Webcake, mỗi nhân sự một tài khoản, cùng endpoint CRM. Cho phép bổ sung chế độ cấu hình local `webhook_connections`: mỗi khóa riêng chỉ được gửi các page binding đã khai báo, không tin owner từ payload. Khi bật chế độ này, khóa legacy không còn được chấp nhận nếu không được khai báo rõ trong danh sách. Trang/khóa gán trùng bị từ chối; giữ unique tổ chức + trang + mã đơn, blacklist và nghi trùng xuyên trang. Đây là mở rộng kiểm thử local, chưa chọn kiến trúc production hoặc quyền tự cấp kết nối. Chưa bật cấu hình nhiều kết nối trên runtime khi chưa xác minh tài khoản/trang thứ hai. Xem [QA và khoảng trống](../archive/testing/webcake-multi-account-qa-20261105.md).
 
 - Status: `Accepted` (local pilot only)
 - Date: `2026-11-04`
@@ -71,7 +71,7 @@ Endpoint nhận hiện có dùng credential tích hợp riêng và binding serve
 
 API nội bộ GET /api/v1/crm/reports/webcake-version/ trả fingerprint theo Team, nhân sự và kỳ đang xem, không trả khách hàng. Bảng đang mở kiểm tra mỗi 2 giây, dừng khi ẩn; chỉ tải báo cáo khi version đổi. Poll Facebook hiện có vẫn 30 giây. Mốc 2 giây là chu kỳ kiểm tra, chưa phải cam kết độ trễ đầu cuối.
 
-**Trạng thái triển khai:** migration 0027, receiver capture, worker và frontend đã có trên local. Công bố webhook `publish_enabled=false` cho đến khi thu và xác minh payload thật, nhất là ngày, total_price và shipping_fee. Pull hiện hành chưa tắt vì chưa nghiệm thu webhook. Không được coi Webcake báo đồng bộ thành công là bằng chứng CRM nhận đơn. Xem QA bổ sung ở docs/testing/webcake-webhook-qa-20261104.md.
+**Trạng thái triển khai:** migration 0027, receiver capture, worker và frontend đã có trên local. Công bố webhook `publish_enabled=false` cho đến khi thu và xác minh payload thật, nhất là ngày, total_price và shipping_fee. Pull hiện hành chưa tắt vì chưa nghiệm thu webhook. Không được coi Webcake báo đồng bộ thành công là bằng chứng CRM nhận đơn. Xem QA bổ sung ở docs/archive/testing/webcake-webhook-qa-20261104.md.
 
 ## Bổ sung page LINHTX — xác nhận 04/11/2026
 

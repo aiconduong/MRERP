@@ -22,7 +22,7 @@ Snapshot được đọc qua `GET /api/v1/rewards/ranking-snapshot/`; server ki�
 
 Kiểm tra Beat có lịch `rewards-ranking-sync`, worker có task `rewards_domain.sync_rankings`. `RankingSyncState.error=false` và hai generation của snapshot bằng generation hiện tại thể hiện đã xử lý sự kiện thành công. Các cờ failed/retry_at thể hiện nguồn đang cần thử lại; không xóa snapshot để xử lý sự cố kết nối.
 
-Trước migration đã sao lưu riêng hai database và thử phục hồi vào PostgreSQL cách ly. Hai migration chỉ thêm bảng sự kiện/state/snapshot; không reset database, không sửa sao, quà hay nguồn CRM. Xem [biên bản kiểm thử](../testing/ranking-sync-qa-20261023.md).
+Trước migration đã sao lưu riêng hai database và thử phục hồi vào PostgreSQL cách ly. Hai migration chỉ thêm bảng sự kiện/state/snapshot; không reset database, không sửa sao, quà hay nguồn CRM. Xem [biên bản kiểm thử](../archive/testing/ranking-sync-qa-20261023.md).
 
 Khi quay lui code, đặt cờ enabled=false, dùng các image trước phát hành được ghi trong manifest local rồi dựng lại dịch vụ với hai file Compose. Giữ các bảng mới và dữ liệu; không tự phục hồi đè database đang sử dụng. Nếu bật lại sau khoảng thời gian chạy code cũ, cần phát lại thông báo cho các kỳ CRM đã công bố trong khoảng đó để bắt kịp.
 

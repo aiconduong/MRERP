@@ -3,7 +3,7 @@
 - Status: `Accepted`
 - Date: `2026-12-16`
 - Deciders: `Người dùng (chủ sản phẩm)`
-- Related source of truth: `docs/superpowers/specs/2026-12-16-admin-panel-permission-matrix-design.md`, `apps/node-backend/packages/erp/src/people_domain/permission_catalog.ts`
+- Related source of truth: `docs/archive/superpowers/specs/2026-12-16-admin-panel-permission-matrix-design.md`, `apps/node-backend/packages/erp/src/people_domain/permission_catalog.ts`
 - Related open decision: `Không có`
 - Supersedes: `Phần chọn access bundle từng người ở màn Quản trị (Staff/Leader/HR/CEO)`
 - Superseded by: `Một phần bởi ADR-0178 (cho phép cấp thêm quyền riêng từng người)`

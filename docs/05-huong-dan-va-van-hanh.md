@@ -99,9 +99,9 @@ Tiếp theo: [06 — Kế hoạch triển khai](06-ke-hoach-trien-khai.md).
 
 ## Nhập bảng chấm công Excel
 
-**Hướng dùng mới 06/10:** Nghỉ & Công → Bảng công → chọn Team/tháng/Kỳ xem. Tuần hoặc Đầu tháng: Đăng ảnh tuần → PNG/JPG → Xem trước → Đăng bảng công; Cả tháng: Nhập Excel tháng → XLSX → kiểm tra/ghép mã → Đăng bảng công. HR thay ảnh mới nhất bằng Thay ảnh; lịch sử riêng từng kỳ. Đơn của tôi giữ xin nghỉ, Leader giữ Cần duyệt; bỏ tab lịch nghỉ. [ADR-0026](decisions/0026-weekly-images-monthly-excel.md) và [runbook](operations/local-pilot.md) thay hướng điều hướng bên dưới. Ảnh không cập nhật công cá nhân; chỉ mẫu Excel Chi Tiet có hỗ trợ ghép/ghi công.
+**Hướng dùng mới 06/10:** Nghỉ & Công → Bảng công → chọn Team/tháng/Kỳ xem. Tuần hoặc Đầu tháng: Đăng ảnh tuần → PNG/JPG → Xem trước → Đăng bảng công; Cả tháng: Nhập Excel tháng → XLSX → kiểm tra/ghép mã → Đăng bảng công. HR thay ảnh mới nhất bằng Thay ảnh; lịch sử riêng từng kỳ. Đơn của tôi giữ xin nghỉ, Leader giữ Cần duyệt; bỏ tab lịch nghỉ. [ADR-0026](decisions/0026-weekly-images-monthly-excel.md) và [runbook](archive/operations/local-pilot.md) thay hướng điều hướng bên dưới. Ảnh không cập nhật công cá nhân; chỉ mẫu Excel Chi Tiet có hỗ trợ ghép/ghi công.
 
-HR mở Nghỉ & Công → Bảng công → Đăng bảng công, chọn Team/tháng và ảnh hoặc Excel → Xem trước → Đăng bảng công. Mẫu Chi Tiet có ghép mã và xác nhận thay thế ngày cũ; một lần đăng cập nhật công và phát hành bảng tháng. Ảnh/Excel ngoài mẫu chỉ đăng nguồn. Ô trống khác số 0. Công dự kiến không còn hiển thị. HR thay ảnh đã đăng bằng Thay ảnh → Xem trước → Lưu thay đổi; bản cũ được giữ trong Lịch sử; xem [runbook thống nhất](operations/local-pilot.md#một-mục-bảng-công--06102026) theo ADR-0025.
+HR mở Nghỉ & Công → Bảng công → Đăng bảng công, chọn Team/tháng và ảnh hoặc Excel → Xem trước → Đăng bảng công. Mẫu Chi Tiet có ghép mã và xác nhận thay thế ngày cũ; một lần đăng cập nhật công và phát hành bảng tháng. Ảnh/Excel ngoài mẫu chỉ đăng nguồn. Ô trống khác số 0. Công dự kiến không còn hiển thị. HR thay ảnh đã đăng bằng Thay ảnh → Xem trước → Lưu thay đổi; bản cũ được giữ trong Lịch sử; xem [runbook thống nhất](archive/operations/local-pilot.md#một-mục-bảng-công--06102026) theo ADR-0025.
 
 Leader xem Team, nhân sự xem bản thân. Chọn tháng và bấm ngày để xem chi tiết; HR xem 100 đợt nhập gần nhất. Bản xuất không mặc định đã chốt công. Không tự nhập file thật để demo.
 
@@ -131,7 +131,7 @@ Backup DB/media trước migrate và restart backend/worker/Beat/frontend; khôn
 
 ## Identity pilot local — 08/10/2026
 
-Đăng nhập công ty có [hướng dẫn Keycloak pilot](operations/identity-pilot.md): launcher riêng cổng 4193, account lifecycle và backup/restore; bản debug 4173 giữ nguyên.
+Đăng nhập công ty có [hướng dẫn Keycloak pilot](archive/operations/identity-pilot.md): launcher riêng cổng 4193, account lifecycle và backup/restore; bản debug 4173 giữ nguyên.
 
 ## MRECRM local — 07/10/2026
 
@@ -139,4 +139,4 @@ Phạm vi mới theo [ADR-0029](decisions/0029-crm-local-orders-ads-cod.md): đ�
 
 ## CRM Theo dõi bán hàng và hiệu suất — 08/10/2026
 
-Đã hiện thực và kiểm chứng local theo [ADR-0031](decisions/0031-crm-sales-performance.md): hai tab Thống kê, tổng kết tháng do Leader xác nhận và mục tiêu/xếp hạng trong một Team. Ads xem tổng hợp Team, quyền chi tiết đồng nghiệp giữ nguyên. Chưa tự tính xả tồn/lợi nhuận hoặc liên kết KPI/thưởng. Nguồn chuẩn: [yêu cầu CRM](product/crm-requirements.md), [contract](architecture/crm-contract.md), [acceptance](testing/crm-acceptance.md), [hướng dẫn](operations/crm-local.md) và [bằng chứng QA](testing/crm-performance-qa-20261008.md). Chờ Leader nghiệm thu nghiệp vụ.
+Đã hiện thực và kiểm chứng local theo [ADR-0031](decisions/0031-crm-sales-performance.md): hai tab Thống kê, tổng kết tháng do Leader xác nhận và mục tiêu/xếp hạng trong một Team. Ads xem tổng hợp Team, quyền chi tiết đồng nghiệp giữ nguyên. Chưa tự tính xả tồn/lợi nhuận hoặc liên kết KPI/thưởng. Nguồn chuẩn: [yêu cầu CRM](product/crm-requirements.md), [contract](architecture/crm-contract.md), [acceptance](testing/crm-acceptance.md), [hướng dẫn](operations/crm-local.md) và [bằng chứng QA](archive/testing/crm-performance-qa-20261008.md). Chờ Leader nghiệm thu nghiệp vụ.

@@ -16,4 +16,4 @@ Docker Compose, Caddy HTTPS, Gunicorn và frontend production; chỉ HTTP/HTTPS 
 
 ## Triển khai và nghiệm thu
 
-Đây là quyết định đã chốt, không phải tuyên bố triển khai hoàn tất. Theo dõi [bàn giao VPS](../operations/vps-production-readiness.md). Chỉ local/staging, không đổi webhook thật, không bật scheduler thứ hai. Giữ dữ liệu, lịch/chốt tháng hiện tại và công thức. Cherry-picking người/ngày để sau, nhắc khi bàn giao hoàn tất.
+Đây là quyết định đã chốt, không phải tuyên bố triển khai hoàn tất. Theo dõi [bàn giao VPS](../archive/operations/vps-production-readiness.md). Chỉ local/staging, không đổi webhook thật, không bật scheduler thứ hai. Giữ dữ liệu, lịch/chốt tháng hiện tại và công thức. Cherry-picking người/ngày để sau, nhắc khi bàn giao hoàn tất.

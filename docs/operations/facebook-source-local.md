@@ -21,7 +21,7 @@ Quy trình hiện hành theo [ADR-0035](../decisions/0035-facebook-reader-isolat
 
 Token vẫn có quyền quản trị tại Meta. Hàng rào bảo vệ app/CRM, không bảo vệ trước quản trị máy/Docker hoặc reader bị chiếm quyền. API đọc dùng hạn mức Meta. Kết quả lấy được qua API và kết quả đối chiếu Ads Manager là hai bằng chứng riêng.
 
-Xem [QA reader](../testing/facebook-reader-qa-20261014.md). Không seed QA vào local, đổi tài khoản debug/pilot hoặc deploy công khai.
+Xem [QA reader](../archive/testing/facebook-reader-qa-20261014.md). Không seed QA vào local, đổi tài khoản debug/pilot hoặc deploy công khai.
 
 ## Cập nhật 15/10/2026 — ADR-0038
 

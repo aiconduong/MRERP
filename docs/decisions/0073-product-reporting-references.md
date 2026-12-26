@@ -26,13 +26,13 @@ Sao lưu CRM trước migration; đối chiếu snapshot nguồn, ledger và MKT
 
 Chưa có căn cứ gán sản phẩm đại diện cho combo, alias dịch tên hoặc hậu tố tùy ý. Danh mục không phải bằng chứng tất cả nguồn đã ghép. Tab Tổng hợp sản phẩm của mockup chưa phải endpoint nghiệp vụ mới; phần này cung cấp tham chiếu dùng chung cho API chi phí và chi tiết doanh số hiện có. Việc triển khai bảng tổng hợp mới cần đối chiếu cả doanh số lịch sử chưa có đơn nguồn.
 
-Xem [vận hành và mapping còn thiếu](../operations/product-mapping.md), [QA](../testing/product-mapping-20261110.md).
+Xem [vận hành và mapping còn thiếu](../operations/product-mapping.md), [QA](../archive/testing/product-mapping-20261110.md).
 
 ## Mở rộng được duyệt: Tổng hợp sản phẩm và tab Ads — 10/11/2026
 
 Người sở hữu duyệt endpoint đọc riêng và đưa giao diện đã duyệt lên VPS. Bảng mới là phép phân nhóm cùng snapshot Tổng hợp MKT, không có sổ tiền thứ hai. `ProductReference` UUID dùng làm bộ lọc nguồn; không thay hợp đồng chi phí sản phẩm của Quảng cáo. Dữ liệu lịch sử chỉ có tổng và combo chưa có sản phẩm báo cáo đi vào nhóm chưa xác định, không tạo đơn giả. CPQC chưa phân bổ giữ trong tổng Team. Mỗi ngày phải bảo toàn count/value/ad_cost; sai lệch trả lỗi thay vì công bố số khác MKT.
 
-Tab Ads lấy UUID/vị trí từ context ERP và kiểm lại Team tại server. Tổng Team trả riêng với người được xem Team; người chỉ xem mình không nhận tổng ngoài quyền. Cache và freshness của endpoint mới gồm catalog/version cùng phiên bản nguồn và phạm vi quyền. Không thêm migration, quyền ghi mapping hoặc thao tác sửa đơn. Xem [kiểm thử và triển khai](../testing/product-summary-20261110.md).
+Tab Ads lấy UUID/vị trí từ context ERP và kiểm lại Team tại server. Tổng Team trả riêng với người được xem Team; người chỉ xem mình không nhận tổng ngoài quyền. Cache và freshness của endpoint mới gồm catalog/version cùng phiên bản nguồn và phạm vi quyền. Không thêm migration, quyền ghi mapping hoặc thao tác sửa đơn. Xem [kiểm thử và triển khai](../archive/testing/product-summary-20261110.md).
 
 **Cập nhật 01/12/2026:** bỏ điều kiện chỉ người có mã Ads mới có tab; mọi nhân sự Ads của Team có tab, xếp theo mã ERP, tên theo mã Ads hoặc tên ngắn (`erp_code`, `tab_label` trong `report_employees`). Xem [crm-requirements](../product/crm-requirements.md).
 

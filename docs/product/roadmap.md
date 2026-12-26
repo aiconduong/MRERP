@@ -139,13 +139,13 @@ Theo phản hồi mới, loại Công dự kiến khỏi giao diện và bổ su
 
 ## Identity pilot 08/10/2026
 
-Đã hiện thực và kiểm chứng Keycloak local riêng theo [ADR-0030](../decisions/0030-keycloak-local-pilot.md), giữ debug riêng; chờ nghiệm thu người dùng, chưa production. [Acceptance](../testing/identity-pilot-acceptance.md), [vận hành](../operations/identity-pilot.md).
+Đã hiện thực và kiểm chứng Keycloak local riêng theo [ADR-0030](../decisions/0030-keycloak-local-pilot.md), giữ debug riêng; chờ nghiệm thu người dùng, chưa production. [Acceptance](../testing/identity-pilot-acceptance.md), [vận hành](../archive/operations/identity-pilot.md).
 
 ## CRM hiệu suất Team 08/10/2026
 
 **Đã hiện thực và kiểm chứng local / Chờ nghiệm thu nghiệp vụ:** [ADR-0031](../decisions/0031-crm-sales-performance.md) mở hai tab báo cáo, tổng kết XLSX do Leader xác nhận, mục tiêu tháng và Ads đọc tổng hợp Team. Số tự tính giữ nguồn riêng; công thức lợi nhuận/xả tồn chưa có. Không mở quyền chi tiết đồng nghiệp hoặc liên kết KPI/thưởng ERP. [Acceptance](../testing/crm-acceptance.md).
 
-Bằng chứng mở rộng ADR-0031: [báo cáo kiểm thử CRM 08/10/2026](../testing/crm-performance-qa-20261008.md).
+Bằng chứng mở rộng ADR-0031: [báo cáo kiểm thử CRM 08/10/2026](../archive/testing/crm-performance-qa-20261008.md).
 
 ## Facebook source local
 

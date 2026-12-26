@@ -26,4 +26,4 @@ Quyết định này thay quy tắc trước đây giữ rộng theo SĐT/ngày 
 
 Pull bằng token đăng nhập vẫn tắt. Không đổi CPQC/Test Kanban. Không khẳng định chịu tải lớn, delivery guarantee hoặc retry Webcake khi chưa có đo tải và bằng chứng nguồn. Hai đơn thử cũ ở trang khác chưa có mapping sản phẩm được giữ nguyên tiền; không tự suy sản phẩm của chúng. Bản này chưa thay luồng Excel cũ hoặc tự hồi tố blacklist lên dữ liệu trước khi bật.
 
-Nguồn triển khai: [contract](../architecture/crm-contract.md), [quyền](../architecture/crm-authorization-matrix.md), [runbook](../operations/webcake-blacklist.md), [nghiệm thu](../testing/webcake-blacklist-qa-20261104.md).
+Nguồn triển khai: [contract](../architecture/crm-contract.md), [quyền](../architecture/crm-authorization-matrix.md), [runbook](../operations/webcake-blacklist.md), [nghiệm thu](../archive/testing/webcake-blacklist-qa-20261104.md).

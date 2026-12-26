@@ -15,7 +15,7 @@ Theo [campaign contract](../architecture/facebook-campaigns-contract.md) và [AD
 - Campaign chưa nhận diện chỉ CEO xem; sửa tên tại Ads Manager rồi reset. App không sửa quảng cáo hoặc chuyển người. Lịch sử nhận diện giữ theo contract.
 - Thay credential/revision: CEO xác minh lại nguồn trước tác vụ mới; tác vụ revision cũ bị chặn công bố.
 
-Backup private trước migration; giữ nguyên Sheet/AdCost/debug/pilot. Rollback chỉ dừng lấy mới, không phục hồi đường CRM giữ token. Bằng chứng tại [QA reader](../testing/facebook-reader-qa-20261014.md).
+Backup private trước migration; giữ nguyên Sheet/AdCost/debug/pilot. Rollback chỉ dừng lấy mới, không phục hồi đường CRM giữ token. Bằng chứng tại [QA reader](../archive/testing/facebook-reader-qa-20261014.md).
 
 ## Lịch chọn lọc bảy mốc
 

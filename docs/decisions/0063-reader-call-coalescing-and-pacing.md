@@ -18,4 +18,4 @@ Reader trả telemetry numeric: pacing, HTTP, retry, request, permission request
 
 20 test reader qua gồm mTLS/mutation/field boundary, gộp đúng account, cursor giữ nguyên, quota/cooldown khi chờ và khôi phục sau restart. 118 test CRM trước bổ sung integration; 31 test focused gồm luồng gộp lấy đúng tiền, đổi currency bị chặn, thu hồi permission cuối không công bố. Nghiệm thu thật phải đủ 17 account cùng kỳ sau triển khai, có đối chiếu snapshot và Ads; không dùng test giả làm bằng chứng tốc độ.
 
-Bằng chứng triển khai: [đo đủ 17 tài khoản](../testing/reader-performance-20261103.md), 121 kiểm thử CRM và 20 kiểm thử reader qua.
+Bằng chứng triển khai: [đo đủ 17 tài khoản](../archive/testing/reader-performance-20261103.md), 121 kiểm thử CRM và 20 kiểm thử reader qua.
