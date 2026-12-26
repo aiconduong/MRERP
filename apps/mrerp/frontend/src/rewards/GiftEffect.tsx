@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { giftSound } from './giftSound'
 import { BIG, GiftPic, giftOf } from './star-gifts'
 import type { GiftKind } from './star-gifts'
 import './gift-effect.css'
@@ -92,8 +93,9 @@ export function GiftEffect({ amount, title, note, by, onDone }: { amount: number
     const festive = (dt: number) => {
       once('cannon', .2, () => { cannon(true); cannon(false) })
       if (big) once('cannon2', 1.5, () => { cannon(true); cannon(false) })
-      if (t > .5 && t < end - .9) rate('shell', big ? 3.2 : 1.7, dt, () => shell(rnd(W * .1, W * .9), rnd(H * .08, H * .42), big ? 34 : 24))
+      if (t > .5 && t < end - .9) rate('shell', big ? 3.2 : 1.7, dt, () => { giftSound.burst(.55); shell(rnd(W * .1, W * .9), rnd(H * .08, H * .42), big ? 34 : 24) })
     }
+    giftSound.sent(big)
     const tick = (at: number) => {
       const dt = Math.min(.1, (at - last) / 1000); last = at; t += dt
       const pose = act[kind](dt), out = clamp((end - t) / .45)
