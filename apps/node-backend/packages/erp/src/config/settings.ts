@@ -66,6 +66,8 @@ export interface ErpSettings {
   /** CACHES: the Redis URL when MRERP_REDIS_URL is set (KEY_PREFIX "mrerp-throttle"), else Django's local memory cache. */
   REDIS_URL: string | null
   CACHE_KEY_PREFIX: string
+  /** ADR 20261226: client file of single sign-on for Trello and Tài sản; empty means off. */
+  SSO_CONFIG: string
   RANKING_SYNC_CONFIG: string
   RANKING_SYNC_ENABLED: boolean
 }
@@ -250,6 +252,7 @@ export function load_settings(env: Env = process.env, o: { validate?: boolean } 
     // Shared public-form throttling across workers when Redis is configured.
     REDIS_URL: env.MRERP_REDIS_URL || null,
     CACHE_KEY_PREFIX: 'mrerp-throttle',
+    SSO_CONFIG: env.MRERP_SSO_CONFIG ?? '',
     RANKING_SYNC_CONFIG: env.MRERP_RANKING_SYNC_CONFIG ?? '/run/ranking-sync/client.json',
     RANKING_SYNC_ENABLED,
   }
