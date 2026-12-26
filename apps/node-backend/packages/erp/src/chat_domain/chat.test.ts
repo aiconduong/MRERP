@@ -346,7 +346,30 @@ describe('chat_domain', () => {
     await as('anna'); const teamA = (await list()).find(c => c.kind === 'team'), all = (await list()).find(c => c.kind === 'company')
     expect(teamA.can_style).toBe(true); expect((await set(teamA.id, { color: 'green' })).json.color).toBe('green')
     expect(all.can_style).toBe(false); expect((await set(all.id, { color: 'green' })).status).toBe(403)
-    await as('ceo'); expect((await set(all.id, { color: 'green' })).status).toBe(403); expect((await set(teamA.id, { color: 'red' })).status).toBe(404)
+    await as('ceo'); expect((await set(teamA.id, { color: 'red' })).status).toBe(404)
+  })
+
+  it('CEO, HCNS, Admin and a granted person do everything in the groups they are in, and open nothing else (user 26/12/2026)', async () => {
+    await make('hr', 'HR001', { groups: ['People HR'] })
+    uid.ops = await makeUser(t.db, { username: 'ops', groups: ['People Staff'], perms: ['people_domain.manage_joined_chats'] }); emp.ops = await makeEmployee(t.db, { code: 'OPS01', userId: uid.ops, name: 'ops' })
+    await as('anna'); const all = (await list()).find(c => c.kind === 'company'), g = await open(['STF02', 'CEO01', 'OPS01'], 'Nhóm chung'), secret = await open(['STF02', 'STF03'], 'Nhóm kín')
+    // The company group: still closed to everybody else.
+    expect(all).toMatchObject({ can_edit: false, can_style: false }); expect((await set(all.id, { wallpaper: 'mint' })).status).toBe(403); expect((await set(all.id, { name: 'x' })).status).toBe(400)
+    for (const who of ['ceo', 'hr', 'admin', 'ops']) {
+      await as(who); expect(await row(all.id), who).toMatchObject({ can_edit: true, can_style: true })
+      expect((await set(all.id, { wallpaper: 'mint', color: 'blue' })).json, who).toMatchObject({ wallpaper: 'mint', color: 'blue' })
+      expect((await set(all.id, { name: `Cả nhà ${who}` })).json.name, who).toBe(`Cả nhà ${who}`)
+      expect((await t.client.post(`${B}/conversations/${all.id}/members/nickname/`, { code: 'STF01', nickname: `A ${who}` })).status, who).toBe(200)
+      // A group they are not in stays unseen, whatever the right.
+      expect(await row(secret.id), who).toBeUndefined(); expect((await set(secret.id, { name: 'x' })).status, who).toBe(404); expect((await t.client.get(`${B}/conversations/${secret.id}/messages/`)).status, who).toBe(404)
+    }
+    await as('chi'); expect(await row(all.id)).toMatchObject({ name: 'Cả nhà ops', wallpaper: 'mint', can_style: false }) // one look for the whole company
+    // A self-made group they are in: a manager's acts without being its manager.
+    const kick = (code: string) => t.client.post(`${B}/conversations/${g.id}/members/remove/`, { code })
+    await as('binh'); expect((await row(g.id)).can_manage).toBe(false); expect((await kick('OPS01')).status).toBe(403)
+    await as('ops'); expect(await row(g.id)).toMatchObject({ role: 'member', can_manage: true }); expect((await kick('STF02')).status).toBe(200)
+    await as('ceo'); expect((await row(g.id)).can_manage).toBe(true); expect((await t.client.post(`${B}/conversations/${g.id}/disband/`)).status).toBe(200)
+    await as('anna'); expect(await row(g.id)).toBeUndefined()
   })
 
   it('ADR-0201: anyone in a Team group names it in Tin nhắn; the Team in the ERP keeps its name, an empty name brings it back', async () => {

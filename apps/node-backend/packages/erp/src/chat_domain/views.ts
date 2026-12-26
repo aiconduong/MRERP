@@ -11,6 +11,7 @@ import { settings } from '../config/settings.js'
 import { Kind } from '../dashboard_domain/models.js'
 import { real_user } from '../identity_domain/view_as.js'
 import { get_actor_employee } from '../people_domain/access.js'
+import { MANAGE_JOINED_CHATS } from '../people_domain/capabilities.js'
 
 export const PREFIX = '/api/v1/chat/'
 export const PAGE = 50
@@ -31,7 +32,6 @@ export const MAX_MENTIONS = 20
 /** ADR 20261224-tin-nhan-tag-tat-ca: the "code" that names the whole group, and the words it stands for in the text. */
 export const TAG_ALL = '*'
 export const TAG_ALL_NAME = 'Tất cả'
-const HR_CAPABILITY = 'people_domain.view_hr_detail'
 /** Files are kept this long, then only their name stays; text is kept for good. */
 export const FILE_RETENTION_MS = 365 * 86_400_000
 
@@ -53,6 +53,10 @@ const IN_TEAM_OF_C = `(e.team_id = c.team_id OR EXISTS (SELECT 1 FROM people_dom
 /** SQL: employees `e` who may read conversation `c` right now. */
 const READERS = `(CASE c.kind WHEN 'company' THEN TRUE WHEN 'team' THEN ${IN_TEAM_OF_C}
   ELSE EXISTS (SELECT 1 FROM chat_domain_member mm WHERE mm.conversation_id = c.uuid AND mm.employee_id = e.uuid) END)`
+
+/** User 26/12/2026: CEO, HCNS, Admin and whoever holds the right do everything in the groups they are in: the company
+ *  group's name, picture and look, and a manager's acts in a self-made group. It opens no conversation they are not in. */
+const fullOf = (ctx: Ctx) => ctx.user.hasPerm(MANAGE_JOINED_CHATS)
 
 async function actorOf(ctx: Ctx) {
   const me = await get_actor_employee(ctx.user)
@@ -104,7 +108,7 @@ const lastWord = (name: string) => name.trim().split(/\s+/).at(-1) ?? name
 const preview = (r: { body: string | null; recalled: boolean | null; files: number | null; image: boolean | null; sticker: string | null; hidden: boolean | null }) =>
   r.recalled ? 'Tin nhắn đã thu hồi' : r.hidden ? 'Bạn đã xóa một tin nhắn' : r.sticker ? 'Nhãn dán' : r.body ? r.body : r.files ? (r.image ? 'Ảnh' : 'Tệp đính kèm') : ''
 
-async function listFor(me: string, only?: string) {
+async function listFor(me: string, full: boolean, only?: string) {
   const teams = await myTeams(me)
   if (!only) await follow_erp(me, teams)
   const rows = (await db().query<ListRow>(
@@ -130,7 +134,7 @@ async function listFor(me: string, only?: string) {
      ORDER BY c.last_message_id DESC, c.created_at DESC`, [me, teams, only ?? null])).rows
   return rows.map(r => ({
     // ADR-0201. edit: name, picture. style: colour, wallpaper, font. invite: bring people in. manage: take people out, managers, disband.
-    role: r.kind === 'group' ? r.role : 'member', can_manage: r.kind === 'group' && r.role === 'owner', can_edit: may_edit(r), can_style: r.kind !== 'company', can_invite: r.kind === 'group', can_nick: true, can_leave: r.kind === 'group', can_tag_all: r.kind !== 'direct',
+    role: r.kind === 'group' ? r.role : 'member', can_manage: r.kind === 'group' && (full || r.role === 'owner'), can_edit: may_edit(r, full), can_style: r.kind !== 'company' || full, can_invite: r.kind === 'group', can_nick: true, can_leave: r.kind === 'group', can_tag_all: r.kind !== 'direct',
     logo: r.logo_key ? `${PREFIX}conversations/${r.uuid}/logo/?v=${r.logo_key.slice(-12, -4)}` : '', color: r.color, wallpaper: r.wallpaper, font: r.font,
     id: r.uuid, kind: r.kind,
     name: r.kind === 'direct' ? r.peer_nick || (r.peer_name ?? '') : r.name || (r.team_name ?? ''), team_name: r.kind === 'team' ? r.team_name ?? '' : '',
@@ -141,10 +145,10 @@ async function listFor(me: string, only?: string) {
 }
 
 /** Name and picture: anyone in a self-made or a Team group (its name in Tin nhắn only; the Team in the ERP keeps its own). */
-const may_edit = (c: { kind: Kind4 }) => c.kind === 'group' || c.kind === 'team'
+const may_edit = (c: { kind: Kind4 }, full = false) => c.kind === 'group' || c.kind === 'team' || (full && c.kind === 'company')
 /** Nicknames: a private chat and a self-made group, by anyone in it, for anyone in it. */
 
-async function conversations(ctx: Ctx) { const me = await actorOf(ctx); return listFor(me.uuid) }
+async function conversations(ctx: Ctx) { const me = await actorOf(ctx); return listFor(me.uuid, fullOf(ctx)) }
 
 // ---------------------------------------------------------------- messages
 interface MessageRow { id: string; sender_id: string; sender_code: string; sender_name: string; sender_nick: string | null; body: string; created_at: string; recalled_at: string | null; reply_to_id: string | null; reply_name: string | null; reply_sender_id: string | null; reply_body: string | null; reply_recalled: boolean | null; sticker: string; forwarded: boolean; reply_sticker: string | null; system: boolean; tag_all: boolean }
@@ -374,7 +378,7 @@ async function mute(ctx: Ctx) {
   const me = await actorOf(ctx), c = await accessOf(ctx.params.conversation, me.uuid)
   if (typeof ctx.data?.muted !== 'boolean') throw bad('Thiếu lựa chọn tắt thông báo.')
   await db().query('UPDATE chat_domain_member SET muted = $3 WHERE conversation_id = $1 AND employee_id = $2', [c.uuid, me.uuid, ctx.data.muted])
-  return (await listFor(me.uuid, c.uuid))[0]
+  return (await listFor(me.uuid, fullOf(ctx), c.uuid))[0]
 }
 
 async function members(ctx: Ctx) {
@@ -410,7 +414,7 @@ async function open(ctx: Ctx) {
       await db().query('UPDATE chat_domain_member SET hidden_id = -1 WHERE conversation_id = $1 AND employee_id = $2', [uuid, me.uuid]) // asked for by name: back in the list
       return uuid
     })
-    return (await listFor(me.uuid, id))[0]
+    return (await listFor(me.uuid, fullOf(ctx), id))[0]
   }
   const name = typeof d.name === 'string' ? d.name.trim() : ''
   if (!name) throw bad('Nhóm cần có tên.')
@@ -420,7 +424,7 @@ async function open(ctx: Ctx) {
     await db().query(`INSERT INTO chat_domain_conversation (uuid, kind, name, created_by_id, created_at, updated_at) VALUES ($1, 'group', $2, $3, $4, $4)`, [id, name, me.uuid, t])
     await db().query(`INSERT INTO chat_domain_member (conversation_id, employee_id, role, joined_at) SELECT $1, x, CASE WHEN x = $3 THEN 'owner' ELSE 'member' END, $4 FROM unnest($2::uuid[]) x`, [id, [me.uuid, ...found], me.uuid, t])
   })
-  return (await listFor(me.uuid, id))[0]
+  return (await listFor(me.uuid, fullOf(ctx), id))[0]
 }
 
 // ---------------------------------------------------------------- group settings (ADR-0199)
@@ -429,8 +433,8 @@ const note = (c: Access, me: { uuid: string; display_name: string; employee_code
 /** Bell rows of a conversation this person no longer opens would lead nowhere. */
 const settle_bell = (conversation: string, employee: string | null) => db().query("UPDATE dashboard_domain_notification SET read_at = $3 WHERE target_type = 'chat' AND target_uuid = $1 AND ($2::uuid IS NULL OR recipient_id = $2) AND read_at IS NULL", [conversation, employee, now()])
 const grouped = (c: Access) => { if (c.kind !== 'group') throw bad('Chỉ nhóm tự lập mới sửa được phần này.') }
-const editable = (c: Access) => { if (!may_edit(c)) throw bad(c.kind === 'direct' ? 'Tin riêng không có tên hay ảnh riêng.' : 'Nhóm Toàn công ty chưa đổi được tên và ảnh.') }
-const owned = (c: Access) => { if (c.kind !== 'group') throw bad('Chỉ nhóm tự lập mới sửa được phần này.'); if (c.role !== 'owner') throw permissionDenied('Chỉ quản lý nhóm làm được việc này.') }
+const editable = (c: Access, full: boolean) => { if (!may_edit(c, full)) throw bad(c.kind === 'direct' ? 'Tin riêng không có tên hay ảnh riêng.' : 'Nhóm Toàn công ty chưa đổi được tên và ảnh.') }
+const owned = (c: Access, full: boolean) => { if (c.kind !== 'group') throw bad('Chỉ nhóm tự lập mới sửa được phần này.'); if (!full && c.role !== 'owner') throw permissionDenied('Chỉ quản lý nhóm làm được việc này.') }
 const namesOf = async (ids: string[]) => (await db().query<{ name: string }>(`SELECT ${NAME} AS name FROM people_domain_employee e WHERE e.uuid = ANY($1::uuid[]) ORDER BY e.employee_code`, [ids])).rows.map(r => r.name).join(', ')
 
 async function settings_(ctx: Ctx) {
@@ -439,7 +443,7 @@ async function settings_(ctx: Ctx) {
   const told: string[] = []
   let name: string | null = null
   if (d.name !== undefined) {
-    editable(c)
+    editable(c, fullOf(ctx))
     const wanted: string = typeof d.name === 'string' ? d.name.trim() : ''
     if (!wanted && c.kind !== 'team') throw bad('Nhóm cần có tên.')
     if (wanted.length > 60) throw bad('Tên nhóm tối đa 60 ký tự.')
@@ -451,10 +455,10 @@ async function settings_(ctx: Ctx) {
     look[key] = d[key]
   }
   if (Object.keys(look).length) {
-    if (c.kind === 'company') throw permissionDenied('Nhóm này chưa đổi được giao diện.')
+    if (c.kind === 'company' && !fullOf(ctx)) throw permissionDenied('Nhóm này chưa đổi được giao diện.')
     told.push('đã đổi giao diện cuộc trò chuyện')
   }
-  if (picture || drop) editable(c)
+  if (picture || drop) editable(c, fullOf(ctx))
   let stored: StoredFile | null = null
   if (picture) {
     stored = await save_upload(picture, 'chat', { max_file_size: MAX_LOGO })
@@ -469,7 +473,7 @@ async function settings_(ctx: Ctx) {
   } catch (e) { if (stored) await delete_stored_file(stored.storage_key).catch(() => undefined); throw e }
   if ((stored || drop) && c.logo_key) await delete_stored_file(c.logo_key).catch(e => console.error('chat logo not deleted', c.logo_key, e))
   if (told.length) await note({ ...c, name: name ?? c.name }, me, told.join(', '), told.length === 1 && Object.keys(look).length > 0) // new looks alone ring nobody
-  return (await listFor(me.uuid, c.uuid))[0]
+  return (await listFor(me.uuid, fullOf(ctx), c.uuid))[0]
 }
 
 async function logo(ctx: Ctx) {
@@ -497,21 +501,21 @@ async function add_members(ctx: Ctx) {
 }
 
 /** One manager's act at a time, and only while still a manager: two who remove each other never leave the group without one. */
-const managing = <T>(c: Access, me: string, work: () => Promise<T>) => atomic(async () => {
+const managing = <T>(c: Access, me: string, full: boolean, work: () => Promise<T>) => atomic(async () => {
   await db().query('SELECT 1 FROM chat_domain_conversation WHERE uuid = $1 FOR UPDATE', [c.uuid])
-  if (!(await db().query("SELECT 1 FROM chat_domain_member WHERE conversation_id = $1 AND employee_id = $2 AND role = 'owner'", [c.uuid, me])).rows.length) throw permissionDenied('Chỉ quản lý nhóm làm được việc này.')
+  if (!full && !(await db().query("SELECT 1 FROM chat_domain_member WHERE conversation_id = $1 AND employee_id = $2 AND role = 'owner'", [c.uuid, me])).rows.length) throw permissionDenied('Chỉ quản lý nhóm làm được việc này.')
   return work()
 })
 
 /** ADR-0201: a manager makes another member a manager, or takes that back (also from themselves); the last one stays. */
 async function member_role(ctx: Ctx) {
   const me = await actorOf(ctx), c = await accessOf(ctx.params.conversation, me.uuid), manager = ctx.data?.manager
-  owned(c)
+  owned(c, fullOf(ctx))
   if (typeof manager !== 'boolean') throw bad('Thiếu lựa chọn quản lý nhóm.')
   const who = (await db().query<{ uuid: string; name: string }>(
     `SELECT e.uuid, ${NAME} AS name FROM chat_domain_member m JOIN people_domain_employee e ON e.uuid = m.employee_id WHERE m.conversation_id = $1 AND e.employee_code = $2 AND ${REACHABLE}`, [c.uuid, String(ctx.data?.code ?? '')])).rows[0]
   if (!who) throw notFound('Người này không ở trong nhóm.')
-  const changed = await managing(c, me.uuid, async () => {
+  const changed = await managing(c, me.uuid, fullOf(ctx), async () => {
     if (!manager && !(await db().query(`SELECT 1 FROM chat_domain_member m JOIN people_domain_employee e ON e.uuid = m.employee_id WHERE m.conversation_id = $1 AND m.role = 'owner' AND m.employee_id <> $2 AND ${REACHABLE}`, [c.uuid, who.uuid])).rows.length) throw bad('Nhóm cần ít nhất một quản lý. Hãy chỉ định người khác trước.')
     return (await db().query('UPDATE chat_domain_member SET role = $3 WHERE conversation_id = $1 AND employee_id = $2 AND role <> $3 RETURNING 1', [c.uuid, who.uuid, manager ? 'owner' : 'member'])).rows.length > 0
   })
@@ -521,13 +525,13 @@ async function member_role(ctx: Ctx) {
 
 async function remove_member(ctx: Ctx) {
   const me = await actorOf(ctx), c = await accessOf(ctx.params.conversation, me.uuid)
-  owned(c)
+  owned(c, fullOf(ctx))
   const who = (await db().query<{ uuid: string }>(
     'SELECT e.uuid FROM chat_domain_member m JOIN people_domain_employee e ON e.uuid = m.employee_id WHERE m.conversation_id = $1 AND e.employee_code = $2', [c.uuid, String(ctx.data?.code ?? '')])).rows[0]
   if (!who) throw notFound('Người này không ở trong nhóm.')
   if (who.uuid === me.uuid) throw bad('Muốn ra khỏi nhóm thì dùng Rời nhóm.')
   const name = await namesOf([who.uuid])
-  await managing(c, me.uuid, () => db().query('DELETE FROM chat_domain_member WHERE conversation_id = $1 AND employee_id = $2', [c.uuid, who.uuid]))
+  await managing(c, me.uuid, fullOf(ctx), () => db().query('DELETE FROM chat_domain_member WHERE conversation_id = $1 AND employee_id = $2', [c.uuid, who.uuid]))
   await settle_bell(c.uuid, who.uuid)
   await note(c, me, `đã mời ${name} ra khỏi nhóm`)
   return members(ctx)
@@ -619,7 +623,7 @@ async function clear(ctx: Ctx) {
 /** "Giải tán nhóm": the group, its messages and its files are gone for everyone. Cannot be undone. */
 async function disband(ctx: Ctx) {
   const me = await actorOf(ctx), c = await accessOf(ctx.params.conversation, me.uuid)
-  owned(c)
+  owned(c, fullOf(ctx))
   const keys = await atomic(async () => {
     const files = (await db().query<{ storage_key: string }>('SELECT a.storage_key FROM chat_domain_attachment a JOIN chat_domain_message g ON g.id = a.message_id WHERE g.conversation_id = $1 AND a.removed_at IS NULL', [c.uuid])).rows.map(x => x.storage_key)
     await settle_bell(c.uuid, null)
