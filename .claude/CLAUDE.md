@@ -19,27 +19,38 @@ Ba người cùng làm trên repo này, mỗi người có thể chạy nhiều 
 ## 2. Luồng làm việc
 
 ```text
-nhánh task ──► test ở máy ──► Staging ──► dev.mrecom.vn ──► main ──► mrecom.vn
-    ▲                                          │
-    └────────── cần sửa thì quay lại ──────────┘
+nhánh task ──PR (kiểm nhẹ)──► Staging ──tự động──► dev.mrecom.vn
+                                 │   (test đầy đủ chạy sau khi gộp, không chặn)
+                                 └── release/… ──PR (kiểm đủ)──► main ──► mrecom.vn
 ```
 
 | Bước | Làm gì | Qua bước khi |
 |---|---|---|
 | 1. Nhánh task | Tách từ `main` mới nhất. Mỗi việc một nhánh | Mã xong, đã commit |
 | 2. Test ở máy | Chạy lệnh ở mục 5 cho phần đã sửa | Không có lỗi mới |
-| 3. Vào `Staging` | Gộp `main` mới nhất vào nhánh task, test lại, rồi mở pull request vào `Staging` | Hết xung đột, đã gộp |
-| 4. Lên dev | Gộp vào `Staging` là GitHub tự đưa ngay lên `dev.mrecom.vn` ([hướng dẫn](../docs/guides/len-dev.md)), người dùng xem thử. Có file SQL mới thì phải chạy tay trên dev trước | Người dùng nói được |
-| 5. Vào `main` | Mở pull request từ `Staging` vào `main` | Đã gộp, `main` có đúng mã vừa xem trên dev |
+| 3. Vào `Staging` | Gộp `Staging` mới nhất vào nhánh task, mở pull request vào `Staging` | Xanh ở **Đạt vào Staging** (khoảng 1 phút), đã gộp |
+| 4. Lên dev | GitHub tự đưa ngay lên `dev.mrecom.vn` ([hướng dẫn](../docs/guides/len-dev.md)), người dùng xem thử. Có file SQL mới thì phải chạy tay trên dev trước | Người dùng nói được |
+| 5. Vào `main` | Chụp `Staging` thành nhánh `release/…`, mở pull request vào `main` | Xanh ở **Đạt để gộp**, đã gộp |
 | 6. Lên production | Đưa đúng commit của `main` lên `mrecom.vn` | Web chạy khỏe, đã kiểm phần vừa sửa |
+
+Tạo release, ai cũng làm được:
+
+```bash
+git fetch origin
+git branch release/YYYYMMDD-ten origin/Staging
+git push origin release/YYYYMMDD-ten
+gh pr create --base main --head release/YYYYMMDD-ten --fill
+gh pr merge release/YYYYMMDD-ten --auto --merge
+```
 
 **Chỉ đổi tài liệu:** bỏ qua bước 4 và bước 6, các bước còn lại giữ nguyên.
 
 **Cần sửa ở bước 4:** sửa trên nhánh task, test lại, gộp lại vào `Staging`. Không sửa thẳng trên `Staging`, `main` hay máy chủ.
 
-**`Staging` là chỗ chung.** Gộp `Staging` vào `main` là đưa **mọi** việc đang nằm trong đó.
-- Chỉ gộp vào `Staging` việc đã sẵn sàng lên web.
-- Trước khi gộp vào `main`, xem `git log --oneline origin/main..origin/Staging`. Có việc của người khác chưa được duyệt thì hỏi người đó, hoặc `git revert` việc đó khỏi `Staging`.
+**`Staging` là chỗ chung.** Đã vào `Staging` là sẽ lên web: mỗi release lấy **hết**, không chọn lọc.
+- Chỉ gộp vào `Staging` việc đã sẵn sàng lên web. Việc chưa muốn lên thì để ở nhánh task.
+- Test đầy đủ chạy sau khi gộp. `Staging` đỏ thì người gây ra sửa ngay; chưa sửa được thì `git revert` việc đó.
+- Nhánh `release/…` là bản chụp: `Staging` có thêm việc mới cũng không đổi release đang chờ.
 - Không gộp nhánh task thẳng vào `main`.
 
 **Sửa gấp:** vẫn đi đủ sáu bước, chỉ làm nhỏ và nhanh. Production đang hỏng thì quay về bản trước (mục 7), rồi mới sửa.
@@ -148,7 +159,9 @@ $env:E2E_BASE_URL='http://127.0.0.1:4192'; npx playwright test e2e/task-steps.sp
 
 ### Kiểm tra tự động trên GitHub
 
-Mỗi pull request vào `Staging` và `main` tự chạy kiểm tài liệu, kiểm kiểu, toàn bộ test máy chủ, dựng giao diện và bấm thử màn hình. Phải xanh ở mục **Đạt để gộp** mới được gộp.
+- Pull request vào `Staging`: kiểm tài liệu, kiểm kiểu máy chủ, dựng giao diện. Phải xanh ở mục **Đạt vào Staging**.
+- Sau khi gộp vào `Staging`: chạy thêm toàn bộ test máy chủ và bấm thử màn hình, xem ở **Kết quả sau khi gộp**.
+- Pull request vào `main`: chạy đủ. Phải xanh ở mục **Đạt để gộp**.
 
 - Bài bấm thử mới tự được chạy. Viết bài thử với API giả lập (`page.route`), không cần máy chủ thật.
 - `apps/mrerp/frontend/e2e/chua-chay-tren-ci.txt` là danh sách bài cũ chưa chạy được. Sửa được bài nào thì xóa dòng đó; không thêm bài vào để né lỗi.

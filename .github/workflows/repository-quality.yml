@@ -1,10 +1,11 @@
 # Kiểm tự động cho mã đang chạy trên production (máy chủ Node và giao diện).
-# Khóa nhánh Staging và main chỉ cần chờ job cuối "Đạt để gộp".
+# PR vào main phải chờ job cuối "Đạt để gộp". PR vào Staging chỉ qua cổng nhẹ (staging-gate.yml),
+# bản đủ ở đây chạy sau khi đã gộp vào Staging và không chặn ai.
 name: Kiểm tra
 
 on:
   pull_request:
-    branches: [Staging, main]
+    branches: [main]
   push:
     branches: [Staging, main]
   workflow_dispatch:
@@ -14,7 +15,8 @@ permissions:
 
 concurrency:
   group: kiem-tra-${{ github.ref }}
-  cancel-in-progress: true
+  # Lượt trên main quyết định việc đưa lên web, không hủy giữa chừng.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   tai-lieu:
@@ -125,7 +127,9 @@ jobs:
           retention-days: 7
 
   dat-de-gop:
-    name: Đạt để gộp
+    # Lượt push mang tên khác: nhánh release/… trỏ đúng commit của Staging, lượt push hỏng hay bị hủy
+    # mà cùng tên thì sẽ chặn oan PR vào main.
+    name: ${{ github.event_name == 'pull_request' && 'Đạt để gộp' || 'Kết quả sau khi gộp' }}
     if: always()
     needs: [tai-lieu, may-chu-kieu, may-chu, giao-dien, man-hinh]
     runs-on: ubuntu-latest
