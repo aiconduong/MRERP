@@ -1,5 +1,7 @@
 # Mapping sản phẩm CRM
 
+> Lệnh `manage.py` trong file này thuộc bản Django cũ, không còn chạy. Mã hiện hành ở `apps/node-backend`.
+
 Quyết định: [ADR-0073](../decisions/0073-product-reporting-references.md).
 
 ## Vận hành
@@ -46,6 +48,6 @@ Việc tiếp theo đã ghi nhận: các tab theo mã Ads (LINHTX, LUYENEDU, DIE
 
 ## Bản Tổng hợp sản phẩm và tab Ads tiếp theo
 
-Đã đưa giao diện và API riêng lên VPS trong bản `product-summary-20261110`; xem [QA và bằng chứng](../testing/product-summary-20261110.md). URL `/crm/reports?tab=products` sử dụng Team/kỳ được chọn; không sửa số MKT. Lịch sử tổng và combo chưa rõ thuộc Chưa xác định sản phẩm. Một nút/tab chỉ đọc; không có quyền sửa alias mới.
+Đã đưa giao diện và API riêng lên VPS trong bản `product-summary-20261110`; xem QA và bằng chứng. URL `/crm/reports?tab=products` sử dụng Team/kỳ được chọn; không sửa số MKT. Lịch sử tổng và combo chưa rõ thuộc Chưa xác định sản phẩm. Một nút/tab chỉ đọc; không có quyền sửa alias mới.
 
 Rollback bản này: đổi riêng `CRM_VPS_IMAGE` về `mrecrm-vps:webcake-api-evidence-20261110` và `FRONTEND_VPS_IMAGE` về `mrerp-frontend:webcake-api-evidence-20261110`, recreate API/Webcake worker/frontend bằng wrapper `dc --profile webhook-test up -d --no-deps --no-build`. Không thay image collector đã pin, database, cấu hình nguồn, mapping hoặc receiver. Nếu đã có release kế thừa mới hơn, đối chiếu manifest trước để không vô tình bỏ chức năng mới.

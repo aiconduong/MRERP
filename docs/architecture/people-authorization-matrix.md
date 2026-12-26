@@ -103,7 +103,7 @@ Giữ nguyên capability và scope của CEO/HR/Leader. CEO/HR được thử l�
 
 ## 9. Tài liệu liên quan
 
-- [People stories](../product/stories/phase-1-people-foundation.md)
+- People stories
 - [People data contract](people-data-contract.md)
 - [People acceptance scenarios](../testing/phase-1-people-acceptance.md)
 - [ADR-0005](../decisions/0005-people-authorization-and-field-policy.md)

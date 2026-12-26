@@ -4,7 +4,7 @@
 
 ## Platform
 
-web
+Web, cài được như ứng dụng (PWA) và có thông báo đẩy.
 
 ## Users
 
@@ -24,6 +24,14 @@ MRERP không phải một bộ màn hình quản trị độc lập. Đây là �
 
 MRECRM sở hữu nghiệp vụ CRM. MREKANBAN tham chiếu Task MRERP cho board/view chuyên sâu trong giai đoạn chuyển tiếp. ASSETCONTROL sở hữu Resource, Grant, Vault và audit tài nguyên; hiện chỉ CEO và Leader được cấp quyền truy cập.
 
+## Modules
+
+| Nhóm | Màn hình |
+|---|---|
+| ERP | Bảng tin, Tin nhắn, Quản lý Task, Lịch, Báo cáo, Ghi chú, Yêu cầu, Chấm công, Tuyển dụng, Lương của tôi, Bảng lương, Tài liệu, Đánh giá & Đổi thưởng, Góp ý, Quản trị |
+| CRM | Đơn hàng, Quảng cáo, Báo cáo chi phí, Cấu hình kết nối (Webcake), Đối soát COD |
+| Công khai | Trang tuyển dụng và JD |
+
 ## Operating Context
 
 - Nhân sự dùng MRERP trong công việc hằng ngày để xem hồ sơ, Team, nghiệp vụ People/HR và các module được mở theo từng phase.
@@ -34,9 +42,9 @@ MRECRM sở hữu nghiệp vụ CRM. MREKANBAN tham chiếu Task MRERP cho board
 
 ## Capabilities and Constraints
 
-- MRERP Core là modular monolith và được triển khai theo vertical slice đã duyệt.
+- MRERP Core là modular monolith; MRECRM chạy riêng, database riêng.
 - MRERP sở hữu Employee, Team, employment status và Task; product khác không được đọc hoặc sửa trực tiếp database MRERP.
-- Identity Provider sở hữu credential, login, subject và phiên SSO. Provider production vẫn chưa quyết định.
+- ERP và CRM dùng đăng nhập chung do ERP cấp (ADR-0069). Identity Provider ngoài vẫn chưa quyết định.
 - Endpoint nhạy cảm phải fail-closed tại server theo account/employment, product, action, scope, object và field policy.
 - Không truyền access token qua URL, không lưu access token dài hạn trong `localStorage`, và không đưa secret hoặc dữ liệu production vào repository.
 - Dashboard không gọi MRECRM hoặc ASSETCONTROL đồng bộ trong request tải trang; integration lỗi không được làm hỏng phần MRERP còn lại.
@@ -47,15 +55,13 @@ MRECRM sở hữu nghiệp vụ CRM. MREKANBAN tham chiếu Task MRERP cho board
 
 - Tên product là **MRERP**; hệ sinh thái và thương hiệu doanh nghiệp thuộc **MR ECOM**.
 - Logo MR ECOM do người sở hữu sản phẩm cung cấp trong phiên khởi tạo là tài sản thương hiệu cần được giữ nguyên về nhận diện: biểu tượng chim/cánh cách điệu màu đen, wordmark `MR ECOM`, đặt trong huy hiệu tròn màu vàng.
-- Giao diện xanh–lime hiện tại là bằng chứng implementation, không phải cam kết thương hiệu đã chốt. Công việc thiết kế sau `init` phải lấy nhận diện MR ECOM đã cung cấp làm ràng buộc và không tự thay logo hoặc tên thương hiệu.
+- Giao diện cho người dùng chọn kiểu và màu (xem `DESIGN.md`); bảng màu "Vàng đen" là màu MR ECOM. Không tự thay logo hoặc tên thương hiệu.
 
 ## Evidence on Hand
 
-- Source of truth sản phẩm và kỹ thuật trong `README.md` và `docs/`.
-- React/Vite frontend hiện có tại `apps/mrerp/frontend` với các bề mặt đăng nhập, People, Team, hồ sơ, nghỉ phép/chấm công và Admin.
-- Django/DRF backend hiện có tại `apps/mrerp/backend`, bao gồm mock Identity development/test, authorization, audit và automated tests.
-- Tài sản logo MR ECOM được người sở hữu sản phẩm cung cấp trực tiếp trong phiên `/impeccable init` ngày 29/08/2026.
-- Chưa có logo MR ECOM bản vector hoặc brand guideline đầy đủ trong repository; công việc tương lai không được tự bịa thêm biến thể logo, claim, khách hàng, benchmark hoặc bằng chứng thương mại.
+- Yêu cầu và contract trong `docs/`, tra ở `docs/README.md`.
+- Giao diện ở `apps/mrerp/frontend`; máy chủ Node (Fastify) ở `apps/node-backend`. Django ở `apps/*/backend` là bản cũ.
+- Logo MR ECOM do người sở hữu sản phẩm cung cấp ngày 29/08/2026; chưa có bản vector hay brand guideline đầy đủ.
 
 ## Product Principles
 

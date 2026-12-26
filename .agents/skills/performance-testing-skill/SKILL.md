@@ -6,8 +6,7 @@ description: Plan, run, or analyze bounded load, concurrency, capacity, and endu
 # Load test (MRERP)
 
 Bản chuyển thể từ performance-testing-skill của jovd83 (MIT, xem `LICENSE`).
-Phạm vi được phép ở `AGENTS.md`; tiền lệ ở `docs/testing/load100-20261107.md`,
-`docs/testing/crm-scale80-20261109.md`, `docs/testing/webcake-load-qa-20261105.md`.
+Phạm vi được phép ở `AGENTS.md`; biên bản đo cũ xem trong lịch sử git (commit `d49a2e8`, `docs/testing/`).
 
 ## Ranh giới trước khi chạy
 
@@ -49,7 +48,7 @@ so sánh lượt chạy hoặc đánh giá lỗi khi chạy song song.
 
 ## Báo cáo
 
-- Ghi vào `docs/testing/<chủ-đề>-YYYYMMDD.md`: lệnh, môi trường, kịch bản, ngưỡng, kết quả, giới hạn.
+- Ghi trong pull request (không thêm file vào `docs/`): lệnh, môi trường, kịch bản, ngưỡng, kết quả, giới hạn.
 - Nêu thao tác bị bỏ, chỉ số thiếu, lượt chạy ngắn, quy mô chưa thử.
 - Không chép credential hay dữ liệu khách vào kết quả.
 - Bằng chứng chưa đủ thì nói chưa đủ, không đánh dấu đạt nghiệm thu.

@@ -5,7 +5,7 @@ description: High-end agency visual polish (fonts, spacing, shadows, cards, moti
 
 > **Phạm vi trong MRERP (đọc trước):** chỉ dùng cho trang công khai hướng ra ngoài — trang Tuyển dụng / careers,
 > JD tĩnh — hoặc khi người dùng yêu cầu rõ. Màn hình nội bộ ERP/CRM (bảng, form, luồng duyệt, báo cáo) dùng
-> `DESIGN.md` (The Yellow Thread) và skill `impeccable`. Màu, font, token trong `DESIGN.md` đứng trên mọi gợi ý
+> `DESIGN.md` và skill `impeccable`. Màu, font, token trong `DESIGN.md` đứng trên mọi gợi ý
 > màu/font/hiệu ứng của skill này. Không thêm thư viện UI/animation mới khi chưa được duyệt. `AGENTS.md` đứng trên skill.
 
 

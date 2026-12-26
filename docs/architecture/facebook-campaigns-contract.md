@@ -89,7 +89,7 @@ Lịch sử thiếu attribution chỉ được khôi phục khi tên nguồn kh�
 
 `GET collections/` bổ sung `busy_elsewhere` để chặn tạo trùng đối với Ads không được xem đợt người khác. Theo bổ sung ADR-0037 ngày 26/10, CEO/Leader được xem tiến độ và pause/resume đợt trong Team scope hiện tại dù khác người tạo. Không trả actor UUID, payload hoặc secret. Trả `can_publish`/`can_cancel` theo người tạo; server giữ publish/cancel owner-only, UI không tự công bố khi `can_publish=false`.
 
-Cập nhật 03/11/2026: schedule/collection trùng bỏ qua khóa đang bận để không chiếm worker; account ready đánh thức công bố bằng tác vụ kiểm lại lịch, quyền và nguồn. Beat vẫn phục hồi. Evidence bổ sung thời gian thành công từng operation reader. Xem [QA tối ưu](../testing/selective-cpqc-optimization-20261103.md).
+Cập nhật 03/11/2026: schedule/collection trùng bỏ qua khóa đang bận để không chiếm worker; account ready đánh thức công bố bằng tác vụ kiểm lại lịch, quyền và nguồn. Beat vẫn phục hồi. Evidence bổ sung thời gian thành công từng operation reader. Xem QA tối ưu.
 
 Theo [ADR-0063](../decisions/0063-reader-call-coalescing-and-pacing.md), operation mTLS account-insights gộp metadata và trang Insights đầu, các cursor tiếp theo giữ API cũ. Pacer đo start-to-start, giữ quota/retry và state qua restart; telemetry tách pacing/HTTP/retry. Không cache quyền hoặc đổi phạm vi nguồn.
 

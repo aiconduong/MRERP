@@ -74,7 +74,7 @@ Không chuyển dữ liệu hoặc secret Nhà ZUZU sang MRE chỉ vì dùng chu
 
 ## 7. Tài liệu liên quan
 
-- [Tổng quan product](../product/product-overview.md)
+- [Tổng quan product](../01-tong-quan-san-pham.md)
 - [Identity và phân quyền](identity-and-authorization.md)
 - [Tích hợp hệ sinh thái](ecosystem-integration.md)
 - [People data contract](people-data-contract.md)

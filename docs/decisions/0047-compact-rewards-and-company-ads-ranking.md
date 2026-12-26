@@ -28,4 +28,4 @@ Test theo mã win để đợt sau. Không tự thưởng sao/tiền theo hạng
 
 - [Phase 3 requirements](../product/phase-3-requirements.md), [contract](../architecture/phase-3-contract.md), [quyền](../architecture/phase-3-authorization-matrix.md).
 - [CRM contract](../architecture/crm-contract.md), [quyền CRM](../architecture/crm-authorization-matrix.md).
-- [Nghiệm thu local](../testing/rewards-compact-qa-20261023.md).
+- Nghiệm thu local.

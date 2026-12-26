@@ -1,5 +1,7 @@
 # Contract MRECRM local
 
+> Lệnh `manage.py` trong file này thuộc bản Django cũ, không còn chạy. Mã hiện hành ở `apps/node-backend`.
+
 ## Hạn mức API trong CPQC của Team — ADR-0144, 07/12/2026
 
 - Cấu hình kết nối → Team → CPQC có hai tab: "Nguồn CPQC" (giữ nguyên) và "Hạn mức API". CEO, Leader (Team mình) và Kế toán xem; server từ chối vai khác.
@@ -61,7 +63,7 @@ COD tổng báo thu, tổng phí, tổng thực nhận chỉ có giá trị khi 
 
 ## File và vận hành
 
-File private tên UUID, tải có kiểm quyền, SHA-256; retention 90 ngày từ upload có Celery task/management command idempotent. Xóa file không xóa ImportBatch/data/audit. CRM DB/media/Redis/worker/Beat riêng. Backend chỉ development/test; frontend proxy namespace CRM trước `/api` ERP. Khi CRM lỗi ERP không gọi nó trong Dashboard.
+File private tên UUID, tải có kiểm quyền, SHA-256; retention 90 ngày từ upload có việc nền chạy lại an toàn. Xóa file không xóa ImportBatch/data/audit. CRM DB/media/Redis/worker/Beat riêng. Backend chỉ development/test; frontend proxy namespace CRM trước `/api` ERP. Khi CRM lỗi ERP không gọi nó trong Dashboard.
 
 ## Hiệu suất tháng — ADR-0031
 
@@ -272,7 +274,7 @@ Cập nhật giá nguồn 04/11: binding price_mode=source, verified_page_curren
 
 ## Webcake blacklist và review — ADR-0066
 
-Bổ sung local 05/11: cùng POST receive hỗ trợ `webhook_connections` trong cấu hình private, gồm `id`, `enabled`, `token`, `page_ids`. Khi có danh sách này, xác thực chỉ chọn các page binding thuộc khóa đó; khóa legacy không tự có quyền toàn bộ trang. Khóa sai/tắt/cấu hình mơ hồ trả 401; đúng khóa nhưng URL trang ngoài danh sách trả 400 trước khi lưu. Worker vẫn kiểm quyền ERP trước công bố. Không bổ sung API quản trị kết nối công khai. Bằng chứng và trạng thái triển khai: [QA nhiều tài khoản](../testing/webcake-multi-account-qa-20261105.md).
+Bổ sung local 05/11: cùng POST receive hỗ trợ `webhook_connections` trong cấu hình private, gồm `id`, `enabled`, `token`, `page_ids`. Khi có danh sách này, xác thực chỉ chọn các page binding thuộc khóa đó; khóa legacy không tự có quyền toàn bộ trang. Khóa sai/tắt/cấu hình mơ hồ trả 401; đúng khóa nhưng URL trang ngoài danh sách trả 400 trước khi lưu. Worker vẫn kiểm quyền ERP trước công bố. Không bổ sung API quản trị kết nối công khai. Bằng chứng và trạng thái triển khai: QA nhiều tài khoản.
 
 Đã chốt local theo [ADR-0066](../decisions/0066-webcake-file-blacklist.md). `config-private/webcake/phone-blacklist.json` là cấu hình chuẩn ngoài Git; worker đọc lại trước quyết định, thiếu/hỏng giữ pending. File atomic replace có version/bản trước/audit; cập nhật không hồi tố doanh số. API nội bộ xác minh phiên ERP hiện hành, không đi qua tunnel:
 
@@ -332,7 +334,7 @@ Yêu cầu trực tiếp mới cho phép một lựa chọn combo sách rõ ti�
 
 Blacklist và quyền vẫn kiểm tra trước ghi nhận. Theo sửa quy tắc người dùng chốt 11/11/2026, chỉ giữ trùng khi cùng SĐT chuẩn hóa/ngày và có bằng chứng cùng sản phẩm. Profile sách EDU đọc sản phẩm từ `fields.radio.radio_input_2` hoặc dạng phẳng, ưu tiên hơn nhãn combo; thiếu bằng chứng không được coi là trùng mọi sản phẩm. Giá và Page ID không thay thế định danh sản phẩm. Không dùng trường radio_input_2 chứa lựa chọn Buy Combo chung làm định danh. Khóa customer/day bảo vệ xử lý đồng thời; gửi lại vẫn dùng định danh page/mã đơn và không tạo khoản tiền thứ hai. Không thay quyết định đơn đã accepted.
 
-Đơn chờ xử lý lại qua Review API `retry` với version và lý do, rồi worker áp dụng đầy đủ quy tắc. Kết quả kiểm thử và triển khai: [QA combo EDU](../testing/webcake-edu-combo-20261106.md).
+Đơn chờ xử lý lại qua Review API `retry` với version và lý do, rồi worker áp dụng đầy đủ quy tắc. Kết quả kiểm thử và triển khai: QA combo EDU.
 
 
 ## Cấu hình kết nối Webcake theo nhân sự — 06/11/2026
@@ -413,7 +415,7 @@ Cấu hình Webcake riêng dùng URL VPS; khóa thử chung hiện có được 
 page boundary. Backend/worker đồng bộ image; worker dùng UID chủ file0600. Công bố đơn
 không đổi quyết định lịch sử, không sửa nguồn CPQC. Operator đổi file bằng version,
 backup và reason; không thêm tab. Xem [vận hành](../../ops/vps/TEST-2C4G.md) và
-[QA thực tế](../testing/webcake-vps-qa-20261110.md). User sau đó yêu cầu nghiệm thu tiếp
+QA thực tế. User sau đó yêu cầu nghiệm thu tiếp
 chỉ tài khoản LINHTX hiện đang đăng nhập; chưa tuyên bố DIEPEDU đã gửi POST thật tới VPS.
 # Quản lý kết nối Webcake — 10/11/2026
 

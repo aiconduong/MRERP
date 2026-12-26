@@ -5,13 +5,13 @@ Không dùng cấu hình máy lớn nguyên trạng; chưa đổi local hoặc U
 
 Trạng thái: candidate, chưa đủ điều kiện mở Internet. Không thay đổi local hoặc kích hoạt đồng bộ thứ hai. Không chạy `up` với project `mrerp` và overlay candidate.
 
-**Cập nhật 09/11/2026:** [ADR-0069](../../docs/decisions/0069-native-identity-vps-crm-access.md) đã chốt Django native Identity và phạm vi đọc CRM. Các chốt Identity/cầu nối/frontend được triển khai trong `compose.vps-production.yaml`, áp sau candidate. Dùng [runbook hiện hành](RUNBOOK.md) và [bằng chứng nghiệm thu](../../docs/operations/vps-production-readiness.md). Các mục “còn phải hoàn thiện” và kết quả 07/11 bên dưới là lịch sử của candidate cũ, không phải quyết định hiện hành.
+**Cập nhật 09/11/2026:** [ADR-0069](../../docs/decisions/0069-native-identity-vps-crm-access.md) đã chốt Django native Identity và phạm vi đọc CRM. Các chốt Identity/cầu nối/frontend được triển khai trong `compose.vps-production.yaml`, áp sau candidate. Dùng [runbook hiện hành](RUNBOOK.md) và bằng chứng nghiệm thu. Các mục “còn phải hoàn thiện” và kết quả 07/11 bên dưới là lịch sử của candidate cũ, không phải quyết định hiện hành.
 
 ## Thành phần đã chuẩn bị
 
 - Dockerfile backend đóng gói Gunicorn và chờ database, không migration/seed; guard Identity của code vẫn giữ nguyên.
 - `compose.vps-candidate.yaml` đặt sau các file Compose hiện hành để giữ mount/config tích hợp, bỏ cổng database/API public, giới hạn backend/worker và log. Scheduler/worker cần profile `cutover`, tunnel cũ không bật mặc định.
-- Mẫu đo thực tế và checklist chuyển dữ liệu trong [báo cáo](../../docs/operations/vps-sizing-20261107.md).
+- Mẫu đo thực tế và checklist chuyển dữ liệu trong báo cáo.
 
 Build candidate từ image đã kiểm tra, chỉ với metadata và source trong context; Dockerfile chỉ COPY `ops/vps/serve.py`, không COPY thư mục secret:
 
@@ -42,4 +42,4 @@ Candidate không phải cấu hình triển khai hoàn chỉnh. Profiles chỉ c
 
 ## Phương án cần duyệt
 
-[Đề xuất cutover ERP/CRM](../../docs/operations/vps-crm-cutover-proposal.md) ghi rõ xác thực, tài khoản, endpoint, bảo toàn dữ liệu và các cổng nghiệm thu. Đây chưa phải quyết định production đã chốt.
+Đề xuất cutover ERP/CRM ghi rõ xác thực, tài khoản, endpoint, bảo toàn dữ liệu và các cổng nghiệm thu. Đây chưa phải quyết định production đã chốt.
