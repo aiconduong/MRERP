@@ -51,9 +51,9 @@ export type MonthData = {
 }
 export type ClockDevice = { id: number; employee_id: string; label: string; status: string; first_seen: string; reason: string | null; has_photo: boolean; has_passkey: boolean; full_name: string; employee_code: string; current_label: string | null; /** another person whose phone looks the same */ twin?: string | null; last_seen?: string | null; passkey_at?: string | null; last_ip?: string | null; punches?: number }
 export type ClockConfig = { ip_prefixes: string; your_ip: string; quick_mode: boolean; selfie_required: boolean; required_from_code: string; work_start: string; work_end: string; late_grace: number; pm_start?: string; am_end?: string }
-export type ClockNetwork = { id: number; entry: string; label: string; added_at: string; added_by: string; people: number; last_seen: string | null; names?: string[] }
+export type ClockNetwork = { id: number; entry: string; label: string; added_at: string; added_by: string; people: number; last_seen: string | null; names?: string[]; hidden?: boolean }
 export type SeenNetwork = { entry: string; people: number; hits: number; last_seen: string; names: string[]; allowed: boolean }
-export type NetworksData = { your_ip: string; your_entry: string; your_ok: boolean; days: number; networks: ClockNetwork[]; seen: SeenNetwork[] }
+export type NetworksData = { your_ip: string; your_entry: string; your_ok: boolean; days: number; can_hide?: boolean; networks: ClockNetwork[]; seen: SeenNetwork[] }
 export type AuditRow = { id: number; action: string; reason: string; by_name: string; at: string; date: string | null; full_name: string | null; new_json?: { until?: string | null } | null }
 
 export const clockApi = {
@@ -79,7 +79,7 @@ export const clockApi = {
   removeDevice: (id: number) => request<unknown>(`${B}/devices/${id}/`, json('DELETE')),
   decideDevice: (id: number, status: 'approved' | 'blocked') => request<unknown>(`${B}/devices/${id}/`, json('PUT', { status })),
   networks: (days = 7) => request<NetworksData>(`${B}/networks/?days=${days}`),
-  addNetwork: (body: { entry?: string; current?: boolean; label?: string }) => request<{ ok: boolean; entry: string }>(`${B}/networks/`, json('POST', body)),
+  addNetwork: (body: { entry?: string; current?: boolean; label?: string; hidden?: boolean }) => request<{ ok: boolean; entry: string; hidden?: boolean }>(`${B}/networks/`, json('POST', body)),
   renameNetwork: (id: number, label: string) => request<unknown>(`${B}/networks/${id}/`, json('PUT', { label })),
   removeNetwork: (id: number) => request<unknown>(`${B}/networks/${id}/`, json('DELETE')),
   config: () => request<ClockConfig>(`${B}/config/`),
