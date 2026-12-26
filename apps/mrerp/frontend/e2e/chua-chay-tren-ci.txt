@@ -96,3 +96,4 @@
 [chromium] › winter-and-ranking.spec.ts › winter effect is on by default, click-through, and the gear switches it off for this browser
 [chromium] › winter-and-ranking.spec.ts › ranking podium, search and own row at 1440px
 [chromium] › winter-and-ranking.spec.ts › ranking podium, search and own row at 390px
+[chromium] › team-attendance-sheet.spec.ts › HR xem và đăng XLSX nguyên ký hiệu; Staff đổi sheet, tải file gốc

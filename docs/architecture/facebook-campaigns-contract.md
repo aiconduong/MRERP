@@ -153,3 +153,7 @@ Theo [ADR-0080](../decisions/0080-leader-team-ad-accounts.md), đợt 1:
 Cập nhật 17/11/2026 theo [ADR-0082](../decisions/0082-keep-only-published-cpqc-snapshot-rows.md): sau khi công bố, dòng `CampaignDay` của cặp (lượt lấy, ngày) không còn coverage/overlay trỏ tới bị xoá; bản ghi lượt lấy, bản gốc trước khi sửa mã nhân sự và đợt lấy còn mở vẫn giữ. Lệnh `purge_superseded_snapshots` dọn toàn bộ, chạy lại an toàn.
 
 Cập nhật 17/11/2026 theo [ADR-0083](../decisions/0083-idle-accounts-daily-read-only.md): tài khoản nhóm `rotation` không vào lượt `daily_audit`; chỉ đọc một lần mỗi ngày ở khung xoay vòng (hôm qua + hôm nay). Có chi tiêu thì tự chuyển sang `recent_spend`.
+
+## Tổng khi thiếu nguồn
+
+Theo `packages/crm/src/domain/cpqc.ts`: còn thiếu tài khoản hoặc ngày thì CPQC đã lấy vẫn hiện, kèm cảnh báo "tạm tính" và `cost_complete=false`; không dùng để chốt %CPQC hay xếp hạng.
