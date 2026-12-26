@@ -11,7 +11,7 @@ export function RequestLedger({ rows, selected, onSelect, groupByDay = false, em
   rows: ApprovalRequest[]; selected: string | null; onSelect: (uuid: string) => void; groupByDay?: boolean; empty: { title: string; text: string }
 }) {
   if (!rows.length) return <EmptyState icon="requests" title={empty.title} description={empty.text}/>
-  return <table className="w-full min-w-[640px] border-separate border-spacing-0">
+  return <table className="w-full min-w-[640px] border-separate lg:min-w-0 border-spacing-0">
     <thead><tr>
       <th scope="col" className={cx(th, 'pl-5')}>Yêu cầu</th><th scope="col" className={th}>Trạng thái</th><th scope="col" className={th}>Ngày cần</th>
       <th scope="col" className={cx(th, 'pr-5 text-right')}>Số tiền</th>
@@ -28,7 +28,7 @@ export function RequestLedger({ rows, selected, onSelect, groupByDay = false, em
           <tr key={item.uuid} aria-selected={picked} tabIndex={0}
             className={cx('group cursor-pointer outline-none transition-colors duration-100 focus-visible:bg-surface-2', picked ? 'bg-primary-transparent' : 'hover:bg-surface-2')}
             onClick={() => onSelect(item.uuid)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(item.uuid) } }}>
-            <td className={cx(td, 'relative h-auto py-3 pl-5')}>
+            <td className={cx(td, 'relative h-auto py-3 pl-5 lg:w-full lg:max-w-0')}>
               {picked && <span className="absolute inset-y-0 left-0 w-0.5 bg-primary" aria-hidden="true"/>}
               <strong className="block max-w-[420px] truncate text-sm font-semibold text-ink">{item.title}</strong>
               <small className="block max-w-[420px] truncate text-xs text-ink-3"><span className="font-mono">{item.code}</span> · {item.kind_label} · {item.requester.name}</small>

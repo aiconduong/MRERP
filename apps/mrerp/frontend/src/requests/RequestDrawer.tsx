@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api } from '../api'
 import { AppIcon } from '../components/AppIcon'
 import type { ApprovalRequestDetail, Session } from '../types'
@@ -31,6 +31,7 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen }: {
   const [billFiles, setBillFiles] = useState<File[]>([])
   const [fundUuid, setFundUuid] = useState('')
   const [itemKey, setItemKey] = useState('')
+  const noteRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
   const nextKey = item ? `${item.uuid}:${item.step_key}:${item.version}` : ''
   if (nextKey !== itemKey) {
     setItemKey(nextKey)
@@ -42,7 +43,7 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen }: {
     setNeedNote(false)
     setError('')
   }
-  const shell = 'min-w-0 border-line bg-surface max-lg:border-t lg:max-h-[calc(100vh-236px)] lg:overflow-y-auto lg:border-l'
+  const shell = 'min-h-0 min-w-0 border-line bg-surface max-lg:border-t lg:border-l'
   if (!item) return <aside className={cx(shell, 'grid place-items-center')}><EmptyState icon="requests" title="Chọn một yêu cầu"/></aside>
 
   async function run(action: () => Promise<ApprovalRequestDetail>) {
@@ -72,7 +73,7 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen }: {
   const difference = paying && current.amount != null && paidValue > 0 ? paidValue - current.amount : 0
   const lacking = fundLeft == null ? 0 : Math.max(0, paidValue - fundLeft)
   function decide(decision: 'approve' | 'reject' | 'refuse') {
-    if (decision !== 'approve' && !note.trim()) { setNeedNote(true); return }
+    if (decision !== 'approve' && !note.trim()) { setNeedNote(true); noteRef.current?.focus(); return }
     const extra: { paid_amount?: number; mismatch_reason?: string; fund_uuid?: string | null; files?: File[] } = {}
     if (decision === 'approve' && paying) {
       if (!(paidValue > 0)) { setError('Nhập số thực chi.'); return }
@@ -139,30 +140,39 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen }: {
   const decideBox = 'grid gap-3 border-b border-line bg-surface-2/70 px-5 py-4'
   const billList = item.files.filter(f => f.is_bill)
   const docList = item.files.filter(f => !f.is_bill)
-  return <aside className={cx(shell, 'animate-pop-in')} aria-label={`Chi tiết ${item.code}`}>
-    <header className="relative overflow-hidden border-b border-line px-5 pt-4 pb-4">
+  const deciding = item.can_decide && !pending
+  const settling = item.can_decide && !!pending
+  const cancelOnly = item.can_cancel && !item.can_resubmit
+  const footer = deciding || settling || cancelOnly
+  const errorNotice = error && <Notice onClose={() => setError('')}>{error}</Notice>
+  const facts: [string, string, string?][] = [['Người tạo', item.requester.name]]
+  if (item.recipient) facts.push(['Người nhận', item.recipient.name], ['Team thụ hưởng', item.beneficiary_name ?? '—'])
+  facts.push([item.already_paid ? 'Ngày đã chi' : 'Ngày cần', d.text, d.tone === 'muted' && !item.already_paid ? undefined : dueTone(d.tone)])
+  if (item.fund) facts.push([item.kind === 'advance' ? 'Quỹ nhận' : 'Quỹ chi', item.fund.name])
+  if (item.recipient) facts.push(['VAT', item.has_vat ? 'Có' : 'Không'])
+  const columns = facts.length === 2 || facts.length === 4 ? 2 : 3
+  return <aside className={cx(shell, 'flex animate-pop-in flex-col')} aria-label={`Chi tiết ${item.code}`}>
+    <header className="relative shrink-0 overflow-hidden border-b border-line px-5 py-3">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_srgb,var(--color-primary)_14%,transparent),transparent_65%)]" aria-hidden="true"/>
-      <div className="relative grid gap-2">
+      <div className="relative grid gap-1.5">
         <div className="flex flex-wrap items-center gap-2"><small className="text-xs text-ink-3"><span className="font-mono">{item.code}</span> · {item.kind_label}</small></div>
         <h2 className="text-lg leading-snug font-semibold text-ink [overflow-wrap:anywhere]">{item.title}</h2>
-        <div className="flex flex-wrap items-center gap-2"><StatusBadge status={item.status}>{item.status === 'in_review' ? item.step_label : item.status_label}</StatusBadge>{item.already_paid && <Badge tone="probation" dot={false}>Đã chi trước</Badge>}{item.repeat && <Badge tone="neutral" dot={false}>{item.repeat === 'year' ? 'Lặp hằng năm' : 'Lặp hằng tháng'}</Badge>}{item.round > 1 && <span className="text-xs text-ink-3">Lần trình {item.round}</span>}</div>
-        {item.amount != null && <p className="mt-1 text-[26px] leading-none font-semibold tracking-tight text-ink tabular-nums">{money(item.amount)}</p>}
-        {item.paid_amount != null && !pending && <p className="text-sm font-medium text-ink-2 tabular-nums">Số thực chi: <strong className="font-semibold text-ink">{money(item.paid_amount)}</strong></p>}
-        {item.mismatch && !pending && <p className="text-sm text-ink-2 tabular-nums [overflow-wrap:anywhere]">Lệch {money(Math.abs(item.mismatch.difference))}: {item.mismatch.reason}</p>}
-        <dl className="mt-2 grid auto-cols-fr grid-flow-col gap-px overflow-hidden rounded-lg border border-line bg-line text-xs">
-          <div className="grid gap-0.5 bg-surface px-3 py-2"><dt className="text-ink-3">Người tạo</dt><dd className="truncate font-medium text-ink">{item.requester.name}</dd></div>
-          <div className="grid gap-0.5 bg-surface px-3 py-2"><dt className="text-ink-3">{item.already_paid ? 'Ngày đã chi' : 'Ngày cần'}</dt><dd className={cx('font-medium tabular-nums', d.tone === 'muted' && !item.already_paid ? 'text-ink' : dueTone(d.tone))}>{d.text}</dd></div>
-        </dl>
-        {item.recipient && <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-px overflow-hidden rounded-lg border border-line bg-line text-xs [overflow-wrap:anywhere]">
-          <div className="grid content-start gap-0.5 bg-surface px-3 py-2"><dt className="text-ink-3">Người nhận</dt><dd className="font-medium text-ink">{item.recipient.name}</dd></div>
-          <div className="grid content-start gap-0.5 bg-surface px-3 py-2"><dt className="text-ink-3">Team thụ hưởng</dt><dd className="font-medium text-ink">{item.beneficiary_name ?? '—'}</dd></div>
-          <div className="grid content-start gap-0.5 bg-surface px-3 py-2"><dt className="text-ink-3">VAT</dt><dd className="font-medium text-ink">{item.has_vat ? 'Có' : 'Không'}</dd></div>
-        </dl>}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {item.amount != null && <p className="text-[22px] leading-none font-semibold tracking-tight text-ink tabular-nums">{money(item.amount)}</p>}
+          <div className="flex flex-wrap items-center gap-2"><StatusBadge status={item.status}>{item.status === 'in_review' ? item.step_label : item.status_label}</StatusBadge>{item.already_paid && <Badge tone="probation" dot={false}>Đã chi trước</Badge>}{item.repeat && <Badge tone="neutral" dot={false}>{item.repeat === 'year' ? 'Lặp hằng năm' : 'Lặp hằng tháng'}</Badge>}{item.round > 1 && <span className="text-xs text-ink-3">Lần trình {item.round}</span>}</div>
+        </div>
       </div>
     </header>
-    <PanelSection title="Đường duyệt" aria-label="Đường duyệt"><ApprovalChain item={item}/></PanelSection>
-
-    {error && <div className="px-5 pt-4"><Notice onClose={() => setError('')}>{error}</Notice></div>}
+    <div className="min-h-0 flex-1 lg:overflow-y-auto">
+    <section className="grid gap-2 border-b border-line px-5 py-3">
+      {item.paid_amount != null && !pending && <p className="text-sm font-medium text-ink-2 tabular-nums">Số thực chi: <strong className="font-semibold text-ink">{money(item.paid_amount)}</strong></p>}
+      {item.mismatch && !pending && <p className="text-sm text-ink-2 tabular-nums [overflow-wrap:anywhere]">Lệch {money(Math.abs(item.mismatch.difference))}: {item.mismatch.reason}</p>}
+      <dl className={cx('grid gap-px overflow-hidden rounded-lg border border-line bg-line text-xs [overflow-wrap:anywhere]', columns === 2 ? 'grid-cols-2' : 'grid-cols-3')}>
+        {facts.map(([label, value, tone], i) => <div key={label} className={cx('grid content-start gap-0.5 bg-surface px-3 py-2', i === facts.length - 1 && facts.length % columns === 2 && 'col-span-2')}>
+          <dt className="text-ink-3">{label}</dt><dd className={cx('font-medium tabular-nums', tone ?? 'text-ink')}>{value}</dd></div>)}
+      </dl>
+    </section>
+    {!footer && errorNotice && <div className="px-5 pt-4">{errorNotice}</div>}
 
     {(advanceText || item.can_request_advance) && <div className="px-5 py-4"><Notice tone={item.advance?.status === 'in_review' ? 'info' : 'warning'}>
       <div className="grid justify-items-start gap-2"><span>{advanceText ?? 'Quỹ không đủ tiền cho đơn này.'}</span>
@@ -176,47 +186,20 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen }: {
         <dt>Lý do</dt><dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{pending.reason}</dd>
         {pending.by && <><dt>Người chi</dt><dd>{pending.by.name}</dd></>}
       </dl></PanelSection>}
-    {pending && item.can_decide && <section className={decideBox}>
-      <Field label="Nhận xét" hint="bắt buộc khi trả lại" error={needNote && 'Ghi lý do để người chi biết cần sửa gì.'}>
-        <textarea rows={2} className={cx(textarea, 'min-h-16')} value={note} onChange={event => { setNote(event.target.value); setNeedNote(false) }} /></Field>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="primary" size="lg" icon="check" disabled={busy} onClick={() => decide('approve')}>Đồng ý số này</Button>
-        <Button variant="danger-soft" size="lg" icon="returned" disabled={busy} onClick={() => decide('reject')}>Trả lại người chi</Button>
+    {paying && <section className={decideBox} aria-label="Chi tiền">
+      {item.mismatch_return_note && <Notice tone="warning"><span className="whitespace-pre-wrap [overflow-wrap:anywhere]">Sếp duyệt trả lại: {item.mismatch_return_note}</span></Notice>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Số thực chi"><input className={cx(control, 'tabular-nums')} inputMode="numeric" value={paidAmount}
+          onChange={e => setPaidAmount(e.target.value)} onBlur={() => { const n = Number(paidAmount.replace(/\D/g, '')); if (n) setPaidAmount(n.toLocaleString('vi-VN')) }} /></Field>
+        <Field label="Ghi chú / lý do trả về" hint="bắt buộc khi trả về" error={needNote && 'Ghi lý do để người tạo biết cần bổ sung gì.'}>
+          <input ref={noteRef} className={control} value={note} onChange={e => { setNote(e.target.value); setNeedNote(false) }} /></Field>
       </div>
-    </section>}
-
-    {item.can_decide && !pending && <section className={decideBox}>
-      <h3 className="text-[15px] font-semibold text-ink">{item.step_label}</h3>
-      {item.step_key === 'hr_pay' && <>
-        {item.mismatch_return_note && <Notice tone="warning"><span className="whitespace-pre-wrap [overflow-wrap:anywhere]">Sếp duyệt trả lại: {item.mismatch_return_note}</span></Notice>}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Số thực chi"><input className={cx(control, 'tabular-nums')} inputMode="numeric" value={paidAmount}
-            onChange={e => setPaidAmount(e.target.value)} onBlur={() => { const n = Number(paidAmount.replace(/\D/g, '')); if (n) setPaidAmount(n.toLocaleString('vi-VN')) }} /></Field>
-          <Field label="Ghi chú / lý do trả về" hint="bắt buộc khi trả về" error={needNote && 'Ghi lý do để người tạo biết cần bổ sung gì.'}>
-            <input className={control} value={note} onChange={e => { setNote(e.target.value); setNeedNote(false) }} /></Field>
-        </div>
-        {difference !== 0 && <>
-          <Notice tone="warning">{differenceText(difference)} so với số đã duyệt. Đơn sẽ chờ Sếp duyệt đồng ý.</Notice>
-          <Field label="Lý do lệch (bắt buộc)"><input className={control} maxLength={500} value={mismatchReason} onChange={e => setMismatchReason(e.target.value)} /></Field>
-        </>}
-        {item.fund && <p className="text-sm text-ink-2 tabular-nums">Chi từ: <strong className="font-semibold text-ink">{item.fund.name}</strong>{item.fund.amount != null && <> · còn {money(item.fund.amount)}</>}</p>}
-        <Field as="div" label={item.already_paid ? 'Bill trả lại tiền' : 'Bill chuyển khoản'}><FilePicker files={billFiles} onChange={setBillFiles} compact /></Field>
+      {difference !== 0 && <>
+        <Notice tone="warning">{differenceText(difference)} so với số đã duyệt. Đơn sẽ chờ Sếp duyệt đồng ý.</Notice>
+        <Field label="Lý do lệch (bắt buộc)"><input className={control} maxLength={500} value={mismatchReason} onChange={e => setMismatchReason(e.target.value)} /></Field>
       </>}
-      {fundChoices && <Field label={item.kind === 'advance' ? 'Lấy từ quỹ' : 'Chi từ quỹ'}><Combobox aria-label={item.kind === 'advance' ? 'Lấy từ quỹ' : 'Chi từ quỹ'} wrapperClassName="w-full" value={fundUuid} disabled={!fundChoices.length}
-        placeholder={fundChoices.length ? 'Chọn quỹ' : 'Chưa có quỹ dùng được'}
-        groups={[{ label: 'Quỹ', options: fundChoices.map(f => ({ value: f.uuid, label: f.name, hint: f.amount == null ? undefined : `còn ${money(f.amount)}` })) }]}
-        onValueChange={setFundUuid}/></Field>}
-      {item.step_key !== 'hr_pay' &&
-        <Field label="Lý do / nhận xét" hint={item.can_return ? 'bắt buộc khi trả về hoặc từ chối' : 'bắt buộc khi từ chối'}
-          error={needNote && (item.can_return ? 'Ghi lý do để người tạo biết cần bổ sung gì.' : 'Ghi lý do từ chối.')}>
-          <textarea rows={2} className={cx(textarea, 'min-h-16')} value={note} onChange={event => { setNote(event.target.value); setNeedNote(false) }} /></Field>}
-      <div className="flex flex-wrap gap-2">
-        <Button variant="primary" size="lg" icon="check" disabled={busy || noBill || (difference ? !mismatchReason.trim() : lacking > 0) || (!!fundChoices && !fundUuid)} onClick={() => decide('approve')}>{difference ? 'Gửi Sếp duyệt' : APPROVE_LABEL[item.step_key] ?? 'Đồng ý'}</Button>
-        {item.can_return && <Button variant="danger-soft" size="lg" icon="returned" disabled={busy} onClick={() => decide('reject')}>Trả về bổ sung</Button>}
-        {item.can_refuse && <Button variant="danger-soft" size="lg" icon="close" disabled={busy} onClick={() => decide('refuse')}>Từ chối</Button>}
-        {lacking > 0 && <span className="self-center text-[13px] font-medium text-danger tabular-nums">Quỹ thiếu {money(lacking)}.</span>}
-        {noBill && <span className="self-center text-[13px] text-ink-3">Cần bill mới hoàn tất được.</span>}
-      </div>
+      {item.fund && <p className="text-sm text-ink-2 tabular-nums">Chi từ: <strong className="font-semibold text-ink">{item.fund.name}</strong>{item.fund.amount != null && <> · còn {money(item.fund.amount)}</>}</p>}
+      <Field as="div" label={item.already_paid ? 'Bill trả lại tiền' : 'Bill chuyển khoản'}><FilePicker files={billFiles} onChange={setBillFiles} compact /></Field>
     </section>}
 
     {!item.can_decide && item.my_decision && <section className={decideBox}><p className="flex items-center gap-2 text-[13px] font-medium text-ink-2"><AppIcon name="lock" size={16}/>Bạn đã {item.my_decision.action === 'approve' ? 'đồng ý' : item.my_decision.action === 'refuse' ? 'không duyệt' : 'từ chối'} lúc {clock(item.my_decision.created_at)} · lần trình {item.my_decision.round}</p></section>}
@@ -232,10 +215,8 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen }: {
         <Button size="lg" disabled={busy} onClick={cancel}>Huỷ yêu cầu</Button>
       </div>
     </section>}
-    {item.can_cancel && !item.can_resubmit && <section className="border-b border-line px-5 py-2.5"><Button variant="ghost" size="sm" icon="close" disabled={busy} onClick={cancel}>Huỷ yêu cầu</Button></section>}
-
+    <PanelSection title="Đường duyệt" aria-label="Đường duyệt"><ApprovalChain item={item}/></PanelSection>
     {item.advance_for && <PanelSection title="Tạm ứng cho đơn"><p className="text-sm">{codeLink(item.advance_for)}</p></PanelSection>}
-    {item.fund && !paying && <PanelSection title={item.kind === 'advance' ? 'Quỹ nhận' : 'Quỹ chi'}><p className="text-sm font-medium text-ink">{item.fund.name}</p></PanelSection>}
     {item.source_fund && <PanelSection title="Chuyển từ"><p className="text-sm font-medium text-ink">{item.source_fund.name}</p></PanelSection>}
     {item.content && item.content.trim().toLowerCase() !== item.title.trim().toLowerCase() && <PanelSection title="Nội dung"><p className="text-sm whitespace-pre-wrap text-ink-2 [overflow-wrap:anywhere]">{item.content}</p></PanelSection>}
     {billList.length > 0 && <PanelSection title={`${item.already_paid ? 'Bill trả lại tiền' : 'Bill chuyển khoản'} · ${billList.length}`}>
@@ -260,5 +241,34 @@ export function RequestDrawer({ item, onChanged, onDeleted, onOpen }: {
           </div>
         </>}
     </section>}
+    </div>
+    {footer && <footer className="grid shrink-0 gap-3 border-t border-line bg-surface-2 px-5 py-3 lg:max-h-[50%] lg:overflow-y-auto">
+      {errorNotice}
+      {deciding && !paying && <>
+        {fundChoices && <Field label={item.kind === 'advance' ? 'Lấy từ quỹ' : 'Chi từ quỹ'}><Combobox aria-label={item.kind === 'advance' ? 'Lấy từ quỹ' : 'Chi từ quỹ'} wrapperClassName="w-full" value={fundUuid} disabled={!fundChoices.length}
+          placeholder={fundChoices.length ? 'Chọn quỹ' : 'Chưa có quỹ dùng được'}
+          groups={[{ label: 'Quỹ', options: fundChoices.map(f => ({ value: f.uuid, label: f.name, hint: f.amount == null ? undefined : `còn ${money(f.amount)}` })) }]}
+          onValueChange={setFundUuid}/></Field>}
+        <Field label="Lý do / nhận xét" hint={item.can_return ? 'bắt buộc khi trả về hoặc từ chối' : 'bắt buộc khi từ chối'}
+          error={needNote && (item.can_return ? 'Ghi lý do để người tạo biết cần bổ sung gì.' : 'Ghi lý do từ chối.')}>
+          <textarea ref={noteRef} rows={1} className={cx(textarea, 'min-h-10!')} value={note} onChange={event => { setNote(event.target.value); setNeedNote(false) }} /></Field>
+      </>}
+      {deciding && <div className="flex flex-wrap gap-2">
+        <Button variant="primary" size="lg" icon="check" disabled={busy || noBill || (difference ? !mismatchReason.trim() : lacking > 0) || (!!fundChoices && !fundUuid)} onClick={() => decide('approve')}>{difference ? 'Gửi Sếp duyệt' : APPROVE_LABEL[item.step_key] ?? 'Đồng ý'}</Button>
+        {item.can_return && <Button variant="danger-soft" size="lg" icon="returned" disabled={busy} onClick={() => decide('reject')}>Trả về bổ sung</Button>}
+        {item.can_refuse && <Button variant="danger-soft" size="lg" icon="close" disabled={busy} onClick={() => decide('refuse')}>Từ chối</Button>}
+        {lacking > 0 && <span className="self-center text-[13px] font-medium text-danger tabular-nums">Quỹ thiếu {money(lacking)}.</span>}
+        {noBill && <span className="self-center text-[13px] text-ink-3">Cần bill mới hoàn tất được.</span>}
+      </div>}
+      {settling && <>
+        <Field label="Nhận xét" hint="bắt buộc khi trả lại" error={needNote && 'Ghi lý do để người chi biết cần sửa gì.'}>
+          <textarea ref={noteRef} rows={1} className={cx(textarea, 'min-h-10!')} value={note} onChange={event => { setNote(event.target.value); setNeedNote(false) }} /></Field>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="primary" size="lg" icon="check" disabled={busy} onClick={() => decide('approve')}>Đồng ý số này</Button>
+          <Button variant="danger-soft" size="lg" icon="returned" disabled={busy} onClick={() => decide('reject')}>Trả lại người chi</Button>
+        </div>
+      </>}
+      {cancelOnly && <Button className="justify-self-start" variant="ghost" size="sm" icon="close" disabled={busy} onClick={cancel}>Huỷ yêu cầu</Button>}
+    </footer>}
   </aside>
 }
