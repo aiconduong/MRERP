@@ -130,7 +130,7 @@ export async function accessOf(id: string, me: string): Promise<Access> {
 // ---------------------------------------------------------------- list
 interface ListRow {
   uuid: string; kind: Kind4; name: string; team_name: string | null; team_id: string | null; role: string; logo_key: string; color: string; wallpaper: string; font: string; mentioned: boolean; muted: boolean; hidden: boolean; unread: number; members_count: number; updated_at: string
-  peer_seen: string | null; read_mark: string; online: number; pinned_at: string | null; label: string; peer_away: string | null
+  peer_seen: string | null; read_mark: string; online: number; pinned_at: string | null; label: string; peer_away: string | null; vanish_seconds: number
   peer_nick: string | null; last_nick: string | null; peer_code: string | null; peer_name: string | null; peer_title: string | null; peer_working: boolean | null
   last_id: string | null; last_body: string | null; last_at: string | null; last_recalled: boolean | null; last_sender_id: string | null; last_sender: string | null; last_files: number | null; last_image: boolean | null; last_sticker: string | null; last_hidden: boolean | null
 }
@@ -143,7 +143,7 @@ async function listFor(me: string, full: boolean, only?: string) {
   if (!only) await follow_erp(me, teams)
   const since = new Date(now().getTime() - ONLINE_MS)
   const rows = (await db().query<ListRow>(
-    `SELECT c.uuid, c.kind, c.name, t.name AS team_name, c.team_id, m.role, c.logo_key, c.color, c.wallpaper, c.font, m.muted, m.hidden_id >= c.last_message_id AS hidden, c.updated_at, m.pinned_at, m.label,
+    `SELECT c.uuid, c.kind, c.name, t.name AS team_name, c.team_id, m.role, c.logo_key, c.color, c.wallpaper, c.font, m.muted, m.hidden_id >= c.last_message_id AS hidden, c.updated_at, m.pinned_at, m.label, c.vanish_seconds,
        (SELECT COUNT(*)::int FROM chat_domain_message x WHERE x.conversation_id = c.uuid AND x.id > m.last_read_id AND x.sender_id <> $1 AND x.recalled_at IS NULL) AS unread,
        EXISTS (SELECT 1 FROM chat_domain_mention n JOIN chat_domain_message x ON x.id = n.message_id WHERE n.employee_id = $1 AND x.conversation_id = c.uuid AND x.id > m.last_read_id AND x.recalled_at IS NULL)
          OR EXISTS (SELECT 1 FROM chat_domain_message x WHERE x.conversation_id = c.uuid AND x.id > m.last_read_id AND x.tag_all AND x.sender_id <> $1 AND x.recalled_at IS NULL) AS mentioned,
@@ -164,7 +164,7 @@ async function listFor(me: string, full: boolean, only?: string) {
      LEFT JOIN chat_domain_member pm ON c.kind = 'direct' AND pm.conversation_id = c.uuid AND pm.employee_id <> $1
      LEFT JOIN people_domain_employee p ON p.uuid = pm.employee_id
      LEFT JOIN chat_domain_presence pp ON pp.employee_id = p.uuid
-     LEFT JOIN chat_domain_message lm ON lm.id = c.last_message_id AND lm.id > m.cleared_id
+     LEFT JOIN chat_domain_message lm ON lm.id = c.last_message_id AND lm.id > m.cleared_id AND NOT lm.vanished
      LEFT JOIN people_domain_employee ls ON ls.uuid = lm.sender_id
      LEFT JOIN chat_domain_member lsm ON lsm.conversation_id = c.uuid AND lsm.employee_id = lm.sender_id
      WHERE m.employee_id = $1 AND (c.kind <> 'team' OR c.team_id = ANY($2::uuid[])) AND ($3::uuid IS NULL OR c.uuid = $3)
@@ -180,7 +180,7 @@ async function listFor(me: string, full: boolean, only?: string) {
      ORDER BY p.created_at DESC, g.id DESC`, [me, rows.map(r => r.uuid)])).rows : []
   const live = (at: string | null) => !!at && new Date(at).getTime() > since.getTime()
   return rows.map(r => ({
-    top: r.pinned_at !== null, label: r.label,
+    top: r.pinned_at !== null, label: r.label, /** Tin tự hủy: seconds a new message lives, 0 when off. */ vanish: Number(r.vanish_seconds), can_vanish: r.kind !== 'company' || full,
     typing: typing_in(r.uuid, me), can_pin: may_pin(r, full), online: r.kind === 'direct' ? 0 : Number(r.online),
     pins: pinned.filter(x => x.conversation_id === r.uuid).map(x => ({ id: Number(x.id), name: x.sender_id === me ? 'Bạn' : x.name, text: preview({ body: x.body, recalled: false, files: x.files, image: x.image, sticker: x.sticker, hidden: false }) })),
     // ADR-0201. edit: name, picture. style: colour, wallpaper, font. invite: bring people in. manage: take people out, managers, disband.
@@ -203,7 +203,7 @@ const may_pin = (c: { kind: Kind4 }, full = false) => c.kind !== 'company' || fu
 async function conversations(ctx: Ctx) { const me = await actorOf(ctx); await here(me.uuid); return listFor(me.uuid, fullOf(ctx)) }
 
 // ---------------------------------------------------------------- messages
-interface MessageRow { id: string; sender_id: string; sender_code: string; sender_name: string; sender_nick: string | null; body: string; created_at: string; recalled_at: string | null; reply_to_id: string | null; reply_name: string | null; reply_sender_id: string | null; reply_body: string | null; reply_recalled: boolean | null; sticker: string; forwarded: boolean; reply_sticker: string | null; system: boolean; tag_all: boolean }
+interface MessageRow { expires_at: string | null; id: string; sender_id: string; sender_code: string; sender_name: string; sender_nick: string | null; body: string; created_at: string; recalled_at: string | null; reply_to_id: string | null; reply_name: string | null; reply_sender_id: string | null; reply_body: string | null; reply_recalled: boolean | null; sticker: string; forwarded: boolean; reply_sticker: string | null; system: boolean; tag_all: boolean }
 interface FileRow { uuid: string; message_id: string; original_name: string; content_type: string; size: number; removed_at: string | null }
 
 async function messagesOut(rows: MessageRow[], me: string) {
@@ -222,6 +222,7 @@ async function messagesOut(rows: MessageRow[], me: string) {
     const recalled = r.recalled_at !== null, mine_felt = felt.filter(f => f.message_id === r.id)
     const extra = more.find(x => x.message_id === r.id), poll = recalled ? undefined : plus.polls.get(r.id)
     return {
+      /** Tin tự hủy: when this message goes away for everyone. */ expires_at: r.expires_at && !recalled ? drfDateTime(r.expires_at) : null,
       saved: plus.saved.has(r.id), poll: poll ? { ...poll, can_close: r.sender_id === me && !poll.closed } : null,
       pinned: !recalled && !!extra?.pinned,
       link: !recalled && extra?.url ? { url: extra.url, title: extra.title ?? '', site: extra.site ?? '', image: extra.image ?? '', description: extra.description ?? '' } : null,
@@ -238,7 +239,7 @@ async function messagesOut(rows: MessageRow[], me: string) {
     }
   })
 }
-const MESSAGE_SELECT = `SELECT g.id, g.sender_id, e.employee_code AS sender_code, ${NAME} AS sender_name, g.body, g.created_at, g.recalled_at, g.reply_to_id, g.sticker, g.forwarded, g.system, g.tag_all, r.sticker AS reply_sticker, sm.nickname AS sender_nick,
+const MESSAGE_SELECT = `SELECT g.expires_at, g.id, g.sender_id, e.employee_code AS sender_code, ${NAME} AS sender_name, g.body, g.created_at, g.recalled_at, g.reply_to_id, g.sticker, g.forwarded, g.system, g.tag_all, r.sticker AS reply_sticker, sm.nickname AS sender_nick,
     COALESCE(NULLIF(rm.nickname, ''), NULLIF(re.display_name, ''), re.employee_code) AS reply_name, r.sender_id AS reply_sender_id, r.body AS reply_body, r.recalled_at IS NOT NULL AS reply_recalled
   FROM chat_domain_message g JOIN people_domain_employee e ON e.uuid = g.sender_id
   LEFT JOIN chat_domain_member sm ON sm.conversation_id = g.conversation_id AND sm.employee_id = g.sender_id
@@ -249,7 +250,7 @@ async function thread(ctx: Ctx) {
   const me = await actorOf(ctx), c = await accessOf(ctx.params.conversation, me.uuid)
   const before = /^\d{1,15}$/.test(ctx.query.before ?? '') ? ctx.query.before : null
   const around = !before && /^\d{1,15}$/.test(ctx.query.around ?? '') ? ctx.query.around : null
-  const MINE = 'NOT EXISTS (SELECT 1 FROM chat_domain_hidden h WHERE h.message_id = g.id AND h.employee_id = $3)'
+  const MINE = 'NOT g.vanished AND NOT EXISTS (SELECT 1 FROM chat_domain_hidden h WHERE h.message_id = g.id AND h.employee_id = $3)'
   if (around) { // a jump to a message found or pinned: from a little before it up to the newest
     const lead = (await db().query<{ id: string }>(`SELECT g.id FROM chat_domain_message g WHERE g.conversation_id = $1 AND g.id > $4 AND g.id <= $2 AND ${MINE} ORDER BY g.id DESC LIMIT ${AROUND_BEFORE + 2}`, [c.uuid, around, me.uuid, c.cleared_id])).rows
     const from = lead[Math.min(lead.length, AROUND_BEFORE + 1) - 1]?.id ?? around
@@ -324,7 +325,8 @@ export async function create_message(c: Access, me: { uuid: string; display_name
     if (c.kind === 'team' || c.kind === 'company') await db().query(
       `INSERT INTO chat_domain_member (conversation_id, employee_id, last_read_id, joined_at)
        SELECT c.uuid, e.uuid, c.last_message_id, $2 FROM chat_domain_conversation c JOIN people_domain_employee e ON ${REACHABLE} AND ${READERS} WHERE c.uuid = $1 ON CONFLICT DO NOTHING`, [c.uuid, t])
-    const made = (await db().query<{ id: string }>('INSERT INTO chat_domain_message (conversation_id, sender_id, body, reply_to_id, sticker, forwarded, system, created_at, tag_all) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id',
+    const made = (await db().query<{ id: string }>(`INSERT INTO chat_domain_message (conversation_id, sender_id, body, reply_to_id, sticker, forwarded, system, created_at, tag_all, expires_at)
+       SELECT $1, $2, $3, $4, $5, $6, $7, $8::timestamptz, $9, CASE WHEN c.vanish_seconds > 0 AND NOT $7 THEN $8::timestamptz + c.vanish_seconds * interval '1 second' END FROM chat_domain_conversation c WHERE c.uuid = $1 RETURNING id`,
       [c.uuid, me.uuid, o.text, o.reply ?? null, o.sticker ?? '', !!o.forwarded, !!o.system, t, !!o.tag_all])).rows[0].id
     for (const [position, f] of o.files.entries()) await db().query(
       'INSERT INTO chat_domain_attachment (uuid, message_id, original_name, storage_key, content_type, size, position, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
@@ -594,7 +596,7 @@ async function open(ctx: Ctx) {
 
 // ---------------------------------------------------------------- group settings (ADR-0199)
 /** A line everyone in the conversation sees: "<name> đã đổi tên nhóm…". */
-const note = (c: Access, me: { uuid: string; display_name: string; employee_code: string }, text: string, quiet = false) => create_message(c, me, { text: Array.from(text).slice(0, 300).join(''), system: true, quiet, files: [] })
+export const note = (c: Access, me: { uuid: string; display_name: string; employee_code: string }, text: string, quiet = false) => create_message(c, me, { text: Array.from(text).slice(0, 300).join(''), system: true, quiet, files: [] })
 /** Bell rows of a conversation this person no longer opens would lead nowhere. */
 const settle_bell = (conversation: string, employee: string | null) => db().query("UPDATE dashboard_domain_notification SET read_at = $3 WHERE target_type = 'chat' AND target_uuid = $1 AND ($2::uuid IS NULL OR recipient_id = $2) AND read_at IS NULL", [conversation, employee, now()])
 const grouped = (c: Access) => { if (c.kind !== 'group') throw bad('Chỉ nhóm tự lập mới sửa được phần này.') }
