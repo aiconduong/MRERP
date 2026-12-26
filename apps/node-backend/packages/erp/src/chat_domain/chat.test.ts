@@ -57,7 +57,7 @@ describe('chat_domain', () => {
     t.client.logout()
     expect((await t.client.get(`${B}/conversations/`)).status).toBe(403)
     for (const key of ['paused', 'left', 'nobody']) { await as(key); expect((await t.client.get(`${B}/conversations/`)).status, key).toBe(403); expect((await t.client.get(`${B}/people/`)).status, key).toBe(403) }
-    await as('prob'); expect((await list()).map(c => c.kind).sort()).toEqual(['company', 'team'])
+    await as('prob'); expect((await list()).map(c => c.kind).sort()).toEqual(['cloud', 'company', 'team'])
     await as('admin')
     expect((await t.client.post('/api/v1/auth/view-as/', { employee_uuid: emp.anna })).status).toBe(200)
     expect((await t.client.get('/api/v1/auth/session/')).json.employee_code).toBe('STF01')
@@ -68,7 +68,7 @@ describe('chat_domain', () => {
     await as('anna'); const secret = await open(['STF03']); await say(secret.id, 'Chuyện riêng')
     expect((await t.client.get(`${B}/people/`)).json.map((p: any) => p.code)).toContain('MRE0')
     await as('admin')
-    expect((await list()).map(c => c.kind)).toEqual(['company']) // no Team, so no Team group
+    expect((await list()).map(c => c.kind).sort()).toEqual(['cloud', 'company']) // no Team, so no Team group
     expect((await t.client.get(`${B}/conversations/${secret.id}/messages/`)).status).toBe(404)
     const c = await open(['STF01']); await say(c.id, 'Chào Anna')
     await as('anna')
@@ -97,7 +97,7 @@ describe('chat_domain', () => {
     await say(a.id, 'Họp 14h')
     await as('binh'); expect((await list()).find(c => c.id === a.id).unread).toBe(1)
     await as('chi'); expect((await list()).some(c => c.id === a.id)).toBe(false); await allAnswer(a.id, 404)
-    await as('ceo'); expect((await list()).map(c => c.kind)).toEqual(['company']); await allAnswer(a.id, 404)
+    await as('ceo'); expect((await list()).map(c => c.kind).sort()).toEqual(['cloud', 'company']); await allAnswer(a.id, 404)
     // second Team (ADR-0168) and Leader of the Team read it
     await t.db.query('INSERT INTO people_domain_extrateam (uuid, employee_id, team_id, created_at) VALUES (gen_random_uuid(), $1, $2, now())', [emp.chi, team.a])
     await as('chi'); expect(await texts(a.id)).toEqual(['Họp 14h'])
@@ -191,11 +191,11 @@ describe('chat_domain', () => {
     expect((await t.client.get(`${B}/conversations/${c.id}/messages/`)).json.messages.at(-1)).toMatchObject({ text: '', recalled: true, can_recall: false })
   })
 
-  it('files: members only, at most 5 of 10 MB, any type kept under its own name, removed after the keeping time', async () => {
+  it('files: members only, at most 10 of 25 MB, any type kept under its own name, removed after the keeping time', async () => {
     await as('anna'); const g = await open(['STF02', 'STF03'], 'Nhóm tệp')
     const post = (files: { name: string; data: Buffer; type: string }[]) => { const m = multipart({}, files); return t.client.post(`${B}/conversations/${g.id}/messages/`, m.body, m.headers) }
-    expect((await post(Array.from({ length: 6 }, (_, i) => ({ name: `${i}.png`, data: PNG, type: 'image/png' })))).status).toBe(400)
-    expect((await post([{ name: 'to.bin', data: Buffer.alloc(10 * 1024 * 1024 + 1), type: 'application/octet-stream' }])).status).toBe(400)
+    expect((await post(Array.from({ length: 11 }, (_, i) => ({ name: `${i}.png`, data: PNG, type: 'image/png' })))).status).toBe(400)
+    expect((await post([{ name: 'to.bin', data: Buffer.alloc(25 * 1024 * 1024 + 1), type: 'application/octet-stream' }])).status).toBe(400)
     expect((await t.db.query('SELECT 1 FROM chat_domain_attachment')).rows.length).toBe(0)
     const sent = (await post([{ name: 'báo cáo.rar', data: Buffer.from('Rar!data'), type: 'application/x-rar' }, { name: 'trang.html', data: Buffer.from('<html><script>1</script>'), type: 'text/html' }])).json
     expect(sent.files.map((f: any) => [f.name, f.kind])).toEqual([['báo cáo.rar', 'file'], ['trang.html', 'file']])
