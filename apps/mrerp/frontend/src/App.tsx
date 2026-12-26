@@ -1,5 +1,6 @@
 import { RequiredPasswordChange } from './components/RequiredPasswordChange'
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { RequiredProfile } from './profile/RequiredProfile'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import './App.css'
 import { api } from './api'
 import { Login } from './components/Login'
@@ -74,7 +75,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
   const isCRM = /^\/crm(?:\/|$)/.test(window.location.pathname)
   const me = session.employee_uuid ?? ''
   const [kept] = useState(() => isCRM ? null : keptScreen(me))
-  const [tab, setTab] = useState<Tab>(() => { const view = new URLSearchParams(window.location.search).get('workspace'); if (session.profile_confirmed === false && !session.view_as) return 'profile'; if (kept) return kept.tab; return view === 'profile' || view === 'settings' || view === 'people' || view === 'calendar' || view === 'taskboard' || view === 'notes' || view === 'reports' || view === 'documents' || view === 'feedback' ? view : startScreenOf(session.start_screen) })
+  const [tab, setTab] = useState<Tab>(() => { const view = new URLSearchParams(window.location.search).get('workspace'); if (kept) return kept.tab; return view === 'profile' || view === 'settings' || view === 'people' || view === 'calendar' || view === 'taskboard' || view === 'notes' || view === 'reports' || view === 'documents' || view === 'feedback' ? view : startScreenOf(session.start_screen) })
   const push = usePush(session) // ADR-0184
   const [switchingPersona, setSwitchingPersona] = useState(false)
   const [personaError, setPersonaError] = useState('')
@@ -252,6 +253,7 @@ export default function App() {
   const { theme } = useAppearance()
   const [loading, setLoading] = useState(true)
   const [sessionError, setSessionError] = useState('')
+  const recheck = useCallback(async () => setSession(await api.session()), [])
   useEffect(() => { api.session().then(setSession).catch((error) => setSessionError(error instanceof Error ? error.message : 'Không thể kiểm tra phiên đăng nhập.')).finally(() => setLoading(false)) }, [])
   useEffect(() => {
     let checking = false
@@ -273,5 +275,7 @@ export default function App() {
   if (sessionError) return <main className="boot-screen"><h1>Chưa kiểm tra được phiên đăng nhập</h1><p role="alert">{sessionError}</p><button className="primary-button" onClick={() => window.location.reload()}>Thử lại</button><button className="secondary-button" onClick={() => { void api.logout().then(() => window.location.reload()) }}>Đăng xuất</button></main>
   if (!session?.authenticated) return <Login onLogin={setSession} session={session} />
   if (session.auth_method === 'native' && session.must_change_password) return <RequiredPasswordChange onDone={async () => setSession(await api.session())} onLogout={async () => { await api.logout(); setSession(await api.session()) }} />
+  // 26/12/2026: once per person, nothing opens before HCNS approved the profile (the server refuses the rest too).
+  if (session.profile_ready === false && !session.view_as) return <RequiredProfile onCheck={recheck} onLogout={async () => { await api.logout(); setSession(await api.session()) }} />
   return <Workspace key={session.username} session={session} theme={theme} onThemeChange={setMode} onSwitchSession={setSession} onLogout={async () => { await forgetPhone(); await api.logout(); setSession({ authenticated: false, auth_method: session.auth_method, csrf_cookie_name: session.csrf_cookie_name }) }} />
 }

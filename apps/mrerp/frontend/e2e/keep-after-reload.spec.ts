@@ -18,7 +18,7 @@ async function mock(page: Page, given: Partial<State> = {}) {
   await page.context().route('**/api/**', async route => {
     const url = new URL(route.request().url()), p = url.pathname, method = route.request().method(), json = (body: unknown, status = 200) => route.fulfill({ status, json: body })
     const date = url.searchParams.get('date') ?? '', kind = url.searchParams.get('kind') ?? ''
-    const session = { authenticated: true, auth_method: 'native', username: s.uuid ?? 'me', employee_uuid: s.uuid ?? 'me', employee_code: 'DEMO001', display_name: 'Demo Một', rank: s.rank ?? 'staff', profile_confirmed: s.confirmed ?? true, start_screen: s.start, capabilities: s.caps ?? [], product_entitlements: ['mrerp'] }
+    const session = { authenticated: true, auth_method: 'native', username: s.uuid ?? 'me', employee_uuid: s.uuid ?? 'me', employee_code: 'DEMO001', display_name: 'Demo Một', rank: s.rank ?? 'staff', profile_confirmed: true, profile_ready: s.confirmed ?? true, start_screen: s.start, capabilities: s.caps ?? [], product_entitlements: ['mrerp'] }
     if (p.endsWith('/auth/session/')) return json(s.out ? { authenticated: false, auth_method: 'native' } : session)
     if (p.endsWith('/auth/logout/')) { s.out = true; return route.fulfill({ status: 204 }) }
     if (p.endsWith('/auth/login/')) { s.out = false; return json(session) }
@@ -138,7 +138,7 @@ test('người khác, giá trị lạ, chưa xác nhận hồ sơ và trình duy
   await page.waitForLoadState('networkidle') // StrictMode asks for the session twice: the late answer must still be 'other'
   s.uuid = 'me'; await page.evaluate(() => sessionStorage.setItem('erp-kept:me:screen', '{"tab":"khong-co"}')); await page.reload(); await expect(title(page)).toHaveText('Chấm công')
   await page.evaluate(() => sessionStorage.setItem('erp-kept:me:screen', 'hỏng')); await page.reload(); await expect(title(page)).toHaveText('Chấm công')
-  await menu(page, 'Lịch'); s.confirmed = false; await page.reload(); await expect(title(page)).toHaveText('Hồ sơ của tôi')
+  await menu(page, 'Lịch'); s.confirmed = false; await page.reload(); await expect(page.getByRole('heading', { name: 'Hoàn tất hồ sơ để dùng app' })).toBeVisible()
   s.confirmed = true
   await page.addInitScript(() => Object.defineProperty(window, 'sessionStorage', { get() { throw new DOMException('blocked', 'SecurityError') } }))
   await page.goto('/'); await expect(title(page)).toHaveText('Chấm công')

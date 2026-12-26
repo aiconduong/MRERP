@@ -8,10 +8,10 @@ const clock = { employee: { id: 'me', name: 'Lê Minh An', code: 'MRE009', work_
   device: { status: 'none', label: null, method: null, registered_at: null, passkey_at: null, has_passkey: false, reason: null, employee_has_approved: false, current_label: null },
   wifi: { required: false, configured: true, ok: true, verified: true, ip: null, can_setup: false }, next: 'in', checked_in: false, last_out: null, flag_text: {}, quick: true, selfie: false, can_review: false, can_view_team: false, exception: null }
 
-async function mock(page: Page, state: { start_screen?: string; profile_confirmed?: boolean; fail?: boolean }) {
+async function mock(page: Page, state: { start_screen?: string; profile_ready?: boolean; fail?: boolean }) {
   await page.context().route('**/api/**', async (route) => {
     const p = new URL(route.request().url()).pathname
-    if (p.endsWith('/auth/session/')) return route.fulfill({ json: { authenticated: true, username: 'an', employee_uuid: 'me', employee_code: 'MRE009', display_name: 'Lê Minh An', rank: 'staff', profile_confirmed: state.profile_confirmed ?? true, start_screen: state.start_screen, capabilities: [], product_entitlements: ['mrerp'] } })
+    if (p.endsWith('/auth/session/')) return route.fulfill({ json: { authenticated: true, username: 'an', employee_uuid: 'me', employee_code: 'MRE009', display_name: 'Lê Minh An', rank: 'staff', profile_confirmed: true, profile_ready: state.profile_ready ?? true, start_screen: state.start_screen, capabilities: [], product_entitlements: ['mrerp'] } })
     if (p === '/api/v1/settings/me/start-screen/') {
       if (state.fail) return route.fulfill({ status: 400, json: { detail: 'Lỗi thử' } })
       state.start_screen = route.request().postDataJSON().start_screen
@@ -50,10 +50,10 @@ test('link, xác nhận hồ sơ và giá trị lạ vẫn đúng; lưu lỗi th
   await mock(page, state)
   await page.goto('/?workspace=calendar')
   await expect(title(page)).toHaveText('Lịch')
-  state.profile_confirmed = false
+  state.profile_ready = false
   await page.goto('/')
-  await expect(title(page)).toHaveText('Hồ sơ của tôi')
-  state.profile_confirmed = true; state.start_screen = 'admin'
+  await expect(page.getByRole('heading', { name: 'Hoàn tất hồ sơ để dùng app' })).toBeVisible()
+  state.profile_ready = true; state.start_screen = 'admin'
   await page.goto('/')
   await expect(title(page)).toHaveText('Bảng tin')
   state.start_screen = 'clock'; state.fail = true

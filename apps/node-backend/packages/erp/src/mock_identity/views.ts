@@ -5,6 +5,7 @@ import {
   noContent, notAuthenticated, rawResponse, respond,
 } from '@mrerp/core'
 import { settings } from '../config/settings.js'
+import { approves_profiles, profile_ready } from '../people_domain/profile_approval.js'
 import { DebugSwitchRequestSerializer, type DebugPersona } from './serializers.js'
 
 export const DEBUG_PERSONAS: readonly DebugPersona[] = Object.freeze([
@@ -69,8 +70,8 @@ export async function available_debug_personas(): Promise<DebugPersona[]> {
 export async function actor_payload(user: AuthUser): Promise<Record<string, unknown>> {
   const s = settings()
   const db = currentDb()
-  const employee = (await db.query<{ uuid: string; employee_code: string; display_name: string; rank: string; profile_confirmed_at: Date | null; start_screen: string | null }>(
-    `SELECT e.uuid, e.employee_code, e.display_name, e.rank, e.profile_confirmed_at, p.start_screen FROM people_domain_employee e
+  const employee = (await db.query<{ uuid: string; employee_code: string; display_name: string; rank: string; profile_confirmed_at: Date | null; profile_approved_at: Date | null; start_screen: string | null }>(
+    `SELECT e.uuid, e.employee_code, e.display_name, e.rank, e.profile_confirmed_at, e.profile_approved_at, p.start_screen FROM people_domain_employee e
        LEFT JOIN preferences_domain_notificationpreference p ON p.employee_id = e.uuid WHERE e.identity_user_id = $1`, [user.id])).rows[0]
   const accountState = employee
     ? (await db.query<{ must_change_password: boolean }>('SELECT must_change_password FROM people_domain_employeeaccountstate WHERE employee_id = $1', [employee.uuid])).rows[0]
@@ -89,6 +90,9 @@ export async function actor_payload(user: AuthUser): Promise<Record<string, unkn
     must_change_password: !!(accountState && accountState.must_change_password),
     // 18/12/2026: false until the person confirms their profile once; the app opens Hồ sơ của tôi at login until then.
     profile_confirmed: employee ? !!employee.profile_confirmed_at : true,
+    // 26/12/2026: the app opens only after HCNS approved the profile; local mock sign-in is not held back.
+    profile_ready: !employee || s.IDENTITY_MODE === 'mock' || await profile_ready(employee, user),
+    approves_profiles: !!employee && await approves_profiles(employee.uuid),
     // ADR-0181: the screen this person chose to open the app on.
     start_screen: employee?.start_screen || 'feed',
   }

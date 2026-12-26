@@ -87,6 +87,9 @@ export interface Employee extends TimeStampedModel {
   bank_qr_content_type: string
   /** When the person ticked "Tôi đã kiểm tra và xác nhận đúng" (once); null = not yet, the profile opens at login. */
   profile_confirmed_at: string | Date | null
+  profile_approved_at: string | Date | null
+  profile_approved_by_id: string | null
+  profile_return_note: string
 }
 
 /** Employee max_length per CharField (full_clean). */
