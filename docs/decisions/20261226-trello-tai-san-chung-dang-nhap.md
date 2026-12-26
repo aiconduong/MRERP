@@ -69,7 +69,7 @@ Chọn phương án A.
 | Test, hoặc người được cấp riêng quyền vào Trello | Thành viên workspace của Team mình | Không vào được |
 
 - Quyền ngoài Team cấp tay tại Trello hoặc Tài sản được giữ. Khi ERP đổi, chỉ gỡ phần ERP đã cấp.
-- Team ERP nối với workspace và Team ở Tài sản bằng danh sách có người duyệt (lệnh `erp_team`), không nối theo tên hay mã. Team chưa nối thì không cấp gì.
+- Team ERP nối với workspace và Team ở Tài sản bằng danh sách có người duyệt (lệnh `erp_team`), không tự nối ngoài danh sách. Team chưa nối thì không cấp gì.
 - Leader bị khóa hoặc thu hồi bằng tay ở Tài sản thì ERP không tự mở lại.
 
 - Admin hệ thống là tài khoản quản trị ERP (`is_superuser`); chức danh Tech hoặc vai trò thêm không tính là Admin. **Đã chốt ngày 26/12/2026:** nhóm này vào Tài sản và có toàn quyền ở đó, kể cả xem và sửa Kho bí mật. OD-18 đóng.
@@ -90,7 +90,8 @@ Chọn phương án A.
 
 ### 4. Tài khoản cũ
 
-- Tài khoản cũ được gắn với UUID nhân sự ERP theo danh sách có người duyệt. Không tự ghép theo tên, email hoặc mã nhân sự.
+- Tài khoản cũ được ghép theo danh sách có người duyệt, ghi mã nhân sự ERP hoặc UUID. Dòng ghi mã được gắn UUID ở lần đăng nhập ERP đầu tiên, dùng đúng một lần; từ đó chỉ nhận theo UUID. Không tự ghép ai ngoài danh sách theo tên, email hay mã. Team ERP nối theo cùng cách.
+- Người đã duyệt theo mã mà chưa đăng nhập ERP lần nào thì `erp_sync` chưa khóa được tài khoản cũ; xử lý hết nhóm này trước khi tắt đăng nhập cũ.
 - Tài khoản cũ sau khi ghép giữ nguyên dữ liệu và lịch sử. Tài khoản dùng chung không được ghép.
 - Người chưa có tài khoản được tạo tự động khi vào lần đầu, không có mật khẩu riêng. Việc này chỉ bật (`auto_create`) sau khi đã ghép xong tài khoản cũ. Nếu mã nhân sự trùng một tài khoản chưa ghép thì từ chối, không tự nhận là cùng một người.
 - Lệnh `erp_sync` chạy định kỳ: cập nhật quyền và khóa tài khoản ERP không còn cho vào sản phẩm nào. Không hỏi được ERP thì giữ nguyên; quá nửa số tài khoản mất quyền cùng lúc thì dừng để người kiểm tra.
@@ -123,7 +124,7 @@ Không có.
 ### Risks and mitigations
 
 - **Các địa chỉ con cùng site:** `SameSite` không chặn yêu cầu giữa chúng. Mỗi product phải kiểm CSRF và `Origin` chính xác, không tin `*.mrecom.vn`.
-- **Ghép nhầm tài khoản:** duyệt danh sách trước, mỗi UUID chỉ gắn một tài khoản, có nhật ký và gỡ được.
+- **Ghép nhầm tài khoản:** không đổi hoặc dùng lại mã nhân sự trong lúc chuyển; duyệt danh sách trước, mỗi UUID chỉ gắn một tài khoản, có nhật ký và gỡ được.
 - **ERP cấp nhầm hoặc bị chiếm quyền:** toàn quyền ở Tài sản đi theo ERP, nên lỗi quyền Admin/CEO ở ERP mở cả Kho bí mật. Giảm bằng nhập lại mật khẩu, nhật ký mỗi lần đổi quyền và hạn chế người được cấp Admin hệ thống.
 - **Nối nhầm Team:** duyệt danh sách nối Team, xem trước bằng `erp_sync` trước khi ghi.
 - **Mất kết nối MKT Login:** giữ đường dẫn máy ở địa chỉ cũ và theo dõi trước khi tắt.
@@ -172,4 +173,4 @@ Mỗi lần lên production cần chủ sản phẩm đồng ý riêng. Quay lui
 - Người chấp nhận: `Chủ sản phẩm`
 - Ngày chấp nhận: `2026-12-26`
 - Bằng chứng/xác nhận: `Người đề xuất chuyển lời trong phiên làm việc ngày 26/12/2026: "sếp duyệt hết rồi, chuyển đề xuất sang đã duyệt đi"`
-- Bổ sung cùng ngày, sau lần duyệt trên: `Nhân sự và quyền theo ERP, tự tạo tài khoản, giữ dữ liệu cũ. Người đề xuất xác nhận trong phiên làm việc: "quyền hay nhân sự đều theo https://mrecom.vn/ hết", "đồng ý, giữ dữ liệu cũ và sửa code trên dev đi"`
+- Bổ sung cùng ngày, sau lần duyệt trên: `Nhân sự và quyền theo ERP, tự tạo tài khoản, giữ dữ liệu cũ. Người đề xuất xác nhận trong phiên làm việc: "quyền hay nhân sự đều theo https://mrecom.vn/ hết", "đồng ý, giữ dữ liệu cũ và sửa code trên dev đi", "đồng ý, ghép bằng mã nhân sự và mã Team đi"`
