@@ -6,6 +6,7 @@ import {
 } from '@mrerp/core'
 import { settings } from '../config/settings.js'
 import { approves_profiles, profile_ready } from '../people_domain/profile_approval.js'
+import { PASSWORD_AT, sso_links } from '../identity_domain/sso.js'
 import { DebugSwitchRequestSerializer, type DebugPersona } from './serializers.js'
 
 export const DEBUG_PERSONAS: readonly DebugPersona[] = Object.freeze([
@@ -70,8 +71,8 @@ export async function available_debug_personas(): Promise<DebugPersona[]> {
 export async function actor_payload(user: AuthUser): Promise<Record<string, unknown>> {
   const s = settings()
   const db = currentDb()
-  const employee = (await db.query<{ uuid: string; employee_code: string; display_name: string; rank: string; profile_confirmed_at: Date | null; profile_approved_at: Date | null; start_screen: string | null }>(
-    `SELECT e.uuid, e.employee_code, e.display_name, e.rank, e.profile_confirmed_at, e.profile_approved_at, p.start_screen FROM people_domain_employee e
+  const employee = (await db.query<{ uuid: string; employee_code: string; display_name: string; rank: string; employment_status: string; profile_confirmed_at: Date | null; profile_approved_at: Date | null; start_screen: string | null }>(
+    `SELECT e.uuid, e.employee_code, e.display_name, e.rank, e.employment_status, e.profile_confirmed_at, e.profile_approved_at, p.start_screen FROM people_domain_employee e
        LEFT JOIN preferences_domain_notificationpreference p ON p.employee_id = e.uuid WHERE e.identity_user_id = $1`, [user.id])).rows[0]
   const accountState = employee
     ? (await db.query<{ must_change_password: boolean }>('SELECT must_change_password FROM people_domain_employeeaccountstate WHERE employee_id = $1', [employee.uuid])).rows[0]
@@ -96,6 +97,7 @@ export async function actor_payload(user: AuthUser): Promise<Record<string, unkn
     // ADR-0181: the screen this person chose to open the app on.
     start_screen: employee?.start_screen || 'feed',
   }
+  if (employee && s.SSO_CONFIG) payload.product_links = sso_links(user, employee)
   if (debug_identity_enabled()) {
     payload.mock_identity = true
     payload.debug_personas = await available_debug_personas()
@@ -170,6 +172,7 @@ export const LoginView = defineView({
     if (!employee) return respond(401, { detail: 'Tài khoản hoặc mật khẩu không đúng.' })
     if (native && !['probation', 'official'].includes(employee.employment_status)) return respond(401, { detail: 'Tài khoản hoặc mật khẩu không đúng.' })
     await login(currentDb(), request.session, user, request.settings.secretKey)
+    request.session.set(PASSWORD_AT, Math.floor(Date.now() / 1000))
     request.rotateCsrf()
     if (native) {
       const { start_session } = await import('../identity_domain/native.js')
