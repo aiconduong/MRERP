@@ -1218,8 +1218,9 @@ export function autoMark(d: SheetDayIn, o: { probation: boolean; t3: boolean; qu
 }
 
 type SheetEdit = { employee_id: string; date: string; mark: string; note: string; source: string; by_admin?: boolean }
-/** Was it the Administrator? User 25/12/2026: what the Administrator changes on Bảng công shows as such to the Administrator only
- *  (no dot, reason, clock time or Nhật ký line for anyone else); clock_domain_audit still holds every change. */
+/** Was it the Administrator? User 26/12/2026: what the Administrator changes on Bảng công is silent — no reason asked, no
+ *  "HR đã sửa" dot, note or Nhật ký line for ANYONE (the Administrator included), and nothing written to clock_domain_audit.
+ *  The day simply shows the new mark / time as if it had always been so. HR / CEO edits are unchanged (dot, reason, audit). */
 const byAdmin = (col: string) => `EXISTS (SELECT 1 FROM people_domain_employee x JOIN auth_user u ON u.id = x.identity_user_id WHERE x.uuid = ${col} AND u.is_superuser)`
 /** One person's Bảng công marks of a month in date order: what ERP fills in, or HR's own mark of the day when there is
  *  one. HR's mark also decides the paid leave of that day (P = 1, P/2 = 0.5, anything else = none). `left` = paid leave
@@ -1308,17 +1309,17 @@ export async function sheetRows(people: SheetPersonIn[], month: string, today: s
       if (d.off) cellOffs[d.date] = d.off
       const edited = !!(e && e.source !== 'sheet')
       if (edited ? (mark === 'm' || mark === 'mk' || mark === 'm/s') : ((d.late_minutes > 0 || d.hr_late) && (mark === 'm' || mark === 'mk' || mark === 'm/s' || mark === 'tv' || mark === 'tv/2'))) cellLates.add(d.date)
-      const says = e && (seesAdmin || !e.by_admin || e.source === 'sheet') ? e : null, punched = seesAdmin ? d.punched : undefined
+      const says = e && (!e.by_admin || e.source === 'sheet') ? e : null, punched = seesAdmin ? d.punched : undefined
       if (!auto && !e && !d.check_in && !d.check_out && !punched && !away) continue
       // ADR-0164: a company day worth 1.5 or 2 công says so; the screen multiplies the Lễ column by it
       cells[d.date] = { mark, ...(away ? { away } : {}), ...(mark === 'L' && d.holiday_credit && d.holiday_credit !== 1 ? { credit: d.holiday_credit } : {}),
-        ...(says ? { ...(says.source === 'sheet' ? {} : { edited: true }), note: says.note } : {}), ...(punched ? { edited: true, note: e?.note || d.time_note, punched } : {}), check_in: d.check_in, check_out: d.check_out }
+        ...(says ? { ...(says.source === 'sheet' ? {} : { edited: true }), note: says.note } : {}), ...(punched ? { punched } : {}), check_in: d.check_in, check_out: d.check_out }
     }
     offs.set(p.uuid, cellOffs)
     lates.set(p.uuid, cellLates)
     const mine = typed.filter(x => x.employee_id === p.uuid)
     // totals that count but are shown like ERP's own
-    const totals_plain = seesAdmin ? [] : mine.filter(x => x.by_admin).map(x => x.field)
+    const totals_plain = mine.filter(x => x.by_admin).map(x => x.field)
     const totals_edit = mine.length ? Object.fromEntries(mine.map(x => [x.field, Number(x.value)])) : undefined
     return { id: p.uuid, code: p.code, name: p.name || p.code, title: p.title, team: p.team ?? '', block: p.block, market: p.market, status: (probation ? 'probation' : 'official') as 'probation' | 'official', joined_on: p.joined_on, cells, ...(totals_edit ? { totals_edit } : {}), ...(totals_plain.length ? { totals_plain } : {}) }
   })
@@ -1358,7 +1359,7 @@ async function sheet(ctx: Ctx) {
 
 /** PUT {employee, date, mark, note}: HR / CEO set one day's mark; mark null goes back to what ERP fills in. */
 async function sheetCell(ctx: Ctx) {
-  const by = await reviewer(ctx), b = ctx.data ?? {}
+  const by = await reviewer(ctx), b = ctx.data ?? {}, admin = !!(ctx.user as any).is_superuser
   if (b.times !== undefined) return sheetTime(ctx, by)
   const emp = String(b.employee ?? ''), date = String(b.date ?? ''), note = String(b.note ?? '').trim().slice(0, 300)
   if (!/^[0-9a-f-]{36}$/i.test(emp) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return msg(400, 'Thiếu nhân sự hoặc ngày.')
@@ -1367,14 +1368,15 @@ async function sheetCell(ctx: Ctx) {
   const mark = b.mark === null ? null : String(b.mark ?? '')
   if (mark !== null && !(SHEET_MARKS as readonly string[]).includes(mark)) return msg(400, 'Ký hiệu không hợp lệ.')
   // User 18/12/2026: HCNS writes why they change a day (hover the green dot to read it). Going back to ERP needs none.
-  if (mark !== null && [...note].length < 3) return msg(400, 'Ghi lý do sửa (ít nhất 3 ký tự).')
+  // User 26/12/2026: the Administrator needs no reason (the change is silent, see byAdmin).
+  if (!admin && mark !== null && [...note].length < 3) return msg(400, 'Ghi lý do sửa (ít nhất 3 ký tự).')
   const e = (await db().query<{ uuid: string }>(`SELECT e.uuid FROM people_domain_employee e WHERE e.uuid = $1 AND ${ACTIVE()}`, [emp])).rows[0]
   if (!e) return msg(404, 'Không tìm thấy nhân sự đang làm việc.')
   const old = (await db().query<{ mark: string; note: string }>("SELECT mark, note FROM clock_domain_sheetcell WHERE employee_id = $1 AND date = $2", [emp, date])).rows[0] ?? null
   if (mark === null) await db().query('DELETE FROM clock_domain_sheetcell WHERE employee_id = $1 AND date = $2', [emp, date])
   else await db().query(`INSERT INTO clock_domain_sheetcell (employee_id, date, mark, note, by_id, updated_at, source) VALUES ($1,$2,$3,$4,$5,now(),'hr')
     ON CONFLICT (employee_id, date) DO UPDATE SET mark = EXCLUDED.mark, note = EXCLUDED.note, by_id = EXCLUDED.by_id, updated_at = now(), source = 'hr'`, [emp, date, mark, note, by.uuid])
-  await audit({ employee: emp, date, action: 'sheet_cell', json: { from: old, to: mark === null ? null : { mark, note } }, reason: note, by })
+  if (!admin) await audit({ employee: emp, date, action: 'sheet_cell', json: { from: old, to: mark === null ? null : { mark, note } }, reason: note, by })
   return { ok: true }
 }
 
@@ -1393,7 +1395,7 @@ async function sheetTime(ctx: Ctx, by: Employee) {
   if (t !== null) {
     if (typeof t !== 'object' || [tin, tout].some(x => x !== null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(x))) return msg(400, 'Giờ chưa đúng, ví dụ 08:00.')
     if (tin && tout && tin >= tout) return msg(400, 'Giờ ra phải sau giờ vào.')
-    if ([...note].length < 3) return msg(400, 'Ghi lý do sửa (ít nhất 3 ký tự).')
+    // User 26/12/2026: the Administrator needs no reason (the change is silent, see byAdmin).
   }
   return atomic(async () => {
     const e = (await db().query<{ uuid: string }>(`SELECT e.uuid FROM people_domain_employee e WHERE e.uuid = $1 AND ${ACTIVE()} FOR UPDATE`, [emp])).rows[0]
@@ -1417,7 +1419,7 @@ async function sheetTime(ctx: Ctx, by: Employee) {
         [emp, date, tin, tout, note, cell ? JSON.stringify(cell) : null, by.uuid])
       if (mark !== null) await put({ mark, note, source: 'hr', by_id: by.uuid })
     }
-    await audit({ employee: emp, date, action: 'sheet_time', json: { from, to: t === null ? null : { in: tin, out: tout }, machine, mark, prev_mark: cell?.mark ?? null }, reason: note, by })
+    // User 26/12/2026: no clock_domain_audit line for the Administrator's time change (silent, see byAdmin).
     return { ok: true }
   })
 }
@@ -1427,7 +1429,7 @@ export const SHEET_TOTALS = ['official', 'probation', 't3', 'leave', 'holiday', 
 /** PUT {employee, month, field, value, auto}: HR / CEO / admin type one total of one person's month; value null goes back
  *  to what ERP counts. `auto` is what the screen counted (kept in Nhật ký only). */
 async function sheetTotal(ctx: Ctx) {
-  const by = await reviewer(ctx), b = ctx.data ?? {}
+  const by = await reviewer(ctx), b = ctx.data ?? {}, admin = !!(ctx.user as any).is_superuser
   const emp = String(b.employee ?? ''), month = String(b.month ?? ''), field = String(b.field ?? '')
   if (!/^[0-9a-f-]{36}$/i.test(emp) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return msg(400, 'Thiếu nhân sự hoặc tháng.')
   if (!(SHEET_TOTALS as readonly string[]).includes(field)) return msg(400, 'Cột không sửa được.')
@@ -1443,7 +1445,7 @@ async function sheetTotal(ctx: Ctx) {
   if (value === null) await db().query('DELETE FROM clock_domain_sheettotal WHERE employee_id = $1 AND month = $2 AND field = $3', [emp, first, field])
   else await db().query(`INSERT INTO clock_domain_sheettotal (employee_id, month, field, value, by_id, updated_at) VALUES ($1,$2,$3,$4,$5,now())
     ON CONFLICT (employee_id, month, field) DO UPDATE SET value = EXCLUDED.value, by_id = EXCLUDED.by_id, updated_at = now()`, [emp, first, field, value, by.uuid])
-  if (from !== value) await audit({ employee: emp, date: first, action: 'sheet_total', json: { field, from, to: value, auto }, by })
+  if (!admin && from !== value) await audit({ employee: emp, date: first, action: 'sheet_total', json: { field, from, to: value, auto }, by })
   return { ok: true }
 }
 
