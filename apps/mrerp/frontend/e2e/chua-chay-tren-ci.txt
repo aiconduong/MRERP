@@ -2,8 +2,6 @@
 # Sửa được bài nào thì xóa dòng đó. Không thêm bài vào đây để né lỗi.
 
 # 1. Đăng nhập vào máy chủ Django cũ, cần viết lại với API giả lập hoặc máy chủ Node.
-[chromium] › attendance-import.spec.ts › HR nhập Excel công tháng → Leader xem Team → Staff giữ dữ liệu riêng qua API
-[chromium] › attendance-source-retention.spec.ts › HR thay ảnh tháng cũ; file hết hạn giữ công và lịch sử, Staff/Leader không được thay
 [chromium] › dashboard-scope.spec.ts › Bảng tin tách bài toàn công ty và bài gửi riêng theo persona (Tổng quan đã bỏ 03/12/2026)
 [chromium] › feed-social.spec.ts › Staff đăng file, người khác tương tác/share và HR moderation
 [chromium] › hr-demo-upgrade.spec.ts › Tuyển dụng C: kết quả riêng, mở bằng bàn phím và chọn giai đoạn mobile
@@ -28,9 +26,7 @@
 [chromium] › task-goal-recurrence.spec.ts › Leader tạo Goal và recurring Task, Staff submit, Leader accept
 [chromium] › tasks-polish.spec.ts › Leader giao và sửa việc, Staff gửi kết quả, Leader làm lại rồi xác nhận
 [chromium] › tasks-polish.spec.ts › Tìm kiếm vượt trang API đầu tiên, bộ lọc, mobile, nền tối và lỗi tải
-[chromium] › team-attendance-sheet.spec.ts › HR xem và đăng XLSX nguyên ký hiệu; Staff đổi sheet, tải file gốc
 [chromium] › team-attendance.spec.ts › HR đăng ảnh cho Team → Staff cùng Team xem → Team khác bị chặn → bản mới giữ lịch sử
-[chromium] › unified-attendance.spec.ts › Một Bảng công: HR đăng Excel/ảnh, Leader đọc, Staff và Team khác đúng scope
 
 # 2. Kỳ vọng của bài không khớp màn hình hiện tại, chưa xem từng bài là bài cũ hay lỗi màn hình.
 [chromium] › ads-code-fix.spec.ts › Leader fixes a typo in place: pencil, type the right code, Enter

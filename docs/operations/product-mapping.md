@@ -1,6 +1,6 @@
 # Mapping sản phẩm CRM
 
-> Lệnh `manage.py` trong file này thuộc bản Django cũ, không còn chạy. Mã hiện hành ở `apps/node-backend`.
+> Lệnh `manage.py` trong file này thuộc bản Django đã xóa ([quyết định](../decisions/20261226-bo-django.md)). Mã hiện hành ở `apps/node-backend`.
 
 Quyết định: [ADR-0073](../decisions/0073-product-reporting-references.md).
 

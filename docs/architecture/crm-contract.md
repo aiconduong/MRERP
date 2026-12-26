@@ -1,6 +1,6 @@
 # Contract MRECRM local
 
-> Lệnh `manage.py` trong file này thuộc bản Django cũ, không còn chạy. Mã hiện hành ở `apps/node-backend`.
+> Lệnh `manage.py` trong file này thuộc bản Django đã xóa ([quyết định](../decisions/20261226-bo-django.md)). Mã hiện hành ở `apps/node-backend`.
 
 ## Hạn mức API trong CPQC của Team — ADR-0144, 07/12/2026
 

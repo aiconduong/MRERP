@@ -10,7 +10,7 @@
 | Bộ đọc quảng cáo và sàn | `apps/node-backend/services/*-reader` | Chỉ đọc |
 | Dữ liệu | `apps/node-backend/schema` | PostgreSQL 16, file SQL chạy tay |
 
-Django ở `apps/*/backend` là bản cũ, không còn chạy (ADR-0140, ADR-0143). Lệnh và cách đưa lên web: [CLAUDE.md](../CLAUDE.md).
+Django đã bỏ khỏi repo ([quyết định](decisions/20261226-bo-django.md)). Lệnh và cách đưa lên web: [CLAUDE.md](../CLAUDE.md).
 
 ## Nguyên tắc kiến trúc
 

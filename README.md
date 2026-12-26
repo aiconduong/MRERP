@@ -9,7 +9,6 @@ Repository: [aiconduong/MRERP](https://github.com/aiconduong/MRERP)
 ```text
 apps/mrerp/frontend   Giao diện ERP + CRM (React, Vite, TypeScript)
 apps/node-backend     Máy chủ ERP, CRM, việc nền, bộ đọc (Node, Fastify)
-apps/*/backend        Django cũ, không còn chạy
 docs/                 Tài liệu và quyết định
 ops/, scripts/        Đưa lên máy chủ, kiểm tra
 ```

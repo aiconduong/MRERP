@@ -60,7 +60,7 @@ MRECRM sở hữu nghiệp vụ CRM. MREKANBAN tham chiếu Task MRERP cho board
 ## Evidence on Hand
 
 - Yêu cầu và contract trong `docs/`, tra ở `docs/README.md`.
-- Giao diện ở `apps/mrerp/frontend`; máy chủ Node (Fastify) ở `apps/node-backend`. Django ở `apps/*/backend` là bản cũ.
+- Giao diện ở `apps/mrerp/frontend`; máy chủ Node (Fastify) ở `apps/node-backend`.
 - Logo MR ECOM do người sở hữu sản phẩm cung cấp ngày 29/08/2026; chưa có bản vector hay brand guideline đầy đủ.
 
 ## Product Principles

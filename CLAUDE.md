@@ -104,7 +104,7 @@ git log --oneline origin/Staging..origin/main
 | Tài liệu, quyết định | `docs`, `docs/decisions` | Markdown |
 
 - ERP và CRM có hai cơ sở dữ liệu riêng. Không bên nào đọc hay sửa thẳng dữ liệu của bên kia.
-- `apps/mrerp/backend` và `apps/mrecrm/backend` là **bản Django cũ**, production không còn chạy (ADR-0140, ADR-0143). Không thêm tính năng vào đó.
+- Django đã bỏ khỏi repo ([quyết định](docs/decisions/20261226-bo-django.md)). Chú thích trong mã nhắc file `.py` là chỉ tới bản cũ trong lịch sử git.
 - Mỗi module ERP là một thư mục `*_domain` trong `packages/erp/src`, thường có `urls.ts` (đường dẫn), `views.ts` (xử lý) và file `*.test.ts`. Giao diện tương ứng nằm trong `apps/mrerp/frontend/src/<module>`.
 
 ## 4. Viết mã

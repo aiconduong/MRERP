@@ -1,6 +1,6 @@
 ---
 name: test-driven-development
-description: Use before implementing new behavior or fixing a behavioral bug in MRERP Core or MRECRM that needs a regression test (Django backend, React frontend, Playwright). Viết test hồi quy trước khi sửa lỗi hoặc thêm hành vi. Excludes ordinary questions, source exploration, and documentation-only edits.
+description: Use before implementing new behavior or fixing a behavioral bug in MRERP Core or MRECRM that needs a regression test (Node backend, React frontend, Playwright). Viết test hồi quy trước khi sửa lỗi hoặc thêm hành vi. Excludes ordinary questions, source exploration, and documentation-only edits.
 ---
 
 # Test-driven development cho MRERP
@@ -12,11 +12,11 @@ chiến lược test ở `docs/testing/test-strategy.md`. Skill này không thay
 ## Chọn đúng test hồi quy
 
 1. Xác định product sở hữu dữ liệu (MRERP Core, MRECRM…) trước khi chọn chỗ đặt test.
-2. Đọc code bị ảnh hưởng và test hiện có của module (`<domain>/tests.py`, `test_*.py`, `apps/mrerp/frontend/e2e/*.spec.ts`).
+2. Đọc code bị ảnh hưởng và test hiện có của module (`apps/node-backend/packages/*/src/**/*.test.ts`, `apps/mrerp/frontend/e2e/*.spec.ts`).
 3. Gọi tên lỗi người dùng thấy, hoặc hành vi mới được duyệt (ADR, source of truth).
 4. Gọi tên lỗi production nào sẽ làm test này đỏ.
 5. Chọn tầng thấp nhất chạm tới lỗi thật:
-   - Quy tắc nghiệp vụ, luồng duyệt, quyền: test Django ở backend.
+   - Quy tắc nghiệp vụ, luồng duyệt, quyền: test Vitest ở `apps/node-backend`.
    - Hiển thị, focus, bàn phím, deep link: Playwright E2E.
 6. Dùng fixture/dữ liệu giả có sẵn; test kết quả quan sát được, không test thứ tự gọi hàm nội bộ.
 
@@ -41,16 +41,9 @@ account/employment không hợp lệ (khoá, nghỉ việc). Server phải fail-
 
 ## Lệnh thường dùng
 
-```powershell
-.venv\Scripts\python.exe apps/mrerp/backend/manage.py test approval_domain
-```
-
-```powershell
-.venv\Scripts\python.exe apps/mrecrm/backend/manage.py test crm_domain
-```
-
-```powershell
-cd apps/mrerp/frontend; npm run build; npx playwright test e2e/official-requests.spec.ts
+```bash
+cd apps/node-backend && npx vitest run packages/erp/src/approval_domain
+cd apps/mrerp/frontend && npm run build && npx playwright test e2e/official-requests.spec.ts
 ```
 
 Đổi tên module/spec theo task. Kiểm lại lệnh trong `docs/testing/test-strategy.md` nếu môi trường khác.
@@ -66,7 +59,7 @@ cd apps/mrerp/frontend; npm run build; npx playwright test e2e/official-requests
 ## Giới hạn
 
 - Sửa tài liệu thì chạy `python scripts/check_docs.py`, không cần TDD ứng dụng.
-- Không cài thêm test runner; dùng Django test và Playwright có sẵn.
+- Không cài thêm test runner; dùng Vitest và Playwright có sẵn.
 - Tái hiện lỗi không cho phép đổi quy tắc nghiệp vụ hay quyền chưa chốt.
 - Không chạy được môi trường test thì nói rõ đỏ/xanh chưa kiểm được.
 - Không ghi quan sát tay là kết quả test tự động.

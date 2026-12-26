@@ -1,6 +1,6 @@
 # Webcake test connection — local only
 
-> Lệnh `manage.py` trong file này thuộc bản Django cũ, không còn chạy. Mã hiện hành ở `apps/node-backend`.
+> Lệnh `manage.py` trong file này thuộc bản Django đã xóa ([quyết định](../decisions/20261226-bo-django.md)). Mã hiện hành ở `apps/node-backend`.
 
 ## Sự cố cấu hình bị mất khi redeploy — 06/11/2026
 

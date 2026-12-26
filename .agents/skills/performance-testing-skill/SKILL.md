@@ -12,7 +12,7 @@ Phạm vi được phép ở `AGENTS.md`; biên bản đo cũ xem trong lịch s
 
 1. Đọc script, URL đích, chế độ chạy và bộ dữ liệu trước khi chạy.
 2. Xác định người dùng muốn: lập kế hoạch, phân tích kết quả có sẵn, hay **cho phép tạo tải**.
-3. Tạo tải chỉ trên môi trường cô lập: Docker project riêng, DB QA riêng (ví dụ `mrecrm-qa`, `mrerp-load100`),
+3. Tạo tải chỉ trên môi trường cô lập: Docker project riêng, DB QA riêng (tên có hậu tố `-qa`),
    network internal. Không mount volume dữ liệu/secret thật.
 4. Không gọi Meta, Google Ads, Webcake, WhatsApp thật; dùng adapter giả.
 5. **Không tạo tải lên VPS/production** dù có sẵn khoá SSH, trừ khi người dùng yêu cầu rõ trong chat cho lần đó.
@@ -32,8 +32,7 @@ so sánh lượt chạy hoặc đánh giá lỗi khi chạy song song.
 
 ## Chạy từng nấc
 
-- Dùng công cụ có sẵn: `scripts/crm_performance_load.cjs` (Playwright request),
-  `scripts/qa_webcake_load.py`, `scripts/identity-load-check.mjs`. Không cài k6/JMeter/Locust mặc định.
+- Viết script tải nhỏ bằng Playwright request hoặc Node, để ngoài repo. Không cài k6/JMeter/Locust mặc định.
 - Chạy baseline ngắn trước; kiểm đăng nhập, dữ liệu, nơi lưu kết quả rồi mới tăng tải.
 - Dừng khi sai đích, setup hỏng, hoặc chạm điều kiện dừng.
 - Chỉ tăng tới mức đã được cho phép; không đổi số worker/CPU ngoài thí nghiệm đã nói.

@@ -51,15 +51,6 @@
       "url": "http://127.0.0.1:4216"
     },
     {
-      "name": "approval-backend",
-      "runtimeExecutable": "cmd",
-      "runtimeArgs": [
-        "/c",
-        "cd /d C:\\Users\\PC\\Desktop\\MRERP\\apps\\mrerp\\backend && set MRERP_DB_ENGINE=sqlite&& set MRERP_SQLITE_PATH=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\341c94a0-420c-4488-9acf-df3b50b89f20\\scratchpad\\approval-demo.sqlite3&& set MRERP_MEDIA_ROOT=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\341c94a0-420c-4488-9acf-df3b50b89f20\\scratchpad\\approval-media&& set PYTHONIOENCODING=utf-8&& set MRERP_CSRF_TRUSTED_ORIGINS=http://localhost:4183,http://127.0.0.1:4183,http://localhost:4184,http://127.0.0.1:4184&& ..\\..\\..\\.venv\\Scripts\\python.exe manage.py runserver 127.0.0.1:8010 --noreload"
-      ],
-      "port": 8010
-    },
-    {
       "name": "approval-frontend",
       "runtimeExecutable": "cmd",
       "runtimeArgs": [
@@ -117,15 +108,6 @@
       "port": 4195
     },
     {
-      "name": "payment-pick-backend",
-      "runtimeExecutable": "cmd",
-      "runtimeArgs": [
-        "/c",
-        "cd /d C:\\Users\\PC\\Desktop\\MRERP\\apps\\mrerp\\backend && set MRERP_DB_ENGINE=sqlite&& set MRERP_SQLITE_PATH=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\1963a131-a113-409f-91a7-043dbe3dfcd8\\scratchpad\\paydemo\\demo.sqlite3&& set MRERP_MEDIA_ROOT=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\1963a131-a113-409f-91a7-043dbe3dfcd8\\scratchpad\\paydemo\\media&& set PYTHONIOENCODING=utf-8&& set MRERP_CSRF_TRUSTED_ORIGINS=http://localhost:4186,http://127.0.0.1:4186&& ..\\..\\..\\.venv\\Scripts\\python.exe manage.py runserver 127.0.0.1:8020 --noreload"
-      ],
-      "port": 8020
-    },
-    {
       "name": "payment-pick-frontend",
       "runtimeExecutable": "cmd",
       "runtimeArgs": [
@@ -133,15 +115,6 @@
         "cd /d C:\\Users\\PC\\Desktop\\MRERP\\apps\\mrerp\\frontend && set VITE_API_PROXY_TARGET=http://127.0.0.1:8020&& npx vite --port 4186 --strictPort"
       ],
       "port": 4186
-    },
-    {
-      "name": "ui-clean-backend",
-      "runtimeExecutable": "cmd",
-      "runtimeArgs": [
-        "/c",
-        "cd /d C:\\Users\\PC\\Desktop\\MRERP\\apps\\mrerp\\backend && set MRERP_DB_ENGINE=sqlite&& set MRERP_SQLITE_PATH=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\40dd7151-23d6-4119-9a4c-dcf2e3437bb8\\scratchpad\\uidemo\\demo.sqlite3&& set MRERP_MEDIA_ROOT=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\40dd7151-23d6-4119-9a4c-dcf2e3437bb8\\scratchpad\\uidemo\\media&& set PYTHONIOENCODING=utf-8&& set MRERP_CSRF_TRUSTED_ORIGINS=http://localhost:4197,http://127.0.0.1:4197&& ..\\..\\..\\.venv\\Scripts\\python.exe manage.py runserver 127.0.0.1:8030 --noreload"
-      ],
-      "port": 8030
     },
     {
       "name": "ui-clean-frontend",
@@ -165,15 +138,6 @@
       "port": 4199
     },
     {
-      "name": "menu-backend",
-      "runtimeExecutable": "cmd",
-      "runtimeArgs": [
-        "/c",
-        "cd /d C:\\Users\\PC\\Desktop\\MRERP\\apps\\mrerp\\backend && set MRERP_DB_ENGINE=sqlite&& set MRERP_SQLITE_PATH=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\1963a131-a113-409f-91a7-043dbe3dfcd8\\scratchpad\\menudemo\\demo.sqlite3&& set MRERP_MEDIA_ROOT=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\1963a131-a113-409f-91a7-043dbe3dfcd8\\scratchpad\\menudemo\\media&& set PYTHONIOENCODING=utf-8&& set MRERP_CSRF_TRUSTED_ORIGINS=http://localhost:4203,http://127.0.0.1:4203&& ..\\..\\..\\.venv\\Scripts\\python.exe manage.py runserver 127.0.0.1:8043 --noreload"
-      ],
-      "port": 8043
-    },
-    {
       "name": "menu-frontend",
       "runtimeExecutable": "cmd",
       "runtimeArgs": [
@@ -181,15 +145,6 @@
         "cd /d C:\\Users\\PC\\Desktop\\MRERP\\apps\\mrerp\\frontend && set VITE_API_PROXY_TARGET=http://127.0.0.1:8043&& npx vite --port 4203 --strictPort"
       ],
       "port": 4203
-    },
-    {
-      "name": "dreams-backend",
-      "runtimeExecutable": "cmd",
-      "runtimeArgs": [
-        "/c",
-        "cd /d C:\\Users\\PC\\Desktop\\MRERP-dreams\\apps\\mrerp\\backend && set MRERP_DB_ENGINE=sqlite&& set MRERP_SQLITE_PATH=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\1963a131-a113-409f-91a7-043dbe3dfcd8\\scratchpad\\dreamsdemo\\demo.sqlite3&& set MRERP_MEDIA_ROOT=C:\\Users\\PC\\AppData\\Local\\Temp\\claude\\0d741921e45270a2\\1963a131-a113-409f-91a7-043dbe3dfcd8\\scratchpad\\dreamsdemo\\media&& set PYTHONIOENCODING=utf-8&& set MRERP_CSRF_TRUSTED_ORIGINS=http://localhost:4205,http://127.0.0.1:4205&& C:\\Users\\PC\\Desktop\\MRERP\\.venv\\Scripts\\python.exe manage.py runserver 127.0.0.1:8044 --noreload"
-      ],
-      "port": 8044
     },
     {
       "name": "dreams-frontend",
