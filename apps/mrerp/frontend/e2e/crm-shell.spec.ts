@@ -19,14 +19,16 @@ test('ERP shortcut opens independent CRM, preserving entitlement and route histo
  await identity(context,true,true);await page.goto('/')
  // User 02/12/2026: products sit in the switcher at the top of the ERP menu.
  await page.getByRole('button',{name:/Chuyển sản phẩm/}).click()
- await expect(page.getByRole('link',{name:'Tài sản (mở tab mới)'})).toBeVisible()
+ await expect(page.getByRole('navigation',{name:'Hệ sinh thái MR ECOM'}).getByRole('link',{name:'Tài sản (mở tab mới)'})).toBeVisible()
+ // User 26/12/2026: the same products also sit in one row under the logo.
+ await expect(page.getByRole('navigation',{name:'Sản phẩm MR ECOM'}).getByRole('link')).toHaveText(['ERP','CRM','Tài sản'])
  const popup=context.waitForEvent('page');await page.getByRole('link',{name:'CRM (mở tab mới)',exact:true}).click();const crm=await popup
  await expect(crm).toHaveURL(/\/crm\/orders(\?|$)/);await expect(page).not.toHaveURL(/\/crm/)
  expect(await crm.evaluate(()=>window.opener===null)).toBe(true)
  await expect(crm.locator('.ps')).toHaveCount(0);await expect(crm.locator('#crm-sidebar')).toContainText('Quản lý đơn hàng');await expect(crm.getByText(/^1 đơn khách gửi( · Theo bộ lọc hiện tại)?$/)).toBeVisible()
  await crm.getByRole('link',{name:'Báo cáo chi phí',exact:true}).click();await expect(crm.getByRole('region',{name:'Kết quả bán hàng'})).toBeVisible()
  await crm.reload();await expect(crm.getByRole('region',{name:'Kết quả bán hàng'})).toBeVisible();await crm.goBack();await expect(crm).toHaveURL(/\/crm\/orders(\?|$)/);await crm.goForward();await expect(crm).toHaveURL(/\/crm\/reports(\?|$)/)
- await crm.getByRole('link',{name:'Về MRERP'}).click();await expect(crm.locator('.ps')).toBeVisible()
+ await crm.getByRole('navigation',{name:'Sản phẩm MR ECOM'}).getByRole('link',{name:'ERP'}).click();await expect(crm.locator('.ps')).toBeVisible()
 })
 test('direct CRM requires login, retains requested route, theme and logout',async({page,context})=>{
  await identity(context,false);await page.goto('/crm/reports');await expect(page.getByRole('button',{name:'Đăng nhập MRERP'})).toBeVisible();await expect(page.locator('.crm-app')).toHaveCount(0)

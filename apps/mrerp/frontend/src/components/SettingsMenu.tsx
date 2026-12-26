@@ -49,7 +49,7 @@ export function SettingsMenu({ effect, onEffectChange }: { theme?: unknown; onTh
   </label>
 
   return <div className="settings-menu" ref={wrapperRef}>
-    <button className="chrome-icon-button" aria-label="Cài đặt" aria-expanded={open} aria-controls="settings-popover" onClick={() => setOpen((value) => !value)}><AppIcon name="settings" size={20} /></button>
+    <button className="chrome-icon-button" aria-label="Cài đặt" aria-expanded={open} aria-controls="settings-popover" onClick={() => setOpen((value) => !value)}><AppIcon name="settings" size={20} />{/* Nexora / Invenza show the mode by name, as in the handover (theme/skins.css) */}<span className="dx-mode" aria-hidden="true"><AppIcon name={look.theme === 'dark' ? 'moon' : 'sun'} size={16}/>{MODE_CHOICES.find(c => c.value === look.mode)?.label}<AppIcon name="chevronDown" size={14}/></span></button>
     {/* `.theme-toggle` stays on the season rows: the e2e suites click them. Legacy rules are unlayered, hence the `!` utilities. */}
     {open && <section id="settings-popover" className={cx(popover, 'settings-popover top-[calc(100%+8px)] right-0 w-[356px]! max-sm:fixed! max-sm:inset-x-2 max-sm:top-16 max-sm:max-h-[calc(100dvh-80px)] max-sm:w-auto! max-sm:overflow-y-auto')} role="dialog" aria-label="Cài đặt hệ thống">
       <header className="flex items-baseline justify-between gap-3 border-b border-line px-4 py-3"><strong className="text-sm font-semibold text-ink">Cài đặt</strong><span className="ml-auto pl-3 text-xs text-ink-3">Lưu trên trình duyệt này</span></header>

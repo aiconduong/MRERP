@@ -48,7 +48,7 @@ test('Leader phát hành tài liệu Team và Staff trong Team đọc được',
   const title = `Hướng dẫn Alpha ${marker}`
   await login(page, 'leader.demo')
   await page.getByRole('button', { name: /Chuyển sản phẩm/ }).click()  // 02/12/2026: products are in the switcher menu
-  const assetControlLink = page.getByRole('link', { name: 'Tài sản (mở tab mới)' })
+  const assetControlLink = page.getByRole('navigation', { name: 'Hệ sinh thái MR ECOM' }).getByRole('link', { name: 'Tài sản (mở tab mới)' })
   await expect(assetControlLink).toBeVisible()
   await expect(assetControlLink).toHaveAttribute('href', 'https://www.mrecomapp.click/')
   await page.keyboard.press('Escape')
