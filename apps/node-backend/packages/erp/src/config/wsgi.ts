@@ -9,6 +9,7 @@ import { type Env, type ErpSettings, core_settings, erp_config, load_settings } 
 import { register } from './urls.js'
 import { post_due_late_fines } from '../rewards_domain/late_fines.js'
 import { send_pending } from '../push_domain/service.js'
+import { purge_stories, vanish_due } from '../chat_domain/fade.js'
 import { fire_chat_reminders } from '../chat_domain/more.js'
 import { purge_old_files } from '../chat_domain/views.js'
 
@@ -38,7 +39,7 @@ export async function get_wsgi_application(env: Env = process.env, o: { reminder
 function start_reminders(rt: Parameters<typeof runWith>[0]): void {
   const pass = async () => {
     // ADR-0171: also adds a finished month's late fines to Quỹ trà sữa (one cheap query when nothing is due).
-    for (const run of [runCalendarReminders, runTaskDeadlineReminders, runTodoReminders, post_due_late_fines, fire_chat_reminders]) {
+    for (const run of [runCalendarReminders, runTaskDeadlineReminders, runTodoReminders, post_due_late_fines, fire_chat_reminders, vanish_due, purge_stories]) {
       try { await runWith(rt, () => run()) } catch (e) { console.error('reminder pass failed', run.name, e instanceof Error ? e.message : e) }
     }
   }
