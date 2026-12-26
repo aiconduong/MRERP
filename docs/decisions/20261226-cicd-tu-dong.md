@@ -3,7 +3,7 @@
 - Status: `Accepted`
 - Date: `2026-12-26`
 - Deciders: `Người dùng (chủ dự án)`
-- Related source of truth: `.claude/CLAUDE.md`, `.github/workflows/staging-gate.yml`, `.github/workflows/repository-quality.yml`, `.github/workflows/len-prod.yml`, `ops/len-prod/nhan-prod.sh`
+- Related source of truth: `CLAUDE.md`, `.github/workflows/staging-gate.yml`, `.github/workflows/repository-quality.yml`, `.github/workflows/len-prod.yml`, `ops/len-prod/nhan-prod.sh`
 - Related open decision: `Không có`
 - Supersedes: `Luồng 23/12/2026: PR vào Staging phải chờ đủ test, và đồng ý từng lần trước khi lên web thật`
 - Superseded by: `Không có`

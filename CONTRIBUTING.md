@@ -3,15 +3,14 @@
 ## 1. Trước khi thay đổi
 
 1. Đọc [AGENTS.md](AGENTS.md).
-2. Đọc đường `docs/01–06` theo thứ tự.
-3. Đọc source of truth và open decision liên quan.
-4. Xác định thay đổi thuộc **Đã chốt**, **Đề xuất mục tiêu** hay **Chưa quyết định**.
+2. Tra [docs/README.md](docs/README.md), đọc tài liệu của phần đang sửa.
+3. Xác định thay đổi thuộc **Đã chốt**, **Đề xuất mục tiêu** hay **Chưa quyết định**.
 
 Không hiện thực mục **Chưa quyết định** nếu chưa có xác nhận và ADR phù hợp.
 
 ## 2. Branch
 
-Luồng bắt buộc: nhánh task → test ở máy → `Staging` → dev.mrecom.vn → `main` → production. Chi tiết ở [.claude/CLAUDE.md](.claude/CLAUDE.md). Tạo branch ngắn hạn từ `main` theo mẫu:
+Luồng bắt buộc: nhánh task → test ở máy → `Staging` → dev.mrecom.vn → `main` → production. Chi tiết ở [CLAUDE.md](CLAUDE.md). Tạo branch ngắn hạn từ `main` theo mẫu:
 
 - `docs/<mo-ta-ngan>` cho tài liệu.
 - `adr/<mo-ta-ngan>` cho quyết định kiến trúc.
@@ -43,7 +42,7 @@ Mỗi commit nên có một mục đích rõ, không trộn thay đổi không l
 
 ## 5. Kiểm tra cục bộ
 
-Phase 0 không cài dependency ứng dụng. Chạy checker bằng Python standard library:
+Lệnh cho phần mã nằm ở [CLAUDE.md](CLAUDE.md) mục 5. Kiểm tài liệu:
 
 ```powershell
 python scripts/check_docs.py

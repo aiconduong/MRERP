@@ -1,10 +1,12 @@
 # CLAUDE.md — Hướng dẫn cho Claude Code trong repo MRERP
 
-@../AGENTS.md
+@AGENTS.md
 
 File này nói **làm thế nào**: luồng làm việc, mã nằm ở đâu, lệnh, cách đưa lên web. `AGENTS.md` (được nạp ở dòng trên) nói **được làm gì**: phạm vi, ranh giới dữ liệu, các quyết định đã duyệt. Riêng về nhánh và phát hành, file này là nguồn chính.
 
-File nằm trong `.claude/` vì `CLAUDE.md` ở thư mục gốc dành cho ghi chú riêng của từng máy (đã có trong `.gitignore`). Ghi chú riêng khác với file này thì theo file này.
+Đây là file chung của cả team. Ghi chú riêng của từng máy để ở `CLAUDE.local.md` (git bỏ qua); khác với file này thì theo file này.
+
+Tài liệu: chỉ đọc file cần cho việc đang làm, tra ở [docs/README.md](docs/README.md). Không đọc cả thư mục `docs`.
 
 ## 1. Quy tắc quan trọng nhất
 
@@ -29,7 +31,7 @@ nhánh task ──PR (kiểm nhẹ)──► Staging ──tự động──►
 | 1. Nhánh task | Tách từ `main` mới nhất. Mỗi việc một nhánh | Mã xong, đã commit |
 | 2. Test ở máy | Chạy lệnh ở mục 5 cho phần đã sửa | Không có lỗi mới |
 | 3. Vào `Staging` | Gộp `Staging` mới nhất vào nhánh task, mở pull request vào `Staging` | Xanh ở **Đạt vào Staging** (khoảng 1 phút), đã gộp |
-| 4. Lên dev | GitHub tự đưa ngay lên `dev.mrecom.vn` ([hướng dẫn](../docs/guides/len-dev.md)), người dùng xem thử. Có file SQL mới thì phải chạy tay trên dev trước | Người dùng nói được |
+| 4. Lên dev | GitHub tự đưa ngay lên `dev.mrecom.vn` ([hướng dẫn](docs/guides/len-dev.md)), người dùng xem thử. Có file SQL mới thì phải chạy tay trên dev trước | Người dùng nói được |
 | 5. Vào `main` | Chụp `Staging` thành nhánh `release/…`, mở pull request vào `main` | Xanh ở **Đạt để gộp**, đã gộp |
 | 6. Lên production | **Kiểm tra** trên `main` xanh là GitHub tự đưa lên `mrecom.vn`. Có SQL thì phải chạy trước | **Lên web thật** báo `XONG`, đã kiểm phần vừa sửa |
 
@@ -110,13 +112,13 @@ git log --oneline origin/Staging..origin/main
 - Trả lời và viết chữ trên màn hình bằng **tiếng Việt**, ngắn, dễ hiểu. Màn hình chỉ có số và nhãn, không viết đoạn giải thích.
 - Theo cách viết sẵn có của module đang sửa. Chỉ sửa phần thuộc việc đang làm.
 - Quyền phải chặn ở máy chủ. Ẩn nút trên giao diện không phải là chặn quyền. Đường dẫn nhạy cảm cần test đủ: được phép, thiếu quyền, ngoài phạm vi, tài khoản đã khóa.
-- Màu, cỡ chữ, khoảng cách theo [DESIGN.md](../DESIGN.md).
+- Màu, cỡ chữ, khoảng cách theo [DESIGN.md](DESIGN.md).
 - Đổi giao diện: gửi người dùng xem trước (ảnh hoặc một file HTML), được duyệt rồi mới làm bước tiếp.
 - Ảnh người dùng gửi có thể là ERP hoặc một app khác trông giống. Không chắc là app nào thì hỏi.
 
 ### Quyết định (ADR)
 
-Đổi nghiệp vụ, quyền, dữ liệu hay kiến trúc thì thêm đúng một file `docs/decisions/YYYYMMDD-ten-viec.md`. Không lấy số thứ tự, không thêm dòng vào `AGENTS.md` hay `docs/decisions/README.md` (AGENTS.md mục 9).
+Đổi nghiệp vụ, quyền, dữ liệu hay kiến trúc thì thêm đúng một file `docs/decisions/YYYYMMDD-ten-viec.md`. Không lấy số thứ tự, không thêm dòng vào `AGENTS.md` hay `docs/decisions/README.md` (AGENTS.md mục 8).
 
 ### Đổi bảng dữ liệu
 
@@ -177,7 +179,7 @@ Chỉ báo "xong" khi đã chạy lệnh và thấy kết quả. Test nào hỏn
 
 ## 7. Đưa lên máy chủ
 
-GitHub tự đưa lên: `Staging` lên dev ([hướng dẫn](../docs/guides/len-dev.md)), `main` xanh thì lên web thật ([hướng dẫn](../docs/guides/len-prod.md)). Không đổi bản bằng tay.
+GitHub tự đưa lên: `Staging` lên dev ([hướng dẫn](docs/guides/len-dev.md)), `main` xanh thì lên web thật ([hướng dẫn](docs/guides/len-prod.md)). Không đổi bản bằng tay.
 
 1. Có SQL mới: chạy trên web thật **trước** khi gộp vào `main`, không thì lượt đưa lên sẽ `DỪNG` cho tới khi chạy. Bản mã cũ phải vẫn chạy được sau khi thêm bảng.
 2. Gộp xong: chờ **Lên web thật** báo `XONG`, mở web kiểm phần vừa sửa.
