@@ -89,7 +89,8 @@ test('đang mở ERP mà được tặng thì quà nổ một lần, không cầ
   waiting.push({ uuid: uid(950), amount: 20, message: 'Cảm ơn', from_name: 'Fan cứng số 1', reason: 'Cứu deadline' })
   await expect(honour).toContainText('Fan cứng số 1 tặng Vương miện', { timeout: 13000 })
   await expect(honour).toContainText('Cứu deadline')
-  await expect(honour).toContainText('+20 sao≈ 20.000đ')
+  await expect(honour).toContainText('+20 sao')
+  await expect(honour).not.toContainText('đ') // no money on the honour scene (user 26/12/2026)
   await expect(honour).toHaveCount(0, { timeout: 10000 }) // leaves by itself
   await expect(page.getByRole('region', { name: 'Quà của bạn' })).toContainText('Vương miện · +20 sao')
   expect(server.read).toEqual([uid(950)])
