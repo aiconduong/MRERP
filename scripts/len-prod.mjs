@@ -1,101 +1,79 @@
-// Đưa commit hiện tại lên prod (mrecom.vn). Hướng dẫn: docs/guides/len-prod.md
-//   node scripts/len-prod.mjs          kiểm, dựng, đưa lên
-//   node scripts/len-prod.mjs --xem    chỉ kiểm, không đưa lên
-//   node scripts/len-prod.mjs --lui    về bản ngay trước
+// Đưa main lên web thật (mrecom.vn). GitHub tự chạy, xem .github/workflows/len-prod.yml và docs/guides/len-prod.md
+//   node scripts/len-prod.mjs dung <gói.tar.gz>            dựng và đóng gói commit hiện tại, không nối máy chủ
+//   node scripts/len-prod.mjs len <gói.tar.gz> <commit>    so với bản đang chạy rồi gửi gói lên
+//   node scripts/len-prod.mjs ban | lui                    xem bản đang chạy | về bản trước
+// Lệnh nối máy chủ lấy từ LEN_PROD_SSH (mảng JSON).
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, createReadStream, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-const ROOT = resolve(import.meta.dirname, '..')
+const ROOT = process.env.LEN_PROD_REPO ?? resolve(import.meta.dirname, '..')
 const FE = 'apps/mrerp/frontend', BE = 'apps/node-backend'
-const SSH = process.env.LEN_PROD_SSH ? JSON.parse(process.env.LEN_PROD_SSH) : ['ssh', '-o', 'BatchMode=yes', 'mrerp-prod']
-// Lỗi kiểu có sẵn từ trước, không chặn.
-const KNOWN = ['src/leave/UnifiedAttendance.tsx', 'src/tasks/TaskDetail.tsx', 'src/tasks/TaskWorkspace.tsx', 'packages/crm/src/domain/rewards_leaderboard.ts']
+const NHOM = ['erp', 'crm', 'frontend']
 
 const die = (why) => { console.error(`DỪNG: ${why}`); process.exit(1) }
-const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 }).trim()
-const gitOk = (...args) => spawnSync('git', args, { cwd: ROOT, stdio: 'ignore' }).status === 0
-const remote = (cmd) => {
-  const r = spawnSync(SSH[0], [...SSH.slice(1), cmd], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
-  if (r.status !== 0) die('không nối được hoặc máy chủ từ chối (xem dòng trên)')
-  return r.stdout
+const git = (...args) => execFileSync('git', ['-c', 'core.quotepath=false', ...args], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 }).trim()
+const trongLichSu = (cu, moi) => spawnSync('git', ['merge-base', '--is-ancestor', cu, moi], { cwd: ROOT, stdio: 'ignore' }).status === 0
+const ssh = () => { try { const a = JSON.parse(process.env.LEN_PROD_SSH); if (a.length) return a } catch { /* báo ở dưới */ } die('thiếu LEN_PROD_SSH') }
+
+/** File này đổi thì nhóm nào phải thay bản. File không chạy trên web thật trả về rỗng. */
+const nhomCua = (f) => {
+  if (/\.md$|\.test\.(ts|tsx|mjs)$/.test(f)) return []
+  if (f.startsWith(`${FE}/`)) return /^(e2e|mockups)\/|^playwright/.test(f.slice(FE.length + 1)) ? [] : ['frontend']
+  if (!f.startsWith(`${BE}/`)) return []
+  const p = f.slice(BE.length + 1), o = (...d) => d.some((x) => p.startsWith(`${x}/`))
+  if (/^services\/[^/]+-reader\//.test(p)) return ['reader']
+  if (o('packages/erp', 'services/erp-api') || /^schema\/erp-/.test(p)) return ['erp']
+  if (o('packages/crm', 'services/crm-api') || /^schema\/crm-/.test(p)) return ['crm']
+  if (o('packages/core', 'services/workers', 'tools') || ['package.json', 'package-lock.json', 'tsconfig.json'].includes(p)) return ['erp', 'crm']
+  return []
 }
-const run = (cmd, dir) => spawnSync(cmd, { cwd: join(ROOT, dir), shell: true, encoding: 'utf8', maxBuffer: 1 << 26 })
+const doi = (cu, moi) => git('diff', '--no-renames', '--name-only', cu, moi).split('\n').filter(Boolean)
 
-if (process.argv.includes('--lui')) { process.stdout.write(remote('lui')); process.exit(0) }
-
-const state = Object.fromEntries(remote('ban').trim().split('\n').map((line) => line.split('=')))
-const old = state.commit, head = git('rev-parse', 'HEAD')
-if (state.khop !== 'co') die('prod đang chạy mã chưa có trên GitHub. Báo chủ dự án đồng bộ trước.')
-if (git('status', '--porcelain')) die('còn file chưa commit. Commit hoặc cất đi rồi chạy lại.')
-git('fetch', '--quiet')
-if (!gitOk('rev-parse', '@{u}')) die('nhánh này chưa nối với GitHub. Chạy git push -u trước.')
-if (git('rev-parse', '@{u}') !== head) die('GitHub và máy này khác nhau. Chạy git pull rồi git push trước.')
-if (head === old) { console.log('Prod đang chạy đúng commit này, không có gì để đưa lên.'); process.exit(0) }
-if (!gitOk('merge-base', '--is-ancestor', old, 'HEAD')) die(`commit này thiếu bản đang chạy trên prod (${old.slice(0, 7)}). Gộp nhánh chính vào rồi chạy lại.`)
-
-const changed = git('-c', 'core.quotepath=false', 'diff', '--no-renames', '--name-only', old, 'HEAD').split('\n').filter((f) => f && !/\.test\.(ts|mjs)$/.test(f))
-const under = (...dirs) => changed.filter((f) => dirs.some((d) => f === d || f.startsWith(`${d}/`)))
-
-// Phần ảnh hưởng dữ liệu, thư viện hoặc việc chạy nền: lệnh này không đưa lên được.
-const owner = [
-  ...under(`${BE}/schema`, `${BE}/deploy`, `${BE}/package.json`, `${BE}/package-lock.json`, `${BE}/tsconfig.json`,
-    `${BE}/services/workers`, `${BE}/services/facebook-reader`, `${BE}/services/google-ads-reader`, `${BE}/services/shopee-reader`, 'ops'),
-  ...changed.filter((f) => /^apps\/node-backend\/(packages|services)\/[^/]+\/package\.json$/.test(f)),
-]
-if (owner.length) die(`các file này phải do chủ dự án đưa lên:\n  ${owner.join('\n  ')}`)
-
-const parts = []
-if (under(`${FE}/src`, `${FE}/public`, `${FE}/index.html`, `${FE}/vite.config.ts`, `${FE}/package.json`, `${FE}/package-lock.json`,
-  `${FE}/production-server.mjs`, `${FE}/static-careers.mjs`).length) parts.push('frontend')
-if (under(`${BE}/packages/erp`, `${BE}/packages/core`, `${BE}/services/erp-api`).length) parts.push('backend')
-if (under(`${BE}/packages/crm`, `${BE}/packages/core`, `${BE}/services/crm-api`).length) parts.push('crm')
-if (!parts.length) { console.log('Commit mới không đổi phần nào chạy trên prod.'); process.exit(0) }
-
-console.log(`Từ ${old.slice(0, 7)} lên ${head.slice(0, 7)}: ${git('rev-list', '--count', `${old}..HEAD`)} commit, đổi ${parts.join(', ')}`)
-console.log(git('log', '--format=  %h %an: %s', `${old}..HEAD`))
-if (parts.includes('crm')) console.log('LƯU Ý: việc chạy nền của CRM (đồng bộ đơn, tính sẵn báo cáo) vẫn dùng mã cũ. Nếu đổi cách tính số, báo chủ dự án.')
-
-const types = (dir, cmd) => {
-  console.log(`Kiểm kiểu ${dir}`)
-  const r = run(cmd, dir), out = `${r.stdout}${r.stderr}`
-  const bad = out.split('\n').filter((l) => /error TS\d+/.test(l) && !KNOWN.some((k) => l.includes(`${k}(`)))
-  if (bad.length) die(`lỗi kiểu:\n${bad.slice(0, 20).join('\n')}`)
-  if (r.status !== 0 && !/error TS\d+/.test(out)) die(`không chạy được kiểm kiểu:\n${out.slice(-1500)}`)
+const xem = () => {
+  const [cmd, ...a] = ssh(), r = spawnSync(cmd, [...a, 'ban'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+  if (r.status !== 0) die('không xem được bản đang chạy')
+  return Object.fromEntries(r.stdout.trim().split('\n').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]))
 }
-const deps = (dir) => {
-  if (existsSync(join(ROOT, dir, 'node_modules')) && !under(`${dir}/package-lock.json`).length) return
-  console.log(`Cài thư viện ${dir}`)
-  if (run('npm ci --no-audit --no-fund', dir).status !== 0) die(`npm ci lỗi ở ${dir}`)
-}
+const goi = (lenh, file) => new Promise((done) => {
+  const [cmd, ...a] = ssh(), p = spawn(cmd, [...a, lenh], { stdio: [file ? 'pipe' : 'ignore', 'inherit', 'inherit'] })
+  if (file) { p.stdin.on('error', () => {}); createReadStream(file).pipe(p.stdin) } // máy chủ có thể từ chối trước khi đọc hết gói
+  p.on('close', done)
+})
 
-const stage = mkdtempSync(join(tmpdir(), 'len-prod-'))
-process.on('exit', () => rmSync(stage, { recursive: true, force: true }))
-if (parts.includes('frontend')) {
-  deps(FE); types(FE, 'npx tsc -b')
-  console.log('Dựng giao diện')
-  const r = run('npx vite build', FE)
-  if (r.status !== 0) die(`dựng giao diện lỗi:\n${`${r.stdout}${r.stderr}`.slice(-2000)}`)
-  mkdirSync(join(stage, 'frontend'))
-  cpSync(join(ROOT, FE, 'dist'), join(stage, 'frontend/dist'), { recursive: true })
-  for (const f of ['production-server.mjs', 'static-careers.mjs']) cpSync(join(ROOT, FE, f), join(stage, 'frontend', f))
-}
-if (parts.some((p) => p !== 'frontend')) {
-  deps(BE); types(BE, 'npx tsc -p . --noEmit')
-  mkdirSync(join(stage, 'node'))
-  const dirs = ['packages/core/src']
-  if (parts.includes('backend')) dirs.push('packages/erp/src', 'services/erp-api/src')
-  if (parts.includes('crm')) dirs.push('packages/crm/src', 'services/crm-api/src')
-  for (const d of dirs) cpSync(join(ROOT, BE, d), join(stage, 'node', d), { recursive: true, filter: (f) => !f.endsWith('.test.ts') })
-}
-if (git('status', '--porcelain')) die('dựng xong thì có file bị đổi hoặc file mới. Xem git status, commit rồi chạy lại.')
-if (process.argv.includes('--xem')) { console.log('Kiểm xong, đưa lên được. Chưa đưa gì lên.'); process.exit(0) }
-
-console.log('Đưa lên prod, đừng tắt máy')
-const tar = spawn('tar', ['czf', '-', '-C', stage, '.'], { stdio: ['ignore', 'pipe', 'inherit'] })
-const ssh = spawn(SSH[0], [...SSH.slice(1), `len ${old} ${head} ${parts.join(',')}`], { stdio: ['pipe', 'inherit', 'inherit'] })
-ssh.stdin.on('error', () => {}) // máy chủ từ chối trước khi đọc hết gói: lý do đã in ở trên
-tar.stdout.pipe(ssh.stdin)
-const code = await new Promise((done) => ssh.on('close', done))
-if (code !== 0) die('chưa lên được, lý do ở dòng trên')
+const [viec, file, commit] = process.argv.slice(2)
+if (viec === 'dung' && file) {
+  if (git('status', '--porcelain', '--untracked-files=no')) die('còn file chưa commit')
+  const r = spawnSync('npm run build', { cwd: join(ROOT, FE), shell: true, stdio: 'inherit' })
+  if (r.status !== 0) die('dựng giao diện lỗi')
+  const tam = mkdtempSync(join(tmpdir(), 'len-prod-'))
+  process.on('exit', () => rmSync(tam, { recursive: true, force: true }))
+  mkdirSync(join(tam, 'frontend')); mkdirSync(join(tam, 'node'))
+  for (const x of ['dist', 'production-server.mjs', 'static-careers.mjs']) cpSync(join(ROOT, FE, x), join(tam, 'frontend', x), { recursive: true, preserveTimestamps: true })
+  const tar = execFileSync('git', ['archive', `HEAD:${BE}`, 'package.json', 'package-lock.json', 'tsconfig.json', 'packages', 'services', 'tools', 'schema'], { cwd: ROOT, maxBuffer: 1 << 29 })
+  execFileSync('tar', ['xf', '-', '-C', 'node'], { cwd: tam, input: tar })
+  execFileSync('find', ['node', '-name', '*.test.ts', '-delete'], { cwd: tam })
+  execFileSync('tar', ['czf', 'goi.tar.gz', 'frontend', 'node'], { cwd: tam })
+  cpSync(join(tam, 'goi.tar.gz'), resolve(file))
+  console.log(`Đã đóng gói ${git('rev-parse', 'HEAD')}`)
+} else if (viec === 'len' && file && /^[0-9a-f]{40}$/.test(commit ?? '')) {
+  if (!trongLichSu(commit, 'origin/main')) die('commit này chưa có trong main')
+  const dang = xem()
+  if (dang.lech) die(`có người đổi bản bằng tay mà chưa ghi nhận: ${dang.lech}. Quản trị chạy ghi-nhan.sh trên máy chủ`)
+  const can = []
+  for (const g of [...NHOM, 'reader']) {
+    const cu = dang[g]
+    if (cu === commit || trongLichSu(commit, cu)) { console.log(`${g}: đang ở ${cu.slice(0, 7)}, không cũ hơn bản này`); continue }
+    if (!trongLichSu(cu, commit)) die(`${g} đang chạy ${cu}, commit đó không nằm trong lịch sử của bản này`)
+    const f = doi(cu, commit).filter((x) => nhomCua(x).includes(g))
+    if (!f.length) { console.log(`${g}: không đổi từ ${cu.slice(0, 7)}`); continue }
+    if (g === 'reader') die(`mã bộ đọc quảng cáo/sàn đổi, phải đưa lên bằng tay rồi ghi nhận:\n  ${f.join('\n  ')}`)
+    console.log(`${g}: ${cu.slice(0, 7)} → ${commit.slice(0, 7)}, ${f.length} file`); can.push(`${g}=${cu}`)
+    if (doi(cu, commit).some((x) => /^apps\/node-backend\/deploy\/.*\.ya?ml$/.test(x))) console.log('LƯU Ý: file compose trong repo có đổi, máy chủ dùng bản riêng nên không tự đổi theo')
+  }
+  if (!can.length) { console.log('XONG: không có phần nào của web thật cần đổi'); process.exit(0) }
+  if (await goi(`len ${commit} ${can.join(',')}`, file) !== 0) die('chưa lên được, lý do ở trên')
+} else if (viec === 'ban' && !file) console.log(xem())
+else if (viec === 'lui' && !file) { if (await goi('lui') !== 0) die('chưa quay lui được, lý do ở trên') }
+else die('lệnh sai, xem đầu file scripts/len-prod.mjs')

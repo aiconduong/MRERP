@@ -111,5 +111,5 @@ Mục tiêu: hai người không cùng ghi vào một chỗ, và không ai đưa
 
 **Đưa lên web thật**
 
-- Chỉ dựng từ `main` trên GitHub, không dựng từ nhánh task hay mã trên máy cá nhân.
-- Mỗi lúc một người. Trước khi đổi bản: hỏi có ai đang đổi không và xem bản đang chạy. Xong thì báo người kia commit và tag mới.
+- Gộp vào `main` là đồng ý đưa lên: `main` xanh thì GitHub tự đưa lên web thật. Không dựng từ nhánh task hay mã trên máy cá nhân.
+- Không đổi bản bằng tay. Buộc phải làm thì ghi nhận lại ngay theo [docs/guides/len-prod.md](docs/guides/len-prod.md).
