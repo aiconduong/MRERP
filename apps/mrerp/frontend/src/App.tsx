@@ -12,7 +12,8 @@ import { forgetPhone, usePush } from './push/push'
 import { ProfileWorkspace } from './profile/ProfileWorkspace'
 import { startScreenOf } from './profile/startScreens'
 import { AdminWorkspace } from './admin/AdminWorkspace'
-import { ProductSwitcher } from './components/ProductSwitcher'
+import { ProductBar, ProductSwitcher } from './components/ProductSwitcher'
+import { QuickCreate, QuickFind, type Screen } from './components/TopTools'
 import { FeedWorkspace } from './feed/FeedWorkspace'
 import { WallWorkspace } from './feed/WallWorkspace'
 import { CalendarWorkspace } from './calendar/CalendarWorkspace'
@@ -174,6 +175,16 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
   }, [])
   const navButton = (key: typeof tab, icon: Parameters<typeof AppIcon>[0]['name'], label: string) =>
     <button key={key} type="button" title={rail ? label : undefined} className={`dx-nav-item relative flex w-full items-center gap-2 rounded-lg border-0 px-[10px] py-[7px] text-left text-sm font-medium transition-colors duration-150 max-md:h-12 max-md:shrink-0 max-md:gap-3 max-md:rounded-xl max-md:px-3 max-md:text-[15px] ${tab === key ? 'bg-ink text-white shadow-xs max-md:bg-primary-transparent max-md:text-primary max-md:shadow-none dark:bg-surface-2 dark:text-ink dark:ring-1 dark:ring-line' : 'bg-transparent text-ink-2 hover:bg-surface-2 hover:text-ink'} ${rail ? 'justify-center px-0' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => go(key)}><AppIcon name={icon} size={18}/>{!rail && <span className="truncate">{label}</span>}{key === 'chat' && unread > 0 && <span aria-hidden="true" title={`${unread} tin chưa đọc`} className={rail ? 'absolute top-1 right-1 size-2 rounded-full bg-danger' : 'ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white tabular-nums'}>{rail ? '' : unread > 99 ? '99+' : unread}</span>}{key === 'reports' && role.count > 0 && <span className={rail ? 'absolute top-1 right-1 size-2 rounded-full bg-danger' : 'ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white tabular-nums'} aria-label={`${role.count} báo cáo chưa gửi`}>{!rail && role.count}</span>}</button>
+  // Tìm nhanh and Tạo mới list what the menu itself shows (same checks), so nothing opens that the menu would not.
+  const screens: Screen[] = ([
+    ['feed', 'feed', 'Bảng tin'], ['chat', 'send', 'Tin nhắn'], ['taskboard', 'kanban', 'Quản lý Task'], ['calendar', 'calendar', 'Lịch'], ['reports', 'progress', 'Báo cáo'], ['notes', 'note', 'Ghi chú'], ['requests', 'requests', 'Yêu cầu'],
+    ['people', 'people', 'Nhân sự'], ['leave', 'leave', 'Nghỉ & Công'], ['clock', 'check', 'Chấm công'], ...(clockViewer ? [['clockreview', 'shield', 'Quản lý chấm công']] : []),
+    ...(session.capabilities?.includes('recruitment_domain.view_scoped_recruitment') ? [['recruitment', 'recruitment', 'Tuyển dụng']] : []),
+    ['mypay', 'receipt', 'Lương của tôi'], ...(payrollManager ? [['payroll', 'coins', 'Bảng lương']] : []), ['documents', 'documents', 'Tài liệu'], ...(rewards ? [['rewards', 'rewards', 'Đánh giá & Đổi thưởng']] : []), ['feedback', 'comment', 'Góp ý & Báo lỗi'],
+    ...(session.capabilities?.includes('people_domain.view_people_admin_panel') ? [['admin', 'admin', 'Quản trị hệ thống']] : []),
+  ] as [typeof tab, Screen['icon'], string][]).map(([key, icon, label]) => ({ key, icon, label, note: 'Màn ERP', open: () => go(key) }))
+  const creates = screens.filter(s => ['taskboard', 'calendar', 'requests', 'leave', 'notes', 'documents', 'rewards'].includes(s.key))
+    .map(s => ({ ...s, label: ({ taskboard: 'Task', calendar: 'Sự kiện', requests: 'Yêu cầu', leave: 'Đơn xin nghỉ', notes: 'Ghi chú', documents: 'Tài liệu', rewards: 'Tặng sao' } as Record<string, string>)[s.key] }))
   const navTitle = (label: string) => rail ? <hr className="dx-nav-title mx-2 my-3 border-0 border-t border-line"/> : <p className="dx-nav-title mt-5 mb-1.5 px-[10px] text-[11px] font-semibold tracking-[0.06em] text-ink-3 uppercase first:mt-0 max-md:mt-4 max-md:px-3">{label}</p>
 
   if (isCRM) return <>{winter}<CRMApp session={session} theme={theme} onThemeChange={onThemeChange} effect={effect} onEffectChange={changeEffect} onLogout={onLogout} /></>
@@ -189,6 +200,7 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
         <ProductSwitcher assets={!!session.product_entitlements?.includes('assetcontrol')} kanban={!!session.product_entitlements?.includes('kanban')} onHome={() => go('feed')}/>
         <button type="button" aria-label="Đóng menu" onClick={() => setNavOpen(false)} className="ml-2 grid size-11 shrink-0 place-items-center rounded-full border-0 bg-surface-2 text-ink md:hidden"><AppIcon name="close" size={18}/></button>
       </div>
+      {!rail && <ProductBar current="erp" assets={!!session.product_entitlements?.includes('assetcontrol')} kanban={!!session.product_entitlements?.includes('kanban')} onHome={() => go('feed')}/>}
       <nav aria-label="Chức năng MRERP" className={`dx-nav flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain max-md:order-3 max-md:gap-0.5 max-md:px-3 max-md:pt-1 max-md:pb-4 ${rail ? 'p-2' : 'p-4'}`}>
         {navTitle('Làm việc')}
         {navButton('feed', 'feed', 'Bảng tin')}
@@ -222,11 +234,13 @@ function Workspace({ session, theme, onThemeChange, onLogout, onSwitchSession }:
     <header className={`dx-topbar sticky top-0 z-50 flex h-14 items-center gap-3 max-md:h-12 border-b border-line bg-surface/85 px-3 backdrop-blur-md backdrop-saturate-150 md:top-3 md:mt-3 md:mr-3 md:rounded-card md:border md:shadow-card ${narrow ? 'md:ml-[80px]' : 'md:ml-[266px]'}`} inert={switchingPersona}>
       {titled ? <h1 className="dx-title m-0 truncate text-base font-semibold text-title">{pageTitle}</h1> : <strong className="dx-title truncate text-base font-semibold text-title">{pageTitle}</strong>}
       <div className="dx-actions ml-auto flex items-center gap-2">
+        <QuickFind screens={screens} onPerson={session.employee_uuid ? openWall : undefined}/>
         {session.mock_identity && (session.debug_personas?.length ?? 0) > 0 && <label className="debug-role-switcher debug-role-switcher--dark"><span><i className="live-dot" />Vai trò</span><Select aria-label="Xem theo vai trò debug" className="h-7 min-w-[170px] text-[11px] font-bold" value={session.username ?? ''} disabled={switchingPersona} onChange={(event) => switchPersona(event.target.value)}>{session.debug_personas?.map((persona) => <option key={persona.username} value={persona.username}>{persona.label}</option>)}</Select></label>}
         <ViewAsControl session={session}/>
         <Toaster />
         <GlobalNotifications key={session.employee_uuid} refreshKey={tab} onGifts={setGiftSignal} onNavigate={(target,uuid) => {if(target==='wall'){if(uuid)openWall(uuid);else openTab('feed');return}if(target==='checkin'){openTab('reports');setReportTarget({place:'checkin',revision:Date.now()});return}openTab(target==='clock'&&clockReviewer?'clockreview':target);if(target==='leave'&&uuid)setLeaveTarget({uuid,revision:Date.now()});if(target==='requests'&&uuid)setRequestTarget({uuid,revision:Date.now()});if(target==='documents'&&uuid)setDocTarget({uuid,revision:Date.now()});if(target==='reports'&&uuid)setReportTarget({uuid,revision:Date.now()});if(target==='feedback'&&uuid)setFeedbackTarget({uuid,revision:Date.now()})}} />
         <SettingsMenu theme={theme} onThemeChange={onThemeChange} effect={effect} onEffectChange={changeEffect} />
+        <QuickCreate items={creates}/>
       </div>
     </header>
     {/* User 24/12/2026: on a phone the daily screens are one tap away at the thumb; "Thêm" opens the rest as a sheet. The bar folds down to a small handle. */}

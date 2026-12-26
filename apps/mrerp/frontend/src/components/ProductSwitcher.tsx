@@ -8,6 +8,30 @@ import { CRM_LOCKED, crmPause } from '../crm/pause'
 type Product = { key: string; label: string; note: string; href: string; icon: 'building' | 'chart' | 'kanban' | 'shield'; current?: boolean; locked?: boolean }
 
 /** User 02/12/2026 (phương án A): the products of MR ECOM sit in one switcher at the top of the menu, not a row of links. */
+/** User 26/12/2026 ("chuyển đổi qua lại cần là thanh ngang", bản cuối 16/12): the products also sit in one row under the
+ *  logo. ERP and CRM change in this tab; Trello and Tài sản live at their own addresses and open beside. */
+export function ProductBar({ current, assets, kanban, onHome }: { current: 'erp' | 'crm'; assets: boolean; kanban: boolean; onHome?: () => void }) {
+  const [crmLocked, setCrmLocked] = useState(false)
+  useEffect(() => {
+    if (current === 'crm') return
+    let live = true
+    crmPause().then(state => { if (live) setCrmLocked(state.blocked) }).catch(() => { /* older backend: CRM is open */ })
+    return () => { live = false }
+  }, [current])
+  const items = [
+    { key: 'erp', label: 'ERP', href: '/' }, { key: 'crm', label: 'CRM', href: '/crm' },
+    ...(kanban ? [{ key: 'kanban', label: 'Trello', href: 'https://trello.mrecomapp.click/mrekanban/', out: true }] : []),
+    ...(assets ? [{ key: 'assets', label: 'Tài sản', href: 'https://www.mrecomapp.click/', out: true }] : []),
+  ] as { key: string; label: string; href: string; out?: boolean }[]
+  return <nav className="dx-products" aria-label="Sản phẩm MR ECOM">
+    {items.map(p => p.key === current
+      ? <a key={p.key} href={p.href} aria-current="page" onClick={e => { if (onHome) { e.preventDefault(); onHome() } }}>{p.label}</a>
+      : p.key === 'crm' && crmLocked
+        ? <button key={p.key} type="button" aria-disabled="true" aria-label="CRM · tạm khóa" onClick={() => toast(CRM_LOCKED, 'danger')}>{p.label}<AppIcon name="lock" size={12}/></button>
+        : <a key={p.key} href={p.href} {...(p.out ? { target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${p.label} (mở tab mới)` } : {})}>{p.label}</a>)}
+  </nav>
+}
+
 export function ProductSwitcher({ assets, kanban, onHome }: { assets: boolean; kanban: boolean; onHome: () => void }) {
   const [open, setOpen] = useState(false)
   const [crmLocked, setCrmLocked] = useState(false)
