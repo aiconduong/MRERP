@@ -13,33 +13,44 @@ Ba người cùng làm trên repo này, mỗi người có thể chạy nhiều 
 1. **GitHub là bản gốc.** Mã chưa có trên GitHub thì không được đưa lên dev hay production.
 2. **Production chỉ dựng từ `main`**, dev chỉ dựng từ `Staging`. Không dựng từ mã trên máy cá nhân.
 3. **Không làm tắt bước.** Mọi thay đổi đi đúng luồng ở mục 2, kể cả sửa gấp.
-4. Đưa lên production phải có người dùng nói rõ là đồng ý, từng lần một. Đồng ý lần trước không dùng cho lần sau.
+4. **Gộp pull request vào `main` là đồng ý đưa lên web thật**: `main` xanh là tự lên, không hỏi lại. Claude chỉ gộp vào `main` khi người dùng nói rõ là đưa lên, từng lần một.
 5. Repo này **công khai**. Không commit mật khẩu, khóa, token, dữ liệu thật của nhân sự hay khách hàng, kể cả trong test, ảnh chụp và tài liệu.
 
 ## 2. Luồng làm việc
 
 ```text
-nhánh task ──► test ở máy ──► Staging ──► dev.mrecom.vn ──► main ──► mrecom.vn
-    ▲                                          │
-    └────────── cần sửa thì quay lại ──────────┘
+nhánh task ──PR (kiểm nhẹ)──► Staging ──tự động──► dev.mrecom.vn
+                                 │   (test đầy đủ chạy sau khi gộp, không chặn)
+                                 └── release/… ──PR (kiểm đủ)──► main ──tự động──► mrecom.vn
 ```
 
 | Bước | Làm gì | Qua bước khi |
 |---|---|---|
 | 1. Nhánh task | Tách từ `main` mới nhất. Mỗi việc một nhánh | Mã xong, đã commit |
 | 2. Test ở máy | Chạy lệnh ở mục 5 cho phần đã sửa | Không có lỗi mới |
-| 3. Vào `Staging` | Gộp `main` mới nhất vào nhánh task, test lại, rồi mở pull request vào `Staging` | Hết xung đột, đã gộp |
-| 4. Lên dev | Gộp vào `Staging` là GitHub tự đưa ngay lên `dev.mrecom.vn` ([hướng dẫn](../docs/guides/len-dev.md)), người dùng xem thử. Có file SQL mới thì phải chạy tay trên dev trước | Người dùng nói được |
-| 5. Vào `main` | Mở pull request từ `Staging` vào `main` | Đã gộp, `main` có đúng mã vừa xem trên dev |
-| 6. Lên production | Đưa đúng commit của `main` lên `mrecom.vn` | Web chạy khỏe, đã kiểm phần vừa sửa |
+| 3. Vào `Staging` | Gộp `Staging` mới nhất vào nhánh task, mở pull request vào `Staging` | Xanh ở **Đạt vào Staging** (khoảng 1 phút), đã gộp |
+| 4. Lên dev | GitHub tự đưa ngay lên `dev.mrecom.vn` ([hướng dẫn](../docs/guides/len-dev.md)), người dùng xem thử. Có file SQL mới thì phải chạy tay trên dev trước | Người dùng nói được |
+| 5. Vào `main` | Chụp `Staging` thành nhánh `release/…`, mở pull request vào `main` | Xanh ở **Đạt để gộp**, đã gộp |
+| 6. Lên production | **Kiểm tra** trên `main` xanh là GitHub tự đưa lên `mrecom.vn`. Có SQL thì phải chạy trước | **Lên web thật** báo `XONG`, đã kiểm phần vừa sửa |
+
+Tạo release, ai cũng làm được:
+
+```bash
+git fetch origin
+git branch release/YYYYMMDD-ten origin/Staging
+git push origin release/YYYYMMDD-ten
+gh pr create --base main --head release/YYYYMMDD-ten --fill
+gh pr merge release/YYYYMMDD-ten --auto --merge
+```
 
 **Chỉ đổi tài liệu:** bỏ qua bước 4 và bước 6, các bước còn lại giữ nguyên.
 
 **Cần sửa ở bước 4:** sửa trên nhánh task, test lại, gộp lại vào `Staging`. Không sửa thẳng trên `Staging`, `main` hay máy chủ.
 
-**`Staging` là chỗ chung.** Gộp `Staging` vào `main` là đưa **mọi** việc đang nằm trong đó.
-- Chỉ gộp vào `Staging` việc đã sẵn sàng lên web.
-- Trước khi gộp vào `main`, xem `git log --oneline origin/main..origin/Staging`. Có việc của người khác chưa được duyệt thì hỏi người đó, hoặc `git revert` việc đó khỏi `Staging`.
+**`Staging` là chỗ chung.** Đã vào `Staging` là sẽ lên web: mỗi release lấy **hết**, không chọn lọc.
+- Chỉ gộp vào `Staging` việc đã sẵn sàng lên web. Việc chưa muốn lên thì để ở nhánh task.
+- Test đầy đủ chạy sau khi gộp. `Staging` đỏ thì người gây ra sửa ngay; chưa sửa được thì `git revert` việc đó.
+- Nhánh `release/…` là bản chụp: `Staging` có thêm việc mới cũng không đổi release đang chờ.
 - Không gộp nhánh task thẳng vào `main`.
 
 **Sửa gấp:** vẫn đi đủ sáu bước, chỉ làm nhỏ và nhanh. Production đang hỏng thì quay về bản trước (mục 7), rồi mới sửa.
@@ -50,7 +61,7 @@ nhánh task ──► test ở máy ──► Staging ──► dev.mrecom.vn �
 |---|---|
 | `main` | Mã đã duyệt, nguồn duy nhất của production |
 | `Staging` | Mã đang xem thử trên dev. Viết hoa chữ S |
-| `prod` | Chỉ là dấu mốc: commit đang chạy trên web thật. Không làm việc trên nhánh này |
+| `prod` | Chỉ là dấu mốc: commit gần nhất đã lên web thật, GitHub tự dời. Không làm việc trên nhánh này |
 | `feat/…`, `fix/…`, `docs/…`, `chore/…` | Nhánh task, chữ thường, gạch ngang, không dấu |
 
 Không `git push --force` lên `main`, `Staging`, `prod`. Không xóa nhánh của người khác.
@@ -148,7 +159,9 @@ $env:E2E_BASE_URL='http://127.0.0.1:4192'; npx playwright test e2e/task-steps.sp
 
 ### Kiểm tra tự động trên GitHub
 
-Mỗi pull request vào `Staging` và `main` tự chạy kiểm tài liệu, kiểm kiểu, toàn bộ test máy chủ, dựng giao diện và bấm thử màn hình. Phải xanh ở mục **Đạt để gộp** mới được gộp.
+- Pull request vào `Staging`: kiểm tài liệu, kiểm kiểu máy chủ, dựng giao diện. Phải xanh ở mục **Đạt vào Staging**.
+- Sau khi gộp vào `Staging`: chạy thêm toàn bộ test máy chủ và bấm thử màn hình, xem ở **Kết quả sau khi gộp**.
+- Pull request vào `main`: chạy đủ. Phải xanh ở mục **Đạt để gộp**.
 
 - Bài bấm thử mới tự được chạy. Viết bài thử với API giả lập (`page.route`), không cần máy chủ thật.
 - `apps/mrerp/frontend/e2e/chua-chay-tren-ci.txt` là danh sách bài cũ chưa chạy được. Sửa được bài nào thì xóa dòng đó; không thêm bài vào để né lỗi.
@@ -164,16 +177,12 @@ Chỉ báo "xong" khi đã chạy lệnh và thấy kết quả. Test nào hỏn
 
 ## 7. Đưa lên máy chủ
 
-> Hiện chưa có công cụ tự động cho luồng ở mục 2; người có quyền vào máy chủ làm các bước dưới. Khi có công cụ, thay mục này.
+GitHub tự đưa lên: `Staging` lên dev ([hướng dẫn](../docs/guides/len-dev.md)), `main` xanh thì lên web thật ([hướng dẫn](../docs/guides/len-prod.md)). Không đổi bản bằng tay.
 
-1. Kiểm đồng bộ theo mục 2.
-2. Xem bản đang chạy ngay trước khi đổi. Khác với bản mình đã xem lúc dựng thì dừng.
-3. Dựng từ một bản tải sạch của commit cần đưa lên. Tên image chứa mã commit.
-4. Production: sao lưu cơ sở dữ liệu nếu có SQL. Ghi lại image cũ để quay về.
-5. Thứ tự: **SQL → máy chủ → giao diện**.
-6. Chờ dịch vụ báo khỏe, mở web kiểm phần vừa sửa, xem nhật ký lỗi. Hỏng thì quay về image cũ ngay.
-7. Đổi báo cáo CRM thì xóa bộ nhớ tạm của báo cáo, nếu không màn hình vẫn hiện số cũ.
-8. Dời nhánh `prod` tới commit vừa lên và báo hai người còn lại.
+1. Có SQL mới: chạy trên web thật **trước** khi gộp vào `main`, không thì lượt đưa lên sẽ `DỪNG` cho tới khi chạy. Bản mã cũ phải vẫn chạy được sau khi thêm bảng.
+2. Gộp xong: chờ **Lên web thật** báo `XONG`, mở web kiểm phần vừa sửa.
+3. Hỏng mà không tự về bản cũ: Actions → **Lên web thật** → `lui`, rồi `git revert` commit lỗi. Không hoàn lại được dữ liệu đã ghi.
+4. Đổi bộ đọc Facebook, Google Ads, Shopee: quản trị đưa lên bằng tay rồi ghi nhận.
 
 - **Dev** có thể chứa dữ liệu chép từ production, tức là dữ liệu thật. Không đưa ra ngoài, không gửi link công khai.
 - Dev và production chạy chung một máy chủ: không chạy việc nặng, không dừng dịch vụ mình không bật.

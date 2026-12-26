@@ -1,0 +1,122 @@
+# main xanh ở "Kiểm tra" → tự lên mrecom.vn. Gộp PR vào main chính là đồng ý đưa lên. Hướng dẫn: docs/guides/len-prod.md
+# Job dựng chạy mã của repo nhưng không có khóa máy chủ; job đưa lên có khóa nhưng không cài thư viện nào.
+name: Lên web thật
+
+on:
+  workflow_run:
+    workflows: [Kiểm tra]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      viec:
+        description: lui = về bản ngay trước (chỉ mã), ban = xem bản đang chạy
+        type: choice
+        options: [ban, lui]
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  goi-prod:
+    name: Dựng gói web thật
+    # Repo công khai: chỉ nhận lượt push vào main của chính repo này, không nhận từ fork.
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/mrerp/frontend/package-lock.json
+      - run: npm ci --no-audit --prefix apps/mrerp/frontend
+      - run: node scripts/len-prod.mjs dung goi.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goi-prod
+          path: goi.tar.gz
+          retention-days: 7
+
+  len-prod:
+    name: Đưa lên mrecom.vn
+    needs: [goi-prod]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # Mỗi lúc một lượt, không hủy lượt đang đổi bản.
+    concurrency:
+      group: len-prod
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: https://mrecom.vn
+    steps:
+      # Đủ lịch sử để so từng nhóm với commit đang chạy.
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: goi-prod
+          path: ${{ runner.temp }}
+      - name: Đưa lên
+        env: &khoa
+          KHOA: ${{ secrets.PROD_SSH_KEY }}
+          MAY_CHU: ${{ secrets.PROD_SSH_HOST }}
+          CONG: ${{ secrets.PROD_SSH_PORT }}
+          NHAN_DIEN: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+          VIEC: ${{ inputs.viec }}
+        run: |
+          umask 077; cd "$RUNNER_TEMP"
+          printf '%s\n' "$KHOA" > khoa; printf '%s\n' "$NHAN_DIEN" > known_hosts
+          export LEN_PROD_SSH="[\"ssh\",\"-i\",\"$PWD/khoa\",\"-p\",\"$CONG\",\"-o\",\"IdentitiesOnly=yes\",\"-o\",\"BatchMode=yes\",\"-o\",\"StrictHostKeyChecking=yes\",\"-o\",\"UserKnownHostsFile=$PWD/known_hosts\",\"-o\",\"ServerAliveInterval=30\",\"admin@$MAY_CHU\"]"
+          node "$GITHUB_WORKSPACE/scripts/len-prod.mjs" len goi.tar.gz "$COMMIT"
+
+  danh-dau:
+    name: Dời nhánh prod
+    needs: [len-prod]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+        run: gh api --silent -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/prod" -f sha="$COMMIT" || echo "Nhánh prod đã ở bản mới hơn, giữ nguyên"
+
+  bang-tay:
+    name: Xem hoặc quay lui
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: len-prod
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: https://mrecom.vn
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Chạy
+        env: *khoa
+        run: |
+          umask 077; cd "$RUNNER_TEMP"
+          printf '%s\n' "$KHOA" > khoa; printf '%s\n' "$NHAN_DIEN" > known_hosts
+          export LEN_PROD_SSH="[\"ssh\",\"-i\",\"$PWD/khoa\",\"-p\",\"$CONG\",\"-o\",\"IdentitiesOnly=yes\",\"-o\",\"BatchMode=yes\",\"-o\",\"StrictHostKeyChecking=yes\",\"-o\",\"UserKnownHostsFile=$PWD/known_hosts\",\"-o\",\"ServerAliveInterval=30\",\"admin@$MAY_CHU\"]"
+          node "$GITHUB_WORKSPACE/scripts/len-prod.mjs" "$VIEC"

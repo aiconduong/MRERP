@@ -35,7 +35,7 @@ Mỗi commit nên có một mục đích rõ, không trộn thay đổi không l
 
 ## 4. Pull request
 
-- Nhánh task mở pull request vào `Staging`; chỉ `Staging` mở pull request vào `main`. Không commit thẳng vào `Staging` hay `main`.
+- Nhánh task mở pull request vào `Staging`; vào `main` chỉ qua nhánh `release/…` chụp từ `Staging`. Không commit thẳng vào `Staging` hay `main`.
 - Dùng [PR template](.github/pull_request_template.md).
 - Dẫn source of truth, ADR và open decision liên quan.
 - Nêu rõ data ownership, authorization, migration và rollback nếu bị ảnh hưởng.

@@ -1,0 +1,75 @@
+# Cổng vào Staging: chỉ kiểm nhẹ để gộp liên tục. Test đầy đủ chạy sau khi gộp ("Kiểm tra", push vào Staging).
+# Khóa nhánh Staging chờ job cuối "Đạt vào Staging".
+name: Cổng Staging
+
+on:
+  pull_request:
+    branches: [Staging]
+
+permissions:
+  contents: read
+
+# Khác nhóm của "Kiểm tra", nếu trùng thì hai workflow hủy lẫn nhau.
+concurrency:
+  group: cong-staging-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tai-lieu:
+    name: Nhẹ, tài liệu và bí mật
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python scripts/check_docs.py
+      - run: python scripts/test_qa_guards.py
+      - run: node --test ops/len-prod/len-prod.test.mjs
+
+  may-chu-kieu:
+    name: Nhẹ, kiểm kiểu máy chủ
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/node-backend/package-lock.json
+      - run: npm ci --no-audit --prefix apps/node-backend
+      - run: npx tsc --noEmit -p .
+        working-directory: apps/node-backend
+
+  giao-dien:
+    name: Nhẹ, dựng giao diện
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/mrerp/frontend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/mrerp/frontend/package-lock.json
+      - run: npm ci --no-audit
+      - run: npm run lint
+      - run: npm run build
+      - run: node --test *.test.mjs
+
+  dat-vao-staging:
+    name: Đạt vào Staging
+    if: always()
+    needs: [tai-lieu, may-chu-kieu, giao-dien]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Mọi phần phải đạt
+        run: |
+          echo '${{ toJSON(needs) }}'
+          ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
