@@ -19,7 +19,9 @@ test('ERP shortcut opens independent CRM, preserving entitlement and route histo
  await identity(context,true,true);await page.goto('/')
  // User 02/12/2026: products sit in the switcher at the top of the ERP menu.
  await page.getByRole('button',{name:/Chuyển sản phẩm/}).click()
- await expect(page.getByRole('link',{name:'Tài sản (mở tab mới)'})).toBeVisible()
+ await expect(page.getByRole('navigation',{name:'Hệ sinh thái MR ECOM'}).getByRole('link',{name:'Tài sản (mở tab mới)'})).toBeVisible()
+ // User 26/12/2026: the same products also sit in one row under the logo.
+ await expect(page.getByRole('navigation',{name:'Sản phẩm MR ECOM'}).getByRole('link')).toHaveText(['ERP','CRM','Tài sản'])
  const popup=context.waitForEvent('page');await page.getByRole('link',{name:'CRM (mở tab mới)',exact:true}).click();const crm=await popup
  await expect(crm).toHaveURL(/\/crm\/orders(\?|$)/);await expect(page).not.toHaveURL(/\/crm/)
  expect(await crm.evaluate(()=>window.opener===null)).toBe(true)

@@ -210,3 +210,46 @@
 :root .crm-app :is(.ads-red, .ads-ratio.ads-red) { color: var(--num-danger); }
 :root .crm-app :is(.ads-amber, .ads-ratio.ads-amber) { color: var(--num-warning); }
 :root .crm-app :is(.ads-blue, .ads-ratio.ads-blue) { color: var(--num-success); }
+
+
+/* ---------- 8. Product bar, quick search, Tạo mới (user 26/12/2026, bản cuối 16/12) ---------- */
+/* The products in one row under the logo, every look. */
+.dx-products { display: flex; gap: 2px; margin: 10px 12px 0; padding: 4px; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-surface-2); flex: none; }
+.dx-products > :is(a, button) { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 7px 6px; border: 0; border-radius: 9px; background: none; color: var(--color-ink-2); font: 600 13.5px/1.2 inherit; font-family: inherit; white-space: nowrap; text-decoration: none; cursor: pointer; transition: background-color .15s, color .15s; }
+.dx-products > :is(a, button):hover { color: var(--color-title); }
+.dx-products > [aria-disabled=true] { opacity: .55; cursor: not-allowed; }
+.dx-products > [aria-current=page] { background: var(--color-ink); color: var(--color-surface); }
+:root:is([data-ui=inv], [data-ui=nex], [data-palette=vd], [data-palette=bien]) .dx-products > [aria-current=page] { background: var(--brand); color: var(--on-brand); }
+.dx-products > :is(a, button):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+@media (max-width: 767px) { .dx-products { margin: 4px 12px 8px; } .dx-products > :is(a, button) { padding-block: 10px; } }
+
+/* Top bar: the search field, the mode by name, Tạo mới. Phones keep their own bar. */
+.dx-find { display: none; align-items: center; gap: 8px; width: 250px; height: 36px; padding: 0 10px; border: 1px solid var(--color-line); border-radius: var(--radius-ctl, 8px); background: var(--color-surface-2); color: var(--color-ink-2); font: 400 13.5px/1 inherit; font-family: inherit; text-align: left; cursor: pointer; }
+.dx-find:hover { border-color: var(--color-line-2); }
+.dx-find > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dx-find > kbd { padding: 1px 6px; border: 1px solid var(--color-line); border-radius: 6px; background: var(--color-surface); color: var(--color-ink-2); font: 500 11px inherit; font-family: inherit; }
+@media (min-width: 1024px) { .dx-find { display: inline-flex; } }
+@media (min-width: 1024px) and (max-width: 1279px) { .dx-find { width: 40px; padding: 0; justify-content: center; } .dx-find > :is(span, kbd) { display: none; } }
+.dx-mode, .dx-create { display: none; }
+.dx-create-btn { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border: 1px solid var(--color-primary); border-radius: var(--radius-ctl, 8px); background: var(--color-primary); color: var(--on-primary); font: 600 13.5px/1 inherit; font-family: inherit; white-space: nowrap; cursor: pointer; }
+.dx-create-btn:hover { background: var(--color-primary-hover); }
+@media (min-width: 768px) {
+  :root:is([data-ui=inv], [data-ui=nex]) .settings-menu > .chrome-icon-button { width: auto; height: 36px; padding: 0 10px; gap: 0; border: 1px solid var(--color-line); border-radius: var(--radius-ctl, 8px); background: var(--color-surface); color: var(--color-ink); }
+  :root:is([data-ui=inv], [data-ui=nex]) .settings-menu > .chrome-icon-button > .app-icon:first-child { display: none; }
+  :root:is([data-ui=inv], [data-ui=nex]) .dx-mode { display: inline-flex; align-items: center; gap: 7px; font: 500 13.5px/1 inherit; font-family: inherit; }
+  :root[data-ui=nex] .dx-create { display: block; }
+}
+
+/* Nexora, as in the handover: a smaller mark, the account in its own card, a lighter title. */
+:root[data-ui=nex] .dx-sidebar .product-brand img { width: 34px; height: 34px; }
+:root[data-ui=nex] .dx-sidebar .ps-name strong { font-size: 14px !important; font-weight: 600 !important; }
+:root[data-ui=nex] .dx-sidebar .ps-name small { font-size: 13px; font-weight: 400; color: var(--color-ink); }
+:root[data-ui=nex] .dx-products { margin: 2px 12px 4px; padding: 3px; border-radius: 9px; }
+:root[data-ui=nex] .dx-products > :is(a, button) { border-radius: 7px; font-weight: 500; }
+:root[data-ui=nex] .dx-products > [aria-current=page] { font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+:root[data-ui=nex] .dx-topbar .dx-title { font-size: 15px; font-weight: 600; }
+@media (min-width: 768px) {
+  :root[data-ui=nex] .dx-sidebar .dx-user { margin: 0 12px 12px; padding: 2px; border: 1px solid var(--color-line); border-radius: 10px; background: var(--color-surface); }
+  :root[data-ui=nex] .dx-rail .dx-sidebar .dx-user { margin: 0 6px 10px; padding: 0; border-color: transparent; background: none; }
+}
+:root[data-ui=nex] .dx-crumbs { display: none; }
