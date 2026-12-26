@@ -156,6 +156,7 @@ describe('chat_domain, đợt 1', () => {
     expect(card_of('<html><head><title>Tên &amp; trang</title><meta content="Mô tả &quot;ngắn&quot;" name="description"><meta property="og:image" content="/anh.png"><meta property="og:image" content="http://x/y.png"></head></html>', 'https://www.a.example/bai/1'))
       .toEqual({ url: 'https://www.a.example/bai/1', title: 'Tên & trang', site: 'a.example', image: 'https://www.a.example/anh.png', description: 'Mô tả "ngắn"' })
     expect(card_of('<meta property="og:title" content="A"><meta property="og:image" content="http://a.example/khong-https.png">', 'https://a.example/')?.image).toBe('')
+    expect(card_of('<title>Không ảnh</title>', 'https://a.example/bai')?.image).toBe('')
     expect(card_of('<p>không có tiêu đề</p>', 'https://a.example/')).toBeNull()
   })
 
@@ -170,6 +171,19 @@ describe('chat_domain, đợt 1', () => {
     for (const key of ['binh', 'chi']) listen(emp[key]).on('data', piece => { heard[key] += String(piece) })
     await say(c.id, 'Có tin')
     expect(heard.binh).toContain('data: 1'); expect(heard.chi).not.toContain('data: 1')
+  })
+
+  it('sends each line at once over a real connection, without waiting for the end', async () => {
+    await as('anna'); await t.app.fastify.listen({ host: '127.0.0.1', port: 0 })
+    const signed = t.client as unknown as { settings: { sessionCookieName: string }; sessionKey: string }
+    const port = (t.app.fastify.server.address() as { port: number }).port, stop = new AbortController()
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}${B}/events/`, { headers: { host: 'testserver', cookie: `${signed.settings.sessionCookieName}=${signed.sessionKey}` }, signal: stop.signal })
+      expect(r.status).toBe(200); expect(r.headers.get('content-type')).toContain('text/event-stream'); expect(r.headers.get('content-encoding')).toBeNull()
+      const reader = r.body!.getReader(), next = async () => new TextDecoder().decode((await reader.read()).value)
+      expect(await next()).toContain('retry: 3000') // the opening line is out while the connection stays open
+      ring([emp.anna]); expect(await next()).toContain('data: 1')
+    } finally { stop.abort(); hang_up(); await t.app.fastify.close() }
   })
 
   it('erp-chat-live.sql can be run again', async () => {
