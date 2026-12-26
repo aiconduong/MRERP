@@ -9,7 +9,7 @@
 - Related open decision: `OD-01, OD-02, OD-03 và OD-11 (phần ASSETCONTROL/MREKANBAN); OD-18`
 - Supersedes: `Khi được duyệt: phần "Trello và Tài sản mở tab mới" ở mục 2 của ADR thanh ngang sản phẩm 26/12/2026`
 - Superseded by: `Không có`
-- Status rationale: `Người đề xuất đã chọn hai địa chỉ con ngày 26/12/2026; chủ sản phẩm chưa duyệt luồng đăng nhập và các mục còn mở`
+- Status rationale: `Chủ sản phẩm đã chốt quyền của Admin hệ thống trong Tài sản (người đề xuất chuyển lời ngày 26/12/2026); bốn mục còn mở và luồng đăng nhập chưa có xác nhận`
 
 ## Context
 
@@ -62,9 +62,9 @@
 | Tài sản | Còn làm việc, tài khoản mở, có `people_domain.access_assetcontrol` **và** là CEO, Leader hoặc Admin hệ thống | Quyền theo Team, tài nguyên và Kho bí mật như hiện nay |
 | Trello | Còn làm việc, tài khoản mở, có `people_domain.access_kanban` | Thành viên không gian và bảng như hiện nay |
 
-- Admin hệ thống là tài khoản quản trị ERP (`is_superuser`); chức danh Tech hoặc vai trò thêm không tính là Admin. Người đề xuất đã chọn cho nhóm này vào Tài sản ngày 26/12/2026, chờ chủ sản phẩm duyệt để đóng OD-18.
+- Admin hệ thống là tài khoản quản trị ERP (`is_superuser`); chức danh Tech hoặc vai trò thêm không tính là Admin. **Đã chốt ngày 26/12/2026:** nhóm này vào Tài sản và có toàn quyền ở đó, kể cả xem và sửa Kho bí mật. OD-18 đóng khi ADR được chấp nhận.
 - Cấp riêng `access_assetcontrol` cho người ngoài ba nhóm trên bị từ chối ở server.
-- Là Admin ERP không tự thành quản trị trong Tài sản. Quyền thao tác và Kho bí mật vẫn theo tài khoản đã ghép ở đó.
+- Toàn quyền của Admin hệ thống được cấp bằng cách ghép với một tài khoản quản trị (`is_superuser`) riêng của người đó ở Tài sản, trong danh sách ghép có người duyệt. ERP không tự nâng quyền tài khoản ở Tài sản; tài khoản dùng chung không được ghép. Mỗi lần mở Kho bí mật vẫn ghi nhật ký như hiện nay.
 - Có quyền vào Trello nhưng chưa thuộc bảng nào thì hiện hướng dẫn liên hệ người quản lý bảng, không tự thêm vào bảng.
 
 ### 3. Đăng nhập
@@ -91,7 +91,6 @@
 | ERP không trả lời thì phiên đang mở xử lý thế nào (OD-02)? | Tài sản đóng khi quá 5 phút không kiểm được; Trello cho dùng tiếp tối đa 30 phút |
 | Ai giữ đường vào khẩn cấp của Tài sản (OD-03)? | Một tài khoản do CEO giữ, có nhật ký, thử định kỳ |
 | Giữ đăng nhập cũ bao lâu? | 2 tuần sau khi mọi người đã vào được bằng ERP |
-| Admin hệ thống vào Tài sản có được xem Kho bí mật không? | Mặc định không; cần thì CEO cấp riêng ở Tài sản, có nhật ký |
 | Người đang dùng Trello nhưng chưa có tài khoản ERP? | Cấp tài khoản ERP trước khi tắt đăng nhập cũ |
 
 ## Consequences
@@ -138,7 +137,7 @@ Mỗi lần lên production cần chủ sản phẩm đồng ý riêng. Quay lui
 ## Validation
 
 - Tài sản: CEO, Leader và Admin hệ thống vào được; Staff, Test, Tech không phải Admin và người được cấp quyền riêng sai quy định bị từ chối, kể cả khi gõ thẳng địa chỉ.
-- Admin ERP ghép với tài khoản thường ở Tài sản không có thêm quyền quản trị hoặc quyền xem Kho bí mật.
+- Admin hệ thống ghép với tài khoản quản trị ở Tài sản có toàn quyền, kể cả Kho bí mật; ghép với tài khoản thường thì không tự có thêm quyền.
 - Trello: CEO, Leader, Test và người được cấp quyền vào được; người khác bị từ chối; ngoài bảng thì không đọc được bảng.
 - Khóa tài khoản, nghỉ việc và thu hồi quyền đóng phiên trong tối đa 5 phút.
 - Mã dùng lại, mã hết hạn, sai địa chỉ nhận, sai `state` và "Xem như" bị từ chối.
