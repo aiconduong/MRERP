@@ -10,6 +10,8 @@ export type Session = {
   rank?: string
   capabilities?: string[]
   product_entitlements?: string[]
+  /** ADR 20261226: where Trello and Tài sản sign this person in with ERP; absent while single sign-on is off. */
+  product_links?: { kanban?: string; assets?: string }
   csrf_token?: string
   mock_identity?: boolean
   // ADR-0095: Admin read-only view-as.

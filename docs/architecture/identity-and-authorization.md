@@ -62,11 +62,11 @@ Thêm test object state/ownership khi endpoint có object rule.
 
 ## 7. Phạm vi truy cập ASSETCONTROL
 
-**Đã chốt.** Hiện chỉ CEO và Leader được cấp quyền truy cập ASSETCONTROL. Product vẫn phải kiểm tra authorization tại server; tên cấp bậc không phải lý do để bỏ qua account/employment, action, scope, object hoặc field check.
+**Đã chốt.** Chỉ CEO, Leader và Admin hệ thống (`is_superuser`) được cấp quyền truy cập ASSETCONTROL ([ADR 20261226](../decisions/20261226-trello-tai-san-chung-dang-nhap.md)). Product vẫn phải kiểm tra authorization tại server; tên cấp bậc không phải lý do để bỏ qua account/employment, action, scope, object hoặc field check.
 
 MRERP chỉ hiển thị lối chuyển sang ASSETCONTROL khi session có product entitlement `assetcontrol` do backend cấp qua capability `people_domain.access_assetcontrol`. Đây chỉ là điều kiện hiển thị/điều hướng; ASSETCONTROL vẫn phải tự xác thực và kiểm tra quyền ở server của product đích.
 
-**Chưa quyết định.** Có mở cho đối tượng khác hay không và theo capability/policy nào (OD-18).
+**Đã chốt.** Không mở cho đối tượng khác. Admin hệ thống có toàn quyền trong ASSETCONTROL, kể cả Vault. Vai trò và Team ở ASSETCONTROL và MREKANBAN theo ERP; product đích áp và tự kiểm ở server.
 
 ## 8. IdP outage và break-glass
 
@@ -76,12 +76,12 @@ MRERP chỉ hiển thị lối chuyển sang ASSETCONTROL khi session có produc
 - ASSETCONTROL migration phải có dual-run, UUID mapping, rollback và emergency access trước khi tắt login cũ.
 - Không dùng shared static token trong production.
 
-**Chưa quyết định:**
+**Đã chốt cho ASSETCONTROL và MREKANBAN** ([ADR 20261226](../decisions/20261226-trello-tai-san-chung-dang-nhap.md)): đăng nhập bằng ERP qua mã dùng một lần; ERP lỗi thì phiên ASSETCONTROL đóng sau 5 phút, MREKANBAN dùng tiếp tối đa 30 phút; đường khẩn cấp do CEO giữ; đăng nhập cũ giữ 2 tuần sau khi mọi người vào được bằng ERP. Mặc định tắt, chưa bật trên production.
+
+**Chưa quyết định cho các product khác:**
 
 - Phiên hiện hữu sống thế nào khi IdP lỗi.
 - Grace period/fail-closed rule cho từng product.
-- Break-glass ASSETCONTROL.
-- Thời gian giữ login cũ.
 - IdP recovery/backup model.
 
 ## 9. Admin Panel và Identity Provider

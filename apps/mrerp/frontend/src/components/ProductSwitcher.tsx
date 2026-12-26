@@ -5,12 +5,14 @@ import { cx } from '../ui/tw'
 import { toast } from '../ui/kit'
 import { CRM_LOCKED, crmPause } from '../crm/pause'
 
-type Product = { key: string; label: string; note: string; href: string; icon: 'building' | 'chart' | 'kanban' | 'shield'; current?: boolean; locked?: boolean }
+type Product = { key: string; label: string; note: string; href: string; icon: 'building' | 'chart' | 'kanban' | 'shield'; current?: boolean; locked?: boolean; here?: boolean }
+/** ADR 20261226: with single sign-on the server gives the addresses and the products open in this tab. */
+type Links = { kanban?: string; assets?: string }
 
 /** User 02/12/2026 (phương án A): the products of MR ECOM sit in one switcher at the top of the menu, not a row of links. */
 /** User 26/12/2026 ("chuyển đổi qua lại cần là thanh ngang", bản cuối 16/12): the products also sit in one row under the
  *  logo. ERP and CRM change in this tab; Trello and Tài sản live at their own addresses and open beside. */
-export function ProductBar({ current, assets, kanban, onHome }: { current: 'erp' | 'crm'; assets: boolean; kanban: boolean; onHome?: () => void }) {
+export function ProductBar({ current, assets, kanban, links, onHome }: { current: 'erp' | 'crm'; assets: boolean; kanban: boolean; links?: Links; onHome?: () => void }) {
   const [crmLocked, setCrmLocked] = useState(false)
   useEffect(() => {
     if (current === 'crm') return
@@ -20,8 +22,8 @@ export function ProductBar({ current, assets, kanban, onHome }: { current: 'erp'
   }, [current])
   const items = [
     { key: 'erp', label: 'ERP', href: '/' }, { key: 'crm', label: 'CRM', href: '/crm' },
-    ...(kanban ? [{ key: 'kanban', label: 'Trello', href: 'https://trello.mrecomapp.click/mrekanban/', out: true }] : []),
-    ...(assets ? [{ key: 'assets', label: 'Tài sản', href: 'https://www.mrecomapp.click/', out: true }] : []),
+    ...(kanban ? [{ key: 'kanban', label: 'Trello', href: links?.kanban ?? 'https://trello.mrecomapp.click/mrekanban/', out: !links?.kanban }] : []),
+    ...(assets ? [{ key: 'assets', label: 'Tài sản', href: links?.assets ?? 'https://www.mrecomapp.click/', out: !links?.assets }] : []),
   ] as { key: string; label: string; href: string; out?: boolean }[]
   return <nav className="dx-products" aria-label="Sản phẩm MR ECOM">
     {items.map(p => p.key === current
@@ -32,7 +34,7 @@ export function ProductBar({ current, assets, kanban, onHome }: { current: 'erp'
   </nav>
 }
 
-export function ProductSwitcher({ assets, kanban, onHome }: { assets: boolean; kanban: boolean; onHome: () => void }) {
+export function ProductSwitcher({ assets, kanban, links, onHome }: { assets: boolean; kanban: boolean; links?: Links; onHome: () => void }) {
   const [open, setOpen] = useState(false)
   const [crmLocked, setCrmLocked] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -41,8 +43,8 @@ export function ProductSwitcher({ assets, kanban, onHome }: { assets: boolean; k
     { key: 'erp', label: 'ERP', note: 'Nhân sự, việc, yêu cầu', href: '/', icon: 'building', current: true },
     { key: 'crm', label: 'CRM', note: crmLocked ? 'Tạm khóa' : 'Đơn hàng, quảng cáo', href: '/crm', icon: 'chart', locked: crmLocked },
     // User 18/12/2026: Trello is for Leader and Test; the server decides through the session's product entitlements.
-    ...(kanban ? [{ key: 'kanban', label: 'Trello', note: 'Bảng việc theo cột', href: 'https://trello.mrecomapp.click/mrekanban/', icon: 'kanban' as const }] : []),
-    ...(assets ? [{ key: 'assets', label: 'Tài sản', note: 'Tài khoản và tài nguyên', href: 'https://www.mrecomapp.click/', icon: 'shield' as const }] : []),
+    ...(kanban ? [{ key: 'kanban', label: 'Trello', note: 'Bảng việc theo cột', href: links?.kanban ?? 'https://trello.mrecomapp.click/mrekanban/', here: !!links?.kanban, icon: 'kanban' as const }] : []),
+    ...(assets ? [{ key: 'assets', label: 'Tài sản', note: 'Tài khoản và tài nguyên', href: links?.assets ?? 'https://www.mrecomapp.click/', here: !!links?.assets, icon: 'shield' as const }] : []),
   ]
   // ADR-0166: asked again each time the menu opens, so a pause or a reopening shows at once. Opening /crm directly is refused by the server.
   useEffect(() => {
@@ -72,7 +74,7 @@ export function ProductSwitcher({ assets, kanban, onHome }: { assets: boolean; k
         if (p.locked) return <button key={p.key} type="button" className={cx(menuItem, 'w-full cursor-not-allowed text-left')} aria-disabled="true" aria-label={`${p.label} · tạm khóa`} onClick={() => toast(CRM_LOCKED, 'danger')}><span className="contents *:opacity-45">{body}</span><span className="text-ink-3"><AppIcon name="lock" size={14}/></span></button>
         return p.current
           ? <a key={p.key} href={p.href} className={cx(menuItem, 'bg-primary-transparent/60')} aria-current="page" onClick={e => { e.preventDefault(); setOpen(false); onHome() }}>{body}<span className="text-primary"><AppIcon name="check" size={16}/></span></a>
-          : <a key={p.key} href={p.href} className={cx(menuItem, 'group')} target="_blank" rel="noopener noreferrer" aria-label={`${p.label} (mở tab mới)`} onClick={() => setOpen(false)}>{body}<span className="text-ink-3 opacity-60 transition-opacity group-hover:opacity-100"><AppIcon name="external" size={14}/></span></a>
+          : <a key={p.key} href={p.href} className={cx(menuItem, 'group')} {...(p.here ? {} : { target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${p.label} (mở tab mới)` })} onClick={() => setOpen(false)}>{body}{!p.here && <span className="text-ink-3 opacity-60 transition-opacity group-hover:opacity-100"><AppIcon name="external" size={14}/></span>}</a>
       })}
     </nav>}
   </div>

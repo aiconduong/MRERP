@@ -177,14 +177,14 @@ export function AttendanceSheet({ data, canEdit, onEdit, onEditTotal, title, ful
         team={team || (new Set(rows.map(r => r.team)).size === 1 ? rows[0].team : '')} />}
       {tip && !open && <div role="tooltip" className="pointer-events-none fixed z-50 max-w-64 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[12.5px] text-ink shadow-pop"
         style={{ left: Math.min(tip.x, window.innerWidth - 270), top: tip.y + 4 }}>{tip.note}</div>}
-      {open && <CellEditor key={open.row.id + open.day.date} {...open} canEdit={canEdit} shift={data.can_edit_times && open.day.date <= data.today ? data.shift : undefined} onClose={() => { setOpen(null); setTip(null) }}
+      {open && <CellEditor key={open.row.id + open.day.date} {...open} canEdit={canEdit} admin={!!data.can_edit_times} shift={data.can_edit_times && open.day.date <= data.today ? data.shift : undefined} onClose={() => { setOpen(null); setTip(null) }}
         onSave={(mark, note, times) => { onEdit?.(open.row.id, open.day.date, mark, note, times); setOpen(null) }} />}
     </div>
   )
 }
 
-function CellEditor({ row, day, x, y, canEdit, shift, onClose, onSave }: {
-  row: SheetRow; day: SheetDay; x: number; y: number; canEdit: boolean; shift?: Shift; onClose: () => void; onSave: (mark: string | null, note: string, times?: TimeEdit) => void
+function CellEditor({ row, day, x, y, canEdit, admin, shift, onClose, onSave }: {
+  row: SheetRow; day: SheetDay; x: number; y: number; canEdit: boolean; admin?: boolean; shift?: Shift; onClose: () => void; onSave: (mark: string | null, note: string, times?: TimeEdit) => void
 }) {
   const c = row.cells[day.date]
   const [picked, setMark] = useState<string | null>(null), [note, setNote] = useState(c?.note ?? '')
@@ -238,11 +238,11 @@ function CellEditor({ row, day, x, y, canEdit, shift, onClose, onSave }: {
           ))}
         </div>
         <p className="m-0 mt-1.5 min-h-4 text-xs text-ink-2">{markLabel({ mark, credit: c?.credit }) ?? 'Để trống = nghỉ'}</p>
-        <label className="mt-2 grid gap-1 text-xs font-medium text-ink">Lý do sửa<textarea className={cx(control, 'h-auto min-h-16 py-1.5 text-[13px]')} placeholder="VD: quên chấm ra, đã xác nhận" maxLength={300} value={note} onChange={e => setNote(e.target.value)} /></label>
+        {!admin && <label className="mt-2 grid gap-1 text-xs font-medium text-ink">Lý do sửa<textarea className={cx(control, 'h-auto min-h-16 py-1.5 text-[13px]')} placeholder="VD: quên chấm ra, đã xác nhận" maxLength={300} value={note} onChange={e => setNote(e.target.value)} /></label>}
         <div className="mt-3 flex justify-end gap-2">
           {c?.edited && !c.punched && <Button size="sm" variant="ghost" className="mr-auto" onClick={() => onSave(null, '')}>Theo tự động</Button>}
           <Button size="sm" variant="ghost" onClick={onClose}>Huỷ</Button>
-          <Button size="sm" variant="primary" disabled={!!(shift && wrong) || (!retimed && mark === (c?.mark ?? '') && note === (c?.note ?? '')) || note.trim().length < 3}
+          <Button size="sm" variant="primary" disabled={!!(shift && wrong) || (!retimed && mark === (c?.mark ?? '') && note === (c?.note ?? '')) || (!admin && note.trim().length < 3)}
             onClick={() => retimed ? onSave(picked, note.trim(), { in: a!, out: b! }) : onSave(mark, note.trim())}>Lưu</Button>
         </div>
       </> : <><p className="m-0 mt-2 text-sm text-ink-2">{markLabel({ mark, credit: c?.credit }) ?? 'Nghỉ'}</p>{c?.note && <p className="m-0 mt-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[12.5px] text-ink">{c.note}</p>}</>}

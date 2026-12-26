@@ -4,6 +4,7 @@
 import type { App } from '@mrerp/core'
 import { type ErpSettings, settings as runtimeSettings } from './settings.js'
 import { register as identity_domain } from '../identity_domain/urls.js'
+import { CheckView, TokenView } from '../identity_domain/sso.js'
 import { CRMContextView, CRMGrantView } from '../people_domain/crm_bridge.js'
 import { RewardsCRMContextView } from '../rewards_domain/crm_context.js'
 import { AutomationContextView } from '../people_domain/crm_automation.js'
@@ -40,6 +41,8 @@ export function register(app: App, s?: ErpSettings): void {
   app.mount('/api/v1/integrations/crm/context/', CRMContextView)
   app.mount('/api/v1/integrations/crm/automation-context/', AutomationContextView)
   app.mount('/api/v1/integrations/crm/rewards-context/', RewardsCRMContextView)
+  app.mount('/api/v1/integrations/sso/token/', TokenView)
+  app.mount('/api/v1/integrations/sso/check/', CheckView)
   app.mount('/api/v1/people/access/crm/', CRMGrantView)
   app.mount('/api/v1/people/employees/archived/', ArchivedEmployeeView)
   app.mount('/api/v1/people/employees/hire-sources/', HireSourcesView)
